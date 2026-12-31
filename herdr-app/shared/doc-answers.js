@@ -19,7 +19,8 @@ import { readForAll } from "./read-words.js";
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
 // answers made it stop asking: { text, keys }, the verdict and the keys of its questions. `named` is the same for a
 // doc that asks for questions on HQ's board (settleNamed in tc-docs/answers.js). `asks` is what the doc asks now and since
-// when: { text, questions, at }, its verdict and its questions (noteAsks in tc-docs/store.js).
+// when: { text, questions, at }, its verdict and its questions (noteAsks in tc-docs/store.js). `owes` is the second half of what takes two saves, for the
+// next look to finish where Herdr stopped in between: { noted } once it's marked done, or { asks, afresh, at } to ask again.
 export const ANSWERS = "tc.docs.answers";
 // And to the questions only HQ's board has, which the sidebar keeps, with `open`, the numbers on that board now.
 export const BOARD_ANSWERS = "tc.side.answers";

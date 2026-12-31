@@ -27,7 +27,7 @@ import {
   longFailure,
 } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
-import { copyImage, state, setDone, askAgain, followSends, stillAsRead } from "./store.js";
+import { copyImage, state, setDone, askAgain, asksNext, isMarked, followSends, stillAsRead } from "./store.js";
 import { plain, resolvePath } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
@@ -267,12 +267,22 @@ export function settle(doc) {
 }
 function finish(doc, { named, went }) {
   // Its session can have taken the verdict out as it got the answers, which asks for nothing.
-  if (doc.verdict) setDone(doc, true);
-  keepAnswers(doc, {
+  goesQuiet(doc, {
     held: null,
     settled: { text: doc.verdict?.text, keys: questionsIn(doc).map((q) => q.key) },
     ...(named && { named: { ...named, went } }),
   });
+}
+function goesQuiet(doc, noted) {
+  if (doc.verdict) setDone(doc, true, noted);
+  keepAnswers(doc, { ...noted, owes: null });
+}
+// Finishes what a save that was cut off left (`asksNext` and `setDone` in store.js). A page can have an older copy of the doc, so what was noted goes by
+// the verdict that was marked and not by the one here.
+function paysUp(doc) {
+  const { owes } = answersTo(doc);
+  if (owes?.asks) askAgain(doc, owes.afresh);
+  else if (owes) keepAnswers(doc, { ...(isMarked(doc, owes.noted.settled?.text) && owes.noted), owes: null });
 }
 
 // What a doc still asks, which is all that says whether it's done: `own` are its questions with no answer sent,
@@ -476,7 +486,7 @@ export function settleNamed(docs) {
     // One its own answers settled can have been done before HQ put the number up.
     if (!asking && left.board.length && (named.went || answersTo(doc).settled?.text === named.text)) {
       named.went = null;
-      keepAnswers(doc, { held: null, settled: null });
+      keepAnswers(doc, { held: null, settled: null, named, ...asksNext() });
       askAgain(doc);
     }
     if (!left.any && went && went !== named.went) {
@@ -625,13 +635,16 @@ const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q)
 export function follow(docs, now = Date.now()) {
   const all = read(ANSWERS) ?? {}; // The copy the rest of this goes by, since one more of it took 3ms each second.
   // One doc that can't be followed never keeps the rest from asking.
-  for (const doc of docs)
-    if (all[doc.key]?.said && !sendsStill(all[doc.key]))
+  for (const doc of docs) {
+    const kept = all[doc.key];
+    if (kept)
       try {
-        followOne(doc, now);
+        paysUp(doc);
+        if (kept.said && !sendsStill(kept)) followOne(doc, now);
       } catch (e) {
         console.log(`tc-docs: couldn't follow ${doc.key}: ${e?.message ?? e}`);
       }
+  }
 }
 function followOne(doc, now) {
   reword(doc);
@@ -654,7 +667,7 @@ function followOne(doc, now) {
     { own: open, board, missed } = left;
   const asking = needsYou(doc, state()),
     again = (change = {}, afresh = true) => {
-      keepAnswers(doc, { held: null, settled: null, ...change });
+      keepAnswers(doc, { held: null, settled: null, ...change, ...asksNext(afresh) });
       askAgain(doc, afresh);
     };
   // Marked done by hand, a doc has nothing settled, and stays done.
@@ -662,6 +675,7 @@ function followOne(doc, now) {
     (q) => (asking || settled) && isOut(said[q.key]) && !said[q.key].copied && hasLeft(said[q.key], now),
   );
   if (back.length) {
+    keepAnswers(doc, asksNext(false));
     for (const q of back) say(doc, q, cameBack(said[q.key]));
     again({ settled }, false);
   } else if (asking) {
@@ -674,8 +688,7 @@ function followOne(doc, now) {
     // Every answer has gone, so it's done, whoever was meant to say so. Only a request since for something they don't cover isn't.
     if (left.waited || !asksMore(doc, left, lastOf(questions, said).sent)) return finish(doc, left);
     if (ready !== text && settled?.text !== text && isOnIt(lastOf(questions, said).asked)) {
-      setDone(doc, true);
-      keepAnswers(doc, { held: text, settled: { text, keys } });
+      goesQuiet(doc, { held: text, settled: { text, keys } });
     }
   } else if (settled && (missed || open.some((q) => !settled.keys.includes(q.key)))) again();
   // It has edited the doc since the answers went, so it has heard them.
@@ -847,6 +860,7 @@ function keepUnsent(doc, questions, unsent) {
 const isAlike = ({ id, title }, q) => (id ?? null) === (q.id ?? null) && sameQuestion(title, plain(q.title));
 // The session says its doc is ready, so what was sent back is asked afresh, and what waited for it to stop is asked now.
 export function askNow(doc) {
+  paysUp(doc);
   const { said, held } = answersTo(doc),
     text = doc.verdict?.text,
     questions = questionsIn(doc),
@@ -856,7 +870,7 @@ export function askNow(doc) {
   keepAnswers(doc, {
     ready: text,
     held: null,
-    ...(again && { settled: null }),
+    ...(again && { settled: null, ...asksNext() }),
     said: {
       ...said,
       ...Object.fromEntries(

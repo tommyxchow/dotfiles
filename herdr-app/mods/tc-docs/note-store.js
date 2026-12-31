@@ -5,7 +5,7 @@ import { answersTo, keepAnswers, keyNow, say } from "./shared/doc-answers.js";
 import { slash } from "./shared/doc-paths.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { addTo, isOut } from "./shared/sent-back.js";
-import { askAgain, publishNeeds } from "./store.js";
+import { askAgain, asksNext, isDone, publishNeeds } from "./store.js";
 
 // The doc a page of Docs shows, as far as its answers go by it. It can have gone to another folder since.
 export function docOf(page) {
@@ -20,8 +20,12 @@ export function adds(doc, key, change, asked) {
   const { said } = answersTo(doc),
     next = addTo(said[key], change);
   if (!next) return false;
-  keepAnswers(doc, { said: { ...said, [key]: { ...next, asked: about(doc, key, asked) } } });
-  if (!next.sent) askAgain(doc, false);
+  const asks = !next.sent && isDone(doc);
+  keepAnswers(doc, {
+    said: { ...said, [key]: { ...next, asked: about(doc, key, asked) } },
+    ...(asks && asksNext(false)),
+  });
+  if (asks) askAgain(doc, false);
   return true;
 }
 // `over(note)` gives the words to keep, `note` being those kept now, or null for ones that went.

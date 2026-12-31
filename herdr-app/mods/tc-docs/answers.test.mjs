@@ -1821,9 +1821,13 @@ async function answered(first) {
     page.files["picks.md"] = page.files["picks.md"].replace(from, to);
     await page.docs.load(page.cx);
   };
+  const { setDone } = await loadMod("tc-docs/store.js"),
+    { adds } = await loadMod("tc-docs/note-store.js");
   return {
     ...page,
     edit,
+    adds,
+    undoes: (doc) => setDone(doc, false),
     look: (minutes = 0) => follow([page.docs.doc()], Date.now() + minutes * MIN),
     asks: () => done() !== page.docs.doc().verdict.text,
   };
@@ -3093,6 +3097,328 @@ test("another question with an answered one's number and choices is asked", asyn
   const [q] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
   assert.equal(kept()[q.key], undefined);
 });
+
+// Herdr can stop a look right before any of its saves or right after. The next looks have to end where they would have without that.
+for (const [when, begins, cut, then, sayAll, isOld] of [
+  [
+    "goes quiet while its session is on it",
+    async () => {
+      const page = await answered(picked);
+      await page.edit("needs you: two questions", "needs you: try it on your Mac");
+      return page;
+    },
+    0,
+    [0, "rests", 2, 3, 4],
+    [false, false, true, true],
+  ],
+  [
+    "asks as its session stops",
+    async () => {
+      const page = await answered(picked);
+      await page.edit("needs you: two questions", "needs you: try it on your Mac");
+      page.look();
+      host.state.terminals = [resting];
+      page.look(2);
+      return page;
+    },
+    3,
+    [4, 5],
+    [true, true],
+  ],
+  [
+    "has new choices",
+    async () => {
+      const page = await answered(back);
+      await page.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+      return page;
+    },
+    0,
+    [0, 1],
+    [true, true],
+  ],
+  [
+    "has a question back from a session that closed",
+    async () => {
+      const page = await answered(back);
+      page.look();
+      host.state.terminals = [{ ...resting, address: "t99", name: "someone-else" }];
+      page.look(5);
+      return page;
+    },
+    6,
+    [7, 8],
+    [true, true],
+    true, // It asks since when it did before.
+  ],
+  [
+    "asks only for what's answered on HQ's board",
+    async () => {
+      const page = await open({ body: "# Picks\n\nVerdict: needs you: answer question 164 in the HQ chat\n\nText.\n" }),
+        doc = page.docs.docs.find((one) => one.key === KEY),
+        { settleNamed } = await loadMod("tc-docs/answers.js"),
+        { needsYou } = await loadMod("tc-docs/docs.js"),
+        { state } = await loadMod("tc-docs/store.js"),
+        { Answering } = await loadMod("tc-side/answering.js"),
+        side = new Answering(),
+        options = ["yes", "wait"].map((label, i) => ({ letter: "ab"[i], label, why: "" })),
+        [group] = side.groups([{ number: "164", who: "nav", text: "Go live?", doc: null, options }], {
+          address: "t4",
+          name: "hq",
+        }),
+        look = () => {
+          follow([doc]);
+          settleNamed([doc]);
+        };
+      look();
+      side.pick(group, group.asks[0], "a");
+      await side.send(group, page.cx);
+      return { look, asks: () => needsYou(doc, state()) };
+    },
+    0,
+    [0, 1, 2],
+    [false, false, false],
+  ],
+  [
+    "is ready again, as its session says,",
+    async () => {
+      const page = await answered(back);
+      page.look();
+      return { ...page, does: () => askNow(page.docs.doc()) };
+    },
+    0,
+    [0, 1],
+    [true, true],
+  ],
+])
+  test(`a doc that ${when} does so too where Herdr stops that partway`, async () => {
+    const stopped = new Error("stopped");
+    let saves = Infinity;
+    for (const hook of [null, "refuseShared", "afterShared"])
+      for (let at = 1; at <= (hook ? saves : 1); at++) {
+        const page = await begins();
+        const record = () => host.state.shared["tc.docs.answers"][KEY],
+          since = record()?.asks?.at;
+        let n = 0;
+        host[hook ?? "afterShared"] = () => {
+          if (++n === at && hook) throw stopped;
+        };
+        try {
+          if (page.does) page.does();
+          else page.look(cut);
+        } catch (e) {
+          if (e !== stopped) throw e;
+          if (page.does && at === 1 && hook === "refuseShared") page.does(); // Nothing says yet that it was asked, so its session has to say it again.
+        } finally {
+          delete host[hook ?? "afterShared"];
+        }
+        if (!hook) {
+          saves = n;
+          assert.equal(record().owes ?? null, null, "all of it is saved");
+        }
+        const seen = [];
+        for (const step of then) {
+          if (step === "rests") host.state.terminals = [resting];
+          else {
+            page.look(step);
+            seen.push(page.asks());
+          }
+        }
+        assert.deepEqual(seen, sayAll, `${hook ?? "no stop"} ${at} of ${saves}`);
+        assert.equal(record().owes ?? null, null);
+        if (isOld) assert.equal(record().asks?.at, since);
+      }
+    assert.ok(saves > 1);
+  });
+
+test("a doc you take back with Undo and answer again from another page doesn't ask a second time", async () => {
+  const page = await answered(picked);
+  await page.edit("needs you: two questions", "needs you: try it on your Mac");
+  page.look();
+  const doc = page.docs.doc(),
+    { setDone } = await loadMod("tc-docs/store.js"),
+    { answersTo, keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    { said } = answersTo(doc);
+  setDone(doc, false);
+  assert.ok(page.asks());
+  const at = Date.now();
+  keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).map(([key, one]) => [key, { ...one, sent: at }])) });
+  host.state.terminals = [resting];
+  for (const minutes of [0, 1, 2, 3, 4]) {
+    page.look(minutes);
+    assert.ok(!page.asks(), `${minutes} minutes on`);
+  }
+});
+
+test("Done by hand and Undo both end what a stopped save still owed", async () => {
+  const page = await answered(picked),
+    { setDone } = await loadMod("tc-docs/store.js"),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  await page.edit(stay, stay + THIRD);
+  const doc = page.docs.doc();
+  keepAnswers(doc, { settled: null, owes: { asks: true, afresh: true } });
+  setDone(doc, true);
+  page.look();
+  assert.ok(!page.asks(), "you marked it done");
+  keepAnswers(doc, { owes: { noted: { settled: null } } });
+  setDone(doc, false);
+  assert.equal(host.state.shared["tc.docs.answers"][doc.key].owes, null);
+});
+
+// Runs `act` with Herdr stopping it right after its save number `at`, and says whether it had that many.
+const stopsAfter = (at, act) => {
+  const stopped = new Error("stopped");
+  let n = 0;
+  // Nothing it does after that is saved either, also where one doc's fault is kept from the rest (`follow`).
+  host.refuseShared = () => {
+    if (n >= at) throw stopped;
+  };
+  host.afterShared = () => {
+    if (++n >= at) throw stopped;
+  };
+  try {
+    act();
+  } catch (e) {
+    if (e !== stopped) throw e;
+  } finally {
+    delete host.refuseShared;
+    delete host.afterShared;
+  }
+  return n >= at;
+};
+// Every place `act` can be stopped at, each on a page of its own.
+const atEachSave = async (begins, act, then) => {
+  let at = 1;
+  for (; ; at++) {
+    const page = await begins();
+    if (!stopsAfter(at, () => act(page))) break;
+    await then(page, at);
+  }
+  assert.ok(at > 2, `${at - 1} saves`);
+};
+const THIRD = "\n## 22. A third one?\n\n- **a. Sure.** Recommended: ok.\n- **b. Never.** No.\n",
+  stay = "- **b. No.** Stay in chat.\n";
+// All its questions answered now, as another page does it.
+const answersAll = async (doc) => {
+  const { questionsIn } = await loadMod("tc-docs/questions.js"),
+    { answersTo, say } = await loadMod("../shared/doc-answers.js"),
+    sent = Date.now();
+  for (const q of questionsIn(doc))
+    if (!answersTo(doc).said[q.key]?.sent) say(doc, q, { pick: "a", note: "", sent, asked: { to: "t14" } });
+};
+
+test("a doc that moved stays done by hand, also for a page that still has it where it was as a save was cut off", () =>
+  atEachSave(
+    async () => {
+      const page = await answered(back);
+      await page.edit(stay, stay + THIRD);
+      return page;
+    },
+    (page) => page.look(),
+    async (page, at) => {
+      const old = page.docs.doc(),
+        key = await movedElsewhere(page),
+        { setDone, state } = await loadMod("tc-docs/store.js"),
+        { needsYou } = await loadMod("tc-docs/docs.js"),
+        now = { ...old, key };
+      follow([old]);
+      setDone(now, true);
+      follow([old]);
+      assert.ok(!needsYou(now, state()), `save ${at}`);
+    },
+  ));
+
+test("a page with an older copy of a doc keeps what another noted as it went quiet", async () => {
+  const { settle: settles } = await loadMod("tc-docs/answers.js");
+  let old;
+  await atEachSave(
+    async () => {
+      const page = await open({ terminals: [resting] });
+      old = page.docs.doc();
+      page.files["picks.md"] = PICKS.replace("needs you: two questions", "needs you: answer both");
+      await page.docs.load(page.cx);
+      await answersAll(page.docs.doc());
+      return page;
+    },
+    (page) => settles(page.docs.doc()),
+    (page, at) => {
+      const doc = page.docs.doc(),
+        asks = () => done() !== doc.verdict.text;
+      if (asks()) return; // Not marked done yet, so there's nothing to keep.
+      follow([old]);
+      for (const minutes of [0, 2, 3]) follow([doc], Date.now() + minutes * MIN);
+      assert.ok(!asks(), `save ${at}`);
+    },
+  );
+});
+
+test("Undo that's cut off never leaves a doc that no question brings back", () =>
+  atEachSave(
+    async () => {
+      const page = await answered(picked),
+        { keepAnswers } = await loadMod("../shared/doc-answers.js"),
+        { settled } = host.state.shared["tc.docs.answers"][KEY];
+      keepAnswers(page.docs.doc(), { settled: null, owes: { noted: { held: null, settled } } });
+      return page;
+    },
+    (page) => page.undoes(page.docs.doc()),
+    async (page, at) => {
+      page.look();
+      await page.edit(stay, stay + THIRD);
+      page.look();
+      assert.ok(page.asks(), `save ${at}`);
+    },
+  ));
+
+test("a doc its session says is ready asks at once, also right after a look that was cut off", () =>
+  atEachSave(
+    async () => {
+      const page = await answered(picked);
+      await page.edit("needs you: two questions", "needs you: try it on your Mac");
+      return page;
+    },
+    (page) => page.look(),
+    (page, at) => {
+      askNow(page.docs.doc());
+      page.look();
+      assert.ok(page.asks(), `save ${at}`);
+    },
+  ));
+
+test("a doc answered before a look finishes what a cut-off one owed doesn't ask again for it", () =>
+  atEachSave(
+    async () => {
+      const page = await answered(back);
+      await page.edit(stay, stay + THIRD);
+      host.state.terminals = [resting];
+      return page;
+    },
+    (page) => page.look(),
+    async (page, at) => {
+      if (!page.asks()) return; // You only answer what asks.
+      const { now } = Date;
+      try {
+        Date.now = () => now() + 1000;
+        await answersAll(page.docs.doc());
+        Date.now = () => now() + 2000;
+        page.look();
+        page.look(4);
+      } finally {
+        Date.now = now;
+      }
+      assert.ok(!page.asks(), `save ${at}`);
+    },
+  ));
+
+test("a pick for a question that's with its session asks to be sent, also where the press was cut off", () =>
+  atEachSave(
+    () => answered(back),
+    (page) => page.adds(page.docs.doc(), page.q[0], { pick: "b" }, {}),
+    (page, at) => {
+      page.look();
+      assert.equal(kept()[page.q[0]].pick, "b");
+      assert.ok(page.asks(), `save ${at}`);
+    },
+  ));
 
 test("new choices ask at once under the same verdict, but not once you mark the doc done", async () => {
   const page = await answered(back);

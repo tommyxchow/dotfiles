@@ -604,38 +604,49 @@ export function followMoves(docs) {
 }
 // A page can still have a doc where it was, as another sees it move first. Its mark goes by both names then: that page reads the old one.
 const namesOf = ({ key }) => new Set([key, keyNow(key)]);
-export function setDone(doc, done) {
-  setAllDone([doc], done);
+// `noted` is what its answers say of it as they settle it. That's kept in another place, so until it is, the doc owes it (`owes`): Herdr can stop a
+// panel between two saves, and one that's done with nothing noted looks as if you marked it by hand. answers.js finishes what one still owes.
+export function setDone(doc, done, noted = null) {
+  setAllDone([doc], done, noted);
 }
 // Several at once are one write and one word to the sidebar, since each of those takes a few ms.
-export function setAllDone(docs, done) {
+export function setAllDone(docs, done, noted = null) {
   if (done) markAllRead(docs); // Answered, so they aren't new either.
   const s = state(),
     marks = { ...s.done };
   for (const doc of docs) {
+    const { settled, owes } = answersTo(doc);
     if (done) {
       for (const key of namesOf(doc)) marks[key] = doc.verdict.text;
       // Its answers didn't settle it, so nothing they do later brings it back. answers.js says so after this where they did.
-      if (answersTo(doc).settled) keepAnswers(doc, { settled: null });
+      if (settled || owes || noted) keepAnswers(doc, { settled: null, owes: noted && { noted } });
     } else {
       for (const key of namesOf(doc)) delete marks[key];
       reopen(doc);
     }
   }
   write(STATE, { ...s, done: marks });
+  // Only now, or one that's still marked would have nothing that says so.
+  if (!done) for (const doc of docs) if (answersTo(doc).owes) keepAnswers(doc, { owes: null });
   publishNeeds();
 }
+// Whether it's marked done as it said `text`.
+export const isMarked = (doc, text) => [...namesOf(doc)].some((key) => text != null && state().done[key] === text);
+// What a doc owes as it's to ask again, until it does. `at` is since when it asks, which a look that finishes it later doesn't change.
+export const asksNext = (afresh = true) => ({ owes: { asks: true, afresh, at: Date.now() } });
 
+export const isDone = (doc) => [...namesOf(doc)].some((key) => state().done[key] != null);
 // One marked done while an answer to it was still being typed.
 export function askAgain(doc, afresh = true) {
   const s = state(),
-    names = [...namesOf(doc)];
-  if (names.every((key) => s.done[key] == null)) return;
+    names = [...namesOf(doc)],
+    { asks, owes } = answersTo(doc);
+  if (!owes && !isDone(doc)) return;
   const done = { ...s.done };
   for (const key of names) delete done[key];
   write(STATE, { ...s, done });
-  const { asks } = answersTo(doc);
-  if (asks && afresh) keepAnswers(doc, { asks: { ...asks, at: Date.now() } });
+  if (owes || (asks && afresh))
+    keepAnswers(doc, { owes: null, ...(asks && afresh && { asks: { ...asks, at: owes?.at ?? Date.now() } }) });
   publishNeeds();
 }
 
