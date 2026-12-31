@@ -97,6 +97,8 @@ const HOLD = 1000; // How long after a jump or a new width the place is kept whi
 const FILE_GAP = 44,
   CLOSE_GAP = 6; // Over a file's bar: a section's worth, and a list row's between two with nothing under them.
 const HANG = 2; // Columns a wrapped line of code is set in by, as it has no line number to tell it from a new one.
+const SIGNS = { "+": "+", "-": "−" }, // As in the whole diff.
+  SIGN_GAP = 6;
 const AFTER = 96; // Under the last item, so the floating bar never covers it.
 const ABOVE = 72; // What a step to a change leaves above it, about two lines of what leads up to it.
 const PULL_WAIT = 1500,
@@ -1971,7 +1973,10 @@ export class Reader {
     // The indent every line shares is cut, so code deep in a function gets the width back.
     const insets = rows.filter((row) => row.text.trim()).map((row) => row.text.length - row.text.trimStart().length),
       inset = insets.length ? Math.min(...insets) : 0,
-      columns = Math.max(8, Math.floor((column - 24) / wide)) + inset;
+      // A + or − before each line that changed, since the tints alone are one gray to some eyes.
+      isChange = rows.some(({ kind }) => SIGNS[kind]),
+      signs = isChange ? Math.ceil(wide) + SIGN_GAP : 0,
+      columns = Math.max(8, Math.floor((column - 24 - signs) / wide)) + inset;
     if (!this.tokens.has(rows)) {
       const family = syntaxFor(path);
       if (family) colorRows(rows, family, isCss(path));
@@ -1998,6 +2003,15 @@ export class Reader {
             .items_start()
             .when(Boolean(tint), (e) => e.bg(tint))
             .map((e) => press?.(e, row, at) ?? e)
+            .when(isChange, (e) =>
+              e.child(
+                div()
+                  .w(signs)
+                  .flex_none()
+                  .text_color(row.kind === "+" ? t.added_words : t.removed)
+                  .child(SIGNS[row.kind] ?? ""),
+              ),
+            )
             .child(
               rowText(row, t, height, { breaks: breaks.length ? breaks : null, columns, hang: HANG, least: inset }).ml(
                 -inset * wide,

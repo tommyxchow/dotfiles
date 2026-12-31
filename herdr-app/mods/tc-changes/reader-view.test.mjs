@@ -446,6 +446,15 @@ test("a doc's change shows as its page, old words above new, and code under the 
   assert.match(text(draw()), /Line 44save/);
 });
 
+test("a line that changed says so with a + or a −, not by its color alone", async () => {
+  const { items, draw } = await open(),
+    all = items().filter(({ kind }) => kind === "code");
+  assert.ok(all.some(({ rows }) => rows.some(({ kind }) => kind === "+")));
+  for (const { key, rows } of all)
+    for (const [at, { kind }] of rows.entries())
+      assert.equal(text(kids(find(draw(), `code-${key}|${at}`))[0]), { "+": "+", "-": "−" }[kind] ?? "");
+});
+
 test("an added Markdown draft in Changes shows the page and can show its code", async (t) => {
   write("draft.md", "# Shipping\n\n```markdown\n## Shop\n\n**Ready**\n```");
   t.after(() => unlinkSync(join(root, "draft.md")));
