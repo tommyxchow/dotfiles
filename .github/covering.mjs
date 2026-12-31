@@ -1,5 +1,6 @@
 // Prints the Node tests that cover the changed files named on stdin, one path a line, the surest first.
-// A test covers what it names in quotes, like an import or a script it starts, and what that names in turn.
+// A test covers what it names in quotes, like an import or a script it starts, and what that names in turn. A comment links
+// nothing. Nor does the statement right under a comment that starts "Only names, no links", like a table of labels.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -21,17 +22,38 @@ function named(from, name) {
   const end = name.replace(/^(?:\.{1,2}\/)+/, "").replace(/^.*[{}$ ][^/]*\/|^.*\}/, "");
   return (byName.get(path.posix.basename(end)) ?? []).filter((file) => `/${file}`.endsWith(`/${end}`));
 }
+// The code without its comments. One after code goes only when every quote before it is closed, so "a // b" stays whole:
+// a link too many costs a minute, and a missing one lets a break through.
+function codeOf(file) {
+  const text = readFileSync(file, "utf8"),
+    shell = file.endsWith(".sh") || /^#!.*\b(?:ba|z)?sh\b/.test(text),
+    [whole, after] = shell ? [/^\s*#/, /\s#\s/g] : [/^\s*\/\//, /\s\/\/\s/g];
+  return text
+    .replace(/^\/\/ Only names, no links\b.*\n(?:\/\/.*\n)*[^]*?;$/gm, "")
+    .replace(shell ? /(?!)/ : /^[ \t]*(?:\/\*[^]*?\*\/|<!--[^]*?-->)/gm, "")
+    .split("\n")
+    .map((line) => {
+      if (whole.test(line)) return "";
+      for (const { index } of line.matchAll(after)) {
+        const before = line.slice(0, index);
+        if (!/["'`]/.test(before.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, ""))) return before;
+      }
+      return line;
+    })
+    .join("\n");
+}
 const links = new Map();
 const linksOf = (file) => {
   if (!links.has(file)) {
-    const text = /\.(?:mjs|js|sh|html)$|^bin\/[^.]+$/.test(file) ? readFileSync(file, "utf8") : "";
-    const beside = /readdirSync\((?:here|HERE)\)/.test(text)
+    const text = /\.(?:mjs|js|sh|html)$|^bin\/[^.]+$/.test(file) ? codeOf(file) : "";
+    const beside = /readdirSync\((?:here|HERE|import\.meta\.dirname)\)/.test(text)
       ? files.filter((one) => path.posix.dirname(one) === path.posix.dirname(file))
       : [];
-    // One that reads every file of a kind covers each of them, and so does one that lists a folder it names, like "../icons/".
-    const kinds = [...text.matchAll(/globSync\((\[[^\]]*\]|"[^"]*")/g)].flatMap(
-        ([, said]) => said.match(/[^"]+(?="(?:[,\]\s]|$))/g) ?? [],
-      ),
+    // One that reads every file of a kind covers each of them, by a pattern it gives to globSync or git ls-files, and so does one
+    // that lists a folder it names, like "../icons/". work-tools.test.mjs gives "*", since a tool can be named in any file.
+    const kinds = [...text.matchAll(/globSync\((\[[^\]]*\]|"[^"]*")|\["ls-files"([^\]]*)\]/g)]
+        .flatMap(([, glob, git]) => (glob ?? git).match(/[^"]+(?="(?:[,\]\s]|$))/g) ?? [])
+        .filter((kind) => !kind.startsWith("-")),
       globbed = kinds.flatMap((glob) => files.filter((one) => path.posix.matchesGlob(one, `**/${glob}`))),
       listed = (text.includes("readdirSync(") ? [...text.matchAll(/["'](\.{1,2}\/(?:[\w.-]+\/)*)["']/g)] : []).flatMap(
         ([, folder]) => {

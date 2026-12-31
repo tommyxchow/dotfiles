@@ -525,7 +525,9 @@ const seen = (file, text) => {
   return ids.includes("command:finder");
 };
 test("a program at the end of any shell script here is seen, so none of them loses the reader", () => {
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean),
+  const files = execFileSync("git", ["ls-files", "-z", "*"], { cwd: root, encoding: "utf8" })
+      .split("\0")
+      .filter(Boolean),
     lost = [];
   let read = 0;
   for (const file of files) {

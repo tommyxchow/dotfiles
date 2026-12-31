@@ -311,7 +311,7 @@ test("nothing the Inbox and Spaces draw from takes a note straight from Herdr", 
         from.startsWith("./shared/") ? from.slice(2) : new URL(from, new URL(path, root)).href.slice(root.href.length),
       );
   };
-  for (const list of ["inbox", "spaces"]) look(`mods/tc-side/${list}.js`);
+  for (const list of ["mods/tc-side/inbox.js", "mods/tc-side/spaces.js"]) look(list);
   assert.ok(seen.size > 100, `${seen.size} files`);
   assert.deepEqual(straight, []);
 });

@@ -71,6 +71,7 @@ const commandLabels = new Map([
   ["sips", "image edit"],
   ["ffmpeg", "video"],
 ]);
+// Only names, no links: these label a command and nothing here runs them, so .github/covering.mjs skips each list marked like this.
 const nodeScripts = new Map([
   ["herdr-app/win.mjs", "test window"],
   ["herdr-app/film.mjs", "motion check"],
@@ -80,6 +81,7 @@ const nodeScripts = new Map([
   ["tldr/report.mjs", "PR report"],
   ["retro/day.mjs", "retro"],
 ]);
+// Only names, no links.
 const shellScripts = new Map([
   ["herdr-app/photos.sh", "screenshots"],
   [".github/linux-tests.sh", "repo tests"],
@@ -88,6 +90,8 @@ const shellScripts = new Map([
   ["hq/hq-wait.sh", "HQ wait"],
   ["hq/finished-workers.sh", "finish workers"],
 ]);
+// Only names, no links.
+const pictureScripts = new Set(["uat/picture.mjs", "picture.mjs", "./picture.mjs"]);
 const tools = ["Edit", "Write", "Grep", "Glob", "Agent", "Skill", "SendMessage", "TaskOutput", "SubagentHandback"];
 
 // Only accept simple words. A backslash outside quotes can escape the
@@ -110,7 +114,7 @@ function shellLabel(value) {
     const [, runner, target] = head;
     const file = target.replace(/["']/g, "").split(/[/\\]/).slice(-2).join("/");
     if (runner === "node") {
-      if (file === "uat/picture.mjs" || file === "picture.mjs" || file === "./picture.mjs")
+      if (pictureScripts.has(file))
         return /^[ \t]+--check(?:\s|$)/.test(command.slice(head[0].length)) ? "picture check" : "picture";
       if (nodeScripts.has(file)) return nodeScripts.get(file);
     } else if (file.endsWith(".sh")) {

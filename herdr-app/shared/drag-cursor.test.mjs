@@ -1,7 +1,7 @@
 // Tests for drag-cursor.js: the pointer's look holds until what's dragged is let go, wherever the hand goes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { find, host, loadMod, style } from "../test/fake-host.mjs";
@@ -9,16 +9,7 @@ const { sidebarGrip } = await loadMod("../shared/sidebar-grip.js");
 
 const app = join(dirname(fileURLToPath(import.meta.url)), ".."),
   read = (file) => readFileSync(join(app, file), "utf8"),
-  drawn = [
-    "shared",
-    ...readdirSync(join(app, "mods"), { withFileTypes: true }).flatMap((one) =>
-      one.isDirectory() ? [`mods/${one.name}`] : [],
-    ),
-  ].flatMap((folder) =>
-    readdirSync(join(app, folder))
-      .filter((name) => name.endsWith(".js"))
-      .map((name) => `${folder}/${name}`),
-  );
+  drawn = globSync(["shared/*.js", "mods/*/*.js"], { cwd: app }).map((file) => file.replaceAll("\\", "/"));
 
 // What follows the pointer all over the window and holds nothing, or holds it another way.
 const NOT_HELD = {

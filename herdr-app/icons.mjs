@@ -7,7 +7,7 @@
 //
 // Not here, and not the set's: the agents' and tools' logos, the characters and what they hold, the confetti, and
 // the marks that are a state and no icon, like the ring that turns.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -369,13 +369,10 @@ const nameOf = (file) => path.basename(file, ".svg");
 export const isListed = (name) => name in ICONS;
 // Every icon file there is, as mod/file.svg. One name can be in more than one mod's folder, and is one drawing.
 export const files = () =>
-  readdirSync(MODS)
-    .filter((mod) => existsSync(path.join(MODS, mod, "mod.json")))
-    .flatMap((mod) =>
-      readdirSync(path.join(MODS, mod))
-        .filter((file) => file.endsWith(".svg"))
-        .map((file) => `${mod}/${file}`),
-    );
+  globSync("mods/*/*.svg", { cwd: path.join(MODS, "..") })
+    .map((file) => file.replaceAll("\\", "/").slice("mods/".length))
+    .filter((file) => existsSync(path.join(MODS, path.dirname(file), "mod.json")))
+    .sort();
 
 // Every drawing that stands beside words, with where its ink is, as shared/ink.js has it. Not the steps between two of them, which only show as one turns.
 const BESIDE_WORDS = /^(animal-\w+-(14|stands|looks)|(claude|opencode)-14)$/,
