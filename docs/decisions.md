@@ -253,8 +253,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   it stays in the turn and runs `wait-for --job`, which returns within 225
   seconds, under the five minutes. Ending the turn at each check-in instead
   would have woken HQ every time. For that wait to stay in the foreground, a
-  worker's commands move to the background at 240 seconds, not 60. A CI result
-  that lands after the close still reads the chat again. `--cache 1h` is for a
+  worker's commands move to the background at 240 seconds, not 60. **CI is no
+  longer waited for in the turn (2026-12-31)**: 12 of 17 closes came 8 to 28
+  minutes after the install for it. A CI result that lands after the close still reads the chat again. `--cache 1h` is for a
   worker that goes back and forth with me, and it's picked only at the start,
   since changing it writes the whole chat again. `token-spend pauses` shows
   what the pauses and check-ins cost.

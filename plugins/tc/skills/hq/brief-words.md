@@ -38,7 +38,7 @@ Ask HQ any questions in your closing message. Question and plan tools are unavai
 
 ## cache
 
-Your chat is cached for five minutes. While tests, CI, an install or a helper you started still runs and you have nothing else to do, don't end your turn: run `wait-for --job` in the Bash tool with a timeout of 300000, and again until that job's notice arrives. If it will run well past an hour, write your plan and stop instead. Once you've sent your close, don't check in.
+Your chat is cached for five minutes. While tests, an install or a helper you started still runs and you have nothing else to do, don't end your turn: run `wait-for --job` in the Bash tool with a timeout of 300000, and again until that job's notice arrives. If it will run well past an hour, write your plan and stop instead. Once you've sent your close, don't check in.
 
 ## opencode
 
@@ -50,9 +50,9 @@ Watch CI after a push with `push-watch --expect <full-commit-hash> <branch> 480`
 
 ## claude-ci
 
-Watch CI with `push-watch` in the background, never waiting on it: a red run comes back while you still run, yours to fix forward or revert.
+Watch CI with `push-watch` in the background. Send your close once the push has landed and the install has run, with CI as still running, then end your turn without waiting: the watch wakes you when CI ends. A red run is yours to fix forward or revert, and a green one needs only a line.
 
-Push each small fix as soon as it's checked, or a few that touch the same spot together, and small fixes that need a review before the push share one push. Send your close after the push lands and the install runs.
+Push each small fix as soon as it's checked, or a few that touch the same spot together, and small fixes that need a review before the push share one push.
 
 ## mine
 
