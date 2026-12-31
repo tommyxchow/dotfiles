@@ -470,7 +470,7 @@ const COPY_MAX = 4000,
   STEPS_MOST = 8,
   STEP_MAX = 160;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
-const PICTURE = /\.(?:png|jpe?g|gif|webp|svg)$/i; // What a button calls one (request-pictures.js).
+const PICTURE = /\.(?:png|jpe?g|gif|webp|svg|mp4|m4v|mov|webm|mkv)$/i; // What a button calls one (request-pictures.js).
 function idea(args, now = Date.now()) {
   const { positionals, values } = parseArgs({
     args,

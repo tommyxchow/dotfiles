@@ -15,7 +15,7 @@ import { Motion, checkOver } from "./shared/motion.js";
 const hasPixels = (path) => /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(path ?? "");
 const DONE_MS = 1500; // As long as the check on Docs' other copy buttons.
 const LEAST = 120; // A picture smaller than this either way is a badge or an icon, and the button would cover it.
-const INSET = 8; // How far the button is from the picture's corner.
+export const INSET = 8; // How far the button is from the picture's corner.
 
 // One for each page. A picture is { id, path, file }: `path` is Herdr's own copy, which is what's on
 // screen, and `file` the picture in the doc's folder. `back` gives the page the keyboard. What's copied is the whole picture, also where a
@@ -114,8 +114,22 @@ export class Pictures {
   // says that a press anywhere on the picture enlarges it, so it only looks like a button, and the press goes through it.
   // Where a press does something else, `opens` is what that button does. `over` is what the pointer is on where that isn't one picture, and
   // `ask(e)` what a right click does then. `name` is what the buttons call the one they're for,
-  // and `run(press)` does a copy where the view it's drawn in can go before that's done.
-  frame(theme, el, picture, { wide, high, opens = false, over: on = picture.id, ask = null, name = null, run = null }) {
+  // `from(bounds)` hears where the buttons are as that one is pressed, and `run(press)` does a copy where the view it's drawn in can go before that's done.
+  frame(
+    theme,
+    el,
+    picture,
+    {
+      wide,
+      high,
+      opens = /** @type {boolean | ((cx: any) => void)} */ (false),
+      over: on = picture.id,
+      ask = null,
+      name = null,
+      run = null,
+      from = null,
+    },
+  ) {
     const t = dress(theme),
       { corner, rim } = lookOf(t),
       { id } = picture,
@@ -149,7 +163,12 @@ export class Pictures {
               e.child(
                 div()
                   .id(`enlarge-in-${id}`)
-                  .when(typeof opens === "function", (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
+                  .when(typeof opens === "function", (e) =>
+                    e.on_mouse_down("left", (e, cx) => {
+                      cx.stop_propagation();
+                      from?.(e.bounds);
+                    }),
+                  )
                   .child(
                     iconButton(
                       `enlarge-${id}`,

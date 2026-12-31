@@ -40,7 +40,6 @@ import { together } from "./shared/carry-on.js";
 import { DOC_LIST, DOC_WORDS, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { tell, tellOrWrite, tellSame, told, toldKept, withoutTime } from "./shared/tell.js";
-import { firstFrame } from "./clip.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/doc-paths.js";
 import { job } from "./shared/stalls.js";
@@ -1140,7 +1139,7 @@ const pinnedOn = () =>
     .map((key) => commentsOn({ key }))
     .flatMap(({ list, drafts }) => [...list, ...drafts])
     .flatMap(({ on, sent }) => (on?.spot?.file && !sent ? [on.spot.file] : []));
-export const copyImage = imageCopier("docs-images", pinnedOn, firstFrame);
+export const copyImage = imageCopier("docs-images", pinnedOn);
 
 export const folderThere = (dir) =>
   readdir(dir).then(

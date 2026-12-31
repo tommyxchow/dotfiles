@@ -15,6 +15,7 @@ import { openChange } from "./shared/open-changes.js";
 import { called } from "./shared/hq.js";
 import { startButton } from "./home-parts.js";
 import { Pointed, dayColumns, hue } from "./shared/charts.js";
+import { lengthOn } from "./shared/clip-mark.js";
 import { isVideo, splitBlocks } from "./shared/markdown.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
@@ -813,7 +814,7 @@ export class TodayFront {
       rows = plan.items.map((item, i) => {
         const question = on.linked[item.number],
           picture = seenOf(item.picture, true),
-          shot = picture && !isVideo(picture.src) && this.picture(on, `plan-${i}`, picture, item.says, 112, 63),
+          shot = picture && this.picture(on, `plan-${i}`, picture, item.says, 112, 63),
           done = ["live", "done", "answered"].includes(item.stands),
           state = phase === "night" && ["working", "next"].includes(item.stands) ? "Still open" : labels[item.stands];
         return h_flex()
@@ -904,7 +905,8 @@ export class TodayFront {
     const drawn =
       found?.path && (isSmall ? copy(found.path, whole, all?.width ?? w, all?.height ?? h, cx) : found.path);
     if (!drawn) return box.child(pictureBlock(t, key, wide, high, Boolean(found?.slow)));
-    const open = (_e, cx) => enlarge.open({ path: found.path, size: whole, alt: title, id: key, src }, doc, cx);
+    const { clip = null } = found,
+      open = (_e, cx) => enlarge.open({ path: found.path, size: whole, clip, alt: title, id: key, src }, doc, cx);
     return box
       .cursor_pointer()
       .when(enlarge.away === key, (el) => el.opacity(0)) // It's on its way out of here or back, and would be there twice.
@@ -943,7 +945,8 @@ export class TodayFront {
       )
       .children(cornersOver(t))
       .child(boxEdge(t))
-      .when(wide >= SIGNED, signed(t, key, open));
+      .children(lengthOn(found, wide, 8))
+      .when(wide >= SIGNED, signed(t, key, open, clip));
   }
   // A story's words, which lead to its doc, or to its place in Activity where it has none.
   words({ t, doc, follow, story }, id, one, el) {
@@ -1100,7 +1103,7 @@ export class TodayFront {
     const its = seenOf(one.picture, true),
       src = its && this.src(t, its),
       found = its && this.asked.has(src) ? picture(src, doc, cx) : null;
-    return !its || isVideo(its.src) || (found && !found.path && !found.loading) ? null : its;
+    return !its || (found && !found.path && !found.loading) ? null : its;
   }
   // `isSet` is for one with no picture, whose words are what's seen. Of what you asked the answer is the news.
   smallWords(on, key, one, wide, isSet) {
@@ -1491,10 +1494,7 @@ export class TodayFront {
     const { t, openDay, stacks } = on,
       picture = seenOf(on.front.day ? clearOf(whole) : whole, true),
       wide = stacks ? 132 : 208,
-      its =
-        picture && !isVideo(picture.src)
-          ? this.picture(on, "before", picture, title, wide, Math.round(wide * SHAPE))
-          : null;
+      its = picture ? this.picture(on, "before", picture, title, wide, Math.round(wide * SHAPE)) : null;
     return v_flex().child(
       h_flex()
         .items_center()

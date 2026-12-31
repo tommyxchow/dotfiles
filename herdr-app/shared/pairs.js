@@ -5,6 +5,7 @@
 // The line follows the pointer in a view of its own, so a move draws that and not the doc. Nothing in it but the line and one edge moves:
 // the before lies on the after, in a box as wide as the line is far, so each side's name goes under the line by itself.
 
+import { lengthOf } from "./clip-length.js";
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { showPair } from "./ask-picture.js";
@@ -75,11 +76,12 @@ const handleAt = (x, wide) => {
 };
 const keyOf = (group) => group.names.get(group.first);
 
-export const pairName = (t, key, name, side, room) =>
+// `lift` px up, over what's at the foot, like a video's controls.
+export const pairName = (t, key, name, side, room, lift = 0) =>
   h_flex()
     .id(`pair-name-${key}-${side}`)
     .absolute()
-    .bottom(INSET)
+    .bottom(INSET + lift)
     .map((e) => (side ? e.right(INSET) : e.left(INSET)))
     .h(NAME)
     .px(8)
@@ -235,17 +237,17 @@ export class Pairs {
   // What drawPiece takes as `group`. `picture(i)` is what's known of one, `came(i)` whether it's faded in, `away` whether one flies out of here,
   // `framed(t, el, i, more)` adds the buttons and the menu of picture i, and `pinned(t, el, i, wide, high)` its comments. `rest(i)` hears
   // which of the two shows more once the line is let go, and `open(i, cx)` enlarges both. `words(i)` has the `onSelect` of its words,
-  // and whether they're new.
-  parts(t, { doc, group, room, column, picture, came, away, framed, pinned, rest, open, words }) {
+  // and whether they're new. `player(t, wide)` is what plays a video among them, as { sides, bar, hover, lift }, and `sides` null before it plays.
+  parts(t, { doc, group, room, column, picture, came, away, framed, pinned, rest, open, words, player = null }) {
     const key = `${doc.key}|${group.first}`,
       [before, after] = group.all,
       both = [before, after].map(picture),
       { wide, high } = room.shown,
-      now = [wide, high, away, ...both.map(({ path }) => path)].join("|");
+      now = [wide, high, away, ...both.map(({ path }) => path), player?.up].join("|");
     const more = () => (this.share(group) > 0.5 ? before : after),
       rests = () => this.onPage(() => rest(more()));
     // Of the after, only the comments right of the line: one under the before would take a press that nobody sees it for.
-    const layer = (t, i, from = 0) => {
+    const layer = (t, i, from = 0, moves = null) => {
       const corner = nested(lookOf(t).corner, 1);
       return pinned(
         t,
@@ -256,7 +258,20 @@ export class Pairs {
           .h(high)
           // Under a see-through Before, so the After doesn't show through its pixels.
           .when(i === before, (e) => e.rounded(corner).bg(t.background))
-          .child(image(picture(i).path).w(wide).h(high).rounded(corner)),
+          .child(image(picture(i).path).w(wide).h(high).rounded(corner))
+          .children(
+            moves
+              ? [
+                  div()
+                    .absolute()
+                    .top(0)
+                    .left(0)
+                    .w(wide)
+                    .h(high)
+                    .child(moves[i === before ? 0 : 1]),
+                ]
+              : [],
+          ),
         i,
         wide,
         high,
@@ -265,6 +280,7 @@ export class Pairs {
     };
     const draw = (t) => {
       this.drew.set(key, now);
+      const plays = player?.(t, wide) ?? null;
       const share = this.share(group),
         x = Math.round(share * wide),
         dragged = this.drag?.key === keyOf(group),
@@ -298,18 +314,19 @@ export class Pairs {
             .on_window_mouse_up("left", (_e, cx) => this.up(group, rests, cx)),
         )
         .child(
-          layer(t, after, x)
+          layer(t, after, x, plays?.sides)
             .left(0)
-            .child(pairName(t, key, group.sides[1], 1, wide - x)),
+            .child(pairName(t, key, group.sides[1], 1, wide - x, plays?.lift)),
         )
         .child(
           moves(div().id(`pair-before-${key}`).absolute().top(0).left(0).h(high).w(x).overflow_hidden(), "width").child(
-            layer(t, before)
+            layer(t, before, 0, plays?.sides)
               .left(0)
-              .child(pairName(t, key, group.sides[0], 0, x)),
+              .child(pairName(t, key, group.sides[0], 0, x, plays?.lift)),
           ),
         )
-        .children(divider(key, x, wide, high, dragged, down, moves, nested(lookOf(t).corner, 1)));
+        .children(divider(key, x, wide, high, dragged, down, moves, nested(lookOf(t).corner, 1)))
+        .when(Boolean(plays), (e) => e.on_hover(plays.hover).child(plays.bar));
       return framed(t, stage, corner, {
         wide,
         high,
@@ -409,12 +426,13 @@ export class PlainPairs extends Pairs {
   plain(t, { doc, group, room, column, picture, ahead = none }) {
     const now = (i) => forTheme(picture(i), t);
     const pictures = group.all.map((i, side) => {
-      const { path, light, size, file } = picture(i),
+      const { path, light, size, file, clip } = picture(i),
         block = doc.blocks[i];
       return {
         path,
         light,
         size,
+        clip,
         file: file ?? (block && resolvePath(block.src, doc.path)),
         alt: block?.alt,
         name: group.sides[side],
@@ -426,7 +444,14 @@ export class PlainPairs extends Pairs {
     };
     return this.parts(t, {
       doc,
-      group,
+      // A video here is only its first frame, so each name has how long its own is.
+      group: {
+        ...group,
+        sides: group.sides.map((name, side) => {
+          const { clip } = pictures[side];
+          return clip?.seconds ? `${name} ${lengthOf(clip.seconds)}` : name;
+        }),
+      },
       room,
       column,
       picture: now,

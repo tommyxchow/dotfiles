@@ -48,6 +48,7 @@ import {
   readingLine,
   subheadingLine,
 } from "./look.js";
+import { playsBig } from "./saved-picture.js";
 import { OVER, PULSE } from "./skeleton.js";
 import { partOf } from "./stalls.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -1190,7 +1191,7 @@ export function drawPiece(
     filled = null,
     away = false,
     group = null,
-    framed = (el, _picture) => el,
+    framed = (el, its) => (its.clip ? playsBig(t, its.id, el, its) : el), // Or a video would be a still nobody can play.
     fresh = null,
     freshNames = [],
     marks = [],
@@ -1372,6 +1373,8 @@ export function drawPiece(
                 path,
                 src: block.src,
                 clip, // What's known of a video, whose first frame this is.
+                size,
+                alt: block.alt,
                 wide: shown,
                 high: size && (room?.high ?? (shown * size.height) / size.width),
                 opens: Boolean(openPicture),

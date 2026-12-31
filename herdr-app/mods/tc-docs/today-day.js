@@ -83,10 +83,9 @@ export function dayParts(day, { head, lead = null, first = [], said = [] }) {
 
 // ---- the big things
 
-// The part of a picture that's shown, [wide, high], or null for one told in words. A video plays only as wide as the page.
+// The part of a picture that's shown, [wide, high], or null for one told in words.
 const sizeOf = ({ picture }) => {
   const its = seenOf(picture, true);
-  if (isVideo(seenOf(picture)?.src ?? "")) return null;
   if (!its || !isClear(picture)) return null;
   return its.view?.slice(2) ?? its.size ?? UNREAD;
 };

@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { lengthOf } from "../herdr-app/mods/tc-docs/clip-size.js";
+import { lengthOf } from "../herdr-app/shared/clip-length.js";
 import { shownLetter } from "../herdr-app/shared/decision.js";
 import { codeOf, headless, imagesIn, isVideo, joining, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";

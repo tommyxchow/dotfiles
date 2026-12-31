@@ -9,7 +9,7 @@ Look here when you add one. Numbers are a live chart. Screens and diagrams are p
 - **Before adding a batch of pictures or videos**, check how much space `~/docs` will use. At 3 GiB or more, flag the size and look for duplicates. Keep originals and ask before deleting anything.
 - **A before and after are a pair**, two files on one line, both the same size: `![Before: what was wrong](a.png) ![After: what it does now](b.png)`. Docs lays them over each other with a line I drag.
 - **A result with several views is a group, each view its own file**, under the words it belongs to, so seven topics are seven places and never one tall sheet. Put a group's lines right under each other, each with a caption, and Docs shows them in the room of one. It hides all but one, so a question's options keep an empty line between or go on one sheet.
-- **A video** is written as a picture is, `![what it shows](clip.mp4)`. It plays for up to 60 seconds without its sound, so keep it to about ten.
+- **A video** is written as a picture is, `![what it shows](clip.mp4)`. It works wherever a picture does: in a group, as one side or both of a before and after, on a question, on Today, and with my comments on one moment of it. It plays for up to 60 seconds without its sound, so keep it to about ten. Its first frame stands for it until I press play, and in the phone PDF, so start on one that shows what it's about.
 
 ## Diagrams
 

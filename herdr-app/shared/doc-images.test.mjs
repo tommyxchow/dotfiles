@@ -166,18 +166,24 @@ test("a picture taken again at the same width and another height has its new roo
 });
 
 test("a video on another computer is never looked at, since that would sign in there", async () => {
-  host.reset({ appHome: tempFolder("doc-images-") });
+  const asked = [];
+  host.reset({
+    appHome: tempFolder("doc-images-"),
+    exec: async (_program, args) => {
+      asked.push(args.at(-2));
+      return { code: 0, stdout: JSON.stringify({ name: "a.jpg", seconds: 9, width: 64, height: 48 }), stderr: "" };
+    },
+  });
   const { imageCopier } = await loadMod("../shared/doc-images.js"),
-    asked = [],
-    copy = imageCopier(
-      "docs-images",
-      undefined,
-      async (path) => (asked.push(path), { path: "a.jpg", size: null, clip: {} }),
-    );
+    copy = imageCopier("docs-images");
   const at = (src) => copy(src, "C:/docs/plan.md", async () => {});
   assert.equal(await at("//host/share/x.mp4"), null);
   assert.deepEqual(asked, []);
-  assert.equal((await at("x.mp4")).path, "a.jpg");
+  assert.deepEqual(await at("x.mp4"), {
+    path: "docs-images/a.jpg",
+    size: { width: 64, height: 48 },
+    clip: { seconds: 9, file: "C:/docs/x.mp4" },
+  });
   assert.deepEqual(asked, ["C:/docs/x.mp4"]);
 });
 

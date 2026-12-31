@@ -293,7 +293,11 @@ test("two pictures on one line that start with their names are a pair, and any o
   assert.deepEqual(sides("![Before: x](a.png) ![Before: y](b.png)"), apart);
   assert.deepEqual(sides("See ![Before: x](a.png) ![After: y](b.png)"), apart, "with words on the line");
   assert.deepEqual(sides("![CI: passing](//a.dev/ci.svg) ![License: MIT](//a.dev/l.svg)"), apart, "badges");
-  assert.deepEqual(sides("![Before: x](a.mp4) ![After: y](b.png)"), apart, "a video");
+  assert.deepEqual(
+    sides("![Before: x](a.mp4) ![After: y](b.png)"),
+    sides("![Before: x](a.png) ![After: y](b.png)"),
+    "a video too",
+  );
 });
 
 test("pictures on lines that touch are a group, and any others are each their own", () => {

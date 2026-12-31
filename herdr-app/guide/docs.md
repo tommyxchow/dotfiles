@@ -79,6 +79,15 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.
   It stops where nobody sees it: a piece that ends without its view having been drawn again holds there. On a Mac it takes `ffmpeg-full`, since
   Homebrew's plain `ffmpeg` can't make a WebP; without it a press opens the clip in the computer's own player.
+  - One `Clips` per page has the only one that's up, so playing another stops it. A pair is one player with a side for each, on one clock. It's named by
+    both of its sides, or the same video by itself would be taken for it. A pair's enlarged view is another copy of Docs, so `openPair` hands it the second.
+  - A comment on a video is on one frame of one version of it: `spot.second`, half a frame past it, and the name in `spot.file`. Only the player knows which shows
+    (`Clips.frameOf`), since the page can have read a newer video by then. A still picture beside one has no second, which `secondOf` in `tc-docs/main.js` says.
+    After a change to the player, turn up the seeds of "at random" in `clip.test.mjs`: it presses at random and checks that what a comment is on never moves.
+  - `framesAt` in `clip.mjs` takes a send's frames in one go and counts them as the pieces do, since a screen recording can have them only where something moved.
+  - How long one is can be known before its first frame is on disk (`doc-pictures.js`), so the player waits for its `path`.
+  - Anywhere smaller, like the Inbox, Home, Activity, Files and Changes, it's its first frame with its length on it (`shared/clip-mark.js`), and a press opens it
+    large and playing (`playsBig` in `shared/saved-picture.js`). An agent card's own pictures are PNGs `picture.mjs` made, so none is ever a video.
 
 ## Marks and older words
 

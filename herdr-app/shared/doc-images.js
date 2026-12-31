@@ -43,6 +43,14 @@ export const forTheme = (picture, t) => (picture?.light && !isDark(t) ? { ...pic
 // How big each picture was when a panel last read it, by its file, so its place is right the next time from the first draw.
 const sizes = (globalThis.tcPictureSizes ??= new Map());
 export const sizeOf = (path) => sizes.get(path) ?? null;
+// A video's first frame as a picture, in a folder of Herdr's, and `clip`, what's known of the video: { file, seconds, sound }.
+async function firstFrame(path, folder) {
+  const to = `${appHome().replace(/\\/g, "/")}/${folder}`,
+    { code, stdout } = await helperOnPc("tc-docs/clip.mjs", ["first", seenOnPc(path), to], { timeout: 40_000 });
+  if (code !== 0) return null;
+  const { name, width, height, ...clip } = JSON.parse(stdout);
+  return { path: `${folder}/${name}`, size: { width, height }, clip: { ...clip, file: path } };
+}
 export const sameSize = (a, b) => a?.width === b?.width && a?.height === b?.height;
 
 // A picture for a page that's up already. What it is meanwhile, `waits` from the start, goes to `tell` as more of it is known: its `size`, as
@@ -78,8 +86,8 @@ export async function pictureIn(copy, src, from, cx, tell) {
 
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
 // time Herdr does. Copies made since stay, because another open page may still be drawing one, and so do those `keeps` names,
-// for a page that draws what it had before a reload. `video` makes a video's first frame, for a page that can play one.
-export function imageCopier(name, keeps = () => [], video = null) {
+// for a page that draws what it had before a reload.
+export function imageCopier(name, keeps = () => []) {
   const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`,
     jobs = new Map();
   const empty = async () => {
@@ -123,9 +131,9 @@ export function imageCopier(name, keeps = () => [], video = null) {
       ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.
     if (path?.startsWith("//")) return null;
-    if (video && isVideo(path)) {
+    if (isVideo(path)) {
       await once(jobs, "", empty, sleep);
-      const found = await video(path, name);
+      const found = await firstFrame(path, name);
       if (found) sizes.set(path, found.size);
       return found;
     }

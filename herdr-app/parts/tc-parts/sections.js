@@ -47,6 +47,8 @@ import { docChart } from "./docs/doc-chart.js";
 import { parseDoc } from "./docs/docs.js";
 import { aboutOf } from "./docs/about.js";
 import { Clips } from "./docs/clip.js";
+import { clipLength } from "./shared/clip-mark.js";
+import { playsBig } from "./shared/saved-picture.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
 import { whatChanged } from "./docs/was.js";
 import { goneMarks, gonePart, labelOf, marksIn, notes, notesOf, overMarks, shownAs } from "./docs/was-view.js";
@@ -3558,12 +3560,37 @@ const LIGHT = {
                   .h(high),
               ),
             { id: `sky-${i}`, path, wide, high, clip },
-            none,
           ),
         ]);
       },
       { make: () => new Clips() },
     ),
+    part("A video where nothing plays it in place: a press opens it big", (t) => {
+      const [[name, width, height]] = SKIES,
+        path = `mods/tc-docs/light-${name}.svg`,
+        small = (wide, clip) => {
+          const high = Math.round((wide * height) / width);
+          return div().relative().w(wide).h(high).child(image(path).w(wide).h(high)).child(clipLength(clip, wide));
+        };
+      const wide = READING / 2,
+        high = Math.round((wide * height) / width),
+        clip = { seconds: 72, file: "sky.mp4" };
+      return [
+        [
+          "On a question, a request or a page of Files",
+          h_flex().child(
+            playsBig(t, "sky-big", div().w(wide).h(high).child(image(path).w(wide).h(high)), {
+              path,
+              size: { width, height },
+              clip,
+              wide,
+            }),
+          ),
+        ],
+        ["In a group", small(64, clip)],
+        ["With no ffmpeg", small(64, { seconds: null })],
+      ];
+    }),
   ],
 };
 

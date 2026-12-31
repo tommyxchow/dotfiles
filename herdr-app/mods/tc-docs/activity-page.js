@@ -215,7 +215,7 @@ const alone = ({ entries, asks, decisions }) =>
         ? null
         : decisions[0].entries[0]))
     : null;
-const isPicture = (link) => /^(?!https?:).*\.(?:png|jpe?g|gif|webp)$/i.test(link);
+const isPicture = (link) => /^(?!https?:).*\.(?:png|jpe?g|gif|webp|mp4|m4v|mov|webm|mkv)$/i.test(link);
 // A story as an entry, for copying it to a chat and for where it goes on to.
 const asEntry = (tale, main = mainOf(tale)) => ({
   ...(main ?? { kind: tale.kind, at: tale.at, by: tale.by, report: "" }),

@@ -8,6 +8,7 @@
 // it, or takes along what's been written about the whole picture so far. While you're drawing a drag leaves ink (ink.js),
 // which a view of its own draws as the hand moves (pen.js).
 // The wheel still zooms, also halfway through a drag. An area can be moved and resized while its box is open, and ink moved.
+// On a video a click plays or pauses it, and its controls are at the foot of what shows of it (clip.js). A comment is on the frame it stands at.
 // The middle button held, or Space with the left one, moves the picture whatever else is on, over a pin and with a comment half written too,
 // as in Figma, Excalidraw and tldraw. Nothing else hears that press.
 //
@@ -34,6 +35,7 @@ import { boxEdge, cornersOver, noPicture, pictureBlock } from "./shared/page.js"
 import { cut } from "./shared/page-edge.js";
 import { ringedDot } from "./shared/ringed.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { INSET as CONTROLS, LIFT, atFoot } from "./clip.js";
 import {
   HANDLES,
   PIN_BOX,
@@ -79,6 +81,7 @@ const SAID = 480; // About as wide as the bar under it.
 const CORNER = 58; // What the close button takes of the corner it's in.
 const DRAGGED = 4; // A press that moves less than this is a click.
 const TINY = 10; // An area smaller than this on screen, both ways, was a click by a hand that moved, so it's a pin.
+
 const GRIP = 24,
   DOT = 9,
   ON_LINE = 2; // How big an area's handle is to grab and to look at, and how far off the area the middle of its line is.
@@ -96,6 +99,8 @@ const filling = (path, corner) =>
     .inset_0()
     .size_full()
     .rounded(corner - 1);
+
+const filled = (side) => div().absolute().top(0).left(0).size_full().child(side);
 
 function waitingIn(t, size, room) {
   if (!size) return div().id("waits-zoomed");
@@ -117,7 +122,10 @@ export class ImageView {
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
   // `crop` is for a place that shows a part of it: { left, top, width, height } of all of it, from that place's corner. It opens up as it grows.
-  constructor({ path, light = null, size, alt, id = null, from = null, crop = null, phase = "open" }, focus) {
+  constructor(
+    { path, light = null, size, alt, id = null, from = null, crop = null, phase = "open", clip = null },
+    focus,
+  ) {
     this.path = path;
     this.dark = path;
     this.light = light;
@@ -125,6 +133,8 @@ export class ImageView {
     this.size = size;
     this.alt = alt;
     this.id = id;
+    this.clip = clip; // What's known of a video, whose first frame the picture is.
+    this.player = null; // What plays it: { parts(room), toggle(), press() }, as of the last draw.
     this.from = from;
     this.crop = crop;
     this.phase = phase;
@@ -193,12 +203,13 @@ export class ImageView {
     const split = this.split();
     return x < split.left + split.x ? 0 : 1;
   }
-  compared(t, place, corner) {
+  compared(t, place, corner, moves) {
     const [before, after] = this.pair.shown,
       { left, x } = this.split();
     return [
       ...(after.below ? [filling(after.below, corner)] : []),
       filling(after.path, corner),
+      ...moves(1),
       div()
         .id("pair-before-zoomed")
         .absolute()
@@ -218,10 +229,11 @@ export class ImageView {
               .h(place.height)
               .rounded(corner - 1),
           ),
-        ),
+        )
+        .children(moves(0).map((el) => el.w(place.width).h(place.height))),
     ];
   }
-  slider(t, view) {
+  slider(t, view, lift = 0) {
     const { left, top, wide, high, x } = this.split(view),
       [before, after] = this.pair.shown;
     const down = (e, cx, on) => {
@@ -238,8 +250,8 @@ export class ImageView {
       .top(top)
       .w(wide)
       .h(high)
-      .child(pairName(t, "zoomed", before.name, 0, x))
-      .child(pairName(t, "zoomed", after.name, 1, wide - x))
+      .child(pairName(t, "zoomed", before.name, 0, x, lift))
+      .child(pairName(t, "zoomed", after.name, 1, wide - x, lift))
       .child(
         div()
           .id("pair-grip-zoomed")
@@ -586,7 +598,8 @@ export class ImageView {
     }
     if (drag.kind) {
       if (e.click_count < 2) marks?.put(this.pixelOf(drag.start), cx);
-    } else if (e.click_count === 2) {
+    } else if (this.player) this.player.press();
+    else if (e.click_count === 2) {
       if (!this.entered) this.go(this.fit(), cx);
     } else if (!this.zoomedIn()) {
       this.entered = true;
@@ -657,6 +670,7 @@ export class ImageView {
     close,
     {
       copy = null,
+      player = null,
       ask = null,
       comment = null,
       box: written = null,
@@ -671,6 +685,7 @@ export class ImageView {
     } = {},
   ) {
     const { among } = this;
+    this.player = player;
     const caption = this.caption(room),
       taken = EDGE + BAR + GAP + caption.tall;
     // It keeps the spare room once the box is gone, so the picture doesn't jump then.
@@ -815,6 +830,14 @@ export class ImageView {
                           : e.cursor_grab(),
               );
     const pictured = () => [this.below, path].filter(Boolean).map((one) => filling(one, corner));
+    // Its controls stay in sight however much of it is past the edges, and clear of the bar. They're away while you mark it, so no spot is under them.
+    const foot = size && {
+      left: Math.max(0, place.x) + CONTROLS,
+      right: Math.max(0, room.width - place.x - place.width) + CONTROLS,
+      bottom: Math.max(room.height - place.y - place.height, inside ? EDGE + BAR : 0) + CONTROLS,
+    };
+    const playing = foot && player?.parts(room.width - foot.left - foot.right),
+      moves = (side) => (playing?.sides ? [filled(playing.sides[side])] : []);
     return (
       stage
         .map(tipRoom(t, "zoomed", 12))
@@ -828,8 +851,9 @@ export class ImageView {
                 home && !this.from,
               )
                 .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
-                .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner)))
-                .when(!crop && !this.pair, (e) => e.children(pictured()))
+                .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner, moves)))
+                .when(Boolean(playing), (e) => e.on_hover(playing.hover))
+                .when(!crop && !this.pair, (e) => e.children([...pictured(), ...moves(0)]))
                 .when(Boolean(crop && !this.pair), (e) =>
                   e
                     .overflow_hidden()
@@ -839,7 +863,7 @@ export class ImageView {
                         .top(inner.top)
                         .w(inner.width)
                         .h(inner.height)
-                        .children(pictured()),
+                        .children([...pictured(), ...moves(0)]),
                     )
                     .child(
                       faded(div().id("zoomed-crop-edge").absolute().inset_0().size_full(), !home)
@@ -935,7 +959,8 @@ export class ImageView {
               : [this.pinned(t, view, pins, openPin, shape)]
             : [],
         )
-        .when(Boolean(this.pair && view), (e) => e.child(this.slider(t, view)))
+        .when(Boolean(this.pair && view), (e) => e.child(this.slider(t, view, playing ? LIFT : 0)))
+        .when(Boolean(playing && phase === "open" && !shape), (e) => e.child(atFoot(playing.bar, foot)))
         .when(Boolean(edge && inside && place.y < 0), (e) => e.child(across("top").top(0)))
         .when(Boolean(edge && inside && place.y + place.height > room.height), (e) =>
           e.child(across("bottom").bottom(0)),
@@ -1112,7 +1137,13 @@ export class ImageView {
     const kinds = (all, gap) => h_flex().flex_none().gap(gap).items_center().children(all.filter(Boolean));
     const looks = [
       has.steps && [
-        step("zoomed-prev", "arrow-left", { title: "Previous image", keys: ["←"] }, -1, among.at > 1),
+        step(
+          "zoomed-prev",
+          "arrow-left",
+          { title: among.names?.[0] ?? "Previous image", keys: ["←"] },
+          -1,
+          among.at > 1,
+        ),
         has.count &&
           div()
             .id("zoomed-at")
@@ -1124,7 +1155,13 @@ export class ImageView {
             .map(textStyle.label)
             .text_color(t.foreground)
             .child(figures(count, TEXT)),
-        step("zoomed-next", "arrow-right", { title: "Next image", keys: ["→"] }, 1, among.at < among.of),
+        step(
+          "zoomed-next",
+          "arrow-right",
+          { title: among.names?.[1] ?? "Next image", keys: ["→"] },
+          1,
+          among.at < among.of,
+        ),
       ],
       has.zoom && [
         button(

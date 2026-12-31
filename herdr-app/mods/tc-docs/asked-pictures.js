@@ -2,6 +2,7 @@
 // that isn't there or has no size to draw it at, like an SVG, and undefined while it's read.
 
 import { fileOf } from "./shared/activity-view.js";
+import { lengthOn } from "./shared/clip-mark.js";
 import { forTheme, imageCopier } from "./shared/doc-images.js";
 import { lookOf } from "./shared/look.js";
 import { PlainPairs, fitsOver } from "./shared/pairs.js";
@@ -74,6 +75,10 @@ export function peek(t, id, link, picture) {
     { full: fileOf(link), dark: whole(picture.path), light: picture.light ? whole(picture.light) : null },
     frame
       .pt(Math.max(0, (PEEK_HIGH - 2 - high) / 2))
-      .child(drawn({ image: forTheme(picture, t).path, width: wide, high })),
+      .relative()
+      .child(drawn({ image: forTheme(picture, t).path, width: wide, high }))
+      .children(lengthOn(picture, wide, 4)),
+    undefined,
+    { clip: picture.clip ?? null },
   );
 }

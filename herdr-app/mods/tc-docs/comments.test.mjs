@@ -2812,6 +2812,89 @@ test("a pin is sent with its spot when no close-up can be cut", async () => {
   );
 });
 
+test("a pin on a video is on the frame it was put on: it's sent with its second, and shows on no other", async () => {
+  const page = await pinning(),
+    { docs } = page;
+  let now = 4.25;
+  const { imageOf } = docs;
+  docs.imageOf = (block) => ({ ...imageOf(block), clip: { file: "/fake/one.mp4", seconds: 9 } });
+  page.draw();
+  Object.assign(docs.clips, { frameOf: () => ({ second: now, copy: null }), shows: (second) => second === now });
+  await page.press(10, 20);
+  page.type("Too fast");
+  assert.equal(page.pins().length, 1);
+  await page.click("comment-add");
+  now = 0;
+  assert.equal(page.pins().length, 0);
+  const words = await page.send();
+  assert.match(words, /\n   > Video: .*\n   > Frame: at 4\.25 s\n   > Spot: 10, 20 of 2000 × 1000 px\n/);
+  assert.equal(page.asked[0].pins[0].second, 4.25);
+});
+
+test("an area on a video keeps its frame when it's moved while another shows", async () => {
+  const page = await pinning(),
+    { docs } = page,
+    { imageOf } = docs;
+  docs.imageOf = (block) => ({ ...imageOf(block), clip: { file: "/fake/one.mp4", seconds: 9 } });
+  page.draw();
+  Object.assign(docs.clips, { frameOf: () => ({ second: 4.25, copy: "docs-ready/older.jpg" }), shows: () => true });
+  await page.drag([1000, 200], [1700, 600]);
+  page.type("Too wide");
+  Object.assign(docs.clips, { frameOf: () => ({ second: 0, copy: null }), shows: () => false });
+  const { marks, pins } = docs.pinsOver(
+    (await import("../../test/fake-modules/herdr.mjs")).theme(),
+    docs.zoomed,
+    docs.commentedAt(docs.zoomed),
+  );
+  marks.reshape(pins[0].id, [900, 100, 1600, 500]);
+  const { area, second, file } = page.area();
+  assert.deepEqual([area, second, file], [[900, 100, 1600, 500], 4.25, "older.jpg"], "and the version it was put on");
+  // Moved on its own frame of a newer version, it's on that one.
+  Object.assign(docs.clips, { frameOf: () => ({ second: 4.25, copy: "docs-ready/newer.jpg" }), shows: () => true });
+  marks.reshape(pins[0].id, [800, 100, 1500, 500]);
+  assert.deepEqual([page.area().second, page.area().file], [4.25, "newer.jpg"]);
+});
+
+test("beside a video a picture's pins are on no frame, so they're there whichever shows", async () => {
+  const { docs } = await enlarged(),
+    clip = { file: "/fake/two.mp4" },
+    view = {
+      pair: {
+        shown: [
+          { index: 1, clip: null },
+          { index: 2, clip },
+        ],
+      },
+    };
+  assert.equal(docs.secondOf(view, { index: 1, spot: {} }), null);
+  assert.equal(docs.secondOf(view, { index: 2, spot: {} }), 0);
+  assert.equal(docs.secondOf(view, { index: 2, spot: { second: 3 } }), 3);
+  const [pair, alone] = [
+    { pair: view.pair, clip: null, path: null },
+    { clip, path: "b.jpg", pair: null },
+  ].map((one) => docs.playedIn(one).file);
+  assert.notEqual(pair, alone);
+});
+
+test("a video known before its first frame is there waits for it, and still plays then", async () => {
+  const { docs, cx } = await enlarged(),
+    asked = [],
+    view = { clip: { file: "/fake/one.mp4", seconds: 6 }, path: null, pair: null, plays: true };
+  docs.clips.ready = (file, _tracks, _cx, { plays }) => asked.push([file, plays]);
+  docs.readyClip(view, cx);
+  assert.deepEqual([asked, view.plays], [[], true]);
+  docs.readyClip(Object.assign(view, { path: "docs-images/one.jpg" }), cx);
+  assert.deepEqual([asked, view.plays], [[["/fake/one.mp4", true]], false]);
+});
+
+test("a pair of a picture and a video is the same one in either theme, and as the whole picture comes", async () => {
+  const { docs } = await enlarged(),
+    video = { path: "docs-images/b.jpg", clip: { file: "/fake/b.mp4" } },
+    named = (path) => docs.playedIn({ pair: { shown: [{ path, file: "/fake/a.png" }, video] } }).file;
+  assert.equal(named("docs-images/a.png"), named("docs-images/a-light.png"));
+  assert.equal(named("docs-ready/a-960.png"), named("docs-images/a.png"));
+});
+
 // ---- areas
 
 test("a drag while commenting draws a box, and what's sent says its corners in the picture's own pixels, its marks and its crop", async () => {

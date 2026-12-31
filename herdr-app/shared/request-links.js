@@ -1,6 +1,7 @@
 // What the buttons for a request's links say, on Home and in the Inbox alike.
 
 import { linkName } from "./activity-view.js";
+import { isVideo } from "./markdown.js";
 import { PICTURE } from "./request-pictures.js";
 
 // What each link's button says: "Doc", or "Open the doc" where it's a step you take beside "I've done it" (`isStep`). Of several docs it's
@@ -8,7 +9,15 @@ import { PICTURE } from "./request-pictures.js";
 const DOC = /\.md(?:#.*)?$/i,
   CHANGE = /\/(?:commit|pull)\//;
 const kindOf = (link) =>
-  PICTURE.test(link) ? "Picture" : DOC.test(link) ? "Doc" : CHANGE.test(link) ? "What changed" : linkName(link);
+  isVideo(link)
+    ? "Video"
+    : PICTURE.test(link)
+      ? "Picture"
+      : DOC.test(link)
+        ? "Doc"
+        : CHANGE.test(link)
+          ? "What changed"
+          : linkName(link);
 export function linkLabels(links, names, { isStep = false } = {}) {
   const kinds = links.map(kindOf),
     many = kinds.filter((kind) => kind === "Doc").length > 1,

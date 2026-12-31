@@ -619,7 +619,7 @@ function sidesOf(line, images) {
   });
   return names.every(Boolean) && names[0] !== names[1] ? names : null;
 }
-const isFile = (src) => !/^\s*(?:[a-z][a-z\d+.-]+:|\/\/)/i.test(src) && !isVideo(src);
+const isFile = (src) => !/^\s*(?:[a-z][a-z\d+.-]+:|\/\/)/i.test(src);
 const DEEP = /^( {4,})(`{3,}|~{3,})/,
   LIST_ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\S/;
 const lead = (line) => /^ */.exec(line)[0].length;

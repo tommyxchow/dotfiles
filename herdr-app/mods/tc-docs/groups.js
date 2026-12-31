@@ -12,6 +12,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { unreadDot } from "./shared/news-dot.js";
+import { clipLength } from "./shared/clip-mark.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, lookOf, seenOver, textStyle } from "./shared/look.js";
@@ -24,6 +25,7 @@ import { helperOnPc } from "./shared/where.js";
 import { smallReady } from "./doc-pictures.js";
 import { MOST, SMALL, smallSize, widthOf } from "./picture-size.js";
 import { questionsIn, startOf } from "./questions.js";
+import { isVideo } from "./shared/markdown.js";
 import { pretty } from "./shared/pretty.js";
 
 const GOES = { duration: 240, easing: "ease-out" },
@@ -397,8 +399,8 @@ export class Groups {
           .child(
             track("under").children(
               others.flatMap(({ pos, index }) => {
-                const { path } = picture(index);
-                return path ? [cell(pos, pos).child(plainly(index, path))] : [];
+                const { path, still } = picture(index); // A video that stopped is as it was left.
+                return path ? [cell(pos, pos).child(plainly(index, still ?? path))] : [];
               }),
             ),
           )
@@ -466,6 +468,7 @@ export class Groups {
     const wide = Math.min(column, room.wide - most - (strip ? strip + INSET : MARK) - 2 * INSET),
       lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1))),
       row = strip ? SMALL + 2 * RING : ARROW;
+    const named = (i) => (isVideo(doc.blocks[i]?.src) ? "video" : "image");
     const arrow = (by, id, tip) =>
       iconButton(
         `${id}-${key}`,
@@ -481,7 +484,8 @@ export class Groups {
         copy = this.smallOf(path, size, cx),
         on = k === nth,
         { comment, fresh } = marks(i);
-      const id = `group-to-${key}-${k}`;
+      const id = `group-to-${key}-${k}`,
+        says = said[k] ?? `${clip ? "Video" : "Image"} ${k + 1}`;
       return h_flex()
         .id(id)
         .absolute()
@@ -492,8 +496,8 @@ export class Groups {
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .accessibility_label(said[k] ?? `Image ${k + 1}`)
-        .map(tipOn(t, id, said[k] ?? `Image ${k + 1}`))
+        .accessibility_label(says)
+        .map(tipOn(t, id, says))
         .on_click((_e, cx) => this.go(doc, group, i, cx))
         .child(
           div()
@@ -513,20 +517,7 @@ export class Groups {
                 .bg(t.selected)
                 .child((copy ? image(copy).rounded(lookOf(t).corner - 4) : div()).w(wide - 2).h(high - 2)),
             )
-            .children(
-              clip
-                ? [
-                    h_flex()
-                      .absolute()
-                      .top(0)
-                      .left(0)
-                      .size_full()
-                      .items_center()
-                      .justify_center()
-                      .child(svg("mods/tc-docs/play.svg").size(14).text_color("#ffffff")),
-                  ]
-                : [],
-            )
+            .children(clip ? [clipLength(clip, wide)] : [])
             .children(
               comment ? [badge(t, svg("mods/tc-docs/message-square-fill.svg").size(10).text_color(t.foreground))] : [],
             )
@@ -580,9 +571,9 @@ export class Groups {
             .justify_end()
             .gap(TIGHT)
             .children(mark ? [div().mr(4).child(mark)] : [])
-            .child(arrow(-1, "group-prev", "Previous image"))
+            .child(arrow(-1, "group-prev", `Previous ${named(all[nth - 1])}`))
             .child(div().flex_1().flex().justify_center().child(figures(count, TEXT)))
-            .child(arrow(1, "group-next", "Next image")),
+            .child(arrow(1, "group-next", `Next ${named(all[nth + 1])}`)),
         )
         .children(
           strip
@@ -610,7 +601,9 @@ export class Groups {
   // Over a comment on one of them, which says whose it is and goes there. It's as tall either way, so nothing moves.
   label(t, doc, group, { of, c, box }) {
     const nth = group.all.indexOf(of),
-      words = group.sides ? `On “${group.sides[nth]}”` : `On image ${nth + 1} of ${group.all.length}`;
+      words = group.sides
+        ? `On “${group.sides[nth]}”`
+        : `On ${isVideo(doc.blocks[of].src) ? "video" : "image"} ${nth + 1} of ${group.all.length}`;
     return h_flex()
       .h(20)
       .items_center()

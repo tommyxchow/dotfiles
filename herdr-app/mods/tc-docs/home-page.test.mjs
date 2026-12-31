@@ -1484,6 +1484,10 @@ test("a question's picture is whole over its choices, in room that's there befor
     images(),
     each.map(({ file }) => file),
   );
+  need([{ ...answered("7"), picture: picture("/all.mp4"), pictures: [] }, answered("8")]);
+  page.click("needs-question 8-card");
+  const plays = findAll(page.at("section-needs"), (n) => n.kind === "svg" && /play\.svg$/.test(n.arg)).length;
+  assert.deepEqual([marks(), plays], [0, 1], "a closed one with a video says it's that");
   // Closed, the icon's room comes off what's at the line's end, and there's none for a picture that's gone.
   const which = "Which date goes on it?",
     pick = "The day it was first sent, not the day it went out again after it came back";
@@ -5772,7 +5776,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
           went: Date.now() - HOUR,
           links: ["/docs/a.md", "/docs/a.png", "/docs/b.md#c", "https://github.com/a/b/commit/1234567890"],
         }),
-        want(4, "working", HOUR - 1, { by: "hq", asked, went: asked, links: ["/clips/a-film-of-it.mp4"] }),
+        want(4, "working", HOUR - 1, { by: "hq", asked, went: asked, links: ["/clips/all-of-it.pdf"] }),
         want(5, "working", HOUR, {
           by: "a-session-whose-name-is-long",
           links: ["/docs/long.md#one", "/docs/long.md#two"],
@@ -5802,10 +5806,10 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   );
   assert.equal(
     row(4),
-    "Ask 46:00amYou asked at 6:00amHQ is on it, last news at 2:00pmNothing has come back yet.a-film-of-it.mp4",
+    "Ask 46:00amYou asked at 6:00amHQ is on it, last news at 2:00pmNothing has come back yet.all-of-it.pdf",
     "and none to HQ, which has no more to say",
   );
-  assert.equal(page.at("asked-4-link-0").tip, "/clips/a-film-of-it.mp4\nOpens in its usual app");
+  assert.equal(page.at("asked-4-link-0").tip, "/clips/all-of-it.pdf\nOpens in its usual app");
   page.docs.width = 300;
   assert.match(row(1), /Show allGo to session/);
   assert.match(

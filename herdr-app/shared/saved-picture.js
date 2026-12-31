@@ -5,6 +5,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { showFile } from "./ask-picture.js";
 import { iconButton } from "./buttons.js";
+import { lengthOn } from "./clip-mark.js";
 import { pictureKind } from "./doc-images.js";
 import { ICON, ROW, isDark, lookOf, nested, raised } from "./look.js";
 import { shy } from "./motion.js";
@@ -66,17 +67,33 @@ export function opens(t, id, saved, el, before = (_cx) => {}, look = {}) {
       before(cx);
       showFile({
         file: saved.full ?? null,
-        drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
+        drawn: {
+          path: saved.dark.big.image,
+          light: saved.light?.big.image ?? null,
+          size: size(saved.dark),
+          clip: look.clip ?? null,
+        },
         alt: look.alt ?? "",
       });
     },
     look,
   );
 }
-const smallMark = { inset: 4, size: ICON + 8 },
+// A video's first frame, `wide` across, where nothing plays it in place: with its length, and a press that opens it big and plays it.
+export const playsBig = (t, id, el, { path, size, clip, alt = "", wide }) =>
+  enlarges(
+    t,
+    `video-${id}`,
+    el.relative().children(lengthOn({ clip }, wide, 8)),
+    (_cx) => showFile({ file: clip.file, drawn: { path, size, clip }, alt }),
+    { clip },
+  );
+const PLAY = "mods/tc-docs/play.svg",
+  smallMark = { inset: 4, size: ICON + 8 },
   largeMark = { inset: 6, size: ROW + 2 };
 // The picture and the part of its label over it take the same press.
-export function enlarges(t, id, el, press, { small = false } = {}) {
+// With `clip` it's a video, which plays there, so its sign says that.
+export function enlarges(t, id, el, press, { small = false, clip = null } = {}) {
   const open = (_e, cx) => {
     cx.stop_propagation();
     press(cx);
@@ -89,23 +106,26 @@ export function enlarges(t, id, el, press, { small = false } = {}) {
     .on_hover(t.motion?.hovering?.(id) ?? (() => {}))
     .on_click(open)
     .child(el)
-    .accessibility_label("Enlarge")
-    .map(tipOn(t, id, "Enlarge", { topRight: { ...(small ? smallMark : largeMark), open }, below: true }))
-    .child(enlargeSign(t, id, small));
+    .accessibility_label(clip ? "Play" : "Enlarge")
+    .map(
+      tipOn(t, id, clip ? "Play" : "Enlarge", { topRight: { ...(small ? smallMark : largeMark), open }, below: true }),
+    )
+    .child(shy(t, id, enlargeMark(t, id, small, null, clip ? PLAY : undefined)));
 }
 // That sign alone, over what has it in a `relative` box that says it's pointed at by `id`. `press(cx)` is for one that does something by itself.
 export const enlargeSign = (t, id, small = false, press = null) => shy(t, id, enlargeMark(t, id, small, press));
 // The same where it's always there, on a page whose pictures don't look like something to press, with what a press does as the picture's tooltip.
 // The tooltip takes the presses on the sign it stands by, so it opens the picture too.
-export const signed = (t, id, open) => (el) =>
-  el
-    .accessibility_label("Enlarge")
-    .map(tipOn(t, id, "Enlarge", { topRight: { ...smallMark, open }, below: true }))
-    .child(enlargeMark(t, id, true));
-function enlargeMark(t, id, small = false, press = null) {
+export const signed =
+  (t, id, open, clip = null) =>
+  (el) =>
+    el
+      .accessibility_label(clip ? "Play" : "Enlarge")
+      .map(tipOn(t, id, clip ? "Play" : "Enlarge", { topRight: { ...smallMark, open }, below: true }))
+      .child(enlargeMark(t, id, true, null, clip ? PLAY : undefined));
+function enlargeMark(t, id, small = false, press = null, sign = "mods/tc-docs/maximize-2.svg") {
   const { corner, rim } = lookOf(t),
-    { inset, size } = small ? smallMark : largeMark,
-    sign = "mods/tc-docs/maximize-2.svg";
+    { inset, size } = small ? smallMark : largeMark;
   return h_flex()
     .id(`${id}-mark`)
     .absolute()

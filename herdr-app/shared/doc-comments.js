@@ -523,24 +523,29 @@ function spotLines(
   { file = null, panel = null, mark = null, changed = false, closeUp = null, ...seen } = {},
 ) {
   const caption = plain(/^!\[([^\]]*)\]/.exec(text)?.[1] ?? "").trim(),
-    { x, y, of } = spot;
+    { x, y, of, second } = spot,
+    what = second === undefined ? "picture" : "video",
+    first = [
+      file && `${second === undefined ? "Picture" : "Video"}: ${file}`,
+      second !== undefined && (second ? `Frame: at ${second} s` : "Frame: the first one"),
+    ];
   if (spot.area) {
     const [area, there, cut] = areaLines(spot, { mark, closeUp, ...seen });
     return [
-      file && `Picture: ${file}`,
+      ...first,
       area,
       there,
       caption && `Caption: ${caption}`,
       cut,
-      changed && `The picture was changed or moved after I drew the ${spot.ink ? "mark" : "area"}.`,
+      changed && `The ${what} was changed or moved after I drew the ${spot.ink ? "mark" : "area"}.`,
     ].filter(Boolean);
   }
   return [
-    file && `Picture: ${file}`,
+    ...first,
     `Spot: ${x}, ${y} of ${of[0]} × ${of[1]} px${panel ? `, in the panel "${panel}"` : ""}${mark ? `, ${mark.inside ? "inside" : "nearest"} ${markOf(mark)}` : ""}`,
     caption && `Caption: ${caption}`,
     closeUp && `Close-up, the spot ringed in orange: ${closeUp}`,
-    changed && "The picture was changed or moved after I put the pin there.",
+    changed && `The ${what} was changed or moved after I put the pin there.`,
   ].filter(Boolean);
 }
 // Which thread a comment goes on with, for a session that may have only this message: how it began, and the last thing answered there.
@@ -592,7 +597,7 @@ export function textOf(
   const items = inOrder.map(({ id, on, text, was, changed, location }, i) => {
     const where = on.section ? `in "${on.section}"` : null;
     const head = [
-      `Comment ${i + 1}${canReply(to) ? ` (${id})` : ""}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: ${goesOn(doc, on)}on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on, location)}`,
+      `Comment ${i + 1}${canReply(to) ? ` (${id})` : ""}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: ${goesOn(doc, on)}on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${on.spot?.second === undefined ? nameOf(on, location) : "video"}`,
       on.kind === "verdict" ? null : where,
     ]
       .filter(Boolean)

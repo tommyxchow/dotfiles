@@ -24,6 +24,7 @@ export const pinOf = ({ id, on: { spot } }, path, src = spot.src) => ({
   shape: spot.shape,
   ink: spot.ink,
   of: spot.of,
+  second: spot.second, // Of a video.
 });
 // By the comment's id, as close-up.mjs has them. One that couldn't be cut is left out, and stops no send: its comment still says its spot.
 export async function closeUps(pins) {

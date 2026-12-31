@@ -295,6 +295,7 @@ import { pastes } from "./shared/paste.js";
 import { pagesPlace } from "./shared/page-buttons.js";
 import { askIn, besideAsk, cardsUnder, tipFor } from "./shared/red-card.js";
 import {
+  bigPicture,
   isUp,
   pairPage,
   pairSource,
@@ -322,12 +323,12 @@ import {
 } from "./shared/doc-comments.js";
 import { addReply, answersOn, markSeen, nameReplies, replyIn } from "./shared/doc-threads.js";
 import { BUBBLE } from "./shared/comments.js";
-import { Clips } from "./clip.js";
+import { INSET as CONTROLS_INSET, Clips, LIFT, atFoot } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { sameParts } from "./same-parts.js";
 import { cutOf, inTop, topOrder } from "./tldr.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
-import { Pictures } from "./pictures.js";
+import { INSET as CORNER_INSET, Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
@@ -580,6 +581,20 @@ const PLACED = "docs.projects",
   PLACED_MOST = 1000;
 const ICON = "mods/tc-docs",
   NAME = 180; // The most room a session's name takes in a row.
+// What the arrows of the enlarged view go to, before and after: undefined at an end.
+const stepNames = (srcAt) =>
+  [-1, 1].map((by) => `${by < 0 ? "Previous" : "Next"} ${isVideo(srcAt(by)) ? "video" : "image"}`);
+// Where a video's frame is in the window, edge and all, from where the buttons in its corner are.
+const aroundButton = ({ x, y, width }, wide, high) => {
+  const zoom = settings().zoom ?? 1,
+    off = CORNER_INSET + 2; // Its own edge, and the one of what the buttons are in.
+  return {
+    x: x + width + (off - wide - 2) * zoom,
+    y: y - off * zoom,
+    width: (wide + 2) * zoom,
+    height: (high + 2) * zoom,
+  };
+};
 const foundLast = () => {
   const text = localStorage.getItem(LOOKED_UP) ?? null;
   return { text, of: new Map(JSON.parse(text ?? "[]")) };
@@ -1060,8 +1075,12 @@ export default class Docs extends View {
           if (this.measurer) cx.notify(this.measurer);
         };
       }
+      this.openMark = (id) =>
+        this.pairs.onPage(() => {
+          if (this.zoomed) this.openPin(id);
+        });
       this.pairPage = { find: null, positions: this.pairs.at, notify: this.pairs.page.notify };
-      this.clips = new Clips();
+      this.clips = new Clips(() => this.pairs.onPage(() => {}));
       this.zoomed = null;
       if (!this.onlyPicture) {
         this.behind = cx.new(Behind, { page: this });
@@ -1373,6 +1392,7 @@ export default class Docs extends View {
   }
 
   tick(cx) {
+    if (bigPicture()) this.clips.hold(true); // Only the one that's large over it plays.
     if (this.pairPage.find) {
       const key = this.pairPage.find;
       this.pairPage.find = null;
@@ -5174,6 +5194,7 @@ export default class Docs extends View {
       writes = this.writesOn(view) && !this.handle.is_focused();
     if (e.keystroke !== "space" || !view?.size || (!writes && !this.handle.is_focused())) return false;
     if (e.is_held && view.hand) {
+      view.hand.tapped = false;
       if (!view.hand.seen) {
         view.hand.seen = true;
         cx.notify();
@@ -5185,6 +5206,8 @@ export default class Docs extends View {
       here = () => untold || this.handle.is_focused() || this.comments.focused;
     if (!writes) {
       view.holds({ here });
+      view.hauled = false;
+      view.hand.tapped = true;
       cx.notify();
       return true;
     }
@@ -5241,8 +5264,9 @@ export default class Docs extends View {
     if (e.key === "enter") this.keyedAt = 0;
     const view = this.zoomed;
     if (e.key !== "space" || !view?.hand) return;
-    const { seen } = view.hand;
+    const { seen, tapped } = view.hand;
     view.hand = null;
+    if (tapped && !view.hauled) view.player?.toggle();
     if (seen) cx.notify();
   }
   key(e, cx) {
@@ -5432,7 +5456,7 @@ export default class Docs extends View {
     cx.spawn(async (cx) => {
       let picture = null;
       try {
-        picture = pictureKind(path) && (await copyImage(file, from, (ms) => cx.sleep(ms)));
+        picture = (pictureKind(path) || isVideo(path)) && (await copyImage(file, from, (ms) => cx.sleep(ms)));
       } catch {
         /* it's missing, or somewhere Herdr doesn't let a mod read */
       }
@@ -5444,6 +5468,8 @@ export default class Docs extends View {
         this.said.leave();
         this.openImage({ ...picture, alt: name }, cx);
         this.zoomed.file = path;
+        this.zoomed.plays = true;
+        this.readyClip(this.zoomed, cx);
       } else {
         const says = await (viewer ? openOutside(path) : openFile(path, { line, section }));
         if (says && this.opening === turn) this.said.say(says, at, false, cx);
@@ -5675,7 +5701,10 @@ export default class Docs extends View {
         covered: Boolean(this.zoomed),
         room: this.groupRoom(doc, group, across),
         column: across.column,
-        picture: (i) => forTheme(this.heldImage(doc, i), t),
+        picture: (i) => {
+          const its = forTheme(this.heldImage(doc, i), t);
+          return its.clip ? { ...its, still: this.clips.stillOf(its.clip.file) } : its;
+        },
         marks: (i) => ({
           comment: this.comments.now.get(i)?.some(({ removed }) => !removed),
           fresh: i !== index && this.tinted[i] !== undefined,
@@ -5683,6 +5712,16 @@ export default class Docs extends View {
       },
       cx,
     );
+  }
+  // What plays a video in one of those, or null with none in it.
+  pairPlayer(sides) {
+    const its = !this.zoomed && this.playedIn({ clip: null, path: null, pair: { shown: sides } });
+    if (!its) return null;
+    const draws = (t, wide) => {
+      const up = this.clips.pair(t, its.file, its.tracks, wide - 2 * CONTROLS_INSET);
+      return { ...up, lift: LIFT, bar: atFoot(up.bar) };
+    };
+    return Object.assign(draws, { up: this.clips.now?.file === its.file });
   }
   // The same for a before and an after, one over the other.
   paired(t, doc, group, across) {
@@ -5699,6 +5738,7 @@ export default class Docs extends View {
       room: this.groupRoom(doc, group, across),
       column: across.column,
       picture,
+      player: this.pairPlayer(group.all.map((i) => ({ ...this.heldImage(doc, i), file: its(i).file }))),
       came: (i) => this.motion.arrived(`picture-${doc.key}|${blocks[i].src}`),
       away: group.all.some((i) => this.away() === `${doc.key}|${i + 1}`),
       framed: Object.assign((t, el, i, more) => this.pictures.frame(t, el, its(i), more), {
@@ -5827,10 +5867,9 @@ export default class Docs extends View {
 
   // The first one there is to see, or -1.
   firstPicture(doc) {
-    const first = doc.blocks.findIndex((b) => b.kind === "image" && !isVideo(b.src)),
+    const first = doc.blocks.findIndex((b) => b.kind === "image"),
       group = first < 0 ? null : groupAt(doc, first);
-    const shown = group ? this.groups.shown(doc, group) : first;
-    return isVideo(doc.blocks[shown]?.src) ? first : shown;
+    return group ? this.groups.shown(doc, group) : first;
   }
   // The doc's first image, as a click on it would, or at a scale.
   enlarge(doc, scale) {
@@ -5840,7 +5879,7 @@ export default class Docs extends View {
     if (!copy?.path) return;
     const group = groupAt(doc, index);
     if (!this.onlyPicture && group && this.isPair(doc, group)) return this.openPair(doc, group, index, null, scale);
-    this.openImage({ path: copy.path, size: copy.size, alt: block.alt, id: `${doc.key}|${index + 1}` }, null, {
+    this.openImage({ ...copy, alt: block.alt, id: `${doc.key}|${index + 1}` }, null, {
       doc,
       blocks: doc.blocks,
       index,
@@ -10440,6 +10479,10 @@ export default class Docs extends View {
             cx,
             index < 0 ? null : { doc, blocks: doc.blocks, index },
           );
+          if (this.zoomed) {
+            this.zoomed.plays = true; // A video there is only its first frame, to be pressed.
+            this.readyClip(this.zoomed, cx);
+          }
           cx.notify();
         },
       },
@@ -10764,6 +10807,10 @@ export default class Docs extends View {
       tool: this.marking.on && this.marking.shape,
       scale,
     };
+    // The large one is another page, with a player of its own. It goes on from here, and this one stops.
+    const its = this.playedIn({ clip: null, path: null, pair: { shown: pair.pictures } });
+    pair.place = its && this.clips.placeIn(its.tracks);
+    this.clips.leave();
     this.closeImage();
     this.pictures.over = this.pressed = null;
     // Today's extra pictures share the doc's key but have no place in its text to attach comments to.
@@ -10796,6 +10843,8 @@ export default class Docs extends View {
         fitsOver({ sides: true, all: [0, 1] }, (i) => originals[i])
       ) {
         view.compare(originals, view.pair.share);
+        view.plays = true; // Only its first frames were there to press.
+        this.readyClip(view, cx);
         cx.notify();
       }
       return;
@@ -10803,8 +10852,15 @@ export default class Docs extends View {
     const { file, drawn, alt } = this.onlyPicture,
       found = file && (await copyImage(file, null, (ms) => cx.sleep(ms)).catch(() => null));
     this.openImage({ ...(found ?? drawn), alt });
+    this.zoomed.plays = true; // It was pressed on its play sign.
+    this.readyClip(this.zoomed, cx);
     this.zoomed.file = found ? file : `${appHome().replace(/\\/g, "/")}/${drawn.path}`;
     cx.notify();
+  }
+  // Herdr ends this copy without a word, so what plays in it is ended first, or it's still being made for nobody.
+  shutAlone() {
+    this.clips.leave();
+    shutPicture();
   }
   aloneTick(cx) {
     if (!isUp(props()?.overlay)) {
@@ -10813,14 +10869,14 @@ export default class Docs extends View {
     } // This mod was started over with it up.
     if (!this.onlyPicture.doc) {
       for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
-      if (strayed()) shutPicture();
+      if (strayed()) this.shutAlone();
       return;
     }
     this.loadAgain(cx);
     this.answers?.renew();
     if (strayed()) {
       if (this.writesOn(this.zoomed)) this.comments.shut();
-      shutPicture();
+      this.shutAlone();
       return;
     }
     const doc = this.doc(),
@@ -10830,10 +10886,11 @@ export default class Docs extends View {
     if (!this.zoomed) {
       const { index, pair, pin } = this.onlyPicture;
       if (doc.blocks[index]?.kind !== "image") {
-        shutPicture();
+        this.shutAlone();
         return;
       }
       this.openImage({ path: null, size: null, alt: doc.blocks[index].alt }, null, { doc, blocks: doc.blocks, index });
+      this.zoomed.plays = !pair; // A question's video was pressed to see it play.
       if (pair) {
         const view = this.zoomed;
         this.readImage(view, cx);
@@ -10841,6 +10898,8 @@ export default class Docs extends View {
           view.room = { width: this.width, height: this.height };
           view.jump(scaledTo(view.fit(), pair.scale, view.middle(), view.size, view.room));
         }
+        const its = this.playedIn(view);
+        if (its && pair.place) this.clips.goTo(its.file, pair.place.second, pair.place.plays);
         if (pin) this.openPin(pin);
         else if (pair.tool) this.pickTool(pair.tool, cx);
       }
@@ -11013,7 +11072,6 @@ export default class Docs extends View {
         positions = new Map();
       for (const i of picturesOf(blocks)) {
         const block = blocks[i];
-        if (isVideo(block.src)) continue;
         const group = block.side && doc.blocks === blocks && groupAt(doc, i);
         if (!group || i === group.first || !this.isPair(doc, group)) all.push({ index: i, block });
         positions.set(i, all.length - 1);
@@ -11031,12 +11089,32 @@ export default class Docs extends View {
   // A picture's box in a doc or a report, with its copy button and right-click menu.
   framed(t, el, { id, path, src, wide, high, opens, clip }, doc) {
     if (this.zoomed) return el; // No copy button or hover redraw on the page behind it.
-    if (clip) return this.clips.frame(t, el, { id, path, wide, high, clip }, (...asked) => this.pictures.ask(...asked));
+    if (clip) {
+      if (this.leaving?.clip) return el; // On its way back it still plays over the page.
+      const set = { doc, blocks: doc.blocks, index: doc.blocks.findIndex((_, i) => `${doc.key}|${i + 1}` === id) },
+        known = this.images.get(`${doc.key}|${src}`);
+      const opens = (cx) => {
+        this.openImage({ ...known, path, clip, alt: doc.blocks[set.index].alt, id }, cx, set);
+        cx.notify();
+      };
+      return this.pictures.frame(
+        t,
+        this.clips.frame(t, el, { id, path, wide, high, clip }),
+        { id, path: "", file: clip.file },
+        {
+          wide,
+          high,
+          opens: set.index >= 0 && known?.size && opens,
+          from: (at) => this.pressOn(aroundButton(at, wide, high)),
+        },
+      );
+    }
     return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens });
   }
   // The same for the enlarged one, whose button is in its bar.
   enlargedOf(view, x = undefined) {
-    const { set, path, file, src = set?.blocks[set.index]?.src } = view;
+    const { set, path, file, clip, src = set?.blocks[set.index]?.src } = view;
+    if (clip && !view.pair) return { id: `zoomed-${path}`, path: "", file: clip.file }; // There's no picture of it to copy.
     if (view.pair) {
       const one = view.pair.shown[view.sideAt(x)];
       return { ...one, id: `zoomed-${one.path}` };
@@ -11047,12 +11125,51 @@ export default class Docs extends View {
         ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) }
         : null;
   }
+  // What plays in an enlarged one, as { file, tracks }: a video, or a pair with one in it. Null for a picture.
+  playedIn({ clip, path, pair }) {
+    const sides = pair ? pair.shown : [{ path, clip }],
+      isPlayed = sides.some(({ clip }) => clip);
+    // Named by both sides of a pair, or one video by itself would be taken for the pair it's in too. And by the files themselves: which copy of a
+    // picture shows changes with the theme, and as the whole one comes.
+    return isPlayed
+      ? {
+          file: sides.map(({ path, clip, file }) => clip?.file ?? file ?? path).join("|"),
+          tracks: sides.map(({ path, clip }) => ({ path, clip })),
+        }
+      : null;
+  }
+  // Which second of a video a mark is on, or null on a picture, which has none, also beside a video.
+  secondOf(view, { index, spot }) {
+    const { clip } = view.pair?.shown.find((one) => one.index === index) ?? view;
+    return clip ? (spot.second ?? 0) : null;
+  }
+  readyClip(view, cx) {
+    const its = this.playedIn(view);
+    if (!its || its.tracks.some(({ path }) => !path)) return; // How long one is can be known before its first frame is here.
+    this.clips.ready(its.file, its.tracks, cx, { plays: view.plays, written: Boolean(this.writesOn(view)) });
+    view.plays = false;
+  }
+  playerOf(view, over) {
+    const its = view.size && this.playedIn(view);
+    if (!its) return null;
+    const { clips } = this,
+      marks = (over?.all ?? []).flatMap(({ id, spot, sent, words }) =>
+        spot.second && words.trim() ? [{ id, second: spot.second, sent }] : [],
+      );
+    return {
+      toggle: () => clips.toggle(),
+      press: () => clips.pointed(),
+      parts: (room) => clips.parts(its.file, { room, marks, openMark: this.openMark }),
+    };
+  }
   enlarged(t, view) {
     const picture = this.enlargedOf(view),
-      at = this.commentedAt(view);
+      at = this.commentedAt(view),
+      over = at && this.pinsOver(t, view, at);
     return {
       shaded: Boolean(this.onlyPicture),
-      ...(at && this.pinsOver(t, view, at)),
+      player: this.playerOf(view, over),
+      ...over,
       back: (cx) => this.backOut(cx),
       comment: this.commentButtons(t, view),
       box: this.writesOn(view) ? this.boxOver(t) : null,
@@ -11135,6 +11252,7 @@ export default class Docs extends View {
       { on, shape } = this.marking,
       comments = on && shape === "box",
       draws = on && shape === "ink",
+      what = isVideo(at.doc.blocks[at.index].src) ? "video" : "image",
       // With its name on the button, a tooltip has only what that doesn't say.
       named = (title, wide, says, lesson) => (wide ? { title: says, lesson } : { title, under: says, lesson }),
       inked = (icon) =>
@@ -11158,14 +11276,19 @@ export default class Docs extends View {
               wide,
               tip: comments
                 ? { title: "Stop commenting", keys: ["Esc"] }
-                : named("Comment", wide, last && `Opens yours on the whole image${last.sent ? "" : ", not sent yet"}`, {
-                    name: "picture-comment",
-                    under: [
-                      "Type, click a spot, or drag a box",
-                      "Words alone are about the whole image. Hold the middle mouse button to move it.",
-                    ],
-                    picture: DRAGGED,
-                  }),
+                : named(
+                    "Comment",
+                    wide,
+                    last && `Opens yours on the whole ${what}${last.sent ? "" : ", not sent yet"}`,
+                    {
+                      name: "picture-comment",
+                      under: [
+                        "Type, click a spot, or drag a box",
+                        `Words alone are about the whole ${what}. Hold the middle mouse button to move it.`,
+                      ],
+                      picture: DRAGGED,
+                    },
+                  ),
               press: (cx) => this.pickTool("box", cx),
             },
           ),
@@ -11214,6 +11337,7 @@ export default class Docs extends View {
     }
     if (this.writesOn(view)) this.shutBox();
     this.marking = { on: true, shape };
+    this.clips.hold(true);
     if (shape === "ink") this.pen ??= this.penOut(cx);
     else this.writeAll(view, at, cx);
   }
@@ -11229,7 +11353,7 @@ export default class Docs extends View {
       gone =
         view.undoes && !comments.all(doc).some((c) => c.id === view.undoes) && comments.undoRow(view.undoes)?.comment,
       failed = this.answers.failedOn(doc),
-      pins = view.size
+      all = view.size
         ? (view.pair?.shown ?? [{ index }]).flatMap(({ index }, side) =>
             comments.pinsOn(doc, index).map(({ id, on, text, sent }) => ({
               id,
@@ -11242,8 +11366,14 @@ export default class Docs extends View {
               fresh: id === view.fresh,
             })),
           )
-        : [];
+        : [],
+      // One on a video is on one frame of it, so it's there while that shows.
+      pins = all.filter((pin) => {
+        const second = this.secondOf(view, pin);
+        return pin.open || second === null || this.clips.shows(second);
+      });
     return {
+      all,
       pins,
       marks: {
         shape: this.marking.on ? this.marking.shape : null,
@@ -11255,7 +11385,8 @@ export default class Docs extends View {
         reshape: (id, area) => {
           const pin = pins.find((c) => c.id === id);
           if (!pin) return;
-          const to = this.seenOn(view, { doc, index: pin.index }, { area });
+          // Moved or made larger it's still on the frame it was put on, whatever shows by now.
+          const to = this.seenOn(view, { doc, index: pin.index }, { area }, pin.spot);
           comments.reshape(doc, id, { ...spotTo(pin.spot, to.area), ...to });
         },
       },
@@ -11279,9 +11410,9 @@ export default class Docs extends View {
     };
   }
   // The picture a spot is on, as it's on screen.
-  seenOn(view, { doc, index }, spot) {
+  seenOn(view, { doc, index }, spot, was = null) {
     // Both pictures move in the larger one's pixels. A saved mark belongs to its own original.
-    const { size, path } = view.pair?.shown.find((one) => one.index === index) ?? view,
+    const { size, path, clip } = view.pair?.shown.find((one) => one.index === index) ?? view,
       by = size.width / view.size.width,
       down = size.height / view.size.height;
     if (by !== 1 || down !== 1) {
@@ -11293,17 +11424,23 @@ export default class Docs extends View {
         spot = { ...spot, area: areaFrom({ x: x * by, y: y * down }, { x: right * by, y: bottom * down }, size) };
       } else spot = { x: Math.floor(spot.x * by), y: Math.floor(spot.y * down) };
     }
-    return {
-      ...spot,
-      of: [size.width, size.height],
-      src: doc.blocks[index].src,
-      file: path.split("/").at(-1),
-    };
+    const { second, copy } = clip ? this.clips.frameOf(clip.file) : {},
+      put = {
+        ...spot,
+        of: [size.width, size.height],
+        src: doc.blocks[index].src,
+        file: (copy ?? path).split("/").at(-1),
+      };
+    if (!clip) return put;
+    if (!was) return { ...put, second };
+    const isThere = this.clips.shows(was.second ?? 0); // Moved on its own frame, it's on the version that shows.
+    return { ...put, second: was.second ?? 0, file: isThere ? put.file : (was.file ?? put.file) };
   }
   // `spot` is { x, y }, or { area, shape } (pins.js).
   putSpot(spot, side = this.zoomed?.markSide) {
     const view = this.zoomed,
       at = view && this.commentedAt(view, side);
+    if (at) this.clips.hold(true);
     if (at)
       this.writeOver(view, at, () => {
         const to = this.seenOn(view, at, spot);
@@ -11336,6 +11473,7 @@ export default class Docs extends View {
       spot.ink.length < STROKES &&
       placeOf(at.doc, box.on).index === at.index &&
       String(spot.of) === String(to.of) &&
+      (to.second === undefined || ((spot.second ?? 0) === to.second && spot.file === to.file)) &&
       (!this.comments.input.value().trim() || isBeside(spot.area, to.area, (px * to.of[0]) / view.size.width));
     const { strokes } = this.comments;
     if (joins) {
@@ -11376,7 +11514,14 @@ export default class Docs extends View {
   }
   openPin(id) {
     const view = this.zoomed,
-      at = view && this.commentedAt(view);
+      at = view && this.commentedAt(view),
+      its = at && this.playedIn(view),
+      sides = its ? (view.pair?.shown ?? [at]) : [];
+    for (const { index } of sides) {
+      const pin = this.comments.pinsOn(at.doc, index).find((c) => c.id === id),
+        second = pin && this.secondOf(view, { index, spot: pin.on.spot });
+      if (Number.isFinite(second)) this.clips.goTo(its.file, second);
+    }
     if (at)
       this.writeOver(view, at, () => {
         if (id === this.comments.box?.id) this.comments.goOn();
@@ -11386,8 +11531,12 @@ export default class Docs extends View {
   // The small ones on the picture in the page. A press on one opens the picture with its comment.
   // Where the page isn't what draws them, `onPage` runs that as if it were. Only those right of `from` are there.
   pinnedIn(t, el, { id, path, wide, high }, set, { onPage = null, from = 0 } = {}) {
-    const size = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`)?.size,
-      pins = size && high ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim()) : [];
+    const { size, clip } = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`) ?? {},
+      // The page has a video's first frame, so what's on a later one is only in the enlarged view, and these are away while it plays.
+      pins =
+        size && high && (!clip || this.clips.isFirst(clip.file))
+          ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim() && !c.on.spot.second)
+          : [];
     // Only for a picture with ink, whose size is known then. One drawn again at another height can leave ink past its end.
     const inked = pins
         .filter((c) => c.on.spot.ink)
@@ -11440,7 +11589,7 @@ export default class Docs extends View {
                 const group = onPage && groupAt(set.doc, set.index);
                 if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index, c.id);
                 this.openImage(
-                  { path, size, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
+                  { path, size, clip, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
                   null,
                   set,
                 );
@@ -11470,6 +11619,7 @@ export default class Docs extends View {
   }
   // `write` opens a box, which is over the picture from here.
   writeOver(view, at, write) {
+    this.clips.hold(); // What's written is about the frame that shows.
     const { comments } = this,
       { first } = view.set;
     const { index = at.index } = comments.box ? placeOf(at.doc, comments.box.on) : {},
@@ -11588,6 +11738,7 @@ export default class Docs extends View {
     const typed = this.writesOnAll(view) && this.comments.focused;
     if (this.writesOn(view)) this.comments.shut(true); // Each picture keeps its own.
     view.closed = true;
+    this.clips.leave();
     const back = next.index === set.first.index;
     if (!group || !this.isPair(set.doc, group)) this.groups.show(set.doc, next.index);
     const beside = groupAt(set.doc, next.index)?.all.includes(set.first.index),
@@ -11619,6 +11770,10 @@ export default class Docs extends View {
   }
   // Its file as it is now: it can still be loading, or be drawn again while it's enlarged. A save can move it too.
   readImage(view, cx) {
+    this.readFor(view, cx);
+    this.readyClip(view, cx);
+  }
+  readFor(view, cx) {
     const { set } = view,
       now = this.doc(set.doc.key);
     if (now && now.hash !== set.doc.hash) {
@@ -11663,16 +11818,24 @@ export default class Docs extends View {
           size: its = null,
           loading = false,
           slow = false,
+          clip = null,
         } = this.wholeOf(this.imageOf(block, set.doc, cx), block, set.doc, cx),
         size = path && its;
       Object.assign(
         view,
-        { dark: path, light, under, size, loading, waits: slow && its, src: block.src, alt: block.alt },
+        { dark: path, light, under, size, loading, clip, waits: slow && its, src: block.src, alt: block.alt },
         !size && { goal: null, view: null },
       );
     }
     view.among =
-      at >= 0 && all.length > 1 ? { at: at + 1, of: all.length, step: (by, cx) => this.stepImage(by, cx) } : null;
+      at >= 0 && all.length > 1
+        ? {
+            at: at + 1,
+            of: all.length,
+            names: stepNames((by) => all[at + by]?.block.src),
+            step: (by, cx) => this.stepImage(by, cx),
+          }
+        : null;
     view.imageTurn = this.images.turn;
   }
   // An enlarged picture is the whole file, over the copy the page draws, `under`, until Herdr has opened it.
@@ -11743,19 +11906,24 @@ export default class Docs extends View {
     };
   }
   // With `cx` it flies back. Without, the page is going elsewhere too, so it's gone at once.
-  closeImage(cx = null, shut = shutPicture) {
+  closeImage(cx = null, by = shutPicture) {
     const view = this.zoomed;
     this.leaving = null;
     if (!view) return;
     if (this.writesOn(view)) this.shutBox();
     // What was just sent goes first, since closing ends that too. A second press doesn't wait.
     if (this.onlyPicture && cx) {
+      const shut = () => {
+        this.clips.leave();
+        by();
+      };
       if (this.answers.busy && !this.closes) this.closes = shut;
       else shut();
       return;
     }
     view.closed = true;
     this.zoomed = null;
+    this.clips.home();
     this.pictureMotion?.used?.clear();
     this.marking.on = false;
     view.writes = null; // On its way back it shows no box, since the page can have it again.

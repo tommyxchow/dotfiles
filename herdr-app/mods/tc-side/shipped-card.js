@@ -12,6 +12,7 @@ import { fileOf, follow } from "./shared/activity-view.js";
 import { AskCopies } from "./shared/ask-copies.js";
 import { showFile } from "./shared/ask-picture.js";
 import { NEW, unreadDot } from "./shared/changed.js";
+import { lengthOn } from "./shared/clip-mark.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { inDocs, openRequest } from "./shared/docs-open.js";
 import { count, thousands } from "./shared/format.js";
@@ -314,7 +315,7 @@ function reward(t, { isUp, again }) {
     );
 }
 const pairs = new PlainPairs();
-function pictured(t, { file }, { path, light, size }, close, room) {
+function pictured(t, { file }, { path, light, size, clip = null }, close, room) {
   const { corner, line } = lookOf(t),
     scale = Math.min(1, (room - 2) / size.width, PICTURE_HIGH / size.height),
     wide = Math.round(size.width * scale),
@@ -330,16 +331,19 @@ function pictured(t, { file }, { path, light, size }, close, room) {
         .border_1()
         .border_color(line)
         .overflow_hidden()
+        .relative()
         .child(
           image(path)
             .w(wide)
             .h(high)
             .rounded(corner - 1),
-        ),
+        )
+        .children(lengthOn({ clip }, wide, 8)),
       (cx) => {
         close(cx);
-        showFile({ file, drawn: { path, light, size }, alt: "" });
+        showFile({ file, drawn: { path, light, size, clip }, alt: "" });
       },
+      { clip },
     ),
   );
 }
@@ -425,10 +429,15 @@ export function shippedCard(
               .flex_none()
               .justify_end()
               .child(
-                image(small.path)
-                  .w(Math.max(1, Math.round(small.size.width * scale)))
-                  .h(Math.max(1, Math.round(small.size.height * scale)))
-                  .rounded(corner),
+                div()
+                  .relative()
+                  .child(
+                    image(small.path)
+                      .w(Math.max(1, Math.round(small.size.width * scale)))
+                      .h(Math.max(1, Math.round(small.size.height * scale)))
+                      .rounded(corner),
+                  )
+                  .children(lengthOn(small, Math.round(small.size.width * scale))),
               ),
           );
         })

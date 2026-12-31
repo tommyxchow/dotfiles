@@ -51,6 +51,8 @@ import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
+import { lengthOf } from "./shared/clip-length.js";
+import { isVideo } from "./shared/markdown.js";
 import { pretty } from "./shared/pretty.js";
 import { quickMarks } from "./quick-marks.js";
 
@@ -95,6 +97,7 @@ export class Comments {
       part: this.listened("Add a comment"),
       doc: this.listened(ON_ALL),
       image: this.listened(ON_IMAGE),
+      video: this.listened(ON_IMAGE.replace("image", "video")),
       thread: this.listened("Reply"),
     };
     this.box = null;
@@ -173,9 +176,10 @@ export class Comments {
     keepComments(box, next, { due: box.typed + IDLE });
   }
   inputFor(box) {
-    const { kind, spot, re } = box?.on ?? {};
+    const { kind, spot, re, text } = box?.on ?? {};
     if (re) return this.inputs.thread;
-    return this.inputs[kind === "doc" || (kind === "image" && !spot) ? kind : "part"];
+    if (kind === "image" && !spot) return this.inputs[isVideo(/\]\(([^)\s]+)/.exec(text)?.[1]) ? "video" : "image"];
+    return this.inputs[kind === "doc" ? kind : "part"];
   }
   blur() {
     for (const input of Object.values(this.inputs)) input.blur();
@@ -1150,7 +1154,11 @@ export class Comments {
           ? "Edited, not sent again"
           : "Not sent yet";
     const status =
-      c.on.kind === "doc" ? `${how} · whole doc` : c.on.spot ? `${how} · ${c.on.spot.area ? "area" : "pinned"}` : how; // Else it could be on the last part, right over it.
+      c.on.kind === "doc"
+        ? `${how} · whole doc`
+        : c.on.spot
+          ? `${how} · ${c.on.spot.area ? "area" : "pinned"}${c.on.spot.second ? ` at ${lengthOf(c.on.spot.second)}` : ""}`
+          : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE,
       ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its

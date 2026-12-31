@@ -241,7 +241,7 @@ export async function learnSizes(docs, rest) {
     for (const { kind, src } of doc.blocks) {
       if (kind !== "image") continue;
       const path = resolvePath(src, doc.path);
-      if (canReady(path) && !isVideo(path) && !all.known.has(path) && !all.sized.has(path)) paths.add(path);
+      if (canReady(path) && !all.known.has(path) && !all.sized.has(path)) paths.add(path);
     }
   }
   const asks = [...paths];

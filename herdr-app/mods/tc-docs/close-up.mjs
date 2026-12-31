@@ -6,6 +6,8 @@
 // An area has "area", [x1, y1, x2, y2], and "shape", "box" or "circle", in place of x and y. With "ink", the marker's strokes (ink.js), those
 // are drawn on it in red, as they were on screen, in place of the orange line. What it's asked can also be in a file, which it deletes.
 //
+// One on a video has "second", when the frame it's on is, and that frame is taken out of the video itself.
+//
 // `files` is the picture as it was on screen when the pin was put there, then the picture's own file. The first that's
 // still there is what's cut. It prints { [id]: { closeUp, panel, mark } }, and for
 // an area { closeUp, crop, size, panels, marks, mark }: the part of the picture that's in the close-up, how big it came out, and
@@ -19,6 +21,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { framesAt } from "./clip.mjs";
 import { curveOf, pointsOf } from "./ink.js";
 import { idNow } from "./picture-id.mjs";
 import { cutPng, isSamePicture, openPng, tooBig } from "./png.mjs";
@@ -275,6 +278,14 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
     };
   const versions = new Map(),
     versionOf = (file) => versions.get(file) ?? versions.set(file, idNow(file)).get(file);
+  // Each video's frames are taken in one go, and all videos at once, so a slow one costs the other pins nothing.
+  const frames = new Map();
+  for (const { second, files } of pins)
+    if (second !== undefined) frames.set(files[1], [...(frames.get(files[1]) ?? []), second]);
+  for (const [file, seconds] of frames) {
+    const taken = framesAt(file, seconds).catch((e) => void say(file, e));
+    frames.set(file, async (second) => (await taken)?.[seconds.indexOf(second)] ?? null);
+  }
   for (const asked of pins) {
     const pin = { ...asked },
       [seen, file] = pin.files,
@@ -287,7 +298,9 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
       changed = !now;
       if (now) pin.files = [now];
     }
-    const all = await Promise.all(pin.files.map(read)),
+    const isFrame = pin.second !== undefined;
+    if (isFrame) pin.files = changed ? [] : [file]; // The page's own copy is only of the first one.
+    const all = await Promise.all(pin.files.map((one) => (isFrame ? frames.get(one)(pin.second) : read(one)))),
       at = all.findIndex(Boolean),
       bytes = all[at];
     if (!bytes) {
@@ -305,7 +318,7 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
       : nearest(note, { x: pin.x * scale, y: pin.y * scale });
     if (changed !== undefined) found[pin.id].changed = changed;
     else if (pin.changed && (await isSame(pin))) found[pin.id].changed = false;
-    cuts.push({ pin, bytes, kind: kindOf(pin.files[at]) });
+    cuts.push({ pin, bytes, kind: isFrame ? "png" : kindOf(pin.files[at]) });
   }
   if (!cuts.length) return found;
   let browser = null,

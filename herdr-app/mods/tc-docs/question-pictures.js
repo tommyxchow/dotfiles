@@ -3,6 +3,7 @@
 
 import { div, image } from "gpui-kit";
 import { AskCopies } from "./shared/ask-copies.js";
+import { lengthOn } from "./shared/clip-mark.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { enlarges } from "./shared/saved-picture.js";
 import { lookOf } from "./shared/look.js";
@@ -106,11 +107,13 @@ export class QuestionPictures extends AskCopies {
                       .w(wide)
                       .h(tall)
                       .rounded(corner - 1),
+                    ...lengthOn(it, wide, 8),
                   ]
                 : [],
             ),
         ),
       press,
+      { clip: it?.clip ?? null },
     ).w(wide + 2); // As wide as the picture, so its button is on it, and what's beside it isn't pressed.
   }
   // How tall one can be on a page of `height`, where it shares that with `others` more like it.

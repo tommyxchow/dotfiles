@@ -89,6 +89,12 @@ test("every part that can be named is drawn somewhere", () => {
   }
 });
 
+test("a video is what came of it like a picture is", () => {
+  const its = (links) => changesIn([ask(1, "inbox", { links })], [], [], NOW).inbox[0].picture;
+  assert.equal(its(["/d/menu-before.png", "/d/menu-after.mp4"]), "/d/menu-after.mp4");
+  assert.equal(its(["/d/drawing.svg", "/d/two.png"]), "/d/two.png");
+});
+
 test("with no picture it opens what its session shipped nearest to then, and Activity itself when nothing is known", () => {
   const entry = (id, by, hours, kind = "shipped") => ({ id, by, kind, at: NOW - hours * HOUR }),
     entries = [

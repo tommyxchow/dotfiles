@@ -22,7 +22,7 @@ import { basename, extname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { first } from "./clip.mjs";
+import { first, probed } from "./clip.mjs";
 import { idOf } from "./picture-id.mjs";
 import { copyWidth, doesFor, needsCopy, smallName, smallSize } from "./picture-size.js";
 import { imageSize, isLightCopy, isVideo } from "./shared/markdown.js";
@@ -88,6 +88,12 @@ async function fineness() {
   }
 }
 
+// Its room is right from the start then. Null with nothing here to read it.
+const videoSize = (path) =>
+  probed(path).then(
+    ({ width, height }) => ({ width, height }),
+    () => null,
+  );
 // What there is of a picture and what's still to make: `name` is the copy that's drawn, null until it's there, and `makes` how.
 async function look(path, { folder, wideFor, there }) {
   if (isVideo(path)) {
@@ -95,7 +101,7 @@ async function look(path, { folder, wideFor, there }) {
       known = there.includes(`${id}.json`) && (await first(path, folder)); // It's there already, so this takes no time.
     return known
       ? framed({ path, id }, known, { wideFor, there })
-      : { path, id, size: null, name: null, makes: { video: true } };
+      : { path, id, size: await videoSize(path), name: null, makes: { video: true } };
   }
   const { stamp, size, isPhoto } = await startOf(path),
     id = idOf(path, stamp),
@@ -144,19 +150,19 @@ async function seen(path, where) {
   }
 }
 
-// Only how large each is. A video says it once its first frame is there.
+// Only how large each is.
 export const sizesOf = (pictures) =>
   Promise.all(
-    pictures
-      .filter((path) => !isVideo(path))
-      .map(async (path) => {
-        try {
-          const { stamp, size } = await startOf(path);
-          return { path, id: idOf(path, stamp), size, name: null };
-        } catch (error) {
-          return { path, gone: error.code === "ENOENT", failed: String(error.message ?? error) };
-        }
-      }),
+    pictures.map(async (path) => {
+      try {
+        const { stamp, size } = isVideo(path)
+          ? { stamp: await stat(path), size: await videoSize(path) }
+          : await startOf(path);
+        return { path, id: idOf(path, stamp), size, name: null };
+      } catch (error) {
+        return { path, gone: error.code === "ENOENT", failed: String(error.message ?? error) };
+      }
+    }),
   );
 
 // ---- making them smaller

@@ -4,8 +4,3 @@ export const FPS = 30,
   WIDE = 1280,
   TALL = 1280,
   MOST_S = 60; // Longer than that opens in the computer's own player.
-
-export const lengthOf = (seconds) => {
-  const s = Math.max(0, Math.round(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};

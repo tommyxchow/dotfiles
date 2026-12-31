@@ -5,6 +5,7 @@ import { settings } from "herdr";
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { AskCopies } from "./shared/ask-copies.js";
+import { lengthOn } from "./shared/clip-mark.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { bigPicture } from "./shared/ask-picture.js";
 import { ICON, lookOf, nested, raised } from "./shared/look.js";
@@ -25,7 +26,7 @@ export class AskPictures extends AskCopies {
 
   // In a list, for none while it isn't read or is gone. `room` is how wide it can be, and `of` the question's id.
   draw(t, name, of, { picture }, room, press) {
-    const { path, size, gone, slow = false } = this.of(picture, t) ?? {};
+    const { path, size, gone, clip = null, slow = false } = this.of(picture, t) ?? {};
     if (!size || gone) return [];
     const id = `ask-picture-${name}`,
       up = bigPicture() === of,
@@ -73,6 +74,7 @@ export class AskPictures extends AskCopies {
             .h(high)
             .rounded(corner - 1),
         )
+        .children(lengthOn({ clip }, wide, 4))
         .when(this.over === id, (el) =>
           el.child(
             h_flex()
@@ -88,7 +90,7 @@ export class AskPictures extends AskCopies {
               .bg(t.popover)
               .map(raised.tip)
               .child(
-                svg(`mods/tc-docs/${up ? "x" : "maximize-2"}.svg`)
+                svg(`mods/tc-docs/${up ? "x" : clip ? "play" : "maximize-2"}.svg`)
                   .size(ICON)
                   .text_color(t.foreground),
               ),

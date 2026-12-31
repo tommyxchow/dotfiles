@@ -35,6 +35,7 @@ import { opensIt } from "./home-cloud.js";
 import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { capital, flat, named, shownLetter } from "./shared/decision.js";
+import { isVideo } from "./shared/markdown.js";
 import { answersTo } from "./shared/doc-answers.js";
 import { elsewhere, here as kept, inOnly, noneHere, placeOf } from "./shared/projects.js";
 
@@ -403,7 +404,16 @@ function card(
             .min_w(0)
             .child(question[0]),
         )
-        .children(marked ? [svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.dim)] : []),
+        .children(
+          marked
+            ? [
+                svg(`mods/tc-docs/${isVideo(item.picture.file) ? "play" : "image"}.svg`)
+                  .size(ICON)
+                  .flex_none()
+                  .text_color(t.dim),
+              ]
+            : [],
+        ),
     )
     .when(!open, (e) =>
       e.child(

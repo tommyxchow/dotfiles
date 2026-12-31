@@ -3,7 +3,7 @@
 // The session that finishes an ask names its part: `activity ask 12 live "…" --on inbox` (bin/activity.mjs), which takes only a name from
 // here. A part is one heading, or a page by its name in the row over it. With no part named, or one that isn't drawn any more, there's no dot.
 
-import { beforeAfter, resultIn } from "./request-pictures.js";
+import { PICTURE, beforeAfter, resultIn } from "./request-pictures.js";
 
 export const PARTS = {
   inbox: "the Inbox",
@@ -26,7 +26,7 @@ const MOST = 3,
   LASTS_MS = 2 * 86_400_000,
   IN_USE_MS = 3_600_000;
 // A file here, since one on the web opens in no page.
-const PICTURE = /^(?!https?:).*\.(?:png|jpe?g|gif|webp)$/i;
+const isHere = (link) => PICTURE.test(link) && !/^https?:|\.svg$/i.test(link);
 
 // Old presses were just keys and stay dismissed. A new one has the time its hollow dot goes away.
 export const opened = (seen, now = Date.now()) =>
@@ -71,7 +71,7 @@ export function changesIn(asks, seen = [], entries = [], now = Date.now(), used 
   const parts = {};
   for (const { ask, key } of visible(asks, seen, used, now)) {
     const { number, on, title, more, went, links, by } = ask;
-    const local = links.filter((link) => PICTURE.test(link)),
+    const local = links.filter(isHere),
       picture = resultIn(local),
       pair = beforeAfter(local);
     (parts[on] ??= []).push({

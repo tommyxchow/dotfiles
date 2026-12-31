@@ -10,13 +10,13 @@
 // Short pieces, since Herdr opens every frame of an animated picture at once: ten seconds at this size would be a gigabyte.
 
 import { execFile, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { FPS, MOST_S, PIECE, TALL, WIDE } from "./clip-size.js";
+import { idOf } from "./picture-id.mjs";
 
 const run = promisify(execFile);
 // An app opened from the Dock on a Mac doesn't look where Homebrew puts them. Its plain ffmpeg can't make a WebP, and `ffmpeg-full`, which
@@ -41,8 +41,7 @@ const save = async (file, bytes) => {
   }
 };
 export async function first(from, folder) {
-  const { mtimeMs, size: long } = await stat(from),
-    base = createHash("sha1").update(`${from}|${mtimeMs}|${long}`).digest("hex").slice(0, 16),
+  const base = idOf(from, await stat(from)), // As a comment on it says which version it's on (close-up.mjs).
     to = join(folder, `${base}.jpg`),
     known = await read(join(folder, `${base}.json`));
   if (known && existsSync(to)) return known;
@@ -67,7 +66,8 @@ export async function plain(from, folder, base) {
   );
   return { name: `${base}.svg`, seconds: null, width, height };
 }
-async function framed(from, folder, base, to) {
+// How large it is as it's shown, whether it has sound, and what the file says of how long it is.
+export async function probed(from) {
   const { stdout } = await run(
       program("ffprobe"),
       [
@@ -86,7 +86,11 @@ async function framed(from, folder, base, to) {
     { streams, format } = JSON.parse(stdout),
     video = streams.find((one) => one.codec_type === "video"),
     turned = (video.side_data_list ?? []).some(({ rotation }) => Math.abs(rotation) % 180 === 90),
-    size = [video.width, video.height];
+    [width, height] = turned ? [video.height, video.width] : [video.width, video.height];
+  return { width, height, sound: streams.some((one) => one.codec_type === "audio"), duration: Number(format.duration) };
+}
+async function framed(from, folder, base, to) {
+  const { width, height, sound, duration } = await probed(from);
   const part = `${to}.${process.pid}.jpg`;
   await run(
     program("ffmpeg"),
@@ -94,12 +98,40 @@ async function framed(from, folder, base, to) {
     { windowsHide: true, timeout: LOOKS_MS },
   );
   await rename(part, to);
-  const [width, height] = turned ? size.reverse() : size;
-  const sound = streams.some((one) => one.codec_type === "audio"),
-    seconds = (await moves()) ? Number(format.duration) || (await counted(from)) : null,
+  const seconds = (await moves()) ? duration || (await counted(from)) : null,
     found = { name: `${base}.jpg`, seconds, width, height, sound };
   await save(join(folder, `${base}.json`), JSON.stringify(found));
   return found;
+}
+
+// The frames that show at some seconds of a video, as PNGs as large as it is: what comments on it are about (close-up.mjs). They're counted as
+// the pieces count them, since a recording can have frames only where something moves, and taken in one go, since each go reads it from its
+// start. Its last one is repeated for as long as it's asked for: sound can go on after the picture, and an unclosed file doesn't say how long it is.
+const PNG = Buffer.from("\x89PNG\r\n\x1a\n", "latin1");
+export async function framesAt(from, seconds) {
+  const nth = (second) => Math.floor(second * FPS),
+    asked = [...new Set(seconds.map(nth))].sort((a, b) => a - b),
+    { stdout } = await run(
+      program("ffmpeg"),
+      [
+        ...["-v", "error", ...ONLY_FILES, "-i", `file:${from}`],
+        ...[
+          "-vf",
+          `fps=${FPS},tpad=stop=-1:stop_mode=clone,trim=end_frame=${asked.at(-1) + 1},select=${asked.map((n) => `eq(n\\,${n})`).join("+")}`,
+        ],
+        ...["-fps_mode", "passthrough", "-frames:v", `${asked.length}`],
+        ...["-pix_fmt", "rgb24", "-c:v", "png", "-f", "image2pipe", "pipe:1"],
+      ],
+      { windowsHide: true, timeout: LOOKS_MS, encoding: "buffer", maxBuffer: 600 * 1024 * 1024 },
+    ),
+    all = [];
+  for (let at = stdout.indexOf(PNG); at >= 0;) {
+    const next = stdout.indexOf(PNG, at + 1);
+    all.push(stdout.subarray(at, next < 0 ? undefined : next));
+    at = next;
+  }
+  if (all.length < asked.length) throw new Error(`${all.length} frames of ${asked.length}`);
+  return seconds.map((second) => all[asked.indexOf(nth(second))]);
 }
 
 // Whether the ffmpeg here can make what Herdr plays.
