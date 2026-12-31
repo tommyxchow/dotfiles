@@ -38,6 +38,12 @@ const ASKS =
   NONE =
     /\b(?:no|nothing|without|zero) (?:[\w-]+ ){0,3}(?:questions?|choices?|picks?|decisions?|steps?|waits?|waiting|for you)\b|\bnot (?:waiting|yours)\b|\b(?:for|to|from) you (?:is|are|was|were) (?:all |now |both )?(?:settled|answered|picked|decided|done|made|built|live|in)\b/i;
 
+// A title that only says what sort of file it is.
+const BARE_TITLE = /^(?:the |a |my )?(?:plan|report|notes?|doc|draft|review|research|summary|to-?do|untitled)$/i,
+  // What only someone in the code knows: a file, a constant, a call and a commit. AGENTS.md and the like are Tommy's own,
+  // and a name like Next.js is a product's.
+  CODE =
+    /\b(?![A-Z][a-z]+\.js\b)[\w-]+\.(?:[cm]?[jt]sx?|css|json|py|rs|go|dart|sh)\b|\b[A-Z]{2,}(?:_[A-Z]+)+\b|\b[a-z]\w*\(\)|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/;
 const wordsIn = (text) =>
   (
     text
@@ -82,6 +88,14 @@ export function shapeOf(source, file = "") {
     says = [],
     say = (at, words) => says.push({ line: at + 1, says: words });
 
+  // The list of docs shows the title and the first sentence of the result, and nothing around them.
+  const titled = lines.findIndex((line) => /^# +\S/.test(line)),
+    title = lines[titled]?.replace(/^# +/, "").replace(/[*_`]/g, "").trim() ?? "";
+  if (!title && lines.some((line) => line.trim()))
+    say(0, "It has no title, so the list shows its folder's name. Open with `# ` and what it's about.");
+  else if (BARE_TITLE.test(title))
+    say(titled, `"${title}" in a list of docs says nothing. Name what it's about or what changed.`);
+
   // The top, with what's asked taken out of it.
   const first = named[0]?.at ?? main.find(({ name }) => LAST.test(name))?.at ?? lines.length,
     asked = main.filter(({ at, name }) => at < first && ASKED.test(name)),
@@ -103,7 +117,15 @@ export function shapeOf(source, file = "") {
     opens = from > 0 || inline ? lines.findIndex((line, i) => i >= from && line.trim()) : -1;
   if (opens >= 0 && opens < first && !/^#/.test(lines[opens])) {
     const ends = lines.findIndex((line, i) => i > opens && (!line.trim() || ITEM.test(line) || /^#/.test(line))),
-      result = wordsIn(lines.slice(opens, ends < 0 ? undefined : ends).join("\n"));
+      paragraph = lines.slice(opens, ends < 0 ? undefined : ends).join("\n"),
+      result = wordsIn(paragraph),
+      [sentence] = paragraph.replace(/\]\((?:<[^>]*>|[^)]*)\)/g, "]").split(/(?<=[.!?])\s/),
+      [code] = CODE.exec(sentence) ?? [];
+    if (code)
+      say(
+        opens,
+        `The list of docs shows this line by itself, and "${code}" means nothing there. Say what works or looks different now, and name code further down.`,
+      );
     if (NOTE.test(lines[opens]))
       say(opens, "The result opens with a day. Docs says when, so open with what works now.");
     if (result > RESULT)
@@ -124,6 +146,11 @@ export function shapeOf(source, file = "") {
       );
   }
 
+  if (opens < 0 && named.length && lines.some((line) => /^\s*[*_]*verdict:/i.test(line)))
+    say(
+      Math.max(0, titled),
+      "It has no summary, so the list shows whatever paragraph comes first. Open with `## Where it stands` and the result in one sentence.",
+    );
   if (named.length > SECTIONS)
     say(
       named[SECTIONS].at,

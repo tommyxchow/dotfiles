@@ -47,7 +47,7 @@ test("the standalone tc plugin checks local images and draws a diagram without H
   const script = path.join(copy, "skills", "uat", "picture.mjs");
   const doc = path.join(dir, "alone.md");
   const check = () => spawnSync(process.execPath, [script, "--check", doc], { encoding: "utf8" });
-  await writeFile(doc, "```\n![](example.jpg)\n```\n`![](sample.png)` ![](https://example.org/a.png)");
+  await writeFile(doc, "# Alone\n\n```\n![](example.jpg)\n```\n`![](sample.png)` ![](https://example.org/a.png)");
   const first = check();
   assert.equal(first.status, 0, first.stderr);
   const { drawPicture } = await import(pathToFileURL(script).href);
@@ -55,10 +55,10 @@ test("the standalone tc plugin checks local images and draws a diagram without H
   const out = path.join(dir, "alone.png");
   const { warnings } = await drawPicture(await spec("alone", { rows: [[{ draw }], [box()]] }), out, { opened });
   assert.ok(warnings.some((line) => line.includes("system font")));
-  await writeFile(doc, "![](alone.png)\n![](missing.png)");
+  await writeFile(doc, "# Alone\n\n![](alone.png)\n![](missing.png)");
   const result = check();
   assert.equal(result.status, 1);
-  assert.equal(result.stdout.trim(), "2: missing.png (missing)");
+  assert.equal(result.stdout.trim(), "4: missing.png (missing)");
 });
 
 test("a change of theme and UI font reaches the layout, drawings and phone pages", async (t) => {
@@ -254,20 +254,22 @@ test("--check lists only unstamped and missing local pictures with their doc lin
     return [result.status, result.stdout.trim()];
   };
   assert.deepEqual(
-    await check("![clip](a.mp4) ![](https://example.org/a.png)\n```\n![](example.jpg)\n```\n`![](sample.png)`"),
+    await check(
+      "# Clips\n\n![clip](a.mp4) ![](https://example.org/a.png)\n```\n![](example.jpg)\n```\n`![](sample.png)`",
+    ),
     [0, ""],
   );
   const out = path.join(dir, "drawn.png");
   const { light, checks } = await drawPicture(await spec("drawn"), out);
   const drawn = [out, light, ...checks].map((file) => `![](${path.relative(dir, file)})`).join("\n");
-  assert.deepEqual(await check(drawn), [0, ""]);
+  assert.deepEqual(await check(`# Drawn\n\n${drawn}`), [0, ""]);
   const png = await readFile(out);
   const start = png.indexOf("tEXt") - 4;
   assert.ok(start > 0);
   const raw = Buffer.concat([png.subarray(0, start), png.subarray(start + 12 + png.readUInt32BE(start))]);
   assert.deepEqual(decodePng(raw), decodePng(png));
   await writeFile(path.join(dir, "raw.png"), raw);
-  const [status, listed] = await check(`# Report\n\n![](raw.png) ![](lost.JPG)\n${drawn}`);
+  const [status, listed] = await check(`# Raw ones\n\n![](raw.png) ![](lost.JPG)\n${drawn}`);
   assert.equal(status, 1);
   assert.deepEqual(listed.split(/\r?\n/), ["3: raw.png (no stamp)", "3: lost.JPG (missing)"]);
   await clear(checks);

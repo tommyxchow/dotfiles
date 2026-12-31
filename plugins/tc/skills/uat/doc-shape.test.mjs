@@ -152,3 +152,31 @@ test("grades aren't days, and days of one month aren't grades", () => {
     [],
   );
 });
+
+test("what the list of docs shows has to make sense there: the title and the first sentence", () => {
+  const named = (title) => said(doc().replace("# A list keeps its place", title));
+  assert.match(named("# Plan")[0], /^1: "Plan" in a list of docs says nothing/);
+  assert.match(said("HQ kept it on a branch.\n")[0], /^1: It has no title/);
+  assert.deepEqual(named("# Plan of the new garden"), []);
+  for (const [stands, code] of [
+    ["`town-bay.js` holds the land. A Mac is untried.", "town-bay.js"],
+    ["The land is in SEA_FROM and OAKS.", "SEA_FROM"],
+    ["It's on main as 83402fad7.", "83402fad7"],
+    ["`glance()` is faster.", "glance()"],
+  ])
+    assert.match(
+      said(doc({ stands }))[0],
+      new RegExp(`^7: The list of docs shows.*"${code.replace(/[().]/g, "\\$&")}"`),
+    );
+  for (const stands of [
+    "The land is larger. It's in `town-bay.js`.",
+    "[The shorter guard](https://github.com/me/repo/commit/83402fad7451733bd9e8459c99224753ecaa74d8) is live.",
+    "AGENTS.md says it in one place, for 1234567 people.",
+    "Next.js 16 is live, and the Three.js scene runs at 60 frames.",
+  ])
+    assert.deepEqual(said(doc({ stands })), []);
+  assert.match(
+    said("# The Bay\n\nVerdict: good\n\n## What changes\n\nIt flies.\n")[0],
+    /^1: It has no summary, so the list shows whatever/,
+  );
+});

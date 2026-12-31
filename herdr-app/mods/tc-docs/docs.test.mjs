@@ -15,6 +15,7 @@ const {
   findRepeats,
   isFinished,
   needsYou,
+  fileNamed,
   parseListing,
   docLink,
   findIn,
@@ -816,4 +817,10 @@ test("a month and one digit find the doc saved that day, and a digit by itself n
     return isWhole ? hits.map(({ doc }) => doc.key) : [];
   };
   assert.deepEqual([keys("dec 2"), keys("december 2"), keys("2")], [["12-2"], ["12-2"], []]);
+});
+
+test("a plan with no title goes by its folder's name, and any other doc by its own", () => {
+  const called = (path) => parseDoc(fileNamed(path), "Some words.\n", 2026).title;
+  assert.equal(called("/home/me/docs/rest-memory/plan.md"), "Rest memory");
+  assert.equal(called("/home/me/docs/rest-memory/report.md"), "Report");
 });

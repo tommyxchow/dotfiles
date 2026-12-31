@@ -157,3 +157,13 @@ test("where a doc's work stands is the first sentence under that heading, or els
   );
   assert.equal(stands("## Details\n\nx\n"), "");
 });
+
+test("a doc with no summary says how it stands, and never the notes for the next agent", () => {
+  const says = line(
+    "# The Bay\n\nVerdict: good: live since 12/28.\n\n## What changes\n\n1. The dragon flies.\n\n## For the next session\n\n`town-bay.js` holds the land.\n",
+  );
+  assert.equal(says, "Live since 12/28.");
+  const about = (heading) => line(`# The light\n\n## ${heading}\n\nType came first, then color.\n`);
+  assert.equal(about("History of the window"), "Type came first, then color.");
+  assert.equal(about("History (older rounds)"), "");
+});

@@ -53,6 +53,11 @@ function dated(title, year) {
   return m[1] ? `${m[1]}, ${day}` : day;
 }
 
+// A `plan.md` with no title is called what its folder is, since every task has one.
+export const fileNamed = (path) => {
+  const [folder, file] = path.split("/").slice(-2);
+  return file && /^plan\.md$/i.test(file) ? `${folder}.md` : (file ?? folder);
+};
 export function titleFromFile(file, year = new Date().getFullYear()) {
   const name = file.replace(/\.md$/i, ""),
     date = /\d{4}-\d{2}-\d{2}$/.exec(name)?.[0] ?? "";

@@ -21,6 +21,7 @@ import {
   lastAsked,
   verdictIn,
   forgetPieces,
+  fileNamed,
   REWRITTEN,
 } from "./docs.js";
 import { listing, trustNoMore } from "./listing.js";
@@ -132,7 +133,7 @@ async function readInSteps(path, text, rest) {
   if (reading.get(path)?.text !== text) reading.set(path, { text, work: null, read: null });
   const mine = reading.get(path);
   while (!mine.read) {
-    const work = mine.work ?? readingDoc(path.slice(path.lastIndexOf("/") + 1), text);
+    const work = mine.work ?? readingDoc(fileNamed(path), text);
     mine.work = null; // One that's cut off can't go on, so the next to wake starts again.
     const step = work.next();
     if (step.done) mine.read = step.value;

@@ -95,8 +95,14 @@ function summary({ blocks, tldr }) {
 
 // The first paragraph that isn't a list, like a report's opening sentence. A TL;DR label with nothing under it isn't one.
 const BARE = /^\W*tl;?dr\W*$/i;
+// What's kept for the next agent is about the code, so a doc with no summary never takes its line from there.
+const FOR_AGENTS = /^(?:for the next session|history)\W*(?:\(.*\)\W*)?$/i,
+  forYou = (blocks) => {
+    const to = blocks.findIndex(({ kind, text }) => /^h[1-6]$/.test(kind) && FOR_AGENTS.test(text));
+    return to < 0 ? blocks : blocks.slice(0, to);
+  };
 const opener = ({ blocks, tldr }) =>
-    blocks.find(
+    forYou(blocks).find(
       (b, i) => b.kind === "text" && !ITEM.test(b.text) && !(tldr && i >= tldr.at && i < tldr.to) && !BARE.test(b.text),
     )?.text ?? "",
   opening = (doc) => asText(opener(doc));
