@@ -8,6 +8,8 @@
 //   docs-history trim [--dry-run]
 //                        drops pictures that were replaced or deleted over a month ago, or only lists them,
 //                        and tidies git's files. A part of `daily`.
+//   docs-history updates works out what was new in each doc at every save, from the history, and keeps it beside that for the Docs
+//                        page. A save keeps it up from there, and init does it when it's missing.
 //   docs-history daily   waits until nobody is at the computer (when-away.mjs), then packs the pictures in ~/docs tighter, once the
 //                        ones they were are saved here, sends docs-backup's copy, and trims. The hook starts it once a day.
 //
@@ -26,8 +28,10 @@ import { promisify } from "node:util";
 import { sendJob } from "./docs-backup.mjs";
 import { countJob } from "./disk-care.mjs";
 import { packJob } from "./docs-pictures.mjs";
+import { replaceFile } from "./replace-file.mjs";
 import { titleIn, transcriptTail } from "./transcript.mjs";
 import { isDue, runWhenAway } from "./when-away.mjs";
+import { UPDATES, linesIn, recordIn, withSave, written } from "../herdr-app/shared/doc-updates.js";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -230,6 +234,7 @@ function listed(file) {
 }
 
 // Commits these files, and gives back the ones git couldn't read.
+let saved = []; // What this save has committed, for the list of what was new.
 function commit(files, message) {
   const unread = [];
   try {
@@ -250,7 +255,10 @@ function commit(files, message) {
   const staged = [];
   for (let i = 0; i + 1 < fields.length; i += 2)
     staged.push({ did: { A: "added", D: "deleted" }[fields[i]] ?? "changed", file: fields[i + 1] });
-  if (staged.length) patiently(() => git(["commit", "--quiet", "--file=-"], message(staged)));
+  if (staged.length) {
+    patiently(() => git(["commit", "--quiet", "--file=-"], message(staged)));
+    saved.push(...staged.map(({ file }) => file));
+  }
   return unread;
 }
 
@@ -264,6 +272,108 @@ function says(staged, by, session) {
     ...staged.map((one) => `${one.did} ${one.file}`),
     ...(session ? ["", session] : []),
   ].join("\n");
+}
+
+// ---- what was new in each doc, for the Docs page
+
+const TOLD = path.join(HISTORY, UPDATES);
+// Today is a new page each day, and it's saved with every line of the activity log.
+const isTold = (file) => /\.md$/i.test(file) && !file.startsWith("today/");
+
+function toldSoFar() {
+  try {
+    const lines = linesIn(fs.readFileSync(TOLD, "utf8"));
+    return lines && Object.fromEntries([...lines].map(([file, line]) => [file, recordIn(line)]));
+  } catch {
+    return null; // None yet, or not whole.
+  }
+}
+function tell(docs) {
+  const next = `${TOLD}.${process.pid}.next`;
+  try {
+    fs.writeFileSync(next, written(docs));
+    replaceFile(next, TOLD);
+  } finally {
+    fs.rmSync(next, { force: true });
+  }
+}
+
+// Right after a save, with its lock. One that finds no list leaves it to init, since all of it takes seconds.
+function tellSaved(files) {
+  const its = files.filter(isTold),
+    docs = its.length && toldSoFar();
+  if (!docs) return;
+  const changed = its.map((file) => {
+    try {
+      return { file, text: fs.readFileSync(path.join(DOCS, file), "utf8") };
+    } catch {
+      return { file, text: null };
+    }
+  });
+  tell(withSave(docs, changed, Date.now()));
+}
+
+// All of it, from every version. Git says only what each save changed, a tenth of the bytes of all versions, so the texts are put together from that.
+function tellAll() {
+  if (!git(["for-each-ref", "refs/heads/main"]).trim()) return tell({}); // With no doc yet, nothing was ever saved.
+  const out = run(
+    [
+      "-c",
+      "core.quotepath=off",
+      "log",
+      "--reverse",
+      "--first-parent",
+      "-m",
+      "--root",
+      "--no-renames",
+      "--no-color",
+    ].concat(
+      ["--no-ext-diff", "--format=%x01%ct", "-p", "-U0", "refs/heads/main", "--", "*.md"], // The one command here with a pattern.
+    ),
+    { cwd: DOCS, env: { GIT_DIR: HISTORY, GIT_WORK_TREE: DOCS } },
+  );
+  const texts = new Map();
+  let docs = {},
+    last = { at: 0, was: {}, changed: [] };
+  for (const save of out.split(/^\x01(?=\d+$)/m).slice(1)) {
+    const at = Number.parseInt(save, 10) * 1000,
+      changed = [];
+    for (const part of save.split(/^diff --git /m).slice(1)) {
+      const { file, isGone, text } = patched(part, texts);
+      if (!file) continue;
+      if (isGone) texts.delete(file);
+      else texts.set(file, text);
+      if (isTold(file)) changed.push({ file, text: isGone ? null : text.join("\n") });
+    }
+    // The two commits of one save, with a moved doc's new place in one and its old one gone in the other. What the later one says of a file holds.
+    const goes = (those) => those.some(({ file, text }) => text === null && last.was[file]),
+      comes = (those) => those.some(({ file, text }) => text !== null && !last.was[file]),
+      isMoved =
+        at - last.at < SAVE_MS && ((goes(changed) && comes(last.changed)) || (goes(last.changed) && comes(changed)));
+    last = isMoved
+      ? { ...last, changed: [...new Map([...last.changed, ...changed].map((one) => [one.file, one])).values()] }
+      : { at, was: docs, changed };
+    docs = withSave(last.was, last.changed, last.at);
+  }
+  tell(docs);
+}
+// One file of a save as git shows it: { file, isGone, text }, the lines it has after it.
+function patched(part, texts) {
+  const nameIn = (mark) => new RegExp(`^${mark} "?[ab]/(.+?)"?\\t?$`, "m").exec(part)?.[1],
+    file = nameIn("\\+\\+\\+") ?? nameIn("---");
+  if (!file) return {}; // Nothing in it changed, or it isn't text.
+  const isGone = /^\+\+\+ \/dev\/null$/m.test(part),
+    lines = isGone ? [] : [...(texts.get(file) ?? [])];
+  let put = -1; // Until the first change, its lines are git's own.
+  for (const line of part.split("\n")) {
+    const [, taken = 1, at, added = 1] = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line) ?? [];
+    if (at !== undefined) {
+      // With no line of its own it names the one before it.
+      put = Number(at) - (Number(added) ? 1 : 0);
+      if (!isGone) lines.splice(put, Number(taken));
+    } else if (put >= 0 && line[0] === "+" && !isGone) lines.splice(put++, 0, line.slice(1));
+  }
+  return { file, isGone, text: lines };
 }
 
 // The hook's session: its name, a line to find it by, and whether it changed a doc in the turn that ended.
@@ -339,6 +449,16 @@ function save(hook) {
   const session = hook && sessionOf(hook),
     unread = [];
   const done = alone(() => {
+    saved = [];
+    try {
+      return commits();
+    } finally {
+      try {
+        tellSaved(saved); // Once for all of it, since a doc's move can be half in each of two commits.
+      } catch {} // The docs are saved, which is what counts, and `updates` can work it out again.
+    }
+  });
+  function commits() {
     // A save that was killed can leave files staged, which would go in under this session's name.
     patiently(() => git(["reset", "--quiet"]));
     const files = changedPaths(); // The save this one waited for may have taken them.
@@ -365,7 +485,7 @@ function save(hook) {
       unread.push(
         ...commit(others, (staged) => says(staged, `, saved when ${session.name} finished a turn`, session.line)),
       );
-  });
+  }
   if (!done) throw new Error("another save is still running, so the next one takes these docs");
   if (unread.length)
     throw Object.assign(new Error(`everything is saved but ${unread.join(", ")}, which git can't read`), {
@@ -635,6 +755,7 @@ function init() {
   fs.mkdirSync(path.join(HISTORY, "info"), { recursive: true });
   fs.writeFileSync(path.join(HISTORY, "info", "exclude"), `# Written by docs-history init.\n${EXCLUDE.join("\n")}\n`);
   save();
+  if (!toldSoFar()) alone(tellAll);
   if (git(["remote"]).trim())
     console.log(
       "  WARN  the history of ~/docs has a remote, and it is meant to stay on this computer; remove it with git -C ~/docs remote remove <name>",
@@ -657,8 +778,8 @@ async function main(command, option) {
     return 0;
   }
   const dry = command === "trim" && option === "--dry-run";
-  if (!["init", "save", "trim", "daily"].includes(command) || (option !== undefined && !dry)) {
-    console.error("usage: docs-history init | save | hook | trim [--dry-run] | daily");
+  if (!["init", "save", "trim", "updates", "daily"].includes(command) || (option !== undefined && !dry)) {
+    console.error("usage: docs-history init | save | hook | trim [--dry-run] | updates | daily");
     return 64;
   }
   try {
@@ -667,7 +788,9 @@ async function main(command, option) {
     else if (!fs.existsSync(DOCS)) throw new Error("there is no ~/docs to save");
     else if (isAnotherRepo()) throw new Error("~/docs is a git repo of its own, so its files stay out of this history");
     else if (command === "trim") trim(dry);
-    else if (command === "daily") await daily();
+    else if (command === "updates") {
+      if (!alone(tellAll)) throw new Error("a save is still running, so try again");
+    } else if (command === "daily") await daily();
     else save();
     return 0;
   } catch (err) {

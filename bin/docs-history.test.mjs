@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { UPDATES, linesIn, recordIn } from "../herdr-app/shared/doc-updates.js";
 
 const script = fileURLToPath(new URL("./docs-history.mjs", import.meta.url));
 // No sample hooks in the repos made here: they were a fifth of the files written, and Windows scans each one.
@@ -934,4 +935,90 @@ test("a turn's end trims in the background once a day", { timeout: 15 * 60_000 }
   assert.ok(fs.readdirSync(path.join(h.history, "objects", "pack")).some((file) => file.endsWith(".pack")));
   assert.ok(!fs.existsSync(path.join(h.history, "gc.pid")));
   assert.deepEqual([...pictures(h)].sort(), ["picture 3", "picture 4", "picture 5", "picture 7", "picture 8"]);
+});
+
+// What the Docs page reads, as each doc's updates.
+const updatesIn = (h) => {
+  const lines = linesIn(fs.readFileSync(path.join(h.history, UPDATES), "utf8"));
+  return Object.fromEntries([...lines].map(([file, line]) => [file, recordIn(line).all.map(({ says }) => says)]));
+};
+const stands = (words, more = "") => `# Nav\n\n## Where it stands\n\n${words}\n\n${more}`;
+
+test("each save keeps up the list of what was new in a doc, and working it out again from the history gives the same", (t) => {
+  const h = home(t, {
+    "nav/plan.md": stands("The nav is drawn."),
+    "nav/old name's.md": stands("An old one."),
+    "today/log.md": stands("Today."),
+  });
+  h.run("init");
+  assert.deepEqual(updatesIn(h), { "nav/plan.md": ["The nav is drawn"], "nav/old name's.md": ["An old one"] });
+  h.write("nav/plan.md", stands("The menu is wider.", "a\n+++ b\n--- c\n@@ -1 +1 @@\n\u0001123\nd"));
+  h.turn("one");
+  h.write("nav/plan.md", stands("The menu is wider.", "a\nb\nd\ne\n"));
+  h.write("nav/new.md", stands("Another one, with an é."));
+  fs.rmSync(h.doc("nav/old name's.md"));
+  h.turn("two");
+  h.write("nav/plan.md", stands("Search finds short words now.", "e"));
+  h.turn("three");
+  const kept = {
+    "nav/plan.md": ["The nav is drawn", "The menu is wider", "Search finds short words now"],
+    "nav/new.md": ["Another one, with an é"],
+  };
+  assert.deepEqual(updatesIn(h), kept);
+  fs.writeFileSync(path.join(h.history, UPDATES), "not whole");
+  h.write("nav/plan.md", stands("Search finds short words now.", "f"));
+  h.turn("four"); // A turn's end leaves one it can't read to the installer, since all of it takes seconds.
+  assert.equal(fs.readFileSync(path.join(h.history, UPDATES), "utf8"), "not whole");
+  h.run("init");
+  assert.deepEqual(updatesIn(h), kept);
+});
+
+test("a computer with no docs yet is set up without a warning, and its first doc's news is kept", (t) => {
+  const h = home(t, {});
+  assert.doesNotMatch(h.run("init").stdout ?? "", /WARN/);
+  h.write("nav/plan.md", stands("The nav is drawn."));
+  h.turn("one");
+  assert.deepEqual(updatesIn(h), { "nav/plan.md": ["The nav is drawn"] });
+});
+
+test("a doc its session edited and then moved keeps its updates when the list is made again", (t) => {
+  const h = home(t, { "nav/plan.md": stands("The nav is drawn."), "old.md": stands("The old one.") });
+  h.run("init");
+  h.write("nav/plan.md", stands("The menu is wider now."));
+  h.turn("one");
+  fs.rmSync(h.doc("nav/plan.md"));
+  h.write("menu/plan.md", stands("The menu is wider now.", "more"));
+  h.turn("two", [["Edit", { file_path: h.doc("nav/plan.md") }]]);
+  const kept = updatesIn(h);
+  assert.deepEqual(kept["menu/plan.md"], ["The nav is drawn", "The menu is wider now"]);
+  h.run("updates");
+  assert.deepEqual(updatesIn(h), kept);
+});
+
+test("a doc edited in one save and gone in the next isn't in the list made again", (t) => {
+  const h = home(t, { "a.md": stands("The nav is drawn.") });
+  h.run("init");
+  h.write("a.md", stands("The menu is wider now."));
+  h.write("b.md", stands("The pool plays."));
+  h.turn("one");
+  fs.rmSync(h.doc("a.md"));
+  h.turn("two");
+  const kept = updatesIn(h);
+  h.run("updates");
+  assert.deepEqual(updatesIn(h), kept);
+  assert.equal(kept["a.md"], undefined);
+});
+
+test("a doc its session moved and then edited keeps its updates, though the save puts the two in commits of their own", (t) => {
+  const h = home(t, { "nav/plan.md": stands("The nav is drawn.") });
+  h.run("init");
+  h.write("nav/plan.md", stands("The menu is wider now."));
+  h.turn("one");
+  fs.rmSync(h.doc("nav/plan.md"));
+  h.write("menu/plan.md", stands("The menu is wider now.", "more"));
+  h.turn("two", [["Edit", { file_path: h.doc("menu/plan.md") }]]);
+  const kept = { "menu/plan.md": ["The nav is drawn", "The menu is wider now"] };
+  assert.deepEqual(updatesIn(h), kept);
+  h.run("updates");
+  assert.deepEqual(updatesIn(h), kept);
 });
