@@ -335,6 +335,19 @@ function typedInClaude(first) {
       .slice(-2);
   return cursor > top && cursor < bottom ? typedIn(screen) : null;
 }
+// Whether a draft is put away in Claude Code, by Ctrl+S, or null when that can't be told. Its box looks empty then, and it's back in there after
+// the next message, so only closing the session loses it. The row over the box says so for as long as it's away, in every window that shows
+// the box, down to 21 columns (Claude Code 2.1.358, tried 2026-12-31). In a very low window that row isn't there, and one that's cut off can't say.
+// Nor can the menu of commands, which covers it until Esc closes that. The one that's picked there has a mark, further in than your own words above it.
+const MENU_ROWS = 12;
+function hasPutAway(first) {
+  const rows = inFront(first).screen.split(/\r?\n/),
+    [top] = rows.flatMap((row, i) => (isEdge(row) ? [i] : [])).slice(-2);
+  if (!(top > 0) || rows.slice(Math.max(0, top - MENU_ROWS), top).some((row) => /^ +❯ \//.test(plain(row))))
+    return null;
+  const over = plain(rows[top - 1]);
+  return /\bdraft stash/.test(over) || (over.trimEnd().endsWith("…") ? null : false);
+}
 // Claude Code leaves it on for an editor like Notepad, and says so where its box was. This only picks the words for it, since there's no box.
 function waitsOnEditor(first) {
   const rows = inFront(first).screen.split(/\r?\n/).map(plain),
@@ -397,6 +410,9 @@ function typedInOpenCode(first) {
 // "editor" for one the agent opened, "covered" for a menu or a prompt, "unknown" for a picture that isn't all there. "none" is another
 // program, with no box to read.
 //
+// "stashed" is an empty box with a draft that's put away, and "low" one that can have that where the window is too low to say so. A message
+// can go in all the same, and only closing the session loses the draft. `away` is that too, whatever the box has.
+//
 // Each has a reader of its own, since a conversation can show the other's box. Where Herdr doesn't name OpenCode ("hidden"), no box is empty.
 export function lookIn(paint, app) {
   const has = (words) => ({ box: words ? "draft" : "empty", words });
@@ -411,7 +427,9 @@ export function lookIn(paint, app) {
   if (hasEditor(first) || (app === "claude-code" && waitsOnEditor(first))) return { box: "editor" };
   const words = app === "claude-code" ? typedInClaude(first) : typedInOpenCode(first);
   if (app === "hidden" && words === "") return { box: "none" };
-  return words === null ? { box: "covered" } : has(words);
+  if (words === null) return { box: "covered" };
+  const away = app === "claude-code" && hasPutAway(first);
+  return { ...has(words), away, ...(!words && away !== false && { box: away ? "stashed" : "low" }) };
 }
 export const boxOf = (paint, app) => lookIn(paint, app).box;
 // Whether Claude Code's question about work that would stop with it is what's open. Only after /exit does that say anything.
@@ -760,15 +778,17 @@ export async function boxesAt(addresses) {
       if ((k.state ?? "live") !== "live") return "gone";
       const app = appOf(k),
         box = boxOf(
-          await io.paintOf(address, (paint) => isWhole(paint) || ["empty", "draft"].includes(boxOf(paint, app))),
+          await io.paintOf(
+            address,
+            (paint) => isWhole(paint) || ["empty", "draft", "stashed", "low"].includes(boxOf(paint, app)),
+          ),
           app,
         );
       return box === "covered" && k.status?.state === "blocked" ? "blocked" : box;
     }),
   );
 }
-// The words in a Claude Code session's box, or null where nothing proves what it holds.
-const wordsIn = async (address) => lookIn(await io.paintOf(address, isWhole), "claude-code").words ?? null;
+const lookAt = async (address) => lookIn(await io.paintOf(address, isWhole), "claude-code");
 const resting = (k, turn) =>
   k.state === "live" &&
   k.turn === turn &&
@@ -797,9 +817,9 @@ export async function judge({ address, turn }, all, table) {
   if (last.cut) return { why: "cut" };
   if (asks(last.said) || (k.labels?.["tc.plan"] && (await planAsks(k.labels["tc.plan"])))) return { why: "asks" };
   if (scheduled(timersIn(file))) return { why: "timer" };
-  const typed = await wordsIn(address);
-  if (typed === null) return { why: "unsure" };
-  if (typed) return { why: "typed" };
+  const { box } = await lookAt(address);
+  if (box === "draft" || box === "stashed") return { why: "typed" };
+  if (box !== "empty") return { why: "unsure" };
 
   const work = await workIn(session.cwd, k.created_ms);
   if (work.why) return work;
@@ -841,32 +861,39 @@ export async function quit({ address, turn }) {
   if (!resting(before, turn)) return { why: "working" };
   if (before.labels?.["herdr.pinned"]) return { why: "pinned" };
   if (await onScreen(address)) return { why: "front" };
-  if ((await wordsIn(address)) !== "") return { why: "typed" };
+  if ((await lookAt(address)).box !== "empty") return { why: "typed" };
   await io.run("hc", ["keys", address, "/", "e", "x", "i", "t"]);
-  let box = "";
-  // It's drawn a moment after it's typed.
-  for (let i = 0; i < 6 && box !== "/exit" && "/exit".startsWith(box ?? ""); i++) {
+  const takesBack = () => io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
+  let now = {},
+    isShut = false;
+  // It's drawn a moment after it's typed. Esc closes the menu of commands, which covers what says that a draft is put away, and that can be done while the
+  // keys wait to go in. Not a space: with words you type after that it still quits. Esc would stop a turn that began meanwhile.
+  for (let i = 0; i < 8 && !(now.words === "/exit" && now.away != null) && "/exit".startsWith(now.words ?? ""); i++) {
     await new Promise((resolve) => setTimeout(resolve, io.quitMs / 40));
-    box = await wordsIn(address);
+    now = await lookAt(address);
+    if (isShut || now.words !== "/exit" || now.away !== null) continue;
+    if (!resting(await get(address), turn)) break;
+    await io.run("hc", ["keys", address, "escape"]);
+    isShut = true;
   }
-  if (box !== "/exit") {
-    if (!box || box.endsWith("/exit") || "/exit".startsWith(box))
-      await io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
-    return { why: box ? "typed" : "stuck" };
+  const { words = "", away } = now;
+  if (words !== "/exit" || away !== false) {
+    if (words.endsWith("/exit") || "/exit".startsWith(words)) await takesBack();
+    return { why: words || away ? "typed" : "stuck" };
   }
   await io.run("hc", ["keys", address, "enter"]);
   const gone = (k) => k.state !== "live" || k.foreground?.pid !== before.foreground?.pid;
-  let now = before;
-  for (const until = Date.now() + io.quitMs; Date.now() < until && !gone(now);) {
+  let k = before;
+  for (const until = Date.now() + io.quitMs; Date.now() < until && !gone(k);) {
     await new Promise((resolve) => setTimeout(resolve, io.quitMs / 40));
-    now = await get(address);
+    k = await get(address);
   }
-  if (gone(now)) return { why: null };
-  if (!resting(now, turn)) return { why: "working" };
+  if (gone(k)) return { why: null };
+  if (!resting(k, turn)) return { why: "working" };
   // It's never ended by force: Claude Code asks first when something would stop with it, and that's for you to answer.
-  const left = await wordsIn(address);
-  if (left === "/exit") await io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
-  return { why: left && left !== "/exit" ? "typed" : "stuck" };
+  const left = await lookAt(address);
+  if (left.words === "/exit") await takesBack();
+  return { why: left.away || (left.words && left.words !== "/exit") ? "typed" : "stuck" };
 }
 
 // Only one that got as far as its leftovers needs the list of processes.
@@ -931,12 +958,15 @@ async function sendFile(terminal, path, timeout) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   // HQ's quit.sh hands over a picture it took itself and which agent it's of, and gets the words, or a failure when nothing proves what they
-  // are: 3 while the picture isn't all there, 4 for Claude Code's question before it quits, 5 for an editor it opened.
+  // are: 3 while the picture isn't all there, 4 for Claude Code's question before it quits, 5 for an editor it opened. With 6 a draft is
+  // put away besides, and with 7 that can't be told.
   if (process.argv[2] === "typed") {
     const paint = readFileSync(0, "utf8"),
-      { box, words } = lookIn(paint, process.argv[3]);
-    if (words !== undefined) console.log(words);
-    else if (box === "unknown") process.exitCode = 3;
+      { box, words, away } = lookIn(paint, process.argv[3]);
+    if (words !== undefined) {
+      console.log(words);
+      process.exitCode = away ? 6 : away === null ? 7 : 0;
+    } else if (box === "unknown") process.exitCode = 3;
     else if (box === "editor") process.exitCode = 5;
     else process.exitCode = process.argv[3] === "claude-code" && asksToQuit(paint) ? 4 : 1;
   } else if (process.argv[2] === "box") process.stdout.write((await boxesAt(process.argv.slice(3))).join("\n"));

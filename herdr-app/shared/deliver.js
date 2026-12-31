@@ -109,7 +109,8 @@ const lookAt = async (address) => {
     const { code, stdout } = await helper("tc-side/finish.mjs", ["box", address], {
       timeout: LOOK_MS,
     });
-    return code === 0 ? stdout.trim() : "unknown";
+    const box = stdout.trim();
+    return code !== 0 ? "unknown" : box === "stashed" || box === "low" ? "empty" : box; // Claude Code has a draft that's put away back in its box after a message.
   } catch {
     return "unknown";
   }
@@ -117,14 +118,14 @@ const lookAt = async (address) => {
 // What's written in an editor there is a draft like any other, except to what types there.
 const asDraft = (box) => (box === "editor" ? "draft" : box);
 export const boxOf = async (address) => asDraft(await lookAt(address));
-// The same of several, read side by side in one go, as { address: box }.
+// Of several, read side by side in one go, as { address: box }, for what closes them. A draft that's put away goes with its session, so there it's one like any other.
 export async function boxesOf(addresses) {
   const none = new Map(addresses.map((address) => [address, "unknown"]));
   try {
     const { code, stdout } = await helper("tc-side/finish.mjs", ["box", ...addresses], { timeout: LOOK_MS });
     const said = stdout.trim().split(/\r?\n/);
     return code === 0 && said.length === addresses.length
-      ? new Map(addresses.map((one, i) => [one, asDraft(said[i])]))
+      ? new Map(addresses.map((one, i) => [one, said[i] === "stashed" ? "draft" : asDraft(said[i])]))
       : none;
   } catch {
     return none;

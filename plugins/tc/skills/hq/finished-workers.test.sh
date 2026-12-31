@@ -209,6 +209,7 @@ printf 'An old one.\n\nChecks: none.\n' >"$state/closes/reports/clean-t9.md"
 # and the turn-ok worker never quitting on /exit.
 echo t20 >"$stub/moved"
 echo t91 >"$stub/stuck"
+echo asks >"$stub/after-t91" # Its question about background work, the only thing that has one killed after /exit.
 mkdir -p "$HOME/.claude/sessions" "$HOME/.claude2/sessions"
 echo '{"sessionId":"aa-10","bridgeSessionId":"session_1"}' >"$HOME/.claude/sessions/1010.json"
 echo '{"sessionId":"aa-91","bridgeSessionId":"session_2"}' >"$HOME/.claude2/sessions/1091.json"
@@ -240,7 +241,7 @@ printf '%s\n' "$out" | grep -A1 '^      ended shared-ok (t24)' | grep -q "^     
 printf '%s\n' "$out" | grep -A1 '^      ended clean (t10)' | grep -q "^        stopped node 2001 in $tmp/wt/clean: node server.js$" ||
   { echo "FAIL  --apply says what it stopped under the worker it ended"; failed=1; }
 
-# A Claude Code worker gets /exit and is killed only when it doesn't quit, so
+# A Claude Code worker gets /exit and is killed only where that asks about background work, so
 # it archives its Remote Control session; OpenCode and servers are killed.
 printf '%s\n' "$log" | grep -qx "keys t10 enter" || { echo "FAIL  --apply types /exit into a Claude Code worker"; failed=1; }
 printf '%s\n' "$log" | grep -qx "kill t10" && { echo "FAIL  --apply doesn't kill a worker that quit on /exit"; failed=1; }

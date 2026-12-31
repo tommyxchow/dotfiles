@@ -933,7 +933,7 @@ end_worker() {
     forget "$t"
     if ! bash "$here/quit.sh" ${child:+--unless-moved "$child"} "$t" "$quit_seconds" >/dev/null; then
       remember "$t"
-      echo "      not ended: $t, which it started, took a new turn or has words unsent in its input${ended:+; stopped its terminals$ended}"
+      echo "      not ended: $t, which it started, took a new turn, has words unsent in its input, or didn't quit on /exit${ended:+; stopped its terminals$ended}"
       return
     fi
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
@@ -963,7 +963,11 @@ end_worker() {
   # /exit first, so a Claude Code worker archives its Remote Control session.
   if ! how=$(bash "$here/quit.sh" --unless-moved "$turn" "$address" "$quit_seconds"); then
     remember "$address"
-    [ "$how" = typed ] && how="has words unsent in its input" || how="took a new turn, or couldn't be read,"
+    case "$how" in
+      typed) how="has words unsent in its input" ;;
+      stayed) how="didn't quit on /exit, and stays open," ;;
+      *) how="took a new turn, or couldn't be read," ;;
+    esac
     echo "      not ended: $name $how while its leftovers were being stopped${ended:+; stopped its terminals$ended too}"
     indented "$swept"
     return

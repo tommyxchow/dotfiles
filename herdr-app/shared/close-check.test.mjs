@@ -629,7 +629,7 @@ test("in any order, nothing closes with words nobody said were there", async (t)
     host.state.boxes = async (address) => {
       await (batch ??= later().then(() => (batch = null)));
       const box = (read[address] = at.boxes[address] ?? "empty");
-      if (box === "none" || box === "unknown") await later();
+      if (box === "none" || box === "low") await later();
       return box;
     };
     let batch = null,
@@ -644,7 +644,7 @@ test("in any order, nothing closes with words nobody said were there", async (t)
       }
       const act = pick(["type", "clear", "go", "go", "go", "close", "close", "leave"]);
       log.push(act);
-      if (act === "type") at.boxes[pick(agents)] = pick(["draft", "none", "unknown"]);
+      if (act === "type") at.boxes[pick(agents)] = pick(["draft", "stashed", "none", "low"]);
       else if (act === "clear") at.boxes[pick(agents)] = "empty";
       else if (act === "go") held.splice(Math.floor(random() * held.length), 1)[0]?.();
       else if (isUp && !at.isShut()) {
@@ -673,7 +673,7 @@ test("in any order, nothing closes with words nobody said were there", async (t)
         `seed ${seed}: never read`,
       );
       assert.deepEqual(
-        agents.filter((address) => read[address] === "empty" && at.boxes[address] === "draft"),
+        agents.filter((address) => read[address] === "empty" && ["draft", "stashed"].includes(at.boxes[address])),
         [],
         `seed ${seed}: typed after the read, ${log.join(" ")}`,
       );
@@ -700,6 +700,8 @@ test("however it's closed, one with words typed asks first and keeps them, and a
     for (const [box, words] of [
       ["draft", /Words typed.*not sent\./],
       ["editor", /Words typed.*not sent\./],
+      ["stashed", /Words typed.*not sent\./],
+      ["low", /Couldn't check for words typed there\./],
       ["none", /Couldn't check for words typed there\./],
       ["unknown", /Couldn't check for words typed there\./],
     ]) {

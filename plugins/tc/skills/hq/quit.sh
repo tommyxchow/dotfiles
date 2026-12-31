@@ -18,13 +18,15 @@
 #   quit.sh --rename <address> <new name>
 #   quit.sh --unlist <session id>
 #
-# Prints "exited" when the session quit on /exit, else "killed".
+# Prints "exited" when the session quit on /exit, else "killed", or "stayed" with 3
+# for one that's still there with an empty input after /exit, which is left open.
 #
 # Words someone left unsent in a Claude Code or OpenCode session's input would go
 # out with /exit, or be lost to hc kill, so a session with any is left open: this
 # prints "typed" and exits 3. Such a session ends only once its input was seen
 # empty. One that can't be read is left as "typed" too, however this is run,
-# since a menu, a prompt or an editor it opened can hide a draft. --look only
+# since a menu, a prompt or an editor it opened can hide a draft. A draft put away
+# with Ctrl+S in Claude Code counts too, though its box is empty. --look only
 # says so, and exits 0 when nothing waits there or the terminal runs something else.
 #
 # --to-shell is for restart.sh: the session quits and the shell it was started
@@ -88,7 +90,8 @@ listed() {
 
 # Reads the words waiting in the input of a Claude Code or OpenCode session into $words, as the
 # sidebar does. Fails when nothing proves what they are, with 4 for Claude Code's
-# question before it quits and 5 for an editor it opened.
+# question before it quits and 5 for an editor it opened. With 6 a draft is put away
+# besides those words, and with 7 that can't be told.
 read_words() {
   local paint watch size part status=1 LC_ALL=C
   words=""
@@ -171,10 +174,10 @@ if [ "$1" = --unlist ]; then
   if [ "$how" = typed ]; then
     app=claude-code
     read_words
-    case "$?" in 0) [ -n "$words" ] || how="" ;; 1 | 4) how="" ;; esac
+    case "$?" in 0 | 7) [ -n "$words" ] || how="" ;; 1 | 4) how="" ;; esac
   fi
   [ "$how" != typed ] || end "not unlisted: someone typed in it, so $address stays open"
-  [ -n "$how" ] || hc kill "$address" >/dev/null 2>&1
+  case "$how" in "" | stayed) hc kill "$address" >/dev/null 2>&1 ;; esac
   hc rm "$address" >/dev/null 2>&1
   [ "$how" = exited ] || end "not unlisted: it didn't connect or quit"
   end unlisted
@@ -264,7 +267,17 @@ kill_it() {
     # can stand where its input was, which was empty then.
     if ! { is_gone && sleep 0.5 && is_gone; }; then
       read_words
-      case "$?$claude" in 0*) [ -z "$words" ] || [ "$words" = /exit ] || leave_typed ;; 4?*) ;; *) leave_typed ;; esac
+      case "$?$claude" in
+        0) [ -z "$words" ] || leave_typed ;;
+        # Still there without a question, it never got /exit: words typed right before Enter made it another command.
+        0*)
+          [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
+          [ -z "$words" ] || hc keys "$address" $back >/dev/null 2>&1
+          echo stayed
+          exit 3 ;;
+        4?*) ;;
+        *) leave_typed ;;
+      esac
     fi
   fi
   [ -z "$turn" ] || read_it
@@ -290,7 +303,8 @@ fi
 [ "$state" = idle ] || [ "$state" = done ] || kill_it
 
 # With --unless-moved nobody asked for this end, so a menu someone has open stays.
-read_words || { [ -n "$turn" ] && leave_typed; kill_it; }
+read_words
+case $? in 0) ;; 6) leave_typed ;; *) [ -z "$turn" ] || leave_typed; kill_it ;; esac
 [ -z "$words" ] || leave_typed
 # One key per letter. Git Bash rewrites a lone / into a Windows path without MSYS_NO_PATHCONV.
 keys="" back="" rest=$command
@@ -301,17 +315,31 @@ while [ -n "$rest" ]; do
 done
 MSYS_NO_PATHCONV=1 hc keys "$address" $keys >/dev/null 2>&1 || kill_it
 # Enter sends whatever is in the box, so it's read once more, a few times over
-# since the command is drawn a moment after it's typed.
+# since the command is drawn a moment after it's typed. Esc closes the menu of
+# commands, which covers what says that a draft is put away, and that can be done
+# while the keys wait to go in. Not a space: with words typed after that it still
+# quits. Esc would stop a turn that began meanwhile.
+shut=""
 for _ in 1 2 3 4 5 6 7 8; do
   read_words
-  case "$command" in "$words") break ;; "$words"*) ;; *) break ;; esac
+  got=$?
+  case "$got$command" in
+    7"$words")
+      [ -z "$shut" ] || continue
+      case "$(turn_now)" in *" rests") ;; *) break ;; esac
+      hc keys "$address" escape >/dev/null 2>&1
+      shut=1 ;;
+    ?"$words") break ;;
+    ?"$words"*) ;;
+    *) break ;;
+  esac
 done
-if [ "$words" != "$command" ]; then
+if [ "$words" != "$command" ] || [ "$got" != 0 ]; then
   mine=""
   case "$command" in "$words"*) mine=1 ;; esac
   case "$words" in *"$command") mine=1 ;; esac
   [ -z "$mine" ] || hc keys "$address" $back >/dev/null 2>&1
-  [ -z "$words" ] && [ -z "$turn" ] && kill_it
+  [ -z "$words" ] && [ "$got" != 6 ] && [ -z "$turn" ] && kill_it
   leave_typed
 fi
 # A message that came in meanwhile has HQ at work again, on what no handoff note has yet.
@@ -339,7 +367,7 @@ if [ "$command" != /exit ]; then
 fi
 
 # The same words can stand in the chat, and then its input shows too. While it closes there's none either, so it's looked at twice.
-asks() { [ "$(pid_now)" = "$pid" ] && hc read "$address" 2>/dev/null </dev/null | grep -q "Background work is running" && ! read_words; }
+asks() { [ "$(pid_now)" = "$pid" ] && hc read "$address" 2>/dev/null </dev/null | grep -q "Background work is running" && { read_words; case $? in 0 | 6 | 7) false ;; esac; }; }
 
 # The terminal's state leaves live once its process exits, about a second
 # after /exit when tried on 2026-12-13.

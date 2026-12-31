@@ -46,7 +46,7 @@ gone="$gone t956"
 # Someone's unsent words: in a worker's input, in that of an agent it started,
 # typed as /exit goes in, and maybe under a menu. Nothing of theirs is sent or
 # stopped, the first one's server included, in OpenCode too.
-for each in typing:t922 typing-child:t924 joining:t926 menu:t927; do
+for each in typing:t922 typing-child:t924 joining:t926 menu:t927 put-away:t932 puts-away:t933; do
   name=${each%:*}
   worktree "$name"; worker "${each#*:}" "$name" "$tmp/wt/$name" claude-code done
   close "$name" "Done. Pushed."
@@ -63,7 +63,11 @@ printf 'and the footer' >"$stub/box-t925"
 printf 'wait, ' >"$stub/joins-t926"
 printf 'try it on the phone too' >"$stub/box-t930"
 touch "$stub/menu-t927" "$stub/menu-t931"
-kept="$kept t922 t923 t924 t925 t927 t930 t931"
+# This one put its draft away, so its box is empty.
+touch "$stub/away-t932"
+# And this one while /exit waits to go in.
+touch "$stub/aways-t933"
+kept="$kept t922 t923 t924 t925 t927 t930 t931 t932 t933"
 
 # The landed worker's commits reach main rebased, the empty one each worktree starts with too.
 git -C "$tmp/main" cherry-pick landed >/dev/null 2>&1
@@ -105,28 +109,28 @@ printf '%s\n' "$out" | grep -qE "Taken back again|^          [+-] *$" && { echo 
 
 # Unsent words are never sent and never lost.
 [ "$(cat "$stub/box-t922" "$stub/box-t925" "$stub/box-t926")" = "also fix the navand the footerwait, " ] && [ ! -e "$stub/sent-t926" ] &&
-  ! printf '%s\n' "$log" | grep -qE "^(kill|rm) t926$" ||
+  [ ! -e "$stub/sent-t933" ] && [ ! -s "$stub/box-t933" ] && ! printf '%s\n' "$log" | grep -qE "^(kill|rm) t9(26|33)$" ||
   { echo "FAIL  words typed before /exit, or as it goes in, are neither sent nor lost"; failed=1; }
-for case in "typing|: words wait unsent in the input of t922" "typing-child|: words wait unsent in the input of t925" "joining|not ended: joining has words unsent" "menu|or it can't be read" "oc-typing|: words wait unsent in the input of t930" "oc-menu|or it can't be read"; do
+for case in "typing|: words wait unsent in the input of t922" "typing-child|: words wait unsent in the input of t925" "joining|not ended: joining has words unsent" "menu|or it can't be read" "put-away|: words wait unsent in the input of t932" "oc-typing|: words wait unsent in the input of t930" "oc-menu|or it can't be read"; do
   printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "${case#*|}" || { echo "FAIL  --apply says unsent words kept ${case%%|*} open"; failed=1; }
 done
 grep -q "^t922$(printf '\t')3$(printf '\t')0$(printf '\t')0$(printf '\t')words wait unsent" "$state/kept" || { echo "FAIL  and notes it for wait-guard.sh"; failed=1; }
 # By hand, words still keep a session, and a menu keeps only OpenCode's, since it hides what was typed under it.
 quit() { bash "$(dirname "$script")/quit.sh" "$@"; }
 # t927 has a menu open, and then, all over an input that looks empty, an editor and only half a picture.
-said=$(quit t922 1)$(quit t930 1)$(quit t931 1)$(quit t927 1)
+said=$(quit t922 1)$(quit t930 1)$(quit t931 1)$(quit t927 1)$(quit t932 1)
 for way in vim half; do
   rm -f "$stub"/{menu,vim,half}-t927
   touch "$stub/$way-t927"
   said=$said$(quit t927 1)
 done
-[ "$said" = typedtypedtypedtypedtypedtyped ] && ! grep -qE "^(kill|keys) t9(22|27|30|31)" "$stub/log" ||
+[ "$said" = typedtypedtypedtypedtypedtypedtyped ] && ! grep -qE "^(kill|keys) t9(22|27|30|31|32)" "$stub/log" ||
   { echo "FAIL  quit.sh by hand leaves unsent words, and a session whose input can't be read: $said"; failed=1; }
-# Once it got /exit: an editor someone opened since, its question about background work, a plain shell, and one where someone started a new
-# session and is typing.
+# Once it got /exit: an editor someone opened since, its question about background work, a plain shell, one where someone started a new
+# session and is typing, and one that's still there with nothing in its input, as where words typed right before Enter made it another command.
 mkdir -p "$HOME/.claude/sessions"
 said=""
-for way in vim asks shell again; do
+for way in vim asks shell again stays; do
   rm -f "$stub"/{menu,vim,half,asks,shell,box,sent}-t927
   sed -i.bak '/ t927/d' "$stub/log"
   echo t927 >>"$stub/stuck"
@@ -134,6 +138,6 @@ for way in vim asks shell again; do
   echo '{}' | tee "$HOME/.claude/sessions/1927.json" >"$HOME/.claude/sessions/8927.json"
   said="$said $way:$(QUIT_NO_UNLIST=1 quit t927 1)"
 done
-[ "$said" = " vim:typed asks:killed shell:killed again:typed" ] ||
-  { echo "FAIL  quit.sh after /exit ends one that asks or has quit, and leaves one with an editor open:$said"; failed=1; }
+[ "$said" = " vim:typed asks:killed shell:killed again:typed stays:stayed" ] ||
+  { echo "FAIL  quit.sh after /exit ends one that asks or has quit, and leaves one with an editor open or that got no /exit:$said"; failed=1; }
 finish

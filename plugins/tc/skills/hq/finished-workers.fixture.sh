@@ -106,9 +106,11 @@ case "$1" in
             [ "${REPLY%"$nl"}" = again ] && words="half a thought" || : >"$STUB/shell-$t"
             rm -f "$HOME/.claude/sessions/$((1000 + ${t#t})).json" ;; esac ;;
         backspace) words=${words%?} ;;
+        escape) : >"$STUB/shut-$t" ;;
         *) words=$words$key ;;
       esac
     done
+    [ ! -f "$STUB/aways-$t" ] || mv "$STUB/aways-$t" "$STUB/away-$t"
     printf '%s' "$words" >"$STUB/box-$t" ;;
   attach) # --observe <terminal>
     rule=──────────────────────────────
@@ -119,7 +121,10 @@ case "$1" in
     elif [ -f "$STUB/vim-$3" ]; then printf '\033[?2031l\033[HResume this session with:\r\nclaude --resume 1\033[?1049h\033[H%s\r\n❯ \r\n%s\033]7501;state=idle\033\\' "$rule" "$rule"
     elif [ -f "$STUB/menu-$3" ]; then printf '\033[?2031h\033[HPick a model\033[?25l\033[1;1H\033]7501;state=idle\033\\'
     elif [ -f "$STUB/opencode-$3" ]; then printf '\033[?2031hOpenCode\r\n  ┃\r\n  ┃  %s\r\n  ┃\r\n  ┃  Build · a model\r\n  ╹%s\r\n\033[3;6H\033]7501;state=idle\033\\' "$REPLY" "${rule//─/▀}"
-    else printf '\033[?2031h\033[H%s\r\n❯ %s\r\n%s\033[2;3H\033]7501;state=idle\033\\' "$rule" "$REPLY" "$rule"; fi
+    else over=""; [ ! -f "$STUB/away-$3" ] || over="  · draft stashed"
+      # The menu of commands covers that row, until Esc closes it.
+      [ -f "$STUB/shut-$3" ] || case "$REPLY" in *" "*) ;; /*) over="  ❯ /exit   Exit the CLI" ;; esac
+      printf '\033[?2031h\033[H%s\r\n%s\r\n❯ %s\r\n%s\033[3;%dH\033]7501;state=idle\033\\' "$over" "$rule" "$REPLY" "$rule" $((3 + ${#REPLY})); fi
     : >"$STUB/painted-$$"
     exec sleep 30 ;;
 esac

@@ -329,7 +329,7 @@ const whole = (rows) =>
   `\x1b[?2031h\x1b[H${rows}\x1b[${rows.split(/\r?\n/).findIndex((row) => row.startsWith("───")) + 2};3H\x1b]7501;state=idle\x1b\\`;
 
 test("a session's box is empty, has a draft, or can't be read", () => {
-  const claude = (words) => whole(["─".repeat(60), words, "─".repeat(60), "  Opus 5.6"].join("\r\n"));
+  const claude = (words) => whole(["", "─".repeat(60), words, "─".repeat(60), "  Opus 5.6"].join("\r\n"));
   assert.deepEqual(
     [
       claude("❯\xa0"),
@@ -357,6 +357,15 @@ test("a draft in an editor, or a picture that isn't all there, never reads as Cl
     prompt: "covered",
     menu: "covered",
     "asks before it quits": "covered",
+    // Ctrl+S there puts a draft away, and its box is empty then.
+    "put away": "stashed",
+    "put away, narrow": "stashed",
+    "put away, low window": "stashed",
+    "/exit": "draft",
+    "/exit after Esc": "draft",
+    "put away, /exit": "draft",
+    "put away, /exit, narrow": "draft",
+    "put away, /exit after Esc": "draft",
   });
   for (const [name, paint] of Object.entries(CLAUDE)) {
     const end = paint.indexOf("\x1b]7501;");
@@ -488,7 +497,7 @@ test("the panels read a box by the agent that's there, also with another program
     };
     return boxesAt(["t2"]).then(([box]) => box);
   };
-  const claude = whole(["─".repeat(60), "❯\xa0", "─".repeat(60)].join("\r\n"));
+  const claude = whole(["", "─".repeat(60), "❯\xa0", "─".repeat(60)].join("\r\n"));
   assert.equal(await box({ status: { app: "opencode" } }, SCREENS.mini["working draft"]), "draft");
   assert.equal(await box({ status: { app: "claude-code" } }, claude), "empty");
   assert.equal(await box({ status: { app: "claude-code", state: "idle" } }, CLAUDE.menu), "covered");
@@ -518,7 +527,7 @@ test("no box is looked at before Herdr has said which agent each one is", async 
     says = [];
   io.run = (_, [, address]) =>
     new Promise((resolve) => says.push(() => resolve(JSON.stringify({ address, status: { app: "claude-code" } }))));
-  io.paintOf = async (address) => whole(["─".repeat(60), `❯\xa0${typed[address]}`, "─".repeat(60)].join("\r\n"));
+  io.paintOf = async (address) => whole(["", "─".repeat(60), `❯\xa0${typed[address]}`, "─".repeat(60)].join("\r\n"));
   const boxes = boxesAt(["t2", "t3"]);
   says[0]();
   await new Promise(setImmediate);
@@ -593,6 +602,33 @@ test("quit.sh gets the words in a box, and a failure where they can't be told", 
   assert.deepEqual(claude("half of one", CLAUDE.notepad.slice(0, 900)), [3, ""], "so it looks again");
   // After /exit, with work that would stop with it.
   assert.deepEqual(claude("asks before it quits"), [4, ""]);
+  // A draft that's put away goes with its session too, whatever the box has.
+  const away = CLAUDE["put away"];
+  for (const name of ["put away", "put away, narrow", "put away, low window"])
+    assert.deepEqual(claude(name), [6, ""], name);
+  assert.deepEqual(claude("put away, /exit after Esc"), [6, "/exit"]);
+  assert.deepEqual(claude("/exit after Esc"), [0, "/exit"]);
+  // The menu of commands covers what says so.
+  for (const name of ["/exit", "put away, /exit", "put away, /exit, narrow"])
+    assert.deepEqual(claude(name), [7, "/exit"], name);
+  // Nor can a row that's cut off before it gets there.
+  assert.deepEqual(claude("", away.replace("· draft stashed", "· dra…")), [7, ""]);
+  // Of a window so low that the row which would say so isn't there, nobody can tell.
+  const at = away.lastIndexOf("\x1b[H") + 3,
+    rows = away.slice(at).split("\r\n"),
+    top = rows.findIndex((row) => row.includes("test-stash ─"));
+  assert.ok(top > 0);
+  assert.deepEqual(
+    claude(
+      "",
+      away.slice(0, at) +
+        rows
+          .slice(top)
+          .join("\r\n")
+          .replace(/\x1b\[\d+;3H/, "\x1b[2;3H"),
+    ),
+    [7, ""],
+  );
 });
 
 test("work is finished once it's on the default branch, and not with a change or a commit left behind", async () => {
@@ -721,7 +757,12 @@ test("the checkouts it worked in are found, its own first, and one Claude Code w
 
 // ---- judging and closing, with a stand-in for hc and for HQ's scripts, in a home of its own
 
-const BOX = (words) => whole(`${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`);
+// The menu of commands covers the row over the box, until Esc closes it.
+const BOX = (words, said = "", isMenuShut = false) => {
+  const over =
+    !isMenuShut && /^\/\S*$/.test(words) ? "  ❯ /exit   Exit the CLI\n    /context   Show what fills it" : said;
+  return whole(`${over}\n${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`).replace(/;3H/, `;${3 + words.length}H`);
+};
 // One session at rest in a clean checkout, and what a test changes about it. `box` is what's in its input, and `left` what the look for leftovers prints, by folder.
 function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")], session = {}, others = {} } = {}) {
   const { root, dir, git, commit } = repo(),
@@ -764,7 +805,7 @@ function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")
   io.quitMs = 200;
   io.paintOf = async () => {
     at.onPaint?.();
-    return BOX(at.box);
+    return BOX(at.box, at.away && "         Not logged in · run /login · draft stashed", at.isMenuShut);
   };
   io.run = async (command, args, { env } = {}) => {
     if (command === "git")
@@ -797,7 +838,9 @@ function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")
       throw new Error("never ends one by force");
     }
     at.keys.push(...keys);
+    at.isMenuShut = keys.includes("escape");
     for (const key of keys) {
+      if (key === "escape") continue;
       if (key === "enter") {
         at.sent = at.box;
         at.box = "";
@@ -1014,6 +1057,44 @@ test("words typed while it was being looked at are never sent, before /exit or i
   };
   assert.deepEqual(await during.end(), { why: "typed" });
   assert.deepEqual([during.at.sent, during.at.box], [undefined, "also fix"], "and /exit is taken back out");
+});
+
+test("a draft that's put away keeps its session open, whenever it was put there", async (t) => {
+  const { at, look, end } = desk(t);
+  at.away = true;
+  assert.deepEqual(await look(), { why: "typed" });
+  assert.deepEqual([await end(), at.keys], [{ why: "typed" }, []]);
+  const during = desk(t);
+  let looks = 0;
+  during.at.onPaint = () => {
+    if (++looks === 1) queueMicrotask(() => (during.at.away = true));
+  };
+  assert.deepEqual([await during.end(), during.at.sent, during.at.box], [{ why: "typed" }, undefined, ""]);
+  // As it's put away while the keys wait to go in, and they're drawn late.
+  const late = desk(t);
+  let seen = 0;
+  late.at.onPaint = () => {
+    const { box } = late.at;
+    if (++seen === 1) queueMicrotask(() => (late.at.away = true));
+    else if (seen === 2) {
+      late.at.box = "";
+      queueMicrotask(() => (late.at.box = box));
+    }
+  };
+  assert.deepEqual([await late.end(), late.at.sent, late.at.box], [{ why: "typed" }, undefined, ""]);
+});
+
+test("the menu of commands is closed with Esc, which a turn that began meanwhile never gets", async (t) => {
+  const { at, end } = desk(t);
+  at.onEnter = leaves(at);
+  assert.deepEqual([await end(), at.keys], [{ why: null }, [..."/exit", "escape", "enter"]]);
+  const during = desk(t);
+  let looks = 0;
+  during.at.onPaint = () => {
+    if (++looks === 2) queueMicrotask(() => Object.assign(during.at.k, { turn: 4, status: { state: "working" } }));
+  };
+  await during.end();
+  assert.deepEqual([during.at.keys.includes("escape"), during.at.sent, during.at.box], [false, undefined, ""]);
 });
 
 test("one you pinned, opened or gave a turn since isn't closed", async (t) => {
