@@ -165,89 +165,113 @@ const reply = (which = has) => Q.filter(which).map((q) => `${q.id}${letter(q) ||
 // `done` is that: its round, when it was pressed, the picks as Copy would write them, and in `inChat` the ones still to be
 // typed. Any change takes it out of the record, so a Done that's there is for the picks as they are.
 let done = null, undone = false;
-// `want` counts the saves asked for and `held` is the last one that landed. `lost` says this page has no record to save in,
-// and `trouble` is "failed", or "late" with no answer yet. `elsewhere` says another device just changed the answers.
-let want = 0, held = 0, busy = false, lost = false, trouble = "", waiting = 0, slow = false, timer = 0, elsewhere = false;
-const isSaved = () => Boolean(done) && held === want && !trouble;
-// The page shows the record with its own edits on top until they land: which field, like "p" and a question's key, and which
-// edit.
-const mine = new Map(), me = Math.random().toString(36).slice(2);
-let edits = 0, sent = 0;
-// A refused save brings the old record round again, a gap in the connection does too, and a save that was refused can still
-// land later. So only a record this page has never met is news. `heard` is what came from the record, `now` the last of it,
-// and `stands` is what the page takes to be there.
-const met = new Set(), heard = new Set();
-let now = "", stands = "", again = false;
-const name = (d) => (d?.by ? `${d.by} ${d.n}` : JSON.stringify(d ?? null));
-const wentBack = () => heard.has(stands) && now !== stands;
-const edit = (q, field, value) => { S[field][q.key] = value; mine.set(field + q.key, ++edits); };
+// `out` says a save was asked for and isn't known to be in the record yet, and `asks` counts them. `lost` says this page has no
+// record to save in, and `trouble` is "failed", or "late" with no answer yet. `elsewhere` says another device just changed the answers.
+let out = false, asks = 0, busy = false, lost = false, trouble = "", waiting = 0, slow = false, timer = 0, elsewhere = false;
+const isSaved = () => Boolean(done) && arrived && !out && !timer && !trouble;
+// Two devices share one record, a save replaces all of it, and a refused one can still land later. So each answer, and Done, has
+// its own time of change and who made it, which goes in the record as `e`. A page takes from what it hears only what's newer than
+// its own, and saves only while it knows something the record doesn't. Whatever order saves land in, both then end up the same.
+const E = {}, me = Math.random().toString(36).slice(2);
+let latest = 0;
+// Never earlier than one it has seen, or a device whose clock is behind could change nothing.
+const stamp = () => [(latest = Math.max(Date.now(), latest + 1)), me];
+const newer = (x, y) => Boolean(x) && (!y || x[0] > y[0] || (x[0] === y[0] && x[1] > y[1]));
+const FIELDS = Q.flatMap(({ key }) => ["p", "w"].map((field) => [field, key, field + key]));
+const changedAt = (d, field, key) => d?.e?.[field + key] ?? (d?.[field]?.[key] ? [0, ""] : null);
+// A Done only counts for the round it was pressed in.
+const doneAt = (d) => ((d?.done?.round ?? d?.round) === round ? d.e?.done ?? (d.done ? [0, ""] : null) : null);
+const lacks = (d) =>
+  FIELDS.some(([field, key, at]) => newer(E[at], changedAt(d, field, key))) || newer(E.done, doneAt(d)) || (!done && Boolean(d?.done) && Boolean(doneAt(d)));
+const edit = (q, field, value) => { S[field][q.key] = value; E[field + q.key] = stamp(); };
+const fits = (x) => x?.picks === covered() && (x.inChat ?? "") === reply(typed);
+// Whether a Done this page knows was taken back is in the record.
+const stale = () => !done && Boolean(known?.done) && Boolean(doneAt(known));
+// The record as last heard or saved, what was heard since a save began, and whether a refused save may still land.
+let known = null, since = null, doubt = false;
 // About what the page's host says to wait for its data.
 const LONG = 10000;
 // Only this page's questions, so what an earlier round kept goes.
-const body = () => { const ours = (kept) => Object.fromEntries(Q.filter((q) => kept[q.key]).map((q) => [q.key, kept[q.key]])); return { round, p: ours(S.p), w: ours(S.w), ...(done && { done }) }; };
-const same = (d) => { const as = (x) => JSON.stringify([Q.map((q) => [x?.p?.[q.key] || "", x?.w?.[q.key] || ""]), x?.done?.at ?? ""]); return as(d) === as(body()); };
+const body = () => { const ours = (kept) => Object.fromEntries(Q.filter((q) => kept[q.key]).map((q) => [q.key, kept[q.key]])); return { round, p: ours(S.p), w: ours(S.w), e: { ...E }, ...(done && { done }) }; };
 const settle = (now) => { clearTimeout(waiting); waiting = 0; trouble = now; };
+const landed = () => { out = false; settle(""); };
 const save = () => {
-  if (held === want) { slow = false; setTimeout(() => { slow = true; foot(); }, 400); }
-  want++; timer = 0;
+  if (!out) { slow = false; setTimeout(() => { slow = true; foot(); }, 400); }
+  clearTimeout(timer); timer = 0; out = true; asks++;
   if (lost) { settle(lost); return foot(); }
   waiting ||= setTimeout(() => { waiting = 0; trouble = "late"; foot(); }, LONG);
   write();
 };
-// One write at a time, or an older one could land last, and always of what's on the page by then. One that fails right away is
-// tried once more, but not one that took long, since another device may have saved since.
+// One write at a time, and always of what's on the page by then. One that fails right away is tried once more, but not one that
+// took long. After a refused one the record is read back, since that one can have landed over this.
 async function write() {
-  if (busy || !record || lost || held === want) return;
+  if (busy || !record || lost || !out) return;
   busy = true;
-  let put = null, at = 0, last = 0;
-  for (let go = 0; go < 2 && !put; go++) {
+  let ok = false, at = 0;
+  for (let go = 0; go < 2 && !ok; go++) {
     if (go) await new Promise((next) => setTimeout(next, 300 + Math.random() * 500));
     if (lost || (go && trouble === "late")) break;
-    at = want; last = edits;
-    const next = { ...body(), by: me, n: ++sent };
-    met.add(name(next));
-    try { await record.set(next); put = next; } catch {}
+    at = asks; since = null;
+    const next = body();
+    try { await record.set(next); ok = true; } catch { doubt = true; }
+    // Another device's save heard meanwhile can have replaced this one.
+    if (ok && !since) known = next;
+  }
+  // What's told while it's read can be newer than what the read had, so then it's read again.
+  for (let go = 0; ok && doubt && !lost && go < 3; go++) {
+    since = null;
+    try {
+      const now = await record.get();
+      if (now.metadata?.fromCache) ok = false;
+      else if (!since) { doubt = false; if (!lost) see(now.exists ? now.data() : null); }
+    } catch { ok = false; }
   }
   busy = false;
   if (lost) return foot();
-  if (put) {
-    held = at; stands = name(put);
-    for (const [field, edit] of mine) if (edit <= last) mine.delete(field);
-    // What came in meanwhile is on the page, and this write may have replaced it in the record, or been replaced.
-    if (held === want && !timer && (!same(put) || wentBack())) want++;
-    if (held === want) settle("");
-  } else if (held !== want) settle("failed");
+  const isIn = !lacks(known) && (ok || Boolean(since));
+  // What was typed since has a save of its own coming, after the pause. An old Done can't wait for that.
+  const waits = Boolean(timer) && !stale();
+  if (isIn || (ok && waits)) landed(); else if (!ok) settle("failed");
   foot();
-  if (put ? held !== want : want > at) write();
+  if (!isIn && !waits && (ok || asks > at)) write();
 }
 // What the record holds, each time it's heard.
 function see(d) {
-  // A late save of a round before this one isn't news either.
-  const first = !arrived, news = first || (!met.has(name(d)) && !(d?.round < round));
-  arrived = true; now = name(d); met.add(now); heard.add(now);
-  if (d?.round > round) return gone("old");
-  if (news) take(d, !first);
-  if (now === stands) again = false;
-  if (!busy && !timer) {
-    if (d && same(d)) { mine.clear(); held = want; stands = now; settle(""); }
-    // An older save landed over what stood here, so what's on the page goes in again. When what stood here was never heard,
-    // the record may only be told late, so that's done once.
-    else if (!news && held === want && now !== stands && (heard.has(stands) || !again)) { again = !heard.has(stands); if (!done && d?.done?.round === round) undone = true; save(); }
+  const first = !arrived, isChange = first || JSON.stringify(d) !== JSON.stringify(known);
+  if (d?.round > round) { arrived = true; return gone("old"); }
+  arrived = true; known = d; since = { d };
+  take(d, !first);
+  if (stale()) undone = true;
+  if (!busy && (!timer || stale())) {
+    if (!lacks(d)) landed();
+    // Something older is there. The same one heard again after a refused save isn't, or that would go on without end.
+    else if (isChange) save();
   }
   foot();
-  if (news) write();
 }
 function take(d, other) {
-  const before = reply(), theirs = d?.done?.round === round ? d.done : null;
-  // A Done from another device is newer than what this page hasn't saved.
-  if (other && theirs) mine.clear();
-  if (d) for (const field of ["p", "w"]) for (const { key } of Q) if (!mine.has(field + key)) { if (d[field]?.[key]) S[field][key] = d[field][key]; else delete S[field][key]; }
-  const after = reply(), fits = (x) => x?.picks === covered() && (x.inChat ?? "") === reply(typed);
-  if (after !== before) { copied = refused = false; elsewhere = other; }
-  // Done was pressed for the answers it could see, and once it's in the record it has to stay there.
-  if (done && (!fits(done) || (held === want && theirs?.at !== done.at))) { done = null; undone = true; }
-  if (!done && theirs) { if (fits(theirs) && !timer) { done = theirs; undone = false; } else undone = true; }
-  stands = now;
+  const before = reply();
+  let replaced = false;
+  // What was tapped here before the record was in is newer than anything in it, also when this clock is behind.
+  if (!other) {
+    latest = Math.max(latest, ...Object.values(d?.e ?? {}).map(([when]) => when));
+    for (const at in E) if (E[at][1] === me) E[at] = stamp();
+  }
+  for (const [field, key, at] of FIELDS) {
+    const theirs = changedAt(d, field, key);
+    // Of two from before answers had a time, the record's stands.
+    if (E[at] && !newer(theirs, E[at]) && !(theirs && !theirs[0] && !E[at][0])) continue;
+    if (E[at]) replaced = true;
+    if (d?.[field]?.[key]) S[field][key] = d[field][key]; else delete S[field][key];
+    if (theirs) { E[at] = theirs; latest = Math.max(latest, theirs[0]); }
+  }
+  const after = reply(), theirs = doneAt(d);
+  if (after !== before) { copied = refused = false; elsewhere = other || replaced; }
+  // Done was pressed for the answers it could see. One that's taken back stays so till it's pressed again.
+  if (newer(theirs, E.done)) { if (done && !d.done) undone = true; done = d.done ?? null; E.done = theirs; latest = Math.max(latest, theirs[0]); if (done) undone = false; }
+  else if (done && theirs && !d.done && !newer(E.done, theirs)) { done = null; undone = true; }
+  // An earlier Done can stand for just what's shown once the record is first read, before anything of this page's went out.
+  if (done && !fits(done)) { done = !other && theirs && fits(d.done) ? d.done : null; undone = !done; }
   if (!other && !moved) S.i = resume();
   if (document.activeElement === area) {
     const words = S.w[Q[S.i].key] ?? "";
@@ -257,15 +281,16 @@ function take(d, other) {
 }
 function finish() {
   clearTimeout(timer); timer = 0;
-  const inChat = reply(typed);
+  const inChat = reply(typed), now = stamp();
   done = { round, at: new Date().toISOString(), picks: covered(), ...(inChat && { inChat }) };
+  E.done = now;
   undone = elsewhere = false; trouble = "";
   save(); foot();
 }
 function changed() {
   moved = true; copied = refused = false; clearTimeout(timer); timer = 0;
   // Taking Done back can't wait, since "done" in the chat would still count.
-  if (done) { done = null; undone = true; save(); } else timer = setTimeout(save, 500);
+  if (done) { done = null; E.done = stamp(); undone = true; save(); } else timer = setTimeout(save, 500);
 }
 // The half second may never come once the page is put away.
 document.addEventListener("visibilitychange", () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; save(); } });
@@ -298,7 +323,7 @@ async function copy() {
 }
 // The one line above the buttons.
 // Whether an earlier Done may still be in the record: a save failed or isn't back yet, or the record isn't read.
-const unsafe = () => Boolean(trouble) || (held !== want && slow && (Boolean(done) || undone || !arrived));
+const unsafe = () => Boolean(trouble) || (out && slow && (Boolean(done) || undone || !arrived));
 function said() {
   const any = Q.some(has);
   if (refused) return `Couldn't copy. Press and hold the text above, then choose Copy in the menu.${unsafe() ? " Don't type “done”, since your answers aren't saved." : ""}`;
@@ -535,22 +560,33 @@ $("pan").onclick = (e) => {
 
 // ---- starting ----
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ ...S, mine: [...mine.keys()] }));
+// What was saved goes along with its times too, since a refused save can land over it meanwhile.
+hot?.snapshot?.(() => ({ ...S, round, done, undone, unsaved: out || Boolean(timer), mine: Object.entries(E) }));
 // An open page that's updated starts over with what was on it.
 function start(kept) {
   if (kept?.p) {
     // Only what hadn't landed yet is this page's own, and the record wins on the rest, also when it came first.
     if (!arrived) { S.p = { ...kept.p }; S.w = { ...kept.w }; }
-    for (const field of kept.mine ?? []) { S[field[0]][field.slice(1)] = kept[field[0]]?.[field.slice(1)]; mine.set(field, ++edits); }
+    // A page from before 12/31 names them without when they changed.
+    let owns = kept.unsaved;
+    for (const one of kept.mine ?? []) {
+      const [at, when = stamp()] = [one].flat(1), field = at[0], key = at.slice(1);
+      owns ??= true;
+      if (at === "done" && kept.round !== round) continue;
+      if (!newer(when, E[at])) { if (at !== "done" && (kept[field]?.[key] ?? "") !== (S[field][key] ?? "")) elsewhere = true; continue; }
+      E[at] = when; latest = Math.max(latest, when[0]);
+      if (at === "done") { done = kept.done; undone = kept.undone; } else S[field][key] = kept[field]?.[key];
+    }
     S.i = Math.min(resume(), kept.i ?? 0); moved = true;
     // A Done that came before these is for other picks.
-    if (mine.size) { if (done) { done = null; undone = true; } save(); }
+    if (done && !fits(done)) { done = null; undone = true; }
+    if (arrived ? lacks(known) : owns) save();
   }
   draw();
 }
 if (hot?.ready) hot.ready(start); else start(hot?.data);
 // Nowhere to save, so a save that was asked for has failed. An "old" page has questions of a round that's been replaced.
-const gone = (why = "failed") => { lost = why; if (why === "old") done = null; if (why === "old" || held !== want) settle(why); foot(); };
+const gone = (why = "failed") => { lost = why; if (why === "old") done = null; if (why === "old" || out) settle(why); foot(); };
 (async () => {
   const db = await window.claude?.use?.("db");
   if (!db) return gone();
@@ -559,9 +595,8 @@ const gone = (why = "failed") => { lost = why; if (why === "old") done = null; i
   const hear = (again) => doc.onSnapshot((now) => {
     // A copy kept from an earlier visit can be older than what another device saved. The real one follows it.
     if (lost || now.metadata?.fromCache || now.metadata?.hasPendingWrites) return;
-    const back = !record;
     record = doc; see(now.exists ? now.data() : null);
-    if (back) write();
+    write();
   }, () => { record = null; if (again) setTimeout(() => hear(false), 1000); else gone(); });
   hear(true);
 })().catch(() => gone());

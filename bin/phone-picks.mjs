@@ -220,6 +220,7 @@ export function htmlFor({ questions, settled, round }) {
 // would otherwise replace what this computer's clipboard holds. `refuse` is "new" or "both", for an app that won't copy.
 export const STAND_IN = `window.claude ??= { use: async (name) => name === "db" ? { doc: (at) => ({
   onSnapshot: (next) => { setTimeout(() => { const kept = sessionStorage.getItem(at); next({ exists: kept !== null, data: () => JSON.parse(kept), metadata: { fromCache: false } }); }); },
+  get: async () => { const kept = sessionStorage.getItem(at); return { exists: kept !== null, data: () => JSON.parse(kept), metadata: { fromCache: false } }; },
   set: async (value) => { if (window.hanging) await new Promise((done) => { window.land = done; }); if (window.failing) throw new Error("no"); sessionStorage.setItem(at, JSON.stringify(value)); } }) } : null };
 Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { if (window.refuse) throw new Error("no"); window.copied = text; } } });
 document.execCommand = () => { if (window.refuse === "both") return false; const e = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }); document.dispatchEvent(e); window.copied = e.clipboardData.getData("text/plain"); return true; };`;
