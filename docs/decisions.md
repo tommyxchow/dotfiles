@@ -215,6 +215,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   its best value on code, and `low` drops it from 45 to 23 on FrontierCode, where
   Opus has about 54, which is why Opus reads last. When the plan ends, this
   paragraph goes with Astra's parts of that `builders.md`.
+  What its work came to from 2026-12-27 to 2026-12-30: within two days another
+  session fixed lines from 33 of its 76 screen commits of December 28, and from 24 of
+  Claude's 76 that day. With logic it was 10 of 90, and 10 of Claude's 50. Three of its
+  tries at saving typed words were held as unsafe and a fourth took nine rounds, so
+  that stays with Opus. A first review found something in most jobs of both, so
+  that count can't tell them apart.
   The pairings also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
