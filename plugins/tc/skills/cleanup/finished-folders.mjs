@@ -173,7 +173,7 @@ async function terminals() {
 }
 
 // The folders and files programs have open. Windows needs none: it refuses to move a folder with anything open in it.
-async function inUse() {
+export async function inUse() {
   if (WINDOWS) return [];
   if (process.platform === "linux") {
     const found = [];

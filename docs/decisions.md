@@ -74,6 +74,20 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   the usual pace, and 170 GB only if every week were that busy. Scratch is far
   bigger, 73 GB that day, so a daily pass over it has to end it sooner.
 
+- **What Claude's sessions leave in Temp is deleted for good after 14 days
+  (2026-12-31, my yes).** It runs inside the daily count, with no job of its
+  own, by the rules at the top of `bin/old-scratch.mjs`. Only pictures, films,
+  fonts, compiled files and what a session's commands printed go. Four deep
+  reviews found over twenty ways earlier versions could lose something, before
+  any of them ran, and each cut left out what they came from. Repos, packages
+  and all text stay whole, since telling a saved one from an unsaved one kept
+  going wrong. OpenCode's folders stay too: they can have any name, so a chat
+  can mean one without a sure way to tell. Both take room, so each is worth
+  its own way later. A folder with Blender's work in it, or whose chat
+  mentions it, stays whole, since one picture can take hours there. So does
+  one whose chat Claude Code has deleted, as nothing says what made it. Before loosening a rule, run the test that hides precious
+  things in random places (`SEED=<n>` repeats one).
+
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file
   loading twice.** A session started outside this checkout already has the
   global file through the home link, and the first file it reads in here

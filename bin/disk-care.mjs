@@ -3,6 +3,7 @@
 //
 //   disk-care          the last count: each kind, how it changed in a week, and which are past their size
 //   disk-care count    counts now, which takes minutes, and drops what's past its limit
+//   disk-care scratch  only says what of old sessions' scratch the next count deletes, and what stays in it (old-scratch.mjs has the rules)
 //   disk-care over     what HQ hears of, "<its name><tab><words>" (inbox-check.sh asks once an hour)
 //
 // docs-history's daily run does the count while nobody is at the computer, so nothing of this runs by itself. A line a day goes in
@@ -17,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { daysFile, daysIn, lastCount } from "../herdr-app/mods/tc-side/disk-days.mjs";
 import { LOW, roomOf } from "../herdr-app/mods/tc-side/disk-room.js";
+import { macScratch, oldScratch } from "./old-scratch.mjs";
 import { hold, replaceFile } from "./replace-file.mjs";
 
 const DAY = 864e5,
@@ -24,6 +26,9 @@ const DAY = 864e5,
 // A count that takes longer is cut off and says so, and is no use a week later. It took 6 minutes here with 2 million files, and over 15 with
 // a big job beside it.
 const MOST_MS = 40 * 60_000;
+// A day's takes 3 to 5 minutes, nearly all of it reading what 14 days of chats name, 26 GB on December 31. Only a pile of weeks gets near
+// this, and it goes on the next day.
+const SCRATCH_MS = 15 * 60_000;
 // A year of days, about 80 KB.
 const LINES = 400;
 // Tommy said on December 30 that nothing but finished work folders is deleted before a yes, so a limit counts only for what was
@@ -196,13 +201,19 @@ export function applyLimits(limits, { now = Date.now(), since = SINCE } = {}) {
   return dropped;
 }
 
-export async function count({ home = os.homedir(), temp = os.tmpdir(), now = Date.now(), since } = {}) {
+const sum = (list) => list.reduce((all, { bytes }) => all + bytes, 0);
+export async function count({ home = os.homedir(), temp = os.tmpdir(), now = Date.now(), since, ...tries } = {}) {
   const file = daysFile(home);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const free = hold(`${file}.lock`);
   if (!free) throw new Error("another count is running");
   try {
     const dropped = applyLimits(limitsOf(home, temp), { now, since });
+    // The count goes on whatever comes of this, and says so.
+    const scratch = await oldScratch({ home, temp, now, until: Date.now() + SCRATCH_MS, really: true, ...tries }).then(
+      ({ go, stopped }) => ({ paths: go.length, bytes: sum(go), stopped }),
+      (error) => ({ paths: 0, bytes: 0, stopped: error.message.split("\n")[0] }),
+    );
     const until = Date.now() + MOST_MS,
       seen = new Set(),
       kinds = {},
@@ -213,7 +224,7 @@ export async function count({ home = os.homedir(), temp = os.tmpdir(), now = Dat
       if (size.cut) cut.push(kind.id);
     }
     const disk = fs.statfsSync(home),
-      day = { at: now, free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize, kinds, cut, dropped };
+      day = { at: now, free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize, kinds, cut, dropped, scratch };
     const days = [...daysIn(home), day].slice(-LINES);
     fs.writeFileSync(`${file}.next`, `${days.map((one) => JSON.stringify(one)).join("\n")}\n`);
     replaceFile(`${file}.next`, file);
@@ -224,6 +235,7 @@ export async function count({ home = os.homedir(), temp = os.tmpdir(), now = Dat
 }
 
 const gb = (bytes) => `${(bytes / GB).toFixed(Math.abs(bytes) < 10 * GB ? 1 : 0)} GB`;
+const mb = (bytes) => `${(bytes / 2 ** 20).toFixed(1)} MB`;
 const grew = (bytes) => (bytes === null ? "" : `, ${bytes < 0 ? "down" : "up"} ${gb(Math.abs(bytes))} in a week`);
 
 // A name for each that changes only when it's worth hearing again: at each further time over its size.
@@ -235,6 +247,13 @@ export function over({ home = os.homedir(), temp = os.tmpdir() } = {}) {
     .map(({ id, name, most }) => [
       `disk ${id} ${Math.floor(last.kinds[id] / (most * GB))}`,
       `disk: ${name} takes ${gb(last.kinds[id])}${grew(last.weeks[id])}, past the ${most} GB it should stay under. The kinds and what clears each: bin/disk-care.mjs`,
+    ]);
+  // A day's trouble goes by itself, like a program that has something open.
+  const stuck = daysIn(home).slice(-3);
+  if (stuck.length === 3 && stuck.every(({ scratch }) => scratch?.stopped))
+    found.push([
+      "disk scratch stopped",
+      `disk: old scratch of sessions hasn't all been looked at for three days: ${last.scratch.stopped}`,
     ]);
   if (roomOf(last.free))
     found.unshift([
@@ -266,15 +285,26 @@ export function countJob({ home = os.homedir(), work } = {}) {
 }
 
 async function main([command, ...rest]) {
-  if (rest.length || ![undefined, "count", "over"].includes(command)) {
-    console.error("usage: disk-care [count | over]");
+  if (rest.length || ![undefined, "count", "over", "scratch"].includes(command)) {
+    console.error("usage: disk-care [count | scratch | over]");
     return 2;
   }
   if (command === "over") {
     for (const line of over()) console.log(line.join("\t"));
     return 0;
   }
-  if (command === "count") await count();
+  // Somebody can be at the computer, and what this starts takes it over.
+  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+  if (command === "scratch") {
+    const { go, stays, stopped } = await oldScratch({ home: os.homedir(), temp: os.tmpdir(), mac: macScratch() });
+    for (const { at, bytes, why } of stays) console.log(`stays\t${mb(bytes)}\t${at}\t${why}`);
+    for (const { at, bytes } of go) console.log(`goes\t${mb(bytes)}\t${at}`);
+    console.log(
+      `${go.length} go, ${gb(sum(go))}. ${stays.length} stay, ${gb(sum(stays))}.${stopped ? ` Not all: ${stopped}` : ""}`,
+    );
+    return 0;
+  }
+  if (command === "count") await count({ mac: macScratch() });
   const last = lastCount();
   if (!last) {
     console.log(
@@ -290,6 +320,11 @@ async function main([command, ...rest]) {
       `- ${name}: ${gb(last.kinds[id] ?? 0)}${grew(last.weeks[id] ?? null)}${last.kinds[id] > most * GB ? `, past its ${most} GB` : ""}${last.cut?.includes(id) ? ", and the count was cut off" : ""}`,
     );
   const gone = Object.entries(last.dropped ?? {});
+  if (last.scratch?.paths)
+    console.log(
+      `Old scratch of sessions deleted: ${gb(last.scratch.bytes)}. Each path: ~/.local/state/disk-care/deleted.log`,
+    );
+  if (last.scratch?.stopped) console.log(`Old scratch of sessions, not all looked at: ${last.scratch.stopped}`);
   if (gone.length) console.log(`Dropped past their limit: ${gone.map(([name, n]) => `${n} of ${name}`).join(", ")}`);
   return 0;
 }

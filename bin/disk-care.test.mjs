@@ -144,7 +144,19 @@ test("a count has every kind apart, and Temp without the sessions' scratch", asy
     { scratch: 700, temp: 50, folders: 20, chats: 0, state: 0, docs: 9, packages: 0 },
   );
   assert.ok(now.free > 0 && now.total > now.free);
+  assert.deepEqual(now.scratch, { paths: 0, bytes: 0, stopped: "" });
   assert.equal(daysIn(home).length, 1);
+});
+
+test("old scratch goes before the count, and a fault in that doesn't stop it", async () => {
+  const { home, temp } = place(),
+    pad = join(temp, "claude/0123456789abcdef/00000000-0000-4000-8000-000000000001");
+  write(join(pad, "a.png"), "x".repeat(300), 30);
+  write(join(home, "docs/d.md"));
+  const broken = await count({ home, temp, now: NOW, programs: async () => "" });
+  assert.deepEqual([broken.kinds.scratch, broken.kinds.docs], [300, 1]);
+  assert.match(broken.scratch.stopped, /recent chat/); // There are none here.
+  assert.equal(lastCount(home).scratch.stopped, broken.scratch.stopped);
 });
 
 test("counting again and again keeps one small file", async () => {
@@ -188,6 +200,11 @@ test("HQ hears of a kind past its size and of a disk that's nearly full, once fo
   assert.match(over({ home, temp })[1][1], /Scratch of sessions takes 184 GB, past the 60 GB/);
   saved(home, [day(NOW, {}, { free: 14 * GB })]);
   assert.deepEqual(names(), ["disk free full"]);
+  const stuck = (stopped) => day(NOW, {}, { scratch: { paths: 0, bytes: 0, stopped } });
+  saved(home, ["", "x", "x"].map(stuck));
+  assert.deepEqual(names(), []);
+  saved(home, ["", "x", "y", "z"].map(stuck));
+  assert.deepEqual(names(), ["disk scratch stopped"]);
 });
 
 test("the daily job is due a day after it was set up, and a day after a count that failed", async () => {
