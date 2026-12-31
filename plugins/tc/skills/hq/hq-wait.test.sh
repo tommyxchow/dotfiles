@@ -717,7 +717,8 @@ for signal in KILL TERM; do
   reset
   children_now t7g nav 1 working
   quiet_run
-  end_at "$signal" "Which one?"
+  # By the line HQ reads, since the log of answers holds the title too, and the checker reading that isn't a run ended as it tells it.
+  end_at "$signal" "12b: Which one?"
   (within 30 started; answer t7g "Which one?") &
   out=$(next_run)
   [ ! -e "$stub/end-at" ] && ! grep -q "Which one" <<<"$out" || { echo "FAIL  $signal never cut the answer short: $out"; failed=1; }
