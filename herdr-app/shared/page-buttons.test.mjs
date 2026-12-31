@@ -131,6 +131,8 @@ test("the button of the page you go to is filled in the first draw, where it is,
     assert.deepEqual(filled(), [page]);
     assert.equal(hushed() > 0, page !== "home", "what can wait does while a page comes in where another was");
   }
+  host.state.spaces = [{ id: "s", active: true, tabs: [{ id: "t" }, { id: "other", active: true }] }];
+  host.state.panes.push({ pane: "q", tab: "other", terminal: "k" });
   host.state.focused = { tab: "other", pane: "q" };
   assert.deepEqual(filled(), []);
 });

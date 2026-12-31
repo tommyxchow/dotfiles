@@ -6,7 +6,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const tick = () => new Promise((done) => setImmediate(done));
 // Each panel has its own copy of the file, and they share what's global. `asked` is who asked Herdr itself.
 async function panel() {
-  const { terminals, terminalsFor, lend, follow, soon, factOf } = await loadMod("../shared/lists.js"),
+  const { drawOf, terminals, terminalsFor, lend, follow, soon, factOf } = await loadMod("../shared/lists.js"),
     timers = [],
     drawn = [];
   const cx = {
@@ -28,7 +28,7 @@ async function panel() {
     // What a draw does, as shared/motion.js has it. `row` is one in a view's list.
     draw(uses, row = null) {
       const motion = row ? { used: new Set(), own: { entity: row, list: { motion: view } } } : view;
-      motion.used = new Set();
+      motion.used = drawOf(motion);
       uses(terminalsFor(motion.used));
       follow(motion, cx);
       return motion;
@@ -563,6 +563,24 @@ test("with no row there, or once it's gone, one panel reads for all of them", as
   assert.deepEqual([names(second), asked], [["t4"], 0], "and the row is heard of again");
 });
 
+test("one in the row's place looks twice a second, as Herdr may draw only the panel around it, and stops once the row is back", async () => {
+  reset(one("t1"));
+  const [row, inner, outer] = [await panel(), await panel(), await panel()],
+    names = (list) => list.map(({ name }) => name);
+  inner.draw(names);
+  outer.draw(names);
+  inner.draw(names);
+  host.state.terminals = [one("t2")];
+  inner.beat(500);
+  await tick();
+  assert.equal(outer.drawn.splice(0).length, 1);
+  row.lend();
+  let asked = 0;
+  Object.defineProperty(host.state, "terminals", { configurable: true, get: () => (asked++, [one("t3")]) });
+  inner.beat(500);
+  assert.equal(asked, 0);
+});
+
 test("one in the row's place tells the others of what's new also when its draw is cut off, and draws itself once", async () => {
   reset(one("t1", { status: "working" }));
   const first = await panel(),
@@ -633,7 +651,7 @@ test("what a starting panel reads waits for the row, and for nothing once that's
   assert.deepEqual([done, later.length], [["second"], 1]);
 });
 
-test("only this file takes the terminals from Herdr, and only one-read.js writes to shared state", () => {
+test("only this file takes the terminals and the focus from Herdr, and only one-read.js writes to shared state", () => {
   const root = new URL("../", import.meta.url),
     files = globSync("{mods/*,shared}/*.js", { cwd: root }).map((file) => file.replaceAll("\\", "/"));
   const takes = (what) =>
@@ -642,6 +660,7 @@ test("only this file takes the terminals from Herdr, and only one-read.js writes
       return names.split(",").some((name) => name.trim().split(" as ")[0] === what);
     });
   assert.deepEqual(takes("terminals"), ["shared/lists.js"]);
+  assert.deepEqual(takes("focused"), ["shared/lists.js"]);
   assert.deepEqual(takes("setShared"), ["shared/one-read.js"]);
 });
 

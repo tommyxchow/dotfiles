@@ -8,7 +8,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { focused, run } from "herdr";
+import { run } from "herdr";
+import { focused } from "./one-read.js";
 import { PLACES, pressPage } from "./open-page.js";
 import { BETWEEN, GLYPH, TOP_IN, pageCell } from "./folded.js";
 import { count } from "./format.js";

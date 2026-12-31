@@ -2,8 +2,8 @@
 // over them, drawn by tc-docs (typing.js), whose Send also marks the step done. Without a doc it would only be a second Enter. `hc send` always sends, and `hc keys` has no capitals or slashes, so the words are
 // pasted: they go on the clipboard for a moment, and what was there comes back.
 
-import { closeOverlay, focused, layout, notify, openOverlay, run, settings } from "herdr";
-import { terminals } from "./one-read.js";
+import { closeOverlay, layout, notify, openOverlay, run, settings } from "herdr";
+import { focused, terminals } from "./one-read.js";
 import { heldPicture } from "./clip-image.js";
 import { goToSession } from "./doc-session.js";
 import { called } from "./session-name.js";

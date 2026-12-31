@@ -1,7 +1,8 @@
 // What newly waits on you rings: a question on HQ's board or in a doc comes into the Inbox with Herdr's sound for one that needs you, and
 // while another app is in front the system says it too. An agent stopped on a prompt has both already, from Herdr and tc-notice.
 
-import { focused, playSound, settings, window } from "herdr";
+import { playSound, settings, window } from "herdr";
+import { focused } from "./shared/one-read.js";
 import { called } from "./shared/session-name.js";
 import { isBack, tellOutside, wasAway } from "./shared/tell-outside.js";
 

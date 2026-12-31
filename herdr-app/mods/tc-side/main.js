@@ -31,7 +31,6 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
   checking,
-  focused,
   layout,
   machines,
   openOverlay,
@@ -154,7 +153,7 @@ import { GLIDE, Motion, afterScroll, lights, sprung, swap, windowTall } from "./
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark, stateMark } from "./shared/work-states.js";
-import { agents, inDraw, read, setShared, terminals, writes } from "./shared/one-read.js";
+import { agents, focused, inDraw, read, setShared, terminals, writes } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";

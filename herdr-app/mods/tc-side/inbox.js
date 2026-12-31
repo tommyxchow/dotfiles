@@ -9,8 +9,8 @@
 import { div, svg } from "gpui-kit";
 import { Waits, rowBars } from "./shared/waits.js";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { focused, layout, machines, readTextFile, run, setWindowTitle, settings, window } from "herdr";
-import { agents, terminals } from "./shared/one-read.js";
+import { layout, machines, readTextFile, run, setWindowTitle, settings, window } from "herdr";
+import { agents, focused, terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";

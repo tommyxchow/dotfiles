@@ -131,6 +131,7 @@ test("with no side to open it in, a tab has the same change at the same line, an
   assert.equal(host.ran.splice(0).at(-1)[0], "tab.new");
   const { cwd, compare, path, line } = host.state.shared["tc-changes.tabFrom"];
   assert.deepEqual([cwd, compare, path, line], ["/code/nav", "unpushed", "a.js", 7]);
+  host.state.spaces[0].tabs = [{ id: "t2", active: true }];
   host.state.focused = { tab: "t2", pane: "p2" };
   host.state.panes.push({ pane: "p2", tab: "t2", mod: "tc-changes" });
   openChange(asked);

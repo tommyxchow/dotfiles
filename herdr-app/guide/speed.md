@@ -39,11 +39,15 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
   - **A redraw runs a view's whole script, and then Herdr lays out the whole panel around it**, about 11ms for the sidebar. So what
     follows the pointer, a scroll or typing gets the smallest view that can redraw by itself (`RowViews.part` or `row`), and asks for a
     redraw only when something it shows changed. A push of the Inbox's confetti drew all of the Inbox, up to 34ms; in its own view it's 7.
-  - **Take the terminals and `setShared` from `shared/one-read.js`, never from "herdr"** (a test holds it). Herdr draws every panel that
+  - **Take the terminals, `focused` and `setShared` from `shared/one-read.js`, never from "herdr"** (a test holds it). Herdr draws every panel that
     ever read its list of terminals each time anything in it changes, and with nine sessions one says something every second or two: 60 ms
     of drawing each time, which was most of the lag on 12/24. Now one row reads the list for all, and wakes only the views whose last draw
     used what's new (`shared/lists.js`). So read a session's facts in the draw, and only those you show: a view that reads
     `labels.ctx` is drawn at each change of it. A panel that reads them as it starts waits a moment for that row (`soon`).
+    A step of a selection in a terminal has Herdr do the same for its `focused()`, 2.4 seconds of drawing in 80 steps (2026-12-31). So
+    `focused` comes from `shared/one-read.js` too, and tells where you are from the spaces and the panes, which no selection changes
+    (`shared/focus.js`). `NO_SELECTION` in `shared/lists.js` switches that off. If Herdr ever draws every panel for a selection again, a line
+    in `~/.local/state/herdr-errors.jsonl` says so (`shared/selecting.js`).
     `node herdr-app/stress.mjs --talk` (a minute) fails when one such change costs over 25 ms, a note no panel shows over 45, a line in the activity log over 100, or a second with nothing new over 60.
   - **News has panels draw one after another, never in one frame** (`pass` in `shared/lists.js`). One panel takes about 45 ms with what Herdr
     does for it, two in one frame 63 and six 70, and a press in that time waits for all of it. So a panel woken by a session or a note waits

@@ -9,29 +9,79 @@
 // With no such row, as in a window whose sidebar was never shown, or for a moment as panels load again, whoever asks first reads for all of
 // them, so that only that one is drawn each time. When each asked for itself, the first install of this left them all like that until a restart.
 //
-// Only this file takes `terminals` from "herdr" (lists.test.mjs). A view reads it in its draw. What it read in a timer or a press wakes
+// It reads what has the focus for them the same way, but for most of that they need nobody (focus.js).
+//
+// Only this file takes `terminals` or `focused` from "herdr" (lists.test.mjs). A view reads it in its draw. What it read in a timer or a press wakes
 // nothing.
 
-import { checking, terminals as own } from "herdr";
+import { checking, focused as ownFocus, panes, spaces, terminals as whole } from "herdr";
+import { keptOf, placeBy, toldBy } from "./focus.js";
 import { hasHelp, onlyWaits } from "./jobs.js";
 import { scrolling, sliding } from "./quiet.js";
+import { drewMeanwhile, stepped } from "./selecting.js";
 import { counts } from "./stalls.js";
 
-// `lender` is { list, at, by, facts } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
+// The switch back: with this off each panel asks Herdr for the focus itself, and a step of a selection is news to all of them.
+export const NO_SELECTION = true;
+
+// `lender` is { list, focus, at, by, isRow, facts } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
 // gone.
 const all = (globalThis.tcLists ??= { lender: null, ears: new Set() });
 const BEAT_MS = 500,
-  LOST_MS = 5000; // A row that hasn't been heard of for this long, at two looks in a row, is gone.
+  LOST_MS = 5000, // A row that hasn't been heard of for this long, at two looks in a row, is gone.
+  LATE_MS = 1500, // Three beats, after which a draw takes the second look sooner.
+  AGAIN_MS = 100; // A row that was only held up has come by then, as its timer goes every PASS_MS.
 
 const kept = () => all.lender?.list;
+// What's selected in a terminal changes at each step of the pointer, and none of our panels shows it.
+const own = () => (NO_SELECTION ? whole().map(({ selection: _picked, ...one }) => one) : whole());
 // New objects at each call, as Herdr gives, so nobody changes another's.
 export const terminals = () => listed();
 function listed(used = null) {
   if (checking()) return own();
-  const { lender } = all,
-    isGood = lender && !isInItsPlace() && Date.now() - lender.at < LOST_MS;
-  return (isGood ? lender.list : look(used)).map((one) => ({ ...one }));
+  askIn(used);
+  return all.lender ? all.lender.list.map((one) => ({ ...one })) : own();
 }
+// Has the view under way read for all of them when nobody does. One that reads in the row's place is drawn by Herdr at each change, so it
+// looks at each draw. When the row wasn't heard of for a while there's a second look (`follow`) before another takes its place: after
+// the window stood still, or the computer slept, a panel often draws before the row, and it would be drawn at each change for good.
+// Outside a draw nobody starts: panels ask as they start, in any order, and the row may be the last.
+function askIn(used) {
+  if (!used) return;
+  const { lender } = all;
+  const age = Date.now() - (lender?.at ?? 0);
+  if (!lender || (!lender.isRow && age >= LOST_MS) || isInItsPlace(whose.get(used))) {
+    look(used);
+  } else if (lender.isRow && age >= LATE_MS) all.late = lender.at;
+}
+// Which view a draw is of. The file can't say: all the views of a mod share one copy of it, and any page of a doc is of the row's own.
+const whose = new WeakMap();
+function viewOf(motion) {
+  let top = motion;
+  while (top.own?.list?.motion) top = top.own.list.motion;
+  return (top.itself ??= {});
+}
+export function drawOf(motion) {
+  const used = new Set();
+  whose.set(used, viewOf(motion));
+  return used;
+}
+// Where you are, as Herdr's `focused()` but with no selection. `lists` gives the spaces and the panes, which a draw has already.
+export function focusFor(used, lists = { spaces, panes }) {
+  if (!NO_SELECTION || checking()) return ownFocus();
+  askIn(used);
+  const place = placeBy(lists.spaces(), lists.panes()),
+    at = toldBy(place, all.lender?.focus);
+  if (!at || !used) return at;
+  // Only what the lists don't have is news from the row. For the rest Herdr has drawn whoever read them.
+  for (const key of place ? TOLD : Object.keys(at)) {
+    if (!(key in at)) continue;
+    const value = at[key];
+    Object.defineProperty(at, key, { enumerable: true, get: () => (used.add(FOCUS), value) });
+  }
+  return at;
+}
+const TOLD = ["terminal", "cwd", "shown", "agent", "isComing"];
 
 // Herdr's own, for a panel that opens with the news it's about, before the row has looked, and is gone again at once (tc-notice). Any
 // other would be drawn at each change from then on.
@@ -42,7 +92,8 @@ export const soon = (cx, work) => (kept() || checking() ? work(cx) : cx.timer.af
 
 // ---- what a draw used
 
-const LIST = "terminals";
+const LIST = "terminals",
+  FOCUS = "focus"; // Only what focus.js can't tell by itself: Herdr draws a panel by itself for the rest.
 // What changes all the time and is on few panels: whoever draws one of these for a session is woken for it, and for that session only.
 // Anything else in the list wakes everyone who used the list.
 // The plan's limits come from every session at once, each time one of them moves by a percent or counts down a minute.
@@ -185,33 +236,55 @@ const meets = (used, news) => {
 
 // ---- the row that keeps the list, and the views that are woken
 
-const me = {}; // This copy of the file, by which the list says who keeps it.
-let isRow = false;
-const isInItsPlace = () => all.lender?.by === me && !isRow;
+const isInItsPlace = (view) => Boolean(view) && all.lender?.by === view && !all.lender.isRow;
 export function lend(motion, cx) {
   if (checking()) return;
-  motion.lends = isRow = true;
-  look();
-  cx.timer.every(BEAT_MS, () => look());
-  cx.timer.every(PASS_MS, () => pass());
+  motion.lends = true;
+  const reads = () => look(null, motion);
+  reads();
+  cx.timer.every(BEAT_MS, reads);
+  cx.timer.every(PASS_MS, () => {
+    // The row isn't drawn while the sidebar is hidden, and after a sleep the beat can be the later of the two.
+    if (hasMoved() || !within(all.lender?.at, BEAT_MS)) reads();
+    pass();
+  });
 }
 // Herdr refuses a redraw asked for in a draw, and what's woken here asks from a task of its own.
 // What's new is told before it's kept, since Herdr can cut a draw off in here, and the next look then finds it again. `used` is that of the
 // draw this is in, if it is in one.
-function look(used = null) {
+function look(used, motion = null) {
   const was = kept(),
     list = own(),
     news = was ? changes(was, list) : new Set([LIST]);
   // One kept by an older version of this file, which told nobody of what it didn't know, as for a moment in each update.
   for (const fact of Object.keys(FACTS))
     if (was && !all.lender.facts?.includes(fact)) for (const { address } of list) news.add(nameOf([fact], address));
+  const { focus, seen } = lookAtFocus(news);
   if (news.size) tellAll(news, used);
   if (was && news.has(LIST)) {
     counts(`the sessions' ${namesOfNews(was, list).join(", ")}`);
     all.saidAt = Date.now();
   }
-  all.lender = { list, at: Date.now(), by: me, facts: Object.keys(FACTS) };
-  return list;
+  const by = motion ? viewOf(motion) : whose.get(used);
+  all.lender = { list, focus, seen, at: Date.now(), by, isRow: Boolean(motion?.lends), facts: Object.keys(FACTS) };
+}
+const pick = (now) => JSON.stringify(now?.selection ?? null);
+const plainly = (now) => JSON.stringify({ ...now, selection: null });
+// `seen` of the lender is Herdr's last answer, as text.
+const hasMoved = () => NO_SELECTION && plainly(ownFocus()) !== all.lender?.seen?.focus;
+// The same for the focus, which is as Herdr says and seldom new.
+function lookAtFocus(news) {
+  if (!NO_SELECTION) return {};
+  const now = ownFocus(),
+    seen = { focus: plainly(now), picked: pick(now) },
+    { focus: was, seen: before } = all.lender ?? {};
+  if (seen.picked !== (before?.picked ?? "null")) stepped();
+  if (seen.focus === before?.focus) return { focus: was, seen };
+  const there = panes(),
+    place = placeBy(spaces(), there),
+    is = keptOf(now, there);
+  if (!same(toldBy(place, was), toldBy(place, is))) news.add(FOCUS);
+  return { focus: is, seen };
 }
 // Whether a session just changed. Herdr then has some panels draw by itself, and those never hear from here what they draw for.
 export const justSaid = () => within(all.saidAt, SAID_MS);
@@ -230,12 +303,26 @@ function tellAll(news, used) {
 export function follow(motion, cx) {
   if (checking()) return;
   const { own: row } = motion;
-  if (motion.lends) return void cx.timer?.after(0, () => look()); // Herdr draws this one at each change.
+  if (motion.lends) return void cx.timer?.after(0, () => look(null, motion)); // Herdr draws this one at each change.
   motion.took = motion.spent;
   motion.forNews = within(motion.newsAt, SOON_MS);
   motion.newsAt = null;
   drewNow(motion);
-  if (!row) return hearing(motion, cx);
+  if (all.late) {
+    const { late } = all;
+    all.late = null;
+    cx.timer?.after(AGAIN_MS, () => void (all.lender?.at === late && look(null, motion)));
+  }
+  // In the row's place it looks as often as the row: when it's inside a panel, Herdr draws that panel at a change and not this.
+  const view = viewOf(motion);
+  if (!row && !motion.standsIn && isInItsPlace(view)) {
+    motion.standsIn = true;
+    cx.timer?.every?.(BEAT_MS, () => void (isInItsPlace(view) && look(null, motion)));
+  }
+  if (!row) {
+    drewMeanwhile(motion.panel);
+    return hearing(motion, cx);
+  }
   let top = row.list?.motion;
   while (top?.own) top = top.own.list?.motion;
   if (!top) return;
@@ -344,7 +431,9 @@ function hearing(motion, cx) {
         for (const one of news)
           if (used && used === motion.used) drawing.add(one);
           else heard.set(one, motion.used);
-        lineUp(ear);
+        // Where you are is what you just pressed, so it never waits in line.
+        if (news.has(FOCUS) && motion.used.has(FOCUS)) ear.goes();
+        else lineUp(ear);
       },
     };
   motion.ear = ear; // It lives as long as its view does.
@@ -389,13 +478,13 @@ function hearing(motion, cx) {
       all.line?.clear();
       for (const ear of left) ear.goes();
     }
-    if (isInItsPlace()) return look();
+    if (isInItsPlace(viewOf(motion))) return look(null, motion); // One that took its place out of sight, until its next draw.
     if (!lender) return;
     const late = Date.now() - lender.at >= LOST_MS;
     if (!late || lateAt !== lender.at) {
       lateAt = late ? lender.at : null;
       return;
     }
-    look();
+    look(null, motion);
   });
 }

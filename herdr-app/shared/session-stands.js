@@ -2,11 +2,10 @@
 // (tc-side). finish.mjs in tc-side does the judging, since a panel can't read files or Git, and a session is only looked into once
 // nothing that's plain from here says no. At rest is never enough: one can still have work nobody has.
 
-import { focused } from "herdr";
 import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
 import { isHq } from "./session-name.js";
 import { idleShells } from "./idle-shells.js";
-import { read, spaces } from "./one-read.js";
+import { focused, read, spaces } from "./one-read.js";
 import { toldKept } from "./tell.js";
 import { isLimited, waitingOnly } from "./waiting.js";
 import { helper, machineOf, onIts } from "./where.js";

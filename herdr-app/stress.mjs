@@ -25,7 +25,7 @@
 // to what it asks for as it starts.
 //
 // `--talk` takes about a minute: twelve sessions at work say how full they are and what they do, as real ones do all day, and it fails when one
-// such change, or a note one panel writes for others, has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
+// such change, a step of a selection in a terminal, or a note one panel writes for others, has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
 //
 // `--again` takes about ten minutes: it does the same round of usual work over and over, every page, docs, Changes, Files, the search and a
 // terminal opened and closed, and fails when what's held after each goes on growing: the panels' own memory, what they wait for, and the
@@ -1787,7 +1787,7 @@ export async function sayInStep(says, every, isOver, { for: ms = TALK_MS, pause 
   }
   return times;
 }
-async function talk({ app, work, steps }, results) {
+async function talk({ app, work, steps, command }, results) {
   const hc = coreOf(dirname(app)),
     { terminals } = JSON.parse(await hc("ls", "--json"));
   const whileThey = async (name, says, does = { what: "rest" }, every = EVERY_MS) => {
@@ -1839,6 +1839,12 @@ async function talk({ app, work, steps }, results) {
   await whileThey("what a session does", () => {});
   await hc("kill", one.address); // Or it would go on in the next one's time.
   await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
+  // Nothing of ours shows it, and until 2026-12-31 Herdr drew every panel at each step (shared/focus.js).
+  command("space.select", "--index", "1");
+  await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
+  await whileThey("what's selected in a terminal", (i) =>
+    command("terminal.select", "--at", '{"row":0,"col":0}', "--to", JSON.stringify({ row: 0, col: 1 + (i % 20) })),
+  );
   await whileThey(A_NOTE, () => {}, { what: "notes", args: [EVERY_MS] });
   // Last, since a window that opened 12 seconds ago is still reading the activity log for the first time. On 12/26 that made it 108ms where the
   // same second later in the same window took 32 and 25.

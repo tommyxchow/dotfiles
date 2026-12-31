@@ -208,9 +208,10 @@ test("while it closes them the card counts those that went, and when that fails 
 
 test("the one in front is the one with the keyboard or in the open tab, not the last agent you were in", async () => {
   const side = await sidebar([front, { address: "t2" }, { address: "t3" }], { t2: DONE, t3: DONE });
-  host.state.focused = { terminal: "t1", shown: null, agent: "t3" };
+  const at = { space: "s1", tab: "tab-t1", shown: null };
+  host.state.focused = { ...at, pane: "p-t1", terminal: "t1", agent: "t3" };
   assert.deepEqual((await card(side)).says(), ["Name t2On main", "Name t3On main", "Name t1On screen now"]);
-  host.state.focused = { terminal: "t3", shown: null, agent: null };
+  host.state.focused = { ...at, pane: null, terminal: "t3", agent: null }; // In a window over the page.
   assert.deepEqual((await card(side)).says(), ["Name t2On main", "Name t1On screen now", "Name t3On screen now"]);
 });
 

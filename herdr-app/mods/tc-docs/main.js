@@ -72,7 +72,6 @@ import {
   checking,
   props,
   notify,
-  focused,
   home,
   panes,
   window,
@@ -283,7 +282,7 @@ import { answerMark } from "./shared/decided-view.js";
 import { answersTo, askedAt, goingSince, isChanged, keyNow } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
-import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
+import { focused, oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
 import { hasRoom, lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";

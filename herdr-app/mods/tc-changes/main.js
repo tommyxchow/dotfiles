@@ -223,7 +223,6 @@ import {
 import {
   spaces,
   panes,
-  focused,
   exec,
   home,
   readTextFile,
@@ -238,7 +237,7 @@ import {
   notify,
   checking,
 } from "herdr";
-import { terminals, setShared } from "./shared/one-read.js";
+import { focused, setShared, terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
 import {
   LIMITS,
@@ -1298,6 +1297,7 @@ export default class Changes extends View {
     }
     const space = spaces().find((s) => s.active),
       f = focused();
+    if (f?.isComing && this.lastFocus) return this.lastFocus; // A window just opened over the page, and what's in it is known in a frame.
     const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
     // A mod pane, like this panel's own tab, has no folder: keep showing the terminal focused before it.
     if (pane?.mod && this.lastFocus) {

@@ -12,19 +12,8 @@
 // A press only adds a number in memory. The file is written about once a minute, and when you leave the window.
 
 import { div } from "gpui-kit";
-import {
-  appHome,
-  checking,
-  focused,
-  home,
-  layout,
-  panes,
-  readTextFile,
-  shared,
-  window as frame,
-  writeTextFile,
-} from "herdr";
-import { setShared } from "./one-read.js";
+import { appHome, checking, home, layout, panes, readTextFile, shared, window as frame, writeTextFile } from "herdr";
+import { focused, setShared } from "./one-read.js";
 import { counting } from "./counted.js";
 import { BAR, MOD, pageIn } from "./pages.js";
 import { DOWN, PARTS, PLACES, TOGGLES, partOf } from "./part-names.js";

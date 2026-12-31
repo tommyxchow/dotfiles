@@ -24,7 +24,8 @@
 
 import { Editor, EditorState, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { div } from "gpui-kit";
-import { focused, panes, props } from "herdr";
+import { panes, props } from "herdr";
+import { focused } from "./one-read.js";
 
 // By mod. It outlives a reload, as nothing else of a mod's does.
 const kept = (globalThis[Symbol.for("tc.typing")] ??= {});

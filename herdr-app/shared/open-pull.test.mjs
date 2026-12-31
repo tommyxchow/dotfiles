@@ -15,8 +15,8 @@ const PULL = "https://github.com/ada/shop/pull/12",
 function at(checkouts = { "github.com/ada/shop": { folder: "/code/shop", on: null } }) {
   host.reset({
     layout: { children: [{ id: "panel", hidden: false, children: [{ id: "panel-body", active: "changes" }] }] },
-    spaces: [{ id: "s1", active: true, tabs: [] }],
-    focused: { tab: "tb1", terminal: "t1" },
+    spaces: [{ id: "s1", active: true, tabs: [{ id: "tb1", active: true }] }],
+    focused: { tab: "tb1", pane: "p1", terminal: "t1" },
     panes: [
       { pane: "p1", tab: "tb1", terminal: "t1" },
       { pane: "p2", tab: "tb2", terminal: "t2" },

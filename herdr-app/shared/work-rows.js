@@ -1,7 +1,7 @@
 // The work no one agent has, like a pull request whose session has closed, as rows in the sidebar (tc-side) and on Home
 // (tc-docs). What they're headed, whose they are and what a click on one does is here, so both say and do the same.
 
-import { focused } from "herdr";
+import { focused } from "./one-read.js";
 import { div } from "gpui-kit";
 import { whoHas } from "./failures.js";
 import { called } from "./session-name.js";

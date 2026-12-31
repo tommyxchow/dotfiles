@@ -8,7 +8,7 @@ import { giveBack, justGave } from "./carry-on.js";
 import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
 import { useFonts } from "./interface-font.js";
-import { follow } from "./lists.js";
+import { drawOf, follow } from "./lists.js";
 import { asksFor, draws, drew, gotTo, partsNow } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
@@ -421,7 +421,7 @@ export class Motion {
         if (this.missed) this.asks("a draw that was cut off", cx);
       });
     }
-    this.used = new Set();
+    this.used = drawOf(this);
     draws((this.panel ??= this.own?.list?.motion?.panel ?? panel()), this.own?.id);
     this.parts = partsNow();
     let el;

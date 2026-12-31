@@ -3,7 +3,8 @@
 // pressed for you, was lost. Each page passes on the one it hears, which is never one a text field took. Don't bind it in
 // keys.json instead: a line outside "terminal" takes the key from the field in our search too.
 
-import { focused, notify, panes, run, window } from "herdr";
+import { notify, panes, run, window } from "herdr";
+import { focused } from "./one-read.js";
 
 export const PASTE = "tc-tabs.paste"; // tc-tabs does it, since it's always there to see which chat was last.
 const mac = () => window().platform === "macos";
@@ -33,8 +34,9 @@ export function pasteHere() {
   const command = mac() ? "terminal.paste" : "terminal.paste_image";
   const at = focused(),
     chats = panes().filter((p) => p.terminal && p.tab === at?.tab);
-  // A terminal that a layout shows by itself is no pane, and holds the keyboard already.
-  if (at?.terminal && !at.pane) {
+  // A terminal in a window over the page, or one a layout shows by itself, is no pane and holds the keyboard already. Which one it is can
+  // come a frame later, and until then a paste into a pane would go to the wrong chat.
+  if (at && !at.pane) {
     run(command);
     return;
   }

@@ -2,7 +2,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { closeOverlay, focused, hc, props, run } from "herdr";
+import { closeOverlay, hc, props, run } from "herdr";
+import { focused } from "./shared/one-read.js";
 import { COPIED, NAME_MAX, find, left, typed } from "./shared/type-into.js";
 import { iconButton, solidButton } from "./shared/buttons.js";
 import { boxOf, inTheWay } from "./shared/deliver.js";

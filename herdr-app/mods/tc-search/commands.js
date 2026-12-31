@@ -10,7 +10,8 @@
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, focused, openOverlay, panes, run, settings, shared, spaces, themes, window as win } from "herdr";
+import { commands, openOverlay, panes, run, settings, shared, spaces, themes, window as win } from "herdr";
+import { focused } from "./shared/one-read.js";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import { closeHere } from "./shared/close-tab.js";
 import { renameHere } from "./shared/rename.js";

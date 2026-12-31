@@ -12,7 +12,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { closeOverlay, focused, layout, notify, openOverlay, props, run, settings, shared } from "herdr";
+import { closeOverlay, layout, notify, openOverlay, props, run, settings, shared } from "herdr";
 import { PLACES } from "./open-page.js";
 import { isUpSince, panesOf, stripsOf } from "./edges.js";
 import { GAP_PX, apart } from "./gaps.js";
@@ -21,7 +21,7 @@ import { landing } from "./landing.js";
 import { ROW, TEXT, lookOf, raised, tipFill } from "./look.js";
 import { panelKeys, GLIDE, HELD, NEXT, isStill, windowTall } from "./motion.js";
 import { navCorner } from "./nav-button.js";
-import { panes, setShared, spaces } from "./one-read.js";
+import { focused, panes, setShared, spaces } from "./one-read.js";
 import { menuTall } from "./open-menu.js";
 import { MOD, noteAt, pageIn, pageOf } from "./pages.js";
 import { LISTENS } from "./own-keys.js";

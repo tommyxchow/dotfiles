@@ -4,8 +4,8 @@
 // Which repos have one is what the sidebar has seen of each folder it knows (tc-side/spaces.js), so a press, a tooltip and an arrow all
 // know at once where it goes.
 
-import { focused, panes } from "herdr";
-import { oneRead } from "./one-read.js";
+import { panes } from "herdr";
+import { focused, oneRead } from "./one-read.js";
 import { isChangeShown, openChange } from "./open-changes.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { isIn, pullOf } from "./pull-address.js";

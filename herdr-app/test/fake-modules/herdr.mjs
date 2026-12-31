@@ -47,6 +47,9 @@ const keeper = {
   get list() {
     return terminals();
   },
+  get focus() {
+    return focused();
+  },
   at: Infinity,
 };
 export const host = {
@@ -95,14 +98,38 @@ export const terminals = () =>
     ...(k.labels && { labels: { ...k.labels } }),
     ...(k.report && typeof k.report === "object" && { report: { ...k.report } }),
   }));
-export const spaces = () => host.state.spaces;
+// A chat with the keyboard is in a tab, so a test that says only which one it is needn't make up the rest. One that makes up all of it
+// says `isWhole`, and nothing is added.
+const FRONT = "front";
+export const spaces = () => {
+  const { spaces, isWhole } = host.state;
+  if (isWhole || !spaces.some((one) => one.active && one.tabs?.length === 0)) return spaces;
+  const { focused } = host.state;
+  if (!focused?.terminal) return spaces;
+  return spaces.map((one) =>
+    one.active && one.tabs?.length === 0 ? { ...one, tabs: [{ id: focused.tab ?? FRONT, active: true }] } : one,
+  );
+};
 // Herdr lists every pane in every tab, so an agent a test gives a pane is in one of them.
 export const panes = () => {
   const { panes, agents } = host.state,
     more = agents.filter((a) => a.pane && !panes.some((p) => p.pane === a.pane));
-  return more.length
-    ? [...panes, ...more.map(({ pane, address, tab = null }) => ({ pane, terminal: address, tab }))]
-    : panes;
+  return inFocus(
+    more.length
+      ? [...panes, ...more.map(({ pane, address, tab = null }) => ({ pane, terminal: address, tab }))]
+      : panes,
+  );
+};
+// Its lists and `focused()` never disagree, so where a test's panes say nothing of it, the one that's focused is marked.
+const inFocus = (panes) => {
+  if (host.state.isWhole || panes.some((one) => "focused" in one)) return panes;
+  const at = host.state.focused;
+  if (!at) return panes;
+  const isIt = (one) => (at.pane ? one.pane === at.pane : at.terminal && one.terminal === at.terminal);
+  if (panes.some(isIt)) return panes.map((one) => (isIt(one) ? { ...one, focused: true } : one));
+  if (spaces() === host.state.spaces) return panes;
+  const { tab = FRONT, pane = FRONT, terminal, cwd = null } = at;
+  return [...panes, { pane, tab, terminal, cwd, focused: true }];
 };
 export const machines = () => host.state.machines;
 export const focused = () => host.state.focused;

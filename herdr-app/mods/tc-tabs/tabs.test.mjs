@@ -1136,6 +1136,7 @@ test("a paste from a page goes to the chat last used in that tab, and the keyboa
     chat("second", "tab-1"),
     { pane: "docs", tab: "tab-1", mod: "tc-docs" },
   ];
+  host.state.spaces = [{ ...host.state.spaces[0], tabs: [{ id: "tab-1", name: "1", active: true }] }];
   host.state.focused = { tab: "tab-1", pane: "second", terminal: "k-second" };
   r.row.render(r.cx);
   host.state.focused = { tab: "tab-1", pane: "docs", terminal: null };
@@ -1148,6 +1149,10 @@ test("a paste from a page goes to the chat last used in that tab, and the keyboa
   const before = host.ran.length;
   pasteHere();
   assert.deepEqual(host.ran[before], ["pane.focus", { pane: "second" }], "a reload doesn't forget which one that was");
+  // A helper's window just opened over the page, and which terminal is in it isn't known until the next frame.
+  host.state.focused = { tab: "tab-1", pane: null, terminal: null };
+  assert.deepEqual(await paste(), [["terminal.paste_image", undefined]], "a window over the page has the keyboard");
+  host.state.focused = { tab: "tab-1", pane: "docs", terminal: null };
   host.state.panes = host.state.panes.filter((p) => p.pane !== "second");
   assert.deepEqual((await paste())[0], ["pane.focus", { pane: "first" }], "one that closed gives way");
   host.state.panes = host.state.panes.filter((p) => p.tab !== "tab-1" || p.mod);

@@ -19,7 +19,8 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { focused, settings, window } from "herdr";
+import { settings, window } from "herdr";
+import { focused } from "./shared/one-read.js";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { dragCursor } from "./shared/drag-cursor.js";

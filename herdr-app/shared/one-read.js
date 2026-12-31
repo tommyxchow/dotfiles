@@ -8,7 +8,7 @@ import {
   shared as sharedNow,
   spaces as spacesNow,
 } from "herdr";
-import { terminals as terminalsNow, terminalsFor, wakeReaders } from "./lists.js";
+import { focusFor, terminals as terminalsNow, terminalsFor, wakeReaders } from "./lists.js";
 
 let using = null; // What the draw under way asked for, which `inDraw` hands on.
 let held = null,
@@ -160,3 +160,10 @@ export function terminals() {
 export const agents = once(agentsNow),
   panes = once(panesNow),
   spaces = once(spacesNow);
+// Where you are, without what's selected there. Take it from here and never from "herdr": a panel that asks Herdr itself is drawn at each
+// step of a selection from then on (focus.js).
+export function focused() {
+  if (!isDrawing()) return focusFor(using);
+  if (!held.has(focused)) held.set(focused, focusFor(using, { spaces, panes }));
+  return held.get(focused);
+}
