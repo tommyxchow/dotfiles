@@ -3689,7 +3689,7 @@ test("between one Docs send and the next, the next one still counts as on its wa
   await settle();
 });
 
-// SEED=7 ROUNDS=1 plays the one that failed, SAYS=1 with what was done.
+// SEED=7 ROUNDS=1 plays the one that failed.
 test("at random: a doc that moves with its answers under way has each one kept, and sent once", async () => {
   const from = Number(process.env.SEED ?? 1),
     { random } = await import("../../random.mjs");
