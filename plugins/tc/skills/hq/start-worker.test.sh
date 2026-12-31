@@ -59,6 +59,12 @@ EOF
 # a computer with 32000 MB, where each worker's room is 5%.
 echo "20 60" >"$tmp/load"
 echo 30000 >"$tmp/reservable"
+# What holds a full computer is holding.mjs's own work, which ends processes, so here it only says it ran.
+REAL_NODE=$(command -v node) && export REAL_NODE
+fake node <<'EOF'
+#!/bin/bash
+case "$1" in *holding.mjs) echo "holding stand-in for $2" ;; *) exec "$REAL_NODE" "$@" ;; esac
+EOF
 fake powershell.exe <<'EOF'
 #!/bin/bash
 case "$*" in *Get-Counter*)
@@ -356,6 +362,7 @@ began list-a=1 list-b=4 list-c=12 list-d=19 hq=2 test-quit=3 older=25
 refused 3 "43% of the memory is free, 23% once room is left for what started in the last 20 minutes (list-a, list-b, list-c, list-d)" "room is left for each worker that just started" new "$tmp/brief.md" high g
 loads
 [ "$code" = 0 ] && case "$said" in "the computer is full: "*"23% once room"*"(list-a, list-b, list-c, list-d)"*) ;; *) false ;; esac || fail "--load judges the same way: $code $said"
+case "$said" in *"holding stand-in for "*".local/state/hq"*) ;; *) fail "a full computer is told what holds it: $said" ;; esac
 start --anyway pushy-two "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts one whatever just started: $said"
 # A Mac laptop of 16 GB, where each worker's room is 10%, and macOS's own word that memory is short, which its level says late.

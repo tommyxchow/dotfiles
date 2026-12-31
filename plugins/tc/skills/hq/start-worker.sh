@@ -220,7 +220,11 @@ while :; do
       list_sessions
       if reason=$(pause_reason); then echo "$reason"; exit 0; fi
       if has_room; then echo "there is room for a worker: $load"
-      elif [ -n "$busy" ]; then echo "the computer is full: $load$(cloud_hint)"
+      elif [ -n "$busy" ]; then
+        echo "the computer is full: $load$(cloud_hint)"
+        script="$here/holding.mjs" folder="$state"
+        [ -z "$windows" ] || script=$(cygpath -m "$script") folder=$(cygpath -m "$folder")
+        mkdir -p "$state" && node "$script" "$folder" </dev/null
       else echo "couldn't read how busy the computer is: $load"; fi
       exit 0 ;;
     --from) from=$2; shift 2 ;;
