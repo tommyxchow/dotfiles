@@ -419,6 +419,8 @@ import { BAR_ROOM, scrollBar, sideThumb } from "./shared/scroll-bar.js";
 import { ROWS, bar } from "./shared/skeleton.js";
 import { Waits, codeBars, rowBars } from "./shared/waits.js";
 import { watchFolder } from "./shared/where.js";
+import { factsLine } from "./shared/facts-line.js";
+import { FACT_SPACE, FACT_GAP, spaced } from "./shared/spaced.js";
 
 // No gap open, in a file's diff (or none yet).
 const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
@@ -674,8 +676,8 @@ const putBack = (items, { c, before }) => {
   const at = items.reduce((at, item, i) => (before.includes(item.c.id) ? i + 1 : at), 0);
   return [...items.slice(0, at), { c, removed: true }, ...items.slice(at)];
 };
-// Which file and lines a comment is about, in the list at the foot: "cart.js · line 4".
-const commentPlace = (c) => `${basename(c.path)} · ${linesText(c.lines).toLowerCase()}`;
+// Which file and lines a comment is about, in the list at the foot: "cart.js", then "line 4".
+const commentPlace = (c) => spaced(basename(c.path), linesText(c.lines).toLowerCase());
 // A Changes tab's last width, which a new tab starts from, so it draws its layout from the
 // first frame instead of one frame of the one-column stack before its size is known.
 const TAB_WIDTH = "tc-changes.tabWidth";
@@ -818,10 +820,10 @@ const VIEWS = [
 const VIEW_KEY = "tc-changes.lists";
 // The gap between the header's parts.
 const HEADER_GAP = 8;
-// What Branch shows, from the header's "vs main · 2 commits".
-const sinceTip = (baseLabel) => `Everything since ${baseLabel.slice(3)}`;
+// What Branch shows, from the header's "vs main" and "2 commits".
+const sinceTip = (baseLabel) => `Everything since ${baseLabel.slice(3).replace(FACT_SPACE, ", ")}`;
 // Fits "Whitespace changes" beside its switch, and with the compare choices in it, "Branch" beside
-// "origin/main · 12 commits".
+// "origin/main, 12 commits".
 const VIEW_WIDTH = 220,
   MERGED_WIDTH = 264;
 // Fits "Find in changes" beside "Ctrl+F", and no more: it opens leftward from a button 194px in at the
@@ -4990,7 +4992,7 @@ export default class Changes extends View {
         .pt(4)
         .text_size(TEXT)
         .text_color(t.muted)
-        .child(div().flex_none().truncate().text_ellipsis_middle().child(commentPlace(c)))
+        .child(factsLine(t, commentPlace(c), { lead: t.muted, rest: t.dim }).flex_none())
         // 2px up, so its words sit where the comment's were.
         .child(
           h_flex()
@@ -5487,7 +5489,8 @@ export default class Changes extends View {
       .child(
         div()
           .flex_none()
-          .child(`\u00a0· ${count(ahead, "commit", "commits")}`),
+          .ml(FACT_GAP)
+          .child(count(ahead, "commit", "commits")),
       );
   }
 
@@ -5949,7 +5952,7 @@ export default class Changes extends View {
       : count(this.files.length, "file", "files");
     const addLabel = `+${thousands(add)}`,
       delLabel = `−${thousands(del)}`;
-    const baseLabel = branchDiff ? `vs ${this.base.ref} · ${count(this.base.ahead, "commit", "commits")}` : "";
+    const baseLabel = branchDiff ? spaced(`vs ${this.base.ref}`, count(this.base.ahead, "commit", "commits")) : "";
     const here = this.location(),
       visit = this.visit(),
       pinned = visit ? null : this.pinned,
@@ -6334,13 +6337,7 @@ export default class Changes extends View {
                                   v_flex()
                                     .flex_1()
                                     .min_w(0)
-                                    .child(
-                                      div()
-                                        .truncate()
-                                        .text_ellipsis_middle()
-                                        .text_color(t.muted)
-                                        .child(commentPlace(c)),
-                                    )
+                                    .child(factsLine(t, commentPlace(c), { lead: t.muted, rest: t.dim }))
                                     .child(
                                       div()
                                         .truncate()

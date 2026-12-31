@@ -175,7 +175,7 @@ const namedPx = (face, end, size, isFirst) =>
 const FIRST_SPARE = 4;
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
 const WHERE_MOST = 340,
-  DOT = " · ",
+  SPACE = "\u00a0\u00a0",
   APART = 10,
   MORE = ROW + APART;
 // With one space the sidebar has no list of them (tc-side/spaces.js), so where you work is only said here. With another computer it has, and the
@@ -463,7 +463,7 @@ export default class Tabs extends View {
   // a long branch says its own part, after who it's by, and is cut only when that's too long too.
   strap(t, pane, name, room, kept) {
     const words = whereIn(pane, name),
-      wide = (some) => codeWordsPx(some.join(DOT)),
+      wide = (some) => codeWordsPx(some.join(SPACE)),
       most = Math.min(WHERE_MOST, room - MORE - APART),
       own = words.slice(-1).map((one) => one.split("/").pop() || one),
       fit = [words, words.slice(-1), ...(kept ? [own] : [])].find((some) => some.length && wide(some) <= most),
@@ -506,7 +506,7 @@ export default class Tabs extends View {
               says.map((one, i) =>
                 (isTrimmed ? div().id("where-cut").max_w(most).truncate() : div())
                   .when(Boolean(pane.branch) && i === says.length - 1, (el) => el.text_color(t.muted))
-                  .child(i < says.length - 1 ? `${one}${DOT}` : one),
+                  .child(i < says.length - 1 ? `${one}${SPACE}` : one),
               ),
             )
             .map(

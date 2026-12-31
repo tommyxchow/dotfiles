@@ -33,6 +33,7 @@ import { textPx } from "./lines.js";
 import { TEXT, chartSize, lookOf, mix, typeSize, SMALL_TALL } from "./look.js";
 import { boxes, paint, pathOf } from "./shapes.js";
 import { tipOn } from "./tip.js";
+import { FACT_GAP, spaced } from "./spaced.js";
 
 export const SMALL = typeSize.small, // The words under and beside a chart.
   AXIS = chartSize.axis; // The room the days' names take under one.
@@ -606,10 +607,10 @@ export function barRows(t, id, { room, rows, most, label: named, value = 56, tal
           x += w;
           return w ? [it] : [];
         });
-        const quiet = (words) => div().pl(4).text_color(t.dim).child(words),
-          after = note ? textPx(`· ${note}`, TEXT) + 4 : 0,
-          its = where ? Math.min(WHERE, textPx(`· ${where}`, TEXT) + 4) : 0,
-          words = [name, where].filter(Boolean).join(" · ");
+        const quiet = (words) => div().pl(FACT_GAP).text_color(t.dim).child(words),
+          after = note ? textPx(note, TEXT) + FACT_GAP : 0,
+          its = where ? Math.min(WHERE, textPx(where, TEXT) + FACT_GAP) : 0,
+          words = spaced(name, where);
         const drawn = h_flex()
           .id(`${id}-${i}`)
           .h(tall)
@@ -629,8 +630,8 @@ export function barRows(t, id, { room, rows, most, label: named, value = 56, tal
                   .text_color(isQuiet ? t.dim : t.foreground)
                   .child(name),
               )
-              .children(where ? [quiet(`· ${where}`).min_w(0).truncate()] : [])
-              .children(note ? [quiet(`· ${note}`).flex_none()] : [])
+              .children(where ? [quiet(where).min_w(0).truncate()] : [])
+              .children(note ? [quiet(note).flex_none()] : [])
               .when(!opens, tipOn(t, `${id}-${i}-name`, words, { cut: TEXT })),
           )
           .child(

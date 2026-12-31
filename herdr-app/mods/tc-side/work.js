@@ -69,8 +69,8 @@ function contextOf({ ctx, ctxhigh, ctxleft }) {
   let says = `Context ${percent}% full`;
   // Only OpenCode includes the window. Ignore an old estimate if Claude took over its terminal.
   if (tokens.includes("/") && ctxleft) {
-    if (ctxleft === "0K") says += " · Summary due";
-    else says += ` · ${ctxleft === "<1K" ? ctxleft : `~${ctxleft}`} to summary`;
+    if (ctxleft === "0K") says += ", summary due";
+    else says += `, ${ctxleft === "<1K" ? ctxleft : `~${ctxleft}`} to summary`;
   }
   return { percent: Number(percent), high: Boolean(ctxhigh), says };
 }

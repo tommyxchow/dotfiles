@@ -40,6 +40,7 @@ import { CELL, HIGH, asideIn, cellsIn, fogOf, homeIn, keptMore, layer, mix, more
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./hills-sky.js";
 import { chance, isNear } from "./hills-day.js";
+import { FACT_SPACE } from "./shared/spaced.js";
 
 const MOST = 17, // HQ and sixteen more.
   ROOM = 44, // For each at the front, with room for what it does.
@@ -164,10 +165,10 @@ const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and 
   SETTLES_MS = 2500; // After the window is back, or after the last one.
 // A few of an agent's own words: all of its line in the list where that's short, or else its first sentence, or as many whole words as fit.
 export function brief(line) {
-  const words = (line ?? "").trim().replace(/\s+/g, " ");
+  const words = (line ?? "").trim().replaceAll(FACT_SPACE, ". ").replace(/\s+/g, " ");
   if (words.length <= LONGEST) return words.replace(/[.:]$/, "");
   // The dot after one letter or number, as in "e.g." or "2.", ends no sentence, and one word, like "CI" or "Done", says nothing alone.
-  const ends = [...words.matchAll(/(?<!\b\w)[.!:;] | · /g)].map(({ index }) => index),
+  const ends = [...words.matchAll(/(?<!\b\w)[.!;] |: /g)].map(({ index }) => index),
     first = words.slice(
       0,
       ends.find((end) => words.slice(0, end).includes(" ")),

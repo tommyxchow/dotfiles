@@ -820,7 +820,7 @@ async function reread(name, was, now) {
   // Where it is without the time, which "the bar counts..." below checks.
   const bar = () => {
     const drawn = find(draw(), "changes-bar");
-    return drawn && text(drawn).replace(/^(\d+ of \d+) ·.*/, "$1");
+    return drawn && text(drawn).replace(/^(\d+ of \d+)\D.*/, "$1");
   };
   const lands = () => docs.heldAt(docs.doc(), docs.held).top;
   return {
@@ -1029,7 +1029,7 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
     [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
-    ["1 of 2 · Words added", "1 of 2", "1 of 2"],
+    ["1 of 2Words added", "1 of 2", "1 of 2"],
   );
 });
 
@@ -1407,7 +1407,7 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   press("changes-next");
   assert.equal(bar(), "1 of 3");
   assert.equal(text(count()), "3 changes", "which stays as it is, so the arrows do too");
-  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Words added$/);
+  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3Words added$/);
   // Its piece starts 800 down, and it lands a quarter down what shows over the bar, 338 of a view of 400.
   assert.equal(lands(), 715);
   scroll.y = 715;
@@ -9259,7 +9259,7 @@ test("the docs of running agents lead the list, new until you open them, and say
   const list = () => text(find(page.draw(), "docs-list"));
   assert.match(
     list(),
-    /In progress.*House.*New picture · Drawing the third one\..*Unread.*Other.*Everything else.*Over/s,
+    /In progress.*House.*New picture\u2003Drawing the third one\..*Unread.*Other.*Everything else.*Over/s,
   );
   assert.equal(list().match(/House/g).length, 1, "and only there");
   const { state } = await loadMod("tc-docs/store.js"),

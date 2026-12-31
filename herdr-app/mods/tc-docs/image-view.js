@@ -56,6 +56,7 @@ import {
 import { Stroke, inkArea, pointsOf, strokeOf } from "./ink.js";
 import { Wet, marksOf } from "./pen.js";
 import { pretty } from "./shared/pretty.js";
+import { FACT_SPACE } from "./shared/spaced.js";
 
 /** @param {Theme} t @returns {`#${string}`} */
 export const pictureShade = (t) => `${t.background}cc`;
@@ -185,7 +186,7 @@ export class ImageView {
     this.pair = { pictures, shown: pictures, share, save };
     this.size = size;
     this.alt = [...new Set(pictures.map(({ alt, name }) => (alt && alt !== name ? alt : "")).filter(Boolean))].join(
-      "   ·   ",
+      FACT_SPACE,
     );
     this.dark = this.path = pictures[1].path;
     this.light = pictures[1].light;

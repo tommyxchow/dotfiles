@@ -11,7 +11,7 @@
 //   last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, orange when its work went wrong;
 //   "Reworking question 20" while it reworks a question; with no report, the goal it was started with (`tc.goal`); with none, where it
-//   runs (a named tab, or the space when no space header is above); and failing those, what runs it, like "Opus 5.6 · medium · Claude Code".
+//   runs (a named tab, or the space when no space header is above); and failing those, what runs it, like "Claude Opus 5.6", "medium" and "Claude Code".
 //   One that waits on you says nothing of what it asks, since the Inbox and its card do.
 //   A paneless worker's uncommitted lines are at its right end, since it has no space row of its own, and its branch is on its card.
 //   After those is the number of its pull request, or else of its ticket (shared/tickets.js), small and dim, and a press opens it.
@@ -99,6 +99,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveControl, leaveFor, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
+import { runsLine } from "./shared/runs-line.js";
 import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, LINE_HIGH, ROW, lookOf, nested, shortCorner, textStyle, WORDS_TALL } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
@@ -165,6 +166,7 @@ import { addNote } from "./shared/add-note.js";
 import { SHIPPED_WIDTH, WhatShipped, shippedCard } from "./shipped-card.js";
 import { HillsStrip, placeOf } from "./hills-strip.js";
 import { dayIn } from "./hills-day.js";
+import { FACT_GAP, spaced } from "./shared/spaced.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -365,8 +367,8 @@ const isNew = (k) => Boolean(k?.parent) && !k.status && !k.turn;
 const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is tried again.
 const activity = (k) => (typeof k?.report === "string" ? k.report : (saidBy(k) ?? waitsFor(k))) || null;
 
-// "Opus 5.6 · medium · Claude Code", as its card says it too. Its picture is its animal, so the program is only here, in words.
-const modelLine = (k) => runsOn({ ...k?.labels, program: k?.program?.name });
+// "Claude Opus 5.6", "medium" and "Claude Code", as its card says it too (runsLine). Its picture is its animal, so the program is only here, in words.
+const runsOf = (k) => runsOn({ ...k?.labels, program: k?.program?.name });
 
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
 const RUNS = new Set(["running", "checking", "failed", "stopped"]);
@@ -763,7 +765,7 @@ export class AgentList {
           says,
         ]
           .filter(Boolean)
-          .join(" · ")
+          .join(": ")
       : says;
   }
 
@@ -902,7 +904,7 @@ export class AgentList {
       };
     const number = this.numberOf(t, k),
       endPx = (end ? end.px + GAP : 0) + (number ? number.px + GAP : 0);
-    where = [machine, where].filter(Boolean).join(" · ");
+    where = spaced(machine, where);
     const can = leave && leaveWords(leave, room - endPx, TEXT),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
       quiet = this.quiet(k, status), // One that gets nowhere says that first, brighter than what it's doing.
@@ -911,15 +913,13 @@ export class AgentList {
       isWrong = status === "wrong", // Then the machine's name is what's cut.
       says = can
         ? `${can.lead} ${can.rest}`
-        : (own.length || task ? (isWrong ? [task, ...own, machine] : [task, machine, ...own]) : [])
-            .filter(Boolean)
-            .join(" · ") || null,
+        : (own.length || task) && (isWrong ? spaced(task, ...own, machine) : spaced(task, machine, ...own)),
       // The program alone belongs on the card. Show it here only with a model or effort.
-      model = !says && !where && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? modelLine(k) : null;
+      model = !says && !where && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? runsOf(k) : null;
     const beside =
       end && (room >= BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - endPx) ? end.el : null;
     if (!quiet && !says && !model && !where && !beside && !number) return null;
-    const words = says || where || model;
+    const words = says || where;
     return h_flex()
       .id(`status-${id}`)
       .flex_none()
@@ -932,7 +932,7 @@ export class AgentList {
         h_flex()
           .flex_1()
           .min_w(0)
-          .gap(5)
+          .gap(FACT_GAP)
           .items_center()
           .children(
             can
@@ -952,8 +952,8 @@ export class AgentList {
                 ]
               : [
                   quiet && div().flex_none().text_color(t.foreground).child(quiet),
-                  quiet && words && div().flex_none().child("·"),
                   words && div().id(`says-${id}`).min_w(0).truncate().child(words),
+                  !words && model && runsLine(t, `says-${id}`, model),
                 ].filter(Boolean),
           ),
       )
@@ -1021,7 +1021,7 @@ export class AgentList {
         {
           name,
           status,
-          model: modelLine(k),
+          model: runsOf(k),
           asks: this.waitsOnYou(k, status)?.says,
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
@@ -1419,7 +1419,7 @@ export class AgentList {
         isStill(),
       ],
       [state, steps, now, this.quiet(k, state), state !== "working" && asleep(this.looksOf(k, a.status))],
-      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), goalOf(k), modelLine(k), this.needsYou(k, a.status)],
+      [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), goalOf(k), runsOf(k), this.needsYou(k, a.status)],
       this.work?.numberOf?.(k),
       a.status === "idle" && this.unfinished(k),
     ]);
@@ -1448,9 +1448,7 @@ export class AgentList {
     // line, after a named tab so a narrow sidebar cuts the space first.
     // One in the project most of them share has neither that nor its space, so its words get the room.
     const says = full && !lead ? placeSaid(projectOf(a), true, this.usual) : "",
-      where = [tab !== name && tab, full && !(isMany() && !lead) && a.space_name !== name && a.space_name]
-        .filter(Boolean)
-        .join(" · ");
+      where = spaced(tab !== name && tab, full && !(isMany() && !lead) && a.space_name !== name && a.space_name);
     const end = this.endOf(k, a.status);
     const marked = endWidth(end, this.stepsPx()) > 0;
     const { far, beside } = this.besideName(title, {
@@ -1785,7 +1783,7 @@ export class AgentList {
           run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null,
           going: ["running", "checking"].includes(work.row?.state),
           said: (k && this.work?.said(k)) || null,
-          model: modelLine(k),
+          model: runsOf(k),
           ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }),
         };
       })

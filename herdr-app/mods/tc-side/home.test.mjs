@@ -2743,8 +2743,8 @@ test("with two projects on the go the Inbox says whose each row is, and with one
     return { ...its, words: () => text(its.side.render(its.cx)).replaceAll("\u00a0", " ") };
   };
   const all = await inbox(null);
-  assert.match(all.words(), /Export in billing · /);
-  assert.match(all.words(), /Docs in app · /);
+  assert.match(all.words(), /Export in billing/);
+  assert.match(all.words(), /Docs in app/);
   assert.deepEqual(
     homeData(NEEDS)
       .items.map(({ project }) => project)
@@ -4081,7 +4081,7 @@ test("a pick whose question has left the board is changed as any answer is, and 
     if (workers.length) assert.match(text(at(`question-${name}`)), /Nav has started\. HQ passes your change on\./);
     click(`choice-${name}-b`);
     assert.equal(side.inbox.answers().waiting.length, 0, "what went stands till its Send, so it doesn't need you");
-    assert.match(text(at(`question-${name}`)), /· A stands until you send this/);
+    assert.match(text(at(`question-${name}`)), /A stands until you send this/);
     click(`send-${name}`);
     later(); // It goes a moment after its press.
     await until(() => sent.length);

@@ -454,7 +454,7 @@ test("a wide header says which branch the change is against, and a path that fit
   panel.setOption("compare", "branch", cx);
   const wide = panel.render(cx);
 
-  assert.equal(text(find(wide, "branch-base")), "vs\u00a0main\u00a0\u00b7 3 commits");
+  assert.equal(text(find(wide, "branch-base")), "vs\u00a0main3 commits");
   assert.ok(!find(wide, "file-path").tip);
 
   panel.width = 480;
@@ -707,7 +707,7 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   const open = panel.render(cx);
   assert.equal(
     text(find(open, "comment-c2")),
-    "a.js \u00b7 line 4rename this",
+    "a.jsline 4rename this",
     "which lines it's about, then its words under them",
   );
   assert.equal(
@@ -1489,7 +1489,7 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
 
   click(panel.render(cx), `comment-remove-${first.id}`);
   let root = panel.render(cx);
-  assert.equal(text(find(root, "comments-list")), "a.js · line 1Removed “first”Undoa.js · line 3second");
+  assert.equal(text(find(root, "comments-list")), "a.jsline 1Removed “first”Undoa.jsline 3second");
   assert.ok(find(root, "comments-list-bar"));
   assert.equal(panel.inline.cards.has(1), false, "and only there, not on the line too");
 

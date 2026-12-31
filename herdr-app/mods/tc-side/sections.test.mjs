@@ -191,7 +191,7 @@ test("Inbox lists HQ's questions with who asked and the pick, then the docs no q
 
   assert.deepEqual(ids(), ["section-answer", "question-9", "question-10", `row-needs-${needs[1].path}`]);
   assert.equal(text(row("section-answer")), "Inbox3Use all recommended");
-  assert.equal(text(row("question-10")), "10Menu lookNav menu · Picks");
+  assert.equal(text(row("question-10")), "10Menu lookNav menuPicks");
 });
 
 test("a question's number starts where the other rows' icons do, and one of two digits has no more room than they have", async () => {
@@ -562,7 +562,7 @@ test("an open question's quiet line has Copy at its end, and leaves out words wi
     name = textPx("invoice-export", TEXT);
   assert.match(line(name + 90, { ends: 44 }), /^Invoice export$/);
   assert.match(line(name + 90), /Every invoice exports/, "a line whose words can't go keeps them");
-  assert.match(line(name + 400, { ends: 44 }), /^Invoice export · Every invoice exports/);
+  assert.match(line(name + 400, { ends: 44 }), /^Invoice exportEvery invoice exports/);
 });
 
 const answerHQ = (more = {}) => {
@@ -3479,7 +3479,7 @@ test("picks go to HQ as one message, then the questions leave the list and stop 
   click(row("question-row-10"), cx);
   click(row("choice-10-b"), cx);
   click(row("question-row-10"), cx);
-  assert.equal(text(row("question-row-10")), "10Menu lookNav menu · Your pick 10B: one listSend");
+  assert.equal(text(row("question-row-10")), "10Menu lookNav menuYour pick 10B: one listSend");
   assert.deepEqual([text(row("send-10")), row("send-all")], ["Send", null], "one waiting needs no more than its own");
   click(row("recommend-all"), cx);
   assert.deepEqual(
@@ -3492,7 +3492,7 @@ test("picks go to HQ as one message, then the questions leave the list and stop 
 
   assert.deepEqual(sent, [["send", "t1", "9a 10b\n\nAnswered in the sidebar."]]);
   assert.deepEqual([row("question-row-9"), row("question-row-10")], [null, null]);
-  assert.equal(went("10"), "Menu lookNav menu · Sent 10B: one list");
+  assert.equal(went("10"), "Menu lookNav menuSent 10B: one list");
   assert.deepEqual([row("send-10"), row("send-all")], [null, null]);
   assert.equal(text(row("section-answer")), "Inbox1", "the doc is what's left");
 });
@@ -4885,10 +4885,10 @@ test("a question HQ took back under the pointer keeps its place and can't be ans
   await write();
   assert.deepEqual(
     [text(row("says-10")), row("choice-10-b").handlers.on_click, row("send-10")],
-    ["Nav menu · No longer asked", undefined, null],
+    ["Nav menuNo longer asked", undefined, null],
   );
   press("question-row-9");
-  assert.deepEqual([text(row("says-9")), row("choice-9-a")], ["HQ · No longer asked", null]);
+  assert.deepEqual([text(row("says-9")), row("choice-9-a")], ["HQNo longer asked", null]);
 });
 
 test("an answer that doesn't go takes its row back at once with the pointer still on it, in its own place", async (t) => {
@@ -5093,7 +5093,7 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   await again.load(cx);
   latest = again;
   assert.equal(at("question-row-9"), null, "it left, and stays gone");
-  assert.equal(went("9"), "Save the ruleHQ · Sent 9A: yes");
+  assert.equal(went("9"), "Save the ruleHQSent 9A: yes");
   click(at("question-row-10"), cx);
   click(at("choice-10-a"), cx);
   click(at("choice-10-b"), cx);
@@ -5182,7 +5182,7 @@ test("a row says whose it is, and a click on the name goes to that session while
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p2" }]);
   assert.equal(row("owner-10").tip, undefined, "it isn't cut, so there's nothing to add");
   // Its session has closed, so its task's folder names it, with nowhere to go.
-  assert.equal(text(row(`says-${doc.path}`)), "Builtins audit · One line in the builtins-audit session.");
+  assert.equal(text(row(`says-${doc.path}`)), "Builtins auditOne line in the builtins-audit session.");
   assert.equal(row(`owner-${doc.path}`).handlers.on_click, undefined);
   assert.equal(row(`needs-${doc.path}`).tip, undefined, "a tooltip would open over the card");
 
@@ -5387,12 +5387,12 @@ test("a board question its doc also asks has the doc's choices and the note writ
   page.tick();
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
-  assert.match(text(row("question-row-10")), /lookNav menu · Sent \d+:\d\d[ap]m$/, "open, its choices show which");
+  assert.match(text(row("question-row-10")), /lookNav menuSent \d+:\d\d[ap]m$/, "open, its choices show which");
   assert.equal(text(row("choice-10-b")), "BHome");
   latest.inbox.write(cx);
   assert.equal(ownBox().value(), "for now");
   click(row("question-row-10"), cx);
-  assert.match(went("10"), /lookNav menu · Sent 10B: Home. for now$/);
+  assert.match(went("10"), /lookNav menuSent 10B: Home. for now$/);
 });
 
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {
@@ -8746,20 +8746,20 @@ test("a board saved before its folder could be watched, or while it's watched, s
 
   files[BOARD] = "## Needs you\n- 1. hq: first (pick a: yes)\n";
   await nap();
-  assert.equal(text(rows()[1]), "1FirstHQ · Recommended 1A: yes");
+  assert.equal(text(rows()[1]), "1FirstHQRecommended 1A: yes");
 
   files[BOARD] = "## Needs you\n- 2. hq: second (pick a: yes)\n";
   saves.at(-1)();
   await settle();
   await nap();
-  assert.equal(text(rows()[1]), "2SecondHQ · Recommended 2A: yes");
+  assert.equal(text(rows()[1]), "2SecondHQRecommended 2A: yes");
   assert.equal(naps.length, 0, "then it waits for the next save instead of reading again");
 
   files[BOARD] = "## Needs you\n- 3. hq: third (pick a: yes)\n";
   saves.at(-1)();
   await settle();
   await nap();
-  assert.equal(text(rows()[1]), "3ThirdHQ · Recommended 3A: yes", "and every save after it");
+  assert.equal(text(rows()[1]), "3ThirdHQRecommended 3A: yes", "and every save after it");
 });
 
 test("a read of the board that Herdr cut off leaves the Inbox hearing of the next one, and is done over", async () => {
@@ -8906,7 +8906,7 @@ test("a board question answered on the Docs page, or changed since, still says s
   tick();
   const shared = host.state.shared["tc.docs.questions"];
   host.state.shared["tc.docs.questions"] = [];
-  assert.match(went("10"), /lookNav menu · Sent 10B: Home/, "the doc's words, which the letter was picked by");
+  assert.match(went("10"), /lookNav menuSent 10B: Home/, "the doc's words, which the letter was picked by");
 
   host.state.shared["tc.docs.questions"] = shared;
   reopen("10", cx);
@@ -8984,7 +8984,7 @@ test("a board question's answer is the one Docs keeps, whichever place changed i
   host.state.shared["tc.docs.answers"] = {
     [asking().key]: { said: { k1: { pick: null, note: null, sent: null, was: { pick: "b", sent: 1 } } } },
   };
-  assert.match(text(row("question-row-10")), /Nav menu · Picks$/, "taken back on the Docs page");
+  assert.match(text(row("question-row-10")), /Nav menuPicks$/, "taken back on the Docs page");
 });
 
 test("a pick made before Docs had read the doc is asked again where its letter is another choice there", async () => {
@@ -9993,7 +9993,7 @@ test("a letter typed before HQ changed its question's choices isn't taken for th
     hear = (more) =>
       sections.answering.hear([typedAt(5000, { title: "Menu look", ...more })], sections.inbox.answers().groups);
   hear({ pick: "a", says: "one list" });
-  assert.match(text(row("question-row-10")), /Nav menu · Picks$/, "still open");
+  assert.match(text(row("question-row-10")), /Nav menuPicks$/, "still open");
   hear({ pick: "a", says: "Three sections.", at: 6000 });
   assert.match(went("10"), /Sent 10A: three sections/);
 });
@@ -10346,7 +10346,7 @@ test("a question sent back to HQ is off the count, on its worker's row, where it
   const { AgentList } = await loadMod("tc-side/agents.js"),
     list = new AgentList({ timer: { every() {} } }, false),
     status = () => text(find({ children: list.rows(theme()) }, "status-t2"));
-  assert.equal(status(), "Reworking question 10 · Drawing three more");
+  assert.equal(status(), "Reworking question 10: Drawing three more");
   try {
     // HQ waits as long as any worker does, so it's the worker's own rest that counts.
     const look = (minutes) => {

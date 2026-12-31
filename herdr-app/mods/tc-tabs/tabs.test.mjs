@@ -381,7 +381,7 @@ test("a session alone in its tab says where it works beside the tabs, which give
       return where && text(where);
     };
   row.rowWidth = 1400;
-  assert.equal(says(), "api · nav");
+  assert.equal(says(), "api\u00a0\u00a0nav");
   // Its letters stand on the line those of Files and Changes stand on, which takes one pixel of the screen whatever the zoom.
   const lift = (zoom) => {
     host.state.settings = { ...host.state.settings, zoom };
@@ -407,12 +407,12 @@ test("a session alone in its tab says where it works beside the tabs, which give
   }
   assert.deepEqual(
     order.slice(0, 4),
-    ["api · nav,true,true", "nav,true,true", ",true,true", ",false,true"],
+    ["api\u00a0\u00a0nav,true,true", "nav,true,true", ",true,true", ",false,true"],
     "all of it goes before Files does",
   );
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
-  assert.equal(says(), "api · nav", "there's room for a notice too, which can be there for long");
+  assert.equal(says(), "api\u00a0\u00a0nav", "there's room for a notice too, which can be there for long");
   row.rowWidth = 680;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
@@ -438,7 +438,7 @@ test("with one space, whose list isn't in the sidebar, the open tab still says w
     };
   row.rowWidth = 1440;
   const [says, whole, shown] = look();
-  assert.equal(says, "api · main");
+  assert.equal(says, "api\u00a0\u00a0main");
   assert.ok(whole >= 5, `${whole} tabs`);
   host.state.panes = panes.map((pane) => ({
     ...pane,
@@ -1256,7 +1256,7 @@ test("a split tab's open card follows the marked agent even when both have the s
         name,
         state: panes[i].status,
         doc: { title: `Plan ${address}`, path: `/docs/${address}/plan.md` },
-        model: `Model ${address}`,
+        model: { model: `Model ${address}`, effort: null, program: null },
       })),
     );
   };

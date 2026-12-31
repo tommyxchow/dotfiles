@@ -129,6 +129,7 @@ import {
 } from "./shared/failure-view.js";
 import { askIn, inRepo, projectIn, usualIn } from "./shared/projects.js";
 import { takeOver } from "./shared/carry-on.js";
+import { FACT_GAP } from "./shared/spaced.js";
 
 // The mark a row has. Where that's the one its heading has right over it, it's the commits the work is, so no row says its heading's again.
 const ARROW = "mods/tc-docs/arrow-right.svg";
@@ -831,14 +832,10 @@ export class Sections {
           h_flex()
             .h(status)
             .pl(INDENT_PX)
-            .gap(5)
+            .gap(FACT_GAP)
             .text_color(isIdle ? faint : t.muted)
             .children(
-              [
-                lead && line(lead).flex_none().text_color(t.muted),
-                lead && says && line("·").flex_none(),
-                says && line(says).min_w(0),
-              ].filter(Boolean),
+              [lead && line(lead).flex_none().text_color(t.muted), says && line(says).min_w(0)].filter(Boolean),
             ),
         ),
       );

@@ -10,6 +10,7 @@ import { sinceSaid, stepsOf } from "./steps.js";
 import { bare } from "./titles.js";
 import { namesOf, withAnimal } from "./who.js";
 import { stepState } from "./work-states.js";
+import { spaced } from "./spaced.js";
 
 export const inPlace = (row) => row?.place ?? "the cloud";
 export const CLOUD_ICON = "mods/tc-side/cloud.svg";
@@ -65,7 +66,7 @@ export function underSays(row, now = Date.now()) {
     says = own ?? (push ? `${pushedSays(push, now)}: ${bare(push.title)}` : goalOf({ task: row.goal, name: row.name }));
   return {
     lead: isIdle(row) ? (row.since ? `Idle for ${duration(Math.max(60_000, now - row.since))}` : "Idle") : null,
-    says: [isTurned && quiet, says].filter(Boolean).join(" · ") || null,
+    says: spaced(isTurned && quiet, says) || null,
   };
 }
 // Why the card of one that says nothing itself has no steps, as an agent's here does.

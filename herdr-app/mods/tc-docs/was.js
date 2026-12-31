@@ -6,6 +6,7 @@ import { codeOf } from "./shared/markdown.js";
 import { adviceIn } from "./shared/questions.js";
 import { cellWords, codeWords, saidBy, shown } from "./shown.js";
 import { setIn, wovenTable } from "./woven.js";
+import { spaced } from "./shared/spaced.js";
 
 const LETTERS = /[\p{L}\p{N}]/u;
 const bare = (text) => text.replace(/\s+/g, " ").trim();
@@ -620,7 +621,7 @@ function* changedTable(was, now) {
       });
     }
   }
-  const said = (cells) => cells.map(inCell).filter(Boolean).join(" · "),
+  const said = (cells) => spaced(...cells.map(inCell)),
     columns = heads.flatMap((_, i) => (from.includes(i) ? [] : [i])),
     rows = [
       ...columns.map((i) => said(a.filter((row) => !left.includes(row)).map(({ cells }) => cells[i]))),

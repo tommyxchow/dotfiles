@@ -24,6 +24,7 @@ import { ringedDot } from "./shared/ringed.js";
 import { openOrSay } from "./shared/open-file.js";
 import { helperOnPc, linux, seenOnPc } from "./shared/where.js";
 import { FPS, MOST_S, PIECE } from "./clip-size.js";
+import { spaced } from "./shared/spaced.js";
 
 const PIECE_MS = (1000 * PIECE) / FPS,
   LOOKS_MS = 60, // How often it's looked for a piece that isn't made yet.
@@ -280,8 +281,7 @@ export const atFoot = (bar, { left = INSET, right = INSET, bottom = INSET } = {}
 // How far up a pair's names go to be clear of them.
 export const LIFT = FLOAT_TALL + INSET;
 // How long it is, and where a press takes you when that isn't here.
-const saysOf = (clip) =>
-  [clip.seconds && lengthOf(clip.seconds), !playsHere(clip) && "Opens in your player"].filter(Boolean).join(" · ");
+const saysOf = (clip) => spaced(clip.seconds && lengthOf(clip.seconds), !playsHere(clip) && "Opens in your player");
 const chip = (t, words) =>
   h_flex()
     .absolute()

@@ -143,7 +143,7 @@ test("one too long to play here opens in the computer's own player", async () =>
     const at = { id: "a", path: "docs-images/one.jpg", wide: 640, high: 360, clip: { ...p.clip, seconds } };
     return text(p.clips.frame(dress(theme()), div(), at, () => {}));
   };
-  assert.deepEqual([8, 90, null].map(says), ["0:08", "1:30 · Opens in your player", "Opens in your player"]);
+  assert.deepEqual([8, 90, null].map(says), ["0:08", "1:30\u2003Opens in your player", "Opens in your player"]);
   const told = [];
   host.state.notify = ({ title }) => told.push(title);
   const opened = () => p.ran.filter((line) => line.startsWith("open ")).length;

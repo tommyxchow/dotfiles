@@ -6,6 +6,7 @@
 
 import { isHq } from "./decision.js";
 import { sentences } from "./gist.js";
+import { spaced } from "./spaced.js";
 
 const SHORT = 200, // Letters of what came of it, about two sentences.
   LEAST = 2;
@@ -41,7 +42,7 @@ export function foldedSmall(day, those, isIt) {
 // What the one line says: "4 small things", and what they were.
 export const smallSays = (list) => ({
   title: `${list.length} small things`,
-  names: list.map(({ title }) => title.replace(/[.\s]+$/, "")).join(" · "),
+  names: spaced(...list.map(({ title }) => title.replace(/[.\s]+$/, ""))),
 });
 // What came of one, in a line.
 export const answerOf = ({ more }) => (more ? sentences(more)[0].replace(/\.$/, "") : "Done");

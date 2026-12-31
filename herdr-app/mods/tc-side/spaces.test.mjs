@@ -117,7 +117,7 @@ test("a space not named for its repo says the repo before the branch, and the br
     wide = await spaceRow({ width: 500, name: "work" }),
     tight = await spaceRow({ width: 420, name: "work" });
 
-  assert.equal(text(where(wide)), "api \u00b7\u00a0search-endpoint");
+  assert.equal(text(where(wide)), "apisearch-endpoint");
   assert.ok(!where(wide).tip, "it's all there already");
   assert.equal(text(where(tight)), "search-endpoint");
   assert.equal(

@@ -26,6 +26,7 @@ import { failSign } from "./notice.js";
 import { pretty } from "./pretty.js";
 import { called } from "./session-name.js";
 import { pullSize } from "./work-rows.js";
+import { spaced } from "./spaced.js";
 
 const FIX = "Fix it";
 // Shorter than a row, so its fill has the row's highlight around it.
@@ -34,11 +35,11 @@ export const fixPx = () => Math.ceil(textPx(FIX, TEXT)) + 22;
 
 const whoIn = (id, { to }, linked) =>
   !to?.address ? [] : [linked ? goingTo(id, to.name, to.address) : { name: to.name, app: programAt(to.address) }];
-// "Nobody's on it · CI failed on Windows, on main", in the pieces of one line. Who has it leads, since the end is what gets cut.
+// "Nobody's on it", then "CI failed on Windows, on main", in the pieces of one line. Who has it leads, since the end is what gets cut.
 // `what` is said in place of what failed, where the row's own words are that.
 export const failureLine = (t, failure, has = whoHas(failure), what = placed(failure)) => [
   ...(has.failed ? [failSign(t).mr(6)] : []),
-  ...named(t, `${has.says} · ${what}`, whoIn("", has, false)).map((el) =>
+  ...named(t, spaced(has.says, what), whoIn("", has, false)).map((el) =>
     has.failed ? el.text_color(t.foreground) : el,
   ),
 ];

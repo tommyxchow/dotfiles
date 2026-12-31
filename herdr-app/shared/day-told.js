@@ -15,6 +15,7 @@ import { ASKED, ELSE, PLACES, pickedOf, resultOf, shipFor, shippedAs, under } fr
 import { areaName } from "./shipped.js";
 import { bare, changeIn } from "./titles.js";
 import { sentencesIn } from "./today-front.js";
+import { spaced } from "./spaced.js";
 
 // Every kind a line can be, in the order the day counts them: what several of the day's are called.
 export const DAY_KINDS = [
@@ -216,7 +217,7 @@ const titled = (title) => line(capital(bare(title) || title));
 const TICKET = /\b[A-Z][A-Z\d]{1,9}-\d+\b/;
 const ticketOf = ({ title, branch = "" }) =>
   (TICKET.exec(title) ?? TICKET.exec(branch.toUpperCase().replace(/^.*\//, "")))?.[0];
-const noted = (one, ...parts) => [...parts, ticketOf(one)].filter(Boolean).join(" · ");
+const noted = (one, ...parts) => spaced(...parts, ticketOf(one));
 function pullLines(pulls, built, linked, began) {
   const lines = [],
     taken = new Set();

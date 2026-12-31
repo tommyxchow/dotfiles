@@ -4,10 +4,13 @@ import { h_flex, v_flex } from "gpui-base";
 import { SMALL } from "./shared/charts.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { byName, compact, thousands } from "./shared/format.js";
-import { TEXT, textStyle, typeSize, WORDS_TALL } from "./shared/look.js";
+import { ICON, TEXT, textStyle, typeSize, WORDS_TALL } from "./shared/look.js";
 import { pretty } from "./shared/pretty.js";
 import { tipOn } from "./shared/tip.js";
 import { isModelName } from "./shared/usage.js";
+import { makerIcon, modelName } from "./shared/model-name.js";
+import { programMark } from "./shared/program-mark.js";
+import { FACT_GAP } from "./shared/spaced.js";
 
 // token-spend.mjs counts in these units. Round only after adding all projects.
 const UNITS_PER_DOLLAR = 1e10,
@@ -39,12 +42,8 @@ function rowsOf({ usage, models }) {
   return null;
 }
 
-function nameOf(model) {
-  if (model === null) return "Unattributed";
-  if (model === "gpt-6.3-astra") return "Astra";
-  const match = /^claude-(opus|haiku|sonnet|fable|mythos)-(\d+)-(\d+)$/.exec(model);
-  return match ? `${match[1][0].toUpperCase()}${match[1].slice(1)} ${match[2]}.${match[3]}` : model;
-}
+// One that says who sells it stays whole, since the same model can be there from two.
+const nameOf = (model) => (model === null ? "Unattributed" : model.includes("/") ? model : modelName(model));
 
 function add(total, row) {
   for (const field of ["units", "tokens", "calls", "jobs", "known", "sentBack"])
@@ -58,8 +57,9 @@ function grouped(rows, byProject) {
     const key = byProject ? row.project : "";
     if (!groups.has(key)) groups.set(key, new Map());
     const group = groups.get(key),
-      label = nameOf(row.model) + (row.effort ? ` · ${row.effort}` : "");
-    if (!group.has(label)) group.set(label, { label, model: row.model });
+      name = nameOf(row.model),
+      label = [name, row.effort].filter(Boolean).join(" ");
+    if (!group.has(label)) group.set(label, { label, name, effort: row.effort, model: row.model });
     add(group.get(label), row);
   }
   // Names stay in the same order as amounts change. Missing labels come last.
@@ -79,17 +79,59 @@ function price(units, unpriced = false) {
 }
 
 // A rate takes seven recorded outcomes, even if more jobs finished.
-function returns(row) {
-  if (!row.known) return "–";
-  const counts = `${thousands(row.sentBack)} of ${thousands(row.known)}`;
-  return row.known < 7 ? counts : `${counts} · ${Math.round((100 * row.sentBack) / row.known)}%`;
+function returns(t, row) {
+  const rate = row.known >= 7 && `${Math.round((100 * row.sentBack) / row.known)}%`;
+  return (
+    h_flex()
+      .gap(FACT_GAP)
+      .child(
+        div()
+          .text_color(t.muted)
+          .child(figures(row.known ? `${thousands(row.sentBack)} of ${thousands(row.known)}` : "–", TEXT)),
+      )
+      // Its own column, also with no rate yet, so the counts end on one line.
+      .child(
+        h_flex()
+          .w(figuresPx("100%", TEXT))
+          .justify_end()
+          .children(rate ? [figures(rate, TEXT)] : []),
+      )
+  );
 }
+
+// Its maker's icon, its name in medium and its effort lighter. One with no icon starts where the names do.
+const modelCell = (t, { name, effort, model }) => {
+  const maker = makerIcon(name);
+  return h_flex()
+    .gap(FACT_GAP)
+    .items_center()
+    .child(
+      div()
+        .w(ICON)
+        .flex_none()
+        .children(maker ? [programMark(maker, ICON, t.foreground)] : []),
+    )
+    .child(
+      h_flex()
+        .min_w(0)
+        .gap(5)
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .map(textStyle.label)
+            .when(!model, (el) => el.text_color(t.muted))
+            .child(name),
+        )
+        .children(effort ? [div().flex_none().text_color(t.muted).child(effort)] : []),
+    );
+};
 
 function table(t, groups, room, byProject, jobs = false) {
   // Leave room for the model name before shortening the counts.
   const narrow = room < 540,
     gap = narrow ? 6 : 20,
-    widths = jobs ? (narrow ? [42, 134] : [110, 236]) : narrow ? [78, 56, 42] : [110, 132, 84],
+    widths = jobs ? (narrow ? [42, 146] : [110, 236]) : narrow ? [78, 56, 42] : [110, 132, 84],
     line = () => h_flex().w(room).gap(gap).items_center().flex_none(),
     cell = (i) => h_flex().w(widths[i]).flex_none().justify_end(),
     name = () => div().flex_1().min_w(0).truncate();
@@ -112,12 +154,13 @@ function table(t, groups, room, byProject, jobs = false) {
       .when(row === total, (el) => el.border_t_1().border_color(t.border).map(textStyle.emphasis))
       .child(
         name()
-          .child(label)
+          .when(row === total, (el) => el.child(label))
+          .when(row !== total, (el) => el.child(modelCell(t, row)))
           .map(tipOn(t, id, label, { cut: TEXT })),
       )
       .children(
         jobs
-          ? [cell(0).child(figures(thousands(row.jobs), TEXT)), cell(1).child(figures(returns(row), TEXT))]
+          ? [cell(0).child(figures(thousands(row.jobs), TEXT)), cell(1).child(returns(t, row))]
           : [row.units, row.tokens, row.calls].map((n, k) => {
               const full = k === 0 ? price(n, row.unpriced) : Number.isSafeInteger(n) ? thousands(n) : "–",
                 short = figuresPx(full, TEXT) > widths[k] && n != null,

@@ -238,6 +238,7 @@ import { copiesPlainly, pretty } from "./shared/pretty.js";
 import { unlessCut } from "./shared/unless-cut.js";
 import { checkFolder, watchFolder } from "./shared/where.js";
 import { namesOf, withAnimal, withPastAnimal } from "./shared/who.js";
+import { FACT_GAP, spaced } from "./shared/spaced.js";
 
 const TITLE = "Inbox",
   KEEP = "Keep it as it is",
@@ -396,7 +397,7 @@ const LEFT = {
   doc: () => "Not sent. Only its doc still asks this.",
   other: () => "Not sent. Its question has another answer now.",
 };
-const leftOver = (one) => `${capital(one.title)} \u00b7 ${LEFT[one.why](one).replace(/\.$/, "")}: ${one.note.trim()}`;
+const leftOver = (one) => `${capital(one.title)} (${LEFT[one.why](one).replace(/\.$/, "")}): ${one.note.trim()}`;
 
 // A title's two lines, the first shorter by what ends it. One that starts with a word too long for that line, like a path,
 // would leave it empty, so both are the shorter width then.
@@ -3793,7 +3794,7 @@ export class Inbox {
   stoppedIn(t, { address, name, says, app, row: cloud }, goal, project, done) {
     const go = (cx) => this.leave(cx, () => (cloud ? this.cloudClicks.press(cloud, cx, goTo) : goTo(address)));
     const age = cloud?.seen && Date.now() - cloud.seen,
-      seen = cloud?.seen ? ` · seen ${age < 60_000 ? "just now" : `${duration(age)} ago`}` : "",
+      seen = cloud?.seen ? `Seen ${age < 60_000 ? "just now" : `${duration(age)} ago`}` : "",
       opening = cloud && this.cloudClicks.says(address);
     const row = h_flex()
       .id(`stopped-${address}`)
@@ -3828,18 +3829,27 @@ export class Inbox {
               .items_center()
               .child(nameWeight(line(name)).id(`stopped-name-${address}`).min_w(0))
               .children(this.place(t, project).map((el) => el.ml(-NAME_GAP)))
-              .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
+              .when(Boolean(goal), (el) =>
+                el.child(
+                  line(goal)
+                    .flex_1()
+                    .min_w(0)
+                    .ml(FACT_GAP - NAME_GAP)
+                    .text_color(lookOf(t).faint),
+                ),
+              ),
           )
           .child(
-            // Where both don't fit, when it was seen wraps out of the line whole, or it would be cut to a dot.
+            // Where both don't fit, when it was seen wraps out of the line whole, or it would be cut to a letter.
             (cloud && !opening
               ? div()
                   .flex()
                   .flex_wrap()
+                  .gap_x(FACT_GAP)
                   .h(LINE_PX)
                   .overflow_hidden()
                   .child(line(`Needs you in ${inPlace(cloud)}`).max_w_full())
-                  .child(line(seen).flex_none())
+                  .child(line(seen).flex_none().text_color(lookOf(t).faint))
               : line(opening ?? says ?? "Needs you")
             )
               .id(`stopped-says-${address}`)
@@ -3935,7 +3945,8 @@ export class Inbox {
       place = this.place(t, project, Boolean(name));
     if (ends && words) {
       const whose =
-        textPx(`${name ?? ""}${place.length ? `\u00a0${inProject(project)}` : ""}\u00a0· `, TEXT) +
+        textPx(`${name ?? ""}${place.length ? `\u00a0${inProject(project)}` : ""}`, TEXT) +
+        FACT_GAP +
         (icon.length ? ICON + NAME_GAP : 0);
       if (room - ends - GAP - whose < Math.min(SAID_LEAST, textPx(words, TEXT))) words = "";
     }
@@ -3945,7 +3956,8 @@ export class Inbox {
         room -
           (place.length ? textPx(`\u00a0${inProject(project)}`, TEXT) : 0) -
           (icon.length ? ICON + NAME_GAP : 0) -
-          textPx(`${words ?? ""}\u00a0· `, TEXT) -
+          textPx(words ?? "", TEXT) -
+          FACT_GAP -
           4,
       ),
     );
@@ -3977,9 +3989,7 @@ export class Inbox {
       .children(icon.map((el) => el.mr(NAME_GAP)))
       .when(Boolean(label), (el) => el.child(label))
       .children(place)
-      .when(Boolean((label || place.length) && words), (el) =>
-        el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")),
-      )
+      .when(Boolean((label || place.length) && words), (el) => el.child(div().w(FACT_GAP).flex_none()))
       .when(Boolean(words), (el) => el.child(div().id(`said-${id}`).flex_1().min_w(0).truncate().child(words)))
       .when(Boolean(end), (el) => el.child(words ? div().w(GAP).flex_none() : div().flex_1().min_w(GAP)).child(end));
   }
@@ -5351,7 +5361,7 @@ export class Inbox {
     const sends = Boolean(to) && n > 0 && !done,
       free = room - (sends ? textPx(SEND, TEXT) + 2 * SEND_X + GAP : 0) - ICON - NAME_GAP - 4,
       fits = (words, place) =>
-        textPx([called(owner.name, owner.address), place].filter(Boolean).join(" ") + ` · ${words}`, TEXT) <= free,
+        textPx(spaced([called(owner.name, owner.address), place].filter(Boolean).join(" "), words), TEXT) <= free,
       whose = fits(all, inProject(owner.project, false, this.usual)) ? owner : { ...owner, project: null },
       words = sends && !fits(all) ? count(n, "comment") : all,
       seen = sends ? this.saysOf([], talkOf(talk)) : null,

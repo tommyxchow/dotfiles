@@ -1173,7 +1173,7 @@ test("Love it adds an ordinary comment, and only that press's words can be taken
     ["Love it", "Love it"],
   );
   assert.equal(page.docs.comments.box, null);
-  assert.match(text(page.at(`end-${KEY}`)), /Love itNot sent yet · whole doc/);
+  assert.match(text(page.at(`end-${KEY}`)), /Love itNot sent yet\u2003whole doc/);
   assert.deepEqual(page.sent, []);
   await (await page.page()).click("whole-love");
   assert.deepEqual(ids(), written);
@@ -2019,7 +2019,7 @@ test("the bar takes a comment on all of a doc, which stands at its end, goes wit
   assert.equal(page.docs.comments.box.text, "", "the other box's words stay its own");
   page.type("Too long.\nCut it.");
   await page.click("comment-add");
-  assert.match(text(end()), /^Too long\.\nCut it\.Not sent yet · whole doc$/);
+  assert.match(text(end()), /^Too long\.\nCut it\.Not sent yet\u2003whole doc$/);
   assert.match(text(bar()), /2 unsent comments/);
   assert.doesNotMatch(under(page, last - 1), /Too long/, "it isn't on the last part");
   assert.equal(page.docs.varies(page.docs.doc()).has(-1), false);
@@ -2027,7 +2027,7 @@ test("the bar takes a comment on all of a doc, which stands at its end, goes wit
   assert.doesNotMatch(text(end()), /changed/, "whatever is rewritten, it's still on the doc");
   await page.click("answers-send");
   assert.match(page.sent[0][2], /Comment 2: on the whole doc\n   Too long\.\n   Cut it\.$/);
-  assert.match(text(end()), /Sent \d+:\d\d[ap]m · whole doc$/);
+  assert.match(text(end()), /Sent \d+:\d\d[ap]m\u2003whole doc$/);
   assert.ok(page.at("comment-whole"), "and another can follow");
 });
 

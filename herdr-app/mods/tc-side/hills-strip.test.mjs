@@ -647,7 +647,7 @@ test("a long line is cut to its first sentence, or after a whole word", () => {
     ["Tests pass", "Tests pass"],
     ["Tests pass.", "Tests pass"],
     ["Tests pass. Now the picture for the page", "Tests pass"],
-    ["Reworking question 4 · Reading the board and more", "Reworking question 4"],
+    ["Reworking question 4: Reading the board and more", "Reworking question 4"],
     ["Reading all of the messages the board has had", "Reading all of the messages…"],
     [null, ""],
   ])

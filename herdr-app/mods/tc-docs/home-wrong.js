@@ -12,6 +12,7 @@ import { fixPx, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/f
 import { tipOn } from "./shared/tip.js";
 import { LINE_PAD, WORDS, heading, line, placeIn, placePx, pressable, rows, section, spreadOut } from "./home-parts.js";
 import { ASK_MARK as MARK, ASK_WORDS as WORDS_AT } from "./home-style.js";
+import { spaced } from "./shared/spaced.js";
 
 const isPush = ({ id }) => id.startsWith("failed-");
 
@@ -51,7 +52,7 @@ export function wrong(view) {
       end: drawnPx(at, TEXT) + placePx(entry),
       up: LINE_PAD,
       under: has && {
-        wide: drawnPx(`${has.says} · ${failure.title}`, TEXT),
+        wide: drawnPx(spaced(has.says, failure.title), TEXT),
         button: has.can ? [fixPx(), FIX_TALL] : null,
       },
     });

@@ -439,10 +439,10 @@ test("an agent's animal is its icon, and is named only beside one that has no na
     row = async (state) => (await open(state)).rows().find((one) => /Running the tests/.test(one));
   const named = { ...terminals[0], address: "k1", name: "nav-flicker" };
   assert.equal(await row(worn(named)), "Nav flickerRunning the testsWorking");
-  assert.match(await row(worn({ ...named, name: "", title: "" })), /Wolf . Running the testsWorking$/);
+  assert.match(await row(worn({ ...named, name: "", title: "" })), /Wolf\u2003Running the testsWorking$/);
   assert.match(
     await row(worn(named, { "tc.names.first": true })),
-    /^WolfNav flicker . Running the testsWorking$/,
+    /^WolfNav flicker\u2003Running the testsWorking$/,
     "led by it",
   );
 });

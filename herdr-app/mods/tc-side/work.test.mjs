@@ -305,7 +305,7 @@ test("work in a checkout two agents share is neither's, and has a row that goes 
   });
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
   const id = `work-push-${REPO}-main-shared`;
-  assert.equal(text(row(id)), "Add sharedFix itNobody's on it · CI failed on main");
+  assert.equal(text(row(id)), "Add sharedFix itNobody's on it\u2003CI failed on main");
   assert.ok(icons(row(id)).includes("arrow-up-right.svg"), "a press opens GitHub, so it has the arrow");
   assert.match(text(restOn(id)), /^Add sharedPushed to main in app by (Nav or Menu|Menu or Nav)/);
   assert.equal(
@@ -1092,8 +1092,8 @@ test("an OpenCode card shows the approximate room before a summary beside the fu
   const card = (name) => text(page.rest(name));
   assert.match(card("nav"), /Context 57% full.*~1K to summary/);
   assert.match(card("shop"), /Context 50% full.*~111K to summary/);
-  assert.match(card("sync"), /Context 58% full.*Summary due/);
-  assert.match(card("close"), /Context 57% full.*· <1K to summary/);
+  assert.match(card("sync"), /Context 58% full, summary due/);
+  assert.match(card("close"), /Context 57% full.*, <1K to summary/);
   assert.doesNotMatch(card("old"), /summary/i);
   assert.doesNotMatch(card("other"), /summary/i);
 });
@@ -1129,7 +1129,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
     "Last saidThe nav waits now. Next is its test.",
     "LatelyThe nav has a test",
     "Context 39% full",
-    "Context 39% fullOpus 5.5 · high · Claude Code",
+    "Context 39% fullClaude Opus 5.5highClaude Code",
   ])
     assert.ok(words.includes(says), `${says} in ${words}`);
   assert.ok(!words.includes("Someone else's"));
@@ -1488,7 +1488,7 @@ test("a session at rest says why it's still here before its last words", async (
     workers: [rested("nav", { report: { state: "done", msg: "All set" } })],
     folders: { nav: { added: "+3" } },
   });
-  assert.equal(text(row("says-nav")), "Not committed · All set");
+  assert.equal(text(row("says-nav")), "Not committed\u2003All set");
 });
 
 test("what was in the folder before a session's first turn doesn't put it at Build", async () => {

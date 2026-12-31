@@ -37,6 +37,8 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 import { withAnimal } from "./shared/who.js";
+import { FACT_GAP } from "./shared/spaced.js";
+import { count } from "./shared/format.js";
 
 // With gaps Herdr draws a line around each pane of a split, in the page's own color or as a hairline, and the strip is inside it.
 const EDGE = 1;
@@ -272,10 +274,16 @@ export default class Pane extends View {
                 run("pane.zoom", { pane });
               })
               .child(svg("mods/tc-docs/minimize-2.svg").size(12))
-              .child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`),
+              .child("Zoomed")
+              .child(
+                div()
+                  .ml(FACT_GAP - 5)
+                  .map(textStyle.detail)
+                  .child(count(all.filter((o) => o.tab === p.tab).length, "pane")),
+              ),
           ),
         )
-        // The dot is a word's, not code's, so it keeps the app's font. The folder gives way before the branch, and each at its start.
+        // The branch is as bright here as beside the tabs (tc-tabs). The folder gives way before the branch, and each at its start.
         .child(
           h_flex()
             .flex_1()
@@ -286,9 +294,16 @@ export default class Pane extends View {
               div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).child(folderPath(p.cwd)),
             )
             .when(Boolean(p.branch), (e) =>
-              e
-                .child(div().flex_none().child("\u00a0·\u00a0"))
-                .child(div().min_w(0).truncate().text_ellipsis_start().map(inCode).child(p.branch)),
+              e.child(
+                div()
+                  .ml(FACT_GAP)
+                  .text_color(t.muted)
+                  .min_w(0)
+                  .truncate()
+                  .text_ellipsis_start()
+                  .map(inCode)
+                  .child(p.branch),
+              ),
             ),
         )
         .when(Boolean(st) && st !== "blocked" && shares, (el) => el.child(stateMark(t, st)))

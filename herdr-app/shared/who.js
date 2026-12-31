@@ -8,6 +8,7 @@ import { called, isHq } from "./session-name.js";
 import { inProject } from "./projects.js";
 import { read, terminals, write } from "./one-read.js";
 import { HQ_ANIMAL, WAS_WORN, WHICH_ANIMAL, breedOf, characterOf, coatOf, thingOf } from "./agent-animals.js";
+import { spaced } from "./spaced.js";
 
 // Which animal each session is, as the sidebar wrote it down: { address: animal }.
 export const animalsNow = () => read(WHICH_ANIMAL) ?? read(WAS_WORN);
@@ -51,5 +52,5 @@ export function namesOf(name, address, written = false) {
 // The quiet words after it: "Wolf in billing". `whole` and `usual` are as `inProject` has them.
 export const besides = (quiet, project, whole = false, usual = null) =>
   [quiet, inProject(project, whole, usual)].filter(Boolean).join(" ");
-// Both names in one line of quiet words, where they can't have a color each: "Nav flicker · Wolf in billing".
-export const inLine = (...words) => words.filter(Boolean).join(" \u00b7 ");
+// Both names in one line of quiet words, where they can't have a color each: "Nav flicker", then "Wolf in billing".
+export const inLine = spaced;

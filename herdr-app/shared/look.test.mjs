@@ -339,3 +339,17 @@ test("a fade and the height of a line have a name in look.js", () => {
     [],
   );
 });
+test("facts on one line have no dot or other mark between them", () => {
+  // Words read from elsewhere: a request started from Ideas was saved with one, and it's how wide each letter is.
+  const READ = /^shared\/lines\.js:|said === `/,
+    marked = sources().filter(
+      ([at, line]) =>
+        !READ.test(at + line) &&
+        !/^\s*\/\//.test(line) &&
+        /(["`])(?:(?!\1).)*(?:·|•|\\u00b7|\\u2022)(?:(?!\1).)*\1/i.test(line),
+    );
+  assert.deepEqual(
+    marked.map(([at, line]) => `${at} ${line.trim()}`),
+    [],
+  );
+});

@@ -60,6 +60,8 @@ import { checkoutsIn, placesOf } from "./shared/pull-address.js";
 import { tellKept } from "./shared/tell.js";
 import { popupSpot } from "./popup-spot.js";
 import { takeOver } from "./shared/carry-on.js";
+import { FACT_GAP } from "./shared/spaced.js";
+import { capital } from "./shared/decision.js";
 
 // The space menu's height (tc-menu), so a flipped menu ends 4px above its row: its rows, the
 // line over Close (11px), and the padding and border on each side. Its
@@ -899,7 +901,10 @@ export class SpaceList {
                 login
                   ? { title: `${m} needs a login`, code: login, under: "Click to open its settings" }
                   : m
-                    ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}`
+                    ? {
+                        title: m,
+                        under: connected ? "Connected" : capital((machine?.state ?? "asleep").replace(/_/g, " ")),
+                      }
                     : "This computer",
               ),
             ),
@@ -946,13 +951,13 @@ export class SpaceList {
               el.child(
                 h_flex()
                   .flex_none()
-                  .gap(3)
+                  .gap(FACT_GAP)
                   .items_center()
                   .child(
                     div()
                       .max_w(140)
                       .truncate()
-                      .child(repair?.error || "rebuilt ·"),
+                      .child(repair?.error || "rebuilt"),
                   )
                   .child(
                     div()
@@ -1109,7 +1114,7 @@ export class SpaceList {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
+  // Only what's unusual, after the name: "herdr  spike \u21912 \u21931". The repo or
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one.
   // `lead`: what sits before the name, its icon and the gap after it; `shown`: the name as drawn.
@@ -1124,9 +1129,8 @@ export class SpaceList {
           cx.notify();
         });
     const { repo, branch } = placeOf(g, tree, name);
-    const place = [repo, branch].filter(Boolean).join(" \u00b7 "),
-      before = repo && branch ? `${repo} \u00b7\u00a0` : repo,
-      placePx = (before ? textPx(before, TEXT) : 0) + (branch ? codeWordsPx(branch) : 0);
+    const place = repo || branch,
+      placePx = (repo ? textPx(repo, TEXT) : 0) + (repo && branch ? FACT_GAP : 0) + (branch ? codeWordsPx(branch) : 0);
     // Under its width thresholds a mark goes; past them, ahead and behind give way and then the
     // line counts, whenever the name would get less than its floor. The badge never goes.
     // 32: the list's and the row's 8px on each side; then the name's gap, and the 5px between
@@ -1163,7 +1167,7 @@ export class SpaceList {
     const placeRoom = room - nameNeeds - marksPx(kept());
     const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, placePx) ? place : "";
     // A branch says more than its repo, so where both don't fit it has the room alone.
-    const kin = !branch || placePx <= placeRoom ? before : "";
+    const kin = !branch || placePx <= placeRoom ? repo : "";
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
     // Cut at a slash or a dash, so what's left starts on a whole word: "…/move-saved-cards". It has a little more room than
     // the parts above were let in by: the name draws narrower than it's measured, and with no marks their 5px is free.
@@ -1188,7 +1192,7 @@ export class SpaceList {
       .when(Boolean(kin), (el) =>
         el.child(
           cut()
-            .when(Boolean(branch), (e) => e.flex_none())
+            .when(Boolean(branch), (e) => e.flex_none().mr(FACT_GAP))
             .child(kin),
         ),
       )

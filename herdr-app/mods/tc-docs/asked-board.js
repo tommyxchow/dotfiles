@@ -33,6 +33,7 @@ import {
   waitingFor,
   sinceOf,
 } from "./asked-one.js";
+import { spaced } from "./shared/spaced.js";
 
 // The columns use the list's group names (GROUPS in asked-one.js) and the marks in board-view.js.
 // Needs you is second on the board and first in the list.
@@ -99,7 +100,7 @@ function stepOf(agent, row, now) {
   if (!step?.isOn) return step?.name ?? null;
   const since = row?.note?.since,
     spent = since ? now - since : stepMs(agent?.time);
-  return spent !== null && spent >= 60_000 ? `${step.name} · ${duration(spent)}` : step.name;
+  return spent !== null && spent >= 60_000 ? spaced(step.name, duration(spent)) : step.name;
 }
 
 // `asks` are those the page shows, as they were when the pointer came onto the board.

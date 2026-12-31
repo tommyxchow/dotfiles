@@ -449,8 +449,8 @@ test("an idle one says for how long before anything else, and its card since whe
       session("pushed", 1500, { state: "idle", since: Date.now() - 12 * MIN - 1000, push, goal: "" }),
     ],
   });
-  assert.equal(text(row("work-cloud-session_stops")), "StopsIdle for 12m·The list keeps its place");
-  assert.equal(text(row("work-cloud-session_pushed")), "PushedIdle for 12m·Pushed 12m ago: Keep the place");
+  assert.equal(text(row("work-cloud-session_stops")), "StopsIdle for 12mThe list keeps its place");
+  assert.equal(text(row("work-cloud-session_pushed")), "PushedIdle for 12mPushed 12m ago: Keep the place");
   assert.match(card("cloud-session_stops"), /Idle since .*, last seen at .*Started /);
 });
 
@@ -458,7 +458,7 @@ test("one whose list doesn't say since when has no time made up for it", async (
   const { row, card } = await sidebar({
     kept: ["idle", "needs"].map((state) => session(state, 90, { state, since: null, started: null, other: true })),
   });
-  assert.equal(text(row("work-cloud-session_idle")), "IdleIdle·The list keeps its place");
+  assert.equal(text(row("work-cloud-session_idle")), "IdleIdleThe list keeps its place");
   assert.match(card("cloud-session_idle"), /Idle, last seen at/);
   assert.match(card("cloud-session_needs"), /Needs you, last seen at/);
   const old = await sidebar({ kept: [session("needs", 90, { state: "needs", seen: Date.now() - 50 * 3_600_000 })] });
@@ -506,7 +506,7 @@ test("one that says how it stands has an agent's steps, and its mark on the one 
     const said = card(`cloud-session_${id}`);
     assert.match(said, when);
     assert.doesNotMatch(said, /This is all/, id);
-    if (id === "rests") assert.match(text(its), /Idle for 12m·A second reader goes over it$/);
+    if (id === "rests") assert.match(text(its), /Idle for 12mA second reader goes over it$/);
     if (id !== "review") continue;
     assert.match(text(its), /A second reader goes over it$/, "what it's doing now, over what it pushed before");
     for (const words of [/Review since \d+:\d\d[ap]m/, /NowA second reader goes over it/, /Pushed 12 minutes ago/])
@@ -661,11 +661,11 @@ test("the Inbox counts a cloud session that needs you and opens it even with Clo
     { inbox } = side.inside[0];
   assert.equal(row(`work-cloud-${asks.id}`), null);
   assert.equal(text(row("section-answer")), "Inbox1");
-  assert.match(text(row(`stopped-cloud-${asks.id}`)), /Needs you in the cloud · seen 3h ago/);
+  assert.match(text(row(`stopped-cloud-${asks.id}`)), /Needs you in the cloudSeen 3h ago/);
   // In a narrow sidebar when it was seen goes whole, and never as a dot with nothing after it.
   const [says, seen] = kids(row(`stopped-says-cloud-${asks.id}`));
   assert.equal(text(says), "Needs you in the cloud");
-  assert.equal(text(seen), " · seen 3h ago");
+  assert.equal(text(seen), "Seen 3h ago");
   assert.ok(style(row(`stopped-says-cloud-${asks.id}`), "flex_wrap"), "it wraps out of a line that's one line tall");
   assert.equal(style(row(`stopped-says-cloud-${asks.id}`), "overflow_hidden"), true);
   row(`stopped-cloud-${asks.id}`).handlers.on_click({}, cx);
@@ -703,7 +703,7 @@ test("the folded Inbox opens each cloud prompt and keeps a local one with the sa
   assert.doesNotMatch(text(row("stopped-t1")), /seen/);
   row("stopped-cloud-session_refund").handlers.on_click({}, cx);
   row("answer-count").handlers.on_click({}, cx);
-  assert.match(text(row("stopped-cloud-session_tax")), /Needs you in Workshop · seen 5m ago/);
+  assert.match(text(row("stopped-cloud-session_tax")), /Needs you in WorkshopSeen 5m ago/);
   row("stopped-cloud-session_tax-out-stop").handlers.on_key_down({ key: "enter" }, cx);
   assert.deepEqual(
     opened,

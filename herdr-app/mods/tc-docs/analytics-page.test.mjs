@@ -145,10 +145,10 @@ test("Models counts every job, but only shows a rate with seven known outcomes, 
   const it = open({ run: () => ({ ...measured(), jobs: { week: jobs } }) });
   await it.tick();
   it.press("analytics-view-models");
-  assert.match(it.says(), /Astra · high102 of 7.*29%/);
-  assert.match(it.says(), /Astra · medium3–/);
+  assert.match(it.says(), /Astrahigh102 of 7.*29%/);
+  assert.match(it.says(), /Astramedium3–/);
   it.press("analytics-split-project");
-  assert.match(it.says(), /shop.*Astra · high92 of 6/);
+  assert.match(it.says(), /shop.*Astrahigh92 of 6/);
   assert.doesNotMatch(it.says(), /%/);
   it.press("analytics-period-month");
   assert.doesNotMatch(it.says(), /Astra/);
@@ -186,7 +186,7 @@ test("Models works without Claude logs and explains days before the split", asyn
   });
   await it.tick();
   it.press("analytics-view-models");
-  assert.match(it.says(), /Astra · highUnknown121/);
+  assert.match(it.says(), /AstrahighUnknown121/);
   const old = open({
     run: () => ({ at: NOW, models: { week: [{ ...measured().models.week[2], units: 2839 * UNITS_PER_DOLLAR }] } }),
   });
@@ -277,9 +277,9 @@ test("sub-cent amounts add up to the same rounded total in All and Project", asy
   });
   await it.tick();
   it.press("analytics-view-models");
-  assert.match(it.says(), /opus\$0\.02303/);
+  assert.match(it.says(), /Opus\$0\.02303/);
   it.press("analytics-split-project");
-  assert.match(it.says(), /opus<\$0\.01.*Known total\$0\.02303/);
+  assert.match(it.says(), /Opus<\$0\.01.*Known total\$0\.02303/);
 });
 
 test("unpriced calls remain visible, even with a known price for the same model, and missing counts stay unknown", async () => {
@@ -298,7 +298,7 @@ test("unpriced calls remain visible, even with a known price for the same model,
   });
   await it.tick();
   it.press("analytics-view-models");
-  assert.match(it.says(), /futureUnknown41.*Opus 5\.6\$2,800\.00\+26,000130.*Unattributed\$39\.00––/);
+  assert.match(it.says(), /Opus 5\.6\$2,800\.00\+26,000130.*FutureUnknown41.*Unattributed\$39\.00––/);
   assert.match(it.says(), /A \+ marks a known subtotal/);
   assert.match(it.says(), /subscription/);
   assert.match(it.says(), /jobs/);
@@ -656,7 +656,7 @@ test("a session is named in plain words here too, as everywhere it's seen", asyn
 test("a row of several chats says how many, and its card has each with its day, its time and its dollars", async () => {
   const it = open();
   await it.tick();
-  assert.ok(it.says().includes("HQ· 5 chats$455"), it.says());
+  assert.ok(it.says().includes("HQ5 chats$455"), it.says());
   assert.ok(it.says().includes("Search speed$221"), "one of a single chat says nothing of it");
   Object.assign(it.page.cards, { on: "who-hq-", warm: true, up: true });
   const says = it.says();
@@ -682,8 +682,8 @@ test("one name in two projects says which each is in, and completed waits say wh
   const it = open({ make: heavy });
   await it.tick();
   const says = it.says();
-  assert.ok(says.includes("Tax rules· shop"), says);
-  assert.ok(says.includes("Tax rules· a-project-with"), says);
+  assert.ok(says.includes("Tax rulesshop"), says);
+  assert.ok(says.includes("Tax rulesa-project-with"), says);
   const week = open();
   await week.tick();
   assert.match(week.says(), /invoice\?Thursday at 2:00pm/);
@@ -707,8 +707,8 @@ test("who used the most has room for a name and its chats at every width, or the
     await it.tick();
     const row = find(it.draw(), "usage-by-1"),
       [name, bar] = kids(row);
-    assert.equal(text(name), "Invoice export· 3 chats");
-    assert.ok(style(name, "w") >= textPx("Invoice export · 3 chats", TEXT), `${width}: ${style(name, "w")}`);
+    assert.equal(text(name), "Invoice export3 chats");
+    assert.ok(style(name, "w") >= textPx("Invoice export\u20033 chats", TEXT), `${width}: ${style(name, "w")}`);
     assert.ok(style(bar, "w") >= 24, `${width}: a bar of ${style(bar, "w")}`);
     it.press("analytics-split-project");
     const [project] = kids(find(it.draw(), "usage-by-1"));

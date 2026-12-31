@@ -64,7 +64,7 @@ test("two or more of a day are one line after the others, and one alone stays wh
 test("the line says how many and what they were, and one says what came of it", () => {
   assert.deepEqual(smallSays([{ title: "Make the USB drive work." }, { title: "Can oat milk be frozen?" }]), {
     title: "2 small things",
-    names: "Make the USB drive work · Can oat milk be frozen?",
+    names: "Make the USB drive work\u2003Can oat milk be frozen?",
   });
   assert.equal(answerOf(ask("answered", "Yes, for six months. Shake it after.")), "Yes, for six months");
   assert.equal(answerOf(ask("done")), "Done");

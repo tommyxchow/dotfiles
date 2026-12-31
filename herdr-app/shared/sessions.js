@@ -18,6 +18,7 @@ import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
 import { withAnimal } from "./who.js";
 import { called } from "./session-name.js";
+import { spaced } from "./spaced.js";
 
 export const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
 export const basename = (path) =>
@@ -114,8 +115,8 @@ export function sessionList(roots) {
   const uses = {};
   for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
   for (const s of list) {
-    s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
-    s.says = uses[s.name] > 1 ? `${called(s.name, s.address)} · ${s.address}` : called(s.name, s.address);
+    s.label = uses[s.name] > 1 ? spaced(s.name, s.address) : s.name;
+    s.says = uses[s.name] > 1 ? spaced(called(s.name, s.address), s.address) : called(s.name, s.address);
   }
   return list;
 }

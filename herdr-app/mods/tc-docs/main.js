@@ -569,6 +569,7 @@ import { asksFor, counts as inLog, job, laps, partOf } from "./shared/stalls.js"
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 import { chosenWords, forgetChosen, pretty } from "./shared/pretty.js";
 import { watchFolder } from "./shared/where.js";
+import { spaced } from "./shared/spaced.js";
 
 const TICK = 200,
   READ = 30000,
@@ -6786,7 +6787,7 @@ export default class Docs extends View {
   newsOf(doc) {
     const many = picturesNew(doc),
       { stands, line } = aboutOf(doc);
-    return [many && (many === 1 ? "New picture" : `${many} new pictures`), stands || line].filter(Boolean).join(" · ");
+    return spaced(many && (many === 1 ? "New picture" : `${many} new pictures`), stands || line);
   }
 
   // What kind of doc it is. A finished doc's is as quiet as its title, so the ones to read lead.

@@ -707,17 +707,29 @@ test("a folded group's card has a name in red where that one needs you, and its 
   assert.deepEqual(long.rows.map(text), ["Customer email verification runs again"], "the name comes first");
 });
 
-test("an agent of any program is an animal, also one Herdr has no icon for, and its card says what it runs in words", async () => {
+test("an agent of any program is an animal, also one Herdr has no icon for, and its card says what it runs", async () => {
   const runs = {
     t1: [
       { name: "Claude Code", icon: "icons/claude.svg", agent: true },
       { model: "Opus 5", effort: "high" },
-      "Opus 5 · high · Claude Code",
+      { model: "Claude Opus 5", effort: "high", program: "Claude Code" },
     ],
-    t2: [{ name: "Claude Code", icon: "icons/claude.svg", agent: true }, {}, "Claude Code"],
-    t3: [{ name: "OpenCode", icon: "icons/opencode.svg", agent: true }, { model: "Opus 5" }, "Opus 5 · OpenCode"],
-    t4: [{ name: "Newcomer", icon: "icons/newcomer.svg", agent: true }, { model: "New 1" }, "New 1 · Newcomer"],
-    t5: [{ name: "Unheard of", agent: true }, {}, "Unheard of"],
+    t2: [
+      { name: "Claude Code", icon: "icons/claude.svg", agent: true },
+      {},
+      { model: null, effort: null, program: "Claude Code" },
+    ],
+    t3: [
+      { name: "OpenCode", icon: "icons/opencode.svg", agent: true },
+      { model: "Opus 5" },
+      { model: "Claude Opus 5", effort: null, program: "OpenCode" },
+    ],
+    t4: [
+      { name: "Newcomer", icon: "icons/newcomer.svg", agent: true },
+      { model: "New 1" },
+      { model: "New 1", effort: null, program: "Newcomer" },
+    ],
+    t5: [{ name: "Unheard of", agent: true }, {}, { model: null, effort: null, program: "Unheard of" }],
   };
   reset({
     agents: Object.keys(runs).map((name) => agent(name, "working")),
@@ -766,7 +778,7 @@ test("a new OpenCode row leaves out the program-only line and picks up its sessi
   for (const one of [host.state.agents[0], host.state.terminals[0]]) one.title = "OC | Fix the footer";
   assert.deepEqual(kids(row()).map(text), ["Fix the footerin Everyday"]);
   host.state.terminals[0].labels = { model: "Astra", effort: "high" };
-  assert.equal(text(find(row(), "status-t1")), "Astra · high · OpenCode");
+  assert.equal(text(find(row(), "status-t1")), "AstrahighOpenCode");
 });
 
 test("two untitled sessions in one space keep their names beside their tab numbers", async () => {
@@ -1176,9 +1188,9 @@ test("the line under a name has the row's whole width, and what went wrong comes
   const line = (status, room = 220) => list.status(theme(), { address: kid }, status, { room, machine: "studio-mac" });
   for (const status of ["wrong", "blocked", "working"])
     assert.equal(kids(line(status)).length, 1, `its words alone, ${status}`);
-  assert.equal(text(line("wrong")), "The migration failed · studio-mac");
+  assert.equal(text(line("wrong")), "The migration failed\u2003studio-mac");
   assert.equal(text(line("blocked")), "studio-mac", "the Inbox has the question");
-  assert.equal(text(line("working")), "studio-mac · The migration failed");
+  assert.equal(text(line("working")), "studio-mac\u2003The migration failed");
   assert.equal(list.status(theme(), { address: kid }, "blocked", { room: 220 }), null, "with nothing to say, no line");
 });
 
@@ -1206,7 +1218,7 @@ test("under a name is what the agent says, or else its goal, with its lines at t
     "so a row that needs you is as tall",
   );
   // With no goal it's as it was, and never its branch.
-  assert.equal(text(find(line({ labels: { model: "Opus 5.6" } }), "says-kid")), "Opus 5.6");
+  assert.equal(text(find(line({ labels: { model: "Opus 5.6" } }), "says-kid")), "Claude Opus 5.6");
   list.git = {};
   assert.equal(find(line(), "lines-kid"), null);
 });

@@ -8,6 +8,7 @@ import { projectIn } from "./shared/projects.js";
 import { told } from "./shared/tell.js";
 import { animalAt } from "./shared/who.js";
 import { agentProject, goTo } from "./home-parts.js";
+import { spaced } from "./shared/spaced.js";
 
 // One as the agents of this computer are, with its `row`.
 const asAgent = (row) => ({
@@ -39,7 +40,7 @@ export function restSays(rows, line) {
 
 export function cloudDoing({ clicks }, { row }) {
   const { lead, says } = underSays(row);
-  return clicks.says(row.id) ?? ([lead, says].filter(Boolean).join(" · ") || null);
+  return clicks.says(row.id) ?? (spaced(lead, says) || null);
 }
 // Opens in the browser, as from the sidebar's row. One that needs you still does after, there too.
 export function opensIt({ clicks }, { row }, cx) {

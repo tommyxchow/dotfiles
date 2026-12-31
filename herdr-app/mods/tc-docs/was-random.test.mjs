@@ -258,7 +258,7 @@ function putBack(block, parts) {
             return !text || isNew(from, from + text.length) ? [] : cellWords(text).map(({ word }) => word);
           });
     });
-    return [...stayed, ...parts.map(({ was }) => was.replace(/ · |\n/g, ""))];
+    return [...stayed, ...parts.map(({ was }) => was.replace(/\u2003|\n/g, ""))];
   }
   const its =
     block.kind === "text"

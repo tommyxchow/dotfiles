@@ -1814,7 +1814,7 @@ test("a push that failed says who has it, and Fix it gives it to HQ from here", 
         return { code: 0, stdout: "", stderr: "" };
       },
     });
-  assert.equal(text(page.at("loose-push-1")), "Drop the navNobody's on it · CI failed on mainFix it");
+  assert.equal(text(page.at("loose-push-1")), "Drop the navNobody's on it\u2003CI failed on mainFix it");
   assert.ok(icons(page.at("loose-push-1")).includes("arrow-up-right.svg"), "a press opens GitHub, so it has the arrow");
   page.click("loose-push-1-fix");
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -1823,7 +1823,7 @@ test("a push that failed says who has it, and Fix it gives it to HQ from here", 
   assert.match(send[2], /^CI failed for a push to main in app\. Please fix it\./);
   assert.equal(
     text(page.at("loose-push-1")).replace("\u200b", ""),
-    "Drop the navGiven to\u00a0HQ, still failing · CI failed on main",
+    "Drop the navGiven to\u00a0HQ, still failing\u2003CI failed on main",
   );
 });
 test("one the log has too is said once, and one you dismissed not at all", async () => {
@@ -3819,7 +3819,7 @@ test("a day's small things are one quiet line at its end in Finished, which open
   assert.deepEqual(others, []);
   assert.equal(
     text(page.at(id)),
-    "3 small thingsMake the USB drive work · Can oat milk be frozen? · Free up some disk space",
+    "3 small thingsMake the USB drive work\u2003Can oat milk be frozen?\u2003Free up some disk space",
   );
   page.click(id);
   assert.deepEqual(titles(page), [2, 5, 1, 3, 4, 6]);

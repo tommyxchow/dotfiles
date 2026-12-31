@@ -1591,7 +1591,7 @@ test("a day's small things are one line at its end, which opens to a row each", 
   assert.deepEqual(says(), [
     "Compare phone plans",
     "Mute one agent",
-    "2 small thingsCan oat milk be frozen? · Make the USB drive work",
+    "2 small thingsCan oat milk be frozen?\u2003Make the USB drive work",
   ]);
   const [{ elementId: id }] = findAll(page.draw(), (n) => /^activity-small-[-\d]+$/.test(n.elementId ?? ""));
   await page.click(id);

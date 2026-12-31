@@ -140,7 +140,7 @@ export const AGENT = {
   doing: "Push it to main?",
   said: SENTENCE,
   context: { percent: 91, says: "Context 91% full", high: true },
-  model: "Opus 5.6 · high · Claude Code",
+  model: { model: "Claude Opus 5.6", effort: "high", program: "Claude Code" },
   work: [
     { icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" },
     {

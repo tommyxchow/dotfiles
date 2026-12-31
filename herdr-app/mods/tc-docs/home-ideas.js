@@ -7,6 +7,7 @@ import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { LINE, LINE_PAD, WORDS, heading, rows as listed, section } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
+import { spaced } from "./shared/spaced.js";
 
 const PAD = 6; // Around the words of a button in a row.
 export function ideas(view) {
@@ -30,7 +31,7 @@ export function ideas(view) {
       const { id, title, more, changed } = idea,
         pending = settled.it.get(id),
         ask = { ...idea, number: id, pressId: pending?.press.id },
-        why = [more, changed].filter(Boolean).join(" · "),
+        why = spaced(more, changed),
         words = (part, says, color) =>
           div()
             .id(`${id}-${part}`)

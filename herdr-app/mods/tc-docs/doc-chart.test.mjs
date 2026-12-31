@@ -74,12 +74,12 @@ ${rows}`);
   assert.ok(chart);
   assert.equal(chart.parts[0].values[4], null);
   const draw = () => docChart(theme(), "end", chart, 640);
-  assert.match(text(draw()), /Install 4 · MB.*Before402.*The window ended at install 5/);
+  assert.match(text(draw()), /Install 4MB.*Before402.*The window ended at install 5/);
   const plot = find(draw(), "plot-end");
   const x = 4 + (4 * (style(plot, "w") - 8)) / 49;
   assert.ok(Math.abs(style(find(plot, "plot-end-event"), "left") + 4 - x) < 1);
   plot.handlers.on_key_down({ key: "right" }, { notify() {}, stop_propagation() {} });
-  assert.match(text(draw()), /Install 5 · MB.*Before–/);
+  assert.match(text(draw()), /Install 5MB.*Before–/);
 });
 
 test("a named constant limit draws separate dashes at its value and hides with its legend entry", async (t) => {
@@ -228,14 +228,14 @@ test("a short run can leave gaps at the end without losing its last measurement"
   const { docChart } = await loadMod("tc-docs/doc-chart.js");
   const [block] = read(`${line}\n${table}\n| D | | |`);
   const draw = () => docChart(theme(), "short", block.chart, 640);
-  assert.match(text(draw()), /Run C · MB.*Before7After2/);
+  assert.match(text(draw()), /Run CMB.*Before7After2/);
   find(draw(), "plot-short").handlers.on_key_down({ key: "left" }, { notify() {}, stop_propagation() {} });
-  assert.match(text(draw()), /Run B · MB/);
+  assert.match(text(draw()), /Run BMB/);
   find(draw(), "plot-short").handlers.on_mouse_move(
     { bounds: { width: 600 }, local_position: { x: 600 } },
     { notify() {} },
   );
-  assert.match(text(draw()), /Run D · MB.*Before–After–/);
+  assert.match(text(draw()), /Run DMB.*Before–After–/);
 });
 
 test("the heading retains a long row name until leaving the whole chart", async () => {
@@ -289,11 +289,11 @@ test("5,000 rows use one pointer target, with the keyboard reaching rows a pixel
   const cx = { notify() {}, stop_propagation() {} };
   const graph = find(draw(), "plot-dense");
   graph.handlers.on_mouse_move({ bounds: { width: 600 }, local_position: { x: 0 } }, cx);
-  assert.match(text(draw()), /Frame 0 · MB.*Used0/);
+  assert.match(text(draw()), /Frame 0MB.*Used0/);
   graph.handlers.on_key_down({ key: "right" }, cx);
-  assert.match(text(draw()), /Frame 1 · MB.*Used1/);
+  assert.match(text(draw()), /Frame 1MB.*Used1/);
   graph.handlers.on_mouse_move({ bounds: { width: 600 }, local_position: { x: 600 } }, cx);
-  assert.match(text(draw()), /Frame 4999 · MB.*Used7/);
+  assert.match(text(draw()), /Frame 4999MB.*Used7/);
   const first = tablePage(block, block.chart);
   assert.ok(first.block.text.includes("| 0 | 0 |") && !first.block.text.includes("| 4999 | 7 |"));
   const from = block.text.indexOf("4999");

@@ -1845,7 +1845,7 @@ const WORKERS = {
               steps: STEPS[1][1],
               time: "Build since 9:50am, at work for 2m, usually 5 to 10m",
               work: [branch, lines],
-              context: { percent: 12, says: "Context 12% full · ~183K to summary" },
+              context: { percent: 12, says: "Context 12% full, ~183K to summary" },
             },
           ),
         ],
@@ -2157,7 +2157,10 @@ const WORKERS = {
       ["Some", fullBar(t, { percent: 12 })],
       ["Nearly", fullBar(t, { percent: 91, high: true })],
       ["With its model", wide(300, cardMeter(t, { id: "meter", context: AGENT.context, model: AGENT.model }))],
-      ["A long model, less room", wide(200, cardMeter(t, { id: "meter-long", context: AGENT.context, model: LONG }))],
+      [
+        "A long model, less room",
+        wide(200, cardMeter(t, { id: "meter-long", context: AGENT.context, model: { ...AGENT.model, model: LONG } })),
+      ],
     ]),
     part(
       "Card about usage",

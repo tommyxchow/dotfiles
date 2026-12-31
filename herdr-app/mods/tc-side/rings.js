@@ -91,7 +91,7 @@ export class Rings {
           : who
             ? `${called(who)} has a question`
             : "A question for you",
-      fresh.length > 1 ? fresh.map((one) => one.title).join(" · ") : title,
+      fresh.length > 1 ? fresh.map((one) => one.title).join(", ") : title,
       isHere,
     );
   }

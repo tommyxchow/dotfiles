@@ -10,6 +10,8 @@ import { ROW, TEXT, chartSize, mix, textStyle } from "./shared/look.js";
 import { panelKeys, NO_FILL } from "./shared/motion.js";
 import { thousands } from "./shared/format.js";
 import { tipOn } from "./shared/tip.js";
+import { factsLine } from "./shared/facts-line.js";
+import { spaced } from "./shared/spaced.js";
 
 const states = new WeakMap();
 function stateOf(chart) {
@@ -72,7 +74,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
       return state.over == null || state.over === k ? color : mix(t.background, color, 0.36);
     }),
     title = [axis, table ? "" : names[at]].filter(Boolean).join(" "),
-    heading = [title, unit].filter(Boolean).join(" · "),
+    heading = spaced(title, unit),
     change = (next, cx) => {
       if (next === table) return;
       if (next && pointed.at !== null) state.page = Math.floor(pointed.at / ROWS);
@@ -90,11 +92,8 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
       div()
         .flex_1()
         .min_w(0)
-        .truncate()
         .text_size(TEXT)
-        .map(textStyle.label)
-        .text_color(t.foreground)
-        .child(heading)
+        .child(factsLine(t, heading))
         .map(tipOn(t, `row-${id}`, heading, { cut: TEXT })),
     )
     .children(pager ? [pager] : [])

@@ -15,6 +15,8 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
 import { pretty } from "./shared/pretty.js";
+import { factsLine } from "./shared/facts-line.js";
+import { spaced } from "./shared/spaced.js";
 
 const COLUMN = 620,
   ASK = typeSize.feature,
@@ -30,7 +32,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
     column = Math.min(COLUMN, width - 2 * pad),
     left = Math.round((width - column) / 2),
     ready = Boolean(answer?.picked || answer?.note) && !answer.busy && !answer.sending;
-  const from = [item?.from, item?.doc, item?.at && day(item.at)].filter(Boolean).join(" · ");
+  const from = spaced(item?.from, item?.doc, item?.at && day(item.at));
   const says = place.last && answer ? sendWords(t, answer.to, ready, answer.app) : SEND_ON;
   const bar = floatRow()
     .max_w_full()
@@ -93,7 +95,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
                       .line_height(`${LINE}px`)
                       .text_color(t.muted)
                       .children(harnessIcon(t, "ask-from", item.app, item.runs))
-                      .child(div().min_w(0).truncate().child(from)),
+                      .child(factsLine(t, from, { rest: t.muted })),
                     div()
                       .id("ask-title")
                       .flex_none()

@@ -109,6 +109,7 @@ test("what the kitchen sink takes from a shared part is still there, since it op
 // What draws but isn't a part to look at by itself, and why.
 const NOT_ALONE = {
   measureFonts: "invisible samples laid out off screen to measure the current font",
+  "factsLine, runsLine": "in the cards, a chart's heading and a question's page",
   dragBar: "unseen, under a scroll bar",
   dragCursor: "unseen, over the whole window while something is dragged",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",

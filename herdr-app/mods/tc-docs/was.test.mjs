@@ -229,7 +229,7 @@ test("a table is compared by its cells, and says which one a number stood in", (
     [
       ["$65", "$40", "Mail, Cost"],
       ["Phone | $9", "", "new row"],
-      ["", "Desk · $5", ""],
+      ["", "Desk\u2003$5", ""],
     ],
   );
   assert.equal(gone.size, 0);
@@ -275,7 +275,7 @@ test("two columns with the same name are each compared with their own", () =>
 test("a column that's gone and a cell that was emptied leave what they said", () => {
   assert.deepEqual(
     cells("| Shop | Owner |\n| --- | --- |\n| Elm | Ann |\n| Oak | Bob |", "| Shop |\n| --- |\n| Elm |\n| Oak |"),
-    { marks: ["Owner · Ann · Bob→"], gone: [] },
+    { marks: ["Owner\u2003Ann\u2003Bob→"], gone: [] },
   );
   assert.deepEqual(
     cells("| Shop | Owner |\n| --- | --- |\n| Elm | Ann |", "| Shop | Owner |\n| --- | --- |\n| Elm | |").marks,

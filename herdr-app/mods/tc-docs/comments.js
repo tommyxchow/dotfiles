@@ -55,6 +55,7 @@ import { lengthOf } from "./shared/clip-length.js";
 import { isVideo } from "./shared/markdown.js";
 import { pretty } from "./shared/pretty.js";
 import { quickMarks } from "./quick-marks.js";
+import { spaced } from "./shared/spaced.js";
 
 export const BUTTON = 24,
   BESIDE = 14; // The button in the margin, and how far it is from the text, past the fill behind that.
@@ -1155,9 +1156,12 @@ export class Comments {
           : "Not sent yet";
     const status =
       c.on.kind === "doc"
-        ? `${how} · whole doc`
+        ? spaced(how, "whole doc")
         : c.on.spot
-          ? `${how} · ${c.on.spot.area ? "area" : "pinned"}${c.on.spot.second ? ` at ${lengthOf(c.on.spot.second)}` : ""}`
+          ? spaced(
+              how,
+              `${c.on.spot.area ? "area" : "pinned"}${c.on.spot.second ? ` at ${lengthOf(c.on.spot.second)}` : ""}`,
+            )
           : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE,
       ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;

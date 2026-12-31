@@ -36,6 +36,7 @@ import { pretty } from "./pretty.js";
 import { lookOf } from "./look.js";
 import { taskWords, whoWords } from "./names.js";
 import { besides, breedAt, namesOf, withAnimal } from "./who.js";
+import { runsLine } from "./runs-line.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = LINE_HIGH;
@@ -229,7 +230,7 @@ export const cardMeter = (t, { id, context, model }) =>
           ),
       ),
     )
-    .when(Boolean(model), (el) => el.child(div().id(`card-model-${id}`).child(pretty(model))));
+    .when(Boolean(model), (el) => el.child(runsLine(t, `card-model-${id}`, model, true)));
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
