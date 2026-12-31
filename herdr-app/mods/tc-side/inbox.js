@@ -290,6 +290,7 @@ const SEND = "Send",
   BOX_X = 7,
   BOX_Y = SEND_UNDER - 1;
 const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there.
+const HEAD_PAST = 8 - (ROW - SEND_PX) / 2; // How far past the words' end a heading's last button goes, of the 8 its highlight does.
 // A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one
 // is a little less tall, ends where they do, and has SEND_GAP under it.
 const UNDER = 4,
@@ -3554,8 +3555,10 @@ export class Inbox {
       .child(this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
   }
 
-  // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count.
-  headingEnd(t, groups, open, room) {
+  // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count. The last is as far from
+  // the heading's end as from its top, so its corner lies evenly in the panel's: at the end of the words it was 16 in and 11 down.
+  headingEnd(t, groups, open, wide) {
+    const room = wide + HEAD_PAST;
     const all = this.sendAll(
         t,
         (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - ARROW_PX - 2 * GAP - 2 * SEND_X).rest,
@@ -3564,7 +3567,9 @@ export class Inbox {
       tour = this.tour(t, groups, open, free),
       left = free - (tour ? tour.px + GAP : 0) - 2 * SEND_X;
     // The one that comes as you pick is first, so the others stay where they are.
-    return [all?.el, tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour))].filter(Boolean);
+    return [all?.el, tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour))]
+      .filter(Boolean)
+      .map((el, i, some) => (i === some.length - 1 ? el.mr(-HEAD_PAST) : el));
   }
   // The way through a long list: one press, and each question comes up by itself in Docs (shared/tour.js).
   tour(t, groups, open, room) {
