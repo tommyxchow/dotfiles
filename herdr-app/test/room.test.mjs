@@ -82,11 +82,12 @@ test("one in a line that moves goes on waiting, and only one that nothing moves 
     first = pc.comes(3 * GB);
   await first.done;
   const all = [first],
-    last = pc.comes(3 * GB, { longest: 300 });
-  // Others that came before it leave and come, for three times as long as it would wait with nothing going on.
-  for (let i = 0; i < 9; i++) {
+    last = pc.comes(3 * GB, { longest: 1000 });
+  // Others that came before it leave and come, for longer than it would wait with nothing going on. Each step is far shorter than that, since one
+  // of 300 ms on a slow computer let it in (12/31).
+  for (let i = 0; i < 14; i++) {
     const other = new Room(pc.dir, { free: async () => 0, has: () => 0, says() {} });
-    other.file = join(pc.dir, `0${i}-${process.pid}.in`);
+    other.file = join(pc.dir, `0${String(i).padStart(2, "0")}-${process.pid}.in`);
     other.need = GB;
     other.write(true);
     await looks();

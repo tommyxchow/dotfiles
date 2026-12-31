@@ -30,6 +30,7 @@ const { SEED, RUNS = SEED ? 1 : 16 } = process.env,
 rounds("what you type is kept once and whole, however often its box goes and comes back", {
   from: Number(SEED ?? 1),
   runs: Number(RUNS),
+  atOnce: 6, // Eight ended at 991 of the 1024 MB they may have, and on Windows some went over (12/31).
   begins: async (it) => {
     const where = it.some(["the Inbox", "the Inbox", "Home", "the board", "a doc"]),
       isDoc = where === "a doc",

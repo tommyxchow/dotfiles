@@ -624,14 +624,15 @@ export async function anyOrder(seed, steps, begins) {
 const AT_ONCE = 8;
 // What run-tests.sh gives a file, which a program that the file starts doesn't get. Without it Node keeps what it could let go.
 export const HEAP = "--max-old-space-size=1024";
+// `atOnce` is for a file whose rounds load more than most.
 // `known` are rounds that fail and why, { [seed]: reason }, for a fault that can't be mended yet.
-export function rounds(name, { from, runs, begins, known = {} }) {
+export function rounds(name, { from, runs, begins, atOnce = AT_ONCE, known = {} }) {
   const { STEPS = 30, SAYS } = process.env;
-  if (runs > AT_ONCE) {
+  if (runs > atOnce) {
     leaveRoom();
     const { NODE_TEST_CONTEXT: _, ...env } = process.env; // With it, Node takes the program for a part of this one.
-    for (let seed = from; seed < from + runs; seed += AT_ONCE) {
-      const now = Math.min(AT_ONCE, from + runs - seed);
+    for (let seed = from; seed < from + runs; seed += atOnce) {
+      const now = Math.min(atOnce, from + runs - seed);
       test(`${name} (${seed} to ${seed + now - 1})`, () => {
         const { status, stdout, stderr } = spawnSync(process.execPath, [HEAP, process.argv[1]], {
           env: { ...env, SEED: seed, RUNS: now },
