@@ -17,7 +17,7 @@
 //   activity times [day]          how long that day's shipped things took, where the time went, and what one cost
 //
 //   activity idea                 lists open and skipped offers. Give it a title and a reason to offer one on Home.
-//   activity ask order            shows what can start, in the order Home shows. A move changes only the order.
+//   activity ask order            shows what can start, in the order HQ starts them: Do next first, then the oldest. Home has the newest on top.
 //   activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
 //                                 marks a question answered that the person answered in chat in words no
 //                                 program can match to it. With a note and no letter it's sent back.

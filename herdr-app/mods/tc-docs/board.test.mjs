@@ -284,6 +284,17 @@ test("only active requests count as Working on the board and list, even when the
   assert.ok(list.every((ask) => ask.stands === "working"));
 });
 
+test("a column goes by when each request came to stand there, as the list does, whatever else was said of it since", async () => {
+  const page = await mod([
+    want(1, "needs-you", 3 * HOUR, { at: Date.now() - 0.1 * HOUR }),
+    want(2, "needs-you", HOUR),
+    want(3, "next", 0.2 * HOUR, { asked: Date.now() - 30 * HOUR }),
+    want(4, "next", 5 * HOUR, { asked: Date.now() - 6 * HOUR }),
+  ]);
+  assert.deepEqual(cards(page, "needs-you"), ["asked-2", "asked-1"]);
+  assert.deepEqual(cards(page, "next"), ["asked-4", "asked-3"]);
+});
+
 test("the columns are the list's groups by the same names, in the order work goes, with what's new to you on top of Finished", async () => {
   const soon = new Date(Date.now() + 5 * 24 * HOUR),
     page = await mod(
@@ -429,7 +440,7 @@ test("a card that leaves the board closes up as it last was", async () => {
   const page = await mod([want(1, "next", HOUR, { more: "Two lines of it" }), want(2, "next"), want(3, "working")]),
     due = [];
   page.cx.timer.after = (_ms, then) => due.push(then);
-  assert.deepEqual(cards(page, "next"), ["asked-1", "asked-2"]);
+  assert.deepEqual(cards(page, "next"), ["asked-2", "asked-1"]);
   page.held.list = [want(2, "next"), want(3, "working")];
   page.draw();
   assert.match(text(page.at("board-column-requests-next-box") ?? page.at("section-asked")), /Ask 1Two lines of it/);
@@ -1462,8 +1473,8 @@ test("a column that scrolls is cut inside a card, and fades where there's more",
 
 test("a card you open far down stays drawn as its column goes back up, and the board gets as much taller", async () => {
   const { page, scroll } = await longOne();
-  page.click("asked-3");
-  const row = page.at("board-row-requests-next-3"),
+  page.click("asked-38");
+  const row = page.at("board-row-requests-next-38"),
     tall = () =>
       Math.max(
         ...findAll(page.at("board-column-requests-next-box"), (n) => style(n, "min_h") > 100).map((n) =>
@@ -1475,7 +1486,7 @@ test("a card you open far down stays drawn as its column goes back up, and the b
   assert.ok(tall() > was + 300, `${was} and then ${tall()}`);
   scroll.y = 3000;
   page.it.board.columns.get("requests-next").now.tops = null;
-  assert.ok(cards(page, "next").includes("asked-3"));
+  assert.ok(cards(page, "next").includes("asked-38"));
 });
 
 test("every column has a scroll of its own, made before any draw", async () => {
@@ -1548,11 +1559,11 @@ test("the place is kept by its column when others come and go, and for the next 
 test("a card that changes state opens in its new column as it closes in the old one, and nothing moves under the pointer", async () => {
   const one = want(1, "next"),
     page = await mod([one, want(2, "next"), want(3, "working")]);
-  assert.deepEqual(cards(page, "next"), ["asked-1", "asked-2"]);
+  assert.deepEqual(cards(page, "next"), ["asked-2", "asked-1"]);
   const hovers = page.at("section-asked").handlers;
   hovers.on_mouse_move({}, page.cx);
   page.held.list = [{ ...one, stands: "working", at: Date.now() }, want(2, "next"), want(3, "working")];
-  assert.deepEqual(cards(page, "next"), ["asked-1", "asked-2"], "not while the pointer is on it");
+  assert.deepEqual(cards(page, "next"), ["asked-2", "asked-1"], "not while the pointer is on it");
   hovers.on_hover(false, page.cx);
   page.draw();
   assert.ok(cards(page, "working").includes("asked-1"));

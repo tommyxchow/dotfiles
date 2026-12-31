@@ -1195,7 +1195,8 @@ test("without a checkout, keep old ready PRs and drafts active in the last quart
   assert.deepEqual([has(), has(SHOP, 2), has(SHOP, 3), has(other, 2)], [false, true, true, false]);
   assert.deepEqual(
     side.sections.forHome([]).map(({ number }) => number),
-    [3, 2],
+    [2, 3],
+    "the last updated first, though the older one failed",
   );
   assert.deepEqual(side.sections.work.failures(), [], "no folder to send a fix to");
 });

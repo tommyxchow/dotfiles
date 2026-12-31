@@ -3,7 +3,7 @@
 //
 // To change it: GROUPS in asked-one.js is which columns there are, and AS their order here and how each is marked.
 
-import { inOrder, unanswered, waitsFor } from "./shared/activity.js";
+import { newestOnTop, unanswered, waitsFor } from "./shared/activity.js";
 import { endOf } from "./shared/cloud-row.js";
 import { duration } from "./shared/format.js";
 import { isHq } from "./shared/hq.js";
@@ -31,6 +31,7 @@ import {
   placeIn,
   standsNow,
   waitingFor,
+  sinceOf,
 } from "./asked-one.js";
 
 // The columns use the list's group names (GROUPS in asked-one.js) and the marks in board-view.js.
@@ -80,7 +81,7 @@ function plainOf(ask) {
       priority: null,
       showKind: true,
       kind: ask.on?.startsWith("home-") ? "Home" : LABELS.get(ask.on),
-      when: ask.at,
+      when: sinceOf(ask), // As its row in the list says.
       // One that needs you, or did, opens only what's safe to, as in the list.
       link:
         ask.links.find((link) => !PICTURE.test(link) && (mayOpen(link) || !(ask.did || ask.stands === "needs-you"))) ??
@@ -174,10 +175,10 @@ export function requestsAs(view, name, cx) {
   const cards = [...under].flatMap(([state, all]) => {
     const [some, rest] = [all.filter((card) => card.isNews), all.filter((card) => !card.isNews)];
     if (state === "finished") return [...some.sort(late), ...rest.sort(late)];
-    // The one that has stood there longest is first, as on the list, and what isn't begun stays in the order it was asked in.
-    if (state !== "next") rest.sort((a, b) => a.when - b.when);
+    // The newest is first, as on the list.
+    rest.sort(late);
     return [...some.sort(late), ...rest].sort(
-      (a, b) => a.after - b.after || (state === "next" && !a.after ? inOrder(by.get(a.id), by.get(b.id)) : 0),
+      (a, b) => a.after - b.after || (state === "next" && !a.after ? newestOnTop(by.get(a.id), by.get(b.id)) : 0),
     );
   });
   const known = knownIn(view.docs),

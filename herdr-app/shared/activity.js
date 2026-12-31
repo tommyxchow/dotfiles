@@ -655,6 +655,8 @@ const dayLeft = (ask, days, now) =>
   ask.stands === "next" ? (daysIn(ask, days).find((day) => day > now) ?? null) : null;
 export const waitsFor = (ask, now = Date.now()) => dayLeft(ask, FROM_A_DAY, now);
 export const inOrder = (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.asked - b.asked || a.number - b.number;
+// As the list and the board show them: one you pressed Do next on is on top, then the newest. HQ starts them by `inOrder`, so none waits forever.
+export const newestOnTop = (a, b) => (a.position ?? 0) - (b.position ?? 0) || b.asked - a.asked || b.number - a.number;
 export const orderOf = (asks, answers = [], now = Date.now()) =>
   asks
     .filter((one) => one.stands === "next" && !one.settled && !waitsFor(one, now) && !unanswered(one, answers).length)

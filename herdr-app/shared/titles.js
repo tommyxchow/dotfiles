@@ -17,7 +17,7 @@ const capital = (says) => says.charAt(0).toUpperCase() + says.slice(1);
 const FRONT = /^(?:[A-Z][A-Z0-9]*-\d+:? )?([a-z]+)(?:\(([^)]*)\))?!?: /;
 export const bare = (title) => capital(title.replace(FRONT, ""));
 
-// What kind of change such a title is of: the mark a pull request has in front of its name wherever one is listed, in this order, and what
+// What kind of change such a title is of: the mark a pull request has in front of its name wherever one is listed, and what
 // each word is called where there's room to say it. The marks differ by shape alone, since a row's color is how it stands. What isn't a fix,
 // a feature, a test or a build is rare enough that one mark does for all of it. To change one, change it here, and to have
 // another kind, add its words with an icon of tc-side's.
@@ -32,12 +32,11 @@ export const CHANGES = [
     words: { chore: "Upkeep", docs: "Docs", perf: "Speed", refactor: "Cleanup", revert: "Undo", style: "Style" },
   },
 ];
-// { icon, order, part, says } for "fix(chat): …", where `part` is "chat" and `says` "Fix in chat". Null where the title starts with no word
+// { icon, part, says } for "fix(chat): …", where `part` is "chat" and `says` "Fix in chat". Null where the title starts with no word
 // of those, as most people write one, and that keeps the mark of a pull request.
 export function changeIn(title) {
   const [, word, scope] = FRONT.exec(title ?? "") ?? [],
-    order = CHANGES.findIndex(({ words }) => Object.hasOwn(words, word ?? "")),
-    change = CHANGES[order];
+    change = CHANGES.find(({ words }) => Object.hasOwn(words, word ?? ""));
   if (!change) return null;
   const part = (scope ?? "")
     .split(",")
@@ -45,10 +44,8 @@ export function changeIn(title) {
     .filter(Boolean)
     .map((one) => writtenAs(one) ?? one)
     .join(", ");
-  return { icon: change.icon, order, part, says: `${change.words[word]}${part ? ` in ${part}` : ""}` };
+  return { icon: change.icon, part, says: `${change.words[word]}${part ? ` in ${part}` : ""}` };
 }
-// The ones with no kind come after the rest.
-export const NO_CHANGE = CHANGES.length;
 const PULL = "mods/tc-side/git-pull-request";
 export const pullMark = ({ title, state = null }) =>
   changeIn(title)?.icon ?? `${PULL}${state === "draft" ? "-draft" : ""}.svg`;

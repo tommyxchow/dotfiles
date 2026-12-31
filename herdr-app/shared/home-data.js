@@ -11,7 +11,7 @@ export { STALE_MS } from "./request-owners.js";
 // The last the sidebar said under `key` below: as it told it (tell.js), or from before Herdr last started, as shared state has it.
 export const homeData = (key) => told(key) ?? shared(key) ?? null;
 
-// { at, agents, loose, reviews, cloud }, worst first. `cloud` are the sessions that run in the cloud, as the sidebar lists them (cloud-row.js), each with how it `stands`. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them.
+// { at, agents, loose, reviews, cloud }. `loose` is the work no agent has, its pull requests by when they were last updated. `cloud` are the sessions that run in the cloud, as the sidebar lists them (cloud-row.js), each with how it `stands`. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them.
 // Each agent is { address, name, app, state, since, says, task, steps, wrong },
 // where `state` is one of those in work-states.js, "done" for a finished turn nobody has looked at, or "idle", `group` the heading it stands under in the sidebar and on the Agents page (`GROUPS` there), `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, `said` its last words, and `steps` the five (steps.js), or null while nothing is known of its work. HQ

@@ -13,7 +13,7 @@ import { STANDS, standsMark } from "./shared/asked-now.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { capital, isHq } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
-import { dayOf as dateOf, waitsFor, inOrder, unanswered } from "./shared/activity.js";
+import { dayOf as dateOf, waitsFor, newestOnTop, unanswered } from "./shared/activity.js";
 import { after } from "./shared/asked-settled.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
@@ -270,8 +270,8 @@ export function askedIn(
   now = Date.now(),
 ) {
   const late = (a, b) => b.at - a.at,
-    // What's open goes by the time its row shows, the one that has stood there longest first, so another joins at the end.
-    stood = (a, b) => (sinceOf(a) ?? 0) - (sinceOf(b) ?? 0) || a.number - b.number,
+    // What's open goes by the time its row shows, the newest first (Tommy, 12/29).
+    stood = (a, b) => (sinceOf(b) ?? 0) - (sinceOf(a) ?? 0) || b.number - a.number,
     isNew = (ask) => !ask.ship && looked.isNew(ask),
     // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
@@ -292,7 +292,7 @@ export function askedIn(
         ...(group.id === ENDED ? endedIn(rest, isQuiet) : rest.sort(stood)),
         ...blocked.sort(stood), // One session that stops can bring many, which would push what waits for you by itself out of sight.
       ],
-      ordered = group.id === "next" ? leads.sort(inOrder) : leads,
+      ordered = group.id === "next" ? leads.sort(newestOnTop) : leads,
       each = [...news, ...rest, ...blocked, ...waits, ...later],
       all = [
         ...ordered,

@@ -1,7 +1,7 @@
 // One read of every GitHub for To review and Your PRs. While a server can't answer, its last rows stay.
 
 import { window } from "herdr";
-import { hueName } from "./work.js";
+import { HOLD_MS, hueName } from "./work.js";
 import { stateOf } from "./pipeline.js";
 import { warn } from "./tc.js";
 import { clock, day, daysAgo } from "./shared/format.js";
@@ -15,8 +15,6 @@ const EVERY_MS = 2 * 60_000;
 const TICK_MS = 5000;
 // Past the script's own limit on a server, twice, since stopping it would stop a gh that may be renewing your sign-in.
 const LOOK_MS = 9 * 60_000;
-// A change waits while the pointer is on the rows, so none moves under a press, but not for one left lying there.
-const HOLD_MS = 30_000;
 // Give a brief outage time to clear, even for a server that has never answered.
 const OLD_MS = 15 * 60_000;
 const KEPT = "reviews";

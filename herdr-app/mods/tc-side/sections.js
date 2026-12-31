@@ -303,15 +303,13 @@ export class Sections {
       () => this.cloud?.found ?? [],
       () => this.reviews.own,
     );
-    this.work = new Work(this.pipeline, this.log, persist);
-    this.reviews = new Reviews(
-      cx,
-      persist,
-      () =>
-        this.motion?.has("reviews-more") ||
-        this.motion?.has("prs-more") ||
-        [this.cards, this.within].some((cards) => cards?.over.size > 0),
-    );
+    const isHeld = () =>
+      this.motion?.has("reviews-more") ||
+      this.motion?.has("prs-more") ||
+      [this.cards, this.within].some((cards) => cards?.over.size > 0);
+    this.work = new Work(this.pipeline, this.log, persist, isHeld);
+    cx.timer.every(1000, (cx) => this.work.tick(cx));
+    this.reviews = new Reviews(cx, persist, isHeld);
     this.cloud = new Cloud(
       cx,
       persist,
@@ -1239,7 +1237,7 @@ export class Sections {
         wrong: !isReview(row) && standing(row, on) === "wrong",
         icon: isReview(row) ? null : row.state,
         left: Boolean(row.failure) && !on,
-        at: isReview(row) ? 0 : row.at, // They're in the order to do them in, so it's the first.
+        at: isReview(row) ? 0 : row.at, // They go by when you were asked, so it's the first.
       };
     });
   }

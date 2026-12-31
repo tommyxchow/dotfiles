@@ -3244,7 +3244,7 @@ test("Your PRs counts every listed row including drafts, and still gives the dra
   assert.match(only.tip, /1 draft\b/);
 });
 
-test("the mark in front of a pull request says what kind of change it is, what needs you comes first and the rest go by kind", async () => {
+test("the mark in front of a pull request says what kind of change it is, and the last updated comes first whatever that is", async () => {
   const { side, cx, row, restOn } = await sidebar({
     localStorageMore: { "prs.all": "true" },
     prs: pulls(
@@ -3261,19 +3261,19 @@ test("the mark in front of a pull request says what kind of change it is, what n
   const rows = pullRows({ side, cx });
   assert.deepEqual(
     rows.map(([mark]) => mark),
-    ["box", "wrench", "star", "star", "wrench", "flask", "broom", "git-pull-request-draft"],
+    ["flask", "wrench", "git-pull-request-draft", "box", "star", "broom", "wrench", "star"],
   );
-  assert.match(rows[0][1], /^Check firstFix itNobody's on it/);
+  assert.match(rows[3][1], /^Check firstFix itNobody's on it/);
   assert.deepEqual(
-    rows.slice(1).map(([, says]) => says),
+    rows.toSpliced(3, 1).map(([, says]) => says),
     [
-      "Round itapprovednow",
-      "Add a pagein reviewnow",
-      "A part whose name is far too long for this row(x): or notnow",
-      "Keep tryingchatnow",
       "An empty ordernow",
-      "Say hownow",
+      "Keep tryingchatnow",
       "Bring back the old pagenow",
+      "Add a pagein reviewnow",
+      "Say hownow",
+      "Round itapprovednow",
+      "A part whose name is far too long for this row(x): or notnow",
     ],
   );
   assert.equal(text(row("section-prs")), "Your PRs8");
@@ -3291,6 +3291,47 @@ test("the mark in front of a pull request says what kind of change it is, what n
   assert.equal(text(all.row("section-prs")), "Your PRs2");
   assert.match(all.row("section-prs").tip, /2 drafts/);
   assert.equal(text((await sidebar({ prs: pulls(["fix: a", "open"]) })).row("section-prs")), "Your PRs1");
+});
+
+test("an update moves a pull request to the top once the pointer is off the rows, and an old one that needs you stays in sight", async (t) => {
+  atOne(t);
+  const DAY = 86400_000,
+    ages = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((days) => [`fix: thing ${days}`, days]),
+    prs = pulls(...ages.map(([title]) => [title]), ["fix: old and failed", "open", "failed"]).map((one, i) => ({
+      ...one,
+      at: Date.now() - (i + 1) * DAY,
+    })),
+    page = await sidebar({ prs }),
+    names = () => pullRows(page).map(([, says]) => /^(Thing \d|Old and failed)/.exec(says)[0].replace("Thing ", ""));
+  assert.deepEqual(names(), ["1", "2", "3", "4", "Old and failed"], "five rows, the failed one where its age puts it");
+  const { cards, pipeline } = page.side.sections,
+    updated = (i) => {
+      pipeline.found = structuredClone(pipeline.found);
+      pipeline.found.repos[REPO].prs[i].at = Date.now();
+    };
+  cards.over.add("work-pr");
+  names();
+  t.mock.timers.tick(31_000); // Going down the list takes a while, and the wait is from the update.
+  updated(2);
+  assert.deepEqual(names(), ["1", "2", "3", "4", "Old and failed"], "none moves under the pointer");
+  // What the sidebar does each second, and whether it asked for a draw.
+  const draws = () => {
+    const was = page.cx.redraws;
+    page.side.sections.work.tick(page.cx);
+    return page.cx.redraws > was;
+  };
+  t.mock.timers.tick(29_000);
+  assert.equal(draws(), false);
+  t.mock.timers.tick(2_000);
+  assert.equal(draws(), true);
+  assert.equal(names()[0], "3", "but not for one left lying there");
+  assert.equal(draws(), false, "once");
+  updated(1);
+  names();
+  assert.equal(draws(), false);
+  cards.over.clear();
+  assert.equal(draws(), true, "it asks for the new order once the pointer has left");
+  assert.deepEqual(names(), ["2", "3", "1", "4", "Old and failed"]);
 });
 
 test("Your PRs keeps rows together across kinds and states, open and folded", async () => {
@@ -3372,8 +3413,8 @@ test("Home has the same marks in the same order, with what each means", async ()
   assert.deepEqual(
     side.sections.forHome([]).map(({ icon, kind }) => [icon, kind]),
     [
-      ["mods/tc-side/wrench.svg", "Fix in chat"],
       ["mods/tc-side/flask.svg", "Test"],
+      ["mods/tc-side/wrench.svg", "Fix in chat"],
     ],
   );
 });

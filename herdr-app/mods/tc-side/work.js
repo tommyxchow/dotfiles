@@ -15,7 +15,7 @@ import { drawn, hueIn, stands } from "./shared/agent-card.js";
 import { titleOf } from "./shared/gist.js";
 import { PLANS } from "./shared/docs-page.js";
 import { isHidden } from "./shared/hidden-repos.js";
-import { NO_CHANGE, bare, changeIn, pullMark } from "./shared/titles.js";
+import { bare, changeIn, pullMark } from "./shared/titles.js";
 import { lastAsk, lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
@@ -41,14 +41,18 @@ export const kindOf = (row) => (row.number ? (changeIn(row.title)?.says ?? null)
 // Whether it's one to act on: it failed, someone wants changes, or it's approved and only has to go in. One that failed stays that with
 // somebody on it, or a press on Fix it would send its row away from under the pointer.
 export const isYours = (row) => row.state === "approved" || Boolean(stateOf(row.state).loud);
-// Those come first, and the other pull requests go by their kind, so what's alike stands together. `rowOf` gives the row of one of `list`,
-// and what isn't one of these stays where it is.
-const placeOf = (row) =>
-  row.parked ? Infinity : isYours(row) ? -1 : row.number ? (changeIn(row.title)?.order ?? NO_CHANGE) : 0;
-function inOrder(list, rowOf) {
+// A change of order waits while the pointer is on the rows, so none moves under a press, but not for one left lying there.
+export const HOLD_MS = 30_000;
+// The last updated comes first, whatever its kind, repo or state, and one you put aside last (Tommy, 12/29: "newest first"). `rowOf` gives
+// the row of one of `list`, and what has no page stays where it is. With `places`, those known by it keep their order.
+const newest = (a, b) => Number(Boolean(a.parked)) - Number(Boolean(b.parked)) || (b.at ?? 0) - (a.at ?? 0);
+function inOrder(list, rowOf, places) {
+  const placeOf = (row) => places?.get(row.id) ?? places?.size ?? 0;
   for (const isPull of [true, false]) {
     const at = list.flatMap((one, i) => (rowOf(one).url && Boolean(rowOf(one).number) === isPull ? [i] : [])),
-      sorted = at.map((i) => ({ one: list[i], place: placeOf(rowOf(list[i])) })).sort((a, b) => a.place - b.place);
+      sorted = at
+        .map((i) => ({ one: list[i], row: rowOf(list[i]) }))
+        .sort((a, b) => placeOf(a.row) - placeOf(b.row) || newest(a.row, b.row));
     for (const [n, i] of at.entries()) list[i] = sorted[n].one;
   }
 }
@@ -159,7 +163,11 @@ function byRun(entries) {
 }
 
 export class Work {
-  constructor(pipeline, log, persist) {
+  // `isHeld` is whether the pointer is on the rows.
+  constructor(pipeline, log, persist, isHeld = () => false) {
+    this.isHeld = isHeld;
+    this.heldAt = null;
+    this.places = new Map(); // A row's id -> its place in the last order that wasn't held.
     this.pipeline = pipeline;
     this.log = log;
     this.persist = persist;
@@ -202,6 +210,10 @@ export class Work {
     Object.assign(row.failure, { from: own, by: own.length ? names : [known].filter(Boolean) });
   }
 
+  // Asks for the draw that lets go of a held order, since the pointer leaving a row draws only that row.
+  tick(cx, now = Date.now()) {
+    if (this.heldAt !== null && (!this.isHeld() || now - this.heldAt >= HOLD_MS)) cx.notify();
+  }
   // Once a draw. A row that could be several sessions' is nobody's, since Git can't say which did it. HQ has no
   // task of its own, and a helper in its parent's folder is on its parent's.
   // `drawn` are the addresses with a row: work of one without has a row of its own.
@@ -251,6 +263,17 @@ export class Work {
     }
     inOrder(this.loose, (row) => row);
     inOrder(this.all, ({ row }) => row);
+    // Held from when the first one would move, not from when the pointer came.
+    const ids = this.all.map(({ row }) => row.id),
+      moves = this.places.size > 0 && this.isHeld() && ids.some((id, i) => this.places.get(id) !== i);
+    this.heldAt = moves ? (this.heldAt ?? now) : null;
+    if (moves && now - this.heldAt < HOLD_MS) {
+      inOrder(this.loose, (row) => row, this.places);
+      inOrder(this.all, ({ row }) => row, this.places);
+    } else {
+      this.heldAt = null;
+      this.places = new Map(ids.map((id, i) => [id, i]));
+    }
     // When each one's step label last changed, and when it last went `back` to the start, which a later step keeps. One that was there from the start could be from any time.
     let changed = false;
     for (const [at, k] of live) {

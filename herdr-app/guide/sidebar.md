@@ -33,6 +33,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   `Pipeline` in `tc-side/pipeline.js` keeps the checkout's richer details where it has them, including which session has the work.
   It checks local work every minute. All windows share GitHub's answer for five minutes in `~/.cache/tc/pipeline`.
   A finished turn or a change to a remote branch here asks again early. A turn stays due until its repo answers. After a remote branch changes, and while CI runs, the answer lasts one minute. For a week after the last session here or in the cloud, the repo is checked every five minutes.
+  The last updated comes first, whatever its kind, repo or state, here and on Home (`newest` in `tc-side/work.js`). With more than fit, one you have to act on stays in sight at the place its time gives it. While the pointer is on the rows an update moves none of them, for up to 30 seconds.
   Each row ends in the time since its last update. A draft's scope shows when scopes differ and there's room.
   Hover over the row, or the age on Home, for how long it's been open too. If the head commit is newer than the requests for changes and CI hasn't failed, the PR waits for another review.
   To put a PR aside, a session can write `~/.config/tc/parked.json`, a list like
