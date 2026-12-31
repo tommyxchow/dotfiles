@@ -646,7 +646,7 @@ function noteAsks(docs) {
 // nobody, for as long as they do.
 const POINTS = 3;
 let leftOut = false;
-function publishNeeds() {
+export function publishNeeds() {
   if (!held.latest) return; // A page can have its one doc before the list, and that alone would say nothing else needs you.
   const s = state(),
     asking = held.latest.filter((d) => needsYou(d, s)),

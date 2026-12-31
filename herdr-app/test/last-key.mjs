@@ -77,9 +77,10 @@ export const hides = (panel) => {
   const { render } = panel,
     { inbox } = panel.view;
   Object.assign(panel, { render: () => null });
-  Object.assign(inbox, { tick() {}, closeIfLeft() {} });
+  if (inbox) Object.assign(inbox, { tick() {}, closeIfLeft() {} });
   return () => {
     Object.assign(panel, { render, isDirty: true });
+    if (!inbox) return;
     delete inbox.tick;
     delete inbox.closeIfLeft;
   };
@@ -112,11 +113,21 @@ export async function inADoc(it, page, isComment = false) {
   };
   const { docs } = page.by;
   const opensDoc = async () => {
+    // The disk can be slow just then, and here nothing tells Docs that its file is back or asks again.
+    const shows = async () => {
+      const { view, cx } = docs;
+      if (!view.docs?.length) return false;
+      view.show(view.docs[0].key, cx);
+      await it.pass(700);
+      return isComment || view.answers.notes.size > 0;
+    };
     if (!docs.view.docs?.length) await it.starts();
-    for (let i = 0; i < 8 && (!i || !docs.view.docs?.length); i++) await it.pass(4000); // The disk can be slow just then.
+    await it.pass(4000);
+    for (let i = 0; i < 8 && !(await shows()); i++) {
+      await it.starts();
+      await it.pass(4000);
+    }
     const { view, cx } = docs;
-    view.show(view.docs[0].key, cx);
-    await it.pass(700);
     if (isComment && !view.comments.box) view.comments.open(view.doc(), 1);
     const [note] = view.answers.notes.values();
     if (!isComment) view.answers.writing = { key: note.key, question: note.q.key };

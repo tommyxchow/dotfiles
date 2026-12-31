@@ -1,8 +1,45 @@
 // What you type in a doc's question box while Docs starts over and the doc changes: its question got other words, or its note a line from elsewhere.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ASKS, TEXT, becomes, docNotes, docWith, inADoc, inDoc, inWindow, typesAt, typesOn } from "./last-key.mjs";
+import {
+  ASKS,
+  TEXT,
+  becomes,
+  docNotes,
+  docWith,
+  inADoc,
+  inDoc,
+  inWindow,
+  stopsAt,
+  typesAt,
+  typesOn,
+} from "./last-key.mjs";
 import { host } from "./fake-host.mjs";
+
+test("what you type for a question without a number is kept once, though its choices got other words and Herdr stops that save", () =>
+  inWindow(async (it, page) => {
+    const asks = (choice) =>
+        `# Pick a font\n\nVerdict: needs you: one question\n\n## Which font?\n\n- **a. The old one:** it reads well.\n- **b. ${choice}:** it's wider.\n`,
+      { disk, opensDoc } = await inADoc(it, page);
+    disk.text = asks("The new one");
+    await opensDoc();
+    becomes(it, "Ship ");
+    await it.pass(1500);
+    Object.assign(disk, { text: asks("The newer one"), ms: 900 });
+    const [key] = Object.keys(host.state.shared["tc.docs.answers"]),
+      state = Object.keys(host.state.shared).find((name) => host.state.shared[name]?.done),
+      now = host.state.shared[state];
+    host.state.shared[state] = { ...now, done: { ...now.done, [key]: "One question" } };
+    stopsAt(
+      (name) => name === "tc.docs.answers" && docNotes().some((note) => note.startsWith("Ship a")),
+      "afterShared",
+    );
+    await it.starts();
+    await it.pass(20);
+    const typed = await typesOn(it, "Ship ", 3);
+    await it.pass(14_000);
+    assert.deepEqual(docNotes(), [typed]);
+  }));
 
 for (const [what, from, to] of [
   ["title", "Which font?", "**Which** font"],
@@ -150,3 +187,24 @@ test("you type on at the end where a doc's note changed elsewhere before its box
     await it.pass(2000);
     assert.deepEqual(docNotes(), ["Ship it ok now"]);
   }));
+
+// It's asked again in the step before the note is saved, or a save that Herdr stopped right after it left the doc marked done.
+for (const how of ["refuseShared", "afterShared"])
+  test(`a doc marked done asks again for a note typed after its answer went, though Herdr stops that save (${how})`, () =>
+    inDoc(async (it, { docs }) => {
+      const all = structuredClone(host.state.shared["tc.docs.answers"]),
+        [key] = Object.keys(all),
+        state = Object.keys(host.state.shared).find((name) => host.state.shared[name]?.done);
+      for (const answer of Object.values(all[key].said))
+        Object.assign(answer, { pick: "a", note: "Ship ", sent: it.now });
+      host.state.shared["tc.docs.answers"] = all;
+      const now = host.state.shared[state];
+      host.state.shared[state] = { ...now, done: { ...now.done, [key]: it.now } };
+      await it.pass(300);
+      const [note] = docs.view.answers.notes.values();
+      stopsAt((name) => name === "tc.docs.answers", how);
+      note.input.set_value("Ship it now");
+      it.tells(note.input, "change", docs);
+      await it.pass(5000);
+      assert.deepEqual([docNotes(), host.state.shared[state].done[key]], [["Ship it now"], undefined]);
+    }));

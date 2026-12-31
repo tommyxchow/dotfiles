@@ -1868,10 +1868,26 @@ export default class Docs extends View {
     // These boxes need none of the docs, and with docs that couldn't be read what's typed there would be let go.
     if (!this.docs && !words) {
       if (overdue) {
-        keeps.give(typed);
+        if (box === "note") this.answers.letsGo(typed);
+        else keeps.give(typed);
         cx.notify();
       }
       return;
+    }
+    if (box === "note" || box === "comment") {
+      const isThere = Boolean(this.doc(page)),
+        here = this.here(),
+        isIts = !this.me || this.me === typed.left.pane, // What another tab shows is another page from the start.
+        // You opened another page while this waited, or the list, which also shows by itself while the doc is gone.
+        isElsewhere =
+          (here === null && isThere && typed.shown) ||
+          ![null, page, (typed.from ??= (isIts && here) || page)].includes(here);
+      if (isElsewhere || (!isThere && overdue)) {
+        if (box === "note") this.answers.letsGo(typed);
+        else keeps.give(typed);
+        return cx.notify();
+      }
+      if (!isThere) return; // It can be gone for just a moment, so its page isn't turned to or from until it's back.
     }
     if (!typed.shown) {
       typed.shown = true;
@@ -1884,8 +1900,10 @@ export default class Docs extends View {
       doc = this.doc(page);
     if (page === ACTIVITY && there && !this.activity.any() && !overdue) return; // Its box comes with the log.
     if (there && held && held.hash === doc?.hash) this.held = held; // The box stays where it was in the view.
-    if (box === "note" && doc) this.answers.typeOn(doc, typed);
-    else if (box === "comment" && doc) this.comments.typeOn(doc, typed);
+    if (box === "note") {
+      this.answers.typeOn(doc, typed, overdue);
+      if (!typed.to) return; // The doc can ask nothing for just a moment too.
+    } else if (box === "comment") this.comments.typeOn(doc, typed);
     else if (words) {
       // Its card opens first, and the box is there from the draw after.
       if (there && box === "request") this.home.list.turn(typed.was.request, true);

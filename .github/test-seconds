@@ -87,6 +87,7 @@
 24 herdr-app/test/last-key-save.test.mjs
 22 git/hooks/pre-push.test.sh
 22 herdr-app/badge-push.test.mjs
+22 herdr-app/test/last-key-away.test.mjs
 22 herdr-app/test/last-key-late.test.mjs
 21 plugins/tc/skills/hq/orphans.test.sh
 21 plugins/tc/skills/hq/start-cloud.test.sh

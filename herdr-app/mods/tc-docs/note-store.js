@@ -3,7 +3,7 @@
 import { answersTo, keepAnswers, say } from "./shared/doc-answers.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { addTo, isOut } from "./shared/sent-back.js";
-import { askAgain } from "./store.js";
+import { askAgain, publishNeeds } from "./store.js";
 
 // Who was told of its last round stays with it. `asked` is what to know the question by (`knownBy` in sent-back.js).
 const about = (doc, key, asked) => ({ ...answersTo(doc).said[key]?.asked, ...asked });
@@ -25,8 +25,9 @@ export function keepNote(doc, key, { over, read, asked }) {
   if (!kept?.sent) say(doc, { key }, { note, read, returned: false, asked: about(doc, key, asked) });
   // The sidebar sent the answer while this was being typed, so the note still has to go.
   else if (note.trim() !== (kept.note ?? "").trim()) {
+    askAgain(doc); // First: Herdr can stop this in between, and the next try finds an answer that isn't sent.
     say(doc, { key }, { note, read, words: null, sent: null, back: false });
-    askAgain(doc);
+    publishNeeds();
   }
 }
 // What its box shows of that.

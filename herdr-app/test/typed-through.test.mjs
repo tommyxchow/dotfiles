@@ -1,5 +1,5 @@
 // One text typed letter by letter, and corrected, while its box is taken away and comes back: the sidebar and Docs start over, once or twice, the
-// other of two windows is hidden, shown or closed, and a request goes to a session and back with a key every few milliseconds. In the end it's kept
+// other of two windows is hidden, shown or closed, yours is minimized, Herdr closes, and a request goes to a session and back with a key every few milliseconds. In the end it's kept
 // once, exactly as typed. any-order.test.mjs has whole words, which can't tell "Ship tod" and "today" apart, and seldom a key in the frame a box closes.
 //
 //   RUNS=200 node --test herdr-app/test/typed-through.test.mjs     more of them
@@ -7,28 +7,44 @@
 //   SEED=17 SAYS=1 node --test herdr-app/test/typed-through.test.mjs     one again, with what it did
 import { STOPPED, random, rounds } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
-import { becomes, hides, notes, opens, secondInbox, slowBoard, stillDown } from "./last-key.mjs";
+import {
+  ASKS,
+  becomes,
+  docNotes,
+  docWith,
+  hides,
+  inADoc,
+  notes,
+  opens,
+  secondInbox,
+  slowBoard,
+  stillDown,
+} from "./last-key.mjs";
 import { begins } from "./your-words.mjs";
 
 const { SEED, RUNS = SEED ? 1 : 16 } = process.env,
   STOPS = Number(process.env.STOPS ?? 0),
+  SAVED = STOPS ? 3000 : 1100, // A box keeps its words half a second to a second after the last key, and later where a save was stopped.
   TEXT = "ship the new menu today and tell them about it after all of that is done ".repeat(99);
 
 rounds("what you type is kept once and whole, however often its box goes and comes back", {
   from: Number(SEED ?? 1),
   runs: Number(RUNS),
   begins: async (it) => {
-    const where = it.some(["the Inbox", "the Inbox", "Home", "the board"]),
+    const where = it.some(["the Inbox", "the Inbox", "Home", "the board", "a doc"]),
+      isDoc = where === "a doc",
       isHome = where !== "the Inbox",
       page = await begins(it, { calm: true, home: isHome, asBoard: where === "the board" }), // Home is half the code of a round, which stays in memory.
       other = it.chance(0.75) && (await secondInbox(it)),
       sides = [page.by.side, ...(other ? [other] : [])],
-      place = where === "the board" ? "request 1" : it.some(["question 10", "request 1"]),
+      place = isDoc ? "its question" : where === "the board" ? "request 1" : it.some(["question 10", "request 1"]),
+      doc = isDoc && (await inADoc(it, page)),
       by = { ...page.by, yours: isHome ? page.by.docs : it.some(sides) },
       wrong = [];
     let typed = "",
       isAway = false, // Whether a session has the request, so it has no box.
       steps = 0,
+      isBare = false, // Whether the doc's question has its choices in other words.
       isClosed = !other,
       shows = null, // While a window is hidden, what shows it again.
       hidden = null;
@@ -36,13 +52,26 @@ rounds("what you type is kept once and whole, however often its box goes and com
     // The window the keyboard isn't in. Nothing says which one you're looking at but that.
     const theirs = () => hidden ?? sides.findLast((panel) => panel !== it.keyboard?.panel),
       kept = () =>
-        place === "request 1" ? [host.state.shared["tc.asks.words"]?.drafts[1]?.words ?? ""] : [...notes()],
+        isDoc
+          ? docNotes()
+          : place === "request 1"
+            ? [host.state.shared["tc.asks.words"]?.drafts[1]?.words ?? ""]
+            : [...notes()],
+      gets = () => {
+        if (!isHome && (by.yours.isGone || by.yours === hidden))
+          by.yours = sides.find((panel) => panel !== hidden && !panel.isGone);
+        return isDoc ? doc.opensDoc() : opens(it, { by }, place, "yours");
+      },
       isThere = () => it.keyboard && it.boxes.some(({ box }) => box === it.keyboard.box),
       // Whether a box that's still to come back has what you typed since the last start, which is kept once it's there or given up on.
       isHeld = () => Object.values(globalThis[Symbol.for("tc.typing")] ?? {}).some(({ left }) => left),
       isKept = async () => {
         await it.pass(3000);
-        for (let i = 0; i < 9 && isHeld(); i++) await it.pass(1000); // Ten seconds from the start at most.
+        if (isHeld()) {
+          for (let i = 0; i < 9 && isHeld(); i++) await it.pass(1000); // Ten seconds from the start at most.
+          await it.pass(SAVED);
+        }
+        if (isDoc && !isThere()) await gets(); // Ten seconds without its doc take the box away.
         const now = kept().join(" | ").trim();
         if (now !== typed.trim())
           wrong.push(
@@ -60,14 +89,14 @@ rounds("what you type is kept once and whole, however often its box goes and com
         }
       },
       next = (many) => TEXT.slice(typed.length, typed.length + many);
-    await opens(it, { by }, place, "yours");
+    await gets();
     await types(TEXT.slice(0, 4));
     if (STOPS) {
       const roll = random(1 + Math.floor(it.roll() * 1e6));
       host.refuseShared = host.afterShared = (key) => {
         if (
           (it.isTimer || it.isKey) &&
-          /^tc\.(side\.answers|words\.typed|asks\.words)$/.test(key) &&
+          /^tc\.(side\.answers|words\.typed|asks\.words|docs\.answers)$/.test(key) &&
           roll() < STOPS / 2
         )
           throw new Error(STOPPED);
@@ -75,7 +104,7 @@ rounds("what you type is kept once and whole, however often its box goes and com
     }
     return {
       kept,
-      often: { types: 5, corrects: 2, starts: 4, waits: 2, moves: 3 },
+      often: { types: 5, corrects: 2, starts: 4, waits: 2, moves: 3, restarts: 2, minimizes: 1 },
       wrong: () => wrong,
       ends: async () => (await isKept(), wrong),
       does: {
@@ -87,7 +116,23 @@ rounds("what you type is kept once and whole, however often its box goes and com
         starts: async () => {
           const ms = it.some([0, 0, 200, 600, 1500]),
             disk = it.some([0, 0, 8, 20, 50, 300]); // The log tells of a request that goes right as its box comes back.
-          slowBoard(it, ms);
+          if (isDoc) {
+            // Its choices can have got other words. It can fail to be read, be gone or ask nothing, for longer than its box waits.
+            if (it.chance(0.2)) isBare = !isBare;
+            const away = it.some([ms, ms, 12_000]),
+              how = it.some(["slow", "slow", "slow", "fails", "fails", "gone", "quiet"]),
+              text = docWith(isBare ? ASKS.replace("it's wider", "it has more room") : ASKS);
+            Object.assign(doc.disk, {
+              fails: how === "fails",
+              ms: how === "slow" ? Math.max(20, away) : 20,
+              text:
+                how === "gone" ? null : how === "quiet" ? "# Pick a font\n\nVerdict: good, nothing for you\n" : text,
+            });
+            it.after(away, () => {
+              Object.assign(doc.disk, { fails: false, ms: 20, text });
+              if (it.chance(0.7)) void doc.docs.view.load(doc.docs.cx); // As Docs hears of it, now or at its next look.
+            });
+          } else slowBoard(it, ms);
           it.slowDisk(disk);
           await it.starts();
           const isTwice = it.chance(0.25); // As two updates close together can start one copy.
@@ -97,6 +142,41 @@ rounds("what you type is kept once and whole, however often its box goes and com
           }
           await it.pass(20); // The next letter comes once the window is drawn with the new copy.
           return `with the board after ${ms} ms and the disk after ${disk}${isTwice ? ", twice" : ""}`;
+        },
+        // Herdr closes and is opened again, once what you typed is kept.
+        restarts: async () => {
+          if (shows) return false;
+          for (let i = 0; i < 12 && isHeld(); i++) await it.pass(1000);
+          await it.pass(SAVED);
+          await it.starts({ restart: true });
+          if (it.chance(0.2)) await it.starts({ restart: true }); // Before anyone had seen to it.
+          await it.pass(4000); // The board has been read by then.
+          for (let i = 0; i < 12 && isHeld(); i++) await it.pass(1000);
+          if (!isAway) await gets();
+        },
+        // Yours isn't drawn for longer than anything waits for it.
+        minimizes: async () => {
+          if (shows || !it.keyboard) return false;
+          const isMid = it.chance(0.7),
+            { panel } = it.keyboard,
+            ms = it.some([1000, 12_000, 35_000]);
+          if (isMid) {
+            slowBoard(it, 600);
+            await it.starts();
+            await it.pass(20);
+            await types(next(3), [20]);
+          }
+          const back = hides(panel);
+          await it.pass(ms);
+          back();
+          it.isDirty = true;
+          await it.pass(2500);
+          for (let i = 0; i < 12 && isHeld(); i++) await it.pass(1000);
+          if (!isAway && !isThere()) {
+            if (!isHome) by.yours = panel;
+            await gets();
+          }
+          return `for ${ms} ms${isMid ? ", as it starts over" : ""}`;
         },
         waits: async () => {
           const ms = it.some([100, 600, 1000]);
