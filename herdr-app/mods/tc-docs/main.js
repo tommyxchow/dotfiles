@@ -442,17 +442,7 @@ import {
   CodeButtons,
 } from "./shared/page.js";
 import { actionButton, labelWidth } from "./shared/actions.js";
-import {
-  hung,
-  iconButton,
-  isTwice,
-  shortButton,
-  solidButton,
-  textButton,
-  toggleButton,
-  switcher,
-  switchPx,
-} from "./shared/buttons.js";
+import { hung, iconButton, isTwice, shortButton, solidButton, textButton, toggleButton } from "./shared/buttons.js";
 import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
@@ -509,7 +499,6 @@ import {
   shapeFrom,
   shorten,
   sideFrame,
-  switchUnder,
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -6476,6 +6465,7 @@ export default class Docs extends View {
   group(view) {
     this.view = view;
     localStorage.setItem("view", view);
+    this.sayBar(); // Its menu has a check on it.
   }
 
   // The line under an all clear, the same on Home and here. `cheers` is whether it's on the page as drawn.
@@ -6798,7 +6788,6 @@ export default class Docs extends View {
           ? null
           : {
               name: drawnPx(it.over, typeSize.lead),
-              switch: switchPx(it.views.map(({ label }) => label)),
               chips:
                 sections.length > 2
                   ? sections.map(({ name, many }) => 26 + drawnPx(name, TEXT_PX) + figuresPx(many, TEXT_PX))
@@ -7959,11 +7948,7 @@ export default class Docs extends View {
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
       ),
       days = this.view === "day";
-    const views = [
-        ["day", "By day"],
-        ["kind", "By kind"],
-      ].map(([id, label]) => ({ id, label })),
-      space = short ? 22 : 32;
+    const space = short ? 22 : 32;
     const timesOf = (docs, day) =>
       this.timesOf(
         docs.map(({ at }) => at),
@@ -8040,11 +8025,10 @@ export default class Docs extends View {
             true,
           ).text_color(t.dim)
         : null;
-    // The switch sits on the heading of what it changes, so what comes first stays put. With one section under it, that one's
-    // count is the whole of it, so it isn't said twice.
+    // With one section under it, that one's count is the whole of it, so it isn't said twice.
     const sections = days ? this.byDays(t, byDays) : this.byKinds(t, rest),
       under = (el) => v_flex().px(pad).child(el),
-      titled = (name, tool = null) =>
+      titled = (name) =>
         h_flex()
           .h(ROW)
           .gap(8)
@@ -8052,14 +8036,9 @@ export default class Docs extends View {
           .text_size(typeSize.lead)
           .map(textStyle.section)
           .child(div().text_color(t.foreground).child(name[0]))
-          .children(name[1] ? [div().text_color(t.dim).child(String(name[1]))] : [])
-          .children(tool ? [div().ml_auto().child(tool)] : []);
+          .children(name[1] ? [div().text_color(t.dim).child(String(name[1]))] : []);
     const over = holds.size || folding.size ? "Everything else" : "All docs",
-      named = [over, sections.length > 1 ? rest.length : null],
-      pick = switcher("view", views, this.view, t, (id, cx) => {
-        this.group(id);
-        cx.notify();
-      });
+      named = [over, sections.length > 1 ? rest.length : null];
     const everything = rest.length
       ? [
           {
@@ -8069,12 +8048,7 @@ export default class Docs extends View {
                 .pt(space)
                 .pb(6)
                 .gap(8)
-                .child(
-                  // In a pane too narrow for both, the switch goes under the name.
-                  switchUnder(drawnPx(over, typeSize.lead), switchPx(views.map(({ label }) => label)), column)
-                    ? v_flex().gap(8).child(titled(named)).child(h_flex().child(pick))
-                    : titled(named, pick),
-                )
+                .child(titled(named))
                 .when(sections.length > 2, (e) =>
                   e.child(
                     this.chips(
@@ -8278,7 +8252,6 @@ export default class Docs extends View {
         working,
         reading,
         over,
-        views,
         sections,
       };
     return div()
@@ -8509,6 +8482,7 @@ export default class Docs extends View {
       toList: Boolean(doc) && !this.zoomed && (this.past[this.ahead("back")] ?? null) === null,
       forward: this.ahead("forward") >= 0,
       front: this.frontSays(),
+      groups: !doc && this.docs?.length && this.pageId() === "docs" ? this.view : null, // How the list is grouped, for the ⋯.
       closed: this.closed(),
       together: wentTogether().length,
       today: today && {

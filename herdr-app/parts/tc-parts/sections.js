@@ -771,7 +771,7 @@ const FLOATS = {
       (t, v) => {
         const lead = () => svg(FILE).size(ICON),
           rows = [
-            { id: "m1", label: "Open in a tab", lead: lead(), action: none, title: "Where pages open" },
+            { id: "m1", label: "Open in a tab", lead: lead(), action: none, title: "Page position" },
             { id: "m2", label: LONG, note: "from a session far away", checked: true, lead: lead(), action: none },
             { id: "m3", label: "Mark all read", count: "12", action: none, line: true },
             { id: "m4", label: "Only says something" },
@@ -780,7 +780,7 @@ const FLOATS = {
             {
               id: "m7",
               label: "Side",
-              title: "Where pages open",
+              title: "Page position",
               choices: [
                 ["app-window", "In its own tab"],
                 ["panel-bottom", "Below"],

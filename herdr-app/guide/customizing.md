@@ -33,7 +33,7 @@ Every part can be left out. To change something:
   With Pane gaps on, put what it draws in `sidePanel` from `./shared/frame.js`, at its `y` in the window, and it's part of the sidebar's raised panel; without, it goes from edge to edge.
 - **Colors:** a theme file of its own in `herdr-app/themes`, picked under Settings > Look. The search offers only the ones this repo has.
 - **What a month may cost:** `herdr-app do "tc-docs.budget=300 month"`, kept on each computer.
-- **Where pages open:** in the ⋯ at a page's top right, kept on each computer.
+- **Where pages open:** Page position, in the ⋯ at a page's top right, kept on each computer.
 
 Anything else is a change to our code, so it's better made here and synced (`docs/upstream.md`). `custom.mjs` reads the file, and
 its test holds the names above to the ones the panels have.

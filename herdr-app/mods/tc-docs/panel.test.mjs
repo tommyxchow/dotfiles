@@ -2630,11 +2630,7 @@ test("a task's folder opens on its docs and stays open after a reload, and what 
     folder = `folder-${PLANS}/nav`;
   assert.ok(list().indexOf("Pick a menu.") < list().indexOf("Everything else"), "the ask leads the page");
   assert.equal(list().split("Nav picks").length - 1, 1, "and shows there only");
-  assert.match(
-    list(),
-    /Everything elseBy dayBy kindToday3/,
-    "the one day under it has the count, so it isn't said twice",
-  );
+  assert.match(list(), /Everything elseToday3/, "the one day under it has the count, so it isn't said twice");
   assert.match(
     text(find(draw(), folder)),
     /^Nav plan2Plan.*Text\.$/,
@@ -3183,32 +3179,25 @@ test("a doc's row says where its work stands beside its kind, and follows it", a
     host.state.shared["tc.stages"] = { [path]: stage };
     assert.match(list(), new RegExp(`Menus2${says}Plan`));
   }
-  click(find(draw(), "view-kind"), cx);
+  docs.runCommand("press=view=kind", cx);
   assert.match(list(), /MenusMerged/, "also where the heading names the kind");
 });
 
-test("the last part switches between days and kinds, and keeps the pick", async () => {
+test("the ⋯ over the list groups its last part by day or by kind, and keeps the pick", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }),
     list = (tree) => text(find(tree, "docs-list"));
-  assert.match(list(draw()), /All docsBy dayBy kindToday3/, "with nothing above it, it's all of them");
-  const under = (width) => {
-    docs.width = width;
-    return !findAll(find(draw(), "docs-list"), (n) => /^All docsBy dayBy kind$/.test(text(n))).some((n) =>
-      style(n, "h"),
-    );
-  };
-  const were = docs.width;
-  assert.deepEqual([under(268), under(were)], [true, false], "in a narrow pane the switch goes under the name");
-  click(find(draw(), "view-kind"), cx);
+  assert.match(list(draw()), /All docsToday3/, "with nothing above it, it's all of them, and no switch");
+  assert.equal(docs.bar().groups, "day");
+  docs.runCommand("press=view=kind", cx);
+  assert.equal(docs.bar().groups, "kind");
   const kinds = list(draw());
-  assert.match(
-    kinds,
-    /All docs3By dayBy kindResearch1Plans1Reports1Research1What the stars say.*Plans1Menus.*Reports1nav/s,
-  );
+  assert.match(kinds, /All docs3Research1Plans1Reports1Research1What the stars say.*Plans1Menus.*Reports1nav/s);
   assert.ok(!kinds.includes("Report: nav"), "the heading said it");
-  assert.match(list((await page()).draw()), /By kindResearch1/, "a new page opens on it");
+  assert.match(list((await page()).draw()), /All docs3Research1/, "a new page opens on it");
   docs.runCommand("view=day", cx);
   assert.match(list(draw()), /Today/);
+  docs.show(docs.docs[0].key, cx);
+  assert.equal(docs.bar().groups, null, "a doc has none");
 });
 
 test("a doc that needs you or is unread leads the page however old it is, and never hides in a fold", async () => {
@@ -4376,7 +4365,7 @@ test("the last one marked done takes Still waiting with it, once the pointer has
   assert.ok(folding());
   runs(waits, draw, cx);
   assert.ok(!list().includes("Still waiting"));
-  assert.match(list(), /All docsBy dayBy kindLast 7 days2/);
+  assert.match(list(), /All docsLast 7 days2/);
 });
 
 test("a right click on a doc offers what its hover does, and takes back one marked done anywhere in the list", async () => {

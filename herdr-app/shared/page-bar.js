@@ -355,7 +355,7 @@ export class PageBar {
         // Next has nothing after it that comes and goes, so it's under the pointer again on the next doc, whatever tools that one has.
         .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar))))
         // Every page has this one, so it's in the corner on each and never moves from one to another.
-        .child(this.more(t, doc));
+        .child(this.more(t, doc, bar.groups));
     const row = h_flex()
       .flex_1()
       .min_w(0)
@@ -1428,19 +1428,37 @@ export class PageBar {
     );
   }
 
-  // What's wanted now and then, over every page: where pages open, and over a doc what that doc has of its own before it.
-  more(t, doc) {
+  // What's wanted now and then, over every page: where pages open, and before it what a doc or the list of them has of its own.
+  more(t, doc, groups = null) {
     return this.pageMenu.render(
       t,
       svg(`${OWN}/ellipsis.svg`).size(ICON),
-      [...(doc ? this.ofDocRows(t, doc) : []), ...(this.pageMenu.open ? [this.place()] : [])],
+      [
+        ...(doc ? this.ofDocRows(t, doc) : groups ? [this.grouping(groups)] : []),
+        ...(this.pageMenu.open ? [this.place()] : []),
+      ],
       {
         width: 260,
-        tip: doc ? "Find, font and more" : "Where pages open",
+        tip: doc ? "Find, font and more" : groups ? "By day or by kind, and more" : "Page position",
         align: "right",
         icon: true,
       },
     );
+  }
+  // How the list of docs is grouped. It's changed about once a month, so it isn't on the page.
+  grouping(picked) {
+    return {
+      id: "view",
+      title: "Group docs",
+      label: "Group docs",
+      choices: [
+        { id: "day", label: "By day" },
+        { id: "kind", label: "By kind" },
+      ],
+      picked,
+      pick: (id) => this.press(`view=${id}`),
+      line: true,
+    };
   }
   // Where the page can be: the picked one is where pages open from now on, which a drag of a pane picks too (`notePlaceOf`). One that can't
   // work is off, and says why. Only while it's open: each asks Herdr for every pane, which was most of what a draw of this row took.
@@ -1448,8 +1466,8 @@ export class PageBar {
     const off = whyNot(this.pane, "beside"); // The same for each side.
     return {
       id: "place",
-      title: "Where pages open",
-      label: "Where pages open",
+      title: "Page position",
+      label: "Page position",
       choices: Object.entries(PLACES).map(([id, [name, label]]) => ({
         id,
         label,

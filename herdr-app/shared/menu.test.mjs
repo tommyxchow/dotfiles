@@ -115,7 +115,22 @@ test("the ⋯ goes with its doc, and an old key of it does nothing over the page
   assert.ok(find(draw({}), "place-tab"), "it opens there too");
 });
 
-test("the arrow keys go to where pages open and along it, past the places that are off", () => {
+test("over the list of docs the ⋯ has how it's grouped, and over a doc or another page it hasn't", () => {
+  const { bar, t, cx } = header(),
+    pressed = [],
+    draw = (state) => find(bar.draw(t, { pane: "p", tab: "t" }, { page: "docs", ...state }, cx), "page-menu-list");
+  bar.press = (command) => pressed.push(command);
+  bar.width = 800;
+  draw({ groups: "kind" });
+  bar.pageMenu.setOpen(true, cx);
+  assert.match(text(draw({ groups: "kind" })), /^Group docs.*By day.*By kind.*Page position/);
+  find(draw({ groups: "kind" }), "view-day").handlers.on_click({}, cx);
+  assert.deepEqual(pressed, ["view=day"]);
+  bar.pageMenu.setOpen(true, cx);
+  assert.equal(find(draw({}), "view-day"), null);
+});
+
+test("the arrow keys go to Page position and along it, past the places that are off", () => {
   const { bar, t, cx } = header(),
     pressed = [],
     draw = () => bar.draw(t, { pane: "p", tab: "t" }, { page: "home" }, cx),

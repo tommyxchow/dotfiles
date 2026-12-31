@@ -339,7 +339,15 @@ export const MOVES = [
   },
   // Docs
   { name: "docs-group", scene: "docs", open: [["more-working"]], moves: ["mods/tc-docs/main.js fold path"] },
-  { name: "docs-by", scene: "docs", ...either("view-kind", "view-day"), atOnce: true, moves: [] },
+  // In the ⋯ of the row over the page, which is a view of its own.
+  {
+    name: "docs-by",
+    scene: "docs",
+    open: [run("tc-docs.press=view=kind")],
+    close: [run("tc-docs.press=view=day")],
+    atOnce: true,
+    moves: [],
+  },
   {
     name: "today-tab",
     scene: "docs",
@@ -612,7 +620,6 @@ export const CONTROLS = {
   'mods/tc-docs/home-board.js switcher "asked-as"': "home-requests-as",
   "mods/tc-docs/main.js foldArrow id": "docs-group",
   'mods/tc-docs/main.js foldArrow "all-updates-arrow"': "the made-up docs have no older versions: motion.js folds it",
-  'mods/tc-docs/main.js switcher "view"': "docs-by",
   "mods/tc-docs/was-view.js foldArrow `${id}-arrow`": "the made-up docs have nothing taken out: motion.js folds it",
   "mods/tc-files/main.js foldArrow `folder-arrow-${row.path}`": "files-folder",
   'mods/tc-files/main.js switcher "as"': "files-as",

@@ -6,9 +6,6 @@ import { h_flex, v_flex } from "gpui-base";
 import { ICON, ROW, lookOf, typeSize, titleLine, BODY_TALL } from "./shared/look.js";
 import { bar, block, fainter, ROWS } from "./shared/skeleton.js";
 
-// Whether the switch between a list's views goes under the heading it's on, in a pane too narrow for both, with room for a count of three figures.
-export const switchUnder = (name, px, column) => name + 8 + 28 + 8 + px > column;
-
 export const rowFrame = (el, { pad, gap }) => el.py(7).gap(gap).px(pad).items_start();
 export const headFrame = ({ pad }, words, side) =>
   h_flex()
@@ -224,9 +221,9 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
         e.child(
           heading(v_flex().px(pad).pt(space).pb(6).gap(8))
             .child(
-              (switchUnder(over.name, over.switch, at.column) ? v_flex().gap(8) : h_flex().h(ROW).justify_between())
-                .child(bar(t, over.name, typeSize.lead, ROW))
-                .child(block(t, over.switch, ROW, corner)),
+              h_flex()
+                .h(ROW)
+                .child(bar(t, over.name, typeSize.lead, ROW)),
             )
             .when(over.chips.length > 0, (e) =>
               e.child(
