@@ -8,6 +8,11 @@ import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
+// The check reads Claude's own files in the home folder, so no test reads the real ones.
+const noHome = tempFolder("health-nohome-");
+process.env.HOME = process.env.USERPROFILE = noHome;
+process.on("exit", () => rmSync(noHome, { recursive: true, force: true }));
+
 test("GitHub and MCP sign-in renewals run detached without a kill timer", async (t) => {
   const spawn = childProcess.spawn;
   const detached = [];
@@ -335,4 +340,25 @@ test("a short outage clears before confirmation and a network error never asks f
   assert.deepEqual(await at(146 + 24 * 60), confirmed);
   auth = false;
   assert.deepEqual(await at(190 + 24 * 60), []);
+});
+
+test("full screen that Claude turned off is named, with the way back", async (t) => {
+  const state = tempFolder("health-");
+  const home = tempFolder("health-home-");
+  t.after(() => [state, home].forEach((folder) => rmSync(folder, { recursive: true, force: true })));
+  mkdirSync(join(home, ".claude2"));
+  writeFileSync(join(home, ".claude.json"), "{}");
+  const { check } = await import("./tool-health.mjs");
+  const run = async (name) => (name === "claude" ? "No MCP servers configured" : "");
+  const now = Date.now();
+  const alerts = async (at) => {
+    await check(state, run, at, false, home);
+    return JSON.parse(readFileSync(join(state, "tool-health.json"), "utf8")).alerts;
+  };
+  assert.deepEqual(await alerts(now), []);
+  writeFileSync(join(home, ".claude2", ".claude.json"), '{"fullscreenAutoDisabled":{"version":"2.1.358"}}');
+  await alerts(now + 2 * 3600000);
+  assert.deepEqual(await alerts(now + 2 * 3600000 + 6 * 60000), [
+    "Claude turned full screen off on the second account after starts that didn't finish. Type /tui fullscreen in a claude2 session.",
+  ]);
 });

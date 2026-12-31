@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync, renameSync, writeFileS
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { letFinish } from "../../../../herdr-app/mods/tc-side/let-finish.mjs";
 
 const minute = 60000;
@@ -121,6 +122,26 @@ function connections(output) {
   return { names, down };
 }
 
+// After two starts that didn't finish, Claude Code stays out of full screen and says so only once (its
+// fullscreen docs), so this says it where it gets seen. Each account keeps its own.
+function fullscreenOff(home) {
+  const off = [];
+  for (const [file, account, command] of [
+    [join(home, ".claude.json"), "", "claude"],
+    [join(home, ".claude2", ".claude.json"), " on the second account", "claude2"],
+  ]) {
+    try {
+      if (!JSON.parse(readFileSync(file, "utf8")).fullscreenAutoDisabled) continue;
+    } catch {
+      continue; // no such account, or caught mid-write
+    }
+    off.push(
+      `Claude turned full screen off${account} after starts that didn't finish. Type /tui fullscreen in a ${command} session.`,
+    );
+  }
+  return off;
+}
+
 // Never persist command output: even a server URL can be private.
 async function github(ask) {
   try {
@@ -146,7 +167,7 @@ async function openCode(ask) {
   }
 }
 
-async function inspect(ask, astra) {
+async function inspect(ask, astra, home) {
   const [mcp, gh, ai] = await Promise.all([
     ask("claude", "mcp", "list")
       .then(connections)
@@ -162,10 +183,11 @@ async function inspect(ask, astra) {
   }
   if (gh.length) failures.set("gh", gh[0]);
   if (ai.length) failures.set("opencode", ai[0]);
+  for (const [at, message] of fullscreenOff(home).entries()) failures.set(`fullscreen:${at}`, message);
   return { failures, names: mcp?.names };
 }
 
-export async function check(state, ask = run, now = Date.now(), start = false) {
+export async function check(state, ask = run, now = Date.now(), start = false, home = homedir()) {
   const path = join(state, "tool-health.json");
   const lock = `${path}.lock`;
   if (now - statSync(lock, { throwIfNoEntry: false })?.mtimeMs > 12 * minute) unlinkSync(lock);
@@ -196,7 +218,7 @@ export async function check(state, ask = run, now = Date.now(), start = false) {
         (t) => t.parent === process.env.HC_TERMINAL_ID && t.agent === "opencode" && (t.state ?? "live") === "live",
       ) ??
         previous.astra);
-    const { failures, names = previous.names } = await inspect(ask, astra);
+    const { failures, names = previous.names } = await inspect(ask, astra, home);
     // A new explanation needs confirmation too. Keep the old notice until then.
     const prior = age >= 5 * minute && age < 24 * hour ? previous.problems : [];
     const problems = [];
