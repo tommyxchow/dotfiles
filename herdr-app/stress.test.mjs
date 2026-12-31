@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { begunIn } from "./shared/activity.js";
 import {
+  againOf,
   askOf,
   NoAnswer,
   SWEEPS,
@@ -104,6 +105,33 @@ test("installs that leave too much fail, and so does an engine that filled up or
   assert.equal(installsOf([at(52), at(null)]).over, true);
   assert.equal(installsOf([at(52), at(60, "b")]).over, true);
   assert.equal(installsOf([at(52), at(60, "a", 1)]).over, true, "one of the updates never loaded");
+});
+
+test("the same work again and again fails for whatever keeps growing, and not for what goes up and down", () => {
+  const round = (i, more = {}) => ({
+      engine: 118 + (i % 3) * 3,
+      which: "a",
+      waits: 172 + (i % 2),
+      memory: 480 + (i % 4) * 8,
+      handles: 3150 + (i % 5) * 7,
+      programs: 43,
+      ...more,
+    }),
+    rounds = (more = () => ({})) => Array.from({ length: 12 }, (_, i) => round(i, more(i))),
+    over = (its) => againOf(its).flatMap(({ over, says }) => (over ? [says.replace(/^OVER +| *:.*$/g, "")] : []));
+  assert.deepEqual(over(rounds()), []);
+  // The first rounds fill what's kept on purpose.
+  assert.deepEqual(over(rounds((i) => (i < 4 ? { memory: 200 + 60 * i } : {}))), []);
+  assert.deepEqual(over(rounds((i) => ({ waits: 172 + 3 * i }))), ["things the panels wait for"]);
+  assert.deepEqual(over(rounds((i) => ({ handles: 3150 + 20 * i, programs: 43 + i }))), [
+    "handles they have open",
+    "programs they run",
+  ]);
+  // One that filled the panels' engine had it replaced, and then it can't be told.
+  const two = againOf(rounds((i) => ({ which: i < 7 ? "a" : "b" })));
+  assert.deepEqual([two.filter(({ over }) => over).length, two[0].says.includes("run it again")], [2, true]);
+  // A Mac doesn't say how many handles are open.
+  assert.equal(againOf(rounds(() => ({ handles: null }))).length, 4);
 });
 
 test("what sessions say fails when each change has the panels draw for too long, or when none was made", () => {

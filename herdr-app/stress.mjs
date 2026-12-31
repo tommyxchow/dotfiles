@@ -5,6 +5,7 @@
 //   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --talk [--code <herdr-app folder>]
+//   node herdr-app/stress.mjs --again [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]
 //
 // With nothing asked for it's for the end of a change to a panel, once. It works out from the changed files which screens they draw, says
@@ -25,6 +26,10 @@
 //
 // `--talk` takes about a minute: twelve sessions at work say how full they are and what they do, as real ones do all day, and it fails when one
 // such change, or a note one panel writes for others, has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
+//
+// `--again` takes about ten minutes: it does the same round of usual work over and over, every page, docs, Changes, Files, the search and a
+// terminal opened and closed, and fails when what's held after each goes on growing: the panels' own memory, what they wait for, and the
+// memory, handles and number of programs of the window with its Herdr. It's for a change to what's kept, started, listened to or watched.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 560 asks and 18 questions (December 2026).
 // `--keep` leaves the window open, for eight hours at most, and prints how to close it.
@@ -63,6 +68,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { changedFiles, changedPages, changedPanels } from "./changed-panels.mjs";
+import { programsNow } from "./mods/tc-side/leftovers.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { DEFAULT_SIDEBAR_WIDTH } from "./shared/folded.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
@@ -1660,6 +1666,88 @@ export function waitsOf([{ waits: from }, { waits: to }]) {
   };
 }
 
+// ---- the same work again and again
+
+// The first rounds fill what's kept on purpose, like the docs that were read. After those the least of a few rounds is compared with the least of
+// the last few, since memory goes up and down by itself.
+const ROUNDS = 12,
+  FEW = 4,
+  WARM = 4;
+// How much the least may be up from the one few to the other. A run with nothing wrong was up
+// by 0, 0, 3, 8 and 0 (12/31).
+export const MAY_GROW = {
+  engine: { most: 8, says: "MB the panels hold" },
+  waits: { most: 5, says: "things the panels wait for" },
+  memory: { most: 25, says: "MB of the window with its Herdr" },
+  handles: { most: 40, says: "handles they have open" },
+  programs: { most: 1, says: "programs they run" },
+};
+// The window, its Herdr and all that runs in them, which carry the name of that Herdr.
+async function programsOf(core) {
+  const own = (await programsNow()).filter(({ marks }) => marks?.HC_SESSION === core),
+    // Not the shells of the made-up agents, which say nothing of the window, nor what's over in a moment.
+    ours = own.filter(({ name }) => /^(herdr|hc|openconsole)/i.test(name));
+  if (process.platform !== "win32")
+    return { programs: own.length, memory: ours.reduce((sum, { bytes }) => sum + bytes, 0) / 2 ** 20, handles: null };
+  const ids = ours.map(({ pid }) => pid).join(","),
+    said = await new Promise((done, fail) =>
+      execFile(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `Get-Process -Id ${ids} -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64,HandleCount -Sum | ForEach-Object Sum`,
+        ],
+        { encoding: "utf8", timeout: 20_000, windowsHide: true },
+        (error, out) => (error ? fail(error) : done(out)),
+      ),
+    ),
+    [bytes, handles] = said.trim().split(/\s+/).map(Number);
+  return { programs: own.length, memory: bytes / 2 ** 20, handles };
+}
+async function workAgain({ app, steps, command }, out) {
+  const core = readFileSync(join(app, "../core"), "utf8").trim(),
+    round = STEPS.filter(({ what }) => what !== "rest");
+  command("space.select", "--index", "1");
+  command("tab.new", "--mod", "tc-docs", "--name", "Docs");
+  for (let i = 0; i < ROUNDS; i++) {
+    await steps(round);
+    command("layout.select", "--stack", "panel-body", "--child", "changes");
+    await steps(BESIDE);
+    command("layout.hide", "--id", "panel");
+    command("space.select", "--index", "1");
+    command("tab.new");
+    await sleep(1500);
+    command("tab.close");
+    // Closed docs are let go of ten seconds after they went quiet (tc-docs/store.js), and a program that was asked something is over by then.
+    await sleep(12_000);
+    const [memory, waits] = await steps([
+      { name: "", what: "memory" },
+      { name: "", what: "waits" },
+    ]);
+    out.push({ engine: memory.mb, which: memory.engine, waits: waits.now, ...(await programsOf(core)) });
+    console.log(JSON.stringify(out.at(-1)));
+  }
+}
+export function againOf(rounds) {
+  const last = rounds.at(-1)?.which,
+    least = (some, what) => Math.min(...some.map((one) => one[what] ?? Infinity));
+  return Object.entries(MAY_GROW).flatMap(([what, { most, says }]) => {
+    // Herdr swaps the panels' engine for a new one as it fills, and only one can be compared with itself.
+    const its = rounds.slice(WARM).filter((one) => !["engine", "waits"].includes(what) || one.which === last);
+    if (its.every((one) => one[what] === null)) return [];
+    const [from, to] = [its.slice(0, FEW), its.slice(-FEW)].map((some) => Math.round(least(some, what))),
+      over = its.length < 2 * FEW || !(to - from <= most);
+    return [
+      {
+        over,
+        says: `${over ? "OVER" : "ok  "}  ${says}: ${from} in rounds ${WARM + 1} to ${WARM + FEW}, ${to} in the last ${FEW} (at most ${most} more)${its.length < 2 * FEW ? ". The panels' engine was replaced on the way, so run it again" : ""}`,
+      },
+    ];
+  });
+}
+
 // ---- what the sessions say
 
 // Each change was 60ms of drawing until 2026-12-24, since every panel drew itself for it, and with nine sessions one comes every second or
@@ -1844,10 +1932,10 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     sizes.some((size) => !(size >= 1)) ||
     (asksOnly &&
       (!only || only.startsWith("--") || sizes.length || json || flags.some((flag) => flag !== "--pointer"))) ||
-    flags.some((flag) => !["--keep", "--pointer", "--installs", "--talk"].includes(flag))
+    flags.some((flag) => !["--keep", "--pointer", "--installs", "--talk", "--again"].includes(flag))
   ) {
     console.error(
-      "usage: node herdr-app/stress.mjs [--only <screens or panels>]\n       node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]",
+      "usage: node herdr-app/stress.mjs [--only <screens or panels>]\n       node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --again [--code <herdr-app folder>]",
     );
     process.exit(2);
   }
@@ -1883,6 +1971,13 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
       stop(stopped);
     }
     const lines = [installsOf(out), waitsOf(out)];
+    for (const { says } of lines) console.log(says);
+    process.exit(lines.some(({ over }) => over) ? 1 : 0);
+  }
+  if (flags.includes("--again")) {
+    const { out, stopped } = await measured({ times: 1, build, scenes: kept(workAgain), code, busy: true });
+    if (stopped) stop(stopped);
+    const lines = againOf(out);
     for (const { says } of lines) console.log(says);
     process.exit(lines.some(({ over }) => over) ? 1 : 0);
   }
