@@ -10,10 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { hold, replaceFile } from "./replace-file.mjs";
-import { UNITS_PER_DOLLAR, localDay, priceKey, report } from "./token-spend.mjs";
+import { BRIEF, UNITS_PER_DOLLAR, localDay, priceKey, report } from "./token-spend.mjs";
 
-// start-worker.sh ends every brief with this.
-const BRIEF = "Ask HQ any questions in your closing message";
 const short = (text, most) => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > most ? `${line.slice(0, most - 1)}…` : line;

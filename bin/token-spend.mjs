@@ -11,6 +11,7 @@
 //   token-spend analytics  works out what the Analytics page shows, for that page (analytics.mjs)
 //   token-spend runs [days] [YYYY-MM-DD]  repeated steps and reviews, ending that local day (default: 7 through now)
 //   token-spend jobs …   writes down what HQ's finished workers were, cost and came to (model-jobs.mjs)
+//   token-spend pauses [days]  what HQ's workers read again after a pause and what their check-ins cost (default: 7)
 //
 // Each API response is counted once by its message id, even when a resumed
 // session's transcript repeats it. Dollars are API list prices; on a
@@ -103,6 +104,9 @@ export function costUnits(model, tokens, usage = {}) {
 }
 
 export const UNITS_PER_DOLLAR = 1e10;
+
+// start-worker.sh ends every brief with this, which tells a worker's chat from the others.
+export const BRIEF = "Ask HQ any questions in your closing message";
 
 function newTotal() {
   return { units: 0, calls: 0, unpricedTokens: 0, input: 0, write5m: 0, write1h: 0, read: 0, output: 0 };
@@ -255,6 +259,97 @@ function dollars(units) {
   return `$${(units / UNITS_PER_DOLLAR).toFixed(2)}`;
 }
 
+// One call each of a worker's own chat, without its helpers', in the order made. A response comes as one line for each
+// thing in it, all with the same id and usage. Null for a chat that isn't a worker's.
+function workerCalls(file) {
+  const calls = new Map();
+  let asked = false;
+  for (const line of fileLines(file)) {
+    if (!line.includes('"timestamp"')) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue; // The last one can be half written.
+    }
+    const { type, message } = entry;
+    if (type === "user" && !asked) {
+      asked = true;
+      if (!JSON.stringify(message?.content ?? "").includes(BRIEF)) return null;
+    }
+    if (type !== "assistant" || !message?.usage) continue;
+    const id = message.id ?? entry.requestId;
+    const call = calls.get(id) ?? { id, model: message.model, usage: message.usage, checkIn: false };
+    call.at = Date.parse(entry.timestamp);
+    call.checkIn ||= (message.content ?? []).some(
+      ({ type, input }) => type === "tool_use" && /^\s*wait-for --job\b/.test(input?.command ?? ""),
+    );
+    calls.set(id, call);
+  }
+  return asked ? [...calls.values()] : null;
+}
+
+const MINUTE = 60_000;
+// A pause is 5 to 60 minutes between two calls, and one that wrote at least half of its prompt read the chat again.
+export function workerPauses({ projectsDir, days, now = Date.now() }) {
+  const since = windowStart(days, now),
+    seen = new Set(),
+    sum = {
+      days,
+      since,
+      chats: 0,
+      steps: 0,
+      units: 0,
+      pauses: 0,
+      rereads: 0,
+      rereadUnits: 0,
+      checkIns: 0,
+      checkInUnits: 0,
+    };
+  const files = listTranscripts(projectsDir, since)
+    .filter(({ main }) => main)
+    .sort((a, b) => a.mtimeMs - b.mtimeMs);
+  for (const { file } of files) {
+    let last = null,
+      counted = false;
+    for (const { id, at, model, usage, checkIn } of workerCalls(file) ?? []) {
+      const before = last;
+      last = at;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (!(at >= since && at <= now)) continue;
+      const tokens = tokensOf(usage),
+        units = costUnits(model, tokens, usage) ?? 0,
+        wrote = tokens.write5m + tokens.write1h;
+      counted = true;
+      sum.steps += 1;
+      sum.units += units;
+      if (checkIn) {
+        sum.checkIns += 1;
+        sum.checkInUnits += units;
+      }
+      if (before === null || at - before < 5 * MINUTE || at - before >= 60 * MINUTE) continue;
+      sum.pauses += 1;
+      if (wrote < (tokens.input + wrote + tokens.read) / 2) continue;
+      sum.rereads += 1;
+      sum.rereadUnits += costUnits(model, { ...tokens, input: 0, read: 0, output: 0 }, usage) ?? 0;
+    }
+    if (counted) sum.chats += 1;
+  }
+  return sum;
+}
+
+export function renderPauses(data) {
+  return [
+    `HQ's workers, the last ${data.days} days (from ${localDay(data.since)}), at API list prices`,
+    `  chats          ${data.chats}`,
+    `  steps          ${data.steps}, ${dollars(data.units)} without their helpers`,
+    `  pauses         ${data.pauses} of 5 to 60 minutes`,
+    `  read it again  ${data.rereads} of those, ${dollars(data.rereadUnits)}`,
+    `  check-ins      ${data.checkIns}, ${dollars(data.checkInUnits)}`,
+  ].join("\n");
+}
+
 function compact(n) {
   if (n === 0) return "0";
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
@@ -329,6 +424,16 @@ export function parseDays(arg) {
   return /^\d+$/.test(arg) && Number(arg) > 0 ? Number(arg) : null;
 }
 
+function pauses(args) {
+  const days = args.length > 1 ? null : parseDays(args[0] ?? "7");
+  if (days === null) {
+    console.error("usage: token-spend pauses [days]");
+    return 2;
+  }
+  console.log(renderPauses(workerPauses({ projectsDir: path.join(os.homedir(), ".claude", "projects"), days })));
+  return 0;
+}
+
 function main(argv) {
   const json = argv.at(-1) === "--json",
     args = json ? argv.slice(0, -1) : argv,
@@ -350,6 +455,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   if (what === "live") import("./live-spend.mjs").then((it) => it.main(rest));
   else if (what === "analytics") import("./analytics.mjs").then((it) => it.main(rest));
   else if (what === "jobs") import("./model-jobs.mjs").then(async (it) => (process.exitCode = await it.main(rest)));
+  else if (what === "pauses") process.exitCode = pauses(rest);
   else if (what === "runs") import("./tool-runs.mjs").then((it) => (process.exitCode = it.main(rest)));
   else process.exitCode = main(process.argv.slice(2));
 }

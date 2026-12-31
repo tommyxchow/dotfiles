@@ -5,7 +5,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { UNITS_PER_DOLLAR, render, report } from "./token-spend.mjs";
+import { UNITS_PER_DOLLAR, render, report, workerPauses } from "./token-spend.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -715,4 +715,54 @@ test("Opus 5.6, Sonnet 5.6 and Haiku 4.5 count toward the dollars", () => {
   // Fast doubles Opus 5.6 and US-only adds a tenth; Haiku 4.5 predates the US price.
   close(cost("us.anthropic.claude-opus-5-6"), 8.8);
   close(cost("claude-haiku-4-5"), 1);
+});
+
+test("pauses counts what HQ's workers read again after a pause, and what their check-ins cost", () => {
+  const home = tempFolder("worker-pauses-");
+  const chat = (name, rows) => {
+    const file = join(home, ".claude", "projects", "shop", name);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, rows.join("\n"));
+    utimesSync(file, new Date(NOW), new Date(NOW));
+  };
+  const brief = (text) =>
+    JSON.stringify({ type: "user", timestamp: at(6, 9), message: { role: "user", content: text } });
+  const step = (id, ts, { read = 0, wrote = 0, command } = {}) =>
+    JSON.stringify({
+      type: "assistant",
+      timestamp: ts,
+      message: {
+        id,
+        model: "claude-opus-5-5",
+        usage: {
+          cache_read_input_tokens: read,
+          cache_creation_input_tokens: wrote,
+          cache_creation: { ephemeral_5m_input_tokens: wrote },
+        },
+        content: command ? [{ type: "tool_use", id: `${id}-tool`, name: "Bash", input: { command } }] : [],
+      },
+    });
+  chat("worker.jsonl", [
+    brief("The cart opens at once.\n\nAsk HQ any questions in your closing message."),
+    step("a", at(6, 9, 1), { wrote: 100_000 }),
+    // Seven minutes on, the whole chat is written again: $0.50 at the five-minute price.
+    step("b", at(6, 9, 8), { wrote: 100_000 }),
+    // A check-in, written as two lines that carry the same usage: $0.02 of reading.
+    step("c", at(6, 9, 9), { read: 100_000 }),
+    step("c", at(6, 9, 9), { read: 100_000, command: "wait-for --job" }),
+    // A pause that found the chat still cached, and one of two hours, which is no pause.
+    step("d", at(6, 9, 20), { read: 100_000, command: "grep -rn 'wait-for --job' bin" }),
+    step("e", at(6, 11, 20), { wrote: 100_000 }),
+  ]);
+  chat("mine.jsonl", [brief("A chat of my own."), step("m", at(6, 9, 1), { wrote: 100_000 })]);
+
+  const data = workerPauses({ projectsDir: join(home, ".claude", "projects"), days: 1, now: NOW });
+
+  assert.deepEqual([data.chats, data.steps, data.pauses, data.rereads, data.checkIns], [1, 5, 2, 1, 1]);
+  close(dollars(data.rereadUnits), 0.5);
+  close(dollars(data.checkInUnits), 0.02);
+  close(dollars(data.units), 3 * 0.5 + 2 * 0.02);
+
+  const said = spawnSync(process.execPath, [join(here, "token-spend.mjs"), "pauses", "soon"], { encoding: "utf8" });
+  assert.equal(said.status, 2);
 });
