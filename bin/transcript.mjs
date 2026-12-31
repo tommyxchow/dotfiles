@@ -1,4 +1,4 @@
-// What docs-history and activity read from a Claude Code transcript.
+// What docs-history and activity read from a Claude Code transcript, and docs-history from a Codex one.
 import fs from "node:fs";
 
 // The last turn and the session's name are near the end, and a long session's file runs to
@@ -31,6 +31,24 @@ export function titleIn(lines) {
     .map(named)
     .filter(Boolean)
     .map((text) => JSON.parse(text))[0];
+}
+
+// A Codex turn: when it began, in ms, and what each of its tool calls ran. Codex doesn't promise this format, so one that reads
+// differently gives no calls. A turn longer than the tail begins where the tail does.
+export function codexTurn(file, id) {
+  const lines = transcriptTail(file),
+    start = lines.findLastIndex((line) => line.includes('"task_started"') && line.includes(id)),
+    rows = [];
+  for (const line of lines.slice(Math.max(0, start))) {
+    if (rows.length && !/"type":"(?:custom_tool_call|function_call)"/.test(line)) continue;
+    try {
+      rows.push(JSON.parse(line));
+    } catch {} // The tail starts in the middle of a line.
+  }
+  return {
+    began: Date.parse(rows[0]?.timestamp),
+    calls: rows.map(({ payload }) => payload?.input ?? payload?.arguments).filter((call) => typeof call === "string"),
+  };
 }
 
 // Two times in the end of a transcript, in ms, each 0 when there's none: when a person or HQ first wrote after `held`, which is

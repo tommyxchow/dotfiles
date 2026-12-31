@@ -322,7 +322,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   which Claude Code ignores on `Interrupt` and stops early when a `claude -p`
   run exits; the next turn in any session saves what that one missed. A save
   says "by" a session only for a doc its turn wrote with an edit tool. One a
-  command wrote, and every one from OpenCode, says only whose turn ended.
+  command wrote, and every one from OpenCode or Codex, says only whose turn ended.
+  Codex saves too since 2026-12-31 (my 30a), through its documented `Stop`
+  hook in `codex/hooks.json`, the one part of Codex this repo manages. A second
+  command there runs `picture.mjs --check` on the docs the turn wrote, and has
+  Codex go on once to fix them. It waits for that one, since a background
+  hook's words reach only me. Which docs a turn wrote is read from its
+  transcript, a format Codex doesn't promise: when it changes, the check goes
+  quiet and the saves go on.
   A picture replaced or deleted over a month ago is dropped once a day
   (2026-12-21, my pick), since pictures are nearly all of its size. Dropping
   one means writing the history again, so commit ids in it change; words, and

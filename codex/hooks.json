@@ -1,0 +1,22 @@
+{
+  "description": "As each turn ends: docs-history saves ~/docs in the background, and names what a doc this turn wrote breaks. One spelling that cmd, PowerShell and sh all read the same.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const h=require('os').homedir()+'/.local/',f=h+'bin/docs-history';process.argv.splice(1,0,f);if(require('fs').existsSync(f))import(require('url').pathToFileURL(f).href).catch(e=>require('fs').appendFile(h+'state/docs-history/docs-history.failures',new Date().toISOString()+' load: '+e.message.split('\\n')[0]+'\\n',()=>{}))\" hook Codex",
+            "timeout": 80,
+            "async": true
+          },
+          {
+            "type": "command",
+            "command": "node -e \"const h=require('os').homedir()+'/.local/',f=h+'bin/docs-history';process.argv.splice(1,0,f);if(require('fs').existsSync(f))import(require('url').pathToFileURL(f).href).catch(e=>require('fs').appendFile(h+'state/docs-history/docs-history.failures',new Date().toISOString()+' load: '+e.message.split('\\n')[0]+'\\n',()=>{}))\" check",
+            "timeout": 6
+          }
+        ]
+      }
+    ]
+  }
+}

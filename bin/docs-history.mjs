@@ -4,7 +4,9 @@
 //
 //   docs-history init    sets the history up and saves; the installer runs it
 //   docs-history save    saves what changed, and says why when it can't
-//   docs-history hook    the same at the end of a turn: reads the hook's JSON, prints nothing, exits 0
+//   docs-history hook [harness]
+//                        the same at the end of a turn: reads the hook's JSON, prints nothing, exits 0
+//   docs-history check   at the end of a Codex turn: tells Codex what a doc it wrote breaks (codex-docs.mjs), and exits 0
 //   docs-history trim [--dry-run]
 //                        drops pictures that were replaced or deleted over a month ago, or only lists them,
 //                        and tidies git's files. A part of `daily`.
@@ -25,6 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { answerTo } from "./codex-docs.mjs";
 import { sendJob } from "./docs-backup.mjs";
 import { countJob } from "./disk-care.mjs";
 import { packJob } from "./docs-pictures.mjs";
@@ -763,23 +766,45 @@ function init() {
   else console.log(`  ${fresh ? "SET " : "OK  "}  ~/docs keeps older versions in ~/.local/state/docs-history`);
 }
 
+// The last of what went wrong at a turn's end, where nobody sees it.
+const FAILURES = path.join(HISTORY, "docs-history.failures"),
+  FAILURES_KEPT = 100;
+function noteFailure(command, err) {
+  try {
+    // Added in one step, since two turns can end at once. Only a long one is written again.
+    fs.appendFileSync(FAILURES, `${new Date().toISOString()} ${command}: ${reasonOf(err)}\n`);
+    const lines = fs.readFileSync(FAILURES, "utf8").trimEnd().split("\n");
+    if (lines.length > 2 * FAILURES_KEPT) fs.writeFileSync(FAILURES, `${lines.slice(-FAILURES_KEPT).join("\n")}\n`);
+  } catch {}
+}
+const reasonOf = (err) =>
+  err.code === "ENOENT" && err.syscall?.startsWith("spawn")
+    ? `${path.parse(err.path ?? "git").name} is missing`
+    : (err.stderr || err.message).trim().split("\n")[0];
+
 async function main(command, option) {
-  if (command === "hook") {
-    // A failed save must never reach the turn it follows, and the next one takes what it missed.
+  if (command === "hook" || command === "check") {
+    // A failure must never reach the turn it follows, and the next save takes what this one missed.
     try {
       if (isSetUp() && fs.existsSync(DOCS) && !isAnotherRepo()) {
-        try {
-          save(JSON.parse(fs.readFileSync(0, "utf8")));
-        } finally {
-          startDaily();
-        }
+        const hook = JSON.parse(fs.readFileSync(0, "utf8"));
+        if (command === "check")
+          process.stdout.write(answerTo(hook, DOCS, { note: (err) => noteFailure(command, err) }));
+        else
+          try {
+            save(option ? { ...hook, harness: option } : hook);
+          } finally {
+            startDaily();
+          }
       }
-    } catch {}
+    } catch (err) {
+      noteFailure(command, err);
+    }
     return 0;
   }
   const dry = command === "trim" && option === "--dry-run";
   if (!["init", "save", "trim", "updates", "daily"].includes(command) || (option !== undefined && !dry)) {
-    console.error("usage: docs-history init | save | hook | trim [--dry-run] | updates | daily");
+    console.error("usage: docs-history init | save | hook [harness] | check | trim [--dry-run] | updates | daily");
     return 64;
   }
   try {
@@ -794,10 +819,7 @@ async function main(command, option) {
     else save();
     return 0;
   } catch (err) {
-    const why =
-      err.code === "ENOENT" && err.syscall?.startsWith("spawn")
-        ? "git is missing"
-        : (err.stderr || err.message).trim().split("\n")[0];
+    const why = reasonOf(err);
     if (command === "init") console.log(`  WARN  ~/docs history: ${why}`);
     else console.error(`docs-history: ${why}`);
     return 1;

@@ -75,6 +75,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer-quick` and `reviewer-deep` are the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/themes/flexoki-neutral.json` | `~/.config/opencode/themes/flexoki-neutral.json` (the theme `cli.json` picks: Herdr's Flexoki surfaces with Flexoki's own hue scales, so OpenCode 2 matches the Herdr window in light and dark) |
+| `codex/hooks.json` | `~/.codex/hooks.json` (only where Codex has its folder; Codex asks you to trust it once, and again when it changes) |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (OpenCode's full window and shared turn handling) |
 | `opencode/tc-mini/server.js` | `~/.config/opencode/plugins/tc-mini.js` (server events for Mini in Herdr) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline, or with `--job` on something they started; the installer warns when that folder is not on PATH) |
@@ -262,7 +263,11 @@ The guards' tests sit beside them in `.claude/hooks/`, and the hq hooks' tests
 in `plugins/tc/skills/hq/`. `stdin.test.mjs` feeds each guard from node to
 check it blocks or asks. A guard with a long `jq` program keeps it in a
 `.jq` file beside it, with the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
-Claude Code's status by itself. OpenCode 2 runs none of these; there,
+Claude Code's status by itself. Codex runs only `codex/hooks.json`: its `Stop`
+saves the docs in the background, and `docs-history check` has it go on once
+when a doc that turn wrote breaks what `picture.mjs --check` looks for. What
+fails at a turn's end is in `~/.local/state/docs-history/docs-history.failures`,
+at most 200 lines. OpenCode 2 runs none of these; there,
 `opencode/tc-context` sets the desktop app's context labels, saves a worker's
 last reply for `hq`, runs `docs-history` at each turn's end and gives a finished
 task's last reply to the activity log. Mini skips terminal plugins, so `tc-mini`

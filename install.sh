@@ -184,6 +184,14 @@ link ".claude/CLAUDE.md"             "$HOME/.config/opencode/AGENTS.md"
 link ".claude/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
 link ".claude/references"            "$HOME/.claude/references"
 link "CLAUDE.md"                     "$DOTFILES/AGENTS.md"
+# Codex makes its folder on first launch, and asks you to trust a new or changed hook before it runs.
+if [ -f "$HOME/.codex/hooks.json" ] && [ ! -L "$HOME/.codex/hooks.json" ] && ! cmp -s "$DOTFILES/codex/hooks.json" "$HOME/.codex/hooks.json"; then
+  printf "  WARN  ~/.codex/hooks.json has hooks of its own, so it was left alone and Codex doesn't save the docs; add the ones in codex/hooks.json to it\n"
+elif [ -d "$HOME/.codex" ]; then
+  link "codex/hooks.json"            "$HOME/.codex/hooks.json"
+else
+  printf "  SKIP  codex/hooks.json (Codex isn't set up here)\n"
+fi
 link "opencode/cli.json"             "$HOME/.config/opencode/cli.json"
 link "opencode/tc-context"           "$HOME/.config/opencode/tc-context"
 link "opencode/tc-mini/server.js"    "$HOME/.config/opencode/plugins/tc-mini.js"
@@ -378,7 +386,8 @@ set_claude_global_config leftArrowOpensAgents false
 [ ! -f "$HOME/.claude2/.claude.json" ] || set_claude_global_config leftArrowOpensAgents false "$HOME/.claude2/.claude.json"
 
 # The history that keeps older versions of the docs in ~/docs. Each turn's end
-# saves into it, through the hook in settings.json or OpenCode's tc-context.
+# saves into it, through the hook in settings.json, Codex's hooks.json or
+# OpenCode's tc-context.
 # It prints its own line, a WARN when it can't, and a missing node has its own.
 if command -v node > /dev/null 2>&1; then
   node "$DOTFILES/bin/docs-history.mjs" init || true
