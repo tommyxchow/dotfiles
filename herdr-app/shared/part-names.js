@@ -207,10 +207,10 @@ export const PARTS = {
     "leftover-*": "Usage: end a leftover program",
   },
   "tc-docs": {
+    "can-go": "Home: open autopilot",
     "today-tab": "Docs: Today",
     back: "Back",
     "home-search": "Home: search",
-    "can-go": "Home: open autopilot",
     "can-go-send": "Home: ask to change autopilot",
     "pick-*-doc": "Home: open the doc of what you picked",
     "pick-*": "Home: change what you picked",
@@ -732,7 +732,6 @@ export const DOWN = {
   "tc-side": { "space-*": "A space's row", "sheet-agent-sort-menu-button": "The menu of ways to sort agents" },
   "tc-docs": {
     "doc-*": "Docs' list: a doc",
-    "zoomed-close": "A large picture: close",
     "today-date-button": "Today: pick another day",
     "activity-date-button": "Activity: the small month to pick a day from",
     "asked-date-button": "Home: the small month to pick a day of your requests from",
@@ -768,6 +767,7 @@ export const PLACES = {
   docs: "Docs' list",
   doc: "A doc",
   activity: "Activity",
+  analytics: "Analytics",
   changes: "Changes",
   files: "Files",
   session: "A session",

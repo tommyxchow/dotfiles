@@ -20,6 +20,7 @@ import { tipOn } from "./tip.js";
 import { awayState, isAway } from "./tell-outside.js";
 import { called } from "./session-name.js";
 import { accountOf, hqAccount, local } from "./account.js";
+import { named } from "./counted.js";
 import { terminals } from "./one-read.js";
 import { same } from "./lists.js";
 import { textPx } from "./lines.js";
@@ -417,10 +418,14 @@ export function leaveControl(t, id, can, trigger, owner) {
       go = leaveOf(toldKept(LEAVE))?.go;
     menu.content(leaveCard(t, id, away, request, (cx) => askHq(address, mode, go, cx)));
   }
-  return div()
-    .min_w(0)
-    .on_click((_e, cx) => cx.stop_propagation())
-    .child(menu);
+  return (
+    div()
+      .min_w(0)
+      // The card opens by Herdr's own popover, so this is where a press on it is heard.
+      .map(named(id))
+      .on_click((_e, cx) => cx.stop_propagation())
+      .child(menu)
+  );
 }
 
 export function leaveCard(t, id, away, request, send) {

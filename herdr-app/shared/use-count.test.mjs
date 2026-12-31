@@ -317,6 +317,23 @@ test("a page someone pressed their way to counts, with the time on it and what l
   assert.equal(day.back, undefined);
 });
 
+test("every page there is counts as one you opened", async () => {
+  const { PLACES } = await loadMod("../shared/part-names.js"),
+    { PAGES } = await loadMod("../shared/pages.js");
+  assert.deepEqual(
+    PAGES.map(({ id }) => id).filter((id) => !PLACES[id]),
+    [],
+  );
+});
+
+test("closing a large picture is one press, of its button and not of the box around it", async () => {
+  const it = await open();
+  it.start();
+  it.press("tc-docs", "zoomed-close", "left", 1, T);
+  it.press("tc-docs", "zoomed-x", null, 1, T + 120);
+  assert.deepEqual(globalThis.tcCount.days[it.dayOf(T)].pressed, { "tc-docs zoomed-x": 1 });
+});
+
 test("a page an agent opened counts only once there's a sign of you on it, and time stops when you're away", async () => {
   const it = await open();
   it.start();

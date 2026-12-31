@@ -17,8 +17,9 @@ const others = {
 
 const nameless = new Set();
 // Its id can come after its handler, so it's read once the draw is over.
-const drawn = onceDrawn(([node, table]) => {
-  const id = node.elementId ?? node.arg?.id; // A list is made with its id.
+const drawn = onceDrawn(([node, table, from]) => {
+  const id = node.tcId ?? node.elementId ?? node.arg?.id; // One named for the counting, and a list is made with its id.
+  if (id === undefined && table === PARTS) nameless.add(`one with no id, ${from()}`);
   if (id !== undefined && (table === PARTS || /-button$/.test(id)))
     if (![panel, ...(others[panel] ?? [])].some((one) => partOf(one, String(id), table))) nameless.add(id);
 });
@@ -26,7 +27,12 @@ export function pressable(node, prop, button) {
   if (!panel) return;
   const down = prop === "on_mouse_down" && button === "left";
   if (!["on_click", "on_item_click"].includes(prop) && !down) return;
-  drawn([node, down ? DOWN : PARTS]);
+  const { stack } = new Error(); // Where it's made, for one with no id to say it by.
+  drawn([
+    node,
+    down ? DOWN : PARTS,
+    () => /[^\\/]+[\\/][^\\/]+\.js:\d+/.exec(stack.replace(/^.*fake-modules.*$/gm, ""))?.[0],
+  ]);
 }
 after(() =>
   assert.deepEqual(
