@@ -180,3 +180,24 @@ test("what the list of docs shows has to make sense there: the title and the fir
     /^1: It has no summary, so the list shows whatever/,
   );
 });
+
+test("what Docs would show as raw text is named by its line, with what to use instead", () => {
+  const says = (...lines) => said(doc({ rest: `## Details\n\n${lines.join("\n")}` }));
+  for (const [lines, one] of [
+    [["```mermaid", "graph TD", "a --> b", "```"], /^13: Docs shows Mermaid as raw code\. Draw it with a `draw` panel/],
+    [["> [!NOTE]", "> Mind the gap."], /^13: Docs shows a callout/],
+    [["It holds.[^1]"], /^13: Docs shows a footnote/],
+    [["<details>"], /^13: Docs shows a fold-out section/],
+    [["Term", ": what it means"], /^14: Docs shows a definition list/],
+  ]) {
+    const all = says(...lines);
+    assert.equal(all.length, 1, lines[0]);
+    assert.match(all[0], one);
+  }
+  // Quoted, they're words about them.
+  assert.deepEqual(
+    says("Leave out `[!NOTE]` and `[^1]`.", "", "````md", "```mermaid", "a --> b", "```", "[^1]: b", "````"),
+    [],
+  );
+  assert.deepEqual(says("```js", "const a = /[^b]/;", "```", "", "See [the page](https://a.b/#c)."), []);
+});

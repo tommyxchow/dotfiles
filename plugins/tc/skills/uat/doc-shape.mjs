@@ -75,6 +75,28 @@ function proseIn(source) {
   });
 }
 
+// What docs.md says Docs shows as raw text, each with what draws there.
+const RAW = [
+  [/^ {0,3}(?:> *)?\[!\w+\]/, "a callout", "Say it in a paragraph that opens with a few bold words."],
+  [/\[\^[^\]\s]+\]/, "a footnote", "Link the page in the sentence itself."],
+  [/^\s*<\/?(?:details|summary)\b/i, "a fold-out section", "Give it a heading of its own, which folds in Docs."],
+  [/^ {0,3}: {1,3}\S/, "a definition list", "Use a list whose items open with the bold term."],
+];
+// Where a block of `lines` opens that's Mermaid, past those quoted inside another block.
+function mermaidIn(lines) {
+  let fence = null;
+  return lines.flatMap((line, i) => {
+    const [, mark, kind] = /^ {0,3}(`{3,}|~{3,})\s*(\w*)/.exec(line) ?? [];
+    if (!mark) return [];
+    if (!fence) {
+      fence = mark;
+      return /^mermaid$/i.test(kind) ? [i] : [];
+    }
+    if (mark.startsWith(fence) && line.trim() === mark) fence = null;
+    return [];
+  });
+}
+
 export function shapeOf(source, file = "") {
   if (OTHER.test(file.replaceAll("\\", "/"))) return [];
   const lines = proseIn(source),
@@ -87,6 +109,14 @@ export function shapeOf(source, file = "") {
     named = main.filter(({ name }) => !OPENS.test(name) && !LAST.test(name) && !ASKED.test(name)),
     says = [],
     say = (at, words) => says.push({ line: at + 1, says: words });
+
+  for (const at of mermaidIn(source.split(/\r?\n/)))
+    say(at, "Docs shows Mermaid as raw code. Draw it with a `draw` panel of picture.mjs and embed the picture.");
+  for (const [i, line] of lines.entries()) {
+    const words = line.replace(/(`+)(?!`).*?\1/g, ""),
+      its = RAW.find(([raw]) => raw.test(words));
+    if (its) say(i, `Docs shows ${its[1]} as raw text. ${its[2]}`);
+  }
 
   // The list of docs shows the title and the first sentence of the result, and nothing around them.
   const titled = lines.findIndex((line) => /^# +\S/.test(line)),
