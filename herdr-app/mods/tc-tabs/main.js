@@ -59,7 +59,7 @@ import {
 } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
-import { agentCard, cardFacts } from "./shared/agent-card.js";
+import { agentCard, cardFacts, saysMore } from "./shared/agent-card.js";
 import { SPENT } from "./shared/spent.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS } from "./shared/pages.js";
@@ -440,18 +440,21 @@ export default class Tabs extends View {
   }
 
   // What resting on a tab opens: its agent's card. The sidebar works out what an agent is for and how far it
-  // got, so it's asked as the first card is about to open. One that's up before it answers keeps to what the tab knows.
-  cardFor(t, id, { state, about: { agent, others } }) {
+  // got, so it's asked as the first card is about to open. One that's up before it answers keeps to what the tab knows. Where that's only the
+  // name and the state the tab shows, and all of the name (`isWhole`), there's no card, and it comes with the answer.
+  cardFor(t, id, { state, about: { agent, others } }, isWhole) {
     if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCards(true);
     // A split tab can change which agent it marks while the same card stays open.
     const found = [...(told(TAB_AGENTS) ?? []), ...(told(STOPPED) ?? [])].find((one) => one.address === agent.address),
-      opened = this.cards.asOpened(id, agent.address, { known: Boolean(found), doc: found?.doc ?? null }),
-      known = opened.known ? found : null;
+      note = others.length ? `Also here: ${others.join(", ")}` : null,
+      factsOf = (one) => ({ ...cardFacts(t, one, undefined, this.cards.moving(id)), note }),
+      own = { ...agent, state: state ?? "idle" };
+    if (isWhole && !saysMore(factsOf(found ?? own))) return null;
+    const opened = this.cards.asOpened(id, agent.address, { known: Boolean(found), doc: found?.doc ?? null });
     return agentCard(t, {
-      ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }, undefined, this.cards.moving(id)),
+      ...factsOf(opened.known && found ? found : own),
       doc: opened.doc,
       leaving: (cx) => this.cards.hide(cx),
-      note: others.length ? `Also here: ${others.join(", ")}` : null,
     });
   }
   wantCards(on) {
@@ -880,14 +883,12 @@ export default class Tabs extends View {
         id = tab.id;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
       const onClose = this.closer.isLooking(id) || this.motion.has(`close-${id}`), // Its × says what it does.
+        isCutHere = () =>
+          look.squeeze || isCut(face.name, this.roomFor(tab, face, look).room, this.strip.labels.size(id, face.name)),
         says =
           drag || onClose || face.about
             ? null
-            : look.squeeze ||
-                isCut(face.name, this.roomFor(tab, face, look).room, this.strip.labels.size(id, face.name)) ||
-                face.state ||
-                face.asks ||
-                face.others.length
+            : isCutHere() || face.state || face.asks || face.others.length
               ? face.says
               : null;
       const el = this.tab(t, tab, face, look)
@@ -942,8 +943,8 @@ export default class Tabs extends View {
               card,
               t,
               tipped,
-              drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face),
-              { below: true, lights: `tab-${id}` },
+              drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face, !isCutHere()),
+              { below: true, fits: true, lights: `tab-${id}` },
             )
           : tipped,
       );

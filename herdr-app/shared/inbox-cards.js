@@ -416,6 +416,11 @@ const point = (t) =>
 // One question with what it recommends under it, beside its number, here and in the list under a doc's tab (tab-asks.js).
 // `words(part, said, color)` draws each. `asksColumn` is where the words of all of them start, so they line up.
 export const asksColumn = (questions) => Math.max(COLUMN, ...questions.map(({ id }) => columnOf(id)));
+// How wide the longest of its lines is.
+export const askPx = ({ title, options = [] }, column) => {
+  const pick = options.find((option) => option.recommended);
+  return column + Math.max(textPx(title, TEXT), pick ? textPx(`Recommended ${pickSays(pick.letter, pick)}`, TEXT) : 0);
+};
 export function askLine(t, { id, title, options = [] }, column, words) {
   const pick = options.find((option) => option.recommended),
     number = id && div().whitespace_nowrap().map(textStyle.emphasis).text_color(t.foreground).child(String(id));

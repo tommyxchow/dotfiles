@@ -14,6 +14,7 @@ import { kindIcon } from "./activity-view.js";
 import { lineCounts } from "./figures.js";
 import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
+import { textPx } from "./lines.js";
 import { ICON, LINE_HIGH, LINE_TALL, TEXT, typeSize, textStyle } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { fullBar } from "./full-bar.js";
@@ -28,7 +29,7 @@ import { openPull } from "./open-pull.js";
 import { pageArrow } from "./work-rows.js";
 import { projectOf } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
-import { spentLine } from "./spent.js";
+import { spentLine, spentOf } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
 import { agentIcon } from "./plays.js";
 import { opened, stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
@@ -45,6 +46,7 @@ const GAP = 8,
   LEAD = typeSize.lead;
 // Icons stand in a column of their own, on every card, and all its words start past it. One with no icon at its top has none.
 export const COLUMN = ICON + GAP;
+const WIDER = 1.06; // A title is semibold, a little wider.
 const past = (el, column) => (column ? div().pl(column).child(el) : el);
 
 // A color by the name plain data can carry: a theme color's, or "wrong" for the one trouble has.
@@ -340,6 +342,30 @@ function docPart(t, { id, name, task, doc, leaving = (_cx) => {} }) {
     );
 }
 
+// Whether a card would say more than the name and the state its row or tab shows already. One that wouldn't doesn't open (Tommy, 12/31).
+const PARTS = ["steps", "doing", "doc", "said", "context", "shows"];
+const isFull = (facts) =>
+  PARTS.some((part) => facts[part]) || facts.work?.length > 0 || facts.did?.length > 0 || Boolean(spentOf(facts.id));
+export const saysMore = (facts) =>
+  isFull(facts) || ["when", "note", "model", "footnote"].some((part) => facts[part]) || goalOf(facts) !== null;
+// How wide the longest line of a card with nothing but a few words is, or null for one with sentences, steps or a chart, which takes all of its width.
+function wordsPx({ id, name, icon, state, says, when, note, model, footnote, ...rest }) {
+  if (isFull({ id, ...rest }) || model || footnote || goalOf({ name, task: rest.task })) return null;
+  const { lead, quiet, isTurned } = namesOf(name, id),
+    beside = besides(isTurned ? null : breedAt(id), projectOf({ address: id, name }), true),
+    mark = stateName(state) ? ICON + 6 : 0,
+    head =
+      textPx(lead, TEXT) * WIDER +
+      (beside ? 6 + textPx(beside, TEXT) : 0) +
+      (says ? GAP + mark + textPx(says, TEXT) : 0);
+  const lines = [
+    head,
+    isTurned ? textPx(quiet, LEAD) : 0,
+    when ? mark + textPx(when, TEXT) : 0,
+    note ? textPx(note, TEXT) : 0,
+  ];
+  return (icon ? COLUMN : 0) + Math.max(...lines);
+}
 export function agentCard(theme, facts) {
   const t = opened(theme); // Or what turns on the row under it would stand still here.
   const {
@@ -370,6 +396,7 @@ export function agentCard(theme, facts) {
   // Who it is stays at the top, and what it used and how full it is at the foot, while the rest scrolls.
   return new CardParts({
     top: cardHead(t, facts, true),
+    words: wordsPx(facts),
     long: tooLong(goalOf(facts) ?? called(name, id), LEAD, wide),
     foot: foot.length > 0 && past(v_flex().gap(FOOT_GAP).children(foot), column),
     body: [

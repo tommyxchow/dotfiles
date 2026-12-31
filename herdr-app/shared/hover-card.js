@@ -49,13 +49,15 @@ export const ROWS_OVER = STEP - APART,
 // What a card says, in three: `top`, the name or the question, and `foot`, what you press and the facts people look for, stay
 // where they are, and `body`, a list of what's between them, scrolls once the card is as tall as one gets. `gap` is between
 // any two, and only a list of rows with room of their own has another. One that fits looks as if it were one piece. Each can be missing. `long` is for a top of many lines, which scrolls too.
+// `words` is how wide its longest line is, where that's known, for a card that's only as wide as that (`fits` in `card`).
 export class CardParts {
-  constructor({ top = null, body = [], foot = null, gap = STEP, long = false }) {
+  constructor({ top = null, body = [], foot = null, gap = STEP, long = false, words = null }) {
     this.top = top;
     this.body = body.filter(Boolean);
     this.foot = foot;
     this.gap = gap;
     this.long = long;
+    this.words = words;
   }
   // All of it as one piece, for a place that isn't a hover card.
   whole() {
@@ -293,6 +295,8 @@ export class HoverCards {
   // `tall` is for one that says more than a card should, and is asked for by a press.
   // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over. `amid` is the box a small trigger is in, as
   // { left, right } in the window: the card stands over the middle of what it's for, slid in only as far as that box has it, as a tooltip does.
+  // With `fits` it's as wide as its longest line, up to `width`, for one that opens by itself. Rows read down a list leave that out, so their cards
+  // agree in width as one takes another's place (ask 1101).
   // `inside` is the id of the row this trigger is a part of, for one with a card of its own: over it, this one is up in place of
   // the row's, and back on the row it's the row's again. `past` is how much further that row reaches, so both cards stand as far off.
   card(
@@ -301,7 +305,8 @@ export class HoverCards {
     trigger,
     content,
     {
-      width = WIDTH,
+      width: most = WIDTH,
+      fits = false,
       tall = null,
       inside: outer = null,
       past = 0,
@@ -336,6 +341,9 @@ export class HoverCards {
         : mine || last
           ? content(this.hears(id, mine, last?.scroll ?? this.scroll))
           : null;
+    // Kept while it's up, or a time that ticks in it would move its edge.
+    const words = fits && inside instanceof CardParts ? inside.words : null,
+      width = words === null ? most : this.asOpened(id, "width", Math.min(most, Math.ceil(words) + 2 * CARD_SIDE));
     const want = beside ? "right" : below ? "below" : "above",
       gap = (beside ? BESIDE : OVER) + past;
     const headed = head?.high ?? 0;

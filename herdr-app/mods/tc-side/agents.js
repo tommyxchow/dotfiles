@@ -62,7 +62,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { machines, hc, run, setAgentOrder, settings, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { focused, inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
-import { nameRed, nameWeight, whoWords } from "./shared/names.js";
+import { NAME_WIDER, nameRed, nameWeight, whoWords } from "./shared/names.js";
 import { goalOf } from "./work.js";
 import { animalAt, animalsNow, isNameFirst, namesOf, whoIs, withAnimal } from "./shared/who.js";
 import { hasMark } from "./shared/program-mark.js";
@@ -124,7 +124,7 @@ import {
   waitsFor,
 } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
-import { COLUMN, agentCard, goalOf as leadOf } from "./shared/agent-card.js";
+import { COLUMN, agentCard, goalOf as leadOf, saysMore } from "./shared/agent-card.js";
 import { called } from "./shared/session-name.js";
 import { appIcon } from "./shared/app-icon.js";
 import { agentIcon, rowAnimal, rowFirst } from "./shared/plays.js";
@@ -1005,9 +1005,16 @@ export class AgentList {
     );
   }
 
+  // Whether a row has less room than its name takes, with its mark beside it.
+  isCut(name, room, end) {
+    const mark = end ? endWidth(end, this.stepsPx()) : 0;
+    return textPx(name, TEXT) * NAME_WIDER > room - (mark && mark + GAP);
+  }
+
   // A row with the card that resting on it opens.
-  // `id` is for one that isn't the agent's row, with `how` its card is placed.
-  carded(t, k, row, { name, status, id = `agent-${k?.address}`, how = {} }) {
+  // `id` is for one that isn't the agent's row, with `how` its card is placed. `cut` is for a name its row can't say whole: any other
+  // card that would only say the name and state again doesn't open.
+  carded(t, k, row, { name, status, cut = true, id = `agent-${k?.address}`, how = {} }) {
     if (!k || !this.work) return row;
     const facts = () =>
       this.work.facts(
@@ -1028,14 +1035,15 @@ export class AgentList {
       );
     const card = () => {
       const it = facts(),
-        asOpened = (name) => this.cards.asOpened(id, name, it[name]);
-      const parts = agentCard(t, {
-          ...it,
-          said: asOpened("said"),
-          doc: asOpened("doc"),
-          leaving: (cx) => this.cards.goes(cx),
-        }),
         { failure } = this.work.of(k).row ?? {};
+      if (!cut && !failure && !saysMore(it)) return null;
+      const asOpened = (name) => this.cards.asOpened(id, name, it[name]);
+      const parts = agentCard(t, {
+        ...it,
+        said: asOpened("said"),
+        doc: asOpened("doc"),
+        leaving: (cx) => this.cards.goes(cx),
+      });
       // At rest with its push still failing, who has that. At work it does itself.
       if (failure && ["wrong", "waiting"].includes(status))
         parts.foot = v_flex()
@@ -1598,7 +1606,8 @@ export class AgentList {
       )
       .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
       .children(this.finishOver(t, a));
-    return this.carded(t, k, row, { name, status: a.status });
+    const cut = this.isCut(title, room, end);
+    return this.carded(t, k, row, { name, status: a.status, cut });
   }
 
   // A helper row: its icon sits under its parent's name, one step in per level. Past two
@@ -1650,7 +1659,13 @@ export class AgentList {
           ),
       )
       .when(Boolean(says), (el) => el.child(div().pl(indent).child(says)));
-    return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
+    return plain
+      ? row
+      : this.carded(t, k, row, {
+          name: helperName(k),
+          status,
+          cut: this.isCut(called(helperName(k), k.address), room, end),
+        });
   }
 
   // Every terminal by its address. A draw asks for its own, since a row that's drawn alone has to be heard asking (shared/lists.js), and what

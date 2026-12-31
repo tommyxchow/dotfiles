@@ -5,7 +5,7 @@ import { loadMod, findAll, screen, style, text } from "../test/fake-host.mjs";
 
 const { div } = await import("gpui-kit"),
   { ScrollHandle } = await import("gpui-base");
-const { CARD_ENDS, CardParts, HoverCards } = await loadMod("../shared/hover-card.js"),
+const { CARD_ENDS, CARD_SIDE, CardParts, HoverCards, WIDTH } = await loadMod("../shared/hover-card.js"),
   { Tips, tipOn } = await loadMod("../shared/tip.js"),
   { moreAt } = await loadMod("../shared/scroll-bar.js");
 const t = { border: "#333333", popover: "#111111", foreground: "#ffffff", muted: "#888888", dim: "#777777" };
@@ -839,6 +839,34 @@ test("over a small thing in a wider part, a card stands over its middle, slid in
     };
   assert.deepEqual([leftOf(170), leftOf(100), leftOf(330)], [40, 8, 72]);
   assert.equal(leftOf(330, 500), 8, "one wider than the part starts where the part does");
+});
+
+test("a doc tab's list of questions fits its words, and is as wide as it was with other docs under them", async () => {
+  const { TabAsks } = await loadMod("../shared/tab-asks.js"),
+    rows = [{ id: "q", ask: { title: "Which one?" }, action() {} }],
+    drawn = (others) =>
+      TabAsks.prototype.drawn.call({ at: -1, choose() {} }, t, { heading: "Nav", rows, others }, rows);
+  const { words } = drawn([]);
+  assert.ok(words > 40 && words < 200, `${words}px`);
+  assert.equal(drawn([{ id: "o", el: div(), action() {} }]).words, null);
+});
+
+test("a card that fits its words is as wide as the longest of them, up to a card's width, and keeps that while it's up", () => {
+  const cards = new HoverCards();
+  cards.place.at = () => ({ side: "above", sure: true });
+  Object.assign(cards, { on: "a", warm: true, up: true });
+  let words = 120;
+  const width = (fits) => {
+    const drawn = cards.card("a", t, div(), () => new CardParts({ body: [div()], words }), { fits });
+    return style(findAll(drawn, (n) => n.elementId === "a-inside")[0], "w");
+  };
+  assert.equal(width(false), WIDTH, "in a list its cards agree");
+  assert.equal(width(true), 120 + 2 * CARD_SIDE);
+  words = 130;
+  assert.equal(width(true), 120 + 2 * CARD_SIDE);
+  cards.opens("a");
+  words = 9999;
+  assert.equal(width(true), WIDTH);
 });
 
 test("a card that fits again once it moved something to its foot stays as it is until it's opened again", () => {

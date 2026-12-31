@@ -5,7 +5,8 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./hover-card.js";
-import { askLine, asksColumn } from "./inbox-cards.js";
+import { askLine, askPx, asksColumn } from "./inbox-cards.js";
+import { textPx } from "./lines.js";
 import { TEXT, cardWidth, lookOf, textStyle } from "./look.js";
 import { menuKeys } from "./menu.js";
 import { panelKeys, NEXT, NO_FILL, lit } from "./motion.js";
@@ -42,6 +43,7 @@ export class TabAsks {
       wide = Math.min(LIST_PX, width);
     const card = this.cards.card(id, t, trigger, list && (() => this.drawn(t, list, all, wide)), {
       width: wide,
+      fits: true,
       below: true,
       keys: key && ((el) => el.track_focus(this.handle).map(panelKeys(t, key))),
       // A press on the tab itself is its own to answer.
@@ -54,7 +56,7 @@ export class TabAsks {
     return card;
   }
   // One part for each of `all`, so the arrow keys can bring it into view. The heading stays over them.
-  drawn(t, { heading, rows, more }, all, width = LIST_PX) {
+  drawn(t, { heading, rows, more, others = [] }, all, width = LIST_PX) {
     const { faint, line, box } = lookOf(t),
       column = asksColumn(rows.map(({ ask }) => ask)),
       corner = box - REACH + 1,
@@ -63,6 +65,9 @@ export class TabAsks {
     // Each row's fill keeps its own room over its words, so the first is nearly at the heading.
     return new CardParts({
       gap: 0,
+      words: others.length
+        ? null
+        : Math.max(heading ? textPx(heading, TEXT) * 1.06 : 0, ...rows.map(({ ask }) => askPx(ask, column))),
       long: tooLong(heading, TEXT, width - 2 * CARD_SIDE),
       top:
         title &&

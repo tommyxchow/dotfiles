@@ -1288,6 +1288,36 @@ test("a split tab's card lists the panes other than the agent it is about", asyn
   assert.match(text(find(draw(), "card-one-inside")), /Menu.*Also here: Nav/);
 });
 
+test("no card opens where it would only say the tab's name and state again, and one with a little to say is as narrow as that", async () => {
+  const { row, cx, draw } = await open(),
+    { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js");
+  const face = (others = []) => ({ state: "done", about: { agent: { address: "t1", name: "nav" }, others } });
+  tell(TAB_AGENTS, []);
+  draw();
+  row.cards.opens("a");
+  Object.assign(row.cards, { on: "a", warm: true });
+  const card = (...of) => row.cardFor(theme(), "a", ...of);
+  assert.equal(card(face(), true), null);
+  assert.match(text(card(face(), false).whole()), /Nav/, "a name that's cut in the tab is worth a card");
+  const wide = card(face(["api"]), true).words;
+  assert.ok(wide > 0 && wide < 200, `${wide}px`);
+  row.cards.opens("a");
+  assert.equal(card(face(), true), null);
+  tell(TAB_AGENTS, [
+    {
+      address: "t1",
+      name: "nav",
+      state: "done",
+      doc: { path: "/docs/nav/plan.md", title: "Nav", at: 1, says: "Live." },
+    },
+  ]);
+  assert.match(text(card(face(), true).whole()), /Live\./, "it comes with the sidebar's answer");
+  assert.equal(card(face(), true).words, null, "one with a doc has its whole width");
+  row.cards.reset();
+  cx.notify();
+});
+
 test("the card over a tab has the animal of its session, as its row has it", async () => {
   const { row, draw } = await open();
   const { tell } = await loadMod("../shared/tell.js"),

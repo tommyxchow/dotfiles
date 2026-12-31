@@ -1665,7 +1665,9 @@ test("folded, the list opens with each agent in the group the counts have it in"
 
 test("folded, an agent's row in the list has the card it has with the sidebar open, and a press there takes both down", async () => {
   const both = async (sidebarWidth) => {
-      const page = await folded([agent("t1", "working"), agent("t2", "idle")], { sidebarWidth }),
+      const list = [agent("t1", "working"), agent("t2", "idle")],
+        terminals = list.map((a) => ({ ...a, state: "live", labels: { model: "Opus 5.6" } })),
+        page = await folded(list, { sidebarWidth, terminals }),
         rows = () => (sidebarWidth === 48 ? page.list() : page.draw());
       if (sidebarWidth === 48) page.over(true);
       assert.equal(find(rows(), "agent-t1-inside"), null, "nothing is built until it's pointed at");
@@ -1681,6 +1683,21 @@ test("folded, an agent's row in the list has the card it has with the sidebar op
   const open = await both(400);
   assert.equal(card, open.card);
   assert.equal(open.side.agents.cards.holder, null);
+});
+
+test("no card opens over an agent's row that already says all of it, unless its name is cut there", async () => {
+  const up = async (name) => {
+    const list = [agent("t1", "idle", { title: name, tab_name: name })],
+      { draw, cx, side } = await agentsPart(list, {
+        sidebarWidth: 268,
+        terminals: list.map((a) => ({ ...a, name, state: "live", labels: {}, program: undefined })),
+      });
+    find(draw(), "row-agent-t1").handlers.on_hover(true, cx);
+    side.agents.cards.warm = true;
+    return Boolean(find(draw(), "agent-t1-inside"));
+  };
+  assert.equal(await up("nav"), false);
+  assert.equal(await up("the-export-of-every-invoice-since-spring"), true);
 });
 
 test("folded, the list has the heading it has open, with how many there are and the way to sort them", async () => {

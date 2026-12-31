@@ -1353,6 +1353,7 @@ export class PageBar {
         : asks
           ? "Needs you"
           : null;
+    if (!heading && !ask && !others.length) return null; // Its tab says it all.
     const go = (command) => () => this.press(command);
     return {
       heading,
