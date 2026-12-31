@@ -236,12 +236,6 @@ export const LINES = [
   },
   // The time and the day
   {
-    id: "late",
-    about: "now",
-    fits: (f) => f.minutes >= 60 && f.minutes < 5 * 60,
-    says: (f) => `It's past ${Math.floor(f.minutes / 60)}am. The agents don't sleep, which is no reason to join them.`,
-  },
-  {
     id: "friday",
     about: "now",
     fits: (f) => f.weekday === "Friday" && f.minutes >= 15 * 60 && f.minutes < 17 * 60,

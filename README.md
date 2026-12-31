@@ -116,17 +116,17 @@ Windows Terminal settings are not linked (profiles and GUIDs are machine-local).
 OpenCode 2 still has no Windows keybind section. Use the same WT `sendInput`
 CSI-u pattern as [V1's Shift+Enter note](https://opencode.ai/docs/keybinds/#windows-terminal).
 `unbound` is not enough. OpenCode 2 does not publish these strings; they use
-that same encoding (`[13;2u` for Shift+Enter). Leave Ctrl+Shift+Tab
+that same encoding (`ESC[13;2u` for Shift+Enter). Leave Ctrl+Shift+Tab
 on WT. Store path:
 `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`.
 
 | Chord | Sequence | Why |
 | --- | --- | --- |
-| Ctrl+Tab | `[9;5u` | WT next-tab; Tab has no Ctrl byte |
-| Ctrl+Backspace | `[127;5u` | WT sends plain Backspace |
-| Ctrl+Shift+Z | `[122;6u` | same `0x1a` as Ctrl+Z |
-| Ctrl+M | `[109;5u` | same Enter as ASCII CR; Move session / new worktree |
-| Ctrl+Shift+T | `[116;6u` | WT new tab; reopen session tab |
+| Ctrl+Tab | `ESC[9;5u` | WT next-tab; Tab has no Ctrl byte |
+| Ctrl+Backspace | `ESC[127;5u` | WT sends plain Backspace |
+| Ctrl+Shift+Z | `ESC[122;6u` | same `0x1a` as Ctrl+Z |
+| Ctrl+M | `ESC[109;5u` | same Enter as ASCII CR; Move session / new worktree |
+| Ctrl+Shift+T | `ESC[116;6u` | WT new tab; reopen session tab |
 
 ## What does not get linked
 
