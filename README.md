@@ -170,6 +170,7 @@ through its `/skills` picker instead. Details live in the skill files.
 | Slash | When |
 |-------|------|
 | `/vet` | A claim, version, known issue, or "is this still true". Not "is this code correct". Reports, then waits. `quick` is a few claims, a page each. |
+| `/video` | A video from a link or file: its words from the captions, one sheet of pictures from the whole clip, then closer frames where it matters. A session picks it up by itself when you share one. |
 | `/tdd` | Build new behavior test first: name the cases, red, then the smallest code that passes. |
 | `/polish` | Shape of code you already wrote. `quick` is inline and removal-only. `project` asks which big pieces of a whole codebase could go, and picks up easy speed. |
 | `/review` | Real bugs, security, performance, edge cases, and missing pieces in pending changes. Reports; fixes only when told. `quick` is about two minutes on a small change; `deep` is for what can't be undone, and reproduces its findings. |

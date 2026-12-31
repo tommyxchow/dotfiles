@@ -22,7 +22,7 @@ Skeuomorphic design has two uses: a material that shows what a control does, and
 - **A card with a profile or a few facts**, the one I said I'd use: brushed blue metal with a foil seal. Which sample I meant is a session's reading. One rounded-rectangle shader draws it, with a highlight stretched across the grain, etched text drawn from the real HTML text, a mostly silver seal of pleated foil with two thin wedges of color, and a spring tilt toward the pointer. The blue is vivid, about `#2456c9`, and goes to sky blue where the light is strongest. Its light comes from the same side as the page's.
 - **A headline of a few large words**, as a one-off. The real text sits under it for screen readers and copying, and chrome is still out.
 
-**For a fun, creative piece, look through all of history first**: an old instrument, a craft, a map, a way of sending signals. Take how it worked as well as how it looked, since a real mechanism gives the piece something to do. This isn't for work screens.
+**For a fun, creative piece, look through all of history first**: an old instrument, a craft, a map, a way of sending signals. Take how it worked as well as how it looked, since a real mechanism gives the piece something to do. A video of one moving shows that best, and the `video` skill gets frames from a link. This isn't for work screens.
 
 ## How much of it
 

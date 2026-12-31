@@ -7,7 +7,8 @@
 # breaks without it. An empty Windows or macOS line means the tool isn't
 # checked on that platform. Elsewhere the line is the shared one when both
 # match, or a plain "install <tool>". Package ids were checked with
-# `winget show --id` and formulae.brew.sh on 2026-12-07, and Bun's with bun.com on 2026-12-23.
+# `winget show --id` and formulae.brew.sh on 2026-12-07, Bun's with bun.com on 2026-12-23, and yt-dlp's and Deno's
+# on 2026-12-31. winget's yt-dlp would bring a second ffmpeg, hence --skip-dependencies.
 MACHINE_TOOLS='
 jq|needed|winget install --id jqlang.jq -e|brew install jq|the guard hooks block every command they check, merge-guard asks on every merge, and the statusline and hq scripts break
 node|needed|winget install --id OpenJS.NodeJS.LTS -e|brew install node|pushes to the dotfiles repo stop, and the uat, retro, and hq scripts and the Herdr layout cannot run
@@ -16,7 +17,9 @@ bun|needed|winget install --id Oven-sh.Bun -e|brew install oven-sh/bun/bun|JS in
 curl|needed|winget install --id cURL.cURL -e|brew install curl|wait-for cannot tell when a server is up
 typescript-language-server|needed|bun add -g typescript-language-server|bun add -g typescript-language-server|the typescript-lsp plugin fails without a message
 chrome-devtools|optional|bun add -g chrome-devtools-mcp|bun add -g chrome-devtools-mcp|sessions cannot test a page in a clean browser or debug one in your own Chrome
-ffmpeg|optional|winget install --id Gyan.FFmpeg -e|brew install ffmpeg|uat walkthrough videos come out bigger and skip the black and frozen frame checks
+ffmpeg|optional|winget install --id Gyan.FFmpeg -e|brew install ffmpeg|uat walkthrough videos come out bigger and skip the black and frozen frame checks, and sessions get no pictures from a video
+yt-dlp|optional|winget install --id yt-dlp.yt-dlp -e --skip-dependencies|brew install yt-dlp|sessions cannot watch most videos from a link, and an old version is the usual reason YouTube fails
+deno|optional|winget install --id DenoLand.Deno -e|brew install deno|yt-dlp cannot read YouTube
 uv|optional|winget install --id astral-sh.uv -e|brew install uv|resync cannot scan updates to outside skills
 zsh|optional||brew install zsh|shell-parse-guard cannot check a command before it runs
 '

@@ -30,7 +30,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 | Tool | What it's for | Set up by |
 | --- | --- | --- |
 | **VS Code** | The Flutter debugger, and typing for longer than a small edit, which Files in Herdr does. Its settings, keys and [fonts](../README.md#what-gets-linked) come from here; its extensions don't. | me, then installer |
-| **Command-line tools** | `jq`, `node`, `gh`, `bun`, `curl`, `typescript-language-server`, `chrome-devtools`, `uv`, `ffmpeg`, and `zsh` on a Mac. [What breaks without each](../machine-tools.sh). | me |
+| **Command-line tools** | `jq`, `node`, `gh`, `bun`, `curl`, `typescript-language-server`, `chrome-devtools`, `uv`, `ffmpeg`, `yt-dlp`, `deno`, and `zsh` on a Mac. [What breaks without each](../machine-tools.sh). | me |
 | **Flutter** | Phone apps, with Android Studio, and Xcode on a Mac. | me |
 | **Ghostty** | A plain terminal, Mac only. | me, then installer |
 

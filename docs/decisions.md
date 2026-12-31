@@ -572,6 +572,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   they check the change against them. It is not a skill, since it only
   ever runs from that section, and it is not part of `uat`.
 
+- **`video` watches a video from a link (2026-12-31).** A skill, so the steps
+  load only when a video comes up and a session gets there without being told.
+  It's commands and no script, since each is one line. An X post's file comes
+  from FxTwitter, which `vet` already asks: `yt-dlp` 2026.12.12 got a 403 from
+  X on all three of its routes that day. `yt-dlp` and Deno are personal only,
+  never for a work copy.
+
 - **`learn` is the learning skill (2026-12-12).** It runs a paced topic
   session, a small build made together (2026-12-26), a debrief of what agents shipped, or a long `deep` course, with
   takeaways in `~/learning/log.md` and course progress in

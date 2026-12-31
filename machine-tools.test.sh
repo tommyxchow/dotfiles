@@ -39,11 +39,13 @@ expect windows "  WARN  jq is missing (needed): the guard hooks block every comm
   "a missing needed tool gives its winget line on Windows"
 expect macos "  WARN  jq is missing (needed): the guard hooks block every command they check, merge-guard asks on every merge, and the statusline and hq scripts break; run brew install jq" \
   "a missing needed tool gives its Homebrew line on macOS"
-expect windows "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run winget install --id Gyan.FFmpeg -e" \
+expect windows "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks, and sessions get no pictures from a video; run winget install --id Gyan.FFmpeg -e" \
   "a missing optional tool is a NOTE on Windows"
-expect macos "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run brew install ffmpeg" \
+expect macos "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks, and sessions get no pictures from a video; run brew install ffmpeg" \
   "a missing optional tool is a NOTE on macOS"
-expect other "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run install ffmpeg" \
+expect windows "  NOTE  yt-dlp is missing (optional): sessions cannot watch most videos from a link, and an old version is the usual reason YouTube fails; run winget install --id yt-dlp.yt-dlp -e --skip-dependencies" \
+  "yt-dlp is installed without the second ffmpeg winget would bring"
+expect other "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks, and sessions get no pictures from a video; run install ffmpeg" \
   "another platform gets a plain install line"
 
 expect windows "  OK    node, gh, bun, curl, typescript-language-server, chrome-devtools, uv on PATH" \
@@ -64,7 +66,7 @@ refute windows "zsh" "a tool with no Windows line is never checked on Windows"
 expect macos "  NOTE  zsh is missing (optional): shell-parse-guard cannot check a command before it runs; run brew install zsh" \
   "the same tool is checked on macOS"
 
-for tool in jq ffmpeg zsh; do
+for tool in jq ffmpeg yt-dlp deno zsh; do
   printf '#!/bin/sh\n' > "$tmp/bin/$tool"
   chmod +x "$tmp/bin/$tool"
 done
