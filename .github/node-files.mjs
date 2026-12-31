@@ -103,6 +103,8 @@ subscribe("child_process", ({ process: child }) => {
       }
     });
     child.once("close", () => {
+      // For test-seconds, which `github-tests.mjs seconds` fills from these.
+      if (process.env.CI) console.log(`\ntook ${(process.uptime() - began).toFixed(1)}s ${name}`);
       clearTimeout(slow);
       timer.stop();
     });

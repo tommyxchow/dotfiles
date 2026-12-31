@@ -10,8 +10,7 @@
 #                              part whether every file is formatted and whether the linter or the type check finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
 # two thirds of the time, and more parts make up for it. The ones covering a changed file go first, then the
-# slowest, by the seconds in test-seconds. Split into parts, the work is shared out by those seconds too, and the first part
-# holds only the covering suites, since GitHub shows what failed in a job once that job ends. CI gives the commit
+# slowest, by the seconds in test-seconds. Split into parts, the work is shared out by those seconds too. CI gives the commit
 # before the push as $BEFORE, and with `changed` the one to count from. Every part works out the same order, so none is left out:
 # it reads only what the checkout holds, and fetches nothing.
 part=${2:-1/1}
@@ -22,8 +21,8 @@ case "$1" in
 esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
-# How long each takes on GitHub, as `<seconds> <file>` a line: a suite on its Windows, and a Node file on its Linux beside seven
-# others, as a run before a push has it. A stale one only makes the parts less even.
+# How long each takes on GitHub, as `<seconds on Windows> <on Linux> <file>` a line, with 0 for not known. A stale one only makes the
+# parts less even, but then one took 11 minutes beside one of 2 (2026-12-31). `node .github/github-tests.mjs seconds` fills it from the latest runs.
 seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
 
@@ -35,22 +34,14 @@ at_once=${AT_ONCE:-$([ -n "$CI" ] && echo 2 || echo 4)}
 heap=--max-old-space-size=1024
 
 # Reads `<0 when it covers a change, else 1> <seconds> <file>` a line, the slowest first, and prints this part's: each file goes
-# to the part with the least to do so far. The first part takes as many covering ones as run at once, so it ends as soon as it can.
+# to the part with the least to do so far.
 share() {
-  awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" -v at_once="$at_once" '
-    { covering += $1 == 0; risky[NR] = $1 == 0; takes[NR] = $2; file[NR] = $3 }
-    END {
-      first = covering && parts > 1 && only != "changed" # Which runs nothing else, so its parts are even.
-      for (i = 1; i <= NR; i++) {
-        if (only == "changed" && !risky[i]) continue
-        if (first && risky[i] && i <= at_once) at = 1
-        else {
-          at = first ? 2 : 1
-          for (other = at + 1; other <= parts; other++) if (load[other] < load[at]) at = other
-        }
-        load[at] += takes[i]
-        if (at == part) print file[i]
-      }
+  awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" '
+    only != "changed" || $1 == 0 {
+      at = 1
+      for (other = 2; other <= parts; other++) if (load[other] < load[at]) at = other
+      load[at] += $2
+      if (at == part) print $3
     }'
 }
 
@@ -62,6 +53,8 @@ temp=${TMPDIR:-/tmp} # Which ends in a slash on a Mac.
 out=$(mktemp -d "${temp%/}/tc-tests-$pid-XXXXXX") && mkdir "$out/tmp" || exit 1
 trap 'rm -rf "${out:?}"' EXIT
 export out TMPDIR="$out/tmp" TEMP="$out/tmp" TMP="$out/tmp"
+# `<seconds> <file>` as this kind of computer has it, or as the other does when that's all that's known.
+awk -v at="$([ "$RUNNER_OS" = Linux ] && echo 2 || echo 1)" '{ print ($at ? $at : $1 + $2), $3 }' "$seconds" >"$out/seconds"
 # A Mac's own mktemp only looks at TMPDIR when it's given a whole path.
 if [ "$(uname)" = Darwin ]; then
   mktemp() {
@@ -97,7 +90,7 @@ nodes() {
 }
 # The Node tests named on stdin, as share reads them. One the list doesn't have takes a second or two.
 timed() {
-  SECONDS_IN=$seconds awk '
+  SECONDS_IN=$out/seconds awk '
     BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
     { print 1, ($1 in takes ? takes[$1] : 2), $1 }' | sort -k2,2nr -k3
 }
@@ -152,11 +145,10 @@ elif [ "$1" = touched ]; then
   # Not the hooks', which all run on Windows as it is.
   touched=$({ git diff --name-only --no-renames --diff-filter=d "$base" -- '*.test.sh' '*.test.mjs' ':!.claude/hooks'
     git ls-files -o --exclude-standard -- '*.test.sh' '*.test.mjs' ':!.claude/hooks'; })
-  # One that takes over a minute on Windows is left to the full run, so this stays short. The list has a Node file's seconds on
-  # Linux, which Windows takes longer than, so those count from 50.
-  long=$(SECONDS_IN=$seconds TOUCHED=$touched awk '
+  # One that takes over a minute is left to the full run, so this stays short.
+  long=$(SECONDS_IN=$out/seconds TOUCHED=$touched awk '
     BEGIN { split(ENVIRON["TOUCHED"], all, "\n"); for (i in all) here[all[i]] = 1
-      while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); if (its[1] > (its[2] ~ /\.mjs$/ ? 50 : 60) && here[its[2]]) print its[2] } }')
+      while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); if (its[1] > 60 && here[its[2]]) print its[2] } }')
   [ -z "$long" ] || { echo "over a minute, so left to the full run:"; echo "$long"; touched=$(grep -vxF "$long" <<<"$touched"); }
   [ -n "$touched" ] || { echo "no changed test file to run"; exit 0; }
   tests=$(grep '\.mjs$' <<<"$touched")
@@ -212,7 +204,7 @@ named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')
 # As share reads them, in the order they run.
 ordered=$(git ls-files -co --exclude-standard "$shell_tests" | tr '\n' '\0' | xargs -0 wc -l |
-  CHANGED=$changed NAMED=$named SECONDS_IN=$seconds awk '
+  CHANGED=$changed NAMED=$named SECONDS_IN=$out/seconds awk '
     BEGIN {
       while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] }
       n = split(ENVIRON["CHANGED"], files, "\n")

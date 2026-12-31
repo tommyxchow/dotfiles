@@ -6,7 +6,7 @@ trap 'cd /; rm -rf "${tmp:?}"' EXIT
 failed=0
 fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-unset BEFORE CI AT_ONCE TYPES_ELSEWHERE
+unset BEFORE CI AT_ONCE TYPES_ELSEWHERE RUNNER_OS
 export TEST_ROOM="$tmp/room" # Its small runs never wait for this computer's other tests.
 mkdir "$tmp/bin"; printf '#!/bin/bash\necho "$*" >>"%s/noted"\n' "$tmp" >"$tmp/bin/slow-steps"; chmod +x "$tmp/bin/slow-steps"; export PATH="$tmp/bin:$PATH"
 git config --global core.autocrlf input
@@ -161,10 +161,11 @@ files=$!
 split shell "with nothing known of the push"
 out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
 # One slow suite, and one half as slow, have a part each, and the rest share the third.
-printf '60 six.test.sh\n30 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
+printf '60 0 six.test.sh\n30 70 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
 split shell "with the seconds each takes known"
 out=$(bash "$run" shell 1/3); [ "$(ran)" = six.test.sh ] || fail "the slowest suite is alone in the first part"
 out=$(bash "$run" shell 2/3); [ "$(ran)" = a/two.test.sh ] || fail "and the next slowest in the second"
+out=$(RUNNER_OS=Linux bash "$run" shell 1/3); [ "$(ran)" = a/two.test.sh ] || fail "on Linux by what they take there"
 unset TEST_SECONDS
 
 echo more >>a/one.sh; echo more >>a/shared.sh; echo more >>notes.md; echo "echo new" >new.test.sh
@@ -178,9 +179,13 @@ split changed "of what covers a change" ".b/four.test.sh a/one-more.test.sh a/on
 rm new.test.sh; git commit -qam change
 BEFORE=$base; export BEFORE
 split shell "after a push"
-out=$(bash "$run" shell 1/3)
-[ "$(ran | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh " ] || fail "the first part holds the suites that cover the push"
-out=$(CI=true bash "$run" shell 1/3); [ "$(ran | grep -c .)" = 2 ] || fail "on CI the first part holds two, as many as run at once there"
+out=$(AT_ONCE=1 bash "$run" shell)
+[ "$(ran | head -n 3 | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh " ] || fail "the suites that cover the push go first"
+# Covering ones that are over at once leave their part room for its share of the rest.
+printf '1 1 .b/four.test.sh\n1 1 a/one-more.test.sh\n1 1 a/one.test.sh\n60 60 six.test.sh\n60 60 a/two.test.sh\n60 60 five.test.sh\n' >"$tmp/seconds"
+for part in 1/3 2/3 3/3; do
+  out=$(TEST_SECONDS="$tmp/seconds" bash "$run" shell $part); [ "$(ran | grep -cE '^(six|a/two|five)\.test\.sh$')" = 1 ] || fail "after a push the parts are even too: $part ran $(ran | tr '\n' ' ')"
+done
 BEFORE=${base//[0-9a-f]/1}; split shell "with a commit the checkout doesn't have"
 unset BEFORE
 git update-ref refs/remotes/origin/main HEAD
@@ -344,7 +349,7 @@ echo more >>a/one.sh; echo 'echo more' >>a/two.test.sh; echo 'echo slow' >>five.
 printf 'import test from "node:test";\ntest("new one", () => {});\n' >a/new.test.mjs
 mkdir -p .claude/hooks; echo 'exit 1' >.claude/hooks/new.test.sh
 printf 'import test from "node:test";\ntest("long", () => { console.log("ran long"); });\n' >a/long.test.mjs
-printf '61 five.test.sh\n51 a/long.test.mjs\n' >"$tmp/seconds"
+printf '61 9 five.test.sh\n61 9 a/long.test.mjs\n' >"$tmp/seconds"
 out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched) || fail "changed tests that pass, pass"
 [ "$(ran)" = a/two.test.sh ] || fail "touched runs the changed suites only, not what covers a changed script, a slow one or a hook's"
 grep -qx '1 shell suites and 1 Node test files this push changes ran, and all passed.' <<<"$out" || fail "and says so"

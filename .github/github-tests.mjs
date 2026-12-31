@@ -8,9 +8,11 @@
 //
 // Exit 0: every test passed. 1: one failed, or the leak check found something. 75: GitHub has no answer, and it says
 // why and how to run them on this computer by choice.
+//
+//   node .github/github-tests.mjs seconds   fills test-seconds from GitHub's latest runs, for when the parts of a run come out uneven
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,7 +28,8 @@ export const LIMITS = {
   answer: 30 * SECOND, // With no word from GitHub.
   all: 240 * SECOND,
 };
-const HERE = 75;
+const HERE = 75,
+  HERE_FILE = fileURLToPath(import.meta.url);
 
 class RunHere extends Error {}
 
@@ -288,6 +291,69 @@ async function sweep(ask) {
       await ask(`git/${ref}`, { method: "DELETE" }).catch(() => {});
 }
 
+// test-seconds with what these logs say each file took, on Windows and on Linux, each the middle one of its times. What no log has
+// keeps its own.
+export function secondsOf(old, ...logs) {
+  const files = new Map(
+    old
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split(" "))
+      .map(([windows, linux, file]) => [file, [Number(windows), Number(linux)]]),
+  );
+  for (const [at, texts] of logs.entries()) {
+    const found = texts.flatMap((text) =>
+      [
+        ...text.matchAll(/\[group\](?<file>\S+\.test\.sh) passed in (?<took>\d+)s/g),
+        ...text.matchAll(/\btook (?<took>[\d.]+)s (?<file>\S+\.test\.mjs)/g),
+      ].map(({ groups }) => ({ file: groups.file, took: Number(groups.took) })),
+    );
+    for (const [file, all] of Map.groupBy(found, ({ file }) => file)) {
+      const sorted = all.map(({ took }) => took).sort((a, b) => a - b),
+        its = files.get(file) ?? [0, 0];
+      its[at] = Math.max(1, Math.round(sorted[Math.floor(sorted.length / 2)]));
+      files.set(file, its);
+    }
+  }
+  return [...files]
+    .sort(([a, one], [b, two]) => two[0] - one[0] || two[1] - one[1] || (a < b ? -1 : 1))
+    .map(([file, its]) => `${its.join(" ")} ${file}\n`)
+    .join("");
+}
+// From the five latest green runs on main and the eight latest before a push. A file that's gone, or that takes a second or two, isn't listed.
+async function fillSeconds() {
+  const gh = async (...args) => run("gh", args, { cwd: path.dirname(HERE_FILE) }),
+    logs = async (workflow, count, wanted) => {
+      const runs = JSON.parse(
+        await gh("run", "list", "-w", workflow, "-s", "success", "-L", `${count}`, "--json", "databaseId"),
+      );
+      const jobs = await Promise.all(
+        runs.map(async (one) => JSON.parse(await gh("run", "view", `${one.databaseId}`, "--json", "jobs")).jobs),
+      );
+      const all = jobs.flat().filter(({ name }) => wanted.test(name));
+      // One that can't be had is left out, since the others say enough.
+      return (
+        await Promise.all(all.map((job) => gh("run", "view", "--job", `${job.databaseId}`, "--log").catch(() => "")))
+      ).filter(Boolean);
+    };
+  const file = path.join(path.dirname(HERE_FILE), "test-seconds"),
+    [windows, linux] = await Promise.all([logs("check.yml", 5, /windows/), logs("before-push.yml", 8, /\d\/\d/)]),
+    there = new Set(
+      (await run("git", ["ls-files", "--full-name", ":/"], { cwd: path.dirname(HERE_FILE) })).split("\n"),
+    ),
+    said = secondsOf(readFileSync(file, "utf8"), windows, linux);
+  writeFileSync(
+    file,
+    said.replace(/^.*\n/gm, (line) => {
+      const [onWindows, onLinux, name] = line.trim().split(" ");
+      return there.has(name) && Math.max(onWindows, onLinux) > 2 ? line : "";
+    }),
+  );
+  console.log(
+    `test-seconds is from ${windows.length} logs of Windows and ${linux.length} of Linux. Look at the diff before you commit it.`,
+  );
+}
+
 // With nobody at the keyboard, fail rather than wait on a sign-in, and give up on a connection that has gone quiet.
 // And never hold the index's lock for a look at it, which would fail a commit another session makes here meanwhile.
 const QUIET = {
@@ -316,5 +382,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // Never stopped halfway: gh can be renewing the sign-in, and that would sign Tommy out.
 const ghToken = async () => (await run("gh", ["auth", "token", "--hostname", "github.com"])).trim();
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
-  process.exitCode = await githubTests(process.argv[2]);
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(HERE_FILE)) {
+  if (process.argv[2] === "seconds") await fillSeconds();
+  else process.exitCode = await githubTests(process.argv[2]);
+}
