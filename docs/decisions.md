@@ -599,6 +599,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   frontmatter, so resync adds it. Do not vendor any of them into
   `plugins/tc/skills`, and do not also install them for opencode.
 
+- **`hex` and `hex-annotate` are written from the Hex program, not `gh skill`
+  (2026-12-31).** Hex asked me to update a skill that was current. It compares
+  the file byte for byte with the copy built into it, and `gh skill` rewrites
+  the header, while the Windows build holds CRLF line ends.
+  - *Pressing Hex's own buttons* lost: one of them also writes copies for
+    OpenCode, Codex and Pi, and it needs my click after every Hex update.
+  - *Keeping `gh skill`* lost, since no setting stops it adding its header.
+
 ## Plugins and outside skills
 
 - **An outside tool is personal only until I say it's fine at work (2026-12-31).** I don't want to set something

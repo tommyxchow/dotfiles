@@ -149,8 +149,29 @@ uv run --locked --script scan-skill.py <folder>...
   which has to come out `HIGH`.
 - Without `uv`, say in the report that the scan was skipped.
 
+- `hex` and `hex-annotate`, only where Hex is set up: they come from the Hex program on this computer, not
+  `gh`. Make its copies with the block under Third-party skills, read `git diff --text --no-index` of each
+  against the live one, scan them as below, and only then put them in the live ones' place.
+
 OpenCode's installer and the Herdr binaries come straight from their vendors
 and can't be read this way; report their old and new versions.
+
+### Is one behind?
+
+Nothing says so by itself, apart from Hex for its own two. These only look, so the `retro` skill's weekly look
+back runs them too. Skip what this computer doesn't have.
+
+```bash
+gh skill update --dry-run    # the skills gh installed, not the pinned ones or those with no GitHub metadata
+gh api repos/mobbin/skills/compare/<pinned commit from the dry run>...HEAD --jq '.files[].filename'
+for p in emilkowalski:emilkowalski/skills interfaces:jakubkrehel/skills; do    # two that differ: behind
+  echo "${p%%:*} have $(git -C ~/.claude/plugins/marketplaces/${p%%:*} rev-parse HEAD) theirs $(gh api repos/${p#*:}/commits/HEAD -q .sha)"
+done
+for n in hc herdr-app; do diff -q --strip-trailing-cr <(tail -n +6 ~/.claude/skills/$n/SKILL.md) <($n --skill); done
+H="$APPDATA/hex/bin/hex.com"    # on a Mac, the hex from Hex dictation below
+diff -q <("$H" annotate skill) ~/.claude/skills/hex-annotate/SKILL.md
+diff -q --strip-trailing-cr <(gh api "repos/anomalyco/hex/contents/skills/hex/SKILL.md?ref=v$("$H" --version | awk '{print $2}' | tr -d '\r')" -H 'Accept: application/vnd.github.raw') ~/.claude/skills/hex/SKILL.md
+```
 
 ## New built-ins
 
@@ -355,7 +376,7 @@ so a later resync leaves the switch as Tommy has it.
 ## Third-party skills
 
 Up to thirteen skills in `~/.claude/skills` come from somewhere other than the
-installer: five through `gh skill` on every machine, two more where Hex is set up, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
+installer: five through `gh skill` on every machine, two from the Hex program where it's set up, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
@@ -374,15 +395,25 @@ gh skill install ChromeDevTools/chrome-devtools-mcp skills/debug-optimize-lcp --
 ```
 
 `hex` lets an agent read my dictation history and fix the words Hex mishears.
-`hex-annotate` lets an agent read a screen recording made with Hex Annotate.
-Only on computers where Hex is set up (see Hex dictation above), install whichever is missing:
+`hex-annotate` lets an agent read a screen recording made with Hex Annotate. Only on computers where Hex is
+set up (see Hex dictation above), and both come from the Hex program there, never `gh skill`: Hex compares
+each file byte for byte with the copy built into it and offers an update when they differ, which a header
+`gh` adds or other line ends are enough for. So write exactly its copy, and again after a Hex update:
 
 ```bash
-gh skill install anomalyco/hex skills/hex --agent claude-code --scope user
-gh skill install anomalyco/hex skills/hex-annotate --agent claude-code --scope user
+hex_skills="hex hex-annotate"
+H="$APPDATA/hex/bin/hex.com"    # on a Mac, the hex from Hex dictation above
+new=$(mktemp -d); for n in $hex_skills; do mkdir "$new/$n"; done
+"$H" annotate skill > "$new/hex-annotate/SKILL.md"
+gh api "repos/anomalyco/hex/contents/skills/hex/SKILL.md?ref=v$("$H" --version | awk '{print $2}' | tr -d '\r')" -H 'Accept: application/vnd.github.raw' > "$new/hex/SKILL.md"
+[ -z "${APPDATA:-}" ] || perl -pi -e 's/\n/\r\n/' "$new/hex/SKILL.md"    # the Windows app holds it with CRLF line ends
 ```
 
-Only `hex-annotate` needs the switch in `hex/setup.json`. If Hex was set up before 12/22,
+After the check in Outside updates, `mkdir -p` each live folder and copy its `SKILL.md` over, then remove
+`$new`. In Hex, General › Control with an agent may still offer to install the skill for OpenCode, Codex and
+Pi. Leave that button, since it writes a second copy for each and OpenCode already reads `~/.claude/skills`.
+
+`hex annotate skill` needs the switch in `hex/setup.json`. If Hex was set up before 12/22,
 turn it on by hand with the `hex` command from Hex dictation above:
 
 ```bash
@@ -394,7 +425,7 @@ hex labs on annotate-agent-tools
 a machine where Tommy set Mobbin up: keep them there, and don't install them on
 another or call them missing.
 
-Update the first five, `hex` and `hex-annotate` one name at a time and Mobbin's four together, through the check in Outside updates,
+Update the first five one name at a time and Mobbin's four together, through the check in Outside updates,
 never with a bare `gh skill update --all`.
 
 This section is the list of third-party skills. A leftover is one it doesn't

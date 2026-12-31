@@ -99,7 +99,7 @@ same() {
 }
 same "Command-line tools" "$(cut -d'|' -f1 <<<"$MACHINE_TOOLS" | grep .)"
 same "Claude Code plugins" "$(jq -r '.enabledPlugins | to_entries[] | select(.value) | .key | sub("@.*"; "")' "$here/.claude/settings.json" | tr -d '\r')"
-same "Other people's skills" "$(sed -n 's/^gh skill install [^ ]* \([^ ]*\) .*/\1/p' "$here/docs/resync.md" | sed 's|.*/||')"
+same "Other people's skills" "$(sed -n -e 's/^gh skill install [^ ]* \([^ ]*\) .*/\1/p' -e 's/^hex_skills="\(.*\)"$/\1/p' "$here/docs/resync.md" | tr ' ' '\n' | sed 's|.*/||')"
 
 [ "$failed" = 0 ] && echo "machine-tools: all cases pass"
 exit "$failed"
