@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: 'Repo hygiene: finished worktrees, merged or stale branches, dead refs, and a bloated object store. Use for clean up branches, old worktrees, remove this worktree, prune, tidy this repo, or what is safe to delete here. Surveys first, and asks before any deletion except a clean worktree and branch already on the default branch, and a branch whose PR merged at its tip. Not for committing pending work (pass) or a loose "clean this up" while uncommitted code is pending (polish).'
+description: 'Repo hygiene: finished worktrees, merged or stale branches, dead refs, a bloated object store. Use for clean up branches, old worktrees, remove this worktree, prune, tidy this repo, or what is safe to delete here. Asks before any deletion except a clean worktree and branch already on the default branch, or a branch whose PR merged at its tip. Not for committing pending work (pass) or a loose "clean this up" with uncommitted code (polish).'
 argument-hint: "[<repo path>] [apply]"
 ---
 

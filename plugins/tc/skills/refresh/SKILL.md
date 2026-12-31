@@ -1,6 +1,6 @@
 ---
 name: refresh
-description: 'Catches a repo up: bumps packages to the latest this stack can take, applies migrations, flags security advisories, and checks AGENTS.md against vendor docs. Use for refresh this repo, upgrade everything, outdated packages, security audit, dependabot, migrate to the latest stack, or one package and a major, like "move us to zod 4". Not for updating this machine or dotfiles (docs/resync.md) or a claim about a version (vet).'
+description: 'Catches a repo up: the latest packages its stack can take, migrations, security advisories, and AGENTS.md against vendor docs. Use for refresh this repo, upgrade everything, outdated packages, security audit, dependabot, migrate to the latest stack, or one package and a major, like "move us to zod 4". Not for updating this machine or dotfiles (docs/resync.md) or a claim about a version (vet).'
 argument-hint: "[optimal | full | minimal | audit | packages | docs] [custom instructions]"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: review
-description: 'Finds real defects and missing behavior in code changes, worst first, and only reports unless asked to fix. Use for review, code review, review the diff or a PR by number, is this correct, or double check the code. For `finalize`, "final double check", and "review and pass" in either order, this runs first as the final task review, then pass applies the findings. Not for PR readiness (pr), code shape (polish), or a factual claim (vet).'
+description: 'Finds real defects and missing behavior in code changes, worst first, and only reports unless asked to fix. Use for review, code review, review the diff or a PR by number, is this correct, or double check the code. For `finalize`, "final double check", and "review and pass" in either order, this runs first, then pass applies the findings. Not for PR readiness (pr), code shape (polish), or a factual claim (vet).'
 argument-hint: "[quick | deep] [staged | unstaged | branch | all | pr <number|url>] [fix] [<focus>]"
 ---
 

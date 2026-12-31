@@ -1,6 +1,6 @@
 ---
 name: uat
-description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Use when the user says uat or qa on its own, either with a task or worker name, or a sentence whose point is to run that check, or when a change needs checking on a device. A session''s own browser drive that runs the UI reference''s checks and its critic is the browser check without this skill. A mention of either while discussing the step, a QA team or a ticket''s QA steps does not start it, and "UAT feedback" and pasted QA notes are from the user''s own testing, so they go to pr. Not a code review (review) or a PR readiness check (pr).'
+description: 'Checks a finished change in a real browser or on a device, as a user would meet it, and fixes what it finds. Use when the user says uat or qa on its own, with a task or worker name, or in a sentence whose point is to run that check, or when a change needs a device. A session''s own browser drive with the UI reference''s checks and critic is the browser check without this skill. Not when they only come up while discussing the step, a QA team, or a ticket''s QA steps. "UAT feedback" and pasted QA notes are the user''s own testing, so they go to pr. Not a code review (review) or a PR readiness check (pr).'
 argument-hint: "[<what to check>]"
 ---
 

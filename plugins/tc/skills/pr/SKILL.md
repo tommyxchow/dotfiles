@@ -1,6 +1,6 @@
 ---
 name: pr
-description: 'Owns draft PRs, review feedback, and stacks. Read its split section while planning a PR clearly past about 400 changed lines. Use for PR requests, including "get this up" or "put this up", and PR readiness: "is this ready?", "final review", and "close out the PR" check and report only; `pr ready` or "mark it ready" also flips the draft. `rebase` restacks. Without a PR, the global Git rules choose a direct commit or PR. Not a summary (tldr pr), standalone code review (review), or slice cleanup (pass). Never merges.'
+description: 'Owns draft PRs, review feedback, and stacks. Read its split section when planning a PR clearly past about 400 changed lines. Use for PR requests, including "get this up" or "put this up". "Is this ready?", "final review", and "close out the PR" check and report only; `pr ready` or "mark it ready" also flips the draft; `rebase` restacks. Without a PR, the global Git rules choose a direct commit or PR. Not a summary (tldr pr), standalone code review (review), or slice cleanup (pass). Never merges.'
 argument-hint: "[check | ready | rebase | <focus or pasted feedback>]"
 ---
 

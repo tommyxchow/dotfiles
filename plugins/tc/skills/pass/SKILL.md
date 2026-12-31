@@ -1,6 +1,6 @@
 ---
 name: pass
-description: 'Closes and commits a finished slice: applies the findings of a review already run, removes leftovers, polishes, and runs the repo check. Use for pass on its own (not mid-sentence), quick pass, final pass, close this out (no PR open), or plug the gaps. Also for `finalize`, "final double check", and "review and pass" in either order, where the review skill runs first in a fresh context. Never pushes. Not a bug hunt (review) or PR readiness (pr).'
+description: 'Closes and commits a finished slice: applies a finished review''s findings, removes leftovers, polishes, and runs the repo check. Use for pass on its own (not mid-sentence), quick pass, final pass, close this out (no PR open), or plug the gaps. Also, once the review skill ran in a fresh context, for `finalize`, "final double check", and "review and pass" in either order. Never pushes. Not a bug hunt (review) or PR readiness (pr).'
 argument-hint: "[quick] [skip polish | skip check | <focus>]"
 ---
 

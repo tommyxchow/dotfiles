@@ -1,6 +1,6 @@
 ---
 name: tldr
-description: 'Skimmable summary, answer first and detail after. Use for tldr, summarize this, or catch me up. Bare, it covers the last few messages; otherwise a topic, file, URL, pasted text, the code `changes`, `pr <number|url>`, or the whole `session`. `walk pr <number|url>` writes a reviewer walkthrough of a PR by someone else, and `report pr <url>` the one-screen report Herdr shows of any PR. Not for explaining work you just finished, or what changed in a library or version (vet).'
+description: 'Skimmable summary, answer first. Use for tldr, summarize this, or catch me up. Bare, it covers the last few messages; otherwise a topic, file, URL, pasted text, the code `changes`, `pr <number|url>`, or the whole `session`. `walk pr <number|url>` writes a reviewer walkthrough of someone else''s PR, and `report pr <url>` the one-screen report Herdr shows of any PR. Not for explaining work you just finished, or what changed in a library or version (vet).'
 argument-hint: "[<topic>|<file path>|<url>|<text>|changes|pr <number|url>|walk pr <number|url>|report pr <url>|session]"
 ---
 
