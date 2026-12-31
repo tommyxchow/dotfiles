@@ -142,7 +142,7 @@ export async function open({
     for (const _one of [row, shown]) host.command(`tc-docs.${command}`);
     await settle(3);
   };
-  return { ...shown, page, files, sent, copied, says };
+  return { ...shown, row, page, files, sent, copied, says };
 }
 export const kept = () => host.state.shared["tc.docs.comments"]?.[KEY] ?? { list: [], drafts: [] };
 // A message without how to reply to its comments and each one's id, which is never the same twice, for a test of the rest of it.

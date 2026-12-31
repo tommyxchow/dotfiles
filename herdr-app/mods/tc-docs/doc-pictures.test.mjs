@@ -408,3 +408,26 @@ test("copies aren't tidied before what was kept is read, since each would look l
     globalThis.tcDocPictures = was;
   }
 });
+
+test("the sidebar's row has pictures made ahead too, so a doc saved while no Docs page is up opens with them", async () => {
+  const { at } = folderOf();
+  writeFileSync(at("page.png"), picture(3840, 2160, 1));
+  const { row, cx } = await open({
+      body: `# Plan\n\nVerdict: good, nothing for you.\n\n![The page](${at("page.png")})\n`,
+    }),
+    asked = realProgram(),
+    { known, room } = globalThis.tcDocPictures;
+  Object.assign(globalThis.tcDocPictures, { known: new Map(), sized: new Set(), read: true, tidied: true, room: 900 });
+  Object.assign(globalThis.tcDocPicturesAhead, { did: new Map(), at: 0 });
+  cx.sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  try {
+    await row.load(cx);
+    row.docs = null; // As when the list is dropped while this waits.
+    const one = () => globalThis.tcDocPictures.known.get(at("page.png"));
+    for (const by = Date.now() + 20_000; !one()?.name && Date.now() < by;) await settle(5);
+    assert.ok(one()?.name, `${asked.length} programs`);
+    if (process.platform !== "linux") assert.match(one().name, /-960\./);
+  } finally {
+    Object.assign(globalThis.tcDocPictures, { known, room });
+  }
+});

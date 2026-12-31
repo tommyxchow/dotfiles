@@ -712,6 +712,7 @@ const STEPS = { left: "docs-image-before", right: "docs-image-after" };
 const STROKES = 24; // The most in one comment, since every panel holds a copy of it.
 const WHOLE_MS = 25_000; // As long as a picture on the page may take to be copied.
 const AGAIN_MS = 3000; // Before a whole copy that failed is tried again.
+const LIKELY_ROOM = 960; // How wide a page draws one in half of a 4K screen, for the row before any page was up.
 const LIKELY_MS = 86_400_000; // A doc saved this lately is likely to be opened, so its pictures are made ahead.
 const HOLD = 1000; // How long a resize's new heights have to come in.
 const GUESSED = 40; // How tall a part counts as that Herdr never has the time to draw, until it's on screen.
@@ -1773,7 +1774,7 @@ export default class Docs extends View {
         }, TIMER),
       );
       this.readWords(cx);
-      if (!this.row && !this.onlyPicture) this.picturesAhead(cx);
+      if (!this.onlyPicture) this.picturesAhead(cx);
       if (!this.row)
         cx.spawn(async (cx) => {
           const sessions = sessionFinder();
@@ -5514,15 +5515,19 @@ export default class Docs extends View {
       job.over = true;
     });
   }
-  // The pictures of what you're likely to open next: open and pinned docs, and those saved in the last day, the newest first.
+  // The pictures of what you're likely to open next: open and pinned docs, and those saved in the last day, the newest first. The sidebar's row
+  // does it too, since there can be no page up for days. It doesn't know how wide one is, so it goes by the last one there was.
   picturesAhead(cx) {
+    const { docs } = this; // As they are now, since there can be none by the time this goes on.
     cx.spawn(async (cx) => {
+      await recallPictures(cx);
       const rest = () => cx.sleep(this.motion.scrolling() ? SCROLLED : 20),
-        likely = ({ key, at }) => Date.now() - at < LIKELY_MS || this.pins.has(key) || this.open.includes(key);
-      await learnSizes(this.docs, rest);
+        wanted = new Set([...keptTabs(), ...openDocs()]),
+        likely = ({ key, at }) => Date.now() - at < LIKELY_MS || wanted.has(key);
+      await learnSizes(docs, rest);
       await preparePictures(
-        this.docs.filter(likely).sort((a, b) => b.at - a.at),
-        (doc) => this.pictureRoom(doc),
+        docs.filter(likely).sort((a, b) => b.at - a.at),
+        (doc) => (this.row ? LIKELY_ROOM : this.pictureRoom(doc)),
         rest,
       );
       await tidyPictures((ms) => cx.sleep(ms));

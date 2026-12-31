@@ -188,7 +188,8 @@ async function oneRun(paths, room, sleep, tell, { gone, failed }, { sizes = fals
   return [...rest];
 }
 
-// Has the pictures of these docs made before anyone opens one, one doc at a time. `room(doc)` is how wide its page draws one at most.
+// Has the pictures of these docs made before anyone opens one, one doc at a time. `room(doc)` is how wide its page draws one at most, asked only
+// until a page was up once.
 const ahead = (globalThis.tcDocPicturesAhead ??= { did: new Map(), at: 0 });
 export async function preparePictures(docs, room, rest) {
   if (Date.now() - ahead.at < LIMIT_MS) return; // Another page is at it, and the next change in any doc asks again.
