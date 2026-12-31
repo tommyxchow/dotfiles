@@ -288,7 +288,6 @@ export async function ready({ folder, room, pictures, scales = {}, within = WITH
           Object.assign(one, { name, small });
         }
       } catch (error) {
-        one.failed = String(error.message ?? error).slice(0, 300);
         // It's there and only its smaller copy isn't, so it's drawn whole.
         if (!one.name && one.from) one.name = one.from;
         else if (!one.name && one.size)
@@ -299,6 +298,7 @@ export async function ready({ folder, room, pictures, scales = {}, within = WITH
           } catch {
             /* It's gone since. */
           }
+        one.failed = String(error.message ?? error).slice(0, 300); // Only now, or an answer that goes out meanwhile says it has nothing to draw.
       }
       one.makes = null;
       void say();

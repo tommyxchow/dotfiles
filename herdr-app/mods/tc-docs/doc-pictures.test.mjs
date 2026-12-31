@@ -108,6 +108,21 @@ test("one that can't be made smaller is drawn whole, and the rest still come", a
   assert.ok(b.small);
 });
 
+// An answer can go out at any moment, and the page gives up on a picture that failed and has no name in it. This was a few of 72 on a computer
+// where nothing makes them smaller (2026-12-31).
+test("no answer says a picture failed while its whole file is still on its way", async () => {
+  const { folder, at } = folderOf(),
+    pictures = Array.from({ length: 24 }, (_, i) => at(`p-${i}.png`));
+  const bytes = picture(2560, 1440, 1);
+  for (const path of pictures) writeFileSync(path, bytes);
+  const { answers } = await run(
+    { folder, room: 1000, pictures },
+    maker([], () => true),
+  );
+  assert.equal(answers.flatMap(({ seen }) => seen).filter(({ name, failed }) => failed && !name).length, 0);
+  assert.ok(answers.at(-1).seen.every(({ name, failed }) => name && failed));
+});
+
 test("what nobody opened for longest goes first when there's too much, and a picture that's gone takes its copy along", async () => {
   const { folder, at } = folderOf(),
     DAY = 86_400_000,
