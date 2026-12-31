@@ -466,6 +466,7 @@ export default class SheetSide extends View {
             this.sayCounts();
             fitRail();
             this.sections.work.ahead(cx);
+            this.sections.work.tick(cx);
             this.sections.tellLinks();
             this.agents.countDay(cx);
             this.animals(cx);

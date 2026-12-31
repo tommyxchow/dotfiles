@@ -167,6 +167,7 @@ export class Work {
   constructor(pipeline, log, persist, isHeld = () => false) {
     this.isHeld = isHeld;
     this.heldAt = null;
+    this.lets = false;
     this.places = new Map(); // A row's id -> its place in the last order that wasn't held.
     this.pipeline = pipeline;
     this.log = log;
@@ -210,9 +211,12 @@ export class Work {
     Object.assign(row.failure, { from: own, by: own.length ? names : [known].filter(Boolean) });
   }
 
-  // Asks for the draw that lets go of a held order, since the pointer leaving a row draws only that row.
+  // Asks for the draw that lets go of a held order, since the pointer leaving a row draws only that row. Home looks here too, and one
+  // it let go of (`lets`) is still to be drawn in the list.
   tick(cx, now = Date.now()) {
-    if (this.heldAt !== null && (!this.isHeld() || now - this.heldAt >= HOLD_MS)) cx.notify();
+    if (!this.lets && (this.heldAt === null || (this.isHeld() && now - this.heldAt < HOLD_MS))) return;
+    this.lets = false;
+    cx.notify();
   }
   // Once a draw. A row that could be several sessions' is nobody's, since Git can't say which did it. HQ has no
   // task of its own, and a helper in its parent's folder is on its parent's.
@@ -266,11 +270,13 @@ export class Work {
     // Held from when the first one would move, not from when the pointer came.
     const ids = this.all.map(({ row }) => row.id),
       moves = this.places.size > 0 && this.isHeld() && ids.some((id, i) => this.places.get(id) !== i);
+    const was = this.heldAt;
     this.heldAt = moves ? (this.heldAt ?? now) : null;
     if (moves && now - this.heldAt < HOLD_MS) {
       inOrder(this.loose, (row) => row, this.places);
       inOrder(this.all, ({ row }) => row, this.places);
     } else {
+      this.lets ||= was !== null;
       this.heldAt = null;
       this.places = new Map(ids.map((id, i) => [id, i]));
     }

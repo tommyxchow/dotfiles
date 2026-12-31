@@ -308,7 +308,6 @@ export class Sections {
       this.motion?.has("prs-more") ||
       [this.cards, this.within].some((cards) => cards?.over.size > 0);
     this.work = new Work(this.pipeline, this.log, persist, isHeld);
-    cx.timer.every(1000, (cx) => this.work.tick(cx));
     this.reviews = new Reviews(cx, persist, isHeld);
     this.cloud = new Cloud(
       cx,

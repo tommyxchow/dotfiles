@@ -3314,10 +3314,9 @@ test("an update moves a pull request to the top once the pointer is off the rows
   t.mock.timers.tick(31_000); // Going down the list takes a while, and the wait is from the update.
   updated(2);
   assert.deepEqual(names(), ["1", "2", "3", "4", "Old and failed"], "none moves under the pointer");
-  // What the sidebar does each second, and whether it asked for a draw.
   const draws = () => {
     const was = page.cx.redraws;
-    page.side.sections.work.tick(page.cx);
+    page.beat();
     return page.cx.redraws > was;
   };
   t.mock.timers.tick(29_000);
@@ -3325,7 +3324,8 @@ test("an update moves a pull request to the top once the pointer is off the rows
   t.mock.timers.tick(2_000);
   assert.equal(draws(), true);
   assert.equal(names()[0], "3", "but not for one left lying there");
-  assert.equal(draws(), false, "once");
+  draws();
+  assert.equal(draws(), false, "and then it's quiet");
   updated(1);
   names();
   assert.equal(draws(), false);
