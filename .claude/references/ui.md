@@ -16,7 +16,7 @@ Read a part before the first edit it covers, and leave the ones for what you are
 | Options for me to pick from, a mockup, a design you were given, or any picture you show me | `ui-pictures.md` |
 | The close of any task that changed a screen | `ui-done.md` |
 
-Before designing or restyling a screen of mine, read `docs/design-picks.md` in the dotfiles checkout (the folder above the one `readlink ~/.claude/CLAUDE.md` prints), and look at the pictures nearest your screen. They show what I picked and what lost; the rules here win where they differ.
+Before designing or restyling a screen of mine, read `docs/design-picks.md` in the dotfiles checkout (the folder above the one `readlink ~/.claude/CLAUDE.md` prints), and look at the pictures nearest your screen. They show what I picked and what lost; the rules here win where they differ. For a new look, start from "What I'm going for" there.
 
 The accessibility lines in these files (contrast ratios, tap targets, focus, screen readers) are requirements in a repo that isn't mine or one whose instructions ask for them. In my personal apps and mods, they're defaults and looks lead, so backgrounds, gradients, illustration, display type, and logos never change just to reach a ratio. Two ratios hold everywhere: 4.5:1 for body text, and 3:1 for what a control needs to be found and read, like an icon, a focus indicator, a checkbox or toggle's state, and the border of a field with no fill to mark it. A button with a visible label doesn't need its border to reach a ratio.
 
