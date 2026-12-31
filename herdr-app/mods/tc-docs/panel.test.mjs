@@ -5787,8 +5787,8 @@ test("moving on a doc after its menu closes brings back the × without a new ent
   assert.notEqual(style(find(r.tab("Today"), "close-Today"), "opacity"), 0);
 });
 
-test("only a pinned tab has a pin, or any room for one, open or not", async () => {
-  const names = ["Today", "FAQ", "Hours"],
+test("only a pinned tab has a pin, or any room for one, and only a short name has any for its ×", async () => {
+  const names = ["Today", "FAQ", "Delivery dates"],
     ends = async (kept) => {
       const r = await bar(names.map((key) => ({ key, kept: key === kept, on: key === "FAQ" })));
       for (const key of names) r.row.motion.hovering(`tab-${key}`)(true, r.cx);
@@ -5802,8 +5802,9 @@ test("only a pinned tab has a pin, or any room for one, open or not", async () =
   r.draw();
   assert.equal(r.wide().length, names.length);
   r.wide().forEach((wide, i) => {
-    const spare = wide - namePx(names[i], 13);
-    assert.ok(spare >= 20 && spare < 24, `${names[i]} has even ends and nothing kept for its ×, got ${spare}`);
+    const spare = wide - namePx(names[i], 13),
+      least = names[i].length < 6 ? 40 : 20; // Its two ends, or one and the room of its ×.
+    assert.ok(spare >= least && spare < least + 4, `${names[i]} has ${spare}px beside it`);
   });
 });
 
@@ -5824,7 +5825,7 @@ test("letting go of the pin of a doc that asks moves neither the pin nor its nam
 });
 
 test("a doc's tab holds its width as you open another, point at one, or pin it under the pointer", async () => {
-  const docs = [{ key: "Today", kept: true }, { key: "FAQ", on: true }, { key: "Delivery dates" }],
+  const docs = [{ key: "Today", kept: true }, { key: "Late orders", on: true }, { key: "Delivery dates" }],
     r = await bar(docs),
     was = (r.draw(), r.wide());
   r.row.motion.hovering("tab-Delivery dates")(true, r.cx);
@@ -5837,7 +5838,7 @@ test("a doc's tab holds its width as you open another, point at one, or pin it u
     assert.deepEqual(other.wide(), was, `${on} open`);
   }
   r.row.strip.hover(true, r.cx);
-  r.row.press("pin=FAQ");
+  r.row.press("pin=Late orders");
   assert.deepEqual(r.wide(), was, "under the pointer");
   r.row.strip.hover(false, r.cx);
   assert.ok(r.wide()[1] > was[1], "the pin gets its own room after the pointer leaves");
@@ -5949,9 +5950,9 @@ test("a doc's tab dragged along the row lands there and stays, and a press that 
 });
 
 test("pinned tabs stay together at the start, and none goes there while the pointer is on the row", async () => {
-  const r = await dragged([{ key: "a", kept: true }, { key: "b", on: true }, { key: "c" }, { key: "d" }]);
+  const r = await dragged([{ key: "Late orders", kept: true }, { key: "b", on: true }, { key: "c" }, { key: "d" }]);
   // The only pinned one has nowhere to go, so it isn't picked up, and another goes no further than after it.
-  r.down("a", 50);
+  r.down("Late orders", 50);
   r.move(300);
   assert.equal(r.lifted(), null);
   r.drop();
@@ -5959,46 +5960,46 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   r.move(10);
   assert.equal(style(r.lifted(), "left"), r.from("b"));
   r.drop();
-  assert.deepEqual([r.pressed, r.page()], [["place=c//b"], ["a", "c", "b", "d"]]);
+  assert.deepEqual([r.pressed, r.page()], [["place=c//b"], ["Late orders", "c", "b", "d"]]);
   r.settle();
   r.settle();
 
   // From its menu, or by Next, the pointer isn't on its pin.
   r.row.strip.hover(true, r.cx);
   r.row.press("pin=d");
-  assert.deepEqual(r.names(), ["a", "d", "c", "b"], "at once");
+  assert.deepEqual(r.names(), ["Late orders", "d", "c", "b"], "at once");
   r.row.press("pin=d");
   r.row.press("place=d//");
   r.row.strip.hover(false, r.cx);
-  assert.deepEqual(r.names(), ["a", "c", "b", "d"]);
+  assert.deepEqual(r.names(), ["Late orders", "c", "b", "d"]);
   r.settle();
   r.settle();
 
   r.row.press("pin=b");
-  assert.deepEqual(r.names(), ["a", "b", "c", "d"]);
+  assert.deepEqual(r.names(), ["Late orders", "b", "c", "d"]);
   r.settle();
   r.settle();
   r.row.strip.hover(true, r.cx);
-  click(find(r.draw(), "pintab-a"), r.cx);
+  click(find(r.draw(), "pintab-Late orders"), r.cx);
   assert.deepEqual(
     [r.page(), r.names()],
     [
-      ["b", "a", "c", "d"],
-      ["a", "b", "c", "d"],
+      ["b", "Late orders", "c", "d"],
+      ["Late orders", "b", "c", "d"],
     ],
     "not under the pointer",
   );
   r.row.pressedPin = null;
-  assert.deepEqual(r.names(), ["a", "b", "c", "d"], "nor beside its pin, on the row");
-  const before = r.takes("a");
+  assert.deepEqual(r.names(), ["Late orders", "b", "c", "d"], "nor beside its pin, on the row");
+  const before = r.takes("Late orders");
   r.row.strip.hover(false, r.cx);
-  assert.deepEqual(r.names(), ["b", "a", "c", "d"]);
-  const freed = before - r.takes("a");
+  assert.deepEqual(r.names(), ["b", "Late orders", "c", "d"]);
+  const freed = before - r.takes("Late orders");
   assert.deepEqual(
     [...r.row.drag.slides.by],
     [
       ["b", before],
-      ["a", -r.takes("b")],
+      ["Late orders", -r.takes("b")],
       ["c", freed],
       ["d", freed],
     ],

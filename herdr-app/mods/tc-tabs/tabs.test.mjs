@@ -8,6 +8,7 @@ const { SHADE } = await loadMod("../shared/open-menu.js");
 const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
 const { dress, lookOf } = await loadMod("../shared/look.js");
 const { offRow } = await loadMod("../shared/beside.js");
+const { namePx } = await loadMod("../shared/tab-name.js");
 const { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
@@ -48,7 +49,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   draw();
   // As narrow as shows two of its tabs.
   const narrow = () => {
-    row.rowWidth = 520;
+    row.rowWidth = 660;
     draw();
     assert.equal(row.strip.whole, 2);
   };
@@ -116,21 +117,29 @@ test("open and closed names have the whole tab until the × comes", async () => 
   assert.deepEqual([said(two), ending(two)], [before, 0]);
 });
 
-test("a tab ends as far after its name as it starts before its picture, however its agent is doing, and a short name stays whole", async () => {
-  const names = ["HQ", "Docs", "WWWWWWWWWW", "Orders ready for collection"];
+test("the × is at the right end of every tab, and only a name of a few letters has room there for it at rest", async () => {
+  const names = ["i", "QA", "web", "Docs", "WWWWWWWWWW", "Orders ready for collection"],
+    whole = ["i", "QA", "web", "Docs"];
   for (const status of ["idle", "working", "blocked", "done", "waiting"]) {
-    const r = await open({ names, active: "HQ" });
+    const r = await open({ names, active: "QA" }),
+      ends = new Set();
     for (const pane of host.state.panes) pane.status = status;
     for (const id of names) {
-      const tab = r.tab(id);
+      const tab = r.tab(id),
+        // What's left after the name, past the tab's own end. The font here is a little wider than the row's.
+        more = style(tab, "w") - (style(tab, "pl") + 16 + 7 + style(tab, "pr")) - namePx(id, 13);
       assert.equal(style(tab, "pl") - style(tab, "pr"), 1, `${id}, ${status}`);
+      assert.ok(whole.includes(id) ? more >= 17 && more < 24 : Math.abs(more) < 7, `${id} has ${more}px over`);
       r.row.motion.hovering(`tab-${id}`)(true, r.cx);
-      const over = r.tab(id);
+      const over = r.tab(id),
+        ending = find(over, `ending-${id}`);
       assert.equal(style(over, "w"), style(tab, "w"));
-      assert.equal(style(find(over, `ending-${id}`), "opacity"), 1);
-      assert.equal(nameSeen(over) === id, id === "HQ" || id === "Docs", `${id} beside its ×`);
+      assert.equal(style(ending, "opacity"), 1);
+      ends.add(`${style(ending, "right")},${style(ending, "top")},${style(find(over, `close-${id}`), "size")}`);
+      assert.equal(nameSeen(over) === id, whole.includes(id), `${id} beside its ×`);
       r.row.motion.hovering(`tab-${id}`)(false, r.cx);
     }
+    assert.equal(ends.size, 1, [...ends].join(" and "));
   }
 });
 
@@ -365,7 +374,7 @@ test("a session alone in its tab says where it works beside the tabs, which give
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
   assert.equal(says(), "api · nav", "there's room for a notice too, which can be there for long");
-  row.rowWidth = 550;
+  row.rowWidth = 570;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
   dropNotice(notices()[0].id);
@@ -435,7 +444,7 @@ test("a tab is as wide as its name, its mark and its ×, and none changes while 
     },
     over = (on) => r.bar().on_hover(on, r.cx);
   const own = widths();
-  assert.ok(own[0] < 90, `${own[0]}`);
+  assert.ok(own[0] < 100, `${own[0]}`);
   assert.equal(own[1], TAB_MOST);
   assert.ok(own[0] < own[2] && own[2] < own[3]);
   r.row.motion.hovering("tab-Delivery dates")(true, r.cx);
@@ -745,7 +754,7 @@ test("the tab follows the name's measured width when the app font draws wider", 
   const probe = find(r.draw(), "measure-one");
   assert.ok(probe);
   probe.handlers.on_size_change({ width: 92 }, r.cx);
-  assert.ok(style(r.tab("one"), "w") >= before + 60);
+  assert.ok(style(r.tab("one"), "w") >= before + 45);
   assert.equal(nameSeen(r.tab("one")), "one");
   assert.equal(Boolean(find(r.draw(), "measure-one")), false, "don't lay out a second copy on every draw");
   host.state.theme = new Proxy(theme(), {
@@ -778,6 +787,23 @@ test("a closed tab taking a tiny tab's place keeps its picture and skips the ×"
   assert.equal(findAll(next, (n) => n.arg === claude.icon).length, 1);
 });
 
+test("a short tab that comes where a shorter one closed under the pointer has its × there too", async () => {
+  for (const [gone, next] of [
+    ["web", "Docs"],
+    ["web", "tests"],
+    ["QA", "Home"],
+  ]) {
+    const r = await open({ names: ["one", gone, next] }),
+      before = style(r.tab(gone), "w");
+    r.bar().on_hover(true, r.cx);
+    r.row.motion.hovering(`tab-${gone}`)(true, r.cx);
+    r.tab(gone);
+    host.state.spaces = spacesOf(["one", next], "one");
+    const tab = r.tab(next);
+    assert.deepEqual([style(tab, "w"), style(find(tab, `ending-${next}`), "opacity")], [before, 1], `${gone}, ${next}`);
+  }
+});
+
 test("even on an open tab the × can't reach over the picture", async () => {
   const r = await open();
   r.row.motion.hovering("tab-one")(true, r.cx);
@@ -786,7 +812,7 @@ test("even on an open tab the × can't reach over the picture", async () => {
     { icon: "shell.svg", name: "A long tab title" },
     { open: true, squeeze: true, wide: 36 },
   );
-  assert.equal(room.cross, null);
+  assert.equal(room.cross, false);
 });
 
 test("leaving a tab resets the 200ms even when the pointer returns to the very same ×", async (t) => {

@@ -18,7 +18,7 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
-import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
+import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle } from "./look.js";
 import { uiFont } from "./interface-font.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
@@ -32,7 +32,7 @@ import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
-import { BADGE, CROSS_ROOM, ON_CORNER, besideCross } from "./tab-cross.js";
+import { CROSS_ROOM, besideCross, besideName } from "./tab-cross.js";
 import { NARROW, TabStrip } from "./tab-strip.js";
 import { BAR_ROOM } from "./scroll-bar.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -606,8 +606,12 @@ export class PageBar {
     // last and never closes the doc.
     const held = (doc) => doc.kept || this.pressedPin?.key === doc.key,
       tail = (doc) => (doc.unsent ? MARKED : 0) + (doc.asks ? MARKED : 0) + (held(doc) ? PINNED : 0),
-      around = (doc) => 2 * SIDE + tail(doc),
-      wants = (doc) => around(doc) + namePx(doc.name, strip.labels.size(doc.key, doc.name));
+      // A pinned one has no ×, and the mark of unsent comments stays beside it.
+      wants = (doc) => {
+        const size = strip.labels.size(doc.key, doc.name),
+          end = SIDE + tail(doc) - (doc.unsent ? MARKED : 0);
+        return 2 * SIDE + tail(doc) + (held(doc) ? namePx(doc.name, size) : besideName(doc.name, end, size));
+      };
     strip.fit(
       open.map((doc) => ({ id: doc.key, name: doc.name, want: wants(doc) })),
       room,
@@ -660,11 +664,9 @@ export class PageBar {
         size = strip.labels.size(doc.key, doc.name),
         kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
         { least, cross } = besideCross(doc.name, most, after - kept, doc.on, size),
-        closes = !held(doc) && cross,
+        closes = cross && !held(doc),
         points = this.motion.has(id) || this.motion.has(`close-${doc.key}`),
-        over = !lifted && strip.cross.show(doc.key, points, !plain && Boolean(closes)),
-        covers = over && cross === "end", // The × is over what follows the name.
-        onCorner = cross === "corner",
+        over = !lifted && strip.cross.show(doc.key, points, !plain && closes),
         named = over ? least : most;
       const { corner, rim, page } = lookOf(t),
         tall = fits || solo ? ROW : 32 - BAR_ROOM;
@@ -679,11 +681,11 @@ export class PageBar {
         .map((e) => (title ? e.min_w(0).w(wide(doc)) : strip.sized(e, wide(doc))))
         .flex_none()
         .pl(SIDE)
-        .pr(covers ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
+        .pr(over ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
         .gap(BESIDE_NAME)
         .items_center()
-        // A pin is right after its word, also in a tab with room to spare. A × stands at the end, under the pointer that closes one after another.
-        .when(!held(doc), (e) => e.justify_between())
+        // A pin and the mark of unsent comments are right after its word, also in a tab with room to spare.
+        .when(!held(doc) && !doc.unsent, (e) => e.justify_between())
         .cursor_pointer()
         .text_size(TEXT)
         .map(textStyle.label)
@@ -749,7 +751,7 @@ export class PageBar {
                 .text_color(t.muted)
                 .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
                 .child(svg(`${OWN}/message-square.svg`).size(ICON)),
-            !covers &&
+            !over &&
               (doc.asks
                 ? doc.on && listed
                   ? arrow(t.needs_words)
@@ -758,21 +760,12 @@ export class PageBar {
             held(doc) && this.pin(t, doc, plain).ml(-2),
           ].filter(Boolean),
         )
-        .when(Boolean(closes) && !plain, (e) =>
+        .when(closes && !plain, (e) =>
           e.child(
-            shortButton(t, `close-${doc.key}`, onCorner ? BADGE : 20, { color: onCorner ? t.foreground : t.dim })
+            shortButton(t, `close-${doc.key}`, 20, { color: t.dim })
               .absolute()
-              .map((el) =>
-                onCorner
-                  ? el
-                      .top(ON_CORNER.top)
-                      .right(ON_CORNER.right)
-                      .rounded(BADGE / 2)
-                      .bg(tipFill(t))
-                      .border_1()
-                      .border_color(rim)
-                  : el.top((tall - 20) / 2).right(4),
-              )
+              .top((tall - 20) / 2)
+              .right(4)
               .when(!over, (e) => e.opacity(0))
               .accessibility_label("Close")
               .map(tipOn(t, `close-${doc.key}`, "Close"))
@@ -789,7 +782,7 @@ export class PageBar {
                   },
                 ),
               )
-              .child(svg(`${OWN}/x.svg`).size(onCorner ? 8 : 12)),
+              .child(svg(`${OWN}/x.svg`).size(12)),
           ),
         );
       if (lifted) return el;
@@ -852,11 +845,9 @@ export class PageBar {
             // Nothing is cut where all fit, so a lifted one has its whole shadow, and where they don't there's room for it over and under.
             .when(!drag.isUp || !fits, (e) => e.overflow_hidden())
             .when(drag.isUp && !fits, (e) => e.py(8).my(-8))
-            // Nor is a × on a corner.
-            .when(!drag.isUp, (e) => e.pt(-ON_CORNER.top).mt(ON_CORNER.top).pr(-ON_CORNER.right).mr(ON_CORNER.right))
             .map((e) =>
               // A swipe draws only what's in this, so it's as wide as the room for tabs, and the list's button stays where it is.
-              fits || solo ? e : e.flex_none().w(strip.seen - GAP - (drag.isUp ? 0 : ON_CORNER.right)),
+              fits || solo ? e : e.flex_none().w(strip.seen - GAP),
             )
             // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
             .child(

@@ -1,22 +1,24 @@
-// The × of a window tab or an open doc. Nothing is kept free for it: a tab ends as far after its name as it starts before its picture, and
-// under the pointer the name gives up its end. A name too short for that stays whole, and its × sits on the tab's corner.
+// The × of a window tab or an open doc, at the tab's right end. A tab ends as far after its name as it starts before its picture, and under the
+// pointer the name gives up its end. Only a name of a few letters has nothing to give, so its tab has that room at rest too.
 import { firstLetters, namePx } from "./tab-name.js";
 
 // What the name leaves from the tab's end: the drawn × is as far from the letters as from that end, about 11px either way.
 export const CROSS_ROOM = 30;
-// The × on a corner: how large it is, and how far it reaches past the tab, which keeps it off the name's last letter.
-export const BADGE = 16,
-  ON_CORNER = { top: -4, right: -7 };
+// What a name keeps beside it: "Home" whole, or of a longer one two plain letters and the three that fade.
+const KEEPS = 40;
 
-// Where the × of a tab goes, with the room the name has beside it. `most` is its room at rest and `end` what's after that. A name that's whole
-// there keeps most of itself beside its ×, or all of it with the × on the corner. One cut already keeps two letters, or none if it's open.
+// The room a name wants to be whole at rest, with `end` after it, on a tab that has a ×.
+export const besideName = (name, end, size) => {
+  const all = namePx(name, size);
+  return Math.max(all, Math.min(all, KEEPS) + CROSS_ROOM - end);
+};
+// Whether a tab has its ×, and what its name has beside it. `most` is the name's room at rest and `end` what's after that. With less room than
+// it wants, as in a full row or where a narrower tab just closed, a name keeps two letters, or none if it's open.
 export function besideCross(name, most, end, open, size) {
-  const least = Math.min(most, most + end - CROSS_ROOM),
-    all = namePx(name, size);
-  if (all <= most) return least >= all * 0.6 ? { least, cross: "end" } : { least: most, cross: "corner" };
+  const least = Math.min(most, most + end - CROSS_ROOM);
   return least >= (open ? 0 : namePx(firstLetters(name, 2), size))
-    ? { least, cross: "end" }
-    : { least: most, cross: null };
+    ? { least, cross: true }
+    : { least: most, cross: false };
 }
 
 // Herdr gives the inner control the press first. Leave both events to the tab if the button
