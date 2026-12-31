@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { hold, replaceFile } from "./replace-file.mjs";
 import { BRIEF, UNITS_PER_DOLLAR, localDay, priceKey, report } from "./token-spend.mjs";
 

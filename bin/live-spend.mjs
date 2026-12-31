@@ -18,7 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { replaceFile } from "./replace-file.mjs";
 import { PRICED, TYPES, UNITS_PER_DOLLAR, costUnits, tokensOf, windowStart } from "./token-spend.mjs";
 

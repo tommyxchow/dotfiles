@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { KEEP_DAYS, dayOf } from "../herdr-app/shared/activity.js";
 import { isModelName } from "../herdr-app/shared/usage.js";
 import { replaceFile } from "./replace-file.mjs";

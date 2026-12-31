@@ -8,7 +8,7 @@
 // prompt on a Mac, another package manager than the project's (the package guard
 // decides), and a lookup subagent on Fable.
 //
-//   node watch.mjs --hours N  the rule breaks in the last N hours
+//   node transcripts.mjs --hours N  the rule breaks in the last N hours
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -581,7 +581,7 @@ export function run({ projectsDir, hours, now = Date.now(), askGuard: ask = askP
 function main(argv) {
   const hours = argv.length === 2 && argv[0] === "--hours" ? Number(argv[1]) : 0;
   if (!(hours > 0)) {
-    console.error("usage: watch.mjs --hours N");
+    console.error("usage: transcripts.mjs --hours N");
     return 2;
   }
   const lines = run({ projectsDir: path.join(os.homedir(), ".claude", "projects"), hours });

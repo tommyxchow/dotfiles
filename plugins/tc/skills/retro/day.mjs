@@ -51,7 +51,7 @@ import {
   scan,
   sessionLabel,
   stripMessages,
-} from "../hq/watch.mjs";
+} from "../hq/transcripts.mjs";
 
 // The top-model role in hq's dispatch.md model list.
 const TOP_MODEL = /fable/i;
@@ -534,7 +534,7 @@ export function pushTarget(command, cwd = "") {
 const OWN_MISS =
   /\bmy (?:own )?(?:miss|mistake)\b|\bI should(?: have|['’]ve) (?!(?:it|this|that|these|those|the|an?|one|them|more|some|news|my|your|both|all)\b)/i;
 
-// One pass over a main transcript for what watch.mjs's scan doesn't keep.
+// One pass over a main transcript for what transcripts.mjs's scan doesn't keep.
 function readMain(file, label, window, out, { id, isHq = false, isYours = isHq } = {}) {
   const models = new Map();
   const commands = {};

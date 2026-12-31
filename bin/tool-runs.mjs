@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { localDay, parseDays, tokensOf, windowStart } from "./token-spend.mjs";
 
 const minute = 60_000;

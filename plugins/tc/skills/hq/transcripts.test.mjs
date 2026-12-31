@@ -1,11 +1,20 @@
-// Tests for watch.mjs. Run: node --test plugins/tc/skills/hq/watch.test.mjs
+// Tests for transcripts.mjs. Run: node --test plugins/tc/skills/hq/transcripts.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { askPackageGuard, commandBreaks, cookiesIn, emptyState, fileLines, minutes, run, scan } from "./watch.mjs";
+import {
+  askPackageGuard,
+  commandBreaks,
+  cookiesIn,
+  emptyState,
+  fileLines,
+  minutes,
+  run,
+  scan,
+} from "./transcripts.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 import { under } from "../../../../herdr-app/test/under.mjs";
 
@@ -95,7 +104,7 @@ function transcript(name = "worker", start = START) {
           content: `Another Claude session sent a message:\n<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>`,
         },
       }),
-    // Keys in the order Claude Code writes them, which watch.mjs's quick filter reads.
+    // Keys in the order Claude Code writes them, which transcripts.mjs's quick filter reads.
     result: (minute, toolId, text, isError = false) =>
       add({
         type: "user",
@@ -529,11 +538,12 @@ test("the command prints the last hours' rule breaks, and refuses a run with no 
   // The command reads the projects folder under the home folder.
   cpSync(session.projectsDir, join(home, ".claude", "projects"), { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home };
-  const watch = (...args) => spawnSync(process.execPath, [join(here, "watch.mjs"), ...args], { env, encoding: "utf8" });
-  const listed = watch("--hours", "1");
+  const breaks = (...args) =>
+    spawnSync(process.execPath, [join(here, "transcripts.mjs"), ...args], { env, encoding: "utf8" });
+  const listed = breaks("--hours", "1");
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /force push: git push --force/);
-  const bare = watch();
+  const bare = breaks();
   assert.equal(bare.status, 2);
-  assert.match(bare.stderr, /usage: watch\.mjs --hours N/);
+  assert.match(bare.stderr, /usage: transcripts\.mjs --hours N/);
 });

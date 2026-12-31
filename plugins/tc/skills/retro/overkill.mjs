@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { allEntries } from "../../../../bin/activity.mjs";
 import { partsOf } from "../../../../herdr-app/shared/ship-times.js";
-import { listTranscripts } from "../hq/watch.mjs";
+import { listTranscripts } from "../hq/transcripts.mjs";
 import { dayName, localDay } from "./day.mjs";
 
 const REPO = fileURLToPath(new URL("../../../..", import.meta.url));

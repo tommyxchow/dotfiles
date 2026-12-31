@@ -22,7 +22,7 @@ case "$input" in
   *) checked ;;
 esac
 
-# hq's watch.mjs runs this by a Windows path, with backslashes.
+# hq's transcripts.mjs runs this by a Windows path, with backslashes.
 here="${BASH_SOURCE[0]//\\//}"
 case "$here" in */*) here="${here%/*}" ;; *) here=. ;; esac
 parsed=$(jq -r -L "$here" -f "$here/package-guard.jq" <<<"$input") || exit 1

@@ -1,4 +1,4 @@
-import { fileLines } from "./watch.mjs";
+import { fileLines } from "./transcripts.mjs";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

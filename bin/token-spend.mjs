@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
+import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 
 // Dollars per million tokens: base input, 5-minute cache write, 1-hour cache
 // write, cache read, output. Read from

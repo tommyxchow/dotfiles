@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileLines, listTranscripts } from "./watch.mjs";
+import { fileLines, listTranscripts } from "./transcripts.mjs";
 import { questions, questionHash, claims, brokenLinks, turnOf, waitsForUser } from "./turn-check.mjs";
 import { screen, guideReads } from "./screen-read.mjs";
 
