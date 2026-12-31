@@ -180,10 +180,10 @@ function cleanup(action, setup) {
       `export HOME="$1"
        cd "$HOME/L1" || exit 1
        flock() { :; }
-       ps() { echo "\${program-Xvfb}"; }
+       pgrep() { [ "$2" = "\${program-Xvfb}" ] && printf '%s\\n' \${screens-4242}; }
        readlink() {
          case "$1" in
-           /proc/4242/fd/1) echo "$HOME/\${screen-L1}/state/herdr-cloud/xvfb.log" ;;
+           /proc/4242/fd/1 | /proc/4141/fd/1) echo "$HOME/\${screen-L1}/state/herdr-cloud/xvfb.log" ;;
            /proc/77/cwd) echo "$HOME/$owner/repo" ;;
          esac
        }
@@ -257,6 +257,13 @@ test("a closed or killed window releases only the screen logging to its own fold
       assert.equal(cleanup(action, `screen=${owner}`).said, owner === "L1" ? "stop 4242" : "", `${action} ${owner}`);
     }
   }
+});
+
+test("a screen started before the one it knows of is ended too", () => {
+  for (const action of ["close", "mind"])
+    assert.equal(cleanup(action, "screens='4141 4242'").said, "stop 4141\nstop 4242");
+  // Cut off as it came up, so nothing names it.
+  assert.equal(cleanup("close", "rm state/herdr-cloud/display").said, "stop 4242");
 });
 
 test("closing a window there keeps no lock for the screen that starts meanwhile and stays", () => {

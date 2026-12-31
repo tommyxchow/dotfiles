@@ -82,6 +82,11 @@ screen_up() {
     DISPLAY="$number" xdotool getdisplaygeometry >/dev/null 2>&1
 }
 start_screen() {
+  # One that no longer answers would stay for good once the file names the next.
+  local old
+  for old in $(pgrep -x Xvfb || true); do
+    [ "$(readlink "/proc/$old/fd/1")" != "$state/xvfb.log" ] || kill "$old" 2>/dev/null || true
+  done
   # It picks a free number itself. Room for a window as large as a 4K screen, since a larger one is cut to it.
   rm -f "$state/display.new"
   setsid nohup Xvfb $screen_options 3>"$state/display.new" >"$state/xvfb.log" 2>&1 </dev/null 9>&- &

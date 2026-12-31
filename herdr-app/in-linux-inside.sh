@@ -21,13 +21,14 @@ stop_it() {
     rm -f "$box/running"
   fi
 }
-# Under this turn's lock. A display number and even a pid can be reused by another turn.
+# Under this turn's lock. Every screen that logs in this turn's folder, and not only the one named there: a second one that starts, or
+# a start that's cut off, leaves an older one no file names, which kept this Linux up for 30 hours (2026-12-30).
 stop_screen() {
-  local state="$XDG_STATE_HOME/herdr-cloud" display pid
-  { read -r display pid <"$state/display"; } 2>/dev/null || return 0
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$(ps -p "$pid" -o comm=)" = Xvfb ] &&
-    [ "$(readlink "/proc/$pid/fd/1")" = "$state/xvfb.log" ] || return 0
-  kill "$pid" 2>/dev/null && rm -f "$state/display"
+  local state="$XDG_STATE_HOME/herdr-cloud" pid
+  for pid in $(pgrep -x Xvfb); do
+    [ "$(readlink "/proc/$pid/fd/1")" != "$state/xvfb.log" ] || kill "$pid" 2>/dev/null
+  done
+  rm -f "$state/display"
 }
 close_it() {
   # Don't pass on the locks, which a screen that starts here would keep.
