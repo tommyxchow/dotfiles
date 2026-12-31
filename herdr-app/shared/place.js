@@ -8,11 +8,13 @@ import { settings } from "herdr";
 
 // How near the window's edge anything comes, in window px, which is where Herdr stops it too.
 export const EDGE = 8;
+// How short a room can come out at a zoom though the box fits it to the pixel.
+export const HAIR = 0.01;
 const OTHER = { above: "below", below: "above", left: "right", right: "left" };
 
 // `room` is how far each side goes, and `need` how far it has to.
 export const sideOf = (wanted, need, room) =>
-  room[wanted] >= need || room[wanted] >= room[OTHER[wanted]] ? wanted : OTHER[wanted];
+  room[wanted] >= need - HAIR || room[wanted] >= room[OTHER[wanted]] ? wanted : OTHER[wanted];
 
 // The window's edges at the person's zoom. A test has none, and then everything fits.
 export function windowRoom() {

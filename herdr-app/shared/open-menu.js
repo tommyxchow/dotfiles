@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { openOverlay, props, settings } from "herdr";
 import { FLOAT_PAD, ROW, raised } from "./look.js";
 import { Motion, pop } from "./motion.js";
-import { placed, slideFrom, unzoomed, windowRoom } from "./place.js";
+import { HAIR, placed, slideFrom, unzoomed, windowRoom } from "./place.js";
 
 // As far as a menu's shadow (`raised.menu`) can be seen in light, where it's darkest: anything less ends it in a straight edge.
 export const SHADE = { left: 80, top: 48, right: 80, bottom: 120 };
@@ -33,7 +33,7 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
     up = side === "above";
     // Where there's room on neither side it slides over what was pressed.
     const kept = (from, size, least, most) =>
-        from >= least && from + size <= most ? from : held(from, least + CLEAR, most - CLEAR - size),
+        from >= least - HAIR && from + size <= most + HAIR ? from : held(from, least + CLEAR, most - CLEAR - size),
       room = (side, px) => held(px, 0, SHADE[side]);
     const x = kept(end ? box.x + box.width - width : box.x, width, view.left, view.right),
       y = kept(up ? box.y - gap - tall : box.y + box.height + gap, tall, view.top, view.bottom);

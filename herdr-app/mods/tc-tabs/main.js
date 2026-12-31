@@ -566,8 +566,12 @@ export default class Tabs extends View {
               },
               (_e, cx) => {
                 if (this.twice) return;
-                // Clear of the row's own edge, as a tab's card is.
-                const clear = this.under && { ...this.under, height: this.under.height + BELOW };
+                // Clear of the row's own edge, as a tab's card is, and out to the tab's right edge, which the question lines up with.
+                const clear = this.under && {
+                  ...this.under,
+                  width: this.under.width + CROSS_AT * (settings().zoom ?? 1),
+                  height: this.under.height + BELOW,
+                };
                 this.closer.press("tab", tab.id, clear, cx, (cx) => {
                   this.cards.hide(cx); // It would lie over the question.
                   this.motion.over.clear(); // As in `hang`.
@@ -907,11 +911,9 @@ export default class Tabs extends View {
           this.cards.hide(cx);
           this.down(cx);
           this.middle = id;
-          // As low as the one its × opens, and with Close under the pointer.
+          // As low as the one its × opens, and on the same edge of the tab.
           this.under = e.bounds && {
             ...e.bounds,
-            x: e.position.x,
-            width: 0,
             height: e.bounds.height - (ROW - CROSS) / 2 + BELOW,
           };
         })

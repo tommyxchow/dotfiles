@@ -7,7 +7,6 @@
 import { closeOverlay, settings } from "herdr";
 import { boxesOf } from "./deliver.js";
 import { wake } from "./tell.js";
-import { SOLID_MIN } from "./buttons.js";
 import { openDialog } from "./dialog.js";
 import {
   closePane,
@@ -25,9 +24,9 @@ import {
   stillSends,
   tabAsks,
 } from "./close-tab.js";
-import { overflows, textPx } from "./lines.js";
+import { overflows } from "./lines.js";
 import { latest } from "./lists.js";
-import { TEXT, typeSize } from "./look.js";
+import { typeSize } from "./look.js";
 import { openMenu } from "./open-menu.js";
 import { panes, spaces } from "./one-read.js";
 import { windowRoom } from "./place.js";
@@ -275,7 +274,7 @@ export class CloseAsk {
       cx.notify();
     });
   }
-  // `bounds` is the ×, in window px. `leaving` is for what would lie over the question or stay lit under it.
+  // `bounds` is what the question lines up with, in window px: the tab, or the × where that stands alone. `leaving` is for what would lie over the question or stay lit under it.
   press(pressed, on, bounds, cx, leaving = null) {
     if (this.isLooking(on)) return;
     this.quiet = null;
@@ -344,18 +343,15 @@ export function asking(on, by = null) {
 
 // "Close" says it all beside its name, but not where the space goes too.
 export const actionOf = (it) => (it?.whole ? it.action : "Close");
-// Its Close is right under the ×, wherever the window has room for that.
+// Its right edge is on the right edge of what it asks about, as a menu's is on its button's, and it stays inside the window (Tommy, 12/31).
 function askUnder(what, id, bounds, check = new CloseCheck(what, id)) {
   const { width, pad, line } = UNDER,
     zoom = settings()?.zoom ?? 1,
     room = windowRoom(),
     it = closing(what, id),
-    middle = width - pad - 1 - Math.max(SOLID_MIN, textPx(actionOf(it), TEXT) + 26) / 2,
     titled = overflows(it?.title ?? "", width - 2 * (pad + 1), typeSize.summary) ? 2 : 1, // A long name takes a second line.
     height = 2 * (pad + 1) + 21 * titled + 4 + line * Math.max(2, check.lines().length + (it?.also ? 2 : 0)) + pad + 28;
-  const x =
-    bounds &&
-    Math.max(room.left * zoom, Math.min((room.right - width) * zoom, bounds.x + bounds.width / 2 - middle * zoom));
+  const x = bounds && Math.max(room.left * zoom, Math.min(room.right * zoom, bounds.x + bounds.width) - width * zoom);
   if (up.overlay) closeOverlay(up.overlay); // A quick second press is the same question.
   asking(id); // Until the question is up and says so itself, or its tab would lose the × for a moment.
   up.overlay = openMenu(

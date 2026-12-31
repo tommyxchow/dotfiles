@@ -925,13 +925,14 @@ test("the × of a tab with a session asks right under itself, once, and nothing 
   const [at, said] = [slots(), names()],
     el = find(r.tab("one"), "close-one").handlers;
   const hidden = t.mock.method(r.row.cards, "hide");
-  el["on_mouse_down left"]({ ...r.at(150), bounds: { x: 140, y: 17, width: 22, height: 22 } }, r.cx);
+  el["on_mouse_down left"]({ ...r.at(150), bounds: { x: 540, y: 17, width: 22, height: 22 } }, r.cx);
   el.on_click({}, r.cx);
   assert.deepEqual([slots(), names(), r.ran("tab.close")], [at, said, []]);
   const [spec, ...more] = r.ran("openOverlay");
   assert.deepEqual([spec.mod, spec.kind, more], ["tc-ask", "popup", []]);
   assert.deepEqual([spec.props.close, spec.props.id, spec.props.under], ["tab", "one", true]);
   assert.equal(spec.at.y + spec.props.shade.top, 17 + 22 + 8, "clear of the row's own edge");
+  assert.equal(rightOf(spec), 540 + 22 + style(find(r.tab("one"), "ending-one"), "right"), "on the tab's right edge");
   assert.equal(hidden.mock.callCount(), 1, "the tab's card would lie over it and take the press on Close");
   // The question says when it's up and when it goes, whichever way that is.
   const crosses = () => ["one", "two"].map((id) => style(find(r.tab(id), `ending-${id}`), "opacity"));
@@ -944,6 +945,9 @@ test("the × of a tab with a session asks right under itself, once, and nothing 
   asking(null);
   assert.deepEqual(crosses(), [0, 0]);
 });
+
+// Where what a popup draws ends at the right, in the window.
+const rightOf = ({ at, width, props }) => at.x + width - props.shade.right;
 
 test("the count and + stand level with the tabs, also where these make room for the bar under them", async () => {
   for (const pane_gaps of [false, true]) {

@@ -119,9 +119,9 @@ function setUp(t, sessions, { stands = {}, boxes = {}, reads = () => {}, prompt 
       if (spec) await open(spec.props);
       return spec;
     },
-    async press(what = "tab", id = "t") {
+    async press(what = "tab", id = "t", under = CROSS) {
       host.ran = [];
-      closer.press(what, id, CROSS, cx);
+      closer.press(what, id, under, cx);
       const quiet = closer.isLooking(id);
       await settle();
       const [spec] = host.ran.filter(([command]) => command === "openOverlay").map(([, given]) => given);
@@ -139,6 +139,30 @@ const LINES = {
 };
 const CLOSED = [["tab.close", { id: "t", confirmed: true }]],
   AT_ONCE = [["tab.close", { id: "t" }]];
+
+test("the question ends where the tab does, and stays inside the window for a tab near either edge", async (t) => {
+  const was = globalThis.window;
+  t.after(() => (globalThis.window = was));
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1920, height: 1080 }) };
+  const { EDGE } = await loadMod("../shared/place.js"),
+    at = setUp(t, [{ address: "nav" }], { stands: { nav: { why: "unpushed" } } }),
+    ends = async (x, width) => {
+      const { spec } = await at.press("tab", "t", { ...CROSS, x, width });
+      at.gone();
+      const { zoom = 1 } = host.state.settings;
+      return [spec.at.x, spec.at.x + (spec.width - spec.props.shade.right) * zoom];
+    };
+  assert.equal((await ends(600, 140))[1], 740, "the tab's right edge");
+  assert.ok((await ends(4, 60))[0] >= EDGE);
+  assert.equal((await ends(1880, 140))[1], 1920 - EDGE);
+  for (const zoom of [1, 1.1, 1.25, 1.5])
+    for (let width = 1200; width < 1960; width += 40) {
+      host.state.settings = { ...host.state.settings, zoom };
+      globalThis.window.viewport_size = () => ({ width, height: 1080 });
+      const right = (await ends(width - 60, 140))[1];
+      assert.ok(Math.abs(right - (width - EDGE)) < 0.1, `${width} at ${zoom}: ${right}`);
+    }
+});
 
 test("the × asks right under itself, says what closing would lose, and waits for as long as you do", async (t) => {
   for (const [stand, words] of [
