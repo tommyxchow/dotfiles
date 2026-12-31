@@ -90,6 +90,9 @@ or a paste into a web app, say so in the close.
   product repo is the `refresh` skill, and there resync means only a `git pull`.
 - **Audit**: when I say audit the setup, meta review, optimize my workflow, or
   self review, read `docs/audit.md` and follow it. It proposes changes and waits.
+- **Model table**: when I say check the model table, or that a model is out or I
+  got another subscription, read `docs/models.md` and follow it. The table is
+  `.claude/references/models.md`.
 - **Upstream**: when I say upstream note, sync from personal, or upstream from
   work, or paste an `UPSTREAM NOTE`, read `docs/upstream.md` and follow it. In
   the work fork, a sync or resync that names dotfiles or my personal repo as the

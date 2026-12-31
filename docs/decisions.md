@@ -136,10 +136,17 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   something and do it over. Whether they redid work wasn't settled, so the small
   saving didn't earn a rule. `start-worker.sh --shorten` still does it for one
   worker, through `CLAUDE_CODE_AUTO_COMPACT_WINDOW`.
-  HQ's worker list picks by role (the
-  cheapest, the daily driver, the top model) with today's
-  Claude model beside each, so another vendor's model can take a role when I
-  name it. The pairings follow Artificial Analysis's score and cost per task,
+  **One table says which model does what (2026-12-30).** "this model table should
+  be like what every session or what HQ refers to every time it spins up a new
+  session". It's `.claude/references/models.md`, and the global file, HQ's
+  `dispatch.md` and the `review` skill point at it, where each had its own copy
+  that drifted. A computer's own `~/.local/state/hq/builders.md` goes before it,
+  and `docs/models.md` is the routine that updates it, a runbook and not a skill,
+  since a skill's description loads in every session. It names roles beside
+  today's Claude model, so another vendor's model can take one when I name it.
+  **3D, games and web 3D run on Opus at `high`, the same day**: "for now, let's
+  settle on Opus 5.6, and then I will manually like mention Astra if needed".
+  The pairings follow Artificial Analysis's score and cost per task,
   where Opus 5.6 scores above Fable 5.2 at every level and costs less
   (2026-12-21), so one model is both the daily driver and the top one, and HQ runs on it too
   (my pick, 2026-12-23). HQ runs at `high`, since I bring it my tougher
@@ -155,7 +162,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   **Sonnet does more of the work (2026-12-30).** "I want to use Claude Sonnet
   mostly ... Trying to be more mindful and balance of usage". It builds, at
   `medium`, what has a clear brief and a check, and at `medium` too it does every
-  review that isn't `deep`. Opus keeps what `dispatch.md` step 3 lists. This replaced a
+  review that isn't `deep`. Opus keeps the rows it has in the table. This replaced a
   trial of six small Sonnet jobs from 2026-12-26, before it had its six. Lookups stay on
   Haiku, which costs less than Sonnet and does them.
   Reviews ran at `low` for a few hours, and I picked `medium` the same evening. All
@@ -188,7 +195,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   again on 19 of 160 messages, against 3 of 170 with Opus, and finished workers
   sat open. Why that was mostly the models' managing, and not my typing, is in
   `~/docs/openai-hq/plan.md`. So "I basically only want to use Astra for focused
-  coding tasks", and for the house's 3D, where OpenAI's models lead. `medium` is
+  coding tasks", and for 3D only when I name it (2026-12-30). `medium` is
   its best value on code, and `low` drops it from 45 to 23 on FrontierCode, where
   Opus has about 54, which is why Opus reads last. When the plan ends, this
   paragraph goes with Astra's parts of that `builders.md`.
@@ -478,7 +485,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **`.claude/agents/reviewer-quick.md` and `reviewer-deep.md` are the final review as Claude Code agents.**
   The installer links them into `~/.claude/agents`. They fix what the `review`
   skill otherwise asks the building session to remember: the model and effort
-  (Sonnet at `medium` for `quick` and plain, Opus at `high` for `deep`), the `review`
+  of their rows in `.claude/references/models.md`, which `bin/models.test.mjs` holds them to, the `review`
   skill preloaded, and no Edit or Write tool. There is no plain `reviewer`
   (2026-12-30), so a builder can't get the wrong one by leaving the depth out.
   How deep a review goes and what is read again is one rule in the global

@@ -23,6 +23,7 @@ The references are in this skill's `references/`, and the board is `~/.local/sta
 |---|---|
 | HQ turns on, or I want a restart or other model | `pickup.md` and `board.md`, in the same round as the `pickup.sh` run |
 | I hand you a task, or a worker needs a fresh session | `dispatch.md` |
+| I say check the model table, or a model or subscription is new | `docs/models.md` in dotfiles, run by a worker there |
 | You send a worker anything, or one is blocked on a card or prompt | `reaching.md` |
 | A wait ends or work sync | `waits.md` |
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |

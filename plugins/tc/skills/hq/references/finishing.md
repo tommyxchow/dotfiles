@@ -43,7 +43,7 @@ node ~/.claude/skills/retro/day.mjs due tonight
 
 Run one at a time, and ask that again once it's relayed.
 
-The retro is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with `--doc "retro/Retro <date>.md"` and the brief "run the `retro` skill for <date>".
+The retro is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, with `--doc "retro/Retro <date>.md"` and the brief "run the `retro` skill for <date>".
 
 **When a screen changed since the last one, start a look-over beside it**. After a `git fetch` there, `git -C ~/Developer/dotfiles log --oneline --since="<the last one's date>" origin/main -- herdr-app/mods herdr-app/shared` says so. It's a worker named `look-over` on this PC, like the retro's, with this brief:
 

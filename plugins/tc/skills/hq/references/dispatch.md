@@ -28,14 +28,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    The cloud has no Mobbin, so a `lookup` helper searches it here first and returns words: what each app does, the pick, and what was turned down. A picture you open yourself is 1,000 pixels wide at most.
 
    **Herdr's panels go there too**: looks, words, clicks and tests all work. The brief says to put `herdr-app/cloud.sh` before any command that opens a window, as `herdr-app/guide/cloud-session.md` shows. What stays here is motion, the town's included, the title bar, the clipboard, notifications, and Ctrl held with the pointer, which Herdr doesn't see there. The session that lands the branch runs `node herdr-app/stress.mjs` here and takes the pictures I see.
-3. **Pick the model and effort**, unless I named them.
-
-   **Claude builds everything, unless `~/.local/state/hq/builders.md` exists.** Read that first: it's this computer's own and decides who builds. Without it, use no other provider, and never ask for or offer a sign-in to one. Anything I look at is designed and built by Claude, since I prefer it by far for design and frontend.
-
-   My standing calls for Claude's workers, by role, with today's model beside each:
-   - The middle model (Sonnet) at `medium`, passed as `--model sonnet`, builds whatever has a clear brief and a check that can judge it, like a fix whose cause is known, logic with a test, a mechanical edit, or landing a small finished branch. What falls short is redone on the daily driver.
-   - The daily driver (Opus) keeps design and frontend, hard or unexplained bugs, risks to words or data, sign-ins, permissions, security, deletions, migrations, plans, and the wording of instruction files. It runs at `high` for research, planning, hard bugs, risks to words or data, security, access or migration work, and a design-shaped frontend task, where the worker decides how a screen looks, and at `medium` for the rest. HQ itself runs on it at `high`. Work that falls short goes a level up in effort, or is built another way, and the next of its kind starts there.
-   - The top model (Fable) only for a worker I name it for, and the cheapest (Haiku) at `high` for the standing one-line edit worker.
+3. **Pick the model and effort by `~/.claude/references/models.md`**, unless I named them. It's the one table every session picks from, and it says when this computer's own `~/.local/state/hq/builders.md` goes before it. Read both before you start a worker, and pass the model by its short name, like `--model sonnet`.
 
    Workers run in your own harness, except that a non-Claude model needs OpenCode 2; `opencode.md` says how one starts.
 
