@@ -2,13 +2,14 @@
 // with, so their headings and rows line up.
 
 import { fewOf } from "./shared/format.js";
+import { ICON_GAP, firstIcon, inkFirst } from "./shared/ink.js";
 import { GAP, INDENT_PX, LINE_PX, iconFirst, line } from "./shared/row.js";
 export { GAP, INDENT_PX, LINE_PX, iconFirst, line };
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
 import { figures, figuresPx } from "./shared/figures.js";
-import { CELL, PANE_STRIP } from "./shared/folded.js";
+import { CELL, PAGES_OPEN, PANE_STRIP } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import {
   TEXT,
@@ -56,8 +57,8 @@ export const rowsEnd = (id, next, had) => div().id(`rows-end-${id}`).h(underRows
 // As tall as the line is, among the rows, whose list starts 8px in.
 export const lineOver = (id, t) =>
   div().id(`rule-${id}`).relative().flex_none().h(1).mx(-8).mt(SECTION_END).child(sectionLine(t));
-// Over the first heading of all, after the part's own pixel: its words are on one line with those in the strip over the pane beside it, by the letters.
-export const FIRST_TOP = (PANE_STRIP - ROW) / 2;
+// Over the first heading of all, after the part's own pixel, so it's on one line with the row over the page beside it.
+export const FIRST_TOP = (PANE_STRIP - ROW) / 2 - PAGES_OPEN;
 export const DOCS_ICONS = "mods/tc-docs";
 
 export const userHome = () => home().replace(/\\/g, "/");
@@ -130,23 +131,17 @@ export const nameWords = (t, words, needs = false, id = null, alone = false) => 
     .child(red.absolute().inset_0());
 };
 
-// Between the parts of a heading.
-export const BESIDE = 6;
-export const HEAD_LEAD = ICON + GAP - BESIDE; // The place of a heading's arrow, before that room.
-export const ARROW_PX = GAP + ICON;
+// Between the parts of a heading, and between the lead of a question and its words.
+export const BESIDE = ICON_GAP;
 // A heading's fold arrow, first in it, in the column its rows have their icons in, so its words start where theirs do. A row that has
 // a mark of its own there has its arrow at its end.
 export const headArrow = (t, id, open) =>
   div()
     .flex_none()
-    .mr(GAP - BESIDE)
+    .map(inkFirst(CHEVRONS.open))
     .child(foldArrow(t, id, open));
 // That column with no arrow in it, for a heading that doesn't fold.
-export const noArrow = () =>
-  div()
-    .w(ICON)
-    .flex_none()
-    .mr(GAP - BESIDE);
+export const noArrow = () => div().w(ICON).flex_none();
 // The same column in a heading that has an icon: the icon at rest, and the fold arrow in its place while the pointer is on the heading, or
 // the keyboard on its stop here, and all the while it's folded. Each is a layer over the whole heading, which Herdr shows and hides by
 // itself, so a pointer passing by draws nothing of ours. It's their color that goes, since a hover that changes opacity makes a ring that turns
@@ -194,11 +189,15 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
           press(cx);
         }),
       )
-      .child(glyph(open ? CHEVRONS.open : CHEVRONS.closed).text_color(t.foreground));
+      .child(
+        glyph(open ? CHEVRONS.open : CHEVRONS.closed)
+          .map(inkFirst(CHEVRONS.open))
+          .text_color(t.foreground),
+      );
   return [
     layer("icon", !arrowUp, color ?? words)
       .when(!arrowUp && Boolean(press), (el) => el.hover((s) => s.text_color(NO_FILL)))
-      .child(glyph(icon)),
+      .child(glyph(icon).map(inkFirst(icon))),
     layer("arrow", arrowUp, words)
       .when(!arrowUp && Boolean(press), (el) => el.hover((s) => s.text_color(words)))
       .when(Boolean(press), (el) =>
@@ -208,11 +207,15 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
           cx.notify();
         }),
       )
-      .child(foldArrow(t, id, open)),
+      .child(
+        div()
+          .flex_none()
+          .map(inkFirst(CHEVRONS.open))
+          .child(foldArrow(t, id, open)),
+      ),
     div()
       .relative()
       .size(ICON)
-      .mr(GAP - BESIDE)
       .flex_none()
       .children(press ? [stop()] : []),
   ];
@@ -295,9 +298,8 @@ export function heading(
       el.child(
         div()
           .w(ICON)
-          .mr(GAP - BESIDE)
           .flex_none()
-          .children([lead ?? (icon && svg(icon).size(ICON).flex_none().text_color(label))].filter(Boolean)),
+          .children([lead ?? (icon && firstIcon(icon).text_color(label))].filter(Boolean)),
       ),
     )
     .child(div().min_w(0).truncate().map(textStyle.section).text_color(label).child(title))
@@ -313,8 +315,7 @@ export function heading(
 export const headRoom = (width, title, count = 0, more = 0) =>
   width -
   SIDES_PX -
-  ICON -
-  GAP -
+  INDENT_PX -
   Math.ceil(textPx(title, TEXT) * 1.04) -
   (count ? BESIDE + figuresPx(count, TEXT) : 0) -
   more;
@@ -342,7 +343,7 @@ export function dayHeading(
     says: ends = null,
   },
 ) {
-  const fits = (words) => textPx(`${title} ${words} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
+  const fits = (words) => textPx(`${title} ${words} ${SEE_ALL}`, TEXT) + GAP + BESIDE + INDENT_PX <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),
     tail = (closed && !said && tells?.(count)) || null,
     by = `section-${id}${copy}`,

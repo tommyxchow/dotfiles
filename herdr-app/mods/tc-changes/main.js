@@ -348,6 +348,7 @@ import {
   textStyle,
   onSelected,
 } from "./shared/look.js";
+import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
@@ -6082,7 +6083,7 @@ export default class Changes extends View {
       .child(
         h_flex()
           .id("changes-header")
-          .h(BAR)
+          .h(PANE_STRIP + 1) // Its line. The row is on one line with the bars over the panes beside it.
           .flex_none()
           .px(6)
           .gap(HEADER_GAP)

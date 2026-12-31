@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
+import { DEFAULT_SIDEBAR_WIDTH, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
 import { THEME, UI_FOLDER, UI_FONT } from "./shared/look.js";
 import { SERIFS } from "./shared/serifs.js";
 
@@ -111,19 +111,18 @@ const joined = (root, tall) => ({
     [root]: { divider: null, background: "canvas" },
     "sheet-right-margin": { hidden: false },
     "work-bottom": { hidden: false },
-    ...(tall && {
-      tabs: { size: { px: tall + FRAME } },
-      "sidebar-top": { size: { px: tall + FRAME - PAGES_OPEN } },
-    }),
+    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN } } }),
   });
 // Pane gaps as a switch, where Herdr offers off, 4, 8 and 12 (Tommy, 12/24: "It could just be like gap or no gap"): on is its 8. An install
 // makes what was picked before a yes or no (install-mods.sh). Herdr refuses a layout with a choice that changes a part it doesn't have, so
 // one another version has renamed is left as it is.
 const ON = "8";
-// Herdr's gaps have the sidebar's color. Ours have the frame's, and its corners are as round as the sidebar's panel beside them.
+// Herdr's gaps have the sidebar's color. Ours have the frame's, and its corners are as round as the sidebar's panel beside them. The row of tabs is the top
+// of the page's own sheet and has that sheet's round corners (tc-tabs), so a pane is square where it hangs from it. Herdr has one setting for all panes, so
+// one under another gets its round top from its strip (tc-pane).
 const inFrame = (set) =>
   JSON.parse(JSON.stringify(set).replaceAll('"chrome"', '"canvas"'), (key, it) =>
-    key === "radii" ? it.map(() => ROUND) : it,
+    key === "radii" ? it.map((_, i) => (i < 2 ? 0 : ROUND)) : it,
   );
 const gapsSwitch = ({ label, set }, main, tall) => {
   const { main: panes, ...nodes } = inFrame(set[ON]),

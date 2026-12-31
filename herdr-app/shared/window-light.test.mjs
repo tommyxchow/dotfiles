@@ -3,15 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { findAll, host, style } from "../test/fake-host.mjs";
-import { ENDS, pictures } from "../draw-light.mjs";
+import { pictures } from "../draw-light.mjs";
 import { openPng } from "../mods/tc-docs/png.mjs";
 import { COVERS, LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
   { LOOKS, contrast, dress, lookOf, mix, seenOver } = await import("./look.js"),
-  { LIGHT, litCorner, onLight, sayLight, shadeOver, windowLight } = await import("./window-light.js"),
+  { LIGHT, onLight, sayLight, windowLight } = await import("./window-light.js"),
   { ROUND, sidePanel } = await import("./frame.js"),
-  { capsule } = await import("./nav-button.js"),
   { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
 
@@ -37,7 +36,8 @@ const behind = (t, name, stands, x, y) => {
   return mix(t.canvas, color, strengthAt(x, y, strong));
 };
 const inPanel = (t, name, stands, x, y) => mix(behind(t, name, stands, x, y), t.chrome, cover(y - 8)),
-  inBox = (t) => LOOKS.approved(t).cap;
+  // And on the button of the page you're on, which is filled.
+  onPage = (...at) => seenOver(inPanel(...at), LOOKS.approved(at[0]).here);
 
 test("whoever draws some of the light hears of it at once as it changes, and only then", async () => {
   const heard = [],
@@ -66,7 +66,6 @@ test("the pictures the window shows are the ones the numbers make", () => {
     );
     assert.ok(drawn.equals(pixels), `${name}: ${how}`);
   }
-  assert.equal(String(file(ENDS.name)).replaceAll("\r\n", "\n"), ENDS.svg, `${ENDS.name}: ${how}`);
 });
 
 // Tommy, 12/25: "I'm noticing some color banding". A shade 40 to 80px wide beside the next one is a stripe on an OLED.
@@ -101,9 +100,10 @@ test("every word that can stand in the light reads well, in each of the three", 
     const t = ours(name);
     for (const stands of STANDS)
       for (const [says, color, ys, on = inPanel] of [
-        ["the page buttons", t.muted, [27], inBox],
-        ["the red number on Agents", t.needs_count, [27], inBox],
-        ["the Inbox's heading", onLight(t), [76]],
+        ["the page buttons", t.muted, [27]],
+        ["the page you're on", t.foreground, [27], onPage],
+        ["the red number on Agents", t.needs_count, [27]],
+        ["the Inbox's heading", onLight(t), [62]],
         ["a row's gray words", t.muted, [130, 182, 234, 340]],
       ])
         for (const y of ys)
@@ -156,56 +156,20 @@ test("the pieces of the light meet on whole pixels however large the screen or t
   host.reset();
 });
 
-// A see-through line darker than both sides reads as an outline drawn on, in the light and out of it.
-test("in light the line around a raised box isn't darker than the frame it's over", () => {
-  const t = ours("light"),
-    line = seenOver(t.canvas, LOOKS.approved(t).capLine);
-  assert.ok(contrast(line, "#000000") >= contrast(t.canvas, "#000000"), line);
-});
-
-// Tommy, 12/28: light "doesn't feel liquid glassy ... it just feels less polished than the dark version". Its boxes were white, so the tab that's open
-// was a gray hole in one, and nothing of the light behind them showed.
-test("in light as in dark, what's picked is lighter than the box it's in, and that box lets the light through or stands off the frame", () => {
+test("in light as in dark, what's picked is lighter than what it's in", () => {
   const light = (color) => contrast(color, "#000000");
   for (const name of THEMES) {
     const t = ours(name),
       look = LOOKS.approved(t),
-      box = seenOver(t.canvas, look.cap),
       track = seenOver(t.background, look.track);
-    assert.ok(light(seenOver(box, look.capOn)) > light(box) * 1.03, `${name}: the open tab`);
     assert.ok(light(seenOver(track, look.picked)) > light(track) * 1.03, `${name}: a switch's chosen side`);
-    assert.ok(light(box) > light(t.canvas), `${name}: the box on the frame`);
-  }
-});
-
-// Tommy's pick, 494a: dark's bar is halfway to the bolder take, so some of the light shows through as it does in light.
-test("the light shows through the box in both themes, and its names are easy to read over any light", () => {
-  for (const name of THEMES) {
-    const t = ours(name),
-      { cap, capOn } = LOOKS.approved(t);
-    assert.equal(cap.length, 9, `${name}: it's see-through`);
-    for (const stands of STANDS)
-      for (const x of [0, 200, 500, 900, 1900]) {
-        const box = seenOver(behind(t, name, stands, x, 24), cap),
-          at = `${name}, ${stands} at ${x}`;
-        assert.ok(contrast(t.muted, box) >= 4.5, `${at}: ${contrast(t.muted, box).toFixed(2)}`);
-        assert.ok(contrast(t.foreground, seenOver(box, capOn)) >= 4.5, `${at}, on the open one`);
-      }
   }
 });
 
 // Tommy, 12/26: "when the lighting shows up and does it on the edges, it feels too fake". So nothing is drawn for it: the light shows through the line.
-test("a raised box's fill ends inside its line, so the light behind is the line's color", () => {
+test("the sidebar's panel ends inside its line, so the light behind is the line's color", () => {
   host.reset({ layoutOptions: { pane_gaps: true } });
-  for (const name of THEMES) {
-    const t = ours(name),
-      box = capsule(t, 0, 200),
-      fills = findAll(box, (n) => style(n, "bg") === lookOf(t).cap);
-    assert.equal(LOOKS.approved(t).capLine.length, 9, "it's see-through");
-    assert.equal(style(box, "bg"), undefined);
-    assert.deepEqual([fills.length, style(fills[0], "rounded")], [1, style(box, "rounded") - 1]);
-  }
-  // In dark the same for the sidebar's panel, of which each slice draws the part it shows. In light its line needs the panel under it.
+  // In dark, where each slice draws the part it shows. In light its line needs the panel under it.
   const { paint_path } = globalThis.window;
   for (const [name, from] of [
     ["dark", 1],
@@ -223,7 +187,7 @@ test("a raised box's fill ends inside its line, so the light behind is the line'
   host.reset();
 });
 
-test("with gaps the sidebar's panel begins level with the panes, and the light behind it is as covered as it was there", () => {
+test("with gaps the sidebar's panel begins level with the page's sheet, and the light behind it is as covered as it was there", () => {
   const t = ours("dark");
   host.reset({
     layoutOptions: { pane_gaps: true },
@@ -234,12 +198,12 @@ test("with gaps the sidebar's panel begins level with the panes, and the light b
     sidePanel(t, { y: 0, width: 480 }, div()),
     (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0,
   ).map((n) => [style(n, "top"), style(n, "left")]);
-  assert.deepEqual(tops[0], [54, 8]);
+  assert.deepEqual(tops[0], [8, 8]);
   assert.ok(tops.some(([top]) => Math.abs(top - 138) <= 10) && tops.some(([top]) => Math.abs(top - 338) <= 10));
   host.reset();
 });
 
-test("the sidebar's panel, the panes beside it and a picture over one start and end at one height, with one corner and their first words on one line", async () => {
+test("the sidebar's panel ends where the panes beside it do, a picture over one is as tall as it, and their corners and their first words are alike", async () => {
   const { tcLayout } = await import("../make-layout.mjs"),
     { main } = await import("../test/herdr-layout.mjs"),
     { showFile, shutPicture } = await import("./ask-picture.js"),
@@ -254,7 +218,7 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
     pane = set.on.main.content.pane;
   host.reset({ layoutOptions: { pane_gaps: true }, layout });
   const high = 900,
-    starts = set.on.tabs.size.px,
+    starts = 46,
     ends = high - 8;
   // Each corner of a drawn box begins that far from its side.
   const { paint_path } = globalThis.window,
@@ -265,16 +229,16 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
     sidePanel(ours("dark"), { y: 0, width: 480 }, div()),
     (n) => style(n, "top") === -0 && style(n, "left") === 0 && style(n, "h") > 300 && style(n, "w") === 464,
   )[0];
-  assert.deepEqual([starts, starts + style(box, "h")], [54, ends]);
+  assert.deepEqual([starts, 8 + style(box, "h")], [46, ends]);
   globalThis.window.paint_path = paint_path;
   showFile({ file: "/a.png" });
   const [, overlay] = host.ran.findLast(([name]) => name === "openOverlay");
   assert.deepEqual([overlay.at.y, overlay.at.y + overlay.props.height], [starts, ends]);
   shutPicture(false);
-  // The sidebar's letters stand a pixel over the middle of their row, whose first pixel is the part's own.
-  assert.equal(1 + FIRST_TOP + 28 / 2 - 1, pane.header.height / 2);
+  // The part's own first pixel is over its first heading.
+  assert.equal(1 + FIRST_TOP + 28 / 2, pane.header.height / 2);
   assert.ok(ROUND <= 13, "the most Herdr rounds a pane");
-  assert.deepEqual(new Set(pane.corners.radii), new Set([ROUND]));
+  assert.deepEqual(pane.corners.radii, [0, 0, ROUND, ROUND], "it hangs from the row of tabs");
   assert.ok(
     corners.some(([x, y]) => x === ROUND && y === 0),
     corners.join(" "),
@@ -306,28 +270,4 @@ test("the sidebar's panel has one corner all round, the one a page beside it has
   const [grass] = findAll(ground, (n) => style(n, "rounded_b") === ROUND);
   assert.ok(style(grass, "h") >= 2 * ROUND);
   host.reset();
-});
-
-// Tommy, 12/25: "I just see a black border now surrounding it". Herdr fills what a pane's round corner leaves with the frame's plain color.
-test("the light runs up to the first pane, and what its corner leaves is as light as the gap beside it", () => {
-  for (const name of THEMES) {
-    const t = ours(name);
-    for (const stands of STANDS)
-      for (const x of [44, 446]) {
-        const drawn = litCorner(t, { x, y: 54 }, stands),
-          [{ arg }] = findAll(drawn, (n) => n.kind === "paint_path");
-        assert.equal(arg.stops[0].color, behind(t, name, stands, x, 54), `${stands} in ${name} at ${x}`);
-      }
-  }
-  assert.equal(findAll(litCorner(ours("dark"), { x: 446, y: 54 }, null), (n) => n.kind === "paint_path").length, 0);
-});
-
-test("with the sidebar hidden the light goes out above the first pane too, since the margin beside that is plain", () => {
-  const t = ours("dark"),
-    fade = (margin) => findAll(shadeOver(t, { wide: 900, from: 0, margin }), (n) => n.kind === "paint_path");
-  assert.deepEqual(
-    fade(true)[0].arg.stops.map(({ color }) => color),
-    [`${t.canvas}00`, t.canvas],
-  );
-  assert.equal(fade(false).length, 0, "beside the sidebar it runs up to that pane");
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { findAll, host, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { div } = await import("gpui-kit"),
-  { Plays, agentIcon, rowIcon } = await loadMod("../shared/plays.js"),
+  { Plays, agentIcon, rowFirst, rowIcon } = await loadMod("../shared/plays.js"),
   { MOVES, stillOf } = await loadMod("../shared/animal-moves.js"),
   { HoverCards } = await loadMod("../shared/hover-card.js"),
   { setStill } = await import("./motion.js"),
@@ -421,4 +421,39 @@ test("on a card the animal is the small icon on its name's line, and every line 
         [COLUMN, COLUMN, COLUMN],
       );
     }
+});
+
+// Tommy, 12/31: "icons etc need to be pixel perfect". Each animal is another width, and faces you in another drawing.
+test("in a list every animal starts on its row's line however it stands, and none that is moved comes nearer than 4px to its name", async () => {
+  const { ANIMALS, nearIn } = await loadMod("../shared/animals.js"),
+    { ICON_GAP, blankLeft, blankRight } = await loadMod("../shared/ink.js"),
+    { ICON } = await loadMod("../shared/look.js");
+  const shift = (animal, state) =>
+    style(rowFirst({ animal }, { state, since: Date.now(), sleeps: false })(div()), "left");
+  for (const animal of Object.keys(ANIMALS)) {
+    for (const [state, pose] of [
+      ["idle", "stands"],
+      ["working", "stands"],
+      ["waiting", "looks"],
+    ]) {
+      const by = shift(animal, state),
+        file = `animal-${animal}-${pose}.svg`,
+        starts = blankLeft(file) + by;
+      // A penguin at work is drawn with its wings out, 2 wider at the left than it stands.
+      assert.ok(
+        starts === 0 || starts === -1 || (animal === "penguin" && state === "working" && starts === 2),
+        `${animal}, ${state}: ${starts}`,
+      );
+      assert.ok(by <= 0 || by - blankRight(file) <= ICON_GAP - 4, `${animal}, ${state}, at its name`);
+    }
+    for (const [state, pose] of [
+      ["blocked", "faces"],
+      ["wrong", "sits"],
+    ]) {
+      const starts = nearIn(animal, pose, 15) - 0.5 + shift(animal, state),
+        wide = 15 - 2 * nearIn(animal, pose, 15);
+      assert.ok(starts >= -1 && starts <= 0.5, `${animal}, ${state}: ${starts}`);
+      assert.ok(ICON + ICON_GAP - starts - wide >= 2.99, `${animal}, ${state}, at its name`);
+    }
+  }
 });

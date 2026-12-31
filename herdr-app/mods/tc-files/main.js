@@ -210,6 +210,7 @@ import {
   onSelected,
 } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
+import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
@@ -3142,7 +3143,7 @@ export default class Files extends View {
     };
     return h_flex()
       .id("files-header")
-      .h(BAR)
+      .h(PANE_STRIP + 1) // Its line. The row is on one line with the bars over the panes beside it.
       .flex_none()
       .px(6)
       .gap(HEADER_GAP)

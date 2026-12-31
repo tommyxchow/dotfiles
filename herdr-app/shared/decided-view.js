@@ -31,8 +31,8 @@ export const answerMark = (t, letter) =>
 const DIGIT_EM = 0.652;
 const idPx = (n, size = TEXT) => Math.max(ICON + 2, Math.ceil(String(n ?? "").length * DIGIT_EM * size));
 // The same beside icons, where two digits stand in an icon's place so that titles line up with the lists around them. "44"
-// is under a pixel wider than that and runs into the space after it, so it's drawn with `whitespace_nowrap`.
-export const idBesideIcons = (n) => Math.max(ICON + 2, idPx(n) - 1);
+// is up to three pixels wider than that and runs into the space after it, so it's drawn with `whitespace_nowrap`.
+export const idBesideIcons = (n) => Math.max(ICON, idPx(n) - 3);
 
 // Its choices in the order they were asked, as { letter, words, won }. An answer in your own words is the one that won,
 // in quotes, and one sent back for another round has none, since nothing did. A choice whose words the log never got is

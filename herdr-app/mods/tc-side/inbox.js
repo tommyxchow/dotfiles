@@ -24,7 +24,6 @@ import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, letGo, opens } from "./own-words.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import {
-  ARROW_PX,
   CARD_PAD,
   DOT_PX,
   FIRST_TOP,
@@ -35,7 +34,6 @@ import {
   SECTION_END,
   HELD,
   HOLDING,
-  HEAD_LEAD,
   INDENT_PX,
   LINE_PX,
   RETRY_MS,
@@ -62,6 +60,7 @@ import {
   userHome,
   headRoom,
 } from "./parts.js";
+import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 import { foldedSays } from "./shared/folded-says.js";
 import {
   answeredCard,
@@ -79,7 +78,7 @@ import { READS_FOLD, ReadsRow } from "./reads-row.js";
 import { foldOf, requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
-import { OUT_PX, openOut, outArrow } from "./shared/outward.js";
+import { OUT_PX, openOut, outArrow, outLast } from "./shared/outward.js";
 import { cloudCard, cloudMark, inPlace } from "./shared/cloud-row.js";
 import { Clicks } from "./shared/work-rows.js";
 import { TURNS, isPutAway, start } from "./shared/request-do.js";
@@ -303,7 +302,9 @@ const SEND = "Send",
   BOX_X = 7,
   BOX_Y = SEND_UNDER - 1;
 const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there.
-const HEAD_PAST = 8 - (ROW - SEND_PX) / 2; // How far past the words' end a heading's last button goes, of the 8 its highlight does.
+// How far past the words' end a heading's last button goes, of the 8 its highlight does. With gaps the heading is in the middle of its sheet, so the
+// button ends where everything under it does. With none it's in the sidebar's own corner, and lies as evenly in it as it's round.
+const headPast = () => (apart() ? 0 : 8 - (ROW - SEND_PX) / 2);
 // A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one
 // is a little less tall, ends where they do, and has SEND_GAP under it.
 const UNDER = 4,
@@ -3000,7 +3001,7 @@ export class Inbox {
                           item.rests === "aside" && !done,
                         )
                       : request
-                        ? requestRow(this, t, request, room - this.lead + ICON + 2, {
+                        ? requestRow(this, t, request, room - this.lead + ICON, {
                             done,
                             gone: item.gone,
                             leaves: !open,
@@ -3009,7 +3010,7 @@ export class Inbox {
                           })
                         : talk
                           ? this.comments(t, talk, room, done)
-                          : this.doc(t, doc, now, apart, room - this.lead + ICON + 2, done);
+                          : this.doc(t, doc, now, apart, room - this.lead + ICON, done);
               try {
                 const el = its();
                 this.notShown.delete(item.key);
@@ -3108,7 +3109,7 @@ export class Inbox {
         showOnly(null);
         cx.notify();
       })
-      .child(this.start(t, "elsewhere", h_flex().w(ICON).justify_center().child(needsDot(t)), false))
+      .child(this.start(t, "elsewhere", needsDot(t), false))
       .child(line(says));
   }
   // Where every row's words start, past the widest number there is: also one under a closed line, or one you answered lately, so nothing
@@ -3120,12 +3121,12 @@ export class Inbox {
       ...this.lately.map(({ id }) => id),
       ...(this.split.still.of("inbox") ?? []).map(({ ask }) => ask?.id), // One taken back keeps its row under the pointer.
     ];
-    return Math.max(ICON + 2, ...ids.map(idBesideIcons));
+    return Math.max(ICON, ...ids.map((id) => idBesideIcons(id)));
   }
   // `under` is the room under its last row.
   decisions(t, lately, width, under) {
     const now = Date.now(),
-      room = width - SIDES_PX - INDENT_PX - (this.lead - ICON - 2);
+      room = width - SIDES_PX - INDENT_PX - (this.lead - ICON);
     return lately.map((one, i) => {
       const above = lately[i - 1],
         along = Boolean(above) && one.entry === above.entry && one.doc === above.doc,
@@ -3564,21 +3565,21 @@ export class Inbox {
       .child(this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
   }
 
-  // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count. The last is as far from
-  // the heading's end as from its top, so its corner lies evenly in the panel's: at the end of the words it was 16 in and 11 down.
+  // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count. Where the last
+  // ends is `headPast`.
   headingEnd(t, groups, open, wide) {
-    const room = wide + HEAD_PAST;
+    const room = wide + headPast();
     const all = this.sendAll(
         t,
-        (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - ARROW_PX - 2 * GAP - 2 * SEND_X).rest,
+        (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - INDENT_PX - 2 * GAP - 2 * SEND_X).rest,
       ),
-      free = room - 2 * GAP - ARROW_PX - (all ? all.px + GAP : 0),
+      free = room - 2 * GAP - INDENT_PX - (all ? all.px + GAP : 0),
       tour = this.tour(t, groups, open, free),
       left = free - (tour ? tour.px + GAP : 0) - 2 * SEND_X;
     // The one that comes as you pick is first, so the others stay where they are.
     return [all?.el, tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour))]
       .filter(Boolean)
-      .map((el, i, some) => (i === some.length - 1 ? el.mr(-HEAD_PAST) : el));
+      .map((el, i, some) => (i === some.length - 1 ? el.mr(-headPast()) : el));
   }
   // The way through a long list: one press, and each question comes up by itself in Docs (shared/tour.js).
   tour(t, groups, open, room) {
@@ -3857,7 +3858,7 @@ export class Inbox {
             .relative()
             .h(LINE_PX)
             .items_center()
-            .child(outArrow(t))
+            .child(outLast(outArrow(t)))
             .child(keyStop(t, { id: `${id}-out`, icon: null, tip, does: go, line: LINE_PX, px: OUT_PX, bare: true })),
         );
       return this.cards.card(id, t, row, () => cloudCard(t, cloud, Date.now(), this.cards.moving(id)), {
@@ -3997,7 +3998,7 @@ export class Inbox {
 
   // `went` is the answer of one on its way out. One that's `gone` was taken back and only keeps its place, so nothing in it answers.
   question(t, group, ask, wide, went = null, gone = false, aside = false) {
-    const room = wide - (this.lead - ICON - 2); // What a third digit leaves its words.
+    const room = wide - (this.lead - ICON); // What a third digit leaves its words.
     const { answering } = this,
       id = idOf(group, ask),
       name = nameOfAsk(group, ask),
@@ -4149,6 +4150,7 @@ export class Inbox {
                       .items_center()
                       .opacity(gone && !open ? 0 : 1)
                       .text_color(lookOf(t).faint)
+                      .map(inkLast("chevron-down.svg"))
                       .child(foldArrow(t, `question-arrow-${name}`, open)),
                   ),
                 ),
@@ -4627,6 +4629,7 @@ export class Inbox {
         cx.stop_propagation();
         this.leave(cx, () => go(cx));
       })
+      .map(inkLast("file-text.svg"))
       .child(svg("mods/tc-docs/file-text.svg").size(ICON));
   }
 
@@ -5129,11 +5132,11 @@ export class Inbox {
         .line_height(`${LINE_PX}px`)
         .child(
           h_flex()
-            .w(this.lead || ICON + 2)
+            .w(this.lead || ICON)
             .h(LINE_PX)
             .flex_none()
             .items_center()
-            .child(svg(PENCIL).size(ICON).text_color(t.muted)),
+            .child(firstIcon(PENCIL).text_color(t.muted)),
         )
         .child(
           v_flex()
@@ -5366,7 +5369,7 @@ export class Inbox {
         .cursor_pointer()
         .map(lights(t, name))
         .on_click((_e, cx) => this.leave(cx, () => openDoc(path)))
-        .child(this.start(t, name, svg("mods/tc-docs/message-square.svg").size(ICON).text_color(t.muted), done))
+        .child(this.start(t, name, firstIcon("mods/tc-docs/message-square.svg").text_color(t.muted), done))
         .child(
           v_flex()
             .flex_1()
@@ -5438,7 +5441,7 @@ export class Inbox {
           .h(LINE_PX)
           .flex_none()
           .items_center()
-          .child(svg(CLOCK).size(ICON).text_color(lookOf(t).faint)),
+          .child(firstIcon(CLOCK).text_color(lookOf(t).faint)),
       )
       .child(
         (beside ? h_flex().items_center() : v_flex().items_start())
@@ -5472,7 +5475,7 @@ export class Inbox {
   // Over the choices that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
     // A pick has no number, so its words start where the lines' around it do, however wide the numbers of the questions are.
-    const at = { lead: HEAD_LEAD, high: LINE_PX, over: this.spins.map(({ key }) => key) };
+    const at = { lead: ICON, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
       return manyRow(
         t,
@@ -5504,7 +5507,10 @@ export class Inbox {
       "set-aside",
       ["Set aside", String(many)],
       null,
-      foldArrow(t, "set-aside-arrow", this.asides),
+      div()
+        .flex_none()
+        .map(inkFirst("chevron-down.svg"))
+        .child(foldArrow(t, "set-aside-arrow", this.asides)),
     ).on_click((_e, cx) => {
       this.asides = !this.asides;
       this.foldsUnder("aside", this.asides, cx, "set-aside");
@@ -5593,7 +5599,7 @@ export class Inbox {
       .when(Boolean(arrow), textStyle.detail)
       .child(
         div()
-          .w(arrow ? HEAD_LEAD : this.lead)
+          .w(arrow ? ICON : this.lead)
           .flex_none()
           .children([arrow].filter(Boolean)),
       )
@@ -5678,7 +5684,7 @@ const listed = ({ stopped, shown, docs, requests, settled, checked, away, older,
   [stopped, shown, docs, requests, settled, checked, away, comments].some((some) => some.length) ||
   older + aside.size + live.size > 0;
 // The mark on a doc to read, which is quiet, since the heading's red dot says these need you, and its button says it's a doc.
-const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rounded(3).bg(t.muted));
+const docMark = (t) => div().size(6).rounded(3).bg(t.muted);
 // Whether an answer in the log is to a question here. Numbers are used again, by HQ each session and by a doc in its next
 // round, so it takes the same words too. One on HQ's board can say a doc's question another way, so there the number is
 // enough until the doc's own words are known. `gone` is the doc of one whose file isn't there anymore. The words come last,
@@ -5741,11 +5747,10 @@ const motionOf = (t) => (t.motion instanceof Motion ? t.motion : null);
 const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it. The widest two run a
-// pixel over, into the gap, so they're kept on one line. One digit is in the middle of that place, under the icons.
+// pixel over, into the gap, so they're kept on one line. It starts where the icons do.
 const number = (t, n, color = t.muted) =>
   div()
     .flex_none()
-    .when(String(n).length === 1, (e) => e.w(ICON).text_center())
     .whitespace_nowrap()
     .h(LINE_PX)
     .line_height(`${LINE_PX}px`)

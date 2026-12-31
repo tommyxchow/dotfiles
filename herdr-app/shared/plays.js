@@ -12,11 +12,13 @@
 import { div } from "gpui-kit";
 import { window } from "herdr";
 import { MOVES, drawingsOf, frameOf } from "./animal-moves.js";
-import { drawAnimal, smallAnimal } from "./animals.js";
+import { drawAnimal, nearIn, smallAnimal } from "./animals.js";
 import { appIcon } from "./app-icon.js";
 import { animalPose, asleep, poseOf } from "./figure.js";
+import { ICON_GAP, blankLeft, blankRight } from "./ink.js";
 import { ICON, textStyle, typeSize } from "./look.js";
 import { PICK, isStill } from "./motion.js";
+import { markFirst } from "./program-mark.js";
 import { hushed, sliding } from "./quiet.js";
 import { HQ_ANIMAL, isDrawn } from "./agent-animals.js";
 
@@ -204,6 +206,26 @@ export function changing(t, id, pose, draw) {
         .transition("opacity", PICK)
         .child(draw(name));
   return div().relative().size_full().child(layer(it.before, !on)).child(layer(pose, on));
+}
+
+// Puts `rowAnimal` on its row's line by what's drawn as it stands, or as it faces or watches you, and not by each step of a move, or it would walk on
+// the spot. A wide one, like a horse, keeps its tail's last pixel past the line, or its nose would be at the name: `CLEAR` px stay free before that.
+const CLEAR = 4;
+export function rowFirst(program, agent) {
+  const { animal = null } = program;
+  if (!isDrawn(animal) || animal === HQ_ANIMAL) return markFirst(program);
+  const pose = animalPose(agent, poseOf(agent)),
+    near = nearIn(animal, pose, HALF.size);
+  if (near !== null) {
+    // Those that swim face you out of a splash as wide as the icon and the room after it, so that goes past the line too, for 3px at the name.
+    const wide = HALF.size - 2 * near,
+      past = Math.min(0, ICON + ICON_GAP - 3 - wide);
+    return (el) => el.relative().left(past - Math.round(HALF.left + near));
+  }
+  const drawn = `animal-${animal}-${pose === "looks" ? pose : "stands"}.svg`;
+  const by = Math.min(-blankLeft(drawn), Math.max(0, ICON_GAP - CLEAR + blankRight(drawn)));
+  // At work a penguin has its wings out, which are 2 wider than it stands.
+  return (el) => el.relative().left(pose === "works" ? Math.max(-1, by) : by);
 }
 
 // Only a list row opts in. The icon in a card keeps its own hover drawing.

@@ -9,7 +9,7 @@ import { div } from "gpui-kit";
 import { isDark, lookOf } from "./look.js";
 import { FRAME, ROUND } from "./folded.js";
 import { COVERS } from "./light-colors.js";
-import { floats, insideOf, panesAt, withinWindow } from "./sidebar.js";
+import { floats, insideOf, withinWindow } from "./sidebar.js";
 import { sidebarGrip } from "./sidebar-grip.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
@@ -30,7 +30,7 @@ export function sidePanel(t, { y, width, narrow }, el) {
   if (onFrame(narrow)) return panel.child(el).children([sidebarGrip(width, 0, false)].filter(Boolean));
   const free = floats(narrow),
     edge = free ? FRAME : 0,
-    over = free ? panesAt() : 0, // Level with the panes beside it. Over it are the page buttons, in the frame as the tabs are (tc-side/top.js).
+    over = edge, // Level with the page beside it, whose top row has the tabs as this one's has the page buttons (tc-side/top.js).
     high = windowTall() - over - edge,
     wide = insideOf(width, narrow),
     whole = free ? box(0, 0, wide, high, ROUND) : box(0, 0, wide, high, 0),

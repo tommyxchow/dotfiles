@@ -9,10 +9,10 @@ export const CROSS_ROOM = 30;
 const KEEPS = 24,
   SPARE = 8;
 
-// The room a name wants at rest, with `end` after it, on a tab that has a ×.
-export const besideName = (name, end, size) => {
+// The room a name wants at rest, with `end` after it, on a tab that has a ×. `spare` is the most it gets for that.
+export const besideName = (name, end, size, spare = SPARE) => {
   const all = namePx(name, size);
-  return Math.max(all, Math.min(all + SPARE, Math.min(all, KEEPS) + CROSS_ROOM - end));
+  return Math.max(all, Math.min(all + spare, Math.min(all, KEEPS) + CROSS_ROOM - end));
 };
 // Whether a tab has its ×, and what its name has beside it. `most` is the name's room at rest and `end` what's after that. The name can give
 // up all of it, but the × never comes over the picture, as it would in a very full row.

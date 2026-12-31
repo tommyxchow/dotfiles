@@ -7,6 +7,7 @@ import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
 import { figures } from "./figures.js";
 import { count } from "./format.js";
+import { inkFirst } from "./ink.js";
 import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
@@ -220,6 +221,7 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
       h_flex()
         .w(lead)
         .flex_none()
+        .when(heading, inkFirst("chevron-down.svg"))
         .child(foldArrow(t, `${many.key}-arrow`, open)),
     )
     .children(

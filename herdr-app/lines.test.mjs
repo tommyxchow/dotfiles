@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { offLines, rowsIn } from "./lines.mjs";
+
+const WIDE = 1000,
+  HIGH = 400,
+  SIDE = 480;
+// A window with its sidebar and a page, drawn as plain boxes: { x, y, w, h, shade }.
+function photo(boxes) {
+  const data = Buffer.alloc(WIDE * HIGH * 4, 20);
+  for (const { x, y, w, h, shade = 220 } of boxes)
+    for (let row = y; row < y + h; row++) data.fill(shade, (row * WIDE + x) * 4, (row * WIDE + x + w) * 4);
+  return { width: WIDE, height: HIGH, data };
+}
+// What stands on the lines, by name, so a test can move one.
+const right = {
+  "Home's button": { x: 13, y: 13, w: 80, h: 28, shade: 60 },
+  "Home's icon": { x: 24, y: 21, w: 12, h: 12 },
+  "Home's name": { x: 44, y: 22, w: 30, h: 10 },
+  "the button that folds the sidebar": { x: 444, y: 21, w: 12, h: 12 },
+  "the Inbox's icon": { x: 24, y: 56, w: 12, h: 12 },
+  "the Inbox's name": { x: 45, y: 57, w: 30, h: 10 },
+  "the Inbox's button": { x: 360, y: 52, w: 96, h: 22, shade: 40 },
+  "the sidebar's row at y 100": { x: 24, y: 100, w: 14, h: 14 },
+  "the sidebar's row at y 122": { x: 46, y: 122, w: 90, h: 10 },
+  "the end of the sidebar's row at y 140": { x: 445, y: 140, w: 10, h: 10 },
+  "the open tab's button": { x: 485, y: 13, w: 90, h: 28, shade: 60 },
+  "the first tab": { x: 496, y: 21, w: 12, h: 12 },
+  "the end of the tabs": { x: 940, y: 22, w: 36, h: 10 },
+  "the bar at y 50": { x: 496, y: 56, w: 12, h: 12 },
+  "the end of the bar at y 50": { x: 964, y: 56, w: 12, h: 12 },
+};
+const read = (moved = {}, side = SIDE) =>
+  offLines(photo(Object.values({ ...right, ...moved })), { side, strips: [46] });
+
+test("a window whose icons and words are on their lines has nothing off them", () => assert.deepEqual(read(), []));
+
+test("any of them that's moved by three pixels, either way, is said by its name", () => {
+  for (const [name, at] of Object.entries(right)) {
+    // The buttons reach past their lines on purpose.
+    if (/^(Home's|the open tab's) button$/.test(name)) continue;
+    for (const by of name === "the end of the sidebar's row at y 140" ? [3] : [-3, 3]) {
+      const off = read({ [name]: { ...at, x: at.x + by } });
+      assert.ok(
+        off.some((one) => one.startsWith(name)),
+        `${name} by ${by}: ${off.join("; ") || "nothing said"}`,
+      );
+    }
+  }
+});
+
+test("one that isn't drawn at all is a fault too, or a check that looks at the wrong place would pass", () => {
+  for (const name of ["Home's icon", "the Inbox's name", "the first tab", "the bar at y 50"]) {
+    const { [name]: _gone, ...rest } = right;
+    const off = offLines(photo(Object.values(rest)), { side: SIDE, strips: [46] });
+    assert.ok(
+      off.some((one) => one.startsWith(name)),
+      name,
+    );
+  }
+});
+
+test("in the folded sidebar each of the first icons is in the middle", () => {
+  const strip = (x) =>
+    offLines(
+      photo([
+        { x, y: 20, w: 12, h: 12 },
+        { x: 18, y: 60, w: 12, h: 12 },
+        { x: 64, y: 21, w: 12, h: 12 },
+      ]),
+      { side: 48 },
+    );
+  assert.deepEqual(strip(18), []);
+  assert.deepEqual(strip(14).length, 1);
+});
+
+test("a row of what's drawn is told from the one under it by a line with nothing in it", () => {
+  const rows = rowsIn(photo([right["Home's icon"], right["the Inbox's name"]]), [2, 100], [0, 100]);
+  assert.deepEqual(rows, [
+    { y: [21, 32], x: [24, 35] },
+    { y: [57, 66], x: [45, 74] },
+  ]);
+});

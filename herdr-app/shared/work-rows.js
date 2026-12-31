@@ -10,7 +10,7 @@ import { hiddenRepos, repoName } from "./hidden-repos.js";
 import { isChangeShown, openChange } from "./open-changes.js";
 import { isPullShown, openPull, staysHere } from "./open-pull.js";
 import { menuTall, openMenu } from "./open-menu.js";
-import { openOut, openPage, outArrow } from "./outward.js";
+import { OUT_PX, openOut, openPage, outArrow, outLast } from "./outward.js";
 import { tipOn } from "./tip.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
@@ -49,13 +49,16 @@ export const changeOf = (row) => ({
 export const isShown = (row) =>
   showsCode(row) ? isChangeShown(changeOf(row)) : Boolean(row.url) && isPullShown(row.url);
 
+const OUT_BOX = 18;
 // Keep the same space beside each PR age, even when only some arrows have a press of their own.
 export function pageArrow(t, row) {
   const id = `github-${row.id}`,
     local = staysHere(row.url);
-  if (!local && !row.number) return outArrow(t);
+  if (!local && !row.number) return outLast(outArrow(t));
   return div()
-    .size(18)
+    .size(OUT_BOX)
+    .flex_none()
+    .map((el) => outLast(el, (OUT_BOX - OUT_PX) / 2))
     .flex()
     .items_center()
     .justify_center()

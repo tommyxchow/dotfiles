@@ -8,6 +8,7 @@ import { run } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { GAP, HEADING_BOTTOM, LINE_PX, SECTION_END, heading, line, rowsEnd, underRows } from "./parts.js";
+import { firstIcon } from "./shared/ink.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
@@ -163,11 +164,11 @@ export class ReadsRow {
       { faint } = lookOf(t),
       gone = this.waved.has(path);
     const lead = h_flex()
-      .w(ICON + 2)
+      .w(ICON)
       .h(LINE_PX)
       .flex_none()
       .items_center()
-      .child(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(faint));
+      .child(firstIcon("mods/tc-docs/file-text.svg").text_color(faint));
     const wave = (away, cx) => {
       if (away && !inbox.split.still.isHeld) this.keep(Date.now(), cx);
       if (away) this.waved.add(path);

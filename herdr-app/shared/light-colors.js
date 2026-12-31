@@ -20,9 +20,6 @@ export const left = (far) => (far >= 1 ? 0 : (1 - far) ** 1.8);
 export const strengthAt = (x, y, strong) =>
   strong * left(Math.hypot((x - MIDDLE.x) / REACH.x, (y - MIDDLE.y) / REACH.y));
 
-// From where in the window it goes out over the panes, and where it's all out (`shadeOver` in window-light.js).
-export const SHADES = [480, 900];
-
 // How much of it the sidebar's panel covers, from the panel's top down (frame.js): words further down stand on a plain color.
 export const COVERS = [
   [0, 0.58],

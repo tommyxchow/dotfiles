@@ -3275,7 +3275,7 @@ test("a row's icon and the gap after it are one box, so its name starts where th
   for (const one of rows) {
     if (!icons(one).length) continue; // A program we have no mark for.
     const [box] = findAll(one, (n) => style(n, "mr") !== undefined && icons(n).length === 1);
-    assert.deepEqual([style(box, "w"), style(box, "mr")], [22, -8], one.elementId);
+    assert.deepEqual([style(box, "w"), style(box, "mr")], [20, -8], one.elementId);
   }
 });
 

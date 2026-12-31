@@ -27,6 +27,8 @@ import {
   sized,
   headRoom,
 } from "./parts.js";
+import { firstIcon, inkLast } from "./shared/ink.js";
+import { markFirst } from "./shared/program-mark.js";
 import {
   cloudCard,
   cloudMark,
@@ -87,6 +89,7 @@ import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_ARROW, OUT_PX } from "./shared/outward.js";
+import { withAnimal } from "./shared/who.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
@@ -128,6 +131,7 @@ import { askIn, inRepo, projectIn, usualIn } from "./shared/projects.js";
 import { takeOver } from "./shared/carry-on.js";
 
 // The mark a row has. Where that's the one its heading has right over it, it's the commits the work is, so no row says its heading's again.
+const ARROW = "mods/tc-docs/arrow-right.svg";
 const HEADINGS = new Set([SECTION_ICONS.folder, SECTION_ICONS.pushes]);
 const rowMark = (row) => (HEADINGS.has(markOf(row)) ? "mods/tc-side/git-commit.svg" : markOf(row));
 const ACTIVITY = "Activity";
@@ -473,7 +477,7 @@ export class Sections {
             .gap(GAP)
             .items_center()
             .text_color(t.muted)
-            .child(iconFirst(svg(NOTICE_ICON).size(ICON)))
+            .child(iconFirst(firstIcon(NOTICE_ICON)))
             .child(
               line(notice)
                 .min_w(0)
@@ -624,13 +628,7 @@ export class Sections {
         this.cards.redraw(cx);
         if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx);
       })
-      .child(
-        iconFirst(
-          svg(rowMark(row))
-            .size(ICON)
-            .text_color(isReview(row) ? t.muted : hueOf(t, row)),
-        ),
-      )
+      .child(iconFirst(firstIcon(rowMark(row)).text_color(isReview(row) ? t.muted : hueOf(t, row))))
       .child(nameWords(t, (!clicked && plain) || row.name, loud, row.id, true).flex_1())
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when(Boolean(says), (e) =>
@@ -645,10 +643,10 @@ export class Sections {
         h_flex()
           .w(ICON)
           .flex_none()
-          .justify_center()
+          .map((el) => (code ? el.justify_center() : el.justify_end())) // The arrow alone ends where the lines under it do.
           .children(
             !code
-              ? [row.url ? pageArrow(t, row) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
+              ? [row.url ? pageArrow(t, row) : svg(ARROW).size(OUT_PX).text_color(t.dim).map(inkLast(ARROW, OUT_PX))]
               : row.address
                 ? [
                     trade(t, `work-${row.id}`, null, {
@@ -791,7 +789,12 @@ export class Sections {
           .h(high)
           .gap(GAP)
           .items_center()
-          .child(iconFirst(cloudMark(t, row, this.cards.moving(id))).when(isIdle, (e) => e.opacity(IDLE)))
+          .child(
+            iconFirst(cloudMark(t, row, this.cards.moving(id)).map(markFirst(withAnimal(programOf(row), row.id)))).when(
+              isIdle,
+              (e) => e.opacity(IDLE),
+            ),
+          )
           .child(
             h_flex()
               .flex_1()
@@ -827,7 +830,7 @@ export class Sections {
         e.child(
           h_flex()
             .h(status)
-            .pl(ICON + GAP)
+            .pl(INDENT_PX)
             .gap(5)
             .text_color(isIdle ? faint : t.muted)
             .children(
@@ -864,8 +867,8 @@ export class Sections {
       arrow = h_flex()
         .w(ICON)
         .flex_none()
-        .justify_center()
-        .child(goes ? svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim) : pageArrow(t, row));
+        .justify_end()
+        .child(goes ? svg(ARROW).size(OUT_PX).text_color(t.dim).map(inkLast(ARROW, OUT_PX)) : pageArrow(t, row));
     const el = v_flex()
       .id(id)
       .px(8)
@@ -885,13 +888,7 @@ export class Sections {
           .h(ROW + 2)
           .gap(GAP)
           .items_center()
-          .child(
-            iconFirst(
-              svg(rowMark(row))
-                .size(ICON)
-                .text_color(has.on ? t.muted : hueOf(t, row)),
-            ),
-          )
+          .child(iconFirst(firstIcon(rowMark(row)).text_color(has.on ? t.muted : hueOf(t, row))))
           .child(nameWords(t, row.name, !has.on, id).flex_1())
           .children(does)
           .children(arrowBelow ? [] : age)
@@ -901,7 +898,7 @@ export class Sections {
         h_flex()
           .h(18)
           .line_height(WORDS_TALL)
-          .pl(ICON + GAP)
+          .pl(INDENT_PX)
           .gap(GAP)
           .items_center()
           .text_color(t.muted)

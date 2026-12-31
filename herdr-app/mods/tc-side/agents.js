@@ -88,8 +88,11 @@ import {
   spoken,
   loading,
   headRoom,
+  GAP,
+  INDENT_PX,
   iconFirst,
 } from "./parts.js";
+import { markFirst } from "./shared/program-mark.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { fallbackName, ownTitle } from "./shared/titles.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -123,7 +126,7 @@ import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard, goalOf as leadOf } from "./shared/agent-card.js";
 import { called } from "./shared/session-name.js";
 import { appIcon } from "./shared/app-icon.js";
-import { agentIcon, rowAnimal } from "./shared/plays.js";
+import { agentIcon, rowAnimal, rowFirst } from "./shared/plays.js";
 import { asleep } from "./shared/figure.js";
 import {
   CARD_SIDE,
@@ -285,8 +288,6 @@ const treeUnder = (parent, families, statusOf, by, depth = 0) =>
 
 const STATUS_LINE_PX = 18;
 // The name starts this far in, after the icon and its gap, and the status lines up with it.
-const GAP = 8,
-  INDENT_PX = ICON + GAP;
 // Under this much room the name needs the line, so its state's mark stands alone and the steps wait for the card.
 const STEPS_FROM_PX = 190;
 // On a narrow sidebar what went wrong is said whole before anything is drawn beside it.
@@ -1434,7 +1435,8 @@ export class AgentList {
     const lead = this.isHq(a),
       look = lookOf(t);
     const its = withAnimal(a.program, a.address),
-      pic = rowAnimal(t, its, this.looksOf(this.byAddr.get(a.address), a.status), this.cards, `agent-${a.address}`);
+      looks = this.looksOf(this.byAddr.get(a.address), a.status),
+      pic = rowAnimal(t, its, looks, this.cards, `agent-${a.address}`);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const {
@@ -1527,7 +1529,7 @@ export class AgentList {
           .items_center()
           .when(Boolean(pic), (el) =>
             el.child(
-              iconFirst(pic)
+              iconFirst(pic.map(rowFirst(its, looks)))
                 .id(`agent-icon-${a.address}`)
                 .when(members.length > 0 && !forced, (icon) => icon.on_click(toggle)),
             ),
@@ -1642,7 +1644,7 @@ export class AgentList {
           .h(20)
           .gap(GAP)
           .items_center()
-          .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
+          .when(Boolean(pic), (el) => el.child(iconFirst(pic.map(markFirst(k.program)))))
           .child(nameWords(t, called(helperName(k), k.address), this.needsYou(k, status), k.address).flex_1())
           // With no mark to come, the name has the whole line.
           .when(end && endWidth(end, this.stepsPx()) > 0, (el) =>

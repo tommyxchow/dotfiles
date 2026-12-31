@@ -215,11 +215,17 @@ export function over(name, size, today) {
   );
 }
 
+// Only the hills have these two poses, so elsewhere it's their near drawing, in the middle of the square.
+const isNear = (pose) => pose === "sits" || pose === "faces";
+const nearPx = (name, size) => (measured(name, "near").wide * size) / 10 / HILL;
+// How far in that one starts, or null for a pose that has a drawing of its own.
+export const nearIn = (name, pose, size) => (isNear(pose) ? (size - nearPx(name, size)) / 2 : null);
+
 // One in a square of `size`, in a figure's `pose` or as any of its drawings, with what it wears `today`.
 export function drawAnimal(name, pose, size, today = null) {
-  // Only the hills have these two poses. Fit their near drawing on the same baseline as the large ones.
-  if (pose === "sits" || pose === "faces") {
-    const { wide, tall } = measured(name, "near"),
+  if (isNear(pose)) {
+    // On the same baseline as the large ones.
+    const { tall } = measured(name, "near"),
       px = size / 10;
     return div()
       .relative()
@@ -227,7 +233,7 @@ export function drawAnimal(name, pose, size, today = null) {
       .child(
         petOf(name, "near", pose, today, px)
           .absolute()
-          .left((size - (wide * px) / HILL) / 2)
+          .left(nearIn(name, pose, size))
           .top((size * SQUARE.feet) / SQUARE.size - (tall * px) / HILL),
       );
   }

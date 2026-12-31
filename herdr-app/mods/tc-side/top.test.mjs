@@ -6,8 +6,10 @@ const { topRow } = await loadMod("tc-side/top.js"),
   { insideOf } = await loadMod("../shared/sidebar.js"),
   { sayNews, sayStuck, sayUnread, DRAWN, DIGIT_EM, AFTER } = await loadMod("../shared/page-buttons.js"),
   { ICON, TEXT } = await loadMod("../shared/look.js"),
-  { BESIDE } = await loadMod("../shared/nav-button.js"),
+  { BESIDE, COUNTED } = await loadMod("../shared/nav-button.js"),
+  { ICON_GAP, LINE, blankLeft, blankRight, inkPx } = await loadMod("../shared/ink.js"),
   { PAGES } = await loadMod("../shared/pages.js");
+const iconOf = (id) => PAGES.find((page) => page.id === id).icon;
 const mac = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
 
 const at = (width, { gaps = true, window, unread = 0, stuck = 0 } = {}) => {
@@ -21,44 +23,41 @@ const at = (width, { gaps = true, window, unread = 0, stuck = 0 } = {}) => {
   sayNews(Boolean(stuck));
   const inside = insideOf(width),
     row = topRow(theme(), { narrow: false, width: inside }),
-    boxes = findAll(row, (n) => style(n, "h") === 38 && style(n, "w") !== undefined && style(n, "top") === 8).map(
-      (n) => ({
-        n,
-        left: style(n, "left"),
-        right: style(n, "left") + style(n, "w"),
-      }),
-    );
-  return { inside, row, boxes };
+    place = (id) => ({ left: style(find(row, id), "left"), w: style(find(row, id), "w") });
+  return { inside, row, place };
 };
 
-test("with gaps the pages and the two tools float in boxes of their own, as high as the tabs', and what's in them is as round", () => {
-  for (const width of [240, 300, 411, 446, 480]) {
-    const { inside, row, boxes } = at(width),
-      [pages, tools] = boxes;
-    assert.equal(boxes.length, 2, `at ${width}`);
-    assert.deepEqual([pages.left, tools.right], [0, inside], "from one edge of the panel to the other");
-    assert.equal(tools.left - pages.right, 8, "as far apart as the frame is wide");
-    // In the narrowest sidebar the five pages have a little less room each, and the tools go along.
-    const high = width === 240 ? 26 : 28;
-    for (const id of ["page-home", "sheet-search", "sheet-sidebar-toggle"]) {
-      assert.equal(style(find(row, id), "h"), high, `${id} at ${width}`);
-      assert.equal(style(find(row, id), "rounded"), 14, `${id}: 5 in from an end of 19`);
+test("Home's icon is right over the icons of the rows under it and its name over their words, and the fold button's icon ends where they do", () => {
+  for (const gaps of [true, false])
+    for (let width = 260; width <= 480; width++) {
+      const { row, inside } = at(width, { gaps }),
+        home = find(row, "page-home"),
+        face = style(find(home, "page-home-face"), "left") + blankLeft("house.svg");
+      const from = style(row, "pl") + style(home, "left");
+      assert.equal(from + face, LINE, `gaps ${gaps}, ${width}`);
+      const name = findAll(home, (n) => style(n, "left") === ICON + BESIDE).length > 0;
+      if (width >= 420) assert.ok(name, `its name at ${width}`);
+      // The two tools end the row: what's after them, and what the button and the drawing have at their own ends.
+      const fold = style(find(row, "sheet-sidebar-toggle"), "w");
+      assert.ok(Math.abs(style(row, "pr") + (fold - ICON) / 2 + blankRight("sidebar.svg") - LINE) <= 1, `${inside}`);
     }
-    // The last page ends as far from its box's end as the first begins.
-    const last = find(row, `page-${PAGES.at(-1).id}`);
-    const end = style(last, "left") + style(last, "w");
-    assert.ok(Math.abs(end + 10 - (pages.right - pages.left)) <= 1, `${end} in ${pages.right} at ${width}`);
+  // A row's words are as far after its icon as a name is after its.
+  assert.ok(Math.abs(blankLeft("house.svg") + ICON_GAP - BESIDE) <= 1);
+});
+
+test("with gaps what's filled in the row is as round as the sheet's corner it's in, and as high as a tab", () => {
+  for (const width of [260, 411, 480]) {
+    const { row } = at(width);
+    for (const id of ["page-home", "sheet-search", "sheet-sidebar-toggle"])
+      assert.deepEqual([style(find(row, id), "h"), style(find(row, id), "rounded")], [28, 8], `${id} at ${width}`);
   }
 });
 
-test("neither box moves or changes as a number comes", () => {
+test("no button moves or changes as a number comes", () => {
   const its = (unread, stuck) => {
-    const { row, boxes } = at(446, { unread, stuck });
+    const { row, place } = at(446, { unread, stuck });
     if (unread) assert.equal(text(find(row, "page-docs-count")), "12");
-    return [
-      boxes.map(({ left, right }) => [left, right]),
-      PAGES.map(({ id }) => [style(find(row, `page-${id}`), "left"), style(find(row, `page-${id}`), "w")]),
-    ];
+    return PAGES.map(({ id }) => place(`page-${id}`));
   };
   const quiet = its();
   assert.deepEqual(its(12, 3), quiet);
@@ -81,9 +80,15 @@ test("page names have room on both sides at every width, including 68 less besid
           if (!find(button, `page-${id}-name`)) continue;
           const offset = style(find(button, `page-${id}-face`), "left"),
             digits = id === "agents" ? 1 : id === "docs" ? 2 : 0,
-            left = offset + (compact && digits ? 0 : (DRAWN[id].blank / 24) * ICON),
-            count = !compact && digits ? BESIDE + digits * DIGIT_EM * TEXT : 0,
-            right = style(button, "w") - (offset + ICON + BESIDE + DRAWN[id].em * TEXT - AFTER + count);
+            left = offset + (compact && digits ? 0 : ICON - inkPx(iconOf(id))),
+            count = !compact && digits ? COUNTED + digits * DIGIT_EM * TEXT : 0,
+            beside = style(find(button, `page-${id}-name`), "left") - ICON,
+            right = style(button, "w") - (offset + ICON + beside + DRAWN[id] * TEXT - AFTER + count);
+          // Home's icon has the place of the ones under it, and its name as much after it as the others have.
+          if (id === "home" && !window) {
+            assert.ok(right > 5, `${id} at ${width}: ${right} after`);
+            continue;
+          }
           // Its width and the start within it are both rounded to whole pixels.
           assert.ok(
             Math.min(left, right) > (compact ? 5 : 6) && Math.abs(left - right) <= 1.01,
@@ -98,21 +103,16 @@ test("page names have room on both sides at every width, including 68 less besid
     const { row } = at(480, { window: mac, unread: n, stuck: n });
     for (const page of ["docs", "agents"]) assert.equal(text(find(row, `page-${page}-count`)), String(n));
   }
-  const { row, boxes } = at(480, { window: mac, unread: 99, stuck: 100 });
-  assert.equal(boxes[0].left, 68);
+  const { row } = at(480, { window: mac, unread: 99, stuck: 100 });
   assert.equal(text(find(row, "page-docs-count")), "99");
   assert.equal(find(row, "page-agents-count"), null);
   assert.equal(style(find(row, "page-agents-dot"), "opacity"), 1);
   assert.match(style(find(row, "page-agents"), "accessibility_label"), /100/);
 });
 
-test("beside macOS's own buttons the pages' box starts after them, and where there's no room only the tools stay up there", () => {
-  const { boxes } = at(480, { window: mac });
-  assert.equal(boxes.length, 2);
-  assert.ok(boxes[0].left + 8 >= 15 + 1 + 52 + 8, "clear of the last of them");
-  assert.equal(at(200, { window: mac }).boxes.length, 1);
-});
-
-test("with no gaps the row lies flat, with no box", () => {
-  assert.equal(at(446, { gaps: false }).boxes.length, 0);
+test("beside macOS's own buttons the pages start after them, and where there's no room only the tools stay up there", () => {
+  const { row } = at(480, { window: mac });
+  assert.ok(style(row, "pl") + 8 >= 15 + 1 + 52 + 8, "clear of the last of them");
+  assert.ok(find(row, "page-home"));
+  assert.equal(find(at(200, { window: mac }).row, "page-home"), null);
 });

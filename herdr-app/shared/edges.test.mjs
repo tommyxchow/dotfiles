@@ -257,7 +257,7 @@ test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pa
     [480, 480, 480],
   );
   assert.equal(start(1170), 441, "1170 less 80 columns of 8.96 and 12 around them");
-  assert.equal(start(1000), 411, "the names, in their box");
+  assert.equal(start(1000), 409, "the names, in the panel");
   assert.equal(start(700), 350, "half the window");
   assert.equal(start(1920, 830), 480, "a side panel dragged wide changes nothing");
   assert.equal(start(1520, 368), 423, "one at its first width takes its room");
@@ -267,8 +267,8 @@ test("in a window too narrow for both, their one edge puts the sidebar back and 
   const width = 520;
   open({ gaps: false });
   assert.deepEqual(await pressed({ x: 169, y: 500 }, { width }), [], "nothing in the middle of the sidebar");
-  assert.deepEqual((await pressed({ x: 480, y: 500 }, { width }))[0], ["layout.resize", { id: "sidebar", px: 386 }]);
-  open({ gaps: false, sidebar: { size: { px: 386 } } });
+  assert.deepEqual((await pressed({ x: 480, y: 500 }, { width }))[0], ["layout.resize", { id: "sidebar", px: 393 }]);
+  open({ gaps: false, sidebar: { size: { px: 393 } } });
   assert.deepEqual(await pressed({ x: 480, y: 500 }, { width }), [PANEL]);
 });
 

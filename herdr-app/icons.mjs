@@ -298,6 +298,72 @@ export async function drawn(name, get) {
   return `${open(roomOf(icon), across)}${inside(await get(SET.file(icon, weight)))}</svg>\n`;
 }
 
+// Where a drawing's ink starts and ends across, and how much of its box is empty at each side, in parts of that box. An icon's box is square and what's
+// drawn in it isn't, so two that start on one line have to be moved by this (shared/ink.js). A line has half its width more at either side, and a faint
+// edge isn't counted.
+const PARTS = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
+export function inkOf(svg) {
+  const [from, , wide] = svg
+      .match(/viewBox="([^"]+)"/)[1]
+      .split(/\s+/)
+      .map(Number),
+    all = [];
+  for (const [path] of svg.matchAll(/<path [^>]*>/g)) {
+    if (/ opacity="/.test(path)) continue;
+    const half = Number(path.match(/stroke-width="([\d.]+)"/)?.[1] ?? 0) / 2,
+      xs = [];
+    let [x, y, startX, startY] = [0, 0, 0, 0];
+    for (const [, letter, rest] of path.match(/ d="([^"]+)"/)[1].matchAll(/([a-z])([^a-z]*)/gi)) {
+      const kind = letter.toLowerCase(),
+        by = letter === kind ? 1 : 0,
+        // An arc's two flags may stand against what follows them, as in "0,0,1,8,8" and "0 01.5".
+        numbers = [...rest.matchAll(/-?(?:\d+\.?\d*|\.\d+)/g)].map(([n]) => Number(n));
+      if (kind === "z") [x, y] = [startX, startY];
+      for (let i = 0; i < numbers.length; i += PARTS[kind]) {
+        const its = numbers.slice(i, i + PARTS[kind]),
+          [wasX, wasY] = [x, y];
+        if (kind === "h") x = its[0] + by * x;
+        else if (kind === "v") y = its[0] + by * y;
+        else [x, y] = [its.at(-2) + by * x, its.at(-1) + by * y];
+        if (kind === "m" && i === 0) [startX, startY] = [x, y];
+        if (kind === "a") xs.push(...arcAcross(wasX, wasY, its, x, y));
+        else if (kind === "c" || kind === "s" || kind === "q") {
+          // On the curve and not at its handles, which stand off it.
+          const handles = its
+            .slice(0, -2)
+            .filter((_, n) => n % 2 === 0)
+            .map((n) => n + by * wasX);
+          if (kind === "s") handles.unshift(wasX);
+          for (let t = 0; t <= 1; t += 1 / 16) xs.push(along([wasX, ...handles, x], t));
+        } else if (kind !== "m") xs.push(wasX, x);
+      }
+    }
+    all.push(...xs.flatMap((at) => [at - half, at + half]));
+  }
+  const part = (px) => Math.round((px / wide) * 1000) / 1000;
+  return [part(Math.min(...all) - from), part(from + wide - Math.max(...all))];
+}
+const along = (points, t) =>
+  points.length === 1
+    ? points[0]
+    : along(
+        points.slice(1).map((at, i) => points[i] + (at - points[i]) * t),
+        t,
+      );
+// The leftmost and rightmost an arc reaches, by the circle it's part of. All of the set's are circles.
+function arcAcross(x1, y1, [r, , , large, sweep], x2, y2) {
+  const [dx, dy] = [x2 - x1, y2 - y1],
+    apart = Math.hypot(dx, dy);
+  if (!apart) return [x1];
+  const radius = Math.max(r, apart / 2),
+    off = Math.sqrt(Math.max(0, radius ** 2 - (apart / 2) ** 2)) * (large === sweep ? -1 : 1),
+    [cx, cy] = [(x1 + x2) / 2 - (dy / apart) * off, (y1 + y2) / 2 + (dx / apart) * off],
+    begins = Math.atan2(y1 - cy, x1 - cx),
+    turn =
+      ((((Math.atan2(y2 - cy, x2 - cx) - begins) * (sweep ? 1 : -1)) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  return Array.from({ length: 33 }, (_, i) => cx + radius * Math.cos(begins + ((sweep ? 1 : -1) * turn * i) / 32));
+}
+
 const MODS = fileURLToPath(new URL("mods/", import.meta.url));
 const nameOf = (file) => path.basename(file, ".svg");
 export const isListed = (name) => name in ICONS;
@@ -310,6 +376,37 @@ export const files = () =>
         .filter((file) => file.endsWith(".svg"))
         .map((file) => `${mod}/${file}`),
     );
+
+// Every drawing that stands beside words, with where its ink is, as shared/ink.js has it. Not the steps between two of them, which only show as one turns.
+const BESIDE_WORDS = /^(animal-\w+-(14|stands|looks)|(claude|opencode)-14)$/,
+  BETWEEN = /^(chevron-turn|chevrons-flip|folder-tip)-/;
+export const inkTable = () =>
+  Object.fromEntries(
+    files()
+      .map((file) => [nameOf(file), file])
+      .filter(([name]) => BESIDE_WORDS.test(name) || (isListed(name) && !BETWEEN.test(name)))
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, file]) => {
+        const svg = readFileSync(path.join(MODS, file), "utf8"),
+          across = Number(svg.match(/viewBox="\S+ \S+ (\S+)/)[1]),
+          // An animal is drawn on 14 pixels with one more around them for its edge (animals.js), and a list that moves has its large drawing at
+          // half its size, from 2 before its place (`HALF` in plays.js).
+          [wide, before] = /-(stands|looks)$/.test(name)
+            ? [across / 2, 2]
+            : name.startsWith("animal-")
+              ? [16, 1]
+              : [14, 0],
+          [left, right] = inkOf(svg).map((part) => part * wide);
+        return [name, [left - before, right - (wide - 14 - before)].map((part) => Math.round(part * 10) / 10 || 0)];
+      }),
+  );
+const INK = fileURLToPath(new URL("shared/ink.js", import.meta.url));
+function writeInk() {
+  const rows = Object.entries(inkTable()).map(
+    ([name, sides]) => `  ${/^\w+$/.test(name) ? name : `"${name}"`}: [${sides.join(", ")}],\n`,
+  );
+  writeFileSync(INK, readFileSync(INK, "utf8").replace(/(const DRAWN = \{\n)[\s\S]*?(\};)/, `$1${rows.join("")}$2`));
+}
 
 // Our own scripts that draw an icon hold its shapes inside, since they send a page that can load nothing. Its name stands beside it, as in
 // `'<path …/>' /* icon check */` or `<!-- icon check --><path …/></svg>`, and all of them are shown on the set's whole grid.
@@ -332,6 +429,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     return got.get(url);
   };
   // A new icon is made by naming its file: `node herdr-app/icons.mjs tc-docs/gift.svg`.
+  // `node herdr-app/icons.mjs ink` only works out where each one's ink is.
+  if (process.argv[2] === "ink") {
+    writeInk();
+    process.exit();
+  }
   const all = [...new Set([...files(), ...process.argv.slice(2)])].filter((file) => isListed(nameOf(file)));
   await Promise.all(all.map(async (file) => writeFileSync(path.join(MODS, file), await drawn(nameOf(file), get))));
   for (const file of SCRIPTS) {
@@ -343,5 +445,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       text.replace(INLINE, (_, _was, quoted, marked) => (quoted ? `'${shapes.get(quoted)}'` : shapes.get(marked))),
     );
   }
+  writeInk();
   console.log(`${all.length} icon files drawn, and the icons in ${SCRIPTS.length} scripts`);
 }

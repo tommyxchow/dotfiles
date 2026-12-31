@@ -120,7 +120,8 @@ test("open and closed names have the whole tab until the × comes", async () => 
 });
 
 test("the × is at the right end of every tab, where a name of a few letters has a little room for it at rest", async () => {
-  const names = ["i", "QA", "web", "Docs", "WWWWWWWWWW", "Orders ready for collection"],
+  // The first one's picture is on the page's line, so it has less room for that, and all of it after its name.
+  const names = ["first of all", "i", "QA", "web", "Docs", "WWWWWWWWWW", "Orders ready for collection"],
     short = ["i", "QA", "web", "Docs"];
   for (const status of ["idle", "working", "blocked", "done", "waiting"]) {
     const r = await open({ names, active: "QA" }),
@@ -148,7 +149,7 @@ test("the × is at the right end of every tab, where a name of a few letters has
 });
 
 test("HQ's tab has no × or room for one while it lives, and a middle press on it says why it stays", async () => {
-  const r = await open({ names: ["hq", "qa", "three"] }),
+  const r = await open({ names: ["qa", "hq", "three"] }),
     said = [];
   host.state.notify = ({ title }) => said.push(title);
   const wide = (id) => style(r.tab(id), "w"),
@@ -381,13 +382,13 @@ test("a session alone in its tab says where it works beside the tabs, which give
     };
   row.rowWidth = 1400;
   assert.equal(says(), "api · nav");
-  // Its letters' own middle is where the buttons' is, which takes one pixel of the screen whatever the zoom.
+  // Its letters stand on the line those of Files and Changes stand on, which takes one pixel of the screen whatever the zoom.
   const lift = (zoom) => {
     host.state.settings = { ...host.state.settings, zoom };
     row.rowWidth = 1400 * zoom;
     return style(find(draw(), "where"), "top");
   };
-  assert.deepEqual([lift(2), lift(1)], [-0.5, -1]);
+  assert.deepEqual([lift(2), lift(1)], [0.5, 1]);
   // A right click on it and its button open the same menu.
   find(draw(), "more").handlers["on_mouse_down left"](
     { bounds: { x: 900, y: 10, width: 28, height: 28 } },
@@ -609,7 +610,7 @@ test("the open tab is as big with gaps and without, with an outline only without
   }
 });
 
-test("what's in a rounded box along the window's top is as round as it: a tab, its ×, Files and Changes, lit, open, pressed or with the keyboard", async () => {
+test("what's in the round top of the page's sheet is as round as it: a tab, its ×, Files and Changes, lit, open, pressed or with the keyboard", async () => {
   const layout = (open) => ({
     id: "root",
     children: [{ id: "panel", hidden: !open, children: [{ id: "panel-body", active: open, children: [] }] }],
@@ -619,7 +620,7 @@ test("what's in a rounded box along the window's top is as round as it: a tab, i
   const cornersOf = (id) => [find(r.draw(), id), find(r.draw(), `${id}-lit`)].map((el) => el && style(el, "rounded"));
   for (const [pane_gaps, round, cross] of [
     [false, 9, 6],
-    [true, 14, 11],
+    [true, 8, 5],
   ]) {
     host.state.layoutOptions = { pane_gaps };
     for (const id of ["tab-Delivery dates", "panel-files", "panel-changes"])
@@ -629,7 +630,7 @@ test("what's in a rounded box along the window's top is as round as it: a tab, i
   }
 });
 
-test("the first tab stands 5px into its rounded box, or 4px from the line beside the sidebar", async () => {
+test("the first tab stands 5px into the page's sheet, or 4px from the line beside the sidebar", async () => {
   const at = (r) => {
     const row = r.draw(),
       over = (id) => findAll(row, (n) => find(n, id) && n.elementId !== id && style(n, "px") !== undefined),
@@ -656,27 +657,45 @@ test("the first tab stands 5px into its rounded box, or 4px from the line beside
   assert.ok(at(r) >= 9, "after the button that brings the sidebar back it keeps its room");
 });
 
-test("with gaps the tabs' box ends as far past the last tab as it starts before the first, with the sidebar hidden too", async () => {
-  const wide = async (hidden) => {
-    const r = await open();
-    r.row.rowWidth = 1400;
-    host.state.layoutOptions = { pane_gaps: true };
-    host.state.layout = { id: "root", children: [{ id: "sidebar", hidden, size: { px: 268 } }] };
-    const [box] = findAll(r.draw(), (n) => style(n, "rounded") === 19 && style(n, "top") === 8);
-    return style(box, "w");
-  };
-  const beside = await wide(false);
-  assert.ok(beside > 0);
-  assert.ok((await wide(true)) >= beside + 28, "the button that brings the sidebar back is in it");
+test("the first tab's picture, the button that brings the sidebar back and the window's × are on the page's lines, by what's drawn", async () => {
+  const { LINE, blankLeft, blankRight } = await loadMod("../shared/ink.js"),
+    { FRAME } = await loadMod("../shared/folded.js"),
+    sidebar = (hidden) => ({ id: "root", children: [{ id: "sidebar", hidden, size: { px: 268 } }] });
+  for (const pane_gaps of [false, true])
+    for (const active of ["web", "two"]) {
+      const r = await open({ names: ["web", "two", "three"], active }),
+        edge = pane_gaps ? FRAME : 0;
+      r.row.rowWidth = 1400;
+      Object.assign(host.state, {
+        layoutOptions: { pane_gaps },
+        layout: sidebar(false),
+        window: { platform: "windows", titlebar: "none", buttons: true, visible: true, maximized: false },
+      });
+      const row = r.draw(),
+        clip = findAll(row, (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1),
+        first = r.tab("web");
+      // 2 is what each tab has on both its sides.
+      assert.equal(
+        style(clip, "ml") + style(clip, "px") + 2 + style(first, "pl"),
+        LINE,
+        `gaps ${pane_gaps}, ${active} open`,
+      );
+      const cross = style(find(row, "close-window"), "size"),
+        after = style(find(row, "sheet-tab-row"), "pr") - edge;
+      assert.equal(after + (cross - 16) / 2 + blankRight("x.svg", 16), LINE);
+      host.state.layout = sidebar(true);
+      const before = style(find(r.draw(), "sheet-tab-row"), "pl") - edge;
+      assert.equal(before + (28 - 14) / 2 + blankLeft("sidebar.svg"), LINE);
+    }
 });
 
-test("in dark the open tab has the fill it has in Docs, and one being dragged hides what it passes over", async () => {
+test("the open tab has the fill of the page you're on beside it, and one being dragged hides what it passes over", async () => {
   const r = await open(),
     was = host.state.theme ?? theme(),
     [background, foreground] = ["#0a0a0a", "#eeeeee"];
   host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
   host.state.layoutOptions = { pane_gaps: true };
-  assert.equal(style(r.tab("one"), "bg"), lookOf(dress(host.state.theme)).page);
+  assert.equal(style(r.tab("one"), "bg"), lookOf(dress(host.state.theme)).here);
   r.press("one", 50);
   r.move(250);
   assert.equal(findAll(r.lifted(), (n) => style(n, "bg") !== undefined).map((n) => style(n, "bg"))[0], background);
@@ -1286,50 +1305,6 @@ test("a tab's ring turns where a step of it is cheap", async () => {
     assert.equal(turning(draw()).turns.length, 3);
     assert.deepEqual(dear(draw()), [], `gaps ${pane_gaps}`);
   }
-});
-
-test("the pane corner stays out of a full-window picture and comes back on close", async () => {
-  const { showPair, shutPicture } = await loadMod("../shared/ask-picture.js");
-  const { row } = await open({ layoutOptions: { pane_gaps: true } });
-  const popups = () => findAll(row.corner[RAW].children[0], (n) => n.kind === "popup").length;
-  assert.equal(popups(), 1);
-  showPair({ pictures: [{ path: "before.png" }, { path: "after.png" }] });
-  try {
-    assert.equal(popups(), 0);
-  } finally {
-    shutPicture(false);
-  }
-  assert.equal(popups(), 1);
-});
-
-test("the light in the first pane's corner follows the sidebar's width, and isn't there with no sidebar", async () => {
-  const { litCorner, sayLight } = await loadMod("../shared/window-light.js"),
-    colorIn = (n) => findAll(n, (one) => one.kind === "paint_path")[0]?.arg.stops[0].color,
-    at = async (sidebar) => {
-      const { row } = await open({
-        layoutOptions: { pane_gaps: true },
-        layout: { id: "root", children: [{ id: "sidebar", ...sidebar }] },
-      });
-      sayLight("needs");
-      host.state.theme = { ...theme(), background: "#0b0a0a", foreground: "#cecdc3", canvas: "#050505" };
-      return colorIn(row.corner[RAW].children[0]);
-    };
-  for (const x of [44, 900]) assert.equal(await at({ size: { px: x } }), colorIn(litCorner(theme(), { x, y: 54 })));
-  assert.notEqual(await at({ size: { px: 44 } }), await at({ size: { px: 900 } }));
-
-  const { row, cx, waits, draw } = await open({ layoutOptions: { pane_gaps: true } }),
-    told = [],
-    isIn = () => findAll(draw(), (n) => n === row.corner).length === 1,
-    sidebarIs = (sidebar) => {
-      host.state.layout = { id: "root", children: [{ id: "sidebar", ...sidebar }] };
-      waits.length = 0;
-      const drawn = isIn();
-      for (const { ms, fn } of [...waits]) if (ms === 0) fn({ ...cx, notify: (view) => told.push(view) });
-      return drawn;
-    };
-  assert.equal(sidebarIs({ size: { px: 446 } }), true);
-  assert.ok(told.includes(row.corner), "told of the new width, or it keeps the light of the old one");
-  assert.equal(sidebarIs({ hidden: true, size: { px: 446 } }), false);
 });
 
 test("the row is drawn as the sidebar says what a tab's agent does, and only with a card up to say it", async () => {

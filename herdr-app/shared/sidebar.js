@@ -4,17 +4,17 @@
 
 import { layout, run, settings, window } from "herdr";
 import { setShared, shared } from "./one-read.js";
-import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, blocksTall, railFor } from "./folded.js";
+import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, TOP_IN, blocksTall, railFor } from "./folded.js";
 import { apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export const SIDEBAR_ROOM = "tc.sidebar.room";
 export { DEFAULT_SIDEBAR_WIDTH };
-// The least it takes to show the pages' names, all but Analytics', past where their row starts. With gaps their two boxes take some more
-// (page-buttons.js). The tight row gives its words 6px a side, with counts in place of icons.
+// The least it takes to show the pages' names, all but Analytics', past where their row starts. The tight row gives its words 6px a side, with counts in
+// place of icons (page-buttons.js). After macOS's buttons it takes a bit less, since Home isn't over the rows' icons there.
 // page-buttons.test.mjs has both follow them.
-export const namesRoom = () => (apart() ? 395 : 377);
+export const namesRoom = () => (lightsRoom() ? 381 : 388);
 // Narrower than this it's a strip of icons.
 export const OPENS_AT = 160;
 export const expanded = (width) => typeof width === "number" && width >= OPENS_AT;
@@ -51,16 +51,14 @@ export function insideOf(width, narrow = !expanded(width)) {
   const zoom = settings().zoom ?? 1;
   return Math.floor((width - FRAME) * zoom + 0.001) / zoom - FRAME;
 }
-// Where its top row starts in it, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons. With gaps
-// it's a box over the panel (tc-side/top.js), which starts where that does, or as far after those buttons as two boxes are apart.
+// Where the first button of its top row starts in it: as far from its side as from its top, or after macOS's own buttons.
 export const rowStart = () => {
   const lights = lightsRoom();
-  if (!apart()) return lights || 9;
-  return lights ? lights - 12 : 0;
+  return lights ? lights - (apart() ? FRAME : 0) : TOP_IN;
 };
-// Where the panes start in the window with gaps: under the row of tabs and the frame's edge. Herdr says how tall a block is with none, whatever
-// Pane gaps makes of it, so both of these work it out as make-layout.mjs does.
-export const panesAt = () => (findNode(layout(), "tabs")?.size?.px ?? 46) + FRAME;
+// Where the panes start in the window, right under the row of tabs. Herdr says how tall a block is with no gaps, whatever Pane gaps makes of it, so
+// `tallOf` works out the sidebar's top row as make-layout.mjs does.
+export const panesAt = () => findNode(layout(), "tabs")?.size?.px ?? 46;
 const tallOf = ({ id, hidden, size }) =>
   hidden ? 0 : id === "sidebar-top" && apart() ? panesAt() - PAGES_OPEN : (size?.px ?? 0);
 // Where one of the sidebar's blocks starts in the window. The lists are under the top row, the pages and a copy's own panels up there (docs/mods.md).

@@ -7,6 +7,8 @@
 import { image, svg } from "gpui-kit";
 import { smallAnimal } from "./animals.js";
 import { isDrawn } from "./agent-animals.js";
+import { inkFirst } from "./ink.js";
+import { ICON } from "./look.js";
 
 export const CLAUDE_INK = "#D97757";
 const SIZES = [14, 30, 36],
@@ -37,9 +39,16 @@ const SMALL = 14,
 // Whether there's anything to draw for it: a program Herdr has no icon for has an animal all the same.
 export const hasMark = (program) => Boolean(program?.icon || isDrawn(program?.animal));
 // `ink` is for one that takes the color of the words beside it (`tint`), and `animal` what the session is (withAnimal in who.js).
+const fileOf = (icon, size) => {
+  const { art } = OWN[icon] ?? {};
+  return art && SIZES.includes(drawnAt(size)) ? `mods/tc-docs/${art}-${drawnAt(size)}.svg` : (PLAIN[icon] ?? icon);
+};
+// Puts that picture's ink on the line its box starts at (ink.js), for one that's first in a row.
+export const markFirst = ({ icon = null, animal = null }) =>
+  inkFirst(isDrawn(animal) ? `animal-${animal}-14.svg` : (fileOf(icon, ICON) ?? ""));
 export function programMark({ icon = null, tint = false, animal = null }, size, ink) {
   if (isDrawn(animal) && drawnAt(size) === SMALL) return smallAnimal(animal, size);
-  const { art, color = tint ? ink : null } = OWN[icon] ?? {},
-    file = art && SIZES.includes(drawnAt(size)) ? `mods/tc-docs/${art}-${drawnAt(size)}.svg` : (PLAIN[icon] ?? icon);
+  const { color = tint ? ink : null } = OWN[icon] ?? {},
+    file = fileOf(icon, size);
   return (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();
 }

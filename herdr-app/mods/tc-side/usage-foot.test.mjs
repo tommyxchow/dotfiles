@@ -348,18 +348,19 @@ test("a number that gets longer or shorter moves nothing, and the one that runs 
   ]);
 });
 
-test("the row has the same space on every side, folded too", async () => {
+test("the foot's first and last icons are on the lists' lines, and folded it has as much under it as beside it", async () => {
   const { blocksTall } = await import("../../shared/folded.js"),
     { draw, at } = await foot(),
     row = draw();
-  // As far from the panel's bottom as from its sides.
-  const { FOOT_IN, FOOT_TOP } = await loadMod("../shared/folded.js"),
-    { ROW } = await loadMod("../shared/look.js");
+  const { FOOT_IN, FOOT_SIDE, FOOT_TOP } = await loadMod("../shared/folded.js"),
+    { LINE } = await loadMod("../shared/ink.js"),
+    { ICON, ROW } = await loadMod("../shared/look.js");
   assert.equal(blocksTall(false)["sidebar-footer"], FOOT_TOP + ROW + FOOT_IN);
   assert.deepEqual(
     [style(at("usage"), "h"), style(find(row, "sidebar-foot"), "px"), style(at("sheet-settings"), "size")],
-    [ROW, FOOT_IN, ROW],
+    [ROW, FOOT_SIDE, ROW],
   );
+  assert.equal(FOOT_SIDE + (ROW - ICON) / 2, LINE);
   const folded = (await foot({ width: 48 })).draw(),
     cells = findAll(folded, (el) =>
       /^(ring-(limit|cpu|memory)|sheet-machines|sheet-settings)$/.test(el.elementId ?? ""),

@@ -9,8 +9,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { pngOf } from "./draw-sky.mjs";
-import { LIGHTS, SHADES, TALL, WIDE, strengthAt } from "./shared/light-colors.js";
-import { FRAME } from "./shared/folded.js";
+import { LIGHTS, TALL, WIDE, strengthAt } from "./shared/light-colors.js";
 
 // The noise, the same at each run: what a pixel is short of its true strength goes to those around it, not always in the same shares, or the
 // dots stand in rows.
@@ -68,15 +67,7 @@ export const pictures = () =>
     })),
   );
 
-// How the light ends over the panes (`shadeOver` in window-light.js), in one color, which the window gives it: more of it from left to right and
-// from top to bottom.
-export const ENDS = {
-  name: "light-ends.svg",
-  svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDE}" height="${FRAME}" viewBox="0 0 ${WIDE} ${FRAME}"><defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="${SHADES[0]}" y1="0" x2="${SHADES[1]}" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="m"><rect width="${WIDE}" height="${FRAME}" fill="url(#d)"/></mask></defs><rect width="${WIDE}" height="${FRAME}" fill="url(#a)" mask="url(#m)"/></svg>\n`,
-};
-
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const put = (name, its) => writeFileSync(new URL(`./mods/tc-docs/${name}`, import.meta.url), its);
   for (const { name, color, pixels } of pictures()) put(name, png(color, pixels));
-  put(ENDS.name, ENDS.svg);
 }

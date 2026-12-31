@@ -118,7 +118,7 @@ export const cardTop = (t, lead, title, under, column = COLUMN, end = null) =>
 export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 
 // Where a question's words start on its card, past its number.
-export const columnOf = (id) => idBesideIcons(id) + 6;
+export const columnOf = (id) => Math.max(COLUMN, idBesideIcons(id) + 6);
 
 // What was answered, with its check right after it, since one at the far end would stand alone. A pixel down is the middle of the words.
 const checkAt = (t, high) =>

@@ -90,7 +90,7 @@ test("with no gaps the sheet is square, fills the window and has a line beside t
           gap: 8,
           border: { width: 1, color: "pane_edge" },
           focus: { width: 1, color: "pane_edge" },
-          header: { height: 40 },
+          header: { height: 32 },
         },
       },
     },

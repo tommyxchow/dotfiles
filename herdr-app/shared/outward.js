@@ -3,6 +3,7 @@
 // A row of the sidebar's Cloud has it only with the pointer or the keyboard on it (sections.js): its heading says where all of them are.
 // Every address is opened from here, and a test fails on one that isn't (outward.test.mjs), so a new way out can't be without its arrow.
 
+import { blankRight } from "./ink.js";
 import { svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { openPull, staysHere } from "./open-pull.js";
@@ -40,3 +41,5 @@ export const outAtEnd = (stays, leaves, gap, under = 0) =>
 
 // Small and quiet: it's there to be seen when you look for it, and the words come first.
 export const outArrow = (t, color = t.dim) => svg(OUT_ARROW).size(OUT_PX).flex_none().text_color(color);
+// At the end of a list's row, where a word there would end (ink.js), with `beside` between it and the end of the box it's in.
+export const outLast = (el, beside = 0) => el.relative().left(beside + blankRight(OUT_ARROW, OUT_PX));

@@ -52,6 +52,8 @@ import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { HEADING_BOTTOM, headRoom, underRows } from "./parts.js";
+import { firstIcon, inkLast } from "./shared/ink.js";
+import { GAP, INDENT_PX, iconFirst } from "./shared/row.js";
 import { rowWeight } from "./shared/names.js";
 import { CHECKOUTS } from "./shared/open-pull.js";
 import { checkoutsIn, placesOf } from "./shared/pull-address.js";
@@ -66,7 +68,6 @@ import { takeOver } from "./shared/carry-on.js";
 const menuHeight = (g, moves) => menuTall(moves + (g === null ? 3 : g === undefined || g.linked ? 7 : 6));
 
 // Between a row's icon, its name and what follows, as an agent row's.
-const GAP = 8;
 
 // Bursts (an agent settling as a commit lands) make one badge run, since each asks GitHub.
 const BADGE_THROTTLE_MS = 10000;
@@ -995,7 +996,7 @@ export class SpaceList {
                 .flex_none()
                 .bg(connected ? t.finished : t.dim),
             )
-            .child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded)),
+            .child(inkLast("chevron-down.svg")(div()).child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded))),
         );
       // One that has more to say of itself says that.
       if (!collapsed && connected && !rebuilt && !login && !stops) {
@@ -1248,7 +1249,7 @@ export class SpaceList {
     const shown = emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name;
     // The icon before the name and the row's gap after it: a worktree's indent and branch
     // glyph, or the dot or emoji in an icon's slot.
-    const lead = (tree ? ICON + GAP + ICON : ICON) + GAP;
+    const lead = tree ? 2 * INDENT_PX : INDENT_PX;
     const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b, lead, shown, { cwd, on: machine }) : [];
     return v_flex()
       .relative()
@@ -1310,18 +1311,9 @@ export class SpaceList {
           .gap(GAP)
           .items_center()
           .when(Boolean(tree), (el) =>
-            el.pl(ICON + GAP).child(svg("mods/tc-docs/git-branch.svg").size(ICON).flex_none().text_color(t.dim)),
+            el.pl(INDENT_PX).child(iconFirst(firstIcon("mods/tc-docs/git-branch.svg").text_color(t.dim))),
           )
-          .when(!tree, (el) =>
-            el.child(
-              h_flex()
-                .w(ICON)
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .child(emoji ? div().child(emoji) : div().size(10).rounded(3).bg(fill)),
-            ),
-          )
+          .when(!tree, (el) => el.child(iconFirst(emoji ? div().child(emoji) : div().size(10).rounded(3).bg(fill))))
           // The name takes the room its letters need before the repo and branch get any. Beside marks
           // it also keeps a floor, which gitTail leaves room for by dropping them.
           .child(

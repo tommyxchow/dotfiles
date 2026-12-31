@@ -5,11 +5,12 @@
 
 import { h_flex } from "gpui-base";
 import { div } from "gpui-kit";
+import { ICON_GAP } from "./ink.js";
 import { ICON, ROW, lookOf } from "./look.js";
 
-// A sidebar row, also used for Activity on Home. Keep the icon and gap in one box to avoid rounding twice at 125%.
+// A sidebar row, also used for Activity on Home. Keep the icon and gap in one box to avoid rounding twice at 125%. GAP is between everything else in it.
 export const GAP = 8,
-  INDENT_PX = ICON + GAP,
+  INDENT_PX = ICON + ICON_GAP,
   LINE_PX = 18;
 export const iconFirst = (icon) => div().flex_none().w(INDENT_PX).mr(-GAP).child(icon);
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);

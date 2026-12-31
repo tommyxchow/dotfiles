@@ -4,7 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadMod } from "./test/fake-host.mjs";
-import { ICONS, INLINE, SCRIPTS, drawn, files, inside, isListed } from "./icons.mjs";
+import { ICONS, INLINE, SCRIPTS, drawn, files, inside, isListed, inkTable } from "./icons.mjs";
 
 const cwd = fileURLToPath(new URL(".", import.meta.url));
 const read = (file) => readFileSync(path.join(cwd, file), "utf8");
@@ -69,4 +69,11 @@ test("the icons in our own scripts are the set's too", () => {
         );
     }
   }
+});
+
+test("where each drawing's ink is, which the lines go by, is worked out from the drawings as they are", async () => {
+  const text = readFileSync(new URL("shared/ink.js", import.meta.url), "utf8"),
+    rows = [.../DRAWN = \{\n([\s\S]*?)\};/.exec(text)[1].matchAll(/^ {2}"?([\w-]+)"?: \[([^\]]+)\],$/gm)],
+    has = Object.fromEntries(rows.map(([, name, sides]) => [name, sides.split(", ").map(Number)]));
+  assert.deepEqual(has, inkTable(), "run node icons.mjs ink");
 });

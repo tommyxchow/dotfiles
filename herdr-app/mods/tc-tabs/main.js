@@ -57,7 +57,6 @@ import {
   layout,
   settings,
 } from "herdr";
-import { Corner } from "./corner.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
@@ -78,7 +77,7 @@ import { MOVES_TAB, OFF_ROW, OffRow, doJob, letGo, offRow, putBack, tabMenu, tak
 import { edgePressed, edgeReleased } from "./shared/edges.js";
 import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
+import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { landingSlot } from "./shared/landing.js";
@@ -95,25 +94,19 @@ import {
   nested,
   raised,
   seenOver,
-  standsOff,
   textStyle,
 } from "./shared/look.js";
 import { Motion, NO_FILL, isStill, lights, lit } from "./shared/motion.js";
 import {
   BESIDE,
-  BREAK,
-  CAP,
-  CAP_IN,
   GAP as NAV_GAP,
   TALL,
-  buttonTall,
-  capSeen,
-  capsule,
   foldNames,
   navButton,
   navCorner,
   navFace,
   navStop,
+  onFill,
 } from "./shared/nav-button.js";
 import { NOTICES } from "./shared/notices.js";
 import { leaveChange } from "./shared/open-changes.js";
@@ -122,6 +115,7 @@ import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { isCut, namePx, tabName } from "./shared/tab-name.js";
+import { markFirst } from "./shared/program-mark.js";
 import { CROSS_ROOM, besideCross, besideName } from "./shared/tab-cross.js";
 import { dragCursor } from "./shared/drag-cursor.js";
 import { TabDrag } from "./shared/tab-drag.js";
@@ -129,10 +123,11 @@ import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { BAR_ROOM } from "./shared/scroll-bar.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
-import { FRAME } from "./shared/frame.js";
+import { FRAME, ROUND, TOP_IN, TOP_ROW } from "./shared/folded.js";
+import { ICON_GAP, LINE, blankLeft, blankRight } from "./shared/ink.js";
 import { COVERS } from "./shared/light-colors.js";
-import { LIGHT, shadeOver, windowLight } from "./shared/window-light.js";
-import { at as part } from "./shared/shapes.js";
+import { LIGHT, windowLight } from "./shared/window-light.js";
+import { at as part, boxes, down } from "./shared/shapes.js";
 
 const TAB_HEIGHT = 36; // Even, or its name is half a pixel off the ones beside it.
 // The open tab is the same with Pane gaps on and off, under Settings > Look: as tall as a button, with a line around it, clear of the pane
@@ -145,8 +140,8 @@ const PANEL_SIDES = [
     ["files", "Files", "mods/tc-docs/file.svg"],
     ["changes", "Changes", "mods/tc-docs/git-branch.svg"],
   ],
-  // Beside what one holds: what a page's button has in a sidebar as wide as Tommy keeps it, where they share all of its room.
-  SIDE_PAD = 12;
+  // Beside what one holds, so that the last one's words end on the page's line where nothing is after it.
+  SIDE_PAD = LINE - TOP_IN;
 const sidePx = (/** @type {[string, string, string]} */ [, label], named) =>
   named ? 2 * SIDE_PAD + ICON - 1 + BESIDE + drawnPx(label, TEXT) : TALL;
 // The free stretch that moves the window, about as wide as a tab so it's hit without aiming, and what's left of it where
@@ -159,12 +154,13 @@ const LIST = 64;
 const SIDE = 2,
   ENDS = 7;
 // Between a tab's picture and its name.
-const GAP = 7;
-// Where the first tab stands, from the pane's left edge. A card has it on its own edge. With no gaps there's a line beside the sidebar,
-// which it's as far from as from the one under it. Either way its picture is right over the one in a pane's heading (tc-pane).
-const PICTURE_AT = 15;
-const firstAt = () => (apart() ? CAP_IN : 4),
-  startPx = () => PICTURE_AT - firstAt();
+const GAP = ICON_GAP;
+// Where the first tab stands: as far from the page's side as from its top. Its picture is on the page's line, right over what the bar under it
+// starts with (ink.js), and every other tab is made the same way.
+const firstAt = () => (apart() ? TOP_IN : 4),
+  startPx = () => LINE - firstAt();
+// Between Files and Changes and the window's own buttons.
+const CLEAR = 6;
 const UNZOOM = 12;
 // What it has beside its name: as much after it as before its picture, in every state. The last letter has a pixel of its own beside it.
 const endPx = () => startPx() - 1;
@@ -173,7 +169,10 @@ const around = (face, tab) => startPx() + (face.icon || face.state ? ICON + GAP 
 // What's after its name.
 const endOf = (face, tab) => endPx() + tailPx(face, tab, false);
 // What its name takes. HQ stays open, so its tab has no × to make room for.
-const namedPx = (face, end, size) => (face.hq ? namePx(face.name, size) : besideName(face.name, end, size));
+const namedPx = (face, end, size, isFirst) =>
+  face.hq ? namePx(face.name, size) : besideName(face.name, end, size, isFirst ? FIRST_SPARE : undefined);
+// The first tab's picture is on the page's line, so what a short name's × needs is all after the name, where more than this looks uneven.
+const FIRST_SPARE = 4;
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
 const WHERE_MOST = 340,
   DOT = " · ",
@@ -192,6 +191,7 @@ const faceIn = (tab, all, live) => {
 };
 const openTabs = (n) => count(n, "open tab");
 
+const SIDEBAR_ICON = "mods/tc-docs/sidebar.svg";
 // How large a tab's × is, and how far from its end, which is as far as from its top.
 const CROSS = 22,
   BELOW = 4, // From the × to the edge of the row, which its question clears.
@@ -237,6 +237,7 @@ export default class Tabs extends View {
     }
     putBack(); // One dragged as this row was made anew has no press to end it.
     this.last = null; // The tab the last press was on.
+    this.firstTab = null; // The one that stands where the page's own line is.
     this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
     this.closer = new CloseAsk();
@@ -307,7 +308,6 @@ export default class Tabs extends View {
         }
       });
     if (checking()) return;
-    this.corner = cx.new(Corner);
     hear(this, cx, [OFF_ROW], (cx) => {
       this.drag.emptied(cx, !offRow());
       cx.notify();
@@ -500,7 +500,7 @@ export default class Tabs extends View {
             .id("where")
             .flex_none()
             .text_color(t.dim)
-            .map(codeBeside())
+            .map(codeWords(1 / (settings().zoom ?? 1))) // On the line the words of Files and Changes stand on.
             // The branch is what tells two sessions on one project apart, so it's as bright as the buttons beside it.
             .children(
               says.map((one, i) =>
@@ -613,7 +613,7 @@ export default class Tabs extends View {
       shown,
       size,
       room: shown ? least : most,
-      wants: namedPx(face, end, size),
+      wants: namedPx(face, end, size, tab.id === this.firstTab),
     };
   }
 
@@ -621,7 +621,6 @@ export default class Tabs extends View {
   tab(t, tab, face, { open, sheet, squeeze, wide, names }, lifted = false) {
     const {
         rim,
-        capOn,
         tab: { tall, icon, rest, over },
       } = lookOf(t),
       free = apart(),
@@ -636,7 +635,7 @@ export default class Tabs extends View {
     );
     const fill = open
         ? (sheet?.color ??
-          (isDark(t) && lifted ? t.background : free ? capOn : isDark(t) ? lookOf(t).page : t.background))
+          (isDark(t) && lifted ? t.background : free ? onFill(t) : isDark(t) ? lookOf(t).page : t.background))
         : lifted
           ? liftedTab(t)
           : free
@@ -647,11 +646,16 @@ export default class Tabs extends View {
       asked = !open && !lifted && asksAbout(tab.id),
       lights_up = asked || (!open && !lifted && this.motion.has(`tab-${tab.id}`)),
       // What shows through around a mark on its picture.
-      ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, free ? capSeen(t) : t.chrome);
+      ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, free ? t.background : t.chrome);
     const pic = markedPicture(t, face, ink, ground, !lifted && this.drag.isUp),
       // Tabs come in steps of 4px. A pixel of what that adds goes before the name, so its two ends stay alike.
       spare = Math.min(1, Math.max(0, Math.floor((most - wants) / 2))),
-      full = !open && tall === TAB_HEIGHT;
+      full = !open && tall === TAB_HEIGHT,
+      // The room a name of a letter or two gets for its × is half before the picture, so its fill has two even ends.
+      half =
+        free && !squeeze && !face.hq && tab.id !== this.firstTab
+          ? Math.max(0, Math.floor((wants - namePx(face.name, size)) / 2))
+          : 0;
     return (
       this.strip
         .sized(h_flex().id(`tab-${tab.id}`), wide)
@@ -664,13 +668,12 @@ export default class Tabs extends View {
         .text_color(ink)
         .map(textStyle.name)
         .h(open ? ROW : tall)
-        .pl(pad)
+        .pl(pad + half)
         .pr(shown ? CROSS_ROOM : squeeze ? pad : endPx())
         .when(full, (el) => el.rounded_t(round))
         .when(!full, (el) => el.rounded(round))
         .accessibility_label(face.name)
         .when(open, (el) => el.bg(fill))
-        .when(open && free, standsOff(t))
         .when(open && !free, (el) =>
           el.child(div().absolute().inset_0().rounded(round).border_1().border_color(t.border)),
         )
@@ -695,6 +698,7 @@ export default class Tabs extends View {
               .flex_none()
               .mr((squeeze ? 4 : GAP) + spare)
               .opacity(open || lifted || needs ? 1 : icon)
+              .map(markFirst(face))
               .child(pic),
           ),
         )
@@ -767,18 +771,29 @@ export default class Tabs extends View {
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / zoom;
-    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + BREAK : 0;
+    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + CLEAR : 0;
     const restore = sidebar?.hidden ? 28 : 0;
     const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
     // With the sidebar there, nothing is before the first tab, and it stands where the pane does.
     const first = Boolean(shown.length) && !restore && !lightsPadding;
-    const left = first ? 0 : Math.max(compact ? 4 : 11, lightsPadding);
-    const right = apart() ? FRAME : compact ? 4 : 12; // Level with the panes under it.
+    const sheetAt = lone ? FRAME : 0, // Where the page's sheet starts.
+      left = first
+        ? 0
+        : Math.max(compact ? 4 : sheetAt + LINE - (ROW - ICON) / 2 - blankLeft(SIDEBAR_ICON), lightsPadding);
+    this.firstTab = first ? space?.tabs[0]?.id : null; // As it was before a drag, so none changes its width as another passes it.
+    // The square fills its frame, where the line and the cross leave room around them, so it's drawn smaller to be as big as they look.
+    const windowIcon = windows && !compact ? 16 : 14,
+      caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
+    // What's last in it ends on the page's line too, by its ink.
+    const lastIn = w?.buttons
+        ? LINE - (caption.size - windowIcon) / 2 - blankRight("mods/tc-docs/x.svg", windowIcon)
+        : TOP_IN,
+      right = (apart() ? FRAME : 0) + (compact ? 4 : lastIn);
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const allRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const mySides = PANEL_SIDES.filter(([id]) => enabled.includes(id)),
-      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, apart() ? 2 * CAP_IN : 0);
+      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, 0);
     const panelWidths = sidesPx(true),
       iconWidths = sidesPx(false);
     const gap = 2 * SIDE,
@@ -823,7 +838,7 @@ export default class Tabs extends View {
       const face = faces.get(tab.id),
         { name, settled } = face,
         size = this.strip.labels.size(tab.id, name);
-      const want = around(face, tab) + namedPx(face, endOf(face, tab), size);
+      const want = around(face, tab) + namedPx(face, endOf(face, tab), size, tab.id === this.firstTab);
       return { id: tab.id, name, settled, want, stays: face.hq };
     };
     this.strip.fit(
@@ -1023,14 +1038,6 @@ export default class Tabs extends View {
       // What follows it in the row, up to the window's side, which its card lines up with.
       after = 2 * APART + (strapped ? MORE : 0) + (panelLabels || panelIcons ? sidesPx(labelled) : 0) + captions,
       notice = this.notice.draw(t, noticeRoom, { end: after, top: (findNode(root, "tabs")?.size?.px ?? 46) + 4 });
-    // Where the row starts in the window, and how wide the tabs' capsule is, which ends as far past the last of them as it starts before the first.
-    const from = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0),
-      capWide = Math.round(restore + lead + tabsPx - SIDE + CAP_IN + (fits || !listed ? 0 : button));
-    // A view in this one draws again only as it's told to.
-    if (this.corner && this.cornerAt !== from) {
-      this.cornerAt = from;
-      cx.timer.after(0, (cx) => cx.notify(this.corner));
-    }
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
     // On their way to icons they take the names' room for a moment. Where a big step took that from the row, the window's buttons would be pushed out of it.
@@ -1071,10 +1078,7 @@ export default class Tabs extends View {
     // Its words are back beside a notice that leaves room for both, since a failure can be there for long.
     const beside = Math.max(MORE, noticeRoom + MORE - this.notice.takes - 2 * APART),
       strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? beside : rest + lent, place > 0);
-    // The square fills its frame, where the line and the cross leave room around them, so it's drawn smaller to be as big as they look.
-    const windowIcon = (name, fills = false) =>
-      svg(`mods/tc-docs/${name}.svg`).size((windows && !compact ? 16 : 14) - (fills ? 4 : 0));
-    const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
+    const captionIcon = (name, fills = false) => svg(`mods/tc-docs/${name}.svg`).size(windowIcon - (fills ? 4 : 0));
     return (
       h_flex()
         .id("sheet-tab-row")
@@ -1083,25 +1087,25 @@ export default class Tabs extends View {
         .min_w(0)
         .pl(left)
         .pr(right)
-        .child(windowLight(t, { x: from }))
+        .child(windowLight(t, { x: sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0) }))
         .when(!apart(), (el) => el.child(div().absolute().inset_0().bg(part(t.chrome, COVERS[0][1]))))
         .when(apart(), (el) =>
           el
-            .when(Number.isFinite(rowWidth), (e) =>
+            // The top of the page's own sheet, which the panes hang from.
+            .child(div().absolute().top(FRAME).left(sheetAt).right(FRAME).h(TOP_ROW).rounded_t(ROUND).bg(t.background))
+            // The margin beside the first pane is plain, so with the sidebar hidden the light goes out on its way down to it.
+            .when(lone, (e) =>
               e.child(
                 div()
                   .absolute()
+                  .top(FRAME)
                   .left(0)
-                  .bottom(0)
-                  .w(rowWidth)
-                  .h(FRAME)
-                  .child(shadeOver(t, { wide: rowWidth, from, margin: Boolean(sidebar?.hidden) })),
+                  .w(FRAME)
+                  .h(TOP_ROW)
+                  .child(boxes([{ x: 0, y: 0, w: FRAME, h: TOP_ROW }], down(part(t.canvas, 0), t.canvas))),
               ),
             )
-            // Not with the sidebar gone: the margin at the window's side is as plain as that corner is by itself.
-            .children(this.corner && !sidebar?.hidden ? [this.corner] : [])
-            .pb(FRAME + (CAP - TAB_HEIGHT) / 2)
-            .when(Boolean(shown.length), (e) => e.child(this.strip.slides(capsule(t, left, capWide).top(FRAME)))),
+            .pb((TOP_ROW - TAB_HEIGHT) / 2),
         )
         .when(!apart(), (el) =>
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
@@ -1153,7 +1157,7 @@ export default class Tabs extends View {
                   .accessibility_label("Show sidebar")
                   .on_mouse_down("left", (_e, cx) => this.down(cx))
                   .on_click(toggleSidebar)
-                  .child(svg("mods/tc-docs/sidebar.svg").size(ICON))
+                  .child(svg(SIDEBAR_ICON).size(ICON))
                   .map(
                     tipOn(t, "restore-sidebar", { title: "Show sidebar", keys: keysFor("layout.toggle", "sidebar") }),
                   ),
@@ -1184,7 +1188,12 @@ export default class Tabs extends View {
                 .children([...shown.map(item), ...shown.filter((tab) => tab.id === up?.id).map(lifted)]),
             ),
         )
-        .children(this.strip.bar(t, "tabs", tabsPx, left + restore + lead))
+        // With gaps it would be the heaviest line up here, so it's there only while you're on the row.
+        .children(
+          apart() && !this.strip.over && !this.strip.pulling
+            ? []
+            : this.strip.bar(t, "tabs", tabsPx, left + restore + lead),
+        )
         .when(!fits && listed, (el) => el.child(list()))
         .child(
           div()
@@ -1224,36 +1233,35 @@ export default class Tabs extends View {
             .flex_none()
             .items_center()
             .gap(2)
-            .when(sides.length > 0, (el) =>
-              el.child(
-                h_flex()
-                  .relative()
-                  .when(apart(), (e) => e.px(CAP_IN).child(capsule(t, 0, null).top((buttonTall() - CAP) / 2)))
-                  .gap(NAV_GAP)
-                  .children(sides.map(panelButton)),
-              ),
-            )
+            .when(sides.length > 0, (el) => el.child(h_flex().relative().gap(NAV_GAP).children(sides.map(panelButton))))
             .when(w?.buttons, (el) =>
               el.child(
                 h_flex()
-                  .ml(compact ? 0 : BREAK - 2)
+                  .ml(compact ? 0 : CLEAR - 2)
                   .gap(compact ? 4 : 8)
                   .flex_none()
                   .child(
-                    this.button(t, "minimize", windowIcon("minus"), "Minimize", () => run("window.minimize"), caption),
+                    this.button(t, "minimize", captionIcon("minus"), "Minimize", () => run("window.minimize"), caption),
                   )
                   .child(
                     this.button(
                       t,
                       "maximize",
-                      windowIcon(w.maximized ? "window-restore" : "square", true),
+                      captionIcon(w.maximized ? "window-restore" : "square", true),
                       w.maximized ? "Restore" : "Maximize",
                       () => run("window.maximize"),
                       caption,
                     ),
                   )
                   .child(
-                    this.button(t, "close-window", windowIcon("x"), "Close window", () => run("window.close"), caption),
+                    this.button(
+                      t,
+                      "close-window",
+                      captionIcon("x"),
+                      "Close window",
+                      () => run("window.close"),
+                      caption,
+                    ),
                   ),
               ),
             ),

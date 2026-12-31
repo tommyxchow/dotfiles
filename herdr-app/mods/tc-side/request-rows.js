@@ -35,6 +35,7 @@ import { pretty } from "./shared/pretty.js";
 import { linkLabels } from "./shared/request-links.js";
 import { tipOn } from "./shared/tip.js";
 import { GAP, LINE_PX } from "./parts.js";
+import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 
 const CIRCLE = "mods/tc-side/circle.svg";
 // The button at a closed row's end, a little less tall than one under the words, as a question's Send is there.
@@ -244,7 +245,7 @@ export function requestRow(
   // What one settles puts another in its place, where the second click of a double one lands.
   const meant = (e, id) => pressOf(e, `${name}-${id}`) === "meant",
     here = (id, says) => stands(`${name}-${id}`, says);
-  const circle = (t) => svg(CIRCLE).size(ICON).text_color(t.muted);
+  const circle = (t) => firstIcon(CIRCLE).text_color(t.muted);
   // It looks like one to tick, so it is. Its Undo comes in the button's place.
   const ticks = (t) =>
     h_flex()
@@ -261,6 +262,7 @@ export function requestRow(
         cx.stop_propagation();
         if (meant(e, "tick")) inbox.pressed(t, cx, (cx) => inbox.settleRequest(ask, "did", cx));
       })
+      .map(inkFirst(CIRCLE))
       .child(svg(CIRCLE).size(ICON));
   const head = (t) => {
     if (!off) here("tick");
@@ -326,6 +328,7 @@ export function requestRow(
                     .flex_none()
                     .items_center()
                     .text_color(lookOf(t).faint)
+                    .map(inkLast("chevron-down.svg"))
                     .child(foldArrow(t, `${name}-arrow`, open)),
                 ),
               ),

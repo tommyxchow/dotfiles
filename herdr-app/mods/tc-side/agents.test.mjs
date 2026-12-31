@@ -576,7 +576,7 @@ test("the Working heading says how many wait there only where there's room, and 
 });
 
 test("folded, every group reads the same: its name, its count and an animal for each one in it, at the same right end", async () => {
-  const drawn = { ...claude, icon: { svg: "claude.svg", mono: false } },
+  const drawn = { ...claude, icon: "icons/claude.svg" },
     list = [
       agent("t1", "blocked", { program: drawn }),
       agent("t2", "blocked", { program: drawn }),
@@ -1347,7 +1347,7 @@ test("a turn on a parent with helpers draws just the parent's line", async (t) =
 });
 
 test("folded, Agents has an animal for each one its count has, whatever they're at, and HQ's only when it needs you", async () => {
-  const drawn = { ...claude, icon: { svg: "claude.svg", mono: false } },
+  const drawn = { ...claude, icon: "icons/claude.svg" },
     crew = async (list, more) => {
       const { draw } = await agentsPart(list, {
         sidebarWidth: 400,
@@ -2734,7 +2734,7 @@ test("each helper's state is worked out once, however many there are", async () 
 });
 
 test("a group where everyone waits says so on its heading and its card, with the animals of those who do", async () => {
-  const drawn = { ...claude, icon: { svg: "claude.svg", mono: false } },
+  const drawn = { ...claude, icon: "icons/claude.svg" },
     list = ["t1", "t2", "t3"].map((address) => agent(address, "working", { program: drawn }));
   reset({
     agents: list,

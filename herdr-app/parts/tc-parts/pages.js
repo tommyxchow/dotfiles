@@ -49,7 +49,7 @@ import { markOpened, markRead } from "./docs/store.js";
 import { NEEDS, TO_SEND, WORK } from "./shared/home-data.js";
 import { addNotice } from "./shared/notices.js";
 import { FRAME } from "./shared/frame.js";
-import { CAP } from "./shared/nav-button.js";
+import { TOP_ROW } from "./shared/folded.js";
 import { SHADE } from "./shared/open-menu.js";
 import { tell } from "./shared/tell.js";
 import SheetSide from "./side/main.js";
@@ -109,7 +109,15 @@ const part = (name, pages) => ({ name, pages });
 // ---- the sidebar
 
 const lists = (says, size, more) => page(says, SheetSide, size, { bg: "sidebar", options: { part: "lists" }, ...more });
-const side = (px) => ({ layout: { id: "root", children: [{ id: "sidebar", size: { px } }] } });
+// Its lists begin under the row with the pages, as in the window, so its panel does too.
+const side = (px) => ({
+  layout: {
+    id: "root",
+    children: [
+      { id: "sidebar", size: { px }, children: [{ id: "sidebar-top", size: { px: 46 } }, { id: "sidebar-lists" }] },
+    ],
+  },
+});
 const top = (px) => ({
   ...side(px),
   focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
@@ -1149,7 +1157,7 @@ const search = (says, words, more = {}) =>
     // Start a held search before the photo clock advances past the delay for bars.
     [more.world === WAITS ? "then" : "later"]: words && ((it, cx) => (it.input.set_value(words), it.asks(words, cx))),
   });
-const tabs = (says, w, world, then) => page(says, Tabs, [w, CAP + 2 * FRAME], { bg: "sidebar", world, then });
+const tabs = (says, w, world, then) => page(says, Tabs, [w, FRAME + TOP_ROW], { bg: "sidebar", world, then });
 const wide = (px) => ({ window: { width: px } });
 const told = (notice) => () => void addNotice(notice);
 // As the row of tabs opens it, which says which notice it's about.

@@ -287,6 +287,17 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** a fill says "you're here" only while nothing else has one, and the calmer the row, the louder the red Inbox under it.
 - **Source:** 12/22, `top-row-pad`.
 
+### Two sheets, with every edge on a line
+
+![The window's top before and after, with the lines its icons and words stand on](design-picks/two-sheets.webp)
+
+> The left edges are misaligned though like I see a lot of vertical misaligned see icons etc need to be pixel perfect
+
+- **Won:** 22a. The page names lie in the sidebar's panel and the tabs lie in the page, so there are two sheets and no outlined boxes. One line has every first icon, one the words after it, and the right edges have theirs. An icon goes by what's drawn of it, not by its square.
+- **Lost:** the four outlined boxes of 12/23 to 12/25. 22b, a bar over each panel: two more shapes. Three from the round before: tabs of 46px, too tall, with a band under them; tabs with no box, which stood apart; and only the open tab with its name.
+- **Why:** "original feels more polish consistent", so its one height, one gap and one shape stayed, and only the boxes went. **The principle:** a few edges that everything shares read as order, and a filled button may reach past its line, as Linear's does, as long as its icon is on it.
+- **Source:** 12/31, `quiet-top`. Live.
+
 ### A tab ends where its name does, and the × borrows its end (12/28, 12/29)
 
 - **Won:** The name gets the whole tab at rest, up to 400px, with as much room after it as before the picture: "still dont like how right side of tabs so much empty white space sometimes". How an agent is doing is on its picture's corner. Under the pointer the name gives up enough of its end to stand clear of the ×: "i dont like how hovering the tab the x is so close to the text". A doc alone has the row for its title. “I shouldn't be able to see that fade.” A cut name ends in dots. A name too short to give anything up stays whole.

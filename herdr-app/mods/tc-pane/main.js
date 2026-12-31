@@ -17,15 +17,20 @@ import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
 import { CloseAsk } from "./shared/close-check.js";
 import { codeWords } from "./shared/code-font.js";
-import { stripAt, stripSays, stripUp } from "./shared/edges.js";
+import { LINE, blankRight } from "./shared/ink.js";
+import { liesUnder, stripAt, stripSays, stripUp } from "./shared/edges.js";
+import { ROUND } from "./shared/folded.js";
+import { apart } from "./shared/gaps.js";
 import { cut } from "./shared/page-edge.js";
+import { topTips } from "./shared/shapes.js";
 import { dress, shortCorner, typeSize, textStyle, FADE } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
+import { BESIDE } from "./shared/nav-button.js";
 import { isHq } from "./shared/session-name.js";
-import { hasMark, programMark } from "./shared/program-mark.js";
+import { hasMark, markFirst, programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -33,6 +38,8 @@ import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 import { withAnimal } from "./shared/who.js";
 
+// With gaps Herdr draws a line around each pane of a split, in the page's own color or as a hairline, and the strip is inside it.
+const EDGE = 1;
 const copyChange = imageCopier("pane-changed-images");
 
 function icon(p, size, color) {
@@ -82,6 +89,7 @@ function programInk(theme, background) {
 export default class Pane extends View {
   init(_e, cx) {
     this.hovered = false;
+    this.moved = true; // Whether it may be somewhere else than it was seen last.
     this.closer = new CloseAsk();
     this.bar = new PageBar(cx, copyChange);
     if (!checking()) hear(this, cx, [BAR, SHOWS], (cx) => cx.notify());
@@ -139,8 +147,38 @@ export default class Pane extends View {
     const pane = props()?.pane;
     return this.bar.motion
       .drawing(cx, () => this.draw(cx))
+      .relative()
+      .children(apart() && liesUnder(pane) ? topTips(ROUND, dress(theme()).canvas, EDGE) : [])
       .on_window_mouse_up("left", (e) => stripSays(pane, e))
-      .on_mouse_down_out((e) => stripAt(pane, e)); // For a tab that's dragged beside it (shared/beside.js).
+      .on_mouse_down_out((e, cx) => this.seen(pane, e, cx)) // For a tab that's dragged beside it (shared/beside.js).
+      .child(this.place(pane));
+  }
+  // Only an event says where it is. The pointer's next move does, once after each change, and nothing listens after that. It's an unseen layer, since
+  // the page's bar has a say of its own in how wide it is.
+  place(pane) {
+    return div()
+      .id(`strip-place-${pane}`)
+      .absolute()
+      .inset_0()
+      .when(this.moved && apart(), (el) =>
+        el.on_window_mouse_move((e, cx) => {
+          this.moved = false;
+          this.seen(pane, e, cx);
+          cx.notify();
+        }),
+      )
+      .on_size_change((_size, cx) => {
+        if (this.moved) return;
+        this.moved = true;
+        cx.notify();
+      });
+  }
+  // One under another has round corners at its top, which Herdr has no setting for: it has one for every pane, and the first ones are square
+  // where they hang from the row of tabs (make-layout.mjs).
+  seen(pane, e, cx) {
+    const was = liesUnder(pane);
+    stripAt(pane, e);
+    if (liesUnder(pane) !== was) cx.notify();
   }
   draw(cx) {
     const pane = props()?.pane;
@@ -169,10 +207,11 @@ export default class Pane extends View {
     return (
       h_flex()
         .id(`pane-head-${pane}`)
-        .map(tipRoom(this.dressed, `pane-head-${pane}`, 14))
+        .map(tipRoom(this.dressed, `pane-head-${pane}`, LINE))
         .size_full()
-        .px(14)
-        .gap(8)
+        .pl(LINE - (apart() ? EDGE : 0))
+        .pr((this.hovered ? LINE - 3 - blankRight("x.svg") : LINE) - (apart() ? EDGE : 0)) // An icon has room of its own in its button.
+        .gap(BESIDE)
         .items_center()
         .when(!background, (el) => el.bg(t.background))
         .when(Boolean(history), (el) =>
@@ -198,6 +237,7 @@ export default class Pane extends View {
             div()
               .flex_none()
               .opacity(p.focused || background ? 1 : FADE.rests)
+              .map(markFirst(p.program?.agent ? withAnimal(p.program, p.terminal) : (p.program ?? {})))
               .child(pic),
           ),
         )

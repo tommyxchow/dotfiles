@@ -92,7 +92,7 @@ test("with gaps a page's button is as round as a tab in the row, and in the fold
   const t = theme(),
     { corner } = lookOf(t),
     rounds = (drawn) => ["page-home", "page-home-stop"].map((id) => style(find(drawn, id), "rounded"));
-  assert.deepEqual(rounds(pageRow(t, 464)), [14, 14]);
+  assert.deepEqual(rounds(pageRow(t, 464)), [8, 8], "5 in from the round corner of the sheet, 13");
   assert.deepEqual(rounds({ children: pageColumn(t) }), [corner, corner]);
 });
 
@@ -110,9 +110,6 @@ test("the open page is told from what's behind it in the folded strip, which wit
       t = { ...dress(theme()), ...colors, background },
       fill = style(find({ children: pageColumn(t) }, "page-docs"), "bg");
     assert.ok(fill && fill !== t.canvas, `${name}: ${fill}`);
-    // Its gray lets the frame through, so a shade under it would show there as a smudge. Only the white one in a box has one.
-    assert.equal(style(find({ children: pageColumn(t) }, "page-docs"), "shadow_xs"), undefined, name);
-    assert.equal(style(find(pageRow(t, 464), "page-docs"), "shadow_xs"), name === "light" ? true : undefined, name);
   }
 });
 
@@ -157,10 +154,9 @@ test("the row and the part under it agree on which of them has the pages, at eve
           );
         if (pagesPlace() === "top") {
           const { buttonPx } = buttons,
-            tools = pane_gaps ? 5 + 8 + 5 + 2 * buttonPx(insideOf(px)) + 2 + 5 : 2 * buttonPx(insideOf(px)); // Both boxes' ends, and what's between them.
-          const from = rowStart() + (pane_gaps ? 5 : 0);
-          assert.ok(from + last + tools <= insideOf(px) + 0.01, `gaps ${pane_gaps}, ${px} wide`);
-        } else assert.ok(window || px < (pane_gaps ? 208 : 183), "on Windows only the narrowest ones have no room");
+            tools = 6 + 2 * buttonPx(insideOf(px)) + 2 + 8; // What's before them, between them and after them.
+          assert.ok(rowStart() + last + tools <= insideOf(px) + 0.01, `gaps ${pane_gaps}, ${px} wide`);
+        } else assert.ok(window || px < 208, "on Windows only the narrowest ones have no room");
       }
 });
 

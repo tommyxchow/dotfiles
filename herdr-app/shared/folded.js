@@ -18,8 +18,12 @@ export const FRAME = 8;
 // The corner of what stands in the frame, on all four sides: the sidebar's panel, each pane and what's laid over one. It's the roundest Herdr makes a pane, so all
 // are one kind, and what's inside one of them gives way to it.
 export const ROUND = 13;
-// How tall the strip over each pane of a split is there. Its words are on one line with the sidebar's first heading (parts.js, `FIRST_TOP`).
-export const PANE_STRIP = 40;
+// What stands at a side of a panel or a page has its ink this far in from that side, and after an icon the words start this far in (ink.js).
+export const LINE = 16,
+  WORDS = 36;
+// How tall the row over a page is, and the strip over each pane of a split, so all of them are on one line with the sidebar's first heading (parts.js,
+// `FIRST_TOP`).
+export const PANE_STRIP = 32;
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top
@@ -32,11 +36,14 @@ const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelI
 // tabs, so the Inbox starts level with the top edge of the pane beside it (make-layout.mjs).
 export const PAGES_TOP = 3,
   PAGES_OPEN = 1;
-// How tall the bars that float along the window's top are.
-export const CAP = 38;
-// The foot: one row, as far from the panel's bottom as from its sides, where the computer's icon is under the lists' own, and folded what a cell has at
-// its sides under the last one.
+// How tall the first row of a sheet is with gaps, the page names' in the sidebar and the tabs' in the page, and how far a button in it is from the
+// sheet's top, and the first one from its side: what's left of the row over a button of `ROW` in look.js, which a layout can't read.
+export const TOP_ROW = 38,
+  TOP_IN = (TOP_ROW - 28) / 2;
+// The foot: one row, `FOOT_IN` from the panel's bottom and its buttons `FOOT_SIDE` from its sides, which puts the icons in them on the lines of the lists
+// over it (ink.js). Folded it has under the last one what a cell has at its sides.
 export const FOOT_IN = 10,
+  FOOT_SIDE = 9,
   FOOT_TOP = 4,
   FOOT_OPEN = FOOT_TOP + 28 + FOOT_IN; // `ROW` in look.js, which a layout can't read.
 export const FOOT_UNDER = 4;

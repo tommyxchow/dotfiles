@@ -279,18 +279,14 @@ const approved = (t) => {
     track: `${tint}${dark ? "10" : "18"}`,
     // The page you're on, at the sidebar's top: a step over what's open in a list, since it's the only fill in its row.
     page: `${tint}${dark ? "26" : "2a"}`,
+    // The page and the tab you're on in the sheets' top rows, a step stronger than any button filled at rest, since those are on the sheets too.
+    here: `${tint}${dark ? "3a" : "3c"}`,
     // A gray detail on any of these, where the theme's dim is too faint to read.
     faint: mix(t.dim, t.muted, 0.5),
     // A fine line on the page, which is also a step still ahead. Then the edge of what floats, clearer in dark, where it does more than the
     // shadow. What lies flat never has it.
     line: `${tint}2e`,
     rim: `${tint}${dark ? "3a" : "2e"}`,
-    // The capsule the tabs lie in, which floats in the frame, and its edge. The window's light shows through both, under some of its own shadow. How
-    // much in dark is Tommy's pick (494a), halfway from nearly solid to a clearer one. A dark line there would be darker than either side, so in light
-    // it's white. There the box is clear, or its rim and what's open in it, which is a step nearer to you in both themes, would be white on white.
-    cap: dark ? `${mix(t.chrome, tint, 0.08)}99` : "#ffffffb8",
-    capLine: dark ? `${tint}37` : "#ffffffd9",
-    capOn: dark ? `${tint}26` : "#ffffff",
     // Around the sidebar's panel, which is told from the frame by its shade first.
     panelLine: `${tint}${dark ? "17" : "14"}`,
     rule: step(dark ? 0.2 : 0.22),
@@ -360,9 +356,7 @@ const today = (t) => ({
   line: t.border,
   rim: t.border,
   panelLine: t.border,
-  cap: t.chrome,
-  capLine: t.border,
-  capOn: t.selected,
+  here: t.selected,
   rule: t.border,
   thread: `${t.dim}80`,
   card: t.hover,

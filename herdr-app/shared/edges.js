@@ -19,6 +19,7 @@ import {
   expanded,
   findNode,
   namesRoom,
+  panesAt,
   resizeSidebar,
   rowStart,
 } from "./sidebar.js";
@@ -195,6 +196,8 @@ export function stripSays(id, { bounds }) {
 export const stripAt = (id, { bounds }) => {
   if (bounds) (heard.boxes ??= new Map()).set(id, bounds);
 };
+// Whether its pane lies under another and not right under the row of tabs, by where the strip was seen last. Any there is at least a pane lower.
+export const liesUnder = (id) => (heard.boxes?.get(id)?.y ?? 0) > 2 * panesAt() * (settings().zoom ?? 1);
 // When a strip was last drawn, for the preview of a tab that was dropped, which stands until its real pane does (beside.js).
 export const stripUp = (id) => (heard.drawn ??= new Map()).set(id, Date.now());
 export const isUpSince = (id, since) => (heard.drawn?.get(id) ?? 0) >= since;
@@ -235,11 +238,8 @@ async function isCovered() {
 const COLUMNS = 80,
   COLUMN_EM = 0.64,
   AROUND = 12;
-// What a narrow window's sidebar goes back to when that leaves the terminal less than those, while it's at most half the window. The names of
-// the five pages need 90 more, and there the terminal needs that room more than icons need their words.
-const STILL = 386;
 // The width the sidebar goes back to in a window `wide`. Too narrow for all of it, it leaves the terminal its columns, but goes no
-// narrower than STILL. A side panel counts for what it starts with, or
+// narrower than the pages' names need, or half the window. A side panel counts for what it starts with, or
 // one dragged wide would have the same double click give another width.
 export function sidebarStart(wide, panel) {
   const { font_size = 14, terminal_cell_width = 1, zoom = 1 } = settings(),

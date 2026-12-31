@@ -10,10 +10,11 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, run } from "herdr";
 import { PLACES, pressPage } from "./open-page.js";
-import { BETWEEN, FRAME, GLYPH, pageCell } from "./folded.js";
+import { BETWEEN, GLYPH, TOP_IN, pageCell } from "./folded.js";
 import { count } from "./format.js";
 import { apart } from "./gaps.js";
-import { BESIDE, BREAK, CAP_IN, GAP, TALL, buttonTall, foldNames, navButton, navFace, navStop } from "./nav-button.js";
+import { BESIDE, COUNTED, GAP, TALL, buttonTall, foldNames, navButton, navFace, navStop } from "./nav-button.js";
+import { LINE, blankLeft, inkPx } from "./ink.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { isStill, lit } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
@@ -26,17 +27,18 @@ import { tellKept, toldKept } from "./tell.js";
 import { tipOn } from "./tip.js";
 import { saysOf } from "./tip-face.js";
 
+// After the fold button, whose icon ends on the line the rows under it end on.
 export const EDGE = 8;
 // Search and the fold button, right beside each other after the pages, and what's between them and the last page. The pages are
 // closer than that, so they read as one set with two tools after it.
 export const ENDS = 2;
-export { BREAK, TALL, buttonTall };
+const APART = 6;
+export { TALL, buttonTall };
 // All seven give way together in the narrowest sidebar, down to this. On Windows that's enough but for the
 // narrowest it can be dragged to, where the pages have a line under the row.
 const LEAST_BUTTON = 22;
-// What the row takes besides its seven buttons and what's between the pages. With gaps the pages lie in a box with round ends that floats in the
-// window's frame, and search and the fold button in one beside it, as the tabs do in theirs (nav-button.js).
-const besides = () => rowStart() + (apart() ? 4 * CAP_IN + FRAME + GAP : BREAK + EDGE);
+// What the row takes besides its seven buttons and what's between the pages.
+const besides = () => rowStart() + APART + GAP + EDGE;
 const needs = (button) => (PAGES.length + ENDS) * button + (PAGES.length - 1) * GAP + besides();
 export { rowStart };
 // How wide search and the fold button are: the most that leaves each page as much. Even, or its icon would be half a pixel off.
@@ -93,71 +95,97 @@ function shares(held, room) {
   });
 }
 
-// What a name's button holds, by what's drawn and not by its boxes, since an icon has some room of its own in its box and
-// each has more or less of it. `blank` is that at its left, in 24ths of its box: where its leftmost line starts. `em` is how
-// wide its name draws at Medium, which lines.test.mjs checks, since the table in lines.js runs up to 2px over and that shows
-// here.
-export const DRAWN = {
-  home: { blank: 2, em: 2.773 },
-  agents: { blank: 2, em: 3.337 },
-  docs: { blank: 2.8, em: 2.404 },
-  activity: { blank: 1.2, em: 3.526 },
-  analytics: { blank: 1.2, em: 4.301 },
-};
+// What a name's button holds, by what's drawn and not by its boxes, since an icon has some room of its own in its box and each has more or less of it
+// (ink.js). This is how wide a name draws at Medium, in ems, which lines.test.mjs checks, since the table in lines.js runs up to 2px over and that
+// shows here.
+export const DRAWN = { home: 2.773, agents: 3.337, docs: 2.404, activity: 3.526, analytics: 4.301 };
 // A tabular digit at Medium, and what a last letter or digit leaves blank after it.
 export const DIGIT_EM = 0.618,
   AFTER = 0.5;
-const blankPx = (page) => (DRAWN[page.id].blank / 24) * ICON;
 const digits = (many) => (many > 0 ? String(many).length : 0);
-const heldPx = (page, many) =>
-  ICON - blankPx(page) + BESIDE + DRAWN[page.id].em * TEXT - AFTER + (many ? BESIDE + many * DIGIT_EM * TEXT : 0);
+const heldPx = (page, beside, many) =>
+  inkPx(page.icon) + beside + DRAWN[page.id] * TEXT - AFTER + (many ? COUNTED + many * DIGIT_EM * TEXT : 0);
 // Keep room for two digits on either page, even when there is nothing to count.
-// Before giving up a name, use the icon's place for the count. Analytics loses its name first.
-const NAMED = [PAGES.map(() => true), PAGES.map(({ id }) => id !== "analytics")],
+// Before giving up a name, use the icon's place for the count. Analytics loses its name first. Then the names come closer to their icons,
+// all but Home's where that one is over the sidebar's own words.
+const CLOSER = 5,
+  FOUR = PAGES.map(({ id }) => id !== "analytics"),
+  NAMED = [
+    { choice: PAGES.map(() => true), apart: BESIDE },
+    { choice: FOUR, apart: BESIDE },
+    { choice: FOUR, apart: CLOSER },
+  ],
   NONE = PAGES.map(() => false);
+// Home's icon is right over the icons of the rows under it, and its name over their words, so its button has this much before that icon, which is more than
+// the others can have. An icon alone has as much after it.
+const FIRST_IN = LINE - TOP_IN;
 
 // Each page's button in a row of `room`: how wide it is, where its icon starts and whether it has its name. With names each has what it holds in
-// its middle, and they all have the same room left and right of the most they keep room for. Without they're all as wide.
-function spots(room, mayName = true) {
+// its middle, and they all have the same room left and right of the most they keep room for. Without they're all as wide. `lined` is for a row that
+// starts over the sidebar's own, whose first button has its icon on their line.
+function spots(room, { mayName = true, lined = false } = {}) {
   const free = room - (PAGES.length - 1) * GAP,
     counts = PAGES.map(manyOn);
   let names = NONE,
     compact = false,
+    beside = BESIDE,
     most = PAGES.map(() => ICON);
+  const besideOf = (i, apart) => (lined && i === 0 ? BESIDE : apart);
   if (mayName) {
-    choose: for (const choice of NAMED)
+    choose: for (const { choice, apart } of NAMED)
       for (const tight of [false, true]) {
         const pad = tight ? 6 : 7;
         const widths = PAGES.map((page, i) => {
           // An icon alone needs a 24px target. In the tight row a number fills the icon's box up to its edges.
           if (!choice[i]) return 24 - 2 * pad;
-          if (page.id !== "docs" && page.id !== "agents") return heldPx(page, 0);
-          return tight ? heldPx(page, 0) + blankPx(page) : heldPx(page, Math.max(2, digits(counts[i])));
+          if (page.id !== "docs" && page.id !== "agents") return heldPx(page, besideOf(i, apart), 0);
+          return tight
+            ? heldPx(page, apart, 0) + ICON - inkPx(page.icon)
+            : heldPx(page, apart, Math.max(2, digits(counts[i])));
         });
-        if (widths.reduce((sum, px) => sum + px + 2 * pad, 0) > free) continue;
+        if (widths.reduce((sum, px) => sum + px + 2 * pad, lined ? FIRST_IN - pad : 0) > free) continue;
         names = choice;
         compact = tight;
+        beside = apart;
         most = widths;
         break choose;
       }
   }
+  const named = names !== NONE,
+    // An icon alone gives up some of what's after it before it gives up its place.
+    alone = FIRST_IN + Math.round(inkPx(PAGES[0].icon)),
+    first = named ? firstNamed(most, free) : Math.min(alone + FIRST_IN, Math.round(free / PAGES.length)),
+    widths = lined && first >= alone + TOP_IN ? [first, ...shares(most.slice(1), free - first)] : null;
   return {
-    named: names !== NONE,
-    all: shares(most, free).map((width, i) => {
+    named,
+    all: (widths ?? shares(most, free)).map((width, i) => {
       const page = PAGES[i],
         leading = compact && counts[i] > 0 && counts[i] <= 99,
-        held = heldPx(page, compact ? 0 : digits(counts[i])) + (leading ? blankPx(page) : 0);
+        blank = leading ? 0 : ICON - inkPx(page.icon),
+        held =
+          heldPx(page, besideOf(i, beside), compact ? 0 : digits(counts[i])) + (leading ? ICON - inkPx(page.icon) : 0);
       return {
         width,
         named: names[i],
         compact,
-        icon: names[i]
-          ? Math.round((width - held) / 2 - (leading ? 0 : blankPx(page)))
-          : Math.floor((width - ICON) / 2),
+        beside: besideOf(i, beside),
+        icon:
+          i === 0 && widths
+            ? FIRST_IN - blankLeft(page.icon)
+            : names[i]
+              ? Math.round((width - held) / 2 - blank)
+              : Math.floor((width - ICON) / 2),
       };
     }),
   };
 }
+// How wide the first one is with its name: after it there's as much as before it, or as much of that as leaves the others `LEAST` on both their sides.
+const LEAST = 5.8;
+const firstNamed = (most, free) => {
+  const spare = free - FIRST_IN - most.reduce((sum, px) => sum + px, 0),
+    others = 2 * (PAGES.length - 1);
+  return Math.round(FIRST_IN + most[0] + Math.max(spare / (others + 1), Math.min(FIRST_IN, spare - others * LEAST)));
+};
 
 // What a page's button is called, with what waits there.
 const wholeName = (page) => {
@@ -184,6 +212,7 @@ function pageButton(
     icon = (width - glyph) / 2,
     named = false,
     compact = false,
+    beside = BESIDE,
     fades = null,
     inRow = false,
     cell = 0, // How tall one in the column is.
@@ -193,7 +222,7 @@ function pageButton(
     ...look
   } = {},
 ) {
-  const tall = inRow ? rowTall(width) : cell,
+  const tall = inRow ? buttonTall() : cell,
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
@@ -223,6 +252,7 @@ function pageButton(
         glyph,
         tall,
         named,
+        beside,
         fades,
         count: compact && many > 99 ? 0 : many,
         leading: compact && many > 0 && many <= 99,
@@ -265,7 +295,7 @@ export const pageColumn = (t, cell = pageCell(foldedTall())) => [
   ),
 ];
 export const pageLine = (t, width = insideOf(sidebarWidth())) =>
-  pagesAt(t, spots(width - 2 * EDGE - (apart() ? 0 : 1), false).all, { fill: lookOf(t).page });
+  pagesAt(t, spots(width - 2 * EDGE - (apart() ? 0 : 1), { mayName: false }).all, { fill: lookOf(t).page });
 
 // The page each view drew last, and in which tab.
 const drew = new WeakMap();
@@ -277,9 +307,6 @@ function waitsFor(motion) {
   drew.set(motion, now);
   if (was?.page && now.page && was.page !== now.page && was.tab === now.tab && !isStill()) hush(SLIDES);
 }
-// One too narrow for a pill is a circle, in the middle of the row.
-const rowTall = (width) => (apart() ? Math.min(buttonTall(), 2 * Math.floor(width / 2)) : buttonTall()),
-  rowTop = (width) => (buttonTall() - rowTall(width)) / 2;
 // The five in a row, each at its own place.
 function pagesAt(t, all, { slides = null, named = false, fades = null, ...look } = /** @type {any} */ ({})) {
   waitsFor(t.motion);
@@ -294,11 +321,7 @@ function pagesAt(t, all, { slides = null, named = false, fades = null, ...look }
     .children(
       all.map((spot, i) =>
         moved(
-          pageStop(
-            t,
-            PAGES[i],
-            div().absolute().top(rowTop(spot.width)).left(lefts[i]).w(spot.width).h(rowTall(spot.width)),
-          ),
+          pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(buttonTall())),
           "left",
           "width",
         ),
@@ -316,7 +339,7 @@ function pagesAt(t, all, { slides = null, named = false, fades = null, ...look }
             ...look,
           })
             .absolute()
-            .top(rowTop(spot.width))
+            .top(0)
             .left(lefts[i]),
           "left",
         ),
@@ -327,7 +350,7 @@ function pagesAt(t, all, { slides = null, named = false, fades = null, ...look }
 // go, since each icon goes to or from the middle of its button, and where a number comes, goes or gets a digit, since what's in its button is
 // in the middle with it.
 export function pageRow(t, width) {
-  const { named, all } = spots(width - ENDS * buttonPx(width) - besides());
+  const { named, all } = spots(width - ENDS * buttonPx(width) - besides(), { lined: rowStart() === TOP_IN });
   const { fades, slides } = foldNames(t.motion, "page-names", named, PAGES.map((page) => digits(manyOn(page))).join());
   return pagesAt(t, all, { slides, named, fades });
 }

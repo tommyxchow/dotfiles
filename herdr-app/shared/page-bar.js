@@ -19,6 +19,7 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
+import { LINE, blankLeft } from "./ink.js";
 import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle, LINE_TALL } from "./look.js";
 import { uiFont } from "./interface-font.js";
 import { Menu } from "./menu.js";
@@ -59,8 +60,9 @@ const FINDS = "Search requests, docs and agents",
   KEYED = 800,
   HOMES = 268; // Its buttons and its name, besides the project's. With less than both the name gives way to its icon, or the last button runs over the edge.
 const GAP = 4; // Between two open docs.
-// Before the first button and after the last, as much as is over and under them. It also puts the × of a half right under the window's.
-const END = 3;
+// Before the first button and after the last, so what's drawn in each is on the page's line (ink.js), right under the first tab's picture and the
+// window's ×.
+const END = LINE - (ROW - ICON) / 2 - blankLeft("arrow-left.svg");
 const TOOL = ROW + 2,
   APART = 6; // A tool with its gap, and what's clear between two groups of them.
 // A tab's ends, which are alike, and what it can have after its name, each with the gap before it: the mark of comments that haven't gone, the

@@ -1,7 +1,7 @@
 // The shapes a real-feel piece is made of: a box with round corners, whole or as an edge with its middle left out, and a
 // light on one that falls off to both sides of where it stands. Sizes are px, since a corner in percent stretches.
 
-import { Background, PathBuilder } from "gpui-kit";
+import { Background, PathBuilder, div } from "gpui-kit";
 
 // How far a curve's handle is from its corner for a quarter of a circle.
 const ROUND = 0.5523;
@@ -63,15 +63,21 @@ export const solid = (it, fill, edge = 0) =>
     fill,
   );
 
-// What a round corner leaves of the square it's in, at the top left.
-export const tip = (r, fill) =>
-  paint(
-    kept(`tip ${r}`, () => {
-      const k = r * (1 - ROUND);
-      return PathBuilder.fill().move_to(0, 0).line_to(r, 0).cubic_bezier_to(0, r, k, 0, 0, k).close().build();
-    }),
-    fill,
-  );
+// What the two round corners at the top of a box leave of it, over a square one, `past` px outside of what it's drawn in.
+export const topTips = (r, fill, past = 0) =>
+  ["left", "right"].map((side) => {
+    const at = (x) => (side === "left" ? x : r - x),
+      k = r * (1 - ROUND);
+    const shape = kept(`tip ${r} ${side}`, () =>
+      PathBuilder.fill()
+        .move_to(at(0), 0)
+        .line_to(at(r), 0)
+        .cubic_bezier_to(at(0), r, at(k), 0, at(0), k)
+        .close()
+        .build(),
+    );
+    return div().absolute().top(-past)[side](-past).size(r).child(paint(shape, fill));
+  });
 
 // A box as wide as what it's in and `tall`, for one whose width only Herdr knows. A place in a path is px or a share, never both, so its
 // right end is a piece of its own, a px over the rest, where two of one color leave no seam. So only for a color that isn't see-through.

@@ -23,7 +23,6 @@
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
-import { COLUMN } from "./shared/agent-card.js";
 import { saveComments } from "./shared/doc-comments.js";
 import { dragCursor } from "./shared/drag-cursor.js";
 import { SPENT } from "./shared/spent.js";
@@ -74,6 +73,7 @@ import { testedAgain } from "./pipeline.js";
 import { Inbox, TWO_LINES } from "./inbox.js";
 import {
   GAP,
+  INDENT_PX,
   HEADING_BOTTOM,
   HEADING_TOP,
   rowsEnd,
@@ -122,7 +122,8 @@ import {
 } from "./sidebar.js";
 import { listsAt, SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, FOOT_IN, FOOT_OPEN, FOOT_TOP, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
+import { BETWEEN, CELL, FOOT_IN, FOOT_OPEN, FOOT_SIDE, FOOT_TOP, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
+import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
 import { standsNow, waitsOnYou } from "./shared/cloud-row.js";
@@ -179,7 +180,7 @@ const HEADING = HEADING_TOP + ROW + HEADING_BOTTOM;
 // The least of a computer's name that still tells which one it is, about ten letters.
 const NAMED = 72;
 // Around the computer's name in the foot, and between it and what's beside it, so it starts where the names in the lists do.
-const NAME_PAD = 8,
+const NAME_PAD = 7,
   NAME_GAP = 8;
 // From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
 const METERS_APART = 12;
@@ -214,7 +215,7 @@ const noAgents = (t) =>
   div()
     .mt(4)
     .py(5)
-    .pl(8 + COLUMN)
+    .pl(8 + INDENT_PX)
     .pr(8)
     .line_height(WORDS_TALL)
     .text_color(t.dim)
@@ -548,7 +549,7 @@ export default class SheetSide extends View {
       cx?.stop_propagation();
       action(e, cx);
     };
-    return this.button(t, id, glyph, label, press, ICON, keys);
+    return this.button(t, id, glyph, label, press, ICON, keys).map(inkLast(`${glyph}.svg`));
   }
 
   // The numbers on the pages' buttons that only the sidebar knows. Nothing is said before it's known, so the last run's stay until then.
@@ -695,7 +696,7 @@ export default class SheetSide extends View {
 
     // The meters say what fits past the computer's name and its arrow, so narrower their names go, then their numbers, and only
     // then anything of it. One longer than "This computer" is cut before the numbers go, and never for the meters' names.
-    const room = width - 2 * FOOT_IN - ROW,
+    const room = width - 2 * FOOT_SIDE - ROW,
       past = (name) =>
         room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - (alone ? 2 : METERS_APART),
       name = textPx(label, TEXT),
@@ -707,13 +708,13 @@ export default class SheetSide extends View {
       wide: width,
       now: Date.now(),
       free: floats(narrow),
-      gap: alone ? [FOOT_IN + ROW, width - FOOT_IN - ROW - meters] : null,
+      gap: alone ? [FOOT_SIDE + ROW, width - FOOT_SIDE - ROW - meters] : null,
     };
     return h_flex()
       .relative()
       .id("sidebar-foot")
       .size_full()
-      .px(FOOT_IN)
+      .px(FOOT_SIDE)
       .items_center()
       .pt(FOOT_TOP)
       .pb(FOOT_IN + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
@@ -731,7 +732,7 @@ export default class SheetSide extends View {
       )
       .child(
         alone
-          ? this.button(t, "sheet-machines", "monitor", opens, openMachines, ICON)
+          ? this.button(t, "sheet-machines", "monitor", opens, openMachines, ICON).map(inkFirst("monitor.svg"))
           : this.machineButton(t, machine, label, room - meters, openMachines),
       )
       .child(div().flex_1())
@@ -763,7 +764,7 @@ export default class SheetSide extends View {
       .cursor_pointer()
       .map(tipOn(t, id, label, named ? { cut: TEXT, adds: room - left } : {}))
       .on_click(action)
-      .child(icon(machine ? "server" : "monitor", ICON))
+      .child(firstIcon(`mods/tc-docs/${machine ? "server" : "monitor"}.svg`))
       .when(named, (el) => el.child(div().min_w(0).truncate().child(label)))
       .when(arrow, (el) => el.child(icon("chevron-down", ICON)));
   }

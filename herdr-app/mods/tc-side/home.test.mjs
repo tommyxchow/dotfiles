@@ -3939,7 +3939,7 @@ test("a pick with no request of its own isn't finished while its session's own t
 test("a pick being worked on has one ring, and it holds still in its row while the list moves or has it out of sight", async () => {
   const { cx, side, inbox, later, look } = await sidebarOf([decided({ id: "41" })], { workers: [NAV()] });
   assert.deepEqual(look(), ["pick #41"]);
-  assert.equal(inbox.spins[0].y, 37 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
+  assert.equal(inbox.spins[0].y, 32 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
   const [{ y }] = inbox.spins,
     at = (from) => {
       inbox.scroll.y = from;

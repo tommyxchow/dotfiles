@@ -64,7 +64,7 @@ import { today } from "./docs/home-today.js";
 import { shadesOf } from "./docs/home-grid.js";
 import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
-import { DOT_PX, HEADING_BOTTOM, HEAD_LEAD, LINE_PX, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
+import { DOT_PX, HEADING_BOTTOM, LINE_PX, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { SECTION_ICONS } from "./side/section-icons.js";
 import { meter } from "./side/meters.js";
 import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
@@ -110,7 +110,7 @@ import { NEEDS, WORK, homeData } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared/inbox-cards.js";
-import { FOOT_IN, FOOT_OPEN } from "./shared/folded.js";
+import { FOOT_IN, FOOT_OPEN, FOOT_SIDE } from "./shared/folded.js";
 import { FRAME, ROUND } from "./shared/frame.js";
 import { pageEdge } from "./shared/page-edge.js";
 import { at } from "./shared/shapes.js";
@@ -161,7 +161,7 @@ import { CodeButtons, SectionLinks, copyButton, drawPiece, pictureBlock } from "
 import { codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
-import { CAP, CAP_IN, GAP, capsule, navCorner } from "./shared/nav-button.js";
+import { navCorner } from "./shared/nav-button.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { leaveCard, leaveControl, leaveWords } from "./shared/leave.js";
 import { PAGES } from "./shared/pages.js";
@@ -392,7 +392,7 @@ function inboxOf(cx) {
     group = { id: "t1", to: { name: "nav-flicker", address: "t1" }, title: "", asks: [] };
   const why = `Couldn't send to nav-flicker: ${sendFailure(BLOCKED)}. Your answer is still here.`;
   Object.assign(inbox, {
-    lead: ICON + 2,
+    lead: ICON,
     answers: () => ({ groups: [group], left: [] }),
     owner: () => ({ name: "nav-flicker", address: null, app: CLAUDE, goal: TASK, project: null }),
     linked: (id, { name }) => ({ name, app: CLAUDE, link: { id: `${id}-session`, go: none } }),
@@ -1312,17 +1312,6 @@ const ROWS = {
       return [
         ["430 pixels wide", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(alone, 430))],
         ["268 pixels wide", h_flex().w(268).h(46).pt(6).pl(9).child(pageRow(alone, 268))],
-        [
-          "In the box they float in, Home pointed at",
-          h_flex()
-            .relative()
-            .w(480 - 2 * (ROW + CAP_IN) - FRAME - GAP) // As wide as the row makes it in a sidebar of 480, with the two tools beside it.
-            .h(CAP)
-            .px(CAP_IN)
-            .items_center()
-            .child(capsule(t, 0, null))
-            .child(pageRow(t, 480)),
-        ],
         ["Over a page, with no sidebar", h_flex().relative().w(268).h(46).pt(6).pl(9).child(pageLine(alone, 268))],
       ];
     }),
@@ -2256,7 +2245,7 @@ const WORKERS = {
                       h_flex()
                         .absolute()
                         .inset_0()
-                        .px(FOOT_IN)
+                        .px(FOOT_SIDE)
                         .pb(FOOT_IN)
                         .items_end()
                         .gap(12)
@@ -2591,7 +2580,7 @@ const QUESTIONS = {
     part(
       "The Inbox with nothing for you",
       (t, v) => {
-        const at = { lead: HEAD_LEAD, high: LINE_PX },
+        const at = { lead: ICON, high: LINE_PX },
           pick = (width, id, title, words, state, more = {}) =>
             pickRow(
               t,
@@ -3234,11 +3223,10 @@ const LIGHT = {
             .rounded(lookOf(t).corner)
             .bg(t.canvas)
             .child(windowLight(t, {}, stands))
-            .child(capsule(t, FRAME, 270).top(FRAME))
             .child(
               div()
                 .absolute()
-                .top(2 * FRAME + CAP)
+                .top(FRAME)
                 .left(FRAME)
                 .w(270)
                 .h(110)
