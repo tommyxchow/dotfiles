@@ -53,7 +53,6 @@ fs.writeFileSync(
   "#!/usr/bin/env bash\ngrep -q BROKEN && echo 'zsh: parse error near BROKEN' >&2\nexit 0\n",
   { mode: 0o755 },
 );
-process.on("exit", () => fs.rmSync(bin, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 // The shell line settings.json runs before a command, with its hooks folder under
 // a home of its own. Claude Code hands it to `sh -c` on macOS and Linux.

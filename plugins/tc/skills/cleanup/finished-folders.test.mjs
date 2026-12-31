@@ -2,7 +2,7 @@
 // Run: node --test plugins/tc/skills/cleanup/finished-folders.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, rmSync, utimesSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, utimesSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { look, move } from "./finished-folders.mjs";
@@ -264,7 +264,14 @@ test("a folder in it that can't be read keeps it", async () => {
   if (windows) execFileSync("icacls", [shut, "/deny", `${everyone}:(RD)`], { stdio: "ignore" });
   else chmodSync(shut, 0);
   try {
-    assert.match((await it.why(path)) ?? "", /can't be checked/);
+    // An account that may read everything, as GitHub's on Windows, finds the file in it.
+    let open = true;
+    try {
+      readdirSync(shut);
+    } catch {
+      open = false;
+    }
+    assert.match((await it.why(path)) ?? "", open ? /not committed: shut/ : /can't be checked/);
   } finally {
     if (windows) execFileSync("icacls", [shut, "/remove:d", everyone], { stdio: "ignore" });
     else chmodSync(shut, 0o755);
