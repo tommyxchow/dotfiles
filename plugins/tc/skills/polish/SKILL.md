@@ -1,7 +1,7 @@
 ---
 name: polish
-description: 'Behavior-preserving cleanup of code shape. Use for polish, clean up the code, dry clean, make this less hacky, reduce duplication, or a loose "clean this up" with uncommitted code; with a clean tree, or naming branches, worktrees, or the repo, that is cleanup. Not for bugs (review), closing a slice (pass), or PR readiness (pr).'
-argument-hint: "[quick] [staged | unstaged | branch | all | <focus>]"
+description: 'Behavior-preserving cleanup of code shape. Use for polish, clean up the code, dry clean, make this less hacky, reduce duplication, or a loose "clean this up" with uncommitted code; with a clean tree, or naming branches, worktrees, or the repo, that is cleanup. Also `project`, for simplify this whole project, which big pieces could go, or easy speed wins; offer it when a project has clearly grown messy. Not for bugs (review), closing a slice (pass), or PR readiness (pr).'
+argument-hint: "[quick] [staged | unstaged | branch | all | project | <focus>]"
 ---
 
 # Polish
@@ -13,6 +13,8 @@ It is tuned for React + TypeScript (Next.js, Expo, Vite, etc.) with **Prettier +
 Format-on-save in the harness is unreliable across Claude Code and OpenCode 2, so batch the autofix first, then spend the lens reviews on judgment.
 
 ## Phase 0 — Scope and recon
+
+`project` looks at the whole codebase instead of a change: follow [references/project.md](references/project.md), which says what it takes from here.
 
 A loose "clean this up" while uncommitted code is pending means this skill: start without asking, and say in one line that you took it as polish.
 
