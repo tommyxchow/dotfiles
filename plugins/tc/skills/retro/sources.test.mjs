@@ -138,7 +138,11 @@ test("jobs, scheduled ones, comments, the cloud and a full computer come from th
     data: {
       ...nothing,
       jobs: ["completed", "failed", "killed", "low memory", "low memory", "stopped"],
-      crons: [{ ran: true }, { ran: false }],
+      crons: [
+        { ran: true, due: true },
+        { ran: false, due: true },
+        { ran: false, due: false },
+      ],
       comments: 3,
       clouds: 2,
       refused: 4,
@@ -150,7 +154,7 @@ test("jobs, scheduled ones, comments, the cloud and a full computer come from th
     },
   });
   assert.equal(says["Background jobs"], "6 ended, 1 failed, 2 stopped for low memory, 2 stopped otherwise");
-  assert.equal(says["Scheduled jobs"], "2 set, 1 never seen to run");
+  assert.equal(says["Scheduled jobs"], "3 set, 1 never seen to run");
   assert.equal(says["Comments in Docs"], "3");
   assert.equal(says["Cloud sessions"], "2 started");
   assert.equal(says["This computer"], "2 jobs stopped for low memory, 4 starts put off as too busy");

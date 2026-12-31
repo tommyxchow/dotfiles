@@ -162,7 +162,9 @@ export const SOURCES = [
     name: "Scheduled jobs",
     where: "each session's CronCreate",
     count: ({ data: { crons } }) =>
-      crons.length ? `${crons.length} set, ${crons.filter(({ ran }) => !ran).length} never seen to run` : "none",
+      crons.length
+        ? `${crons.length} set, ${crons.filter(({ ran, due }) => due && !ran).length} never seen to run`
+        : "none",
   },
   {
     name: "Cloud sessions",

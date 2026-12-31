@@ -1395,15 +1395,28 @@ test("HQ's transcript gives its replies and its stretches on autopilot, and a wo
     one.message.content = [{ type: "tool_use", id, name: "CronCreate", input }];
     return one;
   };
+  // A worker is counted by its own first message in a worktree, whatever its brief opens with, and once.
+  save("vvvv.jsonl", [{ ...typed("**Why:** add dark mode.", 2.25), cwd: TREE }, says("On it.", 2.26)]);
+  save("uuuu.jsonl", [
+    { ...typed("Began yesterday.", -5), cwd: TREE },
+    { ...typed("Go on.", 2.5), cwd: TREE },
+  ]);
+  save("tttt.jsonl", [{ ...typed("Tidy up here.", 2.55), cwd: MAIN }]);
+  // Set for a time that has come, and for one that hasn't.
+  const then = new Date(at(5)),
+    passed = `${then.getMinutes()} ${then.getHours()} * * *`,
+    january = "0 9 1 1 *";
   save("wwww.jsonl", [
     { type: "agent-name", agentName: "dark-mode" },
-    typed("You are dark-mode, a worker HQ started. How come nothing is dark?", 2.2),
+    { ...typed("You are dark-mode, a worker HQ started. How come nothing is dark?", 2.2), cwd: TREE },
     says("On it.", 2.21),
     queued(notice("b1", "completed"), 2.3),
     prompt(notice("b1", "completed"), 2.31),
     prompt(notice("b2", "killed", "stopped because the system is running low on memory"), 2.4),
-    cron("c1", { cron: "1 9 * * *", prompt: "Look at the push again and say how it went" }),
-    cron("c2", { cron: "1 9 * * *", prompt: "Never comes back" }),
+    cron("c1", { cron: passed, prompt: "Look at the push again and say how it went" }),
+    cron("c2", { cron: passed, prompt: "Never comes back" }),
+    cron("c4", { cron: january, prompt: "Look again in January" }),
+    cron("c5", { prompt: "Refused, with no time" }),
     prompt("Look at the push again and say how it went", 2.6),
     bash("c3", "bash x/start-cloud.sh far-away b.md goal", 2.7),
     ok("c3", "session_0abc\nhttps://claude.ai/code/session_0abc\n", 2.7),
@@ -1420,8 +1433,13 @@ test("HQ's transcript gives its replies and its stretches on autopilot, and a wo
     hour = 3600e3;
   assert.deepEqual(data.jobs, ["completed", "low memory"]);
   assert.deepEqual(
-    data.crons.map(({ ran }) => ran),
-    [true, false],
+    data.crons.map(({ ran, due }) => [ran, due]),
+    [
+      [true, true],
+      [false, true],
+      [false, false],
+      [false, false],
+    ],
   );
   assert.deepEqual([data.comments, data.clouds, data.refused], [2, 1, 1]);
   assert.deepEqual(
@@ -1439,7 +1457,7 @@ test("HQ's transcript gives its replies and its stretches on autopilot, and a wo
     data.stretches.map((one) => [(one.from - DAY.since) / hour, (one.to - DAY.since) / hour, one.started, one.on]),
     [
       [0, 1, 0, false],
-      [2, 3, 1, false],
+      [2, 3, 2, false],
       [4, 5, 0, false],
     ],
   );
@@ -1454,7 +1472,7 @@ test("HQ's transcript gives its replies and its stretches on autopilot, and a wo
   assert.match(shown, /HQ's first words back to you \(2, usually 3m\)\n {2}3m · hq:4 at/);
   assert.match(
     shown,
-    /On autopilot, with 0 stretches under 15 minutes left out \(3\)\n.+\n {2}.+ to .+ · hq:9 · 1 started, longest without a start 48m/,
+    /On autopilot, with 0 stretches under 15 minutes left out \(3\)\n.+\n {2}.+ to .+ · hq:9 · 2 started, longest without a start 45m/,
   );
 });
 

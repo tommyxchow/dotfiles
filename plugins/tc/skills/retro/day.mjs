@@ -167,6 +167,30 @@ export function feedbackStretch(day, until, kept, finished) {
     until: (finished.includes(day) && stopped(day)) || until,
   };
 }
+// Whether a CronCreate time came between the two, in local time, as Claude Code reads it.
+function cameDue(cron, from, until) {
+  const fields = cron.trim().split(/\s+/);
+  if (fields.length !== 5) return false; // A refused call stays in the transcript, with whatever it was given.
+  const [minute, hour, date, month, weekday] = fields;
+  const fits = (field, value) =>
+    field.split(",").some((part) => {
+      const [range, step = 1] = part.split("/"),
+        [low, high = part.includes("/") ? Infinity : low] =
+          range === "*" ? [0, Infinity] : range.split("-").map(Number);
+      return value >= low && value <= high && (value - low) % step === 0;
+    });
+  for (let at = Math.ceil(from / 60_000) * 60_000; at <= until; at += 60_000) {
+    const then = new Date(at),
+      day = then.getDay(),
+      onDate = fits(date, then.getDate()),
+      onWeekday = fits(weekday, day) || (day === 0 && fits(weekday, 7));
+    // With both a date and a weekday named, either one does.
+    const onDay = date === "*" || weekday === "*" ? onDate && onWeekday : onDate || onWeekday;
+    if (onDay && fits(month, then.getMonth() + 1) && fits(minute, then.getMinutes()) && fits(hour, then.getHours()))
+      return true;
+  }
+  return false;
+}
 // How long HQ's first words took after each message the user typed to it, the slowest first. `words` is each time HQ
 // wrote any. What it wrote before a message reached it, further up in its transcript, answers something else.
 export function repliesOf(told, words) {
@@ -521,7 +545,8 @@ function readMain(file, label, window, out, { id, isHq = false, isYours = isHq }
   // task's notice, the worker was still waiting on its own run, so the end
   // wasn't a finish. A notice that came mid-turn is an attachment, not a
   // prompt, so it leaves the next real finish alone.
-  let lastEnd = null;
+  let lastEnd = null,
+    hasBegun = false;
   const crons = [],
     noticed = new Set();
   // Another session's message says who it's from, also inside a paste.
@@ -543,7 +568,6 @@ function readMain(file, label, window, out, { id, isHq = false, isYours = isHq }
     }
   };
   const noteTyped = (prompt, where, ts, line) => {
-    if (WORKER_BRIEF.test(prompt)) out.started.push(ts);
     if (!isTyped(prompt)) return;
     // A paste is someone else's words, apart from the user's comments in Docs, whose quoted lines aren't theirs.
     const comments = /My comments on "/.test(prompt),
@@ -594,6 +618,11 @@ function readMain(file, label, window, out, { id, isHq = false, isYours = isHq }
     }
     const ts = Date.parse(entry.timestamp ?? "");
     const where = `${label}:${index + 1}`;
+    // A session in a worktree began with its own first message, whoever wrote it: HQ's briefs open with no fixed words.
+    if (!hasBegun && entry.type === "user" && entry.origin?.kind === "human") {
+      hasBegun = true;
+      if (isWorktree(entry.cwd ?? "") && ts >= window.since && ts < window.until) out.started.push(ts);
+    }
     // Autopilot can have been on since the evening before.
     if (isHq && ts >= window.since - 24 * HOUR && ts < window.until) noteAway(entry, ts, where);
     if (!(ts >= window.since && ts < window.until)) return;
@@ -624,7 +653,11 @@ function readMain(file, label, window, out, { id, isHq = false, isYours = isHq }
           });
         }
         if (block.type === "tool_use" && block.name === "CronCreate" && block.input?.prompt) {
-          crons.push({ prompt: block.input.prompt.trim().slice(0, 60), ran: false });
+          crons.push({
+            prompt: block.input.prompt.trim().slice(0, 60),
+            ran: false,
+            due: cameDue(String(block.input.cron ?? ""), ts, Math.min(window.until, Date.now())),
+          });
           out.crons.push(crons.at(-1));
         }
         if (block.type !== "tool_use" || typeof block.input?.command !== "string") continue;
