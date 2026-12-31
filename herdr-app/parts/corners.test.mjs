@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxesIn, cornerSays, misfits, notches, unlike, zigzags } from "./corners.mjs";
+import { boxesIn, cornerSays, misfits, notches, roundInPhoto, tight, tightSays, unlike, zigzags } from "./corners.mjs";
 import { holesInBars } from "./room.mjs";
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
@@ -56,6 +56,38 @@ test("a button with a corner of 9 in a box with round ends is found, and a pill 
   ]);
   assert.deepEqual(found(capsule, { ...button, round: 14 }), []);
   assert.deepEqual(found(capsule, { ...button, round: 999 }), []); // It's as round as it can be.
+});
+test("Enlarge on Today's picture as it was on December 31 is found, and as it is now it's right", () => {
+  const picture = { left: 10, top: 10, wide: 150, tall: 80, round: 14 };
+  assert.deepEqual(found(picture, { left: 134, top: 14, wide: 22, tall: 22, round: 5 }), [
+    "“box 1” has a corner of 5px, 4px inside one of 14px (“box 0”), so 10px would fit",
+  ]);
+  assert.deepEqual(found(picture, { left: 131, top: 17, wide: 22, tall: 22, round: 7 }), []);
+});
+test("a pane says nothing of the corners Herdr gives it, and the Back button of December 28 is found in one", () => {
+  const seen = (button, pane = { round: 13 }) => {
+    const [picture, shapes] = photo([{ left: 10, top: 10, wide: 300, tall: 32, ...pane }, button], 320);
+    shapes[0].corners = [0, 0, 0, 0];
+    return roundInPhoto(picture, boxesIn(picture, shapes), 13);
+  };
+  const back = { left: 13, top: 12, wide: 28, tall: 28, round: 9 };
+  assert.deepEqual(seen(back)[0].corners, [13, 13, 13, 13]);
+  assert.deepEqual(misfits(seen(back)).map(cornerSays), [
+    "“box 1” has a corner of 9px, 2.5px inside one of 13px (“box 0”), so 10.5px would fit",
+  ]);
+  // It's 7px in since, clear of the curve.
+  const now = seen({ ...back, left: 17 });
+  assert.deepEqual([misfits(now), tight(now)], [[], []]);
+  // A square pane with something square in its corner isn't a round one.
+  assert.deepEqual(seen({ left: 10, top: 10, wide: 8, tall: 8, round: 0 }, { round: 0 })[0].corners, [0, 0, 0, 0]);
+});
+test("a thing further in from one side than the other is found when it nearly touches the curve", () => {
+  const at = (one) =>
+    tight(boxesIn(...photo([{ left: 10, top: 10, wide: 150, tall: 80, round: 19 }, one]))).map(tightSays);
+  assert.deepEqual(at({ left: 14, top: 16, wide: 40, tall: 28, round: 3 }), [
+    "“box 1” is 4px from the side of “box 0” and 0.4px from its curve",
+  ]);
+  assert.deepEqual(at({ left: 14, top: 16, wide: 40, tall: 28, round: 14 }), []);
 });
 test("what isn't in the corner, or lies further in than it bends, has any corner", () => {
   assert.deepEqual(found(capsule, { left: 60, top: 15, wide: 40, tall: 28, round: 6 }), []);

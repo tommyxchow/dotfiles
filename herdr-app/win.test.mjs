@@ -184,6 +184,13 @@ test("a repeat launch ages only the demo summaries and hands the delay to the fi
   }
 });
 
+test("corners takes a photo's name or nothing, on Windows only", () => {
+  assert.deepEqual(stepOf("corners", "win32"), { name: "corners", file: null });
+  assert.equal(stepOf("corners live/home.png", "win32").file, "live/home.png");
+  assert.ok(stepOf("corners home.jpg", "win32").error);
+  assert.ok(stepOf("corners", "linux").error);
+});
+
 test("a refused call takes no window and starts no program", () => {
   const state = tempFolder("win");
   for (const steps of [

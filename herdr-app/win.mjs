@@ -40,6 +40,9 @@
 //                          The reader waits three seconds: machine, log, docs, git, reviews, sessions, all or none.
 //   hold <seconds> [reader] every file and program a panel reads takes that much longer from here on, so what shows while it loads can be
 //                          seen: "hold 3" "do tc-docs.page=home" "shot loading.png after 1" "still" "shot loaded.png". `hold 0` ends it
+//   corners [file.png]     names each thing whose round corner doesn't fit the round box it's in, on the pages that are up, Herdr's own panes included
+//                          (parts/corners.mjs), and saves the photo it read, with each box in a color of its own. Point at something first and what
+//                          comes up is looked at too (Windows only)
 //   close                  gives it back
 //
 // `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back.
@@ -51,6 +54,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -68,8 +72,10 @@ import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { jumpsIn, record, saysOf } from "./jumps.mjs";
 import { pickTheme, themeNamed } from "./pick-theme.mjs";
 import { pointerFor } from "./pointer.mjs";
+import { boxesIn, cornerSays, misfits, roundInPhoto, tight, tightSays } from "./parts/corners.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
 import { OUR_THEMES } from "./shared/bearded.js";
+import { FRAME, ROUND } from "./shared/folded.js";
 import { coreOf, start } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { folder, lending, me, take, tellCrash } from "./windows.mjs";
@@ -199,6 +205,10 @@ export function stepOf(text, platform = process.platform) {
     return seconds >= 0 && seconds <= 30 && words.length <= 2 && (!reader || READERS.has(reader))
       ? { name, seconds, ...(reader && { reader }) }
       : bad("hold takes up to 30 seconds and an optional reader, and 0 ends it");
+  }
+  if (name === "corners") {
+    if (platform !== "win32") return bad("corners is for a private window on Windows");
+    return !rest || /\.png$/i.test(rest) ? { name, file: rest || null } : bad("corners takes a .png file or nothing");
   }
   if (name === "close") return rest ? bad("close takes nothing") : { name };
   return bad("no such step");
@@ -609,6 +619,77 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     for (const line of saysOf(await jumpsIn(file), { part, marks })) console.log(`  ${line}`);
   };
 
+  // Each box of every panel in a color of its own, for one photo. A panel only draws again when it's told to, and all of them do for a theme.
+  const corners = async (file) => {
+    const mod = `${home}/mods/tc-tabs`,
+      own = readFileSync(`${mod}/main.js`),
+      settings = `${home}/settings.json`,
+      layout = `${home}/layouts/tc.json`,
+      veiled = readFileSync(layout, "utf8"),
+      was = readFileSync(settings, "utf8"),
+      first = Date.now();
+    let n = first;
+    const ask = async (more) => {
+      const out = `${home}/boxes-out-${++n}.json`;
+      writeFileSync(`${home}/boxes.json`, JSON.stringify({ n, ...more }));
+      for (const end = Date.now() + 10_000; Date.now() < end; await new Promise((done) => setTimeout(done, 30)))
+        try {
+          const said = JSON.parse(readFileSync(out, "utf8"));
+          rmSync(out, { force: true });
+          return said;
+        } catch {
+          /* Not there yet, or half written. */
+        }
+      throw new Error("the panels didn't answer with their boxes");
+    };
+    // A strip over a pane only knows where it is once the pointer has moved, and is square till then (mods/tc-pane).
+    if (!mover) {
+      await point("2 2");
+      await frame();
+      await point("3 2");
+    }
+    const other = JSON.parse(was).appearance === "light" ? "dark" : "light";
+    try {
+      cpSync(join(here, "parts/tc-parts/box-colors.js"), `${mod}/box-colors.js`);
+      writeFileSync(`${mod}/own.js`, own);
+      cpSync(join(here, "parts/live-boxes.js"), `${mod}/main.js`);
+      writeFileSync(layout, veiled.replace(/("veil": )[\d.]+/g, "$10")); // Over a pane you aren't in, where no color would be its own.
+      await ask({ on: true });
+      writeFileSync(settings, JSON.stringify(withLook(JSON.parse(was), { theme: other }), null, 2));
+      const png = drawn(null, { quietMs: QUIET_NEW }).png,
+        shapes = await ask({ tell: true });
+      if (file) {
+        mkdirSync(dirname(resolve(file)), { recursive: true });
+        writeFileSync(file, png);
+        writeFileSync(file.replace(/\.png$/i, ".json"), JSON.stringify(shapes));
+      }
+      const photo = decodePng(png),
+        panel = JSON.parse(was).layouts?.tc?.pane_gaps && (await measure(home, herdr).catch(() => null));
+      // The sidebar's own is painted in slices by two panels and is no box (shared/frame.js).
+      const sidebar = panel && {
+        ...{ says: "the sidebar", half: ROUND, corners: Array(4).fill(ROUND), cut: Array(4).fill(false) },
+        box: { left: FRAME, top: FRAME, right: JSON.parse(panel).side, bottom: photo.height - FRAME },
+      };
+      const boxes = [
+        ...roundInPhoto(photo, boxesIn(photo, shapes), ROUND).filter(({ line }) => !line),
+        ...(sidebar ? [sidebar] : []),
+      ];
+      const found = [
+        ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
+        ...tight(boxes).map((one) => ({ box: one.inner.box, says: tightSays(one) })),
+      ];
+      console.log(`  ${shapes.length} boxes, ${found.length} that don't fit`);
+      for (const { box, says } of found) console.log(`  at ${box.left},${box.top}: ${says}`);
+    } finally {
+      await ask({ on: false }).catch(() => {});
+      writeFileSync(settings, was);
+      writeFileSync(layout, veiled);
+      writeFileSync(`${mod}/main.js`, own);
+      for (const name of ["own.js", "box-colors.js"]) rmSync(`${mod}/${name}`, { force: true });
+      last = null;
+    }
+  };
+
   // What Herdr's own check says is wrong with a panel, or null. One that failed is checked by the next call too, until it's fine.
   let checks = [];
   const checked = (mod) =>
@@ -744,6 +825,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
             );
         } else if (name === "wait") await new Promise((done) => setTimeout(done, step.seconds * 1000));
         else if (name === "film") await film(step);
+        else if (name === "corners") await corners(step.file);
         else if (name === "still")
           drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
         else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}${step.reader ? `:${step.reader}` : ""}`);

@@ -31,7 +31,7 @@ export const fits = (steps) =>
   isReady() &&
   !process.env.TRY_GITHUB &&
   !process.env.TRY_FOLDER &&
-  !steps.some(({ name }) => name.startsWith("ctrl-") || name === "film" || name === "first");
+  !steps.some(({ name }) => name.startsWith("ctrl-") || ["film", "first", "corners"].includes(name));
 
 const quoted = (word) => `'${String(word).replaceAll("'", "'\\''")}'`,
   // The inner half on its standard input, with its arguments on a line above it.

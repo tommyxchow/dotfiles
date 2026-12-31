@@ -1,9 +1,9 @@
 // Finds corners that don't fit inside each other, from a photo in which each box has a color of its own (tc-parts/shapes.js). A box that lies
 // as far in from two sides of a round one has that one's corner less the room between them, or the room is wider at the corner than beside it.
 
-const OFF = 1.5, // What can't be seen, and what half a pixel does.
+const OFF = 1.5, // Less than this is half a pixel or can't be seen.
   SMALL = 10, // A dot, a bar or a line has no corner to speak of.
-  LEAST = 4; // Further in, where less than this would fit, nobody sees the two curves as a pair, and a thing keeps its own.
+  LEAST = 5; // Further in, where less than this would fit, nobody sees the two curves as a pair, and a thing keeps its own.
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 
@@ -54,12 +54,49 @@ export function boxesIn({ width, height, data }, shapes) {
     });
 }
 
-// Every box that lies in a round one's corner, with what corner it has and what would fit.
-export function nested(shapes) {
-  const found = [],
-    area = ({ box }) => (box.right - box.left) * (box.bottom - box.top);
-  for (const inner of shapes) {
-    if (inner.half * 2 < SMALL || !inner.corners.some(Boolean)) continue;
+// Herdr rounds a pane by itself, by `round`, and what fills one says nothing of it: the photo does. So a large box that was given no corner but is
+// without its tip has that one. Its first row can be under the pane's line, where less of the curve is missing. A square thing standing in the
+// corner hides the diagonal too.
+const LEAST_CUT = 4,
+  PANE = 200;
+export function roundInPhoto({ width, data }, shapes, round) {
+  return shapes.map((shape) => {
+    const { left, top, right, bottom } = shape.box,
+      own = colorOf(shape.n),
+      isOwn = (x, y) => {
+        const i = (y * width + x) * 4;
+        return ((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]) === own;
+      };
+    if (right - left < PANE) return shape;
+    const most = Math.min(round + 1, bottom - top);
+    const corners = [
+      [left, top, 1, 1],
+      [right - 1, top, -1, 1],
+      [right - 1, bottom - 1, -1, -1],
+      [left, bottom - 1, 1, -1],
+    ].map(([x, y, dx, dy], i) => {
+      if (shape.corners[i] || isOwn(x, y)) return shape.corners[i];
+      const missing = (at) => {
+        let far = 0;
+        while (far <= most && !at(far)) far++;
+        return far;
+      };
+      const [across, down, slant] = [
+        [dx, 0],
+        [0, dy],
+        [dx, dy],
+      ].map(([a, b]) => missing((far) => isOwn(x + far * a, y + far * b)));
+      return across >= LEAST_CUT && across <= most && Math.abs(across - down) <= 1 && slant <= across / 2 ? round : 0;
+    });
+    return { ...shape, corners };
+  });
+}
+
+// Every box in the smallest one that holds it, with each corner of the two: how far in it is from both sides, and what corner each has.
+function pairsIn(shapes) {
+  const area = ({ box }) => (box.right - box.left) * (box.bottom - box.top);
+  return shapes.flatMap((inner) => {
+    if (inner.half * 2 < SMALL || !inner.corners.some(Boolean)) return [];
     const at = inner.box;
     const outer = shapes
       .filter(
@@ -72,29 +109,52 @@ export function nested(shapes) {
           area(one) > area(inner),
       )
       .sort((a, b) => area(a) - area(b))[0];
-    if (!outer) continue;
+    if (!outer) return [];
     const left = at.left - outer.box.left,
       right = outer.box.right - at.right,
       top = at.top - outer.box.top,
       bottom = outer.box.bottom - at.bottom;
-    const worst = [
+    const corners = [
       [left, top],
       [right, top],
       [right, bottom],
       [left, bottom],
-    ]
-      .map(([x, y], i) => ({ x, y, i, gap: (x + y) / 2, has: inner.corners[i], round: outer.corners[i] }))
+    ].map(([x, y], i) => ({ x, y, i, gap: (x + y) / 2, has: inner.corners[i], round: outer.corners[i] }));
+    return [{ inner, outer, corners }];
+  });
+}
+// Every box that lies in a round one's corner, with what corner it has and what would fit.
+export function nested(shapes) {
+  return pairsIn(shapes).flatMap(({ inner, outer, corners }) => {
+    const [worst] = corners
       .filter(
         ({ x, y, i, gap, round }) => Math.abs(x - y) <= 1 && round - gap >= LEAST && !inner.cut[i] && !outer.cut[i],
       )
       .map((one) => ({ ...one, fits: Math.min(one.round - one.gap, inner.half) }))
       .map((one) => ({ ...one, by: Math.abs(one.has - one.fits) }))
-      .sort((a, b) => b.by - a.by)[0];
-    if (worst) found.push({ inner, outer, ...worst });
-  }
-  return found;
+      .sort((a, b) => b.by - a.by);
+    return worst ? [{ inner, outer, ...worst }] : [];
+  });
 }
-export const misfits = (shapes) => nested(shapes).filter(({ by }) => by > OFF);
+// The least room between the two curves where one box is `x` and `y` in from the sides of a corner of `round`, with one of `has` itself.
+const roomAt = ({ x, y, has, round }) => {
+  const [across, down] = [round - x - has, round - y - has];
+  return across < 0 || down < 0 ? Infinity : round - has - Math.hypot(across, down);
+};
+// One further in from one side than from the other has no corner that fits all round, but it's never nearer to the curve than to the nearest side.
+export function tight(shapes) {
+  return pairsIn(shapes).flatMap(({ inner, outer, corners }) => {
+    const [worst] = corners
+      .filter(({ x, y, i }) => Math.abs(x - y) > 1 && !inner.cut[i] && !outer.cut[i])
+      .map((one) => ({ ...one, room: roomAt(one), side: Math.min(one.x, one.y) }))
+      .filter(({ room, side }) => side - room > OFF)
+      .sort((a, b) => b.side - b.room - (a.side - a.room));
+    return worst ? [{ inner, outer, ...worst }] : [];
+  });
+}
+export const tightSays = ({ inner, outer, side, room }) =>
+  `“${inner.says}” is ${px(side)}px from the side of ${outer.says ? `“${outer.says}”` : "the box around it"} and ${px(room)}px from its curve`;
+export const misfits = (shapes) => nested(shapes).filter(({ by }) => by >= OFF);
 
 const px = (n) => String(Math.round(n * 10) / 10);
 export const cornerSays = ({ inner, outer, gap, has, fits }) =>
