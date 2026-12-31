@@ -161,7 +161,7 @@ if [ "$1" = --unlist ]; then
   }
   name=$(cat "$HOME"/.claude/projects/*/"$id".jsonl 2>/dev/null | grep '^{"type":"agent-name"' | tail -1 | jq -r '.agentName // empty' 2>/dev/null | tr -d '\r')
   name=${name#ended-}
-  address=$(hc_run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
+  address=$(hc_run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false,"remoteControlAtStartup":true}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
   [ -n "$address" ] || end "not unlisted: hc didn't start it"
   # Quitting before it has connected would leave the entry.
   tries=60 how=""

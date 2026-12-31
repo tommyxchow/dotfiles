@@ -5,6 +5,9 @@
 //
 //   run-as.mjs <the options of hc run that are below> <program> [arguments]
 //
+// A Claude Code started here stays off the claude.ai list, where a test chat that's killed stays for good, unless the caller's
+// own settings say otherwise.
+//
 // Prints what `hc run --bg --json` does. Exit 1 means hc refused, with why, or didn't answer, which leaves open whether it started.
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -18,6 +21,20 @@ const FLAGS = {
   },
   VALUES = { "--name": "name", "--cwd": "cwd" };
 const ANSWER_MS = 60_000;
+
+function offThePhone(argv) {
+  if (!/(^|[\\/])claude2?(\.exe|\.cmd|\.ps1)?$/i.test(argv[0])) return argv;
+  const at = argv.indexOf("--settings");
+  if (at < 0) return [argv[0], "--settings", JSON.stringify({ remoteControlAtStartup: false }), ...argv.slice(1)];
+  let own;
+  try {
+    own = JSON.parse(argv[at + 1]);
+  } catch {
+    return argv; // A file's path.
+  }
+  if ("remoteControlAtStartup" in own) return argv;
+  return argv.with(at + 1, JSON.stringify({ ...own, remoteControlAtStartup: false }));
+}
 
 export function requestOf(words, env) {
   const params = { env: { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR }, labels: {} };
@@ -34,8 +51,8 @@ export function requestOf(words, env) {
       params.labels[key] = value;
     } else throw new Error(`it doesn't know ${word}`);
   }
-  params.argv = words.slice(at);
-  if (!params.argv.length) throw new Error("no program to start");
+  if (words.length === at) throw new Error("no program to start");
+  params.argv = offThePhone(words.slice(at));
   return { jsonrpc: "2.0", id: 1, method: "terminal.run", params };
 }
 
