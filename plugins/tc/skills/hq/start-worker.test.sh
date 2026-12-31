@@ -601,7 +601,8 @@ rm "$tmp/git.fails" "$tmp/bin/git"
 trust "$main" true
 
 # Others in this repo and their worktrees are read as it starts. HQ and other repos aren't named.
-jq -n --arg app "$tmp/app" --arg wt "$worktrees/me-nav" --arg blog "$tmp/blog" '{terminals: [
+# The folders as git names them: GitHub's Windows runner has a second, short name for its temp folder.
+jq -n --arg app "$(git -C "$tmp/app" rev-parse --show-toplevel)" --arg wt "$(git -C "$worktrees/me-nav" rev-parse --show-toplevel)" --arg blog "$tmp/blog" '{terminals: [
   {address: "t1", name: "hq", agent: "claude-code", cwd: $app},
   {address: "t2", name: "nav", agent: "claude-code", cwd: $wt},
   {address: "t3", name: "server", agent: null, cwd: $app},
