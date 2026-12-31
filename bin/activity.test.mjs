@@ -54,10 +54,14 @@ test("listing requests, ideas and their order leaves activity watchers quiet", a
     else seen.push(name);
   });
   const timer = setTimeout(() => timeout.reject(new Error("the watcher missed the control write")), 5000);
+  let again;
   try {
-    // A Mac can still report creation of the watched directory. Drain setup before measuring the reads.
+    // A Mac starts watching a moment after fs.watch returns and never reports an earlier write, so repeat this one until it's seen.
+    // It can also still report creation of the watched directory. Drain setup before measuring the reads.
     writeFileSync(join(log, "start"), "");
+    again = setInterval(() => writeFileSync(join(log, "start"), ""), 100);
     await Promise.race([start.promise, timeout.promise]);
+    clearInterval(again);
     seen.length = 0;
     for (const args of [["ask"], ["ask", "list"], ["idea"], ["ask", "order"]])
       assert.equal(cli(args, { home }).status, 0);
@@ -66,6 +70,7 @@ test("listing requests, ideas and their order leaves activity watchers quiet", a
     assert.deepEqual(seen, []);
   } finally {
     clearTimeout(timer);
+    clearInterval(again);
     watch.close();
   }
 });
