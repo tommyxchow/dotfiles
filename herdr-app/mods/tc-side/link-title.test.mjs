@@ -1,13 +1,13 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const {
   cleaned,
@@ -349,7 +349,7 @@ test("a name that leads to a private number is never connected to, even when it'
 });
 
 test("a title is remembered on this computer, and no answer isn't", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "link-title-")),
+  const folder = tempFolder("link-title-"),
     file = join(folder, "state/titles.json");
   let asked = 0,
     says = { title: null, answered: false };
@@ -372,7 +372,7 @@ test("a title is remembered on this computer, and no answer isn't", async () => 
 });
 
 test("a list of titles that can't be saved leaves nothing half written beside it", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "link-title-")),
+  const folder = tempFolder("link-title-"),
     file = join(folder, "titles.json");
   mkdirSync(join(file, "taken"), { recursive: true }); // Nothing can take a full folder's place.
   try {

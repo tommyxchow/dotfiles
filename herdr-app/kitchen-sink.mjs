@@ -24,7 +24,6 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -62,6 +61,7 @@ import { OUR_THEMES } from "./shared/bearded.js";
 import { setOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { lending, take, tellCrash } from "./windows.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -716,7 +716,7 @@ export function touched(
 const gitIn = (root, ...args) =>
   execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: "pipe", windowsHide: true });
 function hashesAt(root, commit) {
-  const folder = mkdtempSync(join(tmpdir(), "herdr-sink-was-"));
+  const folder = tempFolder("herdr-sink-was-");
   try {
     gitIn(root, "archive", "--format=tar", "-o", join(folder, "was.tar"), commit, "herdr-app", "fonts");
     execFileSync("tar", ["-xf", "was.tar"], { cwd: folder, stdio: "pipe", windowsHide: true }); // In its folder, since GNU's reads C: as another computer.

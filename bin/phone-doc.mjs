@@ -18,6 +18,7 @@ import { codeOf, headless, imagesIn, isVideo, joining, pageOf, resolvePath } fro
 import { questionsIn } from "../herdr-app/shared/questions.js";
 import { fontCss, pageCss } from "../herdr-app/pick-theme.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 // Chrome rounds a page to a 300th of an inch, which leaves a white line down its side unless the size is a multiple of 8.
 const WIDTH = 432,
@@ -198,7 +199,7 @@ const within = (file, folder) => {
 };
 // Nothing plays in a PDF, so a video is its first frame there, made by what makes it for Docs.
 function firstFrame(file) {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-")),
+  const folder = tempFolder("phone-doc-"),
     script = fileURLToPath(new URL("../herdr-app/mods/tc-docs/clip.mjs", import.meta.url));
   try {
     const said = execFileSync(process.execPath, [script, "first", file, folder], {
@@ -425,7 +426,7 @@ export async function phoneDoc(
   const { title, html, warnings, pictures } = pageFor(path.resolve(file), { docs, fonts: fontCss() });
   const browser = opened ?? (await launchChrome({ width: WIDTH, height: 932 }, chrome));
   let id;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-"));
+  const tmp = tempFolder("phone-doc-");
   try {
     const page = path.join(tmp, "page.html");
     fs.writeFileSync(page, html);

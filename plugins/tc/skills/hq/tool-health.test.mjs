@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 test("GitHub and MCP sign-in renewals run detached without a kill timer", async (t) => {
   const spawn = childProcess.spawn;
@@ -29,7 +29,7 @@ test("GitHub and MCP sign-in renewals run detached without a kill timer", async 
     process.env.PATH = path;
     syncBuiltinESMExports();
   });
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs?fake");
   await check(state);
@@ -37,7 +37,7 @@ test("GitHub and MCP sign-in renewals run detached without a kill timer", async 
 });
 
 test("GitHub sign-in renewal holds off the next look", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const lock = join(state, "tool-health.json.lock");
   writeFileSync(lock, "");
@@ -55,7 +55,7 @@ test("GitHub sign-in renewal holds off the next look", async (t) => {
 });
 
 test("a failed list gets a retry, and an idle HQ does not need OpenCode", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs");
   const calls = [];
@@ -78,7 +78,7 @@ test("a failed list gets a retry, and an idle HQ does not need OpenCode", async 
 });
 
 test("HQ hears about the tool even in Checks, once per close in the last day", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "tools-"));
+  const state = tempFolder("tools-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   for (const dir of ["closes/seen", "closes-archive"]) mkdirSync(join(state, dir), { recursive: true });
   const { check } = await import("./tool-health.mjs");
@@ -105,7 +105,7 @@ test("HQ hears about the tool even in Checks, once per close in the last day", a
 });
 
 test("only known tools and listed connections count, including past-tense reports", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check, closeCounts } = await import("./tool-health.mjs");
   await check(state, async (name) => (name === "claude" ? "notes.plus: example - ✓ Connected" : ""));
@@ -131,7 +131,7 @@ test("only known tools and listed connections count, including past-tense report
 });
 
 test("two bad looks put one line per outage in the Inbox and a good one clears it", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs");
   let active = true,
@@ -179,7 +179,7 @@ test("two bad looks put one line per outage in the Inbox and a good one clears i
 });
 
 test("an OpenCode worker calls for no OpenAI sign-in unless builders.md names it, also after an older warning", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs");
   let listed = true;
@@ -222,7 +222,7 @@ test("an OpenCode worker calls for no OpenAI sign-in unless builders.md names it
 });
 
 test("a failed MCP list cannot clear a confirmed connection warning", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs");
   const now = Date.now();
@@ -247,7 +247,7 @@ test("a failed MCP list cannot clear a confirmed connection warning", async (t) 
 });
 
 test("only explicit MCP failures count, and only an authentication request calls for sign-in", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs");
   const ask = async (name) =>
@@ -275,7 +275,7 @@ for (const [reason, expected] of [
   ["Refresh token for example was rejected", /gh auth login/],
 ]) {
   test(`GitHub explains ${reason.split("\n").at(-1)}`, async (t) => {
-    const state = mkdtempSync(join(tmpdir(), "health-"));
+    const state = tempFolder("health-");
     t.after(() => rmSync(state, { recursive: true, force: true }));
     const { check } = await import("./tool-health.mjs");
     const ask = async (name) => {
@@ -291,7 +291,7 @@ for (const [reason, expected] of [
 }
 
 test("a short outage clears before confirmation and a network error never asks for a login", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "health-"));
+  const state = tempFolder("health-");
   t.after(() => rmSync(state, { recursive: true, force: true }));
   const { check } = await import("./tool-health.mjs");
   const now = Date.now();

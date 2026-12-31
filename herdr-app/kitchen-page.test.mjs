@@ -2,8 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isLightCopy } from "./shared/markdown.js";
 import { decodePng, encodePng } from "./settle.mjs";
@@ -20,9 +19,10 @@ import {
   staleIn,
   framed,
 } from "./kitchen-page.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 const room = (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "kitchen-page-"));
+  const dir = tempFolder("kitchen-page-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 };

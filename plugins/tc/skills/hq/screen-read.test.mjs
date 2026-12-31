@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { needsRead, needsSkill } from "./screen-read.mjs";
 import { spawnSync } from "node:child_process";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 test("the Herdr guide covers only Herdr, and either account's UI guide covers all screens", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "guide-"));
+  const dir = tempFolder("guide-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const transcript_path = join(dir, "turn.jsonl");
   const needs = (file_path) => needsRead({ transcript_path, tool_input: { file_path } });
@@ -37,7 +37,7 @@ test("the Herdr guide covers only Herdr, and either account's UI guide covers al
 });
 
 test("each editor needs its own successful read, with either guide enough", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "guide-"));
+  const dir = tempFolder("guide-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const event = { transcript_path: join(dir, "s.jsonl"), tool_input: { file_path: "src/panel.tsx" } };
   const child = { ...event, agent_id: "a1" };
@@ -87,7 +87,7 @@ test("each editor needs its own successful read, with either guide enough", (t) 
 
 // A home with the design plugins, a session that read the guide, and a page to edit.
 function desk(t) {
-  const home = mkdtempSync(join(tmpdir(), "craft-"));
+  const home = tempFolder("craft-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, ".claude/plugins"), { recursive: true });
   const plugins = (names) => {

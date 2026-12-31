@@ -16,9 +16,9 @@ function pc(says = []) {
   const at = tempFolder("in-linux"),
     repo = join(at, "a repo"),
     git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe" }).trim();
-  mkdirSync(join(repo, "herdr-app"), { recursive: true });
+  mkdirSync(join(repo, "herdr-app/test"), { recursive: true });
   mkdirSync(join(at, "line"));
-  for (const file of ["in-linux.mjs", "in-linux-inside.sh", "windows.mjs"])
+  for (const file of ["in-linux.mjs", "in-linux-inside.sh", "windows.mjs", "test/temp-folder.mjs"])
     writeFileSync(join(repo, "herdr-app", file), readFileSync(join(here, file)));
   writeFileSync(join(repo, "main.js"), "as committed");
   git("init", "-q", "-b", "main");

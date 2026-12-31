@@ -2,19 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { freshSink } = await loadMod("tc-docs/kitchen-sink.js");
 const SINK = "~/docs/ui-board/plan.md",
@@ -48,7 +39,7 @@ test("a second Docs on another page doesn't have it looked at each second", () =
 });
 
 test("the script it starts is the one in the repo the panels came from", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "kitchen-launch-"));
+  const dir = tempFolder("kitchen-launch-");
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const repo = join(dir, "repo/herdr-app"),
     mods = join(dir, "app/mods"),

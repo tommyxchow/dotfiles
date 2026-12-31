@@ -408,7 +408,8 @@ const ANSWERS = 15000;
 // runner with other tests going, can take over 15 seconds.
 export async function launchChrome({ width, height, waits = 60000 }, chrome = findChrome()) {
   if (!chrome) throw new Error("No Chrome found. Install Chrome or set CHROME_PATH.");
-  const profile = await mkdtemp(path.join(os.tmpdir(), "uat-walk-"));
+  // Named so that herdr-app/test/temp-folder.mjs, which this can't count on having, takes it away after a killed run.
+  const profile = await mkdtemp(path.join(os.tmpdir(), `tc-tests-${process.pid}-`));
   const proc = spawn(
     chrome,
     [

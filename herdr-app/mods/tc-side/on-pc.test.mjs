@@ -1,18 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { host } from "../../test/fake-host.mjs";
 import { startOf } from "./on-pc.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const file = (path) => fileURLToPath(new URL(path, import.meta.url)),
   isWindows = process.platform === "win32";
 // What a panel hands Herdr to start in Windows, for `command` with `args`.
 async function handed(t, command, args) {
-  const appHome = mkdtempSync(join(tmpdir(), "tc-on-pc-")).replaceAll("\\", "/"),
+  const appHome = tempFolder("tc-on-pc-").replaceAll("\\", "/"),
     got = {};
   t.after(() => rmSync(appHome, { recursive: true, force: true }));
   host.reset({

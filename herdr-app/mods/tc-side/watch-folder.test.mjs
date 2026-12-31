@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { changed } from "./watch-folder.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const folder = (t) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "tc-watch-")));
+  const root = realpathSync(tempFolder("tc-watch-"));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   mkdirSync(join(root, "deep/er"), { recursive: true });
   writeFileSync(join(root, "deep/er/file"), "one");

@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 test("the replay counts a worker's merge with its file list, without showing session text", (t) => {
-  const home = mkdtempSync(join(tmpdir(), "replay-"));
+  const home = tempFolder("replay-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const dir = join(home, ".claude2/projects/menu");
   mkdirSync(dir, { recursive: true });

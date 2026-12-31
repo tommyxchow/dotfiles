@@ -39,7 +39,8 @@ const quoted = (word) => `'${String(word).replaceAll("'", "'\\''")}'`,
 
 // This checkout as one commit on top of HEAD, made beside the real index so nothing here changes, and sent into that Linux.
 function send(name) {
-  const temp = mkdtempSync(join(tmpdir(), "herdr-linux-")),
+  // Named so that test/temp-folder.mjs, which a window's own copy of this doesn't have, takes it away after a killed run.
+  const temp = mkdtempSync(join(tmpdir(), `tc-tests-${process.pid}-`)),
     env = { ...process.env, GIT_INDEX_FILE: join(temp, "index"), MSYS_NO_PATHCONV: "1" },
     git = (args, more = {}) =>
       execFileSync("git", args, {

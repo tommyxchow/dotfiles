@@ -47,6 +47,7 @@ import {
   appendFileSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -66,6 +67,7 @@ import { pointerFor } from "./pointer.mjs";
 import { DEFAULT_SIDEBAR_WIDTH } from "./shared/folded.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { addStatements } from "./photos-day.mjs";
+import { gone } from "./test/temp-folder.mjs";
 import { lending, take, tellCrash } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -606,6 +608,22 @@ const stopped = () => {
   stopping = true;
   return Promise.allSettled([...closers].map((close) => close())).finally(() => process.exit(130));
 };
+// What a run that was killed left, a day later: its window closed itself by then (TRY_HOLDER), and this ends whatever didn't, then
+// takes the folder. One whose window can't be ended keeps its folder, which says how to.
+export async function clearOld(temp, end, now = Date.now()) {
+  for (const name of readdirSync(temp)) {
+    const pid = /^herdr-stress-p(\d+)-/.exec(name)?.[1],
+      work = join(temp, name);
+    try {
+      if (!pid || !gone(Number(pid)) || now - lstatSync(work).mtimeMs < 864e5) continue;
+      if (existsSync(join(work, "home/try"))) await end(work);
+      rmSync(work, { recursive: true, force: true });
+    } catch {
+      /* A later run tries again. */
+    }
+  }
+}
+let cleared;
 export async function measure({
   times,
   name = "",
@@ -624,7 +642,7 @@ export async function measure({
   if (stopping) throw new Error("stopped"); // Another window would open with nothing left to close it.
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
   const temp = realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"),
-    work = slash(join(temp, `herdr-stress-${process.pid}-${times}${name}`)),
+    work = slash(join(temp, `herdr-stress-p${process.pid}-${times}${name}`)),
     home = `${work}/home`,
     dir = `${home}/try`,
     app = `${dir}/home`;
@@ -661,6 +679,18 @@ export async function measure({
   let step = Promise.resolve();
   const tryIt = (...args) =>
     (step = sh([`${slash(here)}/try.sh`, ...args], { up: 180_000, wait: 120_000 }[args[0]] ?? 60_000));
+  cleared ??= clearOld(temp, (old) => {
+    const its = `${slash(old)}/home`;
+    return new Promise((done, fail) =>
+      execFile(
+        bash,
+        [`${slash(here)}/try.sh`, "down", `${its}/try`],
+        { env: { ...env, HOME: its, USERPROFILE: its }, timeout: 60_000 },
+        (error) => (error ? fail(error) : done()),
+      ),
+    );
+  });
+  await cleared;
   const command = (...args) => {
     try {
       return execFileSync("herdr-app", ["do", ...args], {

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { begunIn } from "./shared/activity.js";
 import {
@@ -13,6 +13,7 @@ import {
   askWindow,
   beside,
   clearedIn,
+  clearOld,
   counted,
   cutOff,
   changed,
@@ -40,6 +41,7 @@ import {
   waitsOf,
   filter,
 } from "./stress.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 test("a window's copy leaves out tests and Herdr's typings", () => {
   const files = ["a/main.js", "a/gpui-kit.d.ts", "herdr.d.ts", "a/x.test.mjs", "a/wait.mjs", "a"];
@@ -504,7 +506,7 @@ test("a step that gets no answer ends the run there, and says which it was and w
 });
 
 test("a step the window says nothing came of, or says nothing of at all, throws with the step's name", async () => {
-  const app = mkdtempSync(join(tmpdir(), "stress-test-")),
+  const app = tempFolder("stress-test-"),
     says = (n, one) => writeFileSync(join(app, `stress-out-${n}.json`), JSON.stringify([one])),
     step = { name: "Typing in the list of docs", what: "type", args: ["inv"] };
   try {
@@ -621,4 +623,30 @@ test("a change is made only as often as fits in the step, since one made as it e
     [3, 6030],
   ]);
   assert.equal(at, 8040, "the last one has its time too, before the next step");
+});
+
+test("a killed run's folder goes a day later, once its window is ended, and no other", async () => {
+  const temp = tempFolder("stress-old-"),
+    over = spawnSync(process.execPath, ["-e", ""]).pid,
+    old = new Date(Date.now() - 25 * 36e5),
+    make = (name, when = old) => {
+      mkdirSync(join(temp, name, "home/try"), { recursive: true });
+      utimesSync(join(temp, name), when, when);
+      return name;
+    };
+  const left = make(`herdr-stress-p${over}-1`),
+    stuck = make(`herdr-stress-p${over}-2`),
+    kept = [
+      stuck,
+      make(`herdr-stress-p${over}-3`, new Date()),
+      make(`herdr-stress-p${process.pid}-1`),
+      make(`herdr-stress-${over}-1`),
+    ],
+    ended = [];
+  await clearOld(temp, async (work) => {
+    ended.push(basename(work));
+    if (basename(work) === stuck) throw new Error("its core still runs");
+  });
+  assert.deepEqual(ended.sort(), [left, stuck].sort());
+  assert.deepEqual(readdirSync(temp).sort(), kept.sort());
 });

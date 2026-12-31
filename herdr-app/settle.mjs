@@ -9,11 +9,11 @@
 // that must repeat exactly would never come.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 export const QUIET_MS = 300;
 // The share of the frame that may change and still count as quiet, so a 2x
@@ -217,7 +217,7 @@ function main([out, seconds = "10"]) {
     process.exit(2);
   }
   const app = process.env.HERDR_APP || "herdr-app";
-  const dir = mkdtempSync(join(tmpdir(), "herdr-settle-")),
+  const dir = tempFolder("herdr-settle-"),
     file = join(dir, "frame.png");
   try {
     const shoot = () => {

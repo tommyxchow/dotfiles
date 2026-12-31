@@ -1135,7 +1135,8 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
 
   const browser = opened ?? (await launchChrome({ width: page, height: 2000 }, chrome));
   let id;
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "picture-"));
+  // Named so that herdr-app/test/temp-folder.mjs, which this can't count on having, takes it away after a killed run.
+  const tmp = await mkdtemp(path.join(os.tmpdir(), `tc-tests-${process.pid}-`));
   try {
     const file = path.join(tmp, "page.html");
     await writeFile(file, pageHtml(spec, { from, fonts: face, page }));

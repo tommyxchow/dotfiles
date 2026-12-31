@@ -1,5 +1,6 @@
-// A folder for a test to write in, gone once its file has run, also when a test in it failed. A file that's killed can't clean up,
-// so everything it made sits in one folder named for its process, and a file that finishes an hour later or more takes that away.
+// A folder for a test or one of our tools to write in, gone once its program is over, also when it failed. A program that's killed can't
+// clean up, so everything it made sits in one folder named for its process, and one that finishes an hour later or more takes that away.
+// Anything of ours that needs a folder in Temp asks here, so nothing stays there for good.
 import { lstatSync, mkdtempSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -27,7 +28,7 @@ export function ownTemp(name) {
   return dir;
 }
 // Only a process that is surely gone: one that can't be asked still runs.
-function gone(pid) {
+export function gone(pid) {
   try {
     process.kill(pid, 0);
     return false;

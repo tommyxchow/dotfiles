@@ -26,7 +26,6 @@ import {
   closeSync,
   fstatSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   readSync,
@@ -40,6 +39,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { replaceFile } from "./replace-file.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const MIN = 60_000,
   HOUR = 60 * MIN;
@@ -446,7 +446,7 @@ function leaveNote(folder, branch, said) {
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...more.env },
     }).trim();
   const head = () => git(["ls-remote", "origin", `refs/heads/${NOTES}`]).split(/\s/)[0] || null;
-  const own = mkdtempSync(path.join(os.tmpdir(), "cloud-note-")),
+  const own = tempFolder("cloud-note-"),
     env = { GIT_INDEX_FILE: path.join(own, "index") }; // Its own, so what the session has staged stays.
   try {
     for (let tries = 1; ; tries++) {

@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tcLayout } from "./make-layout.mjs";
 import { main } from "./test/herdr-layout.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
 
@@ -155,7 +155,7 @@ test("Settings keeps Pane gaps and lists the same reading fonts as Docs", async 
 });
 
 test("a computer that has our layout keeps the sidebar's width in it, since a new one there would beat the one you dragged", () => {
-  const home = mkdtempSync(join(tmpdir(), "layouts-")),
+  const home = tempFolder("layouts-"),
     from = join(home, "main.json"),
     made = () =>
       execFileSync(process.execPath, [fileURLToPath(new URL("./make-layout.mjs", import.meta.url)), from, "0.1.20"], {

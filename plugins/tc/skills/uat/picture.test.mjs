@@ -74,6 +74,7 @@ test("a change of theme and UI font reaches the layout, drawings and phone pages
     "herdr-app/mods/tc-docs/clip-size.js",
     "herdr-app/parts/same.mjs",
     "herdr-app/settle.mjs",
+    "herdr-app/test/temp-folder.mjs",
     "plugins/tc/skills/uat",
     "bin/phone-doc.mjs",
     "bin/phone-picks.mjs",

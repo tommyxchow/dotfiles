@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { SOURCES, raisedIn, sourceRows } from "./sources.mjs";
 import { check } from "../hq/tool-health.mjs";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 const HOUR = 3600e3,
   since = new Date(2026, 11, 6, 5).getTime(),
@@ -14,7 +14,7 @@ const HOUR = 3600e3,
 const homes = [];
 after(() => homes.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 function home(files = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "retro-sources-"));
+  const dir = tempFolder("retro-sources-");
   homes.push(dir);
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(join(dir, name, ".."), { recursive: true });

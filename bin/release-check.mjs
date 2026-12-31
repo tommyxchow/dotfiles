@@ -8,12 +8,12 @@
 // packages that are already in the lockfile, so they come too late for this.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { createWriteStream, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const WAIT_MINUTES = 3 * 24 * 60;
 // Of 42 popular packages, the longest time from tag to release was nine hours (12/25).
@@ -220,7 +220,7 @@ async function json(url, body) {
 }
 
 async function inFolder(work) {
-  const folder = mkdtempSync(path.join(os.tmpdir(), "release-check-"));
+  const folder = tempFolder("release-check-");
   try {
     return await work(folder);
   } finally {

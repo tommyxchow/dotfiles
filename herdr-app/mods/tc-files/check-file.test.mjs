@@ -2,12 +2,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gather, isTrusted, parseDart, parseLint, parseTypes, upFrom } from "./check-file.mjs";
 import { plainly } from "./problem-words.js";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 test("a folder counts as trusted when it or one it's in was said yes to", () => {
   const projects = {
@@ -162,7 +162,7 @@ test("TypeScript's sentences are said plainly, and a name keeps its letters", ()
 });
 
 test("a project nobody trusted has nothing of its own run, and a file nothing checks says so", () => {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "check-file-"))), // As Git says it, since GitHub's temp folder has a short name.
+  const dir = realpathSync.native(tempFolder("check-file-")), // As Git says it, since GitHub's temp folder has a short name.
     here = dirname(fileURLToPath(import.meta.url));
   try {
     const project = join(dir, "project");
@@ -201,7 +201,7 @@ test("a project nobody trusted has nothing of its own run, and a file nothing ch
 });
 
 test("a folder that calls itself a trusted one's worktree is still nobody's, and a real worktree is trusted", () => {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "check-trust-"))), // Git says the real path, and a Mac's temp folder is a link.
+  const dir = realpathSync.native(tempFolder("check-trust-")), // Git says the real path, and a Mac's temp folder is a link.
     here = dirname(fileURLToPath(import.meta.url)),
     git = (...args) =>
       execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", ...args], { stdio: "pipe" });
@@ -256,7 +256,7 @@ test("a folder that calls itself a trusted one's worktree is still nobody's, and
 });
 
 test("a git.exe that lies in the folder is never what's run", { skip: process.platform !== "win32" }, () => {
-  const dir = mkdtempSync(join(tmpdir(), "check-git-")),
+  const dir = tempFolder("check-git-"),
     here = dirname(fileURLToPath(import.meta.url)),
     env = { ...process.env, CLAUDE_CONFIG_DIR: dir };
   for (const name of Object.keys(env)) if (/^NoDefaultCurrentDirectoryInExePath$/i.test(name)) delete env[name];

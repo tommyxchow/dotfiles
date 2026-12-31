@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { questions, claims, brokenLinks, assess, waitsForUser } from "./turn-check.mjs";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => {
-  const home = mkdtempSync(join(tmpdir(), "turn-"));
+  const home = tempFolder("turn-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, ".local/state/hq");
   mkdirSync(root, { recursive: true });
@@ -94,7 +94,7 @@ test("a rule describing future waits is not itself a wait", () => {
 });
 
 test("an HQ wait needs a numbered question the Inbox can show", (t) => {
-  const home = mkdtempSync(join(tmpdir(), "inbox-"));
+  const home = tempFolder("inbox-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, ".local/state/hq");
   mkdirSync(root, { recursive: true });

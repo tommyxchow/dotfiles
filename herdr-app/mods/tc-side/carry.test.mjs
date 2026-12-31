@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { carry, helpers } from "./carry.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 test("the helpers run where they were sent, a changed one beside the old, and a forgotten version goes", async (t) => {
-  const at = mkdtempSync(join(tmpdir(), "tc-carry-"));
+  const at = tempFolder("tc-carry-");
   t.after(() => rmSync(at, { recursive: true, force: true }));
   const put = (path, text) => {
     mkdirSync(join(at, path, ".."), { recursive: true });

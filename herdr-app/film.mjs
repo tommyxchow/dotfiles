@@ -15,18 +15,8 @@
 //
 // On Windows, since it takes the window by its handle there. It takes ffmpeg.
 import { execFile, spawn } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -41,6 +31,7 @@ import { sessionsIn } from "./try-safe/idle.mjs";
 import { grayOf, straySays, strays } from "./stays.mjs";
 import { cut } from "./win.mjs";
 import { folder, lending, take, tellCrash } from "./windows.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -383,7 +374,7 @@ const inScenes = (lines) => {
   return lines.sort((a, b) => all.indexOf(a.scene) - all.indexOf(b.scene));
 };
 export async function filmAll(names, { code = here, keep = null, tell = console.log, room = null } = {}) {
-  const work = keep ?? mkdtempSync(join(tmpdir(), "herdr-film-")),
+  const work = keep ?? tempFolder("herdr-film-"),
     lines = inScenes(MOVES.filter(({ name, scene }) => scene && names.includes(name))),
     found = [],
     busy = []; // What nothing could be said of.
@@ -633,7 +624,7 @@ function sheetFilters({ rows, view: [x, y, w, h] }) {
 // `name` opening and closing, as `before` has it and as `after` does, side by side: twice as it is, then once four times slower.
 export async function clip(name, to, before, after = here) {
   const line = { ...MOVES.find((one) => one.name === name), half: null },
-    work = mkdtempSync(join(tmpdir(), "herdr-clip-")),
+    work = tempFolder("herdr-clip-"),
     [from, until] = acrossOf(line) ?? [0, 1600],
     [x, y, w, h] = line.view ?? [from, 0, until - from, 1000],
     lasts = (2 * (line.full ?? FULL) + LEAD) / 1000,
@@ -711,7 +702,7 @@ export async function clip(name, to, before, after = here) {
 }
 // The herdr-app of a commit, in a folder of its own.
 export async function codeAt(commit) {
-  const at = mkdtempSync(join(tmpdir(), "herdr-code-"));
+  const at = tempFolder("herdr-code-");
   const said = await new Promise((done, fail) =>
     execFile(
       bash,

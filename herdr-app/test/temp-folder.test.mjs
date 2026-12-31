@@ -50,3 +50,21 @@ test("what a killed run left goes with the next one, and nothing else does", asy
   for (const name of others) assert.ok(existsSync(join(temp, name, "theirs.txt")), name);
   assert.equal(readdirSync(temp).length, others.length + 2, "the old killed one and the failed one are gone");
 });
+
+// The first three work without this repo around them, so they only use the name it clears. The rest write beside what they make.
+const OWN = [
+  "herdr-app/in-linux.mjs",
+  "plugins/tc/skills/uat/picture.mjs",
+  "plugins/tc/skills/uat/walk.mjs",
+  "bin/docs-pictures.mjs",
+  "herdr-app/mods/tc-side/carry.mjs",
+];
+test("nothing of ours makes a folder in Temp by itself, since only the shared one is cleared after a kill", () => {
+  const root = join(import.meta.dirname, "../..");
+  const { stdout } = spawnSync(
+    "git",
+    ["grep", "-lE", "mkdtemp(Sync)?\\(", "--", "*.mjs", "*.js", ":!.claude/hooks", ":!herdr-app/test/temp-folder*"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.deepEqual(stdout.trim().split("\n").sort(), OWN.sort(), "use tempFolder from herdr-app/test/temp-folder.mjs");
+});

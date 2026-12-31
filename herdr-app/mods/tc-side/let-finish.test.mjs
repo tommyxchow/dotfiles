@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { letFinish } from "./let-finish.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const node = (code, options) => letFinish(process.execPath, ["-e", code], options);
 
@@ -36,7 +36,7 @@ test("a program started by one that's left to finish opens no window", async () 
 });
 
 test("a program in the folder a script works in never runs in place of the real one", (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "planted-")),
+  const folder = tempFolder("planted-"),
     [real, name] =
       process.platform === "win32" ? ["C:/Windows/System32/whoami.exe", "planted-gh.exe"] : ["/bin/echo", "planted-gh"];
   t.after(() => rmSync(folder, { recursive: true, force: true }));

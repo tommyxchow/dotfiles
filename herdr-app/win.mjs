@@ -53,7 +53,6 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -61,7 +60,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
@@ -74,6 +73,7 @@ import { OUR_THEMES } from "./shared/bearded.js";
 import { coreOf, start } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { folder, lending, me, take, tellCrash } from "./windows.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const slash = (path) => path.replaceAll("\\", "/");
@@ -273,7 +273,7 @@ async function saveShot({ file, part }, getFrame, home, ask) {
 }
 
 async function realShot(step) {
-  const temp = mkdtempSync(join(tmpdir(), "herdr-real-")),
+  const temp = tempFolder("herdr-real-"),
     frame = join(temp, "frame.png"),
     home = process.env.HERDR_APP_HOME || join(homedir(), ".config/herdr-app"),
     ask = (...args) =>
@@ -480,7 +480,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     }
   };
 
-  const temp = mkdtempSync(join(tmpdir(), "herdr-win-")),
+  const temp = tempFolder("herdr-win-"),
     frameFile = join(temp, "frame.png");
   const shoot = () => {
     herdr("shot", frameFile);
