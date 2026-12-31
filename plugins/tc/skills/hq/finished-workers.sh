@@ -598,6 +598,40 @@ named_commits() {
   done
 }
 
+# rule_changes: the lines a worker's commits added to or took from a rule or a skill, told to
+# HQ as the worker ends, since a rule nobody asked for would otherwise stay
+# unread. Its own worktree's commits are what its reflog says it made, and a
+# shared checkout's are the ones its close names.
+rule_changes() {
+  local shas
+  if is_own_worktree "$cwd"; then
+    shas=$(git -C "$cwd" log -g --format='%H %gs' HEAD 2>/dev/null | awk '$2 ~ /^commit/ { print $1 }')
+  else
+    slurp "$archive" && close_text=$text
+    named_commits "$cwd"
+    shas=$commits
+  fi
+  [ -n "$shas" ] || return 0
+  # An amended commit is in the reflog beside what replaced it, so a line is told once, and only if the file ends that way.
+  local sign file line now="" of="" names="" lines="" n=0
+  while IFS=$'\t' read -r sign file line; do
+    [ "$file" = "$of" ] || { of=$file now=$'\n'$(git -C "$cwd" show "HEAD:$file" 2>/dev/null)$'\n'; now=${now//$cr/}; }
+    case "$now" in *$'\n'"$line"$'\n'*) [ "$sign" = + ] || continue ;; *) [ "$sign" = - ] || continue ;; esac
+    case ", $names, " in *", $file, "*) ;; *) names=$names${names:+, }$file ;; esac
+    [ $((n += 1)) -gt 8 ] || lines=$lines$'\n'"          $sign ${line:0:200}"
+  done < <(git -C "$cwd" show --no-color --format= -U0 $shas -- \
+    ':(glob)**/CLAUDE*.md' ':(glob)**/AGENTS.md' ':(glob).claude/references/**' \
+    ':(glob)herdr-app/guide/**' ':(glob)**/skills/**/*.md' 2>/dev/null |
+    awk '/^diff --git / { head = 1; file = $0; sub(/^.* b\//, "", file); next }
+      /^@@/ { head = 0; next }
+      !head && /^[+-]/ { sign = substr($0, 1, 1); line = substr($0, 2); sub(/\r$/, "", line)
+        if (line ~ /[^ \t]/ && !seen[sign file line]++) { signs[++n] = sign; files[n] = file; said[n] = line } }
+      # What it both added and took out, it either took back or only moved.
+      END { for (i = 1; i <= n; i++) if (!((signs[i] == "+" ? "-" : "+") files[i] said[i] in seen)) print signs[i] "\t" files[i] "\t" said[i] }' |
+    sort -t $'\t' -k2,2 -s)
+  [ "$n" = 0 ] || printf '        it changed a rule or a skill, so read what changed: %s%s%s\n' "$names" "$lines" "$([ "$n" -le 8 ] || printf '\n          and %s more' $((n - 8)))"
+}
+
 # forget <address...>: notes terminals as ended on purpose just before hc kill,
 # so hq-wait.sh doesn't wake HQ for their exit. Entries past a day are dropped
 # here, so the file stays short, but for one still in the list its last run left.
@@ -951,6 +985,7 @@ end_worker() {
   indented "$swept"
   mark_asks "$archive"
   [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"
+  rule_changes
   if [ "$agent" = claude-code ] && [ "$how" = killed ]; then
     echo "        it didn't quit on /exit, so it was killed; if it was on the claude.ai session list, a helper tries to take it off, and unlist.log says how that went"
   fi

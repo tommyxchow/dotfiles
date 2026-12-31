@@ -31,6 +31,18 @@ worker t955 no-name "$tmp/main" claude-code done
 close no-name "The fix is on a branch for now."
 gone="$gone t950 t951 t952 t953 t954 t955"
 
+# One that added a rule, took another back before it finished, and dropped one that was there.
+echo 'Never post without a yes.' >"$tmp/main/CLAUDE.md" && git -C "$tmp/main" add CLAUDE.md 2>/dev/null &&
+  git -C "$tmp/main" commit -q -m "rule" && git -C "$tmp/main" push -q origin HEAD:main 2>/dev/null
+worktree ruled; worker t956 ruled "$tmp/wt/ruled" claude-code done
+mkdir -p "$tmp/wt/ruled/.claude/references"
+echo 'Taken back again.' >"$tmp/wt/ruled/.claude/references/ui.md" && git -C "$tmp/wt/ruled" add .claude 2>/dev/null && git -C "$tmp/wt/ruled" commit -q -m "first try"
+printf 'Ask before deleting a menu.\n\n' >"$tmp/wt/ruled/.claude/references/ui.md" && : >"$tmp/wt/ruled/CLAUDE.md" &&
+  git -C "$tmp/wt/ruled" add .claude CLAUDE.md 2>/dev/null && git -C "$tmp/wt/ruled" commit -q -m "rules"
+git -C "$tmp/main" update-ref refs/remotes/origin/ruled ruled
+close ruled "The rules say it now."
+gone="$gone t956"
+
 # Someone's unsent words: in a worker's input, in that of an agent it started,
 # typed as /exit goes in, and maybe under a menu. Nothing of theirs is sent or
 # stopped, the first one's server included, in OpenCode too.
@@ -81,6 +93,15 @@ printf '%s\n' "$out" | grep -A2 '^      ended landed (t950)' | grep -q "^       
 for name in looked handed-on; do
   printf '%s\n' "$out" | grep -A2 "^      ended $name (" | grep -q "^        ask 5 still says working: say where this stands: Fix it$" || { echo "FAIL  --apply says which asks of $name to look at"; failed=1; }
 done
+
+# A change to a rule or a skill is told to HQ with what it left changed, since nobody else would read it.
+told=$(printf '%s\n' "$out" | grep -A8 '^      ended ruled (t956)')
+printf '%s\n' "$told" | grep -q "^        it changed a rule or a skill, so read what changed: " &&
+  printf '%s\n' "$told" | grep -q "^          + Ask before deleting a menu.$" &&
+  printf '%s\n' "$told" | grep -q "^          - Never post without a yes.$" ||
+  { echo "FAIL  --apply names what a worker added to a rule and took out of one: $told"; failed=1; }
+printf '%s\n' "$out" | grep -qE "Taken back again|^          [+-] *$" && { echo "FAIL  and leaves out what it took back itself, and blank lines"; failed=1; }
+[ "$(printf '%s\n' "$out" | grep -c 'it changed a rule or a skill')" = 1 ] || { echo "FAIL  and says it only for the one that did"; failed=1; }
 
 # Unsent words are never sent and never lost.
 [ "$(cat "$stub/box-t922" "$stub/box-t925" "$stub/box-t926")" = "also fix the navand the footerwait, " ] && [ ! -e "$stub/sent-t926" ] &&
