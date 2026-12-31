@@ -82,9 +82,16 @@ An `orphan` line names a process a worker started outside `hc` and left running 
 
 **Idle leftovers go without asking.** Remove an empty Herdr space a worker left, with no terminal in it, and an idle dev server outside `hc` that has run over a day and that no live worker's close or board line names.
 
-Never delete a worktree or branch outside a list I picked, except the two kinds the global Git rule removes. For a clean worktree, the worker has ended, no other terminal works in the folder, and it passes the no-pick test in section 2 of the `cleanup` skill. Remove that one from the main checkout with `git -c core.longpaths=true worktree remove` (no `--force`), since Windows otherwise fails on a folder that holds a build, then `git branch --set-upstream-to=<default ref> <branch>` and `git branch -d <branch>`. When the remove errors, check `git worktree list` before retrying, since the registration may already be gone.
+Never delete a worktree or branch outside a list I picked, except the two kinds the global Git rule removes. Finished folders go by the script the `cleanup` skill describes, and by nothing else. Once a batch is on `main`, a PR merged, or a worker's folder has no more use, run it on that repo's main checkout, then empty what was held for 7 days:
 
-**After every merge, run the merged PR block in section 3 of the `cleanup` skill on its branch the same hour**, and name each one it removes with its commit. A squash-merged PR's folder keeps its branch and waits for my pick, so put it under `## Needs you`, one question for all of them.
+```sh
+node ~/.claude/skills/cleanup/finished-folders.mjs <main checkout> --move
+node ~/.claude/skills/cleanup/finished-folders.mjs --empty
+```
+
+It checks each folder itself and leaves one used in the last hour for the next run. Name what it moved, with the line that puts it back.
+
+**After every merge, run the merged PR block in section 3 of the `cleanup` skill on its branch the same hour**, and name each one it removes with its commit. Its folder goes first, by the script above, and until that is deleted the block says a folder has the branch checked out.
 
 **Once a week, with the look back, look for what that missed**: a worker runs the `cleanup` survey in each repo with a merge since the last one and lists what goes and what stays. You remove the branches that go, by the same block. The first such look only lists, and until I've seen that list the block runs with `act=look` after a merge too (added 2026-12-30; delete this sentence then).
 
