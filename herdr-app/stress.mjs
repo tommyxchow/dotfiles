@@ -1673,10 +1673,11 @@ export function waitsOf([{ waits: from }, { waits: to }]) {
 const ROUNDS = 12,
   FEW = 4,
   WARM = 4;
-// How much the least may be up from the one few to the other. A run with nothing wrong was up
-// by 0, 0, 3, 8 and 0 (12/31).
+// How much the least may be up from the one few to the other. A run with nothing wrong was up by 0, 0, 3, 8 and 0 (12/31).
+// The engine counts in steps of 4 MB. Our panels ask for a fresh one once 40 MB doesn't fit (shared/fresh-engine.js), which a busy moment
+// reaches at about 140, so a leak of 2 MB a minute already cuts the run short. With more than one step here it would hardly be named.
 export const MAY_GROW = {
-  engine: { most: 8, says: "MB the panels hold" },
+  engine: { most: 4, says: "MB the panels hold" },
   waits: { most: 5, says: "things the panels wait for" },
   memory: { most: 25, says: "MB of the window with its Herdr" },
   handles: { most: 40, says: "handles they have open" },
@@ -1729,6 +1730,12 @@ async function workAgain({ app, steps, command }, out) {
     out.push({ engine: memory.mb, which: memory.engine, waits: waits.now, ...(await programsOf(core)) });
     console.log(JSON.stringify(out.at(-1)));
   }
+}
+// What a run that was cut short says of the panels' memory, since a leak that fills the engine stops it too.
+export function climbOf(rounds) {
+  if (rounds.length < 2) return "";
+  const fresh = rounds[0].which !== rounds.at(-1).which;
+  return `. The panels held ${rounds[0].engine} MB after the first round and at most ${Math.max(...rounds.slice(1).map(({ engine }) => engine))} later${fresh ? ", and they got a fresh engine" : ""}`;
 }
 export function againOf(rounds) {
   const last = rounds.at(-1)?.which,
@@ -1976,7 +1983,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
   }
   if (flags.includes("--again")) {
     const { out, stopped } = await measured({ times: 1, build, scenes: kept(workAgain), code, busy: true });
-    if (stopped) stop(stopped);
+    if (stopped) stop(`${stopped}${climbOf(out)}`);
     const lines = againOf(out);
     for (const { says } of lines) console.log(says);
     process.exit(lines.some(({ over }) => over) ? 1 : 0);

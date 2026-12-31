@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { begunIn } from "./shared/activity.js";
 import {
   againOf,
+  climbOf,
   askOf,
   NoAnswer,
   SWEEPS,
@@ -127,6 +128,14 @@ test("the same work again and again fails for whatever keeps growing, and not fo
     "handles they have open",
     "programs they run",
   ]);
+  // The engine counts in steps of 4 MB, and a leak that takes two is one, also when the panels don't need a fresh engine yet.
+  const steps = (by) => rounds((i) => ({ engine: 120 + (i < 8 ? 0 : by) }));
+  assert.deepEqual([over(steps(4)), over(steps(8))], [[], ["MB the panels hold"]]);
+  // One that's cut short says what the panels held, since the climb can be why.
+  const held = (...all) => climbOf(all.map(([engine, which = "a"]) => ({ engine, which })));
+  assert.equal(held([120], [128], [136]), ". The panels held 120 MB after the first round and at most 136 later");
+  assert.match(held([128], [148], [64, "b"]), /at most 148 later, and they got a fresh engine$/);
+  assert.deepEqual([held(), held([120])], ["", ""]);
   // One that filled the panels' engine had it replaced, and then it can't be told.
   const two = againOf(rounds((i) => ({ which: i < 7 ? "a" : "b" })));
   assert.deepEqual([two.filter(({ over }) => over).length, two[0].says.includes("run it again")], [2, true]);
