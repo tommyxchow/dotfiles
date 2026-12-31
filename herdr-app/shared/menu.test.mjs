@@ -101,13 +101,13 @@ test("the ⋯ goes with its doc, and an old key of it does nothing over the page
   bar.press = (command) => pressed.push(command);
   bar.width = 800;
   draw({ tools });
-  bar.look.setOpen(true, cx);
-  const old = find(draw({ tools }), "aa-list").handlers.on_key_down;
+  bar.pageMenu.setOpen(true, cx);
+  const old = find(draw({ tools }), "page-menu-list").handlers.on_key_down;
   old({ key: "down" }, cx);
-  assert.equal(find(draw({}), "aa-list"), null);
+  assert.equal(find(draw({}), "page-menu-list"), null);
   old({ key: "enter" }, cx);
   assert.deepEqual(pressed, []);
-  bar.look.setOpen(true, cx);
+  bar.pageMenu.setOpen(true, cx);
   assert.ok(find(draw({}), "place-tab"), "it opens there too");
 });
 
@@ -115,7 +115,7 @@ test("the arrow keys go to where pages open and along it, past the places that a
   const { bar, t, cx } = header(),
     pressed = [],
     draw = () => bar.draw(t, { pane: "p", tab: "t" }, { page: "home" }, cx),
-    key = (name) => find(draw(), "aa-list").handlers.on_key_down({ key: name }, cx);
+    key = (name) => find(draw(), "page-menu-list").handlers.on_key_down({ key: name }, cx);
   bar.press = (command) => pressed.push(command);
   bar.width = 800;
   for (const [panes, keys, goes] of [
@@ -129,11 +129,11 @@ test("the arrow keys go to where pages open and along it, past the places that a
       { pane: "k", tab: "t", terminal: "t1" },
     ].slice(0, panes);
     draw();
-    bar.look.setOpen(true, cx);
+    bar.pageMenu.setOpen(true, cx);
     key("up");
     keys.forEach(key);
     assert.equal(pressed.at(-1), `move=${goes}`, `${keys} beside ${panes - 1}`);
-    assert.equal(bar.look.open, false);
+    assert.equal(bar.pageMenu.open, false);
   }
 });
 

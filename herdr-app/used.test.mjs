@@ -21,15 +21,16 @@ test("the list has what's used most, where you were and how you got there", () =
   assert.ok(!few.includes("mostly from"), "three of a hundred isn't most");
 });
 
-test("what was counted as the town's counts for the hills, also on the day the name changed", () => {
+test("what was counted under a part's old name counts for its new one, also on the day the name changed", () => {
   const said = list({
-    pressed: { "tc-side town-strip": 4, "tc-side hills-strip": 3 },
+    pressed: { "tc-side town-strip": 4, "tc-side hills-strip": 3, "tc-docs aa-button": 5 },
     opened: { home: 4 },
     seconds: { home: 90 },
     way: { "home < tc-side town-strip": 4 },
   });
   assert.match(said, /USED A LOT[^]*\b7 {2}The hills at the bottom \(Sidebar\)/);
   assert.match(said, /mostly from: The hills at the bottom \(Sidebar\)/);
+  assert.match(said, /\b5 {2}A page's menu/);
 });
 
 test("a page or a press is called a mistake once it happens often, and not after one slip", () => {

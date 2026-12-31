@@ -159,7 +159,7 @@ export class PageBar {
     this.watching = null; // The timer that looks after it.
     this.pages = new Menu("pages", cx);
     this.projects = new Menu("projects", cx);
-    this.look = new Menu("aa", cx); // The ⋯, by the name it had when it held a doc's look alone.
+    this.pageMenu = new Menu("page-menu", cx); // The ⋯.
     this.ofDoc = false; // Whether it was last drawn over a doc.
     this.list = new Menu("tab-list", cx);
     this.pile = new Menu("pile", cx);
@@ -215,7 +215,8 @@ export class PageBar {
     this.watching ??= cx.timer.every(200, (cx) => {
       this.settlePin(cx);
       this.drag.look(LATE_MS, cx);
-      for (const one of [this.pages, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx);
+      for (const one of [this.pages, this.projects, this.pageMenu, this.list, this.pile, this.asks])
+        one.closeIfLeft(cx);
     });
     const page = pageOf(bar.page),
       { back, toList, forward, docs = [], tools: doc, pile } = bar,
@@ -240,7 +241,7 @@ export class PageBar {
     // A menu that loses its button gets no new list to retire the previous keyboard handler.
     if (this.projects.open && !hasProjects) this.projects.setOpen(false, cx);
     // What's in it is another list by then.
-    if (this.look.open && this.ofDoc && !doc) this.look.setOpen(false, cx);
+    if (this.pageMenu.open && this.ofDoc && !doc) this.pageMenu.setOpen(false, cx);
     this.ofDoc = Boolean(doc);
     if (this.pile.open && !(pile && doc)) this.pile.setOpen(false, cx);
     if (this.list.open && !tabs) this.list.setOpen(false, cx);
@@ -1066,10 +1067,10 @@ export class PageBar {
 
   // What's wanted now and then, over every page: where pages open, and over a doc what that doc has of its own before it.
   more(t, doc) {
-    return this.look.render(
+    return this.pageMenu.render(
       t,
       svg(`${OWN}/ellipsis.svg`).size(ICON),
-      [...(doc ? this.ofDocRows(t, doc) : []), ...(this.look.open ? [this.place()] : [])],
+      [...(doc ? this.ofDocRows(t, doc) : []), ...(this.pageMenu.open ? [this.place()] : [])],
       {
         width: 260,
         tip: doc ? "Find, font and more" : "Where pages open",

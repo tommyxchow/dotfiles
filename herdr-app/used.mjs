@@ -28,13 +28,18 @@ export function daysTo(now, many) {
     return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
   });
 }
+// A day keeps the names its presses were counted under, so a part that got a new one has both here. Each can go two months after its date.
+const RENAMED = [
+  ["tc-side town-", "tc-side hills-"], // 2026-12-31
+  [" aa-button", " page-menu-button"], // 2026-12-31
+];
+const nameNow = (name) => RENAMED.reduce((so, [was, is]) => so.replace(was, is), name);
 export function sumOf(days) {
   const sum = {};
   for (const day of days)
     for (const [group, names] of Object.entries(day))
       for (const [was, by] of Object.entries(names)) {
-        // The hills' parts were the town's until 2026-12-31, and a day keeps the names it was counted under. This can go in February 2027.
-        const name = was.replace("tc-side town-", "tc-side hills-");
+        const name = nameNow(was);
         (sum[group] ??= {})[name] = (sum[group][name] ?? 0) + by;
       }
   return sum;

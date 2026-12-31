@@ -143,7 +143,7 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
     ["pane.focus", { pane: "p" }],
     ["tc-docs.to=p press=back", undefined],
   ]);
-  pane.bar.look.open = true;
+  pane.bar.pageMenu.open = true;
   row = pane.render(at);
   assert.deepEqual(await press("find-open"), [["tc-docs.to=p press=find", undefined]]);
   pane.bar.motion.hovering(`tab-${doc.key}`)(true, at);

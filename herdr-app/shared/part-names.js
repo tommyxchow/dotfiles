@@ -716,7 +716,7 @@ export const DOWN = {
     "pages-button": "The menu of pages",
     "projects-button": "The menu of projects",
     "pile-button": "The menu of docs that wait",
-    "aa-button": "A page's menu: where pages open, and a doc's find, fonts, width and marks",
+    "page-menu-button": "A page's menu: where pages open, and a doc's find, fonts, width and marks",
     "tab-list-button": "The menu of open docs that don't fit",
     "row-menu-button": "A doc's menu",
     "session-menu-button": "The menu of sessions",
