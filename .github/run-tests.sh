@@ -148,7 +148,8 @@ one() {
   limited "$SUITE_LIMIT" "$out/$name.hung" bash "$1" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
   : >"$out/$name.ran"
   {
-    echo "::group::$1 $end in $((SECONDS - start))s"; cat "$out/$name.log"; echo "::endgroup::"
+    # What a passing suite wrote costs a session tokens and tells it nothing. GitHub folds it away, so there it stays. What it skipped still shows.
+    echo "::group::$1 $end in $((SECONDS - start))s"; if [ "$end" = passed ] && [ -z "$CI" ]; then grep -i '^skip ' "$out/$name.log"; else cat "$out/$name.log"; fi; echo "::endgroup::"
     if [ -e "$out/$name.hung" ]; then echo "::error::$1 hung: stopped after ${SUITE_LIMIT}s"
     else [ "$end" = passed ] || echo "::error::$1 failed: $(grep -m 1 '^FAIL' "$out/$name.log" || tail -n 1 "$out/$name.log")"; fi
   } >"$out/$name.said"
@@ -163,7 +164,7 @@ if [ "$1" = hooks ]; then
   tests=$(git ls-files '.claude/hooks/*.test.mjs') || exit 1
   [ -n "$tests" ] || { echo "::error::no Node hook tests"; exit 1; }
   git ls-files --error-unmatch "$shell_tests" >/dev/null 2>&1 || { echo "::error::no shell hook tests"; exit 1; }
-  nodes "$out/node.tap" --test-reporter=spec --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
+  nodes "$out/node.tap" --test-reporter="$([ -n "$CI" ] && echo spec || echo dot)" --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ "$1" = changed ]; then
   base=$(git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}") || { echo "::error::nothing to count what changed from"; exit 1; }

@@ -213,11 +213,21 @@ echo 'echo shell-hook' >.claude/hooks/guard.test.sh
 echo 'throw Error("bad hook")' >.claude/hooks/input.test.mjs
 git add .claude/hooks
 out=$(bash "$run" hooks) && fail "a red Node hook test fails the Windows check"
-grep -qx shell-hook <<<"$out" && grep -q 'bad hook' <<<"$out" || fail "the shell and Node hook tests both run"
+grep -q 'guard.test.sh passed' <<<"$out" && grep -q 'bad hook' <<<"$out" || fail "the shell and Node hook tests both run"
 echo 'console.log("good")' >.claude/hooks/input.test.mjs
 out=$(bash "$run" hooks) || fail "failures outside the hooks don't count in the Windows hook check"
 echo 'exit 1' >.claude/hooks/guard.test.sh
 out=$(bash "$run" hooks) && fail "a red shell hook test fails the Windows check"
+# A session pays for every line it reads.
+echo 'echo all of it; exit "${bad:-0}"' >.claude/hooks/guard.test.sh
+out=$(bash "$run" hooks) && ! grep -q 'all of it' <<<"$out" || fail "a passing suite's own words are left out"
+echo 'echo all of it; echo "SKIP  the zsh case"' >.claude/hooks/guard.test.sh
+out=$(bash "$run" hooks); grep -q 'SKIP  the zsh case' <<<"$out" && ! grep -q 'all of it' <<<"$out" || fail "but not what it skipped"
+echo 'echo all of it; exit "${bad:-0}"' >.claude/hooks/guard.test.sh
+out=$(CI=true bash "$run" hooks) && grep -q 'all of it' <<<"$out" || fail "GitHub keeps a passing suite's own words"
+out=$(bad=1 bash "$run" hooks); [ $? != 0 ] && grep -q 'all of it' <<<"$out" || fail "a failing suite's own words are shown whole"
+echo 'import test from "node:test"; test("why it broke", () => { throw Error("the whole reason"); });' >.claude/hooks/input.test.mjs
+out=$(bash "$run" hooks); [ $? != 0 ] && grep -q 'why it broke' <<<"$out" && grep -q 'the whole reason' <<<"$out" || fail "a failing Node test shows its name and reason"
 git rm -qf .claude/hooks/*.test.*
 mkdir a/shared
 echo 'export const two = 2;' >a/shared/two.mjs; echo 'export * from "./shared/two.mjs";' >a/more.mjs
@@ -271,7 +281,7 @@ rm bin/leak-check.mjs
 mkdir "$tmp/temp"
 printf 'mktemp -d; mktemp\nwhile [ -e hang ]; do : >hanging; sleep 0.2; done\n' >leaves.test.sh
 in_temp() { TMPDIR="$tmp/temp" TEMP="$tmp/temp" TMP="$tmp/temp" bash "$run" changed; }
-out=$(in_temp); [ "$(grep -c 'tc-tests-.*/tmp/tmp\.' <<<"$out")" = 2 ] && [ -z "$(ls "$tmp/temp")" ] || fail "what a suite leaves in Temp goes with the run: $(ls "$tmp/temp")"
+out=$(CI=1 in_temp); [ "$(grep -c 'tc-tests-.*/tmp/tmp\.' <<<"$out")" = 2 ] && [ -z "$(ls "$tmp/temp")" ] || fail "what a suite leaves in Temp goes with the run: $(ls "$tmp/temp")"
 touch hang; in_temp >/dev/null 2>&1 & killed=$!
 until [ -e hanging ]; do sleep 0.2; done
 # The run itself, which the function above only starts.
