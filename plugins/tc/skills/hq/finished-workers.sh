@@ -839,6 +839,12 @@ judge_asks() {
   return 0
 }
 
+# Takes its line off HQ's schedule, where it has one, so what waited for it can start.
+off_schedule() {
+  [ -f "$state/schedule.json" ] || return 0
+  node "$here/schedule.mjs" done "$name" --if-there </dev/null >/dev/null 2>&1 || echo "        its line in the schedule couldn't be marked done"
+}
+
 # Marks the live ones on Home, by the closing message at $1, and says which, and
 # which are for hq to look at. The last
 # full close save-close.sh kept says more than a later note, like "CI passed".
@@ -987,6 +993,7 @@ end_worker() {
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
   indented "$swept"
+  [ "$hint" = pause ] || off_schedule
   mark_asks "$archive"
   [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"
   rule_changes

@@ -1068,6 +1068,41 @@ test("Tomorrow comes at night, without the writer's labels, and the roadmap has 
   assert.equal(p.docs.active, "~/docs/roadmap/plan.md");
 });
 
+test("what HQ's schedule has next is in two lists, tonight's first once it's evening, without what has begun", async () => {
+  const line = (id, under) => ({ id, says: `Do ${id}`, ...(under && { under }) }),
+    coming = {
+      today: [line("place", "Waits on you: pick one"), line("shop"), line("menu")],
+      tonight: [line("tax", "After “Do menu”")],
+      more: 9,
+    },
+    roadmap = { key: "~/docs/roadmap/plan.md", path: `${HOME}/docs/roadmap/plan.md` },
+    open = async (coming) => {
+      const p = await openFront({ ...FRONT, coming });
+      p.docs.docs = [...p.docs.docs, { ...p.docs.doc("~/docs/tax/plan.md"), ...roadmap }];
+      return p;
+    };
+  const p = await open(coming);
+  host.state.shared["tc.home.work"] = { at: Date.now(), agents: [{ name: "shop", state: "working", task: "Orders" }] };
+  const words = p.words();
+  assert.match(words, /Do place.*Waits on you: pick one.*Do menu/);
+  assert.match(words, /Do tax.*After “Do menu”/);
+  assert.match(words, /9 more on the roadmap/);
+  assert.doesNotMatch(words, /Do shop|Up next|what comes later/, "one that has begun is under way");
+  await p.click("front-roadmap");
+  assert.equal(p.docs.active, roadmap.key);
+  // Only the hour decides which is first.
+  const { comingIn } = await loadMod("tc-docs/today-front.js"),
+    first = (hour, more) =>
+      comingIn({ coming: { ...coming, ...more } }, "day", [], new Date(2026, 11, 22, hour).getTime()).parts[0].name;
+  assert.deepEqual(
+    [first(8), first(17), first(18), first(2)],
+    ["Rest of today", "Rest of today", "Tonight", "Tonight"],
+  );
+  assert.equal(first(14, { away: true }), "Tonight");
+  assert.equal(comingIn({ coming }, "past", []), null, "a page of an earlier day has no plan ahead");
+  assert.match((await open({ today: [], tonight: [], more: 3 })).words(), /See what comes later on the roadmap/);
+});
+
 test("what's still wrong is under the headline, also on a day with nothing live yet", async () => {
   const wrong = { id: "w", kind: "wrong", main: true, title: "Two orders were charged twice" },
     p = await openFront(

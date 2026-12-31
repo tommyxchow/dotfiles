@@ -196,6 +196,7 @@ export function frontOf({
   stories,
   day,
   hours,
+  coming,
   shipped,
   working,
   waits,
@@ -225,6 +226,7 @@ export function frontOf({
     stories: told(isToday),
     ...(day && { day }),
     ...(hours && { hours }),
+    ...(coming && { coming }),
     went: shipped
       .filter(isToday)
       .toSorted((a, b) => a.at - b.at)

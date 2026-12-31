@@ -65,6 +65,9 @@ else
   echo "no board yet"
 fi
 
+echo "== Schedule"
+node "$here/schedule.mjs" 2>&1 | tr -d '\r'
+
 echo "== Inbox against the board"
 mismatched=$(bash "$here/inbox-check.sh")
 echo "${mismatched:-nothing to report}"

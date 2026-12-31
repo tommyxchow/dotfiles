@@ -218,7 +218,11 @@ chmod +x "$stub/bin/token-spend"
 # Two it ended over a day ago, one of them still in the list HQ's last wait left.
 printf 't4r 100\nt901 old 3 done\n' >"$state/wait-children"
 printf '%s\n' "t901 $(($(date +%s) - 90000))" "t90 $(($(date +%s) - 90000))" >"$state/ended"
+# HQ's schedule has one that ends, one that got new work and stays, and one that waits.
+jq -n '{lines: [{name: "clean", started: 1}, {name: "junk", started: 1}, {name: "waits-for-it", waits: {on: "job", job: "clean"}}] | map(. + {says: "g", part: "today"}), done: []}' >"$state/schedule.json"
 apply
+[ "$(jq -r '[(.lines[].name), "|", (.done[].name)] | join(" ")' "$state/schedule.json" | tr -d '\r')" = "junk waits-for-it | clean" ] ||
+  { echo "FAIL  --apply takes an ended worker off HQ's schedule, and only that one: $(cat "$state/schedule.json")"; failed=1; }
 
 expect end   clean      "a pushed worker whose PR merged can end"
 expect end   oc-done    "an idle OpenCode worker with a close counts as finished, even when its line says long-standing"

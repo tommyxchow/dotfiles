@@ -23,6 +23,7 @@ state="$tmp/home/.local/state"
 mkdir -p "$hq" "$stub/bin" "$state/activity" "$state/hq/closes/seen" "$tmp/home/.config/herdr-app"
 cp "$here/pickup.sh" "$here/hq-waits.sh" "$here/inbox-check.sh" "$here/board.sh" "$hq/"
 [ -f "$here/process-table.sh" ] && cp "$here/process-table.sh" "$hq/"
+echo 'console.log("Starts next: pins");' >"$hq/schedule.mjs"
 
 # hc get gives a terminal's label from $STUB/label-<address>, hq by default. $STUB/fails names
 # a call that fails, as "ls" or "get <address>".
@@ -74,6 +75,7 @@ pushes=$(section "Pushes to main that CI failed" | sort)
 [ "$pushes" = "CI failed on a push to main in dotfiles, by nav: fix the nav flicker https://github.com/me/dotfiles/actions/runs/1
 CI failed on a push to main in herdr, by nav: older fix https://github.com/me/herdr/actions/runs/1" ] ||
   { echo "FAIL  the pushes CI failed today and yesterday are listed, but for one that passed since, got: $pushes"; failed=1; }
+[ "$(section "Schedule")" = "Starts next: pins" ] || { echo "FAIL  the schedule is printed: $(section "Schedule")"; failed=1; }
 [ "$(section "Inbox against the board")" = "nothing to report" ] || { echo "FAIL  with no board the Inbox check has nothing to report"; failed=1; }
 
 rm -f "$tmp"/home/.local/state/activity/*.jsonl

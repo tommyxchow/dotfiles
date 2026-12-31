@@ -120,13 +120,13 @@ export function hoursIn({ hours, day, went = [] }, midnight) {
 }
 export const liveIn = ({ lanes }) => lanes.reduce((sum, { its }) => sum + its.length, 0);
 
-// How far the chart goes, in hours: to midnight, and on to where the page's day ends once it is past that or something happened then. `now` is null for a day that's over.
-export function lengthOf({ lanes, here, wrong }, now) {
+// How far the chart goes, in hours: to midnight, and on to where the page's day ends once it is past that, or something happened or has its time then. `now` is null for a day that's over.
+export function lengthOf({ lanes, here, wrong, ahead = [] }, now) {
   const last = Math.max(
     now ?? 0,
     ...lanes.flatMap(({ its }) => its.map(([at]) => at)),
     ...here.flat(),
-    ...wrong.map(({ at }) => at),
+    ...[...wrong, ...ahead].map(({ at }) => at),
   );
   return last > DAY ? 24 + STARTS : 24;
 }

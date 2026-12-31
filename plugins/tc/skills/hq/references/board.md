@@ -9,7 +9,7 @@ Keep a board at `~/.local/state/hq/board.md`, with one line per worker under `##
 
 Key each line by agent name. Use that name with `hc` for workers you start. For a session you pick up, use its address from `hc ls --label tc.agent=nav --json` for `nav`. Plain `hc ls` omits labels. They outlive Claude, so count only terminals whose `status` isn't null.
 
-When a worker's state changes, rewrite its line in the same turn. A push that is ready but held says what it waits for, like `push held for the 2:30pm picks`, or gets a Reminders line once no worker owns it. Keep a line under about 250 characters, with no history, test counts, or SHAs unless the next step waits on one. For a task with a plan, point at the plan rather than copying its decisions, but copy its steps for after the merge, which you run once the worker is gone.
+When a worker's state changes, rewrite its line in the same turn. A push that is ready but held says what it waits for, like `push held for the 2:30pm picks`, or goes on the schedule once no worker owns it. Keep a line under about 250 characters, with no history, test counts, or SHAs unless the next step waits on one. For a task with a plan, point at the plan rather than copying its decisions, but copy its steps for after the merge, which you run once the worker is gone.
 
 The other sections:
 
@@ -18,7 +18,7 @@ The other sections:
   For a worker's question, add its terminal when known, like `nav (t2cv):`, since names get reused.
 - **`## Still happening`** holds each problem seen twice, until it stays away: what, how often, since when, whose, what's next, and when it last moved, like `- GitHub runs fail: 9 today, 20 since 12/25, cause unknown · red-runs · next: read five logs · moved 12/28`. A cause is a guess until a run without it is clean.
 - **`## Parked`**, while I've set a focus, holds results and questions outside it. Bring me that list once a day, or when I ask.
-- **`## Reminders`** holds each reminder or recurring job you scheduled, with its time and what it does, since a fresh HQ starts with none. Schedule a dated one in the same turn, its prompt inside `<hc from="hq">…</hc>` so its words aren't logged as my answer, and end its line with the job's id, like ` · cron 3f2a`, since a line with no job never fires.
+- **Reminders and recurring jobs** go on the schedule, not here: `schedule.mjs add <name> "<what happens>" --at 5pm --cron 3f2a --note "<what you do then>"`. Set its job in the same turn, since a line with none never fires, its prompt inside `<hc from="hq">…</hc>` so its words aren't logged as my answer.
 
 What went live, what I picked, and what went wrong once aren't board lines: the activity log keeps those, and `activity <date>` prints a day of it. Closes, pushes, and answers I send from Docs or the sidebar log themselves, so once you've told me something is live, delete its line. An answer I type here by its number, like `7a`, logs itself too. When I answer a numbered question in other words, mark it before you touch its doc or line, with `activity answer 7a`, or `activity answer 7 --note "<my words>"` when I sent it back with no pick. Log anything else I decide in this chat yourself: `activity add decided "<one plain sentence>" --more "<what it beat, and why>" --by <the worker it's for>`.
 
@@ -36,7 +36,7 @@ What I ask for goes on Home too, under "Your requests", since I forget. Write ea
 
 ## What has waited
 
-Your first message to me in a day, or the recap when I was away, also lists once, in a line each, what has waited on me for over a day: work I was asked for or something to run. Look through every section, Parked and Reminders too. A line that waits on me says since when, before its last ` · me`, like `· since 12/22 · me`, and `Waits listed 12/24` at the board's top keeps a fresh HQ from listing them again. When your session began on an earlier day, the same message says a fresh `/hq` is due.
+Your first message to me in a day, or the recap when I was away, also lists once, in a line each, what has waited on me for over a day: work I was asked for or something to run. Look through every section, Parked and the schedule too. A line that waits on me says since when, before its last ` · me`, like `· since 12/22 · me`, and `Waits listed 12/24` at the board's top keeps a fresh HQ from listing them again. When your session began on an earlier day, the same message says a fresh `/hq` is due.
 
 An offer you or a worker would make goes only in Ideas on Home. Leave it out of chat and this list. Keep doing what you can decide or build for me. For the rest, check `activity idea` for open and skipped offers first. Reuse the same words for the same job. Whoever spots it runs `activity idea "<one concrete change>" "<why it helps now>"` and adds `--changed "<what changed>"` only for a real change since a skip. Start makes the request itself, so use its number.
 

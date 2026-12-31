@@ -8,6 +8,7 @@ import { BRANCH, FILE, LINK, NAMES, REPO, boardQuestion, pictures, statements } 
 import { asksOf, entriesOf, linesIn } from "./shared/activity.js";
 import { hoursTold } from "./shared/day-hours.js";
 import { builtIn, dayTold } from "./shared/day-told.js";
+import { aheadOf, comingOf } from "./shared/schedule.js";
 import { storiesWith } from "./shared/stories.js";
 
 // Both the photographer and presses have a shop and an HQ board. Use their own PNG makers.
@@ -49,6 +50,37 @@ export function addStatements(home, picture) {
 
 const PICTURED = ["parcel", "help", "invoices", "menu"];
 // [part of the shop, what came of it, its picture or a kind of its own]. The first of a part are its biggest.
+// What the shop has planned, with one that waits on its owner, one after another job, and one that moved.
+const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute).getTime(),
+  WORK = [
+    ["today", "Gift cards can be sent on a day you choose", { on: "job", job: "mail", says: "the new mail template" }],
+    ["today", "Plants that don't travel well say so before you pay"],
+    ["today", "Which photo leads on the spring page?", { on: "you", says: "pick one of three" }],
+    ["today", "A customer can change the address until the parcel is packed", null, "Two people asked this week"],
+    ["today", "Refunds show up in the monthly totals"],
+    ["today", "The search finds a plant by its old name"],
+    ["tonight", "Every photo is made again at twice the size"],
+    [
+      "tonight",
+      "Old orders move to the new table",
+      { on: "else", says: "a full copy of the shop" },
+      "It didn't fit last night",
+    ],
+    ...["The shop in French", "A page for each grower", "Subscriptions for soil"].map((says) => ["later", says]),
+  ].map(([part, says, waits, why], i) => ({
+    name: `plan-${i}`,
+    part,
+    says,
+    ...(waits && { waits }),
+    ...(why && { why }),
+  })),
+  TIMES = [
+    { name: "carrier", says: "The carrier's prices change", at: plannedAt(18, 30) },
+    { name: "copy", says: "The shop is copied", at: plannedAt(1, 15, 23), every: "day" },
+  ],
+  PLAN = { lines: [...WORK, ...TIMES], done: [] },
+  QUIET_PLAN = { lines: [WORK[1]], done: [] };
+
 const LIVE = [
   ["orders", "The order page says when a parcel left. The day and the time, under the parcel's number.", "parcel"],
   ["cart", "The menu stops jumping when you sign in. It waits until it knows who you are.", "menu"],
@@ -127,7 +159,7 @@ const DAYS = {
 export const DAY_SCENES = Object.keys(DAYS);
 
 // { day, stories, went }: the day as the page keeps it. `at(minutes)` is a time of it, and `picture(name)` one of the shop's.
-export function shopDay(scene, { began, picture, page }) {
+export function shopDay(scene, { began, looked, picture, page }) {
   const many = {
       fixes: 0,
       picks: 0,
@@ -327,9 +359,11 @@ export function shopDay(scene, { began, picture, page }) {
     });
   if (scene !== "slow")
     hours.wrong.unshift({ at: 4 * 60 + 17, says: "The label printer lost its connection", id: "wrong-0" });
+  hours.ahead = aheadOf(PLAN, { now: looked, midnight });
   return {
     day,
     hours,
+    coming: scene === "slow" ? null : comingOf(scene === "begun" ? QUIET_PLAN : PLAN, { now: looked }),
     stories: live
       .map((story) => ({ story, picture: shown(story) }))
       .toSorted((a, b) => Boolean(b.picture) - Boolean(a.picture) || b.story.at - a.story.at)

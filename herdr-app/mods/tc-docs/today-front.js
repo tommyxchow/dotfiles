@@ -33,6 +33,7 @@ import { boxEdge, cornersOver, pictureBlock, sectioned, titled as titleFace } fr
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { biggestOf, clearOf } from "./shared/recap.js";
+import { NAMES, isNight } from "./shared/schedule.js";
 import { called } from "./shared/session-name.js";
 import { nameOf } from "./shared/steps.js";
 import { stepLine } from "./shared/steps-view.js";
@@ -98,7 +99,8 @@ const heading = (words, t, more = null) =>
         .text_color(t.foreground)
         .child(set(words)),
     )
-    .children(more ? [more] : []);
+    // A link is taller than the heading, and would start the rows under it lower than those of the part beside it.
+    .children(more ? [more.my(-6)] : []);
 const beyond = (id, words, t, press) => hung(textButton(id, words, t, press, null, true)).flex_none();
 const row = (t, first) =>
   h_flex()
@@ -259,17 +261,31 @@ export function decidedOf({ day }, made = []) {
   ];
 }
 // What comes after: tomorrow's steps once HQ has written them and it's late, and till then what of today's plan nobody has begun.
-export function nextOf({ plan }, phase, body, way) {
+export function nextOf({ plan, coming }, phase, body, way) {
   if (phase === "past") return null;
   const tomorrow = phase === "night" ? tomorrowIn(body) : null;
   if (tomorrow?.steps.length || tomorrow?.goal)
     return { name: "Tomorrow", items: tomorrow.steps.length ? tomorrow.steps : [{ says: tomorrow.goal, link: null }] };
+  if (coming) return null; // HQ's schedule has it.
   const items = (plan?.items ?? []).filter(
     ({ stands, number, says }) =>
       ["next", "planned", "working", "unknown"].includes(stands) &&
       !way.some((one) => (number && one.number === number) || one.title === says),
   );
   return items.length ? { name: "Up next", items: items.slice(0, NEXT) } : null;
+}
+// What HQ's schedule has next, as { parts, more }: tonight's leads from six on, and while you're away. What has begun since the page was written is
+// under way by now. `more` is how many only the Roadmap has.
+export function comingIn({ coming }, phase, way, now = Date.now()) {
+  if (!coming || phase === "past") return null;
+  const parts = [
+    { id: "today", name: NAMES.today },
+    { id: "tonight", name: NAMES.tonight },
+  ]
+    .map((part) => ({ ...part, items: coming[part.id].filter(({ id }) => !way.some((one) => one.id === id)) }))
+    .filter(({ items }) => items.length);
+  if (!parts.length) return null;
+  return { parts: isNight(now) || coming.away ? parts.toReversed() : parts, more: coming.more };
 }
 const midnightOf = (at) => {
   const day = new Date(at);
@@ -404,6 +420,7 @@ export class TodayFront {
           : told,
       decided = decidedOf(front, isPast ? [] : on.decided?.made),
       next = nextOf(front, phase, held.body, way),
+      coming = comingIn(front, phase, way, this.at ? doc.at : undefined),
       reads = isPast ? [] : linesUnder(held.body, "When you have a few minutes"),
       hasChart = liveIn(hours) + hours.wrong.length + hours.ahead.length > 0,
       isEmpty =
@@ -419,6 +436,7 @@ export class TodayFront {
         !needs.length &&
         !way.length &&
         !next &&
+        !coming &&
         !front.here,
       its = { ...on, t, doc, front, phase, room, head, isBack, welcome, way, needs, isEmpty, stacks: room < STACKS },
       // The headline has the first line of what the time away brought, and the line under it the next.
@@ -455,13 +473,18 @@ export class TodayFront {
             .children(decided.length ? [this.decided(its, decided, half)] : [])
             .children(way.length ? [this.way(its, half)] : []),
       },
+      coming && {
+        id: "coming",
+        guess: 60 + 44 * Math.max(0, ...coming.parts.map(({ items }) => items.length)),
+        el: () => this.coming(its, coming),
+      },
       lists.length > 0 && { id: "lists", guess: 130, el: () => this.lists(its, lists) },
       !welcome &&
         !isPast &&
         on.roadmap && {
           id: "end",
           guess: 32,
-          el: () => this.end(its),
+          el: () => this.end(its, coming),
         },
     ]
       .filter(Boolean)
@@ -985,6 +1008,34 @@ export class TodayFront {
       );
   }
 
+  // What starts next, in its order, with what it waits for: today's beside tonight's.
+  coming({ t, room, stacks }, { parts }) {
+    const wide = stacks || parts.length < 2 ? room : Math.floor((room - PART) / 2);
+    return (stacks ? v_flex() : h_flex().items_start()).gap(PART).children(
+      parts.map(({ id, name, items }) =>
+        v_flex()
+          .id(`front-coming-${id}`)
+          .w(wide)
+          .flex_none()
+          .gap(4)
+          .child(heading(name, t))
+          .child(
+            v_flex().children(
+              items.map(({ says, under, yours }, i) =>
+                row(t, !i).child(
+                  v_flex()
+                    .flex_1()
+                    .min_w(0)
+                    .child(text(t, says, typeSize.lead))
+                    .children(under ? [text(t, under, typeSize.lead, yours ? t.needs_words : t.muted)] : []),
+                ),
+              ),
+            ),
+          ),
+      ),
+    );
+  }
+
   // ---- and what else there is
 
   awayName({ away }) {
@@ -1017,12 +1068,21 @@ export class TodayFront {
     return goes ? el.map(lightsWords(t, key, { x: 8, y: 3 })).on_click((_e, cx) => goes(cx)) : el;
   }
   // Where to go on from here.
-  end({ t, doc, roadmap, follow }) {
+  end({ t, doc, roadmap, follow }, coming) {
     return v_flex()
       .items_start()
       .gap(4)
       .children(
-        roadmap ? [beyond("front-roadmap", "See what comes later on the roadmap", t, follow(roadmap, doc))] : [],
+        roadmap
+          ? [
+              beyond(
+                "front-roadmap",
+                coming?.more ? `${coming.more} more on the roadmap` : "See what comes later on the roadmap",
+                t,
+                follow(roadmap, doc),
+              ),
+            ]
+          : [],
       );
   }
   // Under the page as plain text, the way back. Each is read from its top (`toTop`), as they're of other lengths.

@@ -49,6 +49,8 @@ const PARTS = [
   { name: BETTER }, // Each what is different now, what the person can do, a link and a picture: the page's cards.
   { name: "Waits for you", of: "waits" },
   { name: "Being worked on", of: "working" },
+  { name: "Rest of today", of: "rest" }, // What HQ's schedule has next (herdr-app/shared/schedule.js), as the front page has it.
+  { name: "Tonight", of: "tonight" },
   { name: "When you have a few minutes" },
   { name: TOMORROW },
   { name: "The whole day", of: "day" }, // What of it makes sense by itself, by what it was about, and how much more there was (day-told.js).

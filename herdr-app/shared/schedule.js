@@ -1,0 +1,207 @@
+// What's planned, in one list that HQ works from and you read: plugins/tc/skills/hq/schedule.mjs keeps it in ~/.local/state/hq/schedule.json, Today
+// draws it (tc-docs/today-front.js), and the Roadmap's lists are written from it. It reads nothing and calls nothing of Herdr's.
+//
+// It has two kinds of line, as anyone's calendar does. Work has a place in an order and no time, since an order can be kept and a guessed hour can't.
+// What has a time, `at`, is an appointment: a reminder, a check, a limit that resets.
+//
+// { name, says, part, waits, why, start, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where `on` is
+// "you", "job" with its `job`, or "else". `why` says why it moved. `start` is what starts its session. `own` is one only HQ has to know of, and `note`
+// what only HQ sees of any line.
+
+import { STARTS } from "./today-front.js";
+import { minutesFrom } from "./day-hours.js";
+import { clock, longDay } from "./format.js";
+
+export const PARTS = ["today", "tonight", "later"],
+  NAMES = { today: "Rest of today", tonight: "Tonight", later: "Later" },
+  WAITS = ["you", "job", "else"];
+const HOUR = 60,
+  EVENING = 18, // From when tonight's work leads and may start.
+  KEPT = 40, // How many finished lines stay.
+  SHOWN = 5; // Of one part on Today.
+
+export const EMPTY = { lines: [], done: [] };
+const isText = (one) => typeof one === "string" && one.trim() !== "",
+  isLine = (one) =>
+    isText(one?.name) &&
+    isText(one.says) &&
+    (one.at === undefined ? PARTS.includes(one.part) : Number.isFinite(one.at)) &&
+    (one.waits === undefined || WAITS.includes(one.waits?.on)) &&
+    (one.waits?.on !== "job" || isText(one.waits.job)) &&
+    (one.waits?.on !== "else" || isText(one.waits.says));
+// The list in a file's text, or null for one that isn't whole: nothing is written over that, and nothing drawn from it.
+export function scheduleIn(text) {
+  try {
+    const { lines, done = [] } = JSON.parse(text);
+    return Array.isArray(lines) && lines.every(isLine) && Array.isArray(done) ? { lines, done } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const isTimed = ({ at }) => at !== undefined;
+const isQueued = (line) => !isTimed(line) && !line.started;
+export function isNight(now) {
+  const hour = new Date(now).getHours();
+  return hour >= EVENING || hour < STARTS;
+}
+// One that comes every day is at its next time, by the clock on the wall.
+export function timeOf({ at, every }, now) {
+  if (every !== "day" || at > now) return at;
+  const then = new Date(at),
+    next = new Date(now);
+  next.setHours(then.getHours(), then.getMinutes(), 0, 0);
+  if (next.getTime() <= now) next.setDate(next.getDate() + 1);
+  return next.getTime();
+}
+
+// ---- changing it
+
+export class NotThere extends Error {}
+const at = (lines, name) => {
+  const i = lines.findIndex((line) => line.name === name);
+  if (i < 0) throw new NotThere(`there is no line named ${name}`);
+  return i;
+};
+// Puts `line` before the one named `before`, first in its part, or last in it.
+function put(lines, line, { before = "", first = false }) {
+  if (before) {
+    const i = at(lines, before);
+    if (lines[i].part !== line.part) throw new NotThere(`${before} isn't in ${NAMES[line.part].toLowerCase()}`);
+    return lines.toSpliced(i, 0, line);
+  }
+  const i = first ? lines.findIndex(({ part }) => part === line.part) : -1;
+  return i < 0 ? [...lines, line] : lines.toSpliced(i, 0, line);
+}
+export function added({ lines, done }, line, where = {}) {
+  if (lines.some(({ name }) => name === line.name)) throw new NotThere(`there already is a line named ${line.name}`);
+  return { lines: put(lines, line, where), done };
+}
+// A field that is null goes. The line keeps its place unless `where` or another part gives it one.
+export function changed({ lines, done }, name, fields, where = {}) {
+  const i = at(lines, name),
+    line = Object.fromEntries(Object.entries({ ...lines[i], ...fields }).filter(([, value]) => value !== null)),
+    moves = where.before || where.first || line.part !== lines[i].part;
+  return { lines: moves ? put(lines.toSpliced(i, 1), line, where) : lines.with(i, line), done };
+}
+export const begun = (its, name, now) => changed(its, name, { started: now, waits: null, why: null });
+export function finished({ lines, done }, name, now) {
+  const i = at(lines, name),
+    { says } = lines[i];
+  return { lines: lines.toSpliced(i, 1), done: [...done, { name, says, at: now }].slice(-KEPT) };
+}
+export const dropped = ({ lines, done }, name) => ({ lines: lines.toSpliced(at(lines, name), 1), done });
+
+// ---- what starts next
+
+// Whether what a line waits for is over. A job is once no line and no live session has its name, so with no word of who's `live` it isn't.
+const isFree = ({ waits }, lines, live) =>
+  !waits ||
+  (waits.on === "job" && live !== null && !live.has(waits.job) && !lines.some(({ name }) => name === waits.job));
+// The line to start now, or null. `waiting` says whether one could start later with nobody changing the list.
+export function nextUp({ lines }, { night, live }) {
+  const some = PARTS.slice(0, 2)
+      .flatMap((part) => lines.filter((line) => line.part === part))
+      .filter((line) => isQueued(line) && line.start),
+    line =
+      some.find(
+        // One whose name a session still has would be refused, and waits for that to end.
+        (one) => (one.part === "today" || night) && !live?.has(one.name) && isFree(one, lines, live),
+      ) ?? null;
+  return { line, waiting: some.some(({ waits }) => !waits || waits.on === "job") };
+}
+
+// ---- how it's told
+
+export function waitSays({ waits }, lines) {
+  if (!waits) return "";
+  if (waits.on === "you") return waits.says ? `Waits on you: ${waits.says}` : "Waits on you";
+  if (waits.on === "else") return `Waits for ${waits.says}`;
+  const its = lines.find(({ name }) => name === waits.job)?.says;
+  return waits.says || its ? `After ${waits.says || `“${its}”`}` : "";
+}
+// What a line has under it: what it waits for, and why it moved.
+function underOf(line, lines) {
+  const its = [waitSays(line, lines), line.why?.replace(/\.$/, "")].filter(Boolean);
+  return its.length > 1 ? `${its.join(". ")}.` : (its[0] ?? "");
+}
+// What waits on you comes first, since only that can't go on without you.
+const inOrder = (lines, part) =>
+  lines
+    .filter((line) => isQueued(line) && line.part === part)
+    .toSorted((a, b) => Number(b.waits?.on === "you") - Number(a.waits?.on === "you"));
+const timed = ({ lines }, now) =>
+  lines
+    .filter(isTimed)
+    .map((line) => ({ ...line, at: timeOf(line, now) }))
+    .toSorted((a, b) => a.at - b.at);
+
+// What Today is told: { today, tonight, more }, each line { id, says, under, yours }, and `more` how many only the Roadmap has.
+export function comingOf(its, { now, away = false }) {
+  const { lines } = its,
+    all = Object.fromEntries(PARTS.map((part) => [part, inOrder(lines, part)])),
+    told = (line) => {
+      const under = underOf(line, lines);
+      return {
+        id: line.name,
+        says: line.says,
+        ...(under && { under }),
+        ...(line.waits?.on === "you" && { yours: true }),
+      };
+    },
+    [today, tonight] = PARTS.map((part) => all[part].slice(0, SHOWN).map(told)),
+    more = PARTS.reduce((sum, part) => sum + all[part].length, 0) - today.length - tonight.length;
+  return today.length || tonight.length || more ? { today, tonight, more, ...(away && { away }) } : null;
+}
+// The appointments still ahead on the page's day, for its chart. Past midnight they're on it only from the evening on, since the chart gets
+// longer for them.
+export function aheadOf(its, { now, midnight }) {
+  const until = (24 + (isNight(now) ? STARTS : 0)) * HOUR;
+  return timed(its, now)
+    .filter(({ at, own }) => at > now && !own)
+    .map(({ at, says, name }) => ({ at: minutesFrom(midnight, at), says, id: name }))
+    .filter(({ at }) => at < until);
+}
+
+// The lists of the Roadmap, each between its two comments, which no reader shows: `<!-- schedule work -->` and `<!-- schedule times -->`, each closed by
+// `<!-- schedule end -->`. HQ writes all the words around them. It gives the text back as it was where neither is there.
+// Each comment is on a line of its own and no other of them is between a pair, or one whose end was lost would take HQ's words with it.
+const BLOCK =
+  /^(<!-- schedule (work|times) -->)[ \t]*\r?\n(?:(?!<!-- schedule )[^])*?^(<!-- schedule end -->)[ \t]*$/gm;
+export function roadmapWith(text, its, now) {
+  return text.replace(BLOCK, (_all, open, what, shut) => {
+    const body = what === "work" ? workText(its) : timesText(its, now);
+    return `${open}\n\n${body}\n\n${shut}`;
+  });
+}
+const cell = (words) => words.replace(/\s+/g, " ").replaceAll("|", "\\|");
+function workText({ lines }) {
+  const parts = PARTS.map((part) => [part, inOrder(lines, part)]).filter(([, some]) => some.length);
+  return (
+    parts
+      .map(([part, some]) => {
+        const items = some.map((line, i) => {
+          const under = underOf(line, lines);
+          return `${i + 1}. ${cell(line.says)}${under ? `. *${cell(under)}*` : ""}`;
+        });
+        return `**${NAMES[part]}**\n\n${items.join("\n")}`;
+      })
+      .join("\n\n") || "Nothing is waiting to start."
+  );
+}
+function timesText(its, now) {
+  const some = timed(its, now).filter(({ at, own }) => at > now && !own);
+  if (!some.length) return "Nothing has a set time.";
+  return [
+    "| Time | What |",
+    "|---|---|",
+    ...some.map((one) => `| **${whenSays(one, now)}** | ${cell(one.says)} |`),
+  ].join("\n");
+}
+// "5pm", "Tomorrow, 1:18am", or the day.
+export function whenSays({ at, every }, now) {
+  const time = clock(at).replace(":00", "");
+  if (every === "day") return `Every day, ${time}`;
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  return days === 0 ? time : days === 1 ? `Tomorrow, ${time}` : `${longDay(at)}, ${time}`;
+}

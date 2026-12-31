@@ -691,6 +691,17 @@ echo "95 10" >"$tmp/load"
 start --opencode maker/model-x full-pc "$tmp/brief.md" medium "g"
 [ "$code" = 3 ] || fail "short memory holds it: $code $said"
 echo "20 60" >"$tmp/load"
+# Its line in HQ's schedule is under way once it runs, and a start that fails leaves it as it was.
+planned='{"lines":[{"name":"planned","says":"g","part":"today"},{"name":"other","says":"h","part":"today"}],"done":[]}'
+echo "$planned" >"$HOME/.local/state/hq/schedule.json"
+begun() { jq -r '[.lines[] | select(.started) | .name] | join(" ")' "$HOME/.local/state/hq/schedule.json" | tr -d '\r'; }
+touch "$tmp/run.fails"
+start --in "$tmp/app" planned "$tmp/brief.md" medium "g"
+rm -f "$tmp/run.fails"
+[ "$code" != 0 ] && [ -z "$(begun)" ] || fail "a failed start leaves the schedule alone: $code $(begun) $said"
+start --in "$tmp/app" planned "$tmp/brief.md" medium "g"
+[ "$code" = 0 ] && [ "$(begun)" = planned ] && [ "$said" = "${said%%$'\n'*}" ] || fail "a start marks its own line, and says no more than before: $code $(begun) $said"
+rm -f "$HOME/.local/state/hq/schedule.json"
 # An option for the other kind of worker is refused, not dropped.
 start --in "$tmp/app" --plan planned "$tmp/brief.md" high g
 [ "$code" != 0 ] && [ -z "$ran" ] || fail "--plan needs --opencode: $code $said"

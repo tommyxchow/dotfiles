@@ -184,6 +184,7 @@ import {
   staysHere,
 } from "../herdr-app/shared/day-told.js";
 import { hoursTold } from "../herdr-app/shared/day-hours.js";
+import { aheadOf, comingOf, scheduleIn } from "../herdr-app/shared/schedule.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
@@ -1990,9 +1991,14 @@ function factsNow(now) {
     pictureOf: (story) => pictureOf(story, docsDir()),
     linkOf: (story) => linkOf(story, docsDir()),
   });
-  const shipped = shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => entry);
+  const shipped = shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => entry),
+    planned = scheduleNow(),
+    coming = planned && comingOf(planned, { now, away: fs.existsSync(stateDir("hq", "autopilot")) }),
+    asLines = (some = []) => some.map(({ says, under }) => ({ title: under ? `${says}. ${under}` : says }));
   return {
     acts,
+    rest: asLines(coming?.today),
+    tonight: asLines(coming?.tonight),
     better: (text) => betterOf(text, { day, asks: all, docs: docsDir() }),
     day: { ...day, ...(failed.length && { late: failed }) },
     waits,
@@ -2013,7 +2019,11 @@ function factsNow(now) {
           (!acts.length && !before?.next && stories.some(({ at }) => at >= began && at <= now)),
         stories,
         day: { groups: day.groups, counts: day.counts, more: day.more, ...(failed.length && { late: failed }) },
-        hours: hoursTold({ stories, main, shipped, acts, began, now }),
+        hours: {
+          ...hoursTold({ stories, main, shipped, acts, began, now }),
+          ...(planned && { ahead: aheadOf(planned, { now, midnight: began }) }),
+        },
+        coming,
         shipped: shipped.map(({ at, title }) => ({ at, title })),
         working: working.map((ask) => ({ ...asRow(ask), by: ask.by, number: ask.number })),
         waits: waits.length,
@@ -2032,6 +2042,8 @@ function factsNow(now) {
     ),
   };
 }
+// HQ's list of what's planned, or null where there is none, or it's half written.
+const scheduleNow = () => scheduleIn(ifThere(() => fs.readFileSync(stateDir("hq", "schedule.json"), "utf8"), ""));
 const slashed = (file) => file.replaceAll("\\", "/");
 // The whole of what an entry's session said, or "" for one with none.
 const reportOf = ({ report }) =>

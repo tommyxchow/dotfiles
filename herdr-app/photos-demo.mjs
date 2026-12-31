@@ -232,7 +232,7 @@ function today(home, put, scene) {
       evening: [22, 15],
     }[scene];
     updated = new Date(2026, 11, 22, hour, minute).getTime();
-    const its = shopDay(scene, { began: new Date(2026, 11, 22, 5).getTime(), picture, page }),
+    const its = shopDay(scene, { began: new Date(2026, 11, 22, 5).getTime(), looked: updated, picture, page }),
       isHeaded = ["sixty", "midday", "evening"].includes(scene),
       working = scene === "slow" ? [] : facts.working.slice(0, scene === "begun" ? 1 : 2),
       text = filled("", { waits: scene === "workday" ? facts.waits : [], working, day: its.day }, updated),
@@ -1137,6 +1137,13 @@ else if (first.startsWith("today-")) {
     const file = join(state, "docs/today/plan.md");
     writeFileSync(file, pageText);
     utimesSync(file, updated, updated);
+    if (DAY_SCENES.includes(first.slice(6))) {
+      mkdirSync(join(state, "docs/roadmap"), { recursive: true });
+      writeFileSync(
+        join(state, "docs/roadmap/plan.md"),
+        "# What comes next in the shop\n\nVerdict: good, nothing for you\n",
+      );
+    }
   } else process.stdout.write(pageText);
 } else {
   build(first);

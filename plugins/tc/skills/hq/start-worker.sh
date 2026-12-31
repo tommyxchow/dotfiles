@@ -544,6 +544,13 @@ if [ "$address" != none ]; then
   # OpenCode has no Claude name to wait for.
   if [ -n "$opencode" ]; then record_start ""; else record_start "$name"; fi
 fi
+# Its line in HQ's schedule, where it has one, is under way from here on, so nothing starts it twice.
+on_schedule() {
+  [ -f "$state/schedule.json" ] || return 0
+  local script="$here/schedule.mjs"
+  [ -z "$windows" ] || script=$(cygpath -m "$script")
+  node "$script" started "$name" --if-there </dev/null >&2 || echo "start-worker: $name runs, but its line in the schedule couldn't be marked" >&2
+}
 unsent=""
 [ -z "$session" ] || unsent=", and its brief wasn't sent to session $session"
 [ -n "$address" ] || stop "hc didn't say whether it started$unsent, so look for $name before you try again: $started" 4
@@ -573,6 +580,7 @@ if [ -n "$opencode" ]; then
   [ -z "$windows" ] || powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$here/lower-opencode.ps1")" </dev/null >/dev/null 2>&1 ||
     echo "start-worker: $address runs, but its priority couldn't be lowered" >&2
   echo "start-worker: its OpenCode session is $session" >&2
+  on_schedule
   echo "$address"
   exit 0
 fi
@@ -592,4 +600,5 @@ if [ -n "$asks" ]; then
   where="$(node "$here/side.mjs" open "$address" 2>&1 </dev/null)" || where="It couldn't be opened on their right ($where), so tell them to open $name from the agents list."
   echo "start-worker: $address waits at a prompt about its repo's own servers ($asks), which only Tommy can answer. $where" >&2
 fi
+on_schedule
 echo "$address"

@@ -8,6 +8,8 @@ Before a wait, if you know what's next, roughly when and why (240 characters, no
 
 **Read `## Still happening` on the board at each return.** A problem seen a second time goes there that same hour and gets a worker, however well each case explains itself, and I hear of it in one line. A line nobody has, or that hasn't moved in a day, comes to me again. What can lose words, stop work, or ring my phone I hear at once, the first time.
 
+**Read the schedule when a worker ends** (`schedule.mjs`), and in that turn change what its result moves.
+
 Otherwise, message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
 
 - `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.

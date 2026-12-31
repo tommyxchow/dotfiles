@@ -1,0 +1,190 @@
+// Tests for schedule.js. Run: node --test herdr-app/shared/schedule.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  EMPTY,
+  added,
+  aheadOf,
+  begun,
+  changed,
+  comingOf,
+  finished,
+  nextUp,
+  roadmapWith,
+  scheduleIn,
+  timeOf,
+} from "./schedule.js";
+
+const at = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute).getTime();
+const work = (name, fields = {}) => ({ name, says: `Do ${name}`, part: "today", ...fields });
+const list = (...lines) => ({ lines, done: [] });
+const names = ({ lines }) => lines.map(({ name }) => name);
+const NOBODY = new Set();
+const start = { brief: "a.md" };
+
+test("a line takes the place it's given, and an unfinished file is nothing", () => {
+  let its = [work("cart"), work("mail"), work("tax", { part: "later" })].reduce((its, one) => added(its, one), EMPTY);
+  its = added(its, work("menu"), { before: "mail" });
+  assert.deepEqual(names(its), ["cart", "menu", "mail", "tax"]);
+  its = changed(its, "tax", { part: "today", why: "Taxes are due" }, { first: true });
+  assert.deepEqual(names(its), ["tax", "cart", "menu", "mail"]);
+  assert.deepEqual(names(changed(its, "cart", { says: "New words" })), names(its), "a new word moves nothing");
+  assert.throws(() => added(its, work("cart")), /already/);
+  assert.throws(() => changed(its, "gone", {}), /no line named gone/);
+  assert.throws(() => added(its, work("x", { part: "later" }), { before: "cart" }), /isn't in later/);
+  assert.deepEqual(scheduleIn(JSON.stringify(its)), its);
+  for (const text of [
+    "",
+    '{"lines":[',
+    '{"lines":[{"name":"a"}]}',
+    '{"lines":[{"name":"a","says":"b","part":"soon"}]}',
+  ])
+    assert.equal(scheduleIn(text), null);
+});
+
+test("what starts next goes by the order, the hour and what each waits for", () => {
+  const its = list(
+      work("place", { start, waits: { on: "you", says: "pick one" } }),
+      work("pins", { start, waits: { on: "job", job: "comments" } }),
+      work("by-hand"),
+      work("night", { part: "tonight", start }),
+      work("someday", { part: "later", start }),
+    ),
+    next = (its, fields) => nextUp(its, { night: false, live: NOBODY, ...fields }).line?.name;
+  assert.equal(next(its), "pins");
+  assert.equal(next(its, { live: new Set(["comments"]) }), undefined, "its session still runs");
+  assert.equal(next(its, { live: null }), undefined, "nobody could say");
+  assert.equal(next(its, { live: null, night: true }), "night");
+  assert.equal(next(added(its, work("comments"))), undefined, "that job hasn't begun");
+  assert.equal(next(its, { live: new Set(["pins"]) }), undefined, "a session has that name already");
+  assert.equal(
+    nextUp(list(work("pins", { start })), { night: false, live: new Set(["pins"]) }).waiting,
+    true,
+    "a follow-up starts once that one ends, so it's worth staying for",
+  );
+  const rest = begun(its, "pins", at(15));
+  assert.equal(next(rest), undefined);
+  assert.equal(nextUp(rest, { night: false, live: NOBODY }).waiting, true, "tonight's can still start by itself");
+  assert.equal(
+    nextUp(begun(rest, "night", at(19)), { night: true, live: NOBODY }).waiting,
+    false,
+    "the rest needs somebody",
+  );
+});
+
+// A made-up few days: sessions start, end and pause, HQ moves lines and adds a follow-up under a name that still runs.
+test("over random days each line starts once, and none is lost", () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    let n = seed;
+    const random = (most) => (n = (n * 48_271) % 2_147_483_647) % most,
+      live = new Set(),
+      begins = new Map();
+    let its = EMPTY,
+      made = 0;
+    const make = (name, isAlone) => {
+      const other = its.lines[random(its.lines.length || 1)]?.name;
+      its = added(
+        its,
+        work(name, {
+          start: { id: made++ },
+          part: random(3) ? "today" : "tonight",
+          ...(!isAlone && other && !random(3) && { waits: { on: "job", job: other } }),
+        }),
+        {
+          first: !random(4),
+        },
+      );
+    };
+    for (let i = 0; i < 8; i++) make(`job-${"abcdefgh"[i]}`);
+    for (let step = 0; step < 400; step++) {
+      const { line, waiting } = nextUp(its, { night: step % 40 > 20, live }),
+        going = its.lines.filter(({ started }) => started);
+      if (line && live.size < 3) {
+        assert.ok(!live.has(line.name) && !line.started);
+        begins.set(line.start.id, (begins.get(line.start.id) ?? 0) + 1);
+        its = begun(its, line.name, step + 1);
+        live.add(line.name);
+      } else if (going.length && !random(2)) {
+        const { name } = going[random(going.length)];
+        live.delete(name);
+        its = finished(its, name, step);
+        if (made < 14) {
+          // Its session is up for a moment longer.
+          live.add(name);
+          make(name, true); // Waits for nothing, or two could wait for each other for good.
+          assert.equal(nextUp(list(its.lines.find((one) => one.name === name)), { night: true, live }).line, null);
+          live.delete(name);
+        }
+      } else if (its.lines.length) {
+        const { name, part } = its.lines[random(its.lines.length)];
+        its = changed(its, name, { part: random(4) ? part : "today" }, { first: !random(2) });
+      }
+      if (!its.lines.length) break;
+      assert.ok(waiting || going.length || line, `seed ${seed}: it would stop with ${names(its)} left`);
+    }
+    assert.deepEqual([its.lines.length, begins.size], [0, made], `seed ${seed}`);
+    assert.ok(
+      [...begins.values()].every((times) => times === 1),
+      `seed ${seed}`,
+    );
+  }
+});
+
+test("Today has what waits on you first, five lines of each part, and counts the rest", () => {
+  const many = Array.from({ length: 7 }, (_, i) => work(`job-${i}`)),
+    its = list(
+      ...many,
+      work("place", { waits: { on: "you", says: "pick one" } }),
+      work("pins", { part: "tonight", waits: { on: "job", job: "job-0" }, why: "Comments come first" }),
+      work("someday", { part: "later" }),
+      { name: "check", says: "The Mac checks run", at: at(17) },
+    ),
+    told = comingOf(its, { now: at(15) });
+  assert.deepEqual(told.today[0], { id: "place", says: "Do place", under: "Waits on you: pick one", yours: true });
+  assert.equal(told.today.length, 5);
+  assert.deepEqual(told.tonight, [{ id: "pins", says: "Do pins", under: "After “Do job-0”. Comments come first." }]);
+  assert.equal(told.more, 4);
+  assert.equal(comingOf(begun(its, "place", at(15)), { now: at(15) }).today[0].id, "job-0", "begun is under way");
+  assert.equal(comingOf(EMPTY, { now: at(15) }), null);
+});
+
+test("an appointment stands at its time until then, and a daily one at its next", () => {
+  const its = list(
+      { name: "sweep", says: "Old files clear", at: at(1, 18), every: "day" },
+      { name: "mac", says: "The Mac checks run", at: at(17) },
+      { name: "pace", says: "Note the week", at: at(23), own: true },
+      { name: "noon", says: "Over", at: at(12) },
+    ),
+    ahead = (now) => aheadOf(its, { now, midnight: at(0) }).map(({ id, at }) => [id, at]);
+  assert.deepEqual(ahead(at(15)), [["mac", 17 * 60]]);
+  assert.deepEqual(ahead(at(17)), [], "it has begun");
+  assert.deepEqual(ahead(at(19)), [["sweep", 25 * 60 + 18]], "the night is on the chart from the evening on");
+  assert.equal(timeOf(its.lines[0], at(1, 18)), at(1, 18, 23));
+  assert.equal(timeOf(its.lines[3], at(15)), at(12), "a single one that's over stays, so it can be seen as missed");
+});
+
+test("the Roadmap's lists are written between their comments and nothing else is touched", () => {
+  const its = list(
+      work("cart", { says: "A | B" }),
+      work("tax", { part: "later", waits: { on: "you" } }),
+      { name: "mac", says: "The Mac checks run", at: at(17) },
+      { name: "plans", says: "Both plans end", at: at(11, 7, 30) },
+    ),
+    page =
+      "# Roadmap\n\nMine.\n\n<!-- schedule work -->\nold\n<!-- schedule end -->\n\nAlso mine.\n\n<!-- schedule times -->\n<!-- schedule end -->\n",
+    once = roadmapWith(page, its, at(15));
+  assert.equal(
+    once,
+    "# Roadmap\n\nMine.\n\n<!-- schedule work -->\n\n**Rest of today**\n\n1. A \\| B\n\n**Later**\n\n1. Do tax. *Waits on you*\n\n<!-- schedule end -->\n\nAlso mine.\n\n" +
+      "<!-- schedule times -->\n\n| Time | What |\n|---|---|\n| **5pm** | The Mac checks run |\n| **Wednesday, December 30, 11:07am** | Both plans end |\n\n<!-- schedule end -->\n",
+  );
+  assert.equal(roadmapWith(once, its, at(15)), once);
+  assert.equal(roadmapWith("# No list\n", its, at(15)), "# No list\n");
+  // Only a whole pair, each on a line of its own, is ours: an end that's gone would take what HQ wrote with it.
+  for (const text of [
+    "<!-- schedule work -->\nMine.\n\n<!-- schedule times -->\n<!-- schedule end -->\n",
+    "The list is between `<!-- schedule work -->` and its end.\n\nMine.\n\n<!-- schedule times -->\n<!-- schedule end -->\n",
+  ])
+    assert.match(roadmapWith(text, its, at(15)), /Mine\.\n\n<!-- schedule times -->\n\n\| Time/);
+  assert.equal(finished(its, "cart", at(16)).done[0].says, "A | B");
+});
