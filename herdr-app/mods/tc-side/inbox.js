@@ -83,7 +83,7 @@ import { cloudCard, cloudMark, inPlace } from "./shared/cloud-row.js";
 import { Clicks } from "./shared/work-rows.js";
 import { TURNS, isPutAway, start } from "./shared/request-do.js";
 import { RequestWords } from "./shared/request-words.js";
-import { nameWeight, taskWords } from "./shared/names.js";
+import { NAME_WIDER, nameWeight, taskWords } from "./shared/names.js";
 import { withSign } from "./shared/notice.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { namedIn } from "./shared/picked.js";
@@ -193,7 +193,7 @@ import { called, toldAs } from "./shared/session-name.js";
 import { FACT, LEAVE, readFact } from "./shared/leave.js";
 import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { PICKS_WAIT } from "./shared/lessons.js";
-import { textPx, twoLines } from "./shared/lines.js";
+import { textPx, twoLines, wordLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
@@ -306,12 +306,13 @@ const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there
 // How far past the words' end a heading's last button goes, of the 8 its highlight does. With gaps the heading is in the middle of its sheet, so the
 // button ends where everything under it does. With none it's in the sidebar's own corner, and lies as evenly in it as it's round.
 const headPast = () => (apart() ? 0 : 8 - (ROW - SEND_PX) / 2);
-// A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one
-// is a little less tall, ends where they do, and has SEND_GAP under it.
+// A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one is a
+// little less tall and ends where they do. Every row of two lines is as tall, with a button in it or without (Tommy, 12/31), so the room at
+// a row's ends is one number and what the button takes past its line comes out of it.
 const UNDER = 4,
   ROW_SEND_PX = 20,
-  ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
-export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
+  ROW_PAD = 6;
+export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * ROW_PAD;
 // Whether a question of HQ's is something to do, like "Paste tonight's note", so there's nothing to say of it but that it's done. The board's reader
 // says so (`toDo` in asks.js). What waits in its own session isn't, and one that names a doc is dealt with there, where it can have choices.
 const isToDo = (ask) => Boolean(ask.toDo) && !(ask.options.length || ask.live || ask.path || ask.doc);
@@ -326,9 +327,9 @@ const LETTER_PX = ICON;
 // How far a choice's fill reaches past the words of the card it's on.
 const CARD_REACH = 8;
 // How tall a pick's row is from the line its ring is in, and the line of several (pick-rows.js).
-const PICK_PX = 2 * LINE_PX + 2 + 6,
+const PICK_PX = 2 * LINE_PX + UNDER + ROW_PAD,
   SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
-// Over the first doc under the questions. A row's measured height leaves it out.
+// Over an answer that's still on its way, whose button would read as the last question's.
 const APART = 6;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox",
@@ -400,10 +401,14 @@ const LEFT = {
 const leftOver = (one) => `${capital(one.title)} (${LEFT[one.why](one).replace(/\.$/, "")}): ${one.note.trim()}`;
 
 // A title's two lines, the first shorter by what ends it. One that starts with a word too long for that line, like a path,
-// would leave it empty, so both are the shorter width then.
-const titleLines = (title, room, ends) => {
-  const two = twoLines(title, TEXT, room, ends);
-  return two.first ? two : twoLines(title, TEXT, room - ends);
+// would leave it empty, so both are the shorter width then. A name's weight is wider than what words are measured in, or a word that only just
+// fits ends in "…" while the sentence goes on under it (Tommy, 12/31). `last` is the second as a closed row has it, which ends in "…" after a whole
+// word where there's more.
+const titleLines = (title, across, ends) => {
+  const room = across / NAME_WIDER,
+    all = twoLines(title, TEXT, room, ends),
+    two = all.first ? all : twoLines(title, TEXT, room - ends);
+  return { ...two, last: two.cut ? wordLines(two.rest, TEXT, room, 1)[0] : two.rest };
 };
 
 // Whether two of what waits ask the same in two places, like in a doc and on HQ's board.
@@ -1751,7 +1756,6 @@ export class Inbox {
       HEAD_PX +
       rows * TWO_LINES +
       (rows ? underRows(after ? "heading" : "line") : 0) +
-      (answers.docs.length && rows > answers.docs.length ? APART : 0) +
       (after ? 1 : END_PX) +
       (decided ? PAST_PX : 0) +
       this.reads.tall()
@@ -2861,7 +2865,6 @@ export class Inbox {
           .map(({ item }) => item.key),
       );
     }
-    const firstPick = drawn.findIndex(({ item }) => item.rests === "pick" || item.group?.again);
     const before = new Set(this.leaves.map(({ key }) => key));
     this.leaves = drawn.filter(({ going }) => going).map(({ item }) => item);
     for (const item of this.leaves) if (!before.has(item.key)) this.left(item, motion, cx);
@@ -2878,8 +2881,7 @@ export class Inbox {
         .filter(({ asks, comments }) => asks.length || comments);
     const { lately } = this.past;
     const now = Date.now(),
-      room = width - SIDES_PX - INDENT_PX,
-      firstDoc = drawn.findIndex(({ item }) => item.doc);
+      room = width - SIDES_PX - INDENT_PX;
     const row = (id, el, more) => el && this.lay(id, el, more);
     // In a fold of its own, so it's one thing from before it leaves until it has. Its measured height has the space above it then.
     const folds = (id, open, draw, more = {}) =>
@@ -2963,8 +2965,7 @@ export class Inbox {
     const lines = (draw) => ({ under: null, open: true, draw: () => [draw()] }),
       listed = drawn.flatMap(({ item, open, done }, i) => {
         const { agent, group, ask, request, talk, doc } = item,
-          rests = Boolean(item.rests),
-          apart = !item.many && (i === firstDoc || i === firstPick) && i > 0; // Over a heading is the last row's room.
+          rests = Boolean(item.rests);
         const over = i === firstAside ? [lines(asideLine)] : [];
         // An answer that waits for its Send, and one that shows its check, stay as their line closes.
         const line = underLine(item),
@@ -2979,10 +2980,10 @@ export class Inbox {
               // What one that waits for its draw keeps free, so what's under it stays put. An open question's height has its choices too.
               const tall = this.heights.get(item.key);
               const isOpen = ask ? this.answering.opened === idOf(group, ask) : request && this.todo === request.number;
-              this.standing = tall && !isOpen ? tall - (apart ? APART : 0) - (ends.get(item.key) ?? 0) : null;
+              this.standing = tall && !isOpen ? tall - (ends.get(item.key) ?? 0) : null;
               const its = () =>
                 item.rests === "pick"
-                  ? this.pickedRow(t, item, room).when(apart, (el) => el.mt(APART))
+                  ? this.pickedRow(t, item, room)
                   : agent
                     ? this.stoppedRow(t, agent, done)
                     : ask
@@ -3005,7 +3006,7 @@ export class Inbox {
                           })
                         : talk
                           ? this.comments(t, talk, room, done)
-                          : this.doc(t, doc, now, apart, room - this.lead + ICON, done);
+                          : this.doc(t, doc, now, room - this.lead + ICON, done);
               try {
                 const el = its();
                 this.notShown.delete(item.key);
@@ -3015,7 +3016,7 @@ export class Inbox {
               }
             },
             {
-              margin: (apart ? APART : 0) + (ends.get(item.key) ?? 0) + (item.many ? HEADING_BOTTOM : 0),
+              margin: (ends.get(item.key) ?? 0) + (item.many ? HEADING_BOTTOM : 0),
               rests,
               under,
               end: ends.get(item.key) ?? 0,
@@ -3041,7 +3042,7 @@ export class Inbox {
             room,
             !late.slice(0, i).some(({ group }) => group.to.address === one.group.to.address),
           ).when(i === late.length - 1, (el) => el.mb(underRows(afterRun))),
-          { margin: (i || !drawn.length ? 0 : APART) + (i === late.length - 1 ? underRows(afterRun) : 0) }, // Or its button reads as the last question's.
+          { margin: (i || !drawn.length ? 0 : APART) + (i === late.length - 1 ? underRows(afterRun) : 0) },
         ),
       ),
       ...(away ? [ending("elsewhere", this.away(t, away), !older)] : []),
@@ -3486,7 +3487,7 @@ export class Inbox {
       at = { wide: this.lead, high: LINE_PX, gap: 6 };
     // Its doc's button comes in the time's place, so the title has room beside the wider of the two.
     const ends = Math.max(doc ? ICON : 0, timed ? textPx(time, TEXT) : 0),
-      { first, rest } = titleLines(title, room, ends && ends + GAP);
+      { first, last } = titleLines(title, room, ends && ends + GAP);
     const row = v_flex()
       .id(`decided-${key}`)
       .px(8)
@@ -3508,7 +3509,7 @@ export class Inbox {
       )
       .child(
         h_flex()
-          .mb(2)
+          .mb(UNDER)
           .gap(6)
           .items_start()
           .child(
@@ -3543,7 +3544,7 @@ export class Inbox {
                         : [],
                   ),
               )
-              .when(Boolean(rest), (el) => el.child(line(rest))),
+              .when(Boolean(last), (el) => el.child(line(last))),
           ),
       )
       .children(choiceRows(t, one, at, line));
@@ -4015,7 +4016,7 @@ export class Inbox {
     if (open)
       Object.assign(this, { drawnOpen: id, drawnFolds: `choices-question-${name}`, drawnRow: rowOf(group, ask) });
     else if (this.drawnOpen === id) this.drawnOpen = this.drawnFolds = this.drawnRow = null;
-    const { first, rest } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)),
+    const { first, rest, last } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)),
       chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter,
       option = ask.options.find((o) => o.letter === chosen);
     // Its choices as they go with a send: they fade, then close up under it, as a doc's do, while the check draws over its number.
@@ -4104,7 +4105,7 @@ export class Inbox {
         .id(`question-row-${name}`)
         .px(8)
         .pt(6)
-        .pb(open ? 4 : ROW_SEND_UNDER)
+        .pb(open ? 4 : ROW_PAD)
         .gap(6)
         .items_start()
         .rounded(lookOf(t).corner)
@@ -4160,7 +4161,7 @@ export class Inbox {
                 ),
             )
             .when(Boolean(rest), (el) =>
-              el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : line(rest))),
+              el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : line(last))),
             ) // All of it on the one you're answering.
             .child(
               this.says(t, name, isMade ? { name: MADE, project: owner.project } : owner, says, room, {
@@ -5264,7 +5265,7 @@ export class Inbox {
     return motionOf(t)?.folded(id, open, inside) ?? (open ? inside() : []);
   }
 
-  doc(t, doc, now, apart, room, done = false) {
+  doc(t, doc, now, room, done = false) {
     // One sent back and asked again says so, since the doc's own line is from before the answers.
     const asked = (toldKept(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path),
       asker = asked?.to,
@@ -5334,7 +5335,7 @@ export class Inbox {
       );
     };
     const looks = [doc.title, saved, ids, words, owner, room, done];
-    return this.apart(t, `needs-${doc.path}`, draw, looks).when(apart, (el) => el.mt(APART));
+    return this.apart(t, `needs-${doc.path}`, draw, looks);
   }
 
   // A doc with comments you made and haven't sent. They ask nothing of you, so the red count leaves them out.
@@ -5367,7 +5368,7 @@ export class Inbox {
         .id(name)
         .px(8)
         .pt(6)
-        .pb(ROW_SEND_UNDER)
+        .pb(ROW_PAD)
         .gap(6)
         .flex_none()
         .items_start()

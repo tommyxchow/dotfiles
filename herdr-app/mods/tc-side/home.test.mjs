@@ -655,6 +655,61 @@ test("a request's row does what Home's does: copies its words, opens its page, g
   assert.match(says(1), /^Ask 1/);
 });
 
+test("every row of the Inbox has the same room at its ends, with a button in it or without, and nothing more over the first doc", async () => {
+  const { side, cx, inbox } = await requested(
+    [{ by: "nav", title: "Let the shop send mail", more: "Paste the record", copy: "a", links: ["https://a.test"] }],
+    {
+      workers: [worker("nav")],
+      board:
+        "## Needs you\n- 54. note (to do): paste tonight's note.\n- 56. banner: which words go on it?\n\n## Workers\n",
+      files: {},
+      shared: {
+        "tc.docs.needs": [{ path: "/docs/nav/plan.md", title: "Nav plan", ask: "pick a menu", at: Date.now() }],
+      },
+    },
+  );
+  const root = side.render(cx),
+    said = text(root),
+    rows = findAll(
+      root,
+      (n) => /^(request-1-row|question-row-|needs-\/docs)/.test(n.elementId ?? "") && style(n, "px"),
+    );
+  assert.match(said, /Copy and open/);
+  assert.match(said, /Done/);
+  assert.equal(rows.length, 4);
+  for (const row of rows)
+    assert.deepEqual(
+      [style(row, "pt") ?? style(row, "py"), style(row, "pb") ?? style(row, "py")],
+      [6, 6],
+      row.elementId,
+    );
+  assert.deepEqual(
+    new Set(inbox.laid.slice(0, -1).map(({ margin = 0 }) => margin)),
+    new Set([0]),
+    "nor anything between two of them",
+  );
+});
+
+test("a title in the Inbox breaks between words at every width, with dots only at its last line's end", async () => {
+  const { inbox } = await requested([]),
+    { textPx } = await loadMod("../shared/lines.js"),
+    { NAME_WIDER } = await loadMod("../shared/names.js"),
+    title = "Renew the card the shop's hosting is paid with, before it runs out on Friday and the page goes dark",
+    words = new Set(title.split(/,? /));
+  for (let room = 170; room < 420; room += 3) {
+    const { first, last } = inbox.linesOf(title, room, 21);
+    for (const line of [first, last]) {
+      assert.ok(textPx(line, 13) * NAME_WIDER <= room / 0.97, `${room}: ${line}`);
+      for (const word of line
+        .replace(/[,…]+$/, "")
+        .trim()
+        .split(/,? /))
+        assert.ok(words.has(word), `${room}: ${word}`);
+    }
+    assert.doesNotMatch(first, /…/);
+  }
+});
+
 test("a request settled in the Inbox stops counting at once, says it can still be taken back, and is saved once it can't", async () => {
   const { side, at, says, fresh, click, calls, over, settle } = await requested([
     { more: "Do it" },
@@ -3693,8 +3748,8 @@ async function sidebarOf(asks, more = {}) {
   const look = () => {
     for (let i = 0; i < 4; i++) {
       text(side.render(cx)); // Its words, since a view within it only draws once it is looked at.
-      // With the 6px over the first, and the room under the last, as Herdr measures them.
-      for (const { id, end } of inbox.laid) inbox.heights.set(id, id.startsWith("picks-") ? 36 : 56 + end);
+      // With the room under the last, as Herdr measures them.
+      for (const { id, end } of inbox.laid) inbox.heights.set(id, id.startsWith("picks-") ? 36 : 52 + end);
       inbox.spinsSoon(cx);
       later();
     }
@@ -3937,7 +3992,7 @@ test("a pick with no request of its own isn't finished while its session's own t
 test("a pick being worked on has one ring, and it holds still in its row while the list moves or has it out of sight", async () => {
   const { cx, side, inbox, later, look } = await sidebarOf([decided({ id: "41" })], { workers: [NAV()] });
   assert.deepEqual(look(), ["pick #41"]);
-  assert.equal(inbox.spins[0].y, 32 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
+  assert.equal(inbox.spins[0].y, 32 + 6, "under the heading, with the row's own 6");
   const [{ y }] = inbox.spins,
     at = (from) => {
       inbox.scroll.y = from;

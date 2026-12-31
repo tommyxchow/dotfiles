@@ -212,7 +212,7 @@ export function requestRow(
     owner = inbox.owner(null, ask.by || "HQ"),
     presses = off ? [] : pressesOf(inbox, t, ask, owner),
     [first] = presses,
-    { first: line, rest } = inbox.linesOf(ask.title, room, off ? 0 : ICON + GAP),
+    { first: line, rest, last } = inbox.linesOf(ask.title, room, off ? 0 : ICON + GAP),
     draft = off || open ? "" : inbox.notes.wordsOf(ask).replace(/\s+/g, " "),
     says = settled
       ? ask.says
@@ -334,7 +334,7 @@ export function requestRow(
               ),
           )
           .when(Boolean(rest), (el) =>
-            el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : inbox.oneLine(rest))),
+            el.child(nameWeight(open ? div().line_height(`${LINE_PX}px`).child(pretty(rest)) : inbox.oneLine(last))),
           )
           .child(
             // Shut, what to do comes before who asked, which its card says.

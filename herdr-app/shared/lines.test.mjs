@@ -171,3 +171,11 @@ test("a line in the middle isn't left nearly empty so the last has two words", (
     "the ranking",
   ]);
 });
+
+test("a line cut inside a long address gets no space where it broke", () => {
+  const address = `https://example.com/${"a".repeat(80)}`;
+  for (let room = 90; room < 300; room += 7) {
+    const said = wordLines(address, 13, room, 1)[0];
+    assert.ok(!/\s/.test(said), `${room}: ${said}`);
+  }
+});

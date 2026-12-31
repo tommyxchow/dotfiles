@@ -195,7 +195,7 @@ export function pickRow(
           line(pick.came || pick.words)
             .id(`${name}-words`)
             .map(tipOn(t, `${name}-words`, pick.came || pick.words, { cut: size }))
-            .map((el) => (beside ? el.w(besidePx(room)).flex_none() : el.mt(2))),
+            .map((el) => (beside ? el.w(besidePx(room)).flex_none() : el.mt(4))),
         ),
     );
 }
