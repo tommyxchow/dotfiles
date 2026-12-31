@@ -1,5 +1,5 @@
 // Prints the Node tests that cover the changed files named on stdin, one path a line, the surest first. With --steps, each has how
-// many files it goes through before it, where 1 is a test that names the file itself.
+// many steps it goes through, where 1 is a test that names the file itself. A directory or pattern counts as a step too.
 // A test covers what it names in quotes, like an import or a script it starts, and what that names in turn. A comment links
 // nothing. Nor does the statement right under a comment that starts "Only names, no links", like a table of labels.
 import { execFileSync } from "node:child_process";
@@ -52,37 +52,48 @@ const linksOf = (file) => {
       : [];
     // One that reads every file of a kind covers each of them, by a pattern it gives to globSync or git ls-files, and so does one
     // that lists a folder it names, like "../icons/". work-tools.test.mjs gives "*", since a tool can be named in any file.
-    const kinds = [...text.matchAll(/globSync\((\[[^\]]*\]|"[^"]*")|\["ls-files"([^\]]*)\]/g)]
-        .flatMap(([, glob, git]) => (glob ?? git).match(/[^"]+(?="(?:[,\]\s]|$))/g) ?? [])
-        .filter((kind) => !kind.startsWith("-")),
-      globbed = kinds.flatMap((glob) => files.filter((one) => path.posix.matchesGlob(one, `**/${glob}`))),
+    // Git's * crosses directories and includes dotfiles. Keep relative matches for commands run below the root.
+    // ":/" lists the checkout itself, as github-tests.mjs does to find paths, without reading all their contents.
+    const globbed = [...text.matchAll(/globSync\((\[[^\]]*\]|"[^"]*")|\["ls-files"([^\]]*)\]/g)].flatMap(
+        ([, glob, specs]) => {
+          const kinds = [...(glob ?? specs).matchAll(/"([^"]+)"/g)]
+            .map((m) => m[1])
+            .filter((kind) => !kind.startsWith("-") && kind !== ":/");
+          if (!glob && kinds.includes("*")) return files;
+          const relative = kinds.flatMap((kind) => files.filter((one) => path.posix.matchesGlob(one, `**/${kind}`)));
+          if (glob || !kinds.length) return relative;
+          return relative.concat(
+            git("ls-files", "-co", "--exclude-standard", "--", ...kinds).filter((one) => all.has(one)),
+          );
+        },
+      ),
       listed = (text.includes("readdirSync(") ? [...text.matchAll(/["'](\.{1,2}\/(?:[\w.-]+\/)*)["']/g)] : []).flatMap(
         ([, folder]) => {
           const at = path.posix.join(path.posix.dirname(file), folder).replace(/\/$/, "");
           return files.filter((one) => path.posix.dirname(one) === at);
         },
       );
-    links.set(
-      file,
-      new Set([
-        ...beside,
-        ...globbed,
-        ...listed,
-        ...[...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name)),
-      ]),
-    );
+    links.set(file, {
+      direct: [...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name)),
+      scans: [...beside, ...globbed, ...listed],
+    });
   }
   return links.get(file);
 };
 // How many steps a test is from a changed file, or Infinity.
 function away(test, changed) {
-  let round = [test];
+  let round = [test],
+    later = [];
   const seen = new Set(round);
-  for (let step = 0; round.length; step++) {
+  for (let step = 0; round.length || later.length; step++) {
     if (round.some((file) => changed.has(file))) return step;
-    round = round
-      .flatMap((file) => [...linksOf(file)])
-      .filter((file) => !seen.has(file) && (/\.test\.\w+$/.test(file) ? false : seen.add(file)));
+    const links = round.map(linksOf);
+    // A guard can scan tests or name them directly. A shared helper's list of test names belongs to no such guard.
+    const direct = links.flatMap(({ direct }) => direct);
+    round = later
+      .concat(step ? direct.filter((file) => !/\.test\.\w+$/.test(file)) : direct)
+      .filter((file) => !seen.has(file) && (changed.has(file) || !/\.test\.\w+$/.test(file)) && seen.add(file));
+    later = links.flatMap(({ scans }) => scans);
   }
   return Infinity;
 }

@@ -7,14 +7,17 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
-test("a test covers what it imports, and what it finds by listing a folder", () => {
+// These scans run only inside the fixture. Don't count them as scans by this test.
+const listing = (...args) => `git(${JSON.stringify(["ls-files", ...args])});`;
+
+function repo() {
   const cwd = tempFolder("covering"),
     put = (file, text) => {
       mkdirSync(dirname(join(cwd, file)), { recursive: true });
       writeFileSync(join(cwd, file), text);
     },
-    covers = (file) =>
-      execFileSync(process.execPath, [fileURLToPath(new URL("covering.mjs", import.meta.url))], {
+    covers = (file, ...args) =>
+      execFileSync(process.execPath, [fileURLToPath(new URL("covering.mjs", import.meta.url)), ...args], {
         cwd,
         input: file,
         encoding: "utf8",
@@ -22,6 +25,11 @@ test("a test covers what it imports, and what it finds by listing a folder", () 
         .split("\n")
         .filter(Boolean);
   execFileSync("git", ["init", "-q"], { cwd });
+  return { put, covers };
+}
+
+test("a test covers what it imports, and what it finds by listing a folder", () => {
+  const { put, covers } = repo();
   for (const file of [
     "app/draws/a.svg",
     "app/draws/deep/b.svg",
@@ -81,4 +89,62 @@ await import("./import.sh");
   for (const name of ["said", "block", "after", "label", "hash"]) assert.deepEqual(covers(`run/${name}.sh`), [], name);
   for (const file of ["app/draws/deep/b.svg", "other/c.svg"])
     assert.deepEqual(covers(file), ["app/tests/git.test.mjs"], file);
+});
+
+test("a changed test reaches the guard that checks it, without passing on its imports", () => {
+  const { put, covers } = repo();
+  put("app/home.test.mjs", 'import "./test/press.mjs";');
+  put("app/test/press.mjs", "");
+  put("app/guard.test.mjs", listing("-co", "--exclude-standard", "*.test.mjs"));
+  assert.deepEqual(covers("app/home.test.mjs"), ["app/home.test.mjs", "app/guard.test.mjs"]);
+  assert.deepEqual(covers("app/test/press.mjs"), ["app/home.test.mjs"], "the guard stops at the test");
+});
+
+test("Git includes hidden folders even when a filesystem glob skips them", () => {
+  const { put, covers } = repo();
+  put(".github/preview-example.sh", ["brew", "install", "example-unlisted-preview"].join(" "));
+  put("bin/tools.test.mjs", listing("-z", "*"));
+  put("bin/visible.test.mjs", `globSync(${JSON.stringify("*")});`);
+  assert.deepEqual(covers(".github/preview-example.sh"), ["bin/tools.test.mjs"]);
+  put("app/tests/git.test.mjs", 'git(["ls-files", "-z", "*.svg"]);');
+  put("app/.hidden/x.svg", "");
+  assert.deepEqual(covers("app/.hidden/x.svg").sort(), ["app/tests/git.test.mjs", "bin/tools.test.mjs"]);
+});
+
+test("three direct imports come before cheaper file scans for the Windows run", () => {
+  const { put, covers } = repo();
+  put("test/press.mjs", "");
+  put("guard.test.mjs", listing("test/*.mjs"));
+  put("tools.test.mjs", listing("*"));
+  for (const page of ["board", "home", "inbox"]) put(`${page}.test.mjs`, 'import "./test/press.mjs";');
+  const order = covers("test/press.mjs", "--steps");
+  assert.deepEqual(order.slice(0, 3), ["1 board.test.mjs", "1 home.test.mjs", "1 inbox.test.mjs"]);
+  assert.equal(order.length, 5, "the scans still run when there is room");
+  assert.ok(order.slice(3).every((line) => Number(line.split(" ")[0]) > 1));
+});
+
+test("a test named by a shared helper doesn't bring in every user of the helper", () => {
+  const { put, covers } = repo();
+  for (const target of ["leak.test.mjs", "push.test.sh"]) put(target, "");
+  put("shared.mjs", 'const names = ["leak.test.mjs", "push.test.sh"];');
+  put("unrelated.test.mjs", 'import "./shared.mjs";');
+  put("direct.test.mjs", 'readFileSync("leak.test.mjs");');
+  put("checks.test.mjs", listing("*.test.sh"));
+  assert.deepEqual(covers("leak.test.mjs"), ["leak.test.mjs", "direct.test.mjs"]);
+  assert.deepEqual(covers("push.test.sh"), ["checks.test.mjs"]);
+});
+
+test("listing the root to find the checkout doesn't cover every file", () => {
+  const { put, covers } = repo();
+  put("unrelated.js", "");
+  put("github.mjs", listing("--full-name", ":/"));
+  put("github.test.mjs", 'import "./github.mjs";');
+  assert.deepEqual(covers("unrelated.js"), []);
+});
+
+test("Git patterns can be relative to the folder where a test runs", () => {
+  const { put, covers } = repo();
+  put("app/mods/x/main.js", "");
+  put("app/git.test.mjs", listing("mods/x/*.js"));
+  assert.deepEqual(covers("app/mods/x/main.js"), ["app/git.test.mjs"]);
 });
