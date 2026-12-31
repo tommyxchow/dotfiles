@@ -84,7 +84,7 @@ test("the front page has the biggest story first, with the picture that's its ow
   );
   ship("Help opens beside the cart", "help", "https://a.test/b.png", `${docs}/help/open.png`);
   ship("Totals add up", "totals");
-  ship("A picture from outside the docs", "outside", `${docs}/../secret.png`);
+  ship("A picture from outside is left out", "outside", `${docs}/../secret.png`);
   for (const title of ["Say when a parcel left", "Say it on old orders too"])
     cli(
       [
@@ -106,7 +106,7 @@ test("the front page has the biggest story first, with the picture that's its ow
       ["An order says when its parcel left", "../dates/shots/after.png"],
       ["Totals add up", "../totals/card/dark-big.png"],
       ["Help opens beside the cart", "../help/open.png"],
-      ["A picture from outside the docs", null],
+      ["A picture from outside is left out", null],
     ],
   );
   const [lead, card] = stories;
@@ -370,7 +370,7 @@ test("without requests or answers, the last day with work moves forward", () => 
   try {
     for (const day of [18, 19, 21]) {
       time.ahead = at(day, 9) - realNow();
-      cli(["add", "shipped", `Checkout improved on day ${day}`], { home });
+      cli(["add", "shipped", `Checkout is quicker since day ${day}`], { home });
       cli(["today"], { home });
     }
     assert.equal(frontIn(pageIn(home)).before?.day, "2026-12-19");
@@ -432,12 +432,12 @@ test("a log line is written whatever becomes of Today, and with no docs folder t
   assert.match(r.stderr, /^Today wasn't brought up to date: /);
 });
 
-test("what went wrong and what there is to read are on Today at once, as all of the day is", () => {
+test("what went wrong is on Today at once, and what there is to read is counted", () => {
   const home = docsHome();
   assert.equal(cli(["add", "wrong", "The copy of the docs didn't go"], { home }).status, 0);
   assert.match(todayIn(home), /## The whole day\n\n- The copy of the docs didn\\'t go\n/);
   assert.equal(cli(["add", "read", "How three shops say when a parcel left"], { home }).status, 0);
-  assert.match(todayIn(home), /- How three shops say when a parcel left\n/);
+  assert.match(todayIn(home), /\n1 more is in Activity\.\n/);
 });
 
 test("finished work on a branch, and the day's pull requests, are on Today before anything is live", () => {
@@ -888,4 +888,19 @@ test("projects moved at the same moment are all moved", async () => {
     [],
   );
   assert.deepEqual(JSON.parse(readFileSync(join(logIn(home), "lanes.json"), "utf8")).Work.sort(), many);
+});
+
+test("whoever writes a line that makes no sense alone hears it at once, with how to say it again", () => {
+  const home = docsHome(),
+    errors = (...args) => cli(args, { home }).stderr;
+  assert.match(
+    errors("ask", "Shorter coupon rules", "live", "In your rules since 9:25am"),
+    /activity ask 1 live "<words>"/,
+  );
+  assert.equal(errors("ask", "1", "live", "The coupon rules fit on one page"), "");
+  assert.match(
+    errors("add", "shipped", "Two sheets, with every icon on its line"),
+    /activity add shipped "<words>" --id/,
+  );
+  assert.equal(errors("add", "shipped", "The cart opens twice as fast"), "");
 });

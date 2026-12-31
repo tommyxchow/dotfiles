@@ -76,7 +76,7 @@ Look at the gap under each card, which used to jump:
 
 - **Research and reviews** open with a TL;DR in place of Where it stands, drawn as the same summary: the answer as its first point, at most three more, then why I have it. Then a section for each question, with its sources.
 - **Picks**: a section for each choice with its picture, what it adds and what it costs, then what wasn't checked.
-- **Today** is the one place I catch up, so no other doc lists the day. It holds all that happened and writes itself from the log, by what each thing was about. So a close opens with what I can now do or no longer run into, since that sentence is its line there. `activity today --help` says what HQ adds.
+- **Today** is the one place I catch up, so no other doc lists the day. It writes itself from the log, only from whole sentences written for it that make sense with nothing around them: `activity ask <number> live "<what I can now do>"`, or `activity add shipped "<the same>"` for work I didn't ask for. A close's first line never gets there, and what has no such sentence stays in Activity. `activity today --help` says what HQ adds.
 - **A retro and a check by hand** are laid out in the `retro` and `uat` skills.
 - **Text that has to be a file of its own**, like a post I'm approving, goes in the task's folder with a link from the doc.
 

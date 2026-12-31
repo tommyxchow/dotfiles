@@ -261,6 +261,7 @@ export const PARTS = {
     "front-activity": "Today: open Activity",
     "front-headline": "Today: the first story",
     "front-all": "Today: all that went live",
+    "front-beyond": "Today: what only Activity has",
     "front-tip": "Today: the day's tip",
     "front-tip-*": "Today: the day's tip",
     "front-first": "Today: open the first thing to do",

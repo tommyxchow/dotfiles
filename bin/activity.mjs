@@ -63,7 +63,8 @@
 //                                 commit, a doc, or a web address the log has.
 //
 //   activity today                fills in what's known of the day in the doc called Today, ~/docs/today/plan.md, and says where it is. Each new
-//                                 line of the log does that too.
+//                                 line of the log does that too. A line gets on only as a whole sentence written for it, by `activity ask <number>
+//                                 live "<words>"` or `activity add shipped "<words>"`, and what has none is counted and stays in the log.
 //   activity today --pulls        the same, once GitHub said how the day's pull requests and reviews stand, where that's five minutes ago
 //   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and what's
 //                                 worth saying under "## Worth trying now", "## When you have a few minutes", "## For you",
@@ -72,8 +73,8 @@
 //                                 the first in the doc it links. Both of the last two are still there the next morning when
 //                                 they're written at night. A part you leave out stays, and one with nothing under it goes.
 //                                 The first line of each also is the day's summary above, so that one needs no telling.
-//   activity today --behind       what happened since HQ last summed the day up, once that's enough to say it anew, and which lines still have
-//                                 only a commit's words. It exits 1 with nothing to say
+//   activity today --behind       what happened since HQ last summed the day up, once that's enough to say it anew, and what went live that the
+//                                 page leaves out, since no words of it make sense alone. It exits 1 with nothing to say
 //   activity today --days         the earlier days there are, newest first, as JSON
 //   activity today --day 2026-12-19
 //                                 that day as it was last, in a file it says the path of
@@ -172,7 +173,16 @@ import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { sentences } from "../herdr-app/shared/gist.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
-import { behindSays, builtIn, dayTold, staysHere } from "../herdr-app/shared/day-told.js";
+import {
+  askSays,
+  behindSays,
+  builtIn,
+  dayTold,
+  entrySays,
+  knownIn,
+  rewordWith,
+  staysHere,
+} from "../herdr-app/shared/day-told.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
@@ -464,7 +474,13 @@ function add(args) {
   };
   append(said, Date.now(), logDir(), { day });
   console.log(id);
+  if (kind === "shipped" && !entrySays({ title, written: { title, more: more ?? "" } }).isSaid) leftOut(id);
 }
+// Said to whoever wrote it, while they still know what it was about: later nobody can make a sentence of a scrap.
+const leftOut = (id) =>
+  console.error(
+    `activity: Today leaves that out, since it makes no sense by itself. Say what's different now in one whole sentence: ${rewordWith(id)}`,
+  );
 
 // What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
 const COPY_MAX = 4000,
@@ -778,6 +794,7 @@ function recordAsk(positionals, values, terminal, folder, now, input) {
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);
+  if (at === "live" && says && !askSays({ title: title ?? "", more: says }).isSaid) leftOut(`ask-${own}`);
   // A new one may have been asked before, in other words. It's only said: nothing is joined.
   if (!was && !old && again === undefined && !values.own) {
     const earlier = closest(
@@ -1991,7 +2008,7 @@ function factsNow(now) {
           acts.some((at) => at >= began && at <= now) ||
           (!acts.length && !before?.next && stories.some(({ at }) => at >= began && at <= now)),
         stories,
-        day: { ...day, ...(failed.length && { late: failed }) },
+        day: { groups: day.groups, counts: day.counts, more: day.more, ...(failed.length && { late: failed }) },
         shipped: shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => ({
           at: entry.at,
           title: entry.title,
@@ -2150,7 +2167,7 @@ function toldAt(day) {
   return told?.day === day ? told : null;
 }
 function keepTold(now) {
-  const known = factsNow(now).day.groups.flatMap(({ lines }) => lines.map(({ id }) => id));
+  const known = knownIn(factsNow(now).day);
   fs.mkdirSync(path.dirname(TOLD_AT()), { recursive: true });
   fs.writeFileSync(TOLD_AT(), JSON.stringify({ day: theDay(now), at: now, known }));
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asksOf, entriesOf, linesIn } from "./activity.js";
-import { askSays, behindSays, builtIn, dayText, dayTold, entrySays, linesIn as many } from "./day-told.js";
+import { askSays, behindSays, builtIn, dayText, dayTold, entrySays, knownIn, linesIn as many } from "./day-told.js";
 import { storiesWith } from "./stories.js";
 
 const began = new Date(2026, 11, 22, 5).getTime(),
@@ -55,11 +55,14 @@ test("each request a session finished has a line of its own, however many it had
   ]);
   assert.deepEqual(
     new Set(titles(told)),
-    new Set(["The order page says when a parcel left", "Every invoice exports now", "Yes, up to 250 of one kind"]),
+    new Set(["The order page says when a parcel left", "Every invoice exports now"]),
   );
   assert.equal(all(told).find(({ title }) => title.startsWith("Every")).says, "The old button is gone.");
-  assert.equal(all(told).find(({ kind }) => kind === "answered").asked, "Can the cart hold 100 plants?");
-  assert.deepEqual(told.counts, { live: 2, answered: 1 });
+  assert.deepEqual(
+    [told.counts, told.more],
+    [{ live: 2, answered: 1 }, 1],
+    "an answer changed nothing, so it's counted",
+  );
 });
 
 test("words that only say how it got there give way to the request", () => {
@@ -76,7 +79,33 @@ test("words that only say how it got there give way to the request", () => {
   );
 });
 
-test("work nobody asked for says what its session said, and is marked where only a commit says it", () => {
+test("no scrap gets on: not a commit's words, a closing message's, a request's own, or half a sentence", () => {
+  const commit = { change: "fix(cart): wait for the holder's note", title: "fix(cart): wait for the holder's note" },
+    told = day([
+      shipped("commit", "Wait for the holder's note", commit),
+      { ...close("report", "I've finished reading, so this is the report"), ahead: 0 },
+      close("built", "The cart opens twice as fast"),
+      ask(1, "live", "Make the coupon rules shorter", "In your rules since 9:25am."),
+      ask(2, "live", "Can the cart open faster?", "Committed as 3e20d91d2 on main."),
+      ask(3, "live", "Coupons", "Two coupons can be used on one order."),
+      ask(4, "live", "Coupons again", "Two coupons can be used on one order, on old carts too."),
+    ]);
+  assert.deepEqual(titles(told), ["Two coupons can be used on one order, on old carts too"], "and one thing once");
+  assert.equal(told.more, 5);
+  assert.deepEqual(new Set(told.unsaid.map(({ id }) => id)), new Set(["ask-1", "ask-2", "commit"]));
+});
+
+test("words written over an entry are its line, whatever its session closes with after that", () => {
+  const its = { session: "s", by: "cart", repo: "shop", branch: "main", sha: "a1", ahead: 0 },
+    told = day([
+      { ...close("e1", "Both fixes are done"), ...its, id: "e1" },
+      { id: "e1", at: at(11, 5), kind: "shipped", title: "The cart opens twice as fast" },
+      { ...close("e1", "Nothing is left to do"), ...its, id: "e1", at: at(11, 20) },
+    ]);
+  assert.deepEqual(titles(told), ["The cart opens twice as fast"]);
+});
+
+test("work nobody asked for is shown to HQ in its session's words, or else its commit's", () => {
   assert.deepEqual(
     entrySays({ title: "Skip a redraw", change: "fix(cart): skip a redraw", last: "The cart opens twice as fast" }),
     {
@@ -84,25 +113,23 @@ test("work nobody asked for says what its session said, and is marked where only
       says: "",
     },
   );
-  const rough = entrySays({
+  const found = entrySays({
     title: "Skip a redraw, and 2 more changes",
     change: "fix(cart): skip a redraw",
     last: "Both fixes are committed locally",
   });
-  assert.deepEqual(rough, { title: "Skip a redraw", says: "", rough: true });
+  assert.deepEqual(found, { title: "Skip a redraw", says: "" });
   assert.equal(entrySays({ title: "The coupon test is fixed on main" }).title, "The coupon test is fixed");
 });
 
-test("work on a branch is told before it merges, once for a session, and never while its request is still open", () => {
+test("work on a branch is counted before it merges, once for a session, and never while its request is still open", () => {
   const some = [
       close("coupons", "A coupon stays on the cart after a refresh"),
       { ...close("coupons", "Committed locally as 3e20d91d2 on me/coupons"), id: "coupons-2", at: at(12) },
       close("menu", "The menu knows who you are before it's drawn"),
     ],
     told = day(some, { working: ["menu"] });
-  assert.deepEqual(titles(told), ["A coupon stays on the cart after a refresh"]);
-  assert.equal(all(told)[0].kind, "built");
-  assert.equal(all(told)[0].at, Date.parse(at(12)), "with where it ended up");
+  assert.deepEqual([titles(told), told.counts, told.more], [[], { built: 1 }, 1]);
 });
 
 test("a pull request, its branch's work and its merge are one line, and a review is told", () => {
@@ -126,7 +153,7 @@ test("a pull request, its branch's work and its merge are one line, and a review
     });
   const by = Object.fromEntries(all(told).map((one) => [one.number, one]));
   assert.deepEqual(Object.keys(by), ["1", "2", "3"], "one nobody touched today is no news");
-  assert.equal(by[1].title, "A coupon stays on the cart after a refresh");
+  assert.equal(by[1].title, "Pull 1 does this", "what it's called on GitHub");
   assert.deepEqual(
     [by[1].kind, by[1].note, by[2].kind, by[3].kind, by[3].note],
     ["built", "Approved", "live", "reviewed", "Asked for changes for Sam"],
@@ -184,14 +211,14 @@ test("a decision has its question, and failed checks are one line however many",
       push(1, "failed", 10),
       push(2, "passed", 11),
       push(3, "failed", 12),
-      push(4, "passed", 13),
+      push(4, "failed", 13),
     ]);
   const decided = all(told).find(({ kind }) => kind === "decided");
   assert.deepEqual([decided.title, decided.asked], ["The green one", "Cart: which button?"]);
   const wrong = all(told).filter(({ title }) => title.startsWith("Checks failed"));
   assert.deepEqual(
     wrong.map(({ kind, title }) => [kind, title]),
-    [["fixed", "Checks failed on 2 pushes in shop"]],
+    [["wrong", "Checks failed on 3 pushes in shop"]],
   );
 });
 
@@ -269,13 +296,9 @@ test("work on a branch waits, also when its session had something else go live b
     shipped("a", "The cart opens twice as fast", { by: "cart", at: at(9) }),
     close("cart", "Two coupons can be used on one order", { at: at(12) }),
   ];
-  assert.equal(all(day(some)).find(({ kind }) => kind === "built")?.title, "Two coupons can be used on one order");
-  some.push(shipped("b", "Two coupons work", { by: "cart", at: at(13) }));
-  assert.equal(
-    all(day(some)).filter(({ kind }) => kind === "built").length,
-    0,
-    "and no more once something of it went live",
-  );
+  assert.equal(day(some).counts.built, 1);
+  some.push(shipped("b", "Two coupons work together", { by: "cart", at: at(13) }));
+  assert.equal(day(some).counts.built, undefined, "and no more once something of it went live");
 });
 
 const pull = (repo, number, extra = {}) => ({
@@ -312,23 +335,26 @@ test("two sessions on one branch are its one pull request", () => {
   assert.equal(all(told).length, 1);
 });
 
-test("HQ is only asked to reword what it can: a line of its own in the log", () => {
+test("HQ is asked once for words on what went live and has none that make sense, with the command for each", () => {
   const told = day([
-    ...Array.from({ length: 8 }, (_, i) =>
-      shipped(`s${i}`, `feat(cart): add part ${i}`, { by: `s${i}`, change: `feat(cart): add part ${i}` }),
-    ),
-    close("z", "Both fixes are committed locally"),
-  ]);
-  const says = behindSays(told, null, () => "9am").join("\n");
+      ...Array.from({ length: 8 }, (_, i) => shipped(`s${i}`, `Part ${i} of the cart`, { by: `s${i}` })),
+      ask(7, "live", "Coupons", "In your rules since 9:25am"),
+      close("z", "Both fixes are committed locally"),
+    ]),
+    says = behindSays(told, null, () => "9am").join("\n");
   assert.match(says, /^Today has 9 things and no words of yours yet/);
   assert.match(says, /--id s\d --at same/);
+  assert.match(says, /activity ask 7 live/);
   assert.doesNotMatch(says, /--id z /);
+  assert.deepEqual(
+    behindSays(told, { at: 0, known: knownIn(told) }, () => "9am"),
+    [],
+  );
 });
 
-test("what's still wrong comes near the top, what went live before what waits, and leftovers last", () => {
+test("what's still wrong comes before what went live", () => {
   const told = day([
     shipped("a", "Pots come in four colors", { by: "a", areas: ["stock"], change: "feat(stock): colors" }),
-    close("b", "Two coupons can be used on one order", { at: at(16) }),
     {
       id: "w",
       at: at(9),
@@ -339,9 +365,10 @@ test("what's still wrong comes near the top, what went live before what waits, a
       areas: ["checkout"],
     },
   ]);
-  const lines = all(told);
-  assert.ok(lines.findIndex(({ kind }) => kind === "live") < lines.findIndex(({ kind }) => kind === "built"));
-  assert.equal(lines[0].kind, "wrong");
+  assert.deepEqual(
+    all(told).map(({ kind }) => kind),
+    ["wrong", "live"],
+  );
 });
 
 test("a file the backup keeps to this computer isn't named in the day, which the backup sends", () => {

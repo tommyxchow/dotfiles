@@ -18,6 +18,8 @@ import {
 } from "../herdr-app/shared/markdown.js";
 import { viewIn } from "../herdr-app/shared/recap.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
+import { storySays } from "../herdr-app/shared/day-told.js";
+import { standsAlone } from "../herdr-app/shared/stands-alone.js";
 import { ASK_OPEN } from "../herdr-app/shared/activity.js";
 import { daysAgo } from "../herdr-app/shared/format.js";
 import { address } from "./today.mjs";
@@ -154,31 +156,28 @@ export const linkOf = (story, docs) =>
     .flatMap(({ links = [] }) => links)
     .map((link) => fileOf(link) && /\.md$/i.test(fileOf(link)) && onPage(docs, fileOf(link)))
     .find(Boolean) || null;
-const asTold = ({ story, picture }, docs) => {
-  const says = sentencesIn(headlineOf(story.says).title, SAYS),
+const asTold = ({ story, picture, title, says: more }, docs) => {
+  const says = sentencesIn(headlineOf(more).title, SAYS),
     link = linkOf(story, docs);
   return {
     id: story.id,
     at: story.at,
-    title: story.title,
+    title,
     ...(says && { says }),
-    ...(story.asks.some(({ title }) => title === story.title) && { asked: true }), // Your own words, since what came of it says too little alone.
     ...(link && { link }),
     ...(picture && { picture }),
   };
 };
 
-// A story in the words of its first line in the day, so the page never tells one thing in two ways. `line` is which that is.
-function inDay(story, day) {
+// A story in the words of its first line in the day, so the page never tells one thing in two ways, and in its own where the day has none of it, as
+// for the night before. One with no words that make sense alone is none. `line` is which that is.
+function lineOf(story, day) {
   const its = day?.groups
     .flatMap(({ lines }) => lines)
     .filter(({ of }) => of?.includes(story.id))
-    .toSorted(
-      (a, b) => Number(b.kind === "live") - Number(a.kind === "live") || Number(b.main ?? 0) - Number(a.main ?? 0),
-    )[0];
-  if (!its) return story;
-  const { says: _says, asked: _asked, ...rest } = story;
-  return { ...rest, title: its.title, ...(its.says && { says: its.says }), line: its.id };
+    .filter(({ kind }) => kind === "live")
+    .toSorted((a, b) => Number(b.main ?? 0) - Number(a.main ?? 0))[0];
+  return its ? { title: its.title, says: its.says ?? "", line: its.id } : storySays(story);
 }
 // `stories` are the log's (stories.js), `shipped` all that shipped as { at, title }, which is what's counted (shipped.js), `working` the asks under way as { title, by, link }, `waits` how many wait, and `slept` from when to when
 // (sleptIn). `before` is what `beforeFrom` kept of the last page.
@@ -186,11 +185,14 @@ export function frontOf({ stories, day, shipped, working, waits, slept, began, b
   const inNight = ({ at }) => at > slept.from && at <= (slept.to ?? Infinity),
     told = (isIn) =>
       bySize(
-        stories.filter((one) => one.kind === "shipped" && isIn(one)),
+        stories.filter((one) => one.kind === "shipped" && isIn(one) && lineOf(one, day)),
         docs,
       )
         .slice(0, TOLD)
-        .map((one) => inDay(asTold(one, docs), day)),
+        .map(({ story, picture }) => {
+          const { line, ...words } = lineOf(story, day);
+          return { ...asTold({ story, picture, ...words }, docs), ...(line && { line }) };
+        }),
     isToday = ({ at }) => at >= began,
     old = before && daysAgo(new Date(`${before.day}T12:00`), began) >= 14,
     plan = planFor(before, asks, docs, old, older);
@@ -255,7 +257,7 @@ function planFor(before, asks, docs, weeksAgo, older) {
     return [
       {
         number,
-        says: done ? ask.more || ask.title : says,
+        says: done && standsAlone(headlineOf(ask.more).title) ? ask.more : says,
         stands: ask.stands,
         by: !done ? ask.by : undefined,
         ...(ask.stands === "needs-you" && {

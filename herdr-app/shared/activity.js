@@ -873,6 +873,9 @@ function entrySaid({ entries, apart }, [said, went, merge, read]) {
       ...(said.merged && { more: "", last: "", live: { took: merge } }),
       ...said,
       when: said.when, // Said again without it, this is new now.
+      ...(said.title && {
+        written: { title: said.title, more: said.more ?? was?.written?.more ?? "", isPull: Boolean(said.merged) },
+      }),
       ...(said.over && { report: "" }),
     });
     return;
@@ -893,6 +896,7 @@ function entrySaid({ entries, apart }, [said, went, merge, read]) {
   entries.set(id, {
     ...(was?.kind && { kind: was.kind }),
     ...(was?.merged && { merged: was.merged }),
+    ...(was?.written && { written: was.written }),
     ...said,
     id,
     live: now,
@@ -902,6 +906,8 @@ function entrySaid({ entries, apart }, [said, went, merge, read]) {
   });
 }
 // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
+// `written` is what somebody said of it on purpose, with `activity add`, as { title, more }: its title can be a closing message's or a commit's
+// since. `isPull` is on a pull request's own title, which is what it's called.
 // `change` is the subject of the commit its title is from, or of the one that push ended on, and `fixed` when CI passed again after one that went wrong.
 const asEntry = ({
   id,
@@ -921,6 +927,7 @@ const asEntry = ({
   fixed,
   branch,
   newest,
+  written,
 }) => ({
   id,
   at,
@@ -940,6 +947,7 @@ const asEntry = ({
   ...(fixed && { fixed }),
   ...(branch && { branch }),
   ...(newest && { newest }),
+  ...(written && { written }),
 });
 
 // A session says its work is ready before it's pushed, and once that's live its row can't say it isn't: "built and committed, but

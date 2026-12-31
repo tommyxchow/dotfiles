@@ -1082,8 +1082,10 @@ test("a day's number stands large only where it's one to be proud of, and what's
     slow = await openDay("slow");
   assert.match(
     text(find(full.draw(), "day-numbers")),
-    new RegExp(`^${full.day.groups.flatMap(({ lines }) => lines).length}things today`),
+    new RegExp(`^${full.day.groups.flatMap(({ lines }) => lines).length + full.day.more}things today`),
   );
+  await full.click("front-beyond");
+  assert.equal(full.docs.active, "activity", "what the page has no line for is a press away");
   assert.equal(find(slow.draw(), "day-numbers"), null);
   assert.match(text(find(work.draw(), "front-row-head")), /Still wrong: Two orders were charged twice/);
 });

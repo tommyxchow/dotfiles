@@ -290,6 +290,7 @@ test("an entry's later lines change only what they name, and move it to the top"
     repo: "",
     links: ["https://a.test"],
     report: "",
+    written: { title: "A better title", more: "The story", isPull: false },
   });
   assert.equal(second.title, "Another");
 });

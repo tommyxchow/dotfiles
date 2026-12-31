@@ -48,7 +48,7 @@ const PARTS = [
   { name: "Being worked on", of: "working" },
   { name: "When you have a few minutes" },
   { name: TOMORROW },
-  { name: "The whole day", of: "day" }, // Everything the log and GitHub know of it, by what it was about (day-told.js).
+  { name: "The whole day", of: "day" }, // What of it makes sense by itself, by what it was about, and how much more there was (day-told.js).
   { name: "Went live", of: "gone" }, // Its name until 12/29, so a page from before then loses it.
   { name: "Yesterday", of: "before" }, // Its recap (activity.js), once it has one.
   { name: TIP }, // At most one thing a day, which its retro writes.
@@ -56,8 +56,10 @@ const PARTS = [
 const LISTED = PARTS.findIndex(({ of }) => of === "day");
 const SUMS_UP = 4, // How many lines the TL;DR has at most, since that's the day in short,
   LONG = 200; // and how long a line of any part is.
-export const UNWRITTEN = "Everything that happened today is here, and it fills itself in.";
-const UNTIL_NOW = "Nobody has written the rest of today"; // What it said until 12/29, which read as if the day was missed.
+export const UNWRITTEN = "What changed today is here, and it fills itself in.";
+// What it said until 12/29 and until 12/31, so no page takes those for words somebody wrote.
+const UNTIL_NOW =
+  /^(?:Nobody has written the rest of today|Everything that happened today is here, and it fills itself in\.$)/;
 export const TLDR = "TL;DR";
 
 const sameName = (a, b) => a.replaceAll("’", "'").toLowerCase() === b.toLowerCase();
@@ -181,7 +183,7 @@ export function filled(text, facts, now, saved = now) {
   return joined({
     title: `Today, ${named(day)}`,
     verdict: verdictOf(facts.waits.length),
-    lead: !was.lead || was.lead.startsWith(UNTIL_NOW) ? UNWRITTEN : was.lead,
+    lead: !was.lead || UNTIL_NOW.test(was.lead) ? UNWRITTEN : was.lead,
     parts: [
       ...was.parts.filter(({ name }) => !partOf(name)?.of),
       ...PARTS.filter(({ of }) => of).map((part) => ({
@@ -368,7 +370,7 @@ export function headOf(text) {
 }
 export const isWritten = (text) => {
   const { lead } = split(text);
-  return Boolean(lead) && lead !== UNWRITTEN && !lead.startsWith(UNTIL_NOW);
+  return Boolean(lead) && lead !== UNWRITTEN && !UNTIL_NOW.test(lead);
 };
 
 // ---- the file

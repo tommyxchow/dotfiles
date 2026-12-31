@@ -4,7 +4,7 @@
 
 import { h_flex, v_flex } from "gpui-base";
 import { div, svg } from "gpui-kit";
-import { DAY_KINDS, linesIn } from "./shared/day-told.js";
+import { DAY_KINDS, linesIn, moreIn } from "./shared/day-told.js";
 import { MOST, ROWS, aboutOf, biggestOf, clearOf, goesOn, isClear, numbersOf, setOut } from "./shared/recap.js";
 import { TEXT, textStyle, typeSize, tallAt, LEAD_TALL, LINE_TALL, SUMMARY_TALL } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
@@ -15,7 +15,7 @@ import { foldArrow, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { STARTS, headlineIn, seenOf } from "./shared/today-front.js";
-import { textButton } from "./shared/buttons.js";
+import { hung, textButton } from "./shared/buttons.js";
 import { titled } from "./shared/page.js";
 
 const GAP = 24, // Between two side by side,
@@ -78,7 +78,9 @@ export function dayParts(day, { head, lead = null, first = [], said = [] }) {
     before = first.filter((one) => !own || lead || (one.line !== about.id && one.title !== about.title));
   if (own && !line) gone.add(about);
   const big = [...before, ...biggestOf(without(gone))].slice(0, Math.max(before.length, MOST));
-  return { own, wrong, big, rest: without(new Set([...gone, ...big])), all: linesIn(day ?? NOTHING) };
+  // The large number is all of the day, as its counts are, also what's only in Activity.
+  const { more = 0 } = day ?? NOTHING;
+  return { own, wrong, big, rest: without(new Set([...gone, ...big])), all: linesIn(day ?? NOTHING) + more, more };
 }
 
 // ---- the big things
@@ -332,14 +334,16 @@ const named = (t, name) =>
   div().text_size(TEXT).line_height(LINE_TALL).map(textStyle.name).text_color(t.foreground).child(name);
 // Everything that isn't one of the big things, behind one line that says how much it is. `blocks` are what else goes there, each { name, el(wide) },
 // and `many` how many there are of those under way.
-export function restRow(page, on, { rest, big, own }, { blocks, many, of, moved }) {
+// Under it is the way to what Activity alone has, `more` of them.
+export function restRow(page, on, { rest, big, own, more }, { blocks, many, of, moved }) {
   const { t, room, phase } = on,
     lines = rest.reduce((sum, { lines }) => sum + lines.length, 0),
     left = moved + lines,
     isFolded = (big.length > 0 || Boolean(own)) && left + many >= FEW,
     open = !isFolded || isOpened(of),
-    wide = Math.min(room, READS);
-  if (!left && !blocks.length) return null;
+    wide = Math.min(room, READS),
+    beyond = moreIn({ more });
+  if (!left && !blocks.length && !beyond) return null;
   const says = [
     left &&
       `${left.toLocaleString("en-US")} more ${left === 1 ? "thing" : "things"} ${phase === "past" ? "that day" : "today"}`,
@@ -369,14 +373,23 @@ export function restRow(page, on, { rest, big, own }, { blocks, many, of, moved 
         ),
     ];
   };
+  const activity = beyond
+    ? [
+        hung(textButton("front-beyond", beyond, t, on.activity, null, true))
+          .self_start()
+          .when(left > 0 || blocks.length > 0, (el) => el.mt(20)),
+      ]
+    : [];
   return {
     id: "rest",
-    guess: open ? 40 + left * 34 : 40,
+    guess: (open ? 40 + left * 34 : 40) + (beyond ? LINE : 0),
     gap: AIR_NARROW,
     pictures: [],
     el: () =>
       !isFolded
-        ? v_flex().children(all())
+        ? v_flex()
+            .children(left || blocks.length ? all() : [])
+            .children(activity)
         : v_flex()
             .child(
               // Most of the day is behind it, so it's as large as a title and not one more sentence.
@@ -396,7 +409,8 @@ export function restRow(page, on, { rest, big, own }, { blocks, many, of, moved 
                 .child(div().min_w(0).child(pretty(says)))
                 .child(foldArrow(t, FOLD, open)),
             )
-            .children(t.motion.folded(FOLD, open, all)),
+            .children(t.motion.folded(FOLD, open, all))
+            .children(activity),
   };
 }
 // What was decided for you, each with the way to change it. The day has them too, so there they're left out.

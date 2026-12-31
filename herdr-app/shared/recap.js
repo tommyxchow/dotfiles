@@ -103,7 +103,8 @@ export function biggestOf(groups, most = MOST) {
 const LITTLE = new Set(
   "the and for with that this what when your yours you its itself too now not has have from into out".split(" "),
 );
-const wordsOf = (words) =>
+// The words that say what something is about, without their plural.
+export const wordsOf = (words) =>
   new Set(
     (words.toLowerCase().match(/[a-z]{3,}/g) ?? [])
       .filter((word) => !LITTLE.has(word))

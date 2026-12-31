@@ -2,20 +2,25 @@
 // about, the biggest first and each once. bin/today-front.mjs keeps it in the doc called Today and tc-docs/today-day.js draws it. It
 // reads nothing and calls nothing of Herdr's, so a test, a command and any page can use it.
 //
-// A line's words come from the log in this order, and no model is asked:
-//   - what came of the request, as whoever finished it said it
-//   - the request itself, where that only says how it got there, like "Committed as 1a2b3c4 on main"
-//   - what its session said last, where nobody had asked for it
-//   - the commit's own words. Those lines are `rough`, and a session can say them better: `activity add shipped "<words>" --id <id> --at same`
+// Only words somebody wrote for the reader are told, and only those that make sense by themselves (stands-alone.js):
+//   - what came of a request, as whoever finished it said it (`activity ask <number> live "<words>"`)
+//   - what was added to the log on purpose (`activity add shipped "<words>" --id <id> --at same`)
+//   - a pull request by its own title, which is what it's called
+//   - a question with its answer, and what's still wrong
+// The first line of a closing message and a commit's words are never a line, since both are cut loose from what they were about. What has no
+// words of its own is `unsaid`: Activity has it, and HQ is asked for them (`behindSays`).
 
+import { askNumber } from "./activity.js";
 import { capital } from "./decision.js";
 import { isHow, isStatus, newsIn, sentences, shippedWords, subject } from "./gist.js";
+import { isByNumber, standsAlone } from "./stands-alone.js";
 import { plain } from "./markdown.js";
 import { ASKED, ELSE, PLACES, pickedOf, resultOf, shipFor, shippedAs, under } from "./stories.js";
 import { areaName } from "./shipped.js";
 import { bare, changeIn } from "./titles.js";
 import { sentencesIn } from "./today-front.js";
 import { spaced } from "./spaced.js";
+import { wordsOf } from "./recap.js";
 
 // Every kind a line can be, in the order the day counts them: what several of the day's are called.
 export const DAY_KINDS = [
@@ -57,22 +62,34 @@ const WENT_WHERE = /(?:,? and)?(?: (?:is|are) (?:now )?live)?,? (?:on|to|in) `?(
 const isPlain = (words) => words.split(" ").length > 3 && !isHow(words) && !BATCH.test(words);
 const tellsNews = (words) => Boolean(words) && !isHow(words) && !isStatus(words) && newsIn(words) === 2;
 
-// What's different now that a request is finished, as { title, says }.
+// Words for the page as a line, `isSaid` where they make sense by themselves.
+const asSaid = (its) => ({
+  ...its,
+  says: isByNumber(its.says) ? "" : its.says,
+  isSaid: standsAlone(its.title),
+});
+// What's different now that a request is finished, as { title, says, isSaid }. The request itself says only what was wanted, so it's never news.
 export function askSays({ title, more = "" }) {
   const result = resultOf(more);
   if (result && !isHow(result.title) && !isStatus(more))
-    return line(result.title, isHow(result.rest) ? "" : result.rest);
+    return asSaid(line(result.title, isHow(result.rest) ? "" : result.rest));
   // One that starts with "All 27 animals" can't be a headline of its own in Activity, and reads well enough here.
   const whole = shippedWords(more);
-  return whole && more.startsWith(whole.slice(0, 40)) ? line(whole) : line(title);
+  return whole && more.startsWith(whole.slice(0, 40)) ? asSaid(line(whole)) : line(title);
 }
 // What an answer said, with the question over it, as a decision has its own.
 const answerSays = ({ title, more = "" }) => {
   const [first = "", ...rest] = sentences(more);
   return first ? { ...line(first, rest.join(" ")), asked: clean(title) } : line(title);
 };
-// The same of work nobody had asked for by itself. `report` is the whole of what its session said, or "".
+// The same of work nobody had asked for by itself. Without words `written` for it, it's what HQ is shown to write some from: `report` is the
+// whole of what its session said, or "".
 export function entrySays(entry, report = "") {
+  const { written } = entry;
+  if (written?.isPull) return { ...titled(written.title), isSaid: true };
+  const isCommit =
+    written && (changeIn(written.title) || (entry.change && subject(entry.change) === capital(written.title)));
+  if (written && !isCommit) return asSaid(line(written.title, sentences(written.more)[0]));
   const { last = "", more = "" } = entry,
     title = shippedAs(entry).replace(WENT_WHERE, ""),
     change = entry.change || (changeIn(entry.title) ? entry.title : ""), // A title can be the commit's own.
@@ -89,7 +106,26 @@ export function entrySays(entry, report = "") {
     if (isPlain(title)) return line(title);
     if (isPlain(found)) return line(found);
   }
-  return { ...line(change ? subject(change) : title), rough: true };
+  return line(change ? subject(change) : title);
+}
+// A choice as it's read beside its question: without the reasons a doc gives for it, and of what you typed only the choice itself.
+const chosen = (won) =>
+  won
+    .replace(/\s*\((?:recommended\b.*|\d*[a-h])$/is, "")
+    .replace(/\s*\((?:recommended\b[^)]*|\d*[a-h])\)/gi, "")
+    .replace(/^“([^:.,;”]{1,30})[:.,;] .*$/su, "“$1”");
+
+// What a whole story says in words that make sense alone, as { title, says }, or null: what came of the newest request it finished, or what was
+// written of its work. For the front page's stories, which can be from before the day began.
+export function storySays({ asks, entries }) {
+  const said = [
+    ...asks.filter(({ stands }) => stands === "live").map((ask) => ({ at: ask.went, ...askSays(ask) })),
+    ...entries
+      .filter(({ kind, written }) => kind === "shipped" && written)
+      .map((entry) => ({ at: entry.at, ...entrySays(entry) })),
+  ].filter(({ isSaid }) => isSaid);
+  const [best] = said.toSorted((a, b) => b.at - a.at);
+  return best ? { title: best.title, says: best.says } : null;
 }
 
 // ---- what a line is
@@ -132,12 +168,12 @@ function linesOf(story, { began, reportOf, lastLive }) {
       if (!isCi(entry) && !staysHere(entry))
         lines.push({
           ...base,
-          ...line(entry.title, entry.more),
+          ...asSaid(line(entry.title, isLimit(entry) ? "" : entry.more)), // Claude's own words on it are a code and a time zone.
           id: entry.id,
           at: entry.at,
           ...(entry.fixed || (isLimit(entry) && entry.at < lastLive)
             ? { kind: "fixed", score: 0 }
-            : { kind: "wrong", score: 3 }),
+            : { kind: "wrong", score: 3, isSaid: true }),
         });
     } else if (!asked.has(entry))
       lines.push({
@@ -146,15 +182,18 @@ function linesOf(story, { began, reportOf, lastLive }) {
         id: entry.id,
         at: entry.at,
         kind: entry.kind === "read" ? "read" : "live",
-        score: entry.kind === "read" ? 1 : isFix(entry.change) ? 1 : 2,
+        score: entry.kind === "read" || (isFix(entry.change) && !entry.written) ? 1 : 2,
         from: { entries: [entry], asks: [], by: entry.by },
       });
   }
   for (const one of decisions.filter(({ at }) => at >= began)) {
-    const { won } = pickedOf(one);
+    const won = chosen(pickedOf(one).won),
+      its = asSaid(line(won || chosen(one.title)));
     lines.push({
       ...base,
-      ...line(won || one.title),
+      ...its,
+      // One sent back isn't decided, and the choice alone says nothing where the log never got the question.
+      isSaid: !one.back && !isByNumber(one.title) && (won ? /\?$/.test(one.title.trim()) : its.isSaid),
       id: one.entries[0]?.id ?? `${story.id}-${one.id}`,
       at: one.at,
       kind: "decided",
@@ -181,6 +220,7 @@ function failedIn(stories, began) {
       place: "",
       kind: open.length ? "wrong" : "fixed",
       score: open.length ? 3 : 0,
+      isSaid: open.length > 0, // One that passed since is no news.
       title: `Checks failed on ${pushes}${repo ? ` in ${repo}` : ""}`,
       says: open.length ? (open.length === some.length ? "" : "Some have passed since.") : "All have passed since.",
     };
@@ -231,17 +271,15 @@ function pullLines(pulls, built, linked, began) {
         place: REVIEWS,
         kind: "reviewed",
         score: 1,
+        isSaid: true,
         note: noted(one, [DID[one.reviewed.state] ?? "Reviewed", one.by && `for ${one.by}`].filter(Boolean).join(" ")),
       });
     if (!one.mine || linked.has(one.url)) continue;
     const works = built
         .filter(({ branch, repo }) => branch && branch === one.branch && (!repo || repo === one.repo))
         .toSorted((a, b) => b.at - a.at),
-      work = works.find(({ title }) => tellsNews(title)) ?? works[0],
-      words =
-        work && tellsNews(work.title)
-          ? line(work.title, tellsNews(work.more ?? "") ? work.more : "")
-          : titled(one.title);
+      [work] = works,
+      words = { ...titled(one.title), isSaid: true }; // What it's called on GitHub, also where its session said more of it.
     for (const its of works) taken.add(its);
     if (one.merged >= began)
       lines.push({
@@ -280,6 +318,15 @@ const placeNames = new Set(PLACES.map(({ name }) => name));
 
 // ---- the day
 
+// What two lines on one thing share, though each says it its own way: "Emil's skills are on version 2.0, in Claude" and "Emil's skills are on version
+// 2.0, and our rules name them right".
+const SHARED = 4,
+  MOST_OF = 0.6; // Of the shorter one.
+const isSame = (a, b) => {
+  const [its, others] = [wordsOf(a.title), wordsOf(b.title)],
+    many = [...its].filter((word) => others.has(word)).length;
+  return many >= SHARED && many >= MOST_OF * Math.min(its.size, others.size);
+};
 // Two that say the same are one: three requests can have come out as one thing.
 function once(lines) {
   const kept = new Map();
@@ -302,7 +349,9 @@ const inOrder = (a, b) =>
 
 // `stories` are the log's (stories.js) and `main` the repo most were in, `built` what `builtIn` found, `pulls` the day's pull requests
 // (bin/pulls-today.mjs), and `working` who has a request that's still open. `pictureOf` looks for what a line can show and is asked only for
-// the bigger ones. Each group is { name, lines }, and a line { id, at, kind, title, says, note, asked, main, rough, picture, link, web }.
+// the bigger ones. It's { groups, counts, more, unsaid }: each group { name, lines }, a line { id, at, kind, title, says, note, asked, main, picture,
+// link, web }, `counts` how many there are of each kind and `more` how many of those have no line here, since they're answers, things to read or
+// have no words that make sense alone. `unsaid` are those of them that went live, as { id, title }, the biggest first.
 export function dayTold({
   stories,
   main = null,
@@ -353,8 +402,15 @@ export function dayTold({
   const areaBy = new Map(logged.filter(({ by, area }) => by && area).map(({ by, area }) => [by, area]));
   const seen = new Set(),
     unseen = (its) => its && !seen.has(its.src) && seen.add(its.src) && its; // A session's picture is of its biggest line, not of all it did.
-  const lines = once([...logged, ...failedIn(its, began), ...waiting, ...fromPulls]).map((one) => {
-    const { from, score, place, by, area = areaBy.get(by), ...rest } = one,
+  const found = once([...logged, ...failedIn(its, began), ...waiting, ...fromPulls]),
+    isTold = ({ isSaid, kind }) => isSaid && !ELSEWHERE.has(kind);
+  const whole = found.filter(isTold),
+    isNews = ({ kind, web }) => kind === "live" && !web,
+    first = whole.filter(
+      (one, i) => !isNews(one) || !whole.slice(0, i).some((other) => isNews(other) && isSame(one, other)),
+    );
+  const lines = first.map((one) => {
+    const { from, score, place, by, isSaid: _isSaid, area = areaBy.get(by), ...rest } = one,
       isMain = score >= MAIN,
       picture = isMain && from ? unseen(pictureOf(from)) : null,
       link = from ? linkOf(from) : null;
@@ -367,8 +423,15 @@ export function dayTold({
       ...(link && { link }),
     };
   });
-  return { groups: groupsOf(lines, isOurs ? main : null), counts: countsOf(lines) };
+  return {
+    groups: groupsOf(lines, isOurs ? main : null),
+    counts: countsOf(found),
+    more: found.length - whole.length,
+    unsaid: found.filter((one) => one.kind === "live" && !one.isSaid).map(({ id, title }) => ({ id, title })),
+  };
 }
+// What Activity tells and Today doesn't: neither changed anything.
+const ELSEWHERE = new Set(["answered", "read"]);
 function placeFor({ place, repo, area }, { isOurs, main }) {
   if (place === REVIEWS) return place;
   const its = repo ? repo[0].toUpperCase() + repo.slice(1) : ELSE;
@@ -420,12 +483,16 @@ const countsOf = (lines) => {
 // ---- how it's said
 
 export const linesIn = (day) => day.groups.reduce((sum, { lines }) => sum + lines.length, 0);
+// How many it doesn't tell, in words, or "" for none and for a page from before it left any out.
+export const moreIn = ({ more = 0 }) =>
+  more ? `${more.toLocaleString("en-US")} more ${more === 1 ? "is" : "are"} in Activity` : "";
 
 // The same in Markdown, for a phone, a session and whoever reads the doc as text. `address` makes a link of a path.
 const PICTURED = 3; // Of one group's, in a row under its list.
 const imageOf = ({ title, picture: { src, was } }) =>
   was ? `![Before](${was}) ![After](${src})` : `![${title.replace(/[[\]\\]/g, "")}](${src})`; // It's drawn as it stands, so nothing in it is marked as meant.
-export function dayText({ groups }, { literal, address }) {
+export function dayText({ groups, more }, { literal, address }) {
+  const rest = moreIn({ more });
   return groups
     .map(({ name, lines }) =>
       [
@@ -448,6 +515,7 @@ export function dayText({ groups }, { literal, address }) {
         .filter(Boolean)
         .join("\n\n"),
     )
+    .concat(rest ? `${groups.length ? "### And the rest\n\n" : ""}${rest}.` : [])
     .join("\n\n");
 }
 
@@ -459,22 +527,31 @@ const NEW_MAIN = 5, // As many big things as this since HQ last wrote the day's 
 // { at, known: [id] }, or null for a day with none yet.
 export function behindSays(day, told, clock) {
   const known = new Set(told?.known ?? []),
+    isNew = ({ id }) => !known.has(id),
     lines = day.groups.flatMap(({ lines }) => lines),
-    fresh = lines.filter(({ id }) => !known.has(id)),
-    big = fresh.filter(({ main }) => main),
-    rough = lines.filter(({ rough, kind }) => rough && kind === "live"); // The rest have no entry of their own to reword.
+    unsaid = day.unsaid.filter(isNew), // Shown to HQ once, since what it left alone the last time isn't worth a line.
+    fresh = [...lines.filter(isNew), ...unsaid],
+    big = fresh.filter(({ main }) => main);
   if (big.length < NEW_MAIN && fresh.length < NEW_ALL) return [];
   return [
     told
       ? `${fresh.length} new on Today since your words of ${clock(told.at)}`
-      : `Today has ${lines.length} things and no words of yours yet`,
+      : `Today has ${lines.length + unsaid.length} things and no words of yours yet`,
     ...big.slice(0, NEW_MAIN).map(({ title }) => `- ${title}`),
-    ...(rough.length ? [`Say these as the change someone would notice, each with the command after it:`] : []),
-    ...rough
-      .slice(0, NEW_MAIN)
-      .map(({ id, title }) => `- ${title}: activity add shipped "<words>" --id ${id} --at same`),
+    ...(unsaid.length
+      ? [
+          `Today leaves these out, with no words that make sense alone. Say the ones worth it in one whole sentence on what's different now, each with its command:`,
+        ]
+      : []),
+    ...unsaid.slice(0, NEW_MAIN).map(({ id, title }) => `- ${title}: ${rewordWith(id)}`),
   ];
 }
+export const rewordWith = (id) =>
+  askNumber(id)
+    ? `activity ask ${askNumber(id)} live "<words>"`
+    : `activity add shipped "<words>" --id ${id} --at same`;
+// Every id HQ was shown, for `known`.
+export const knownIn = ({ groups, unsaid }) => [...groups.flatMap(({ lines }) => lines), ...unsaid].map(({ id }) => id);
 
 // The lines of a day that aren't in another telling of it.
 export function newIn(day, was) {
