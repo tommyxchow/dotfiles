@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { githubTests } from "./github-tests.mjs";
+import { githubTests, secondsOf } from "./github-tests.mjs";
+import { patience } from "../herdr-app/test/patience.mjs";
 
 const root = tempFolder("github-tests-").replaceAll("\\", "/"); // As an address has them.
 writeFileSync(
@@ -437,6 +438,19 @@ test("what a killed run left goes with a later one", async (t) => {
   git(mine, "push", "-q", "origin", "HEAD:refs/heads/before-push/1700000000-1-aaaaaaa", `HEAD:refs/heads/${recent}`);
   await go();
   // The run doesn't wait for that, so it can end a moment later.
-  for (const end = Date.now() + 20_000; left().includes("1700000000") && Date.now() < end;) await sleep(20);
+  for (const waits = patience(); left().includes("1700000000") && waits();) await sleep(20);
   assert.deepEqual(left().split("\n"), [recent, "main"]);
+});
+
+test("the list of seconds has the middle time of each file on Windows and on Linux, and keeps what no log has", () => {
+  const suite = (seconds) => `2026-12-31T18:01:05.1Z ##[group]a.test.sh passed in ${seconds}s\n`,
+    file = (name, seconds) => `2026-12-31T18:01:05.1Z took ${seconds}s ${name}.test.mjs\n`;
+  assert.equal(
+    secondsOf(
+      "90 40 gone.test.sh\n25 20 b/one.test.mjs\n5 7 a.test.sh\n",
+      [suite(300), suite(100) + file("b/one", "61.4"), suite(120) + file("new", "8.0")],
+      [file("b/one", "30.2")],
+    ),
+    "120 7 a.test.sh\n90 40 gone.test.sh\n61 30 b/one.test.mjs\n8 0 new.test.mjs\n",
+  );
 });

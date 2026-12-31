@@ -1,193 +1,223 @@
-112 plugins/tc/skills/hq/hq-wait.test.sh
-111 herdr-app/test/stopped-saves-later.test.mjs
-108 plugins/tc/skills/hq/hq-wait-notices.test.sh
-100 plugins/tc/skills/hq/hq-wait-random.test.sh
-98 .github/run-tests.test.sh
-98 herdr-app/test/stopped-saves-replace.test.mjs
-70 herdr-app/test/typed-through.test.mjs
-89 herdr-app/mods/tc-docs/comments.test.mjs
-88 herdr-app/test/last-comment.test.mjs
-87 plugins/tc/skills/hq/start-worker.test.sh
-85 plugins/tc/skills/hq/finished-workers-prs.test.sh
-83 herdr-app/cloud.test.sh
-81 herdr-app/mods/tc-docs/panel.test.mjs
-81 herdr-app/mods/tc-docs/scrolling-pictures.test.mjs
-78 bin/phone-picks.test.mjs
-77 bin/push-watch-others.test.sh
-75 install.test.sh
-73 bin/push-watch.test.sh
-71 herdr-app/mods/tc-side/sections.test.mjs
-71 plugins/tc/skills/hq/hooks.test.sh
-69 herdr-app/photos.test.sh
-69 herdr-app/test/any-order-board.test.mjs
-68 herdr-app/mods/tc-side/home.test.mjs
-63 plugins/tc/skills/hq/finished-workers.test.sh
-62 herdr-app/mods/tc-side/work.test.mjs
-62 herdr-app/try.test.sh
-60 herdr-app/photos-saves.test.sh
-60 herdr-app/test/any-order.test.mjs
-59 herdr-app/mods/tc-docs/scrolling-random-1.test.mjs
-58 herdr-app/test/every-press-inbox.test.mjs
-57 herdr-app/test/comment-saves.test.mjs
-57 herdr-app/test/comments-any-order-send.test.mjs
-57 herdr-app/test/every-press-home.test.mjs
-56 herdr-app/mods/tc-docs/scrolling-random-2.test.mjs
-56 plugins/tc/skills/hq/finished-workers-closes.test.sh
-55 herdr-app/try-ends.test.sh
-54 herdr-app/mods/tc-side/hills-day.test.mjs
-54 herdr-app/photos-runs.test.sh
-53 plugins/tc/skills/hq/inbox-check.test.sh
-53 plugins/tc/skills/hq/restart.test.sh
-51 herdr-app/mods/tc-docs/today-page.test.mjs
-50 bin/push-watch-not-run.test.sh
-46 herdr-app/mods/tc-docs/home-page-2.test.mjs
-46 herdr-app/mods/tc-docs/home-page-3.test.mjs
-46 herdr-app/mods/tc-docs/home-page.test.mjs
-46 plugins/tc/skills/hq/save-close.test.sh
-45 bin/push-watch-pushes.test.sh
-45 herdr-app/test/comments-any-order.test.mjs
-45 plugins/tc/skills/hq/finished-workers-shared.test.sh
-44 .claude/hooks/merge-guard.test.sh
-43 .claude/hooks/push-guard.test.sh
-42 herdr-app/test/any-order-more.test.mjs
-42 herdr-app/test/stopped-saves.test.mjs
-41 herdr-app/install-mods.test.sh
-41 herdr-app/mods/tc-docs/answers.test.mjs
-40 herdr-app/test/last-key.test.mjs
-39 herdr-app/badge-cache.test.mjs
-39 herdr-app/badge-runs.test.mjs
-39 herdr-app/test/every-press-board.test.mjs
-39 herdr-app/test/sends-any-order.test.mjs
-39 plugins/tc/skills/hq/finished-workers-asks.test.sh
-38 bin/activity-find.test.mjs
-38 herdr-app/badge.test.mjs
-37 herdr-app/mods/tc-changes/panel.test.mjs
-35 herdr-app/try-starts.test.sh
-35 plugins/tc/skills/uat/picture.test.mjs
-34 .github/linux-tests.test.sh
-34 linux.test.sh
-33 .github/github-tests.test.mjs
-33 herdr-app/bundle-mods.test.sh
-32 herdr-app/mods/tc-docs/old-texts.test.mjs
-32 herdr-app/mods/tc-docs/scrolling.test.mjs
-31 herdr-app/mods/tc-docs/scrolling-wide.test.mjs
-30 .claude/hooks/rm-guard.test.sh
-30 bin/docs-history.test.mjs
-30 bin/push-watch-no-ci.test.sh
-30 herdr-app/test/last-key-twice.test.mjs
-29 bin/cloud-sessions.test.mjs
-27 herdr-app/mods/tc-docs/activity-page.test.mjs
-26 herdr-app/mods/tc-docs/close-up.test.mjs
-26 herdr-app/test/last-key-reload.test.mjs
-25 bin/push-watch-asks.test.sh
-25 plugins/tc/skills/hq/pickup.test.sh
-24 bin/activity-answers.test.mjs
-24 bin/phone-doc.test.mjs
-24 herdr-app/mods/tc-docs/board.test.mjs
-24 herdr-app/test/last-key-save.test.mjs
-22 git/hooks/pre-push.test.sh
-22 herdr-app/badge-push.test.mjs
-22 herdr-app/test/last-key-away.test.mjs
-22 herdr-app/test/last-key-late.test.mjs
-22 herdr-app/test/last-key-kept.test.mjs
-21 plugins/tc/skills/hq/orphans.test.sh
-21 plugins/tc/skills/hq/start-cloud.test.sh
-20 bin/docs-backup-retry.test.mjs
-20 bin/docs-backup-secrets.test.mjs
-20 bin/docs-backup-status.test.mjs
-20 herdr-app/mods/tc-side/hills-strip.test.mjs
-20 herdr-app/test/last-key-cut.test.mjs
-20 herdr-app/test/last-key-doc.test.mjs
-18 .claude/statusline-command.test.sh
-18 herdr-app/mods/tc-docs/home-agents.test.mjs
-18 herdr-app/test/board-in-window.test.mjs
-18 opencode/tc-context.test.mjs
-18 herdr-app/test/last-key-gone.test.mjs
-17 .claude/hooks/stdin.test.mjs
-17 .github/type-check.test.sh
-17 herdr-app/mods/tc-docs/doc-pictures.test.mjs
-16 bin/docs-backup-state.test.mjs
-16 herdr-app/mods/tc-docs/home-cards.test.mjs
-15 herdr-app/mac-photos.test.sh
-15 herdr-app/mods/tc-changes/focus-drafts.test.mjs
-15 herdr-app/mods/tc-changes/reader-view.test.mjs
-15 herdr-app/parts/parts.test.mjs
-14 bin/docs-backup-pictures.test.mjs
-14 herdr-app/mods/tc-changes/focus-lines.test.mjs
-13 bin/activity-today.test.mjs
-13 bin/leak-check.test.mjs
-13 herdr-app/mods/tc-side/hills-moves.test.mjs
-13 herdr-app/test/last-key-tenth.test.mjs
-10 herdr-app/test/last-key-stopped.test.mjs
-12 .claude/hooks/pipe-guard.test.sh
-12 bin/activity-branches.test.mjs
-12 herdr-app/mods/tc-changes/focus-walk-1.test.mjs
-12 herdr-app/mods/tc-changes/focus-walk-2.test.mjs
-12 herdr-app/mods/tc-changes/focus-walk-3.test.mjs
-12 herdr-app/mods/tc-side/agents.test.mjs
-11 bin/docs-backup-allow.test.mjs
-11 bin/docs-backup-later.test.mjs
-11 git/hooks/pre-commit.test.sh
-11 herdr-app/mods/tc-docs/onward.test.mjs
-11 herdr-app/mods/tc-docs/page-weight.test.mjs
-11 herdr-app/mods/tc-side/usage-foot.test.mjs
-10 bin/docs-backup-changes.test.mjs
-10 herdr-app/mods/tc-changes/focus-view.test.mjs
-10 herdr-app/mods/tc-docs/in-order.test.mjs
-10 herdr-app/mods/tc-docs/replies.test.mjs
-10 herdr-app/shared/focus-packages.test.mjs
-10 herdr-app/win.test.mjs
-10 plugins/tc/skills/tldr/report.test.mjs
-9 .claude/hooks/package-guard.test.sh
-9 bin/docs-backup-history.test.mjs
-9 herdr-app/mods/tc-changes/invariants.test.mjs
-9 herdr-app/mods/tc-side/reviews.test.mjs
-9 herdr-app/mods/tc-tabs/tabs.test.mjs
-9 hex/setup.test.mjs
-8 bin/activity.test.mjs
-8 bin/docs-backup-list.test.mjs
-8 bin/docs-backup-reports.test.mjs
-8 bin/docs-backup-rescan.test.mjs
-8 bin/docs-backup.test.mjs
-8 herdr-app/guide.test.mjs
-8 herdr-app/mods/tc-docs/pages-apart.test.mjs
-8 herdr-app/mods/tc-side/finish.test.mjs
-8 herdr-app/shared/focus-files.test.mjs
-8 install-claude-config.test.sh
-7 bin/docs-backup-unreadable.test.mjs
-7 bin/docs-pictures.test.mjs
-7 herdr-app/mods/tc-changes/focus-copies.test.mjs
-7 herdr-app/mods/tc-changes/report-view.test.mjs
-7 herdr-app/mods/tc-files/editing.test.mjs
-6 .claude/hooks/window-guard.test.sh
-6 herdr-app/kitchen-page.test.mjs
-6 herdr-app/mods/tc-docs/was-random.test.mjs
-6 herdr-app/mods/tc-side/leftovers.test.mjs
-6 herdr-app/mods/tc-side/watch-folder.test.mjs
-6 herdr-app/stress.test.mjs
-6 install-fonts.test.sh
-5 bin/activity-push.test.mjs
-5 bin/usage-days.test.mjs
-5 herdr-app/mods/tc-docs/analytics-page.test.mjs
-5 herdr-app/mods/tc-docs/saved-docs.test.mjs
-5 herdr-app/mods/tc-files/panel.test.mjs
-5 herdr-app/mods/tc-side/cloud.test.mjs
-5 herdr-app/mods/tc-side/vitals.test.mjs
-5 herdr-app/try-safe/idle.test.mjs
-5 plugins/tc/skills/hq/sleep-now.test.sh
-5 plugins/tc/skills/uat/diagram.test.mjs
-4 bin/slow-steps.test.mjs
-4 bin/today.test.mjs
-4 bin/wait-for.test.sh
-4 herdr-app/in-linux.test.mjs
-4 herdr-app/mods/tc-docs/home-pictures.test.mjs
-4 herdr-app/mods/tc-docs/pins.test.mjs
-4 herdr-app/mods/tc-side/hills-roam.test.mjs
-4 herdr-app/shared/drawings-there.test.mjs
-4 herdr-app/shared/page-buttons.test.mjs
-4 install-turn.test.sh
-2 install-sweep.test.sh
-1 .claude/hooks/activity-close.test.sh
-1 .claude/hooks/activity-said.test.sh
-1 .claude/hooks/shell-parse-guard.test.sh
-1 machine-tools.test.sh
+230 36 plugins/tc/skills/hq/hq-wait.test.sh
+198 34 plugins/tc/skills/hq/start-worker.test.sh
+194 14 .claude/hooks/stdin.test.mjs
+165 19 plugins/tc/skills/hq/hq-wait-notices.test.sh
+161 113 bin/phone-picks.test.mjs
+159 28 plugins/tc/skills/hq/restart.test.sh
+121 38 .github/run-tests.test.sh
+117 70 herdr-app/test/typed-through.test.mjs
+113 18 install.test.sh
+107 16 install-upgrade.test.sh
+98 14 bin/docs-history.test.mjs
+95 10 plugins/tc/skills/cleanup/finished-folders-held.test.mjs
+93 29 herdr-app/test/comment-saves.test.mjs
+88 35 herdr-app/test/stopped-saves-replace.test.mjs
+88 24 herdr-app/test/stopped-saves.test.mjs
+85 12 bin/push-watch-others.test.sh
+82 125 plugins/tc/skills/hq/hq-wait-random.test.sh
+81 41 herdr-app/mods/tc-docs/panel.test.mjs
+76 15 opencode/tc-context.test.mjs
+71 43 herdr-app/test/last-key-twice.test.mjs
+71 40 herdr-app/mods/tc-side/sections.test.mjs
+69 17 bin/push-watch.test.sh
+66 34 herdr-app/test/last-comment.test.mjs
+66 14 herdr-app/install-mods.test.sh
+64 11 bin/push-watch-not-run.test.sh
+63 14 plugins/tc/skills/hq/finished-workers.test.sh
+63 12 plugins/tc/skills/hq/finished-workers-closes.test.sh
+62 11 plugins/tc/skills/hq/finished-workers-asks.test.sh
+59 27 herdr-app/mods/tc-side/home.test.mjs
+59 26 herdr-app/test/sends-any-order.test.mjs
+58 40 herdr-app/test/every-press-inbox.test.mjs
+58 25 herdr-app/mods/tc-docs/scrolling-random-2.test.mjs
+58 21 herdr-app/test/last-key-away.test.mjs
+58 13 herdr-app/photos-saves.test.sh
+57 124 herdr-app/badge-runs.test.mjs
+57 11 herdr-app/photos.test.sh
+56 31 herdr-app/mods/tc-docs/comments.test.mjs
+56 25 herdr-app/mods/tc-docs/scrolling-random-1.test.mjs
+56 4 herdr-app/mods/tc-changes/focus-walk-2.test.mjs
+55 50 herdr-app/test/stopped-saves-later.test.mjs
+54 24 herdr-app/test/last-key-cut.test.mjs
+53 28 herdr-app/test/last-key-late.test.mjs
+52 7 plugins/tc/skills/hq/finished-workers-shared.test.sh
+51 19 herdr-app/test/any-order-more.test.mjs
+51 11 herdr-app/try-ends.test.sh
+51 5 plugins/tc/skills/cleanup/finished-folders.test.mjs
+49 22 herdr-app/test/any-order.test.mjs
+49 16 plugins/tc/skills/hq/inbox-check.test.sh
+49 8 herdr-app/mods/tc-changes/reader-view.test.mjs
+48 23 herdr-app/test/last-key-doc.test.mjs
+48 23 herdr-app/test/last-key-gone.test.mjs
+48 21 herdr-app/mods/tc-docs/scrolling-pictures.test.mjs
+48 7 plugins/tc/skills/hq/hooks.test.sh
+47 27 herdr-app/mods/tc-side/work.test.mjs
+47 5 herdr-app/mods/tc-changes/focus-lines.test.mjs
+46 19 herdr-app/test/comments-any-order-send.test.mjs
+45 12 .claude/hooks/merge-guard.test.sh
+45 7 plugins/tc/skills/hq/finished-workers-prs.test.sh
+45 5 herdr-app/mods/tc-changes/focus-drafts.test.mjs
+45 5 herdr-app/mods/tc-changes/focus-walk-3.test.mjs
+44 12 herdr-app/cloud.test.sh
+44 9 .github/github-tests.test.mjs
+44 7 bin/docs-backup-secrets.test.mjs
+43 21 herdr-app/mods/tc-docs/today-page.test.mjs
+43 17 plugins/tc/skills/uat/picture.test.mjs
+43 3 .claude/hooks/push-guard.test.sh
+42 29 herdr-app/test/every-press-home.test.mjs
+42 26 herdr-app/mods/tc-docs/home-page.test.mjs
+40 5 bin/docs-backup-status.test.mjs
+39 8 herdr-app/try.test.sh
+39 4 herdr-app/mods/tc-side/finish.test.mjs
+39 2 bin/activity-branches.test.mjs
+38 23 herdr-app/test/last-key-reload.test.mjs
+38 22 herdr-app/test/last-key.test.mjs
+38 6 herdr-app/mods/tc-changes/focus-walk-1.test.mjs
+38 3 herdr-app/mods/tc-changes/focus-copies.test.mjs
+36 18 herdr-app/mods/tc-docs/answers.test.mjs
+36 1 herdr-app/mods/tc-side/on-pc.test.mjs
+35 21 herdr-app/mods/tc-side/hills-day.test.mjs
+35 8 herdr-app/photos-runs.test.sh
+35 6 linux.test.sh
+35 1 herdr-app/shared/serifs.test.mjs
+34 20 herdr-app/test/comments-any-order.test.mjs
+34 3 bin/docs-backup-later.test.mjs
+34 3 bin/docs-backup-retry.test.mjs
+34 3 herdr-app/badge.test.mjs
+33 9 herdr-app/mods/tc-docs/doc-pictures.test.mjs
+33 3 bin/docs-backup-pictures.test.mjs
+33 3 bin/push-watch-no-ci.test.sh
+32 20 herdr-app/test/any-order-board.test.mjs
+32 14 bin/activity-find.test.mjs
+32 3 bin/docs-backup-changes.test.mjs
+31 18 herdr-app/test/done-any-order.test.mjs
+31 16 herdr-app/mods/tc-docs/scrolling-wide.test.mjs
+31 9 bin/push-watch-pushes.test.sh
+30 11 bin/activity-answers.test.mjs
+30 2 bin/activity-push.test.mjs
+29 16 herdr-app/mods/tc-docs/home-page-3.test.mjs
+29 7 .github/linux-tests.test.sh
+29 3 bin/docs-backup-allow.test.mjs
+28 14 herdr-app/mods/tc-changes/panel.test.mjs
+28 13 bin/cloud-sessions.test.mjs
+28 10 herdr-app/test/last-key-save.test.mjs
+28 4 bin/phone-doc.test.mjs
+28 4 plugins/tc/skills/hq/save-close.test.sh
+27 6 herdr-app/badge-cache.test.mjs
+27 3 bin/docs-backup-list.test.mjs
+27 3 bin/docs-backup-unreadable.test.mjs
+27 3 herdr-app/badge-push.test.mjs
+26 13 herdr-app/test/last-key-tenth.test.mjs
+26 2 bin/docs-backup-history.test.mjs
+25 13 herdr-app/mods/tc-docs/scrolling.test.mjs
+25 4 bin/docs-backup-state.test.mjs
+25 4 herdr-app/mods/tc-changes/focus-view.test.mjs
+25 4 herdr-app/try-starts.test.sh
+24 14 herdr-app/mods/tc-docs/board.test.mjs
+24 13 herdr-app/mods/tc-docs/home-page-2.test.mjs
+24 10 herdr-app/mods/tc-docs/activity-page.test.mjs
+24 9 herdr-app/mods/tc-docs/old-texts.test.mjs
+24 6 bin/activity-today.test.mjs
+23 8 herdr-app/bundle-mods.test.sh
+23 5 git/hooks/pre-push.test.sh
+23 3 bin/docs-backup-rescan.test.mjs
+23 2 bin/push-watch-asks.test.sh
+23 2 herdr-app/in-linux.test.mjs
+22 12 herdr-app/test/every-press-board.test.mjs
+22 3 herdr-app/win.test.mjs
+22 2 bin/docs-backup-reports.test.mjs
+21 18 .github/no-runaway.test.sh
+21 3 .claude/hooks/rm-guard.test.sh
+21 2 bin/docs-backup.test.mjs
+21 2 hex/setup.test.mjs
+21 1 plugins/tc/skills/hq/orphans.test.sh
+20 16 bin/wait-for.test.sh
+20 3 herdr-app/mods/tc-changes/report-view.test.mjs
+19 5 plugins/tc/skills/hq/start-cloud.test.sh
+18 8 bin/old-scratch.test.mjs
+17 4 plugins/tc/skills/hq/pickup.test.sh
+17 1 plugins/tc/skills/tldr/report.test.mjs
+16 2 herdr-app/mac-photos.test.sh
+15 12 herdr-app/mods/tc-docs/home-agents.test.mjs
+15 1 plugins/tc/skills/retro/day.test.mjs
+14 13 plugins/tc/skills/hq/hold-awake.test.sh
+14 7 herdr-app/mods/tc-side/hills-strip.test.mjs
+14 3 bin/leak-check.test.mjs
+13 6 herdr-app/shared/focus-packages.test.mjs
+13 5 herdr-app/test/board-in-window.test.mjs
+13 3 git/hooks/pre-commit.test.sh
+13 3 herdr-app/stress.test.mjs
+13 2 .claude/statusline-command.test.sh
+13 1 herdr-app/mods/tc-docs/pictures.test.mjs
+12 4 codex/hooks.test.mjs
+12 1 bin/activity-commits.test.mjs
+11 3 .github/type-check.test.sh
+10 2 bin/activity.test.mjs
+9 4 herdr-app/mods/tc-docs/onward.test.mjs
+9 3 herdr-app/guide.test.mjs
+9 3 herdr-app/mods/tc-changes/invariants.test.mjs
+9 1 herdr-app/mods/tc-side/leftovers.test.mjs
+8 15 herdr-app/mods/tc-docs/close-up.test.mjs
+8 5 herdr-app/parts/parts.test.mjs
+8 5 herdr-app/shared/close-check.test.mjs
+8 4 .claude/hooks/lasting-wish.test.sh
+8 3 herdr-app/mods/tc-side/hills-moves.test.mjs
+8 3 herdr-app/mods/tc-side/reviews.test.mjs
+8 3 herdr-app/try-safe/idle.test.mjs
+8 2 herdr-app/mods/tc-docs/home-cards.test.mjs
+7 8 plugins/tc/skills/uat/walk.test.mjs
+7 5 herdr-app/mods/tc-side/agents.test.mjs
+7 3 .claude/hooks/pipe-guard.test.sh
+7 2 herdr-app/kitchen-page.test.mjs
+7 2 herdr-app/mods/tc-side/usage-foot.test.mjs
+7 1 .claude/hooks/package-guard.test.sh
+7 1 herdr-app/mods/tc-docs/commits.test.mjs
+7 1 herdr-app/shared/idle-shells.test.mjs
+7 1 plugins/tc/skills/hq/sleep-now.test.sh
+6 6 herdr-app/mods/tc-docs/page-weight.test.mjs
+6 4 herdr-app/mods/tc-docs/replies.test.mjs
+6 4 herdr-app/test/room.test.mjs
+6 3 herdr-app/mods/tc-tabs/tabs.test.mjs
+6 3 herdr-app/shared/focus-files.test.mjs
+6 3 herdr-app/shared/focus-list.test.mjs
+6 1 bin/slow-steps.test.mjs
+6 1 herdr-app/mods/tc-files/check-file.test.mjs
+6 1 herdr-app/mods/tc-files/panel.test.mjs
+6 1 herdr-app/mods/tc-side/vitals.test.mjs
+5 4 herdr-app/mods/tc-docs/analytics-page.test.mjs
+5 4 herdr-app/mods/tc-docs/pages-apart.test.mjs
+5 4 herdr-app/shared/open-editor.test.mjs
+5 3 herdr-app/mods/tc-side/watch-folder.test.mjs
+5 1 herdr-app/mods/tc-docs/listing.test.mjs
+5 1 herdr-app/test/temp-folder.test.mjs
+4 3 herdr-app/shared/focus.test.mjs
+4 3 plugins/tc/skills/uat/diagram.test.mjs
+4 2 bin/docs-pictures.test.mjs
+4 2 bin/usage-days.test.mjs
+4 2 herdr-app/mods/tc-docs/in-order.test.mjs
+4 2 herdr-app/mods/tc-docs/was-random.test.mjs
+4 2 herdr-app/mods/tc-side/cloud.test.mjs
+4 2 herdr-app/shared/focus-parts.test.mjs
+4 1 .claude/hooks/window-guard.test.sh
+4 1 herdr-app/mods/tc-side/small-picture.test.mjs
+4 1 herdr-app/shared/drawings-there.test.mjs
+4 1 herdr-app/shared/report-file.test.mjs
+4 1 install-fonts.test.sh
+3 2 herdr-app/mods/tc-docs/run-list.test.mjs
+3 2 herdr-app/mods/tc-files/editing.test.mjs
+3 2 herdr-app/shared/markdown-pictures.test.mjs
+3 2 install-turn.test.sh
+3 1 bin/today.test.mjs
+3 1 herdr-app/mods/tc-docs/groups.test.mjs
+3 1 herdr-app/mods/tc-side/let-finish.test.mjs
+3 1 herdr-app/shared/activity-view.test.mjs
+3 1 herdr-app/shared/at-most.test.mjs
+3 1 herdr-app/shared/cheer.test.mjs
+3 1 herdr-app/shared/pull-commits.test.mjs
+3 1 herdr-app/test/doc-move-retry.test.mjs
+3 1 herdr-app/used.test.mjs
+3 1 herdr-app/windows.test.mjs
+3 1 plugins/tc/skills/hq/transcripts.test.mjs
+3 1 plugins/tc/skills/hq/turn-check.test.mjs
+0 24 herdr-app/test/last-key-kept.test.mjs
+0 6 herdr-app/test/last-key-stopped.test.mjs
