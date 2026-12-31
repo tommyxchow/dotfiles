@@ -196,12 +196,16 @@ const TERMINAL = new RegExp(`^(- [^:]*?) \\(((?:${MACHINE}/)?${ID})\\)(?=[^:]*:)
 // "- **231.** agents-list (live now): what stands beside it? …" asks about a look that's already live with HQ's pick. That exact mark, right before
 // the line's first colon, is all that says so: "live now" anywhere else is only words. A doc has it at the end of the question's heading (shared/questions.js).
 const LIVE = /^(- [^:(]*?) *\(live now\)(?=:)/;
+// Something you do yourself, which only HQ can say: "- **9.** note (to do): paste tonight's note". A Done on its row answers it, so one that isn't marked
+// has none, however it reads: on "approve deleting the backups" that would be a yes.
+const TO_DO = /^(- [^:(]*?) *\(to do\)(?=:)/;
 // When it was asked, "- **487.** today-page, 12/28: …", which isn't what it asks.
 const ASKED = /^(- (?:\*\*)?\d+\.?(?:\*\*)?\.? [\w-]+), \d{1,2}\/\d{1,2}(?=:)/;
 // Keep a word like "(today)" with the question before looseOne strips date asides.
 const unmarked = (line) =>
   line
     .replace(LIVE, "$1")
+    .replace(TO_DO, "$1")
     .replace(ASKED, "$1")
     .replace(/^(- \**\d+\.?\** [\w-]+) (\([^()\s:]*[a-z][^()\s:]*\)): /i, "$1: $2 ");
 
@@ -332,6 +336,13 @@ export function questionsOn(board, home) {
         doc: doc ? home + doc : null,
         ...(needsOwnAnswer(written) && { alone: true }),
         ...(LIVE.test(words) && { live: true }),
+        // Marked by mistake, it still has none where there's more to say than that it's done.
+        ...(TO_DO.test(words) &&
+          !loose &&
+          !options &&
+          !doc &&
+          !/\?|[\s(]a\b.*\/\s*b\b/i.test(show(says)) &&
+          !needsOwnAnswer(written) && { toDo: true }),
       };
     })
     .filter(Boolean);

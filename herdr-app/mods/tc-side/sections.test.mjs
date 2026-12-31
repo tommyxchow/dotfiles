@@ -219,6 +219,177 @@ test("a question with no choices to read opens its doc, or when it names none th
   assert.deepEqual(host.ran, [[`tc-docs.read=${needs[1].path}`, undefined]]);
 });
 
+test("something to do with nothing to pick has a Done button, and one press answers it", async () => {
+  const { row, cx, sent } = await answerHQ({
+    files: {
+      [BOARD]: `## Needs you\n- 9. note (to do): paste tonight's note in the work chat.\n- 10. fonts (to do): which font? In ~/.claude/plans/picks.md.\n- 12. card (to do): renew the card.\n- 13. look (to do): tidy the look. In ~/.claude/plans/picks.md.\n`,
+      [PICKS]: "# Picks",
+    },
+  });
+  assert.deepEqual(
+    ["9", "10", "12", "13"].map((id) => text(row(`done-${id}`) ?? "")),
+    ["Done", "", "Done", ""],
+    "a question wants words, and one that names a doc is dealt with there",
+  );
+  for (const id of ["9", "12"]) {
+    click(row(`done-${id}`), cx);
+    await settle();
+  }
+  assert.equal(sent.length, 2);
+  // With what was done, since HQ can have given the number to something else by the time it's read.
+  assert.match(sent[0][2], /^9: Done \(paste tonight's note in the work chat\)$/im);
+  assert.match(sent[1][2], /^12: Done \(renew the card\)$/im);
+  assert.deepEqual([row("done-9"), row("own-9")], [null, null]);
+  assert.ok(!host.ran.some(([command]) => command.startsWith("tc-docs.read=")), "nor did its row open the doc");
+  const picks = await answerHQ();
+  assert.ok(picks.row("question-9") && !picks.row("done-9"), "one with choices has those");
+  // Nor does one HQ didn't mark, whose Done could be a yes to something, or one that's marked by mistake.
+  for (const asks of ["a: approve deleting the old backups", "a: paste the note", "a (to do): is it ready to ship?"])
+    assert.ok(!(await answerHQ({ files: { [BOARD]: `## Needs you\n- 9. ${asks}\n` } })).row("done-9"), asks);
+});
+
+test("a Done that waits behind a draft in HQ says what it was for, though the number asks something else by then", async () => {
+  const files = { [BOARD]: "## Needs you\n- 9. note (to do): paste tonight's note in the work chat.\n" },
+    went = [];
+  let box = "draft";
+  const { cx, row, sections } = await answerHQ({
+    files,
+    hc: async (args) => (args[0] === "send" && went.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+  });
+  host.state.boxes = () => box;
+  cx.sleep = () => settle();
+  click(row("done-9"), cx);
+  cx.frames();
+  for (let i = 0; i < 10; i++) await settle();
+  assert.equal(went.length, 0);
+  files[BOARD] = "## Needs you\n- 9. shop: publish the shop.\n";
+  await sections.inbox.load(cx);
+  box = "empty";
+  for (let i = 0; i < 60; i++) await settle();
+  for (const words of went) assert.match(words, /^9: Done \(paste tonight's note in the work chat\)$/im);
+});
+
+test("a Done pressed on a line another window has read anew goes nowhere", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: nextAt() });
+  const files = { [BOARD]: "## Needs you\n- 9. note (to do): paste tonight's note in the work chat.\n" },
+    { cx, row, sent } = await answerHQ({ files }),
+    other = await panel(cx, true);
+  await other.load(cx);
+  const done = row("done-9");
+  t.mock.timers.tick(50);
+  files[BOARD] = "## Needs you\n- 9. note (to do): delete the old notes.\n";
+  await other.load(cx);
+  click(done, cx);
+  for (let i = 0; i < 4; i++) {
+    await settle();
+    cx.frames?.();
+  }
+  assert.equal(sent.length, 0);
+});
+
+test("an answer opened to be changed has no Done, since that would leave the first one standing", async () => {
+  const page = await answerHQ({
+      files: {
+        [BOARD]: "## Needs you\n- 9. note (to do): paste tonight's note.\n- 12. card (to do): renew the card.\n",
+      },
+    }),
+    { cx, row, sections } = page;
+  sections.answering.reopen({
+    id: "9",
+    key: "k9",
+    title: "Paste tonight's note",
+    pick: null,
+    note: "on Friday",
+    at: Date.now() - 5000,
+    by: "note",
+    row: "r1",
+  });
+  sections.inbox.write(cx);
+  type("", cx);
+  click(row("question-row-12"), cx);
+  sections.inbox.write(cx);
+  await settle();
+  const again = sections.inbox.answers().groups.find((group) => group.again);
+  assert.ok(again);
+  assert.doesNotMatch(text(sections.inbox.question(theme(), again, again.asks[0], 308)), /Done/);
+});
+
+// The row was drawn before what each does, and its Done pressed after.
+test("a late press on Done writes over nothing, and sends nothing you didn't see", async () => {
+  const { setAside } = await loadMod("../shared/at-rest.js");
+  const board = (line) => `## Needs you\n- 9. note (to do): ${line}\n`,
+    TO_DO = "paste tonight's note in the work chat.",
+    said = () => Object.values(host.state.shared["tc.side.answers"]?.said ?? {}).map(({ note }) => note);
+  const typed = ({ row, cx, sections }, words) => {
+    unfold(row, "9", cx);
+    type(words, cx);
+    sections.inbox.write(cx);
+    cx.frames?.();
+  };
+  const now = (line) => async (page) => {
+    const read = host.state.readTextFile;
+    host.state.readTextFile = async (path) => (path === BOARD ? (line ? board(line) : "## Needs you\n") : read(path));
+    await page.sections.inbox.load(page.cx);
+  };
+  for (const [what, act, notes, sends] of [
+    ["words kept for later", (page) => (typed(page, "not yet"), unfold(page.row, "9", page.cx)), ["not yet"], 0],
+    ["words still in the box", ({ row, cx }) => (unfold(row, "9", cx), type("not yet", cx)), null, 0],
+    [
+      "a Send under way",
+      (page) => (typed(page, "not yet"), unfold(page.row, "9", page.cx), tap(page.row("send-9"), page.cx)),
+      ["not yet"],
+      1,
+    ],
+    [
+      "an answer that has gone",
+      async (page) => {
+        typed(page, "on Friday");
+        enter(page.cx);
+        await settle();
+      },
+      ["on Friday"],
+      1,
+    ],
+    ["a question worded anew", now("should the note go to the whole team?"), [], 0],
+    ["something else to do", now("delete the old key."), [], 0],
+    ["a question that's gone", now(null), [], 0],
+    [
+      "one you've set aside",
+      ({ sections }) => {
+        const [ask] = sections.inbox.answers().groups[0].asks;
+        setAside(nameOfAsked(ask), null);
+      },
+      [],
+      0,
+    ],
+    [
+      "words from Home while Herdr has no layout yet",
+      ({ sections }) => {
+        const [ask] = sections.inbox.answers().groups[0].asks,
+          id = nameOfAsked(ask);
+        writeDown({ box: "home 9", id, words: "not yet, on Friday", had: "", read: null, ask, at: Date.now() });
+        host.state.machines = [{ name: null, layout: "connecting" }];
+      },
+      [],
+      0,
+    ],
+  ]) {
+    const page = await answerHQ({ files: { [BOARD]: board(TO_DO) } }),
+      done = page.row("done-9");
+    assert.ok(done);
+    await act(page);
+    click(done, page.cx);
+    for (let i = 0; i < 4; i++) {
+      await settle();
+      page.cx.frames?.();
+    }
+    assert.ok(!page.sent.some(([, , words]) => /Done/.test(words)), what);
+    assert.equal(page.sent.length, sends, what);
+    if (notes) assert.deepEqual(said().filter(Boolean), notes, what);
+    else assert.ok(!said().includes("Done"), what);
+  }
+});
+
 test("a closed question shows a button that opens its doc at that question, and opens nothing else", async () => {
   const { row, cx } = await open();
   let stopped = 0;
@@ -4773,7 +4944,7 @@ test("Use all recommended leaves out a question that can't be undone", async (t)
 
 test("Use all recommended says which question it leaves for having nothing to pick", async (t) => {
   const { row, press, write, over, later } = await pointed(t);
-  await write(NINE, TEN, "- 12. hq: remove the two fonts");
+  await write(NINE, TEN, "- 12. hq: which two fonts go?");
   over(false);
   later(50);
   assert.match(row("recommend-all").tip, /^Pick 9A, 10A$/m);
@@ -4784,13 +4955,25 @@ test("Use all recommended says which question it leaves for having nothing to pi
   assert.match(text(row("question-row-12")), /Nothing to pick here, so it needs your own words/);
 });
 
+test("something to do isn't said to need your own words, since it has its Done", async (t) => {
+  const { row, press, write, over, later } = await pointed(t);
+  await write(NINE, TEN, "- 12. hq (to do): remove the two fonts");
+  over(false);
+  later(50);
+  assert.doesNotMatch(row("recommend-all").tip, /your own words/);
+  assert.equal(text(row("recommend-all")), "Use 2", "never all, with one it leaves");
+  press("recommend-all");
+  assert.doesNotMatch(text(row("question-row-12")), /your own words/);
+  assert.ok(row("done-12"));
+});
+
 test("Use all recommended names no question with nothing to pick that's live or set aside", async (t) => {
   const { setAside } = await loadMod("../shared/at-rest.js"),
     { row, press, write, over, later, side, cx } = await pointed(t);
   await write(
     NINE,
     TEN,
-    "- 12. hq: remove the two fonts",
+    "- 12. hq: which two fonts go?",
     "- 13. hq: how should the page read",
     "- **14.** fonts (live now): serif reading font",
   );

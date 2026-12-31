@@ -7,7 +7,7 @@ import { run } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { read as shared, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { toldKept } from "./shared/tell.js"; // A doc's questions, with when it was saved last.
-import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
+import { DONE, alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
 import {
   ANSWERS,
   BOARD_ANSWERS as OWN,
@@ -327,6 +327,7 @@ export class Answering {
         live: Boolean(from?.live || q.live),
         kept: from?.kept,
         board: q.options,
+        toDo: Boolean(q.toDo),
         doc: use ? { key: use.doc } : null,
         path: q.doc,
         key: use?.key ?? boardKey,
@@ -1562,8 +1563,10 @@ export class Answering {
           };
     return { value, was };
   }
-  // HQ reads a letter by its board, so where the doc's is another choice the answer says which.
-  spelled(ask, { pick }) {
+  // HQ reads a letter by its board, so where the doc's is another choice the answer says which. And "Done" says what was done, since its number
+  // can be something else by the time it's read.
+  spelled(ask, { pick, note }) {
+    if (!pick && note?.trim() === DONE && !ask.options.length) return { ...ask, did: ask.title };
     if (ask.again) {
       const { pick: old, says: meant } = ask.again,
         now = says(ask.options, pick);

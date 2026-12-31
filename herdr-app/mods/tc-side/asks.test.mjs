@@ -39,8 +39,36 @@ test("the board's numbered questions keep its order, the most urgent first, each
       options: [{ letter: "a", label: "yes, small worker after the current ones", why: "", recommended: true }],
       doc: null,
     },
-    { number: "4", who: "docs-looks", text: "Serif reading font, on hold", pick: null, options: [], doc: null },
+    {
+      number: "4",
+      who: "docs-looks",
+      text: "Serif reading font, on hold",
+      pick: null,
+      options: [],
+      doc: null,
+    },
   ]);
+});
+
+test("only a line HQ marks as something to do is one, however the others read", () => {
+  const [ask] = questionsOn("## Needs you\n- **9.** note (t2cv) (to do): paste tonight's note.\n", HOME);
+  assert.deepEqual([ask.toDo, ask.who, ask.text, ask.terminal], [true, "note", "Paste tonight's note", "t2cv"]);
+  assert.equal(unreadable("## Needs you\n- **9.** note (to do): paste tonight's note.\n"), false);
+  for (const line of [
+    "note: paste tonight's note",
+    "note: approve deleting the old backups",
+    "note: menu look (a, one list / b, two lists)",
+    "note: do we keep the old look",
+    "note: is this (to do): paste it",
+    "note (to do): menu look (a: one list / b: two lists)",
+    "note (to do): menu look? a (pick) one list, as now / b two",
+    "note (to do): paste it. Or is Friday better?",
+    "note (to do): delete the old backups; this can't be undone",
+    "note (to do): paste what's in ~/docs/note/plan.md",
+  ]) {
+    const [one] = questionsOn(`## Needs you\n- 9. ${line}.\n`, HOME);
+    assert.ok(one && !one.toDo, line);
+  }
 });
 
 test("a word before the colon stays in the question and can't claim the answer", () => {

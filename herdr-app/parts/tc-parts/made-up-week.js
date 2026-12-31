@@ -445,6 +445,21 @@ export const manyAsked = () =>
       .map((asks, i) => `- ${51 + i}. hq: ${asks} (a, pick: yes / b: no).\n`)
       .join("") + "\n## Workers",
   );
+// Things to do with nothing to pick, a short one and one longer than its line, over a question that wants words.
+export const toDo = () => ({
+  ...nothingWaits(),
+  set: sessions().filter((k) => k.labels["tc.agent"] === "hq"),
+  board: `# Board
+
+## Needs you
+
+- 54. note (to do): paste tonight's note in the work chat.
+- 55. card (to do): renew the card the shop's hosting is paid with, before it runs out on Friday.
+- 56. banner: which words go on the banner?
+
+## Workers
+`,
+});
 const JOBS = ["nav-flicker", "invoice-export", "tax", LONG, "saved-cards", "help-pages", "x"];
 export const entries = () => {
   const at = (minutes) => new Date(now() - minutes * MIN).toISOString(),

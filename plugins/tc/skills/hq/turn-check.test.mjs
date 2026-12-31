@@ -260,4 +260,10 @@ test("a numbered board link needs its own question, choices and an open verdict"
     brokenLinks(board.replace("menu:", "menu (live now):"), () => null),
     [],
   );
+  // Something to do has no choices to look for in the doc it names, and "(to do)" further on is only words.
+  assert.deepEqual(
+    brokenLinks(board.replace("menu:", "menu (to do):"), () => null),
+    [],
+  );
+  assert.equal(brokenLinks(board.replace("menu:", "menu: (to do): "), () => null).length, 1);
 });

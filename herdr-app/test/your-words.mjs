@@ -18,10 +18,12 @@ export const ASKS = {
   "request 1": { to: "nav", title: "Allow the sites" },
   "request 2": { to: "hq", title: "Sign in there" },
 };
+// And one with nothing to pick, whose row has a Done that answers it in one press.
+const TO_DO = { "question 12": { to: "hq", says: "paste tonight's note in the work chat", by: "note", isToDo: true } };
 // Which of them a part of the screen is about, by its id.
 const placeOf = (id = "") => {
   if (/again #41|pick-#41/.test(id)) return "again 41";
-  const [, n] = /(?:-|needs-question )(10|11)(?:\||-|$)/.exec(id) ?? [];
+  const [, n] = /(?:-|needs-question )(10|11|12)(?:\||-|$)/.exec(id) ?? [];
   if (n) return `question ${n}`;
   const [, number] = /(?:request|asked)-(\d)(?:-|$)/.exec(id) ?? [];
   return number ? `request ${number}` : null;
@@ -29,7 +31,8 @@ const placeOf = (id = "") => {
 
 // `calm` has everything answer, as it does at the end of each round anyway. `message()` says how the next one to a session goes, like "never". Without `home`
 // there's only the sidebar: a window's code is 14 MB that Node never lets go, and Home's is half of it. With `asBoard` your requests on Home start as a
-// board, and the switch between that and the list is one more thing that's pressed. `isTwo` has a second window, with a sidebar of its own. `extra` are more requests, as the log has them.
+// board, and the switch between that and the list is one more thing that's pressed. `isTwo` has a second window, with a sidebar of its own. `hasToDo` adds something
+// to do with a Done button. `extra` are more requests, as the log has them.
 // `stops` is how often Herdr stops a panel right before or after it saves something, as it does on a busy computer. Never in the middle of a press, which you'd do again.
 export async function begins(
   it,
@@ -41,8 +44,13 @@ export async function begins(
     isTwo = process.env.WINDOWS === "2",
     stops = Number(process.env.STOPS ?? 0),
     extra = [],
+    hasToDo = false,
   } = {},
 ) {
+  const asks = hasToDo ? { ...ASKS, ...TO_DO } : ASKS,
+    // The last row with a Done, how often a press on one was taken and how often one arrived, whether you did something else with it since, and
+    // what the board has asked there.
+    dones = { row: null, taken: 0, again: 0, arrived: 0, isOver: false, asked: new Set() };
   const home = tempFolder("any-order-"),
     dir = `${home}/${ACTIVITY_DIR}`,
     words = new Words(),
@@ -53,7 +61,7 @@ export async function begins(
     asked = new Date(began).toISOString(),
     chats = { hq: 1, nav: 1 }, // Which chat each terminal has now. Another agent can start in it, and `/clear` begins another too.
     isCalm = () => calm;
-  let board = new Set([10, 11]),
+  let board = new Set(hasToDo ? [10, 11, 12] : [10, 11]),
     more = "",
     takes = 0;
   mkdirSync(dir, { recursive: true });
@@ -64,8 +72,8 @@ export async function begins(
       at: asked,
       asked,
       ask: "needs-you",
-      title: ASKS[`request ${n}`].title,
-      by: ASKS[`request ${n}`].to,
+      title: asks[`request ${n}`].title,
+      by: asks[`request ${n}`].to,
       more: "Do it there",
     })),
     {
@@ -157,7 +165,12 @@ export async function begins(
       code = 0;
       session.turn = (session.turn ?? 0) + 1;
       got.push({ to, text, at: it.now });
-      wrong.push(...words.arrives(text, (place) => to === "hq" || (to === "nav" && ASKS[place].to === "nav")));
+      const [, did] = /^12: Done(?: \((.*)\))?$/m.exec(text) ?? [];
+      if (/^12: Done(?: \(.*\))?$/m.test(text)) {
+        if (++dones.arrived > dones.taken + dones.again) wrong.push("Done went more often than it was pressed");
+        if (!dones.asked.has(did?.toLowerCase())) wrong.push(`Done went for "${did}", which was never asked`);
+      }
+      wrong.push(...words.arrives(text, (place) => to === "hq" || (to === "nav" && asks[place].to === "nav")));
     });
     return it.answers(how + 100, () => ({ code, stdout: "", stderr: code ? "no such terminal" : "" }));
   };
@@ -202,8 +215,10 @@ export async function begins(
       got.some((one) => one.to === to && one.at >= Number(since) && one.text.trim() === text.trim()) ? "yes" : "no",
     notify: ({ title }) => notes.push(title),
     readTextFile: async (path) => {
+      if (path.endsWith("/board.md") && board.has(12))
+        dones.asked.add(`${more}${asks["question 12"].says}`.toLowerCase());
       if (path.endsWith("/board.md"))
-        return `## Needs you\n${[...board].map((n) => `- ${n}. ${ASKS[`question ${n}`].by}: ${more}${ASKS[`question ${n}`].says}.\n`).join("")}\n## Workers\n`;
+        return `## Needs you\n${[...board].map((n) => `- ${n}. ${asks[`question ${n}`].by}${asks[`question ${n}`].isToDo ? " (to do)" : ""}: ${more}${asks[`question ${n}`].says}.\n`).join("")}\n## Workers\n`;
       return path.endsWith(".jsonl") ? readFileSync(path, "utf8") : null;
     },
     watchFolder: (path) => {
@@ -279,6 +294,7 @@ export async function begins(
     const word = words.next(),
       isLate = closed === place || (closed === "answers" && !place.startsWith("request")); // A press closes every box for the same thing, in whichever panel.
     words.typed(word, place, { late: isLate });
+    if (place === "question 12") dones.isOver = true;
     if (!(await it.type(word))) words.all.get(word).is = "late";
     return `${word} in ${called(panel)}'s ${place}${isLate ? " after the press" : ""}`;
   };
@@ -295,12 +311,16 @@ export async function begins(
     closed = place;
   };
   // What pressing it means for the words. Read before it's done, as they were on screen.
+  const doneNow = () =>
+    Object.entries(answersNow().said ?? {})
+      .filter(([, { note }]) => note?.trim() === "Done")
+      .map(([key, { at }]) => `${key} ${at}`);
   const pressing = (part) => {
     const { id, panel } = part,
       place = placeOf(id),
       shown = place ? shownOf(place, panel) : [];
     if (id === "send-all") {
-      const all = Object.keys(ASKS).flatMap((one) => shownOf(one, sides.includes(panel) ? panel : side));
+      const all = Object.keys(asks).flatMap((one) => shownOf(one, sides.includes(panel) ? panel : side));
       return () => (words.sends(all.filter((word) => words.all.get(word)?.is !== "dropped")), (closed = "answers"));
     }
     // One whose question is gone has its words in a row of its own.
@@ -309,14 +329,19 @@ export async function begins(
       return () => words.sends(Words.in(row && wordsIn(row)));
     }
     if (/^put-away-/.test(id)) {
-      const its = Words.in(wordsIn(it.at(id.replace("put-away-", "left-over-"), panel)));
+      const row = wordsIn(it.at(id.replace("put-away-", "left-over-"), panel)),
+        its = Words.in(row);
+      if (/\bDone\b/.test(row)) dones.isOver = true; // Its row says it, so it's yours to put away.
       // With a stop between two saves a row can be up of words that are still in the question's own answer, where you see them.
       return () => {
         const stay = stops ? Words.in(JSON.stringify(answersNow().said ?? {}).replaceAll("\\n", " ")) : [];
         words.drops(its.filter((word) => !stay.includes(word)));
       };
     }
-    if (/^(send-|needs-question .*-send$)/.test(id)) return () => (words.sends(shown), (closed = place));
+    if (/^(send-|needs-question .*-send$)/.test(id)) {
+      if (place === "question 12") dones.again++; // One that didn't go is there to be sent again.
+      return () => (words.sends(shown), (closed = place));
+    }
     if (/^keep-/.test(id)) {
       // Another window can have it on its way by now, and then it can't be dropped.
       const goes = Words.in(JSON.stringify(answersNow().out ?? {}).replaceAll("\\n", " "));
@@ -373,7 +398,7 @@ export async function begins(
 
   const ROWS = /^(question-row-.*|request-\d-row|pick-#41|asked-\d|needs-question .*-card)$/;
   // One of the things that ask you, in one of the panels, opened by its row where its box isn't there.
-  const opened = async (places = Object.keys(ASKS)) => {
+  const opened = async (places = Object.keys(asks)) => {
     const place = it.some(places),
       panel = place !== "again 41" ? it.some([...sides, docs]) : other ? it.some(sides) : side,
       own = () => about(place, panel).find(({ id, on }) => on.on_click && id.startsWith("own-"));
@@ -429,6 +454,28 @@ export async function begins(
       await it.pass(it.some([0, 30, 700]));
       return typed;
     },
+    // A row can have been drawn before what just happened, and its Done is pressed all the same.
+    ...(hasToDo && {
+      dones: async () => {
+        const [now] = pressable(/^done-/, it.some(sides)),
+          part = it.chance(0.3) && dones.row ? dones.row : now;
+        dones.row = now ?? dones.row;
+        if (!part) return false;
+        const its = it.chance(0.3) ? await writes(["question 12"]) : null;
+        const isMine = [...words.all.values()].some(
+          ({ place, is, went, pressed }) => place === "question 12" && !went.length && !pressed && is !== "dropped",
+        );
+        const before = doneNow();
+        if (!(await it.press(part))) return false;
+        if (doneNow().some((one) => !before.includes(one))) {
+          dones.taken++;
+          dones.isOver = false;
+          if (isMine) wrong.push("Done took the place of words of your own");
+        }
+        await looks(part.panel);
+        return its ? `after ${its.said}` : "";
+      },
+    }),
     picks: () => presses(it.some(pressable(/^(choice-|needs-question .*-answer-)/))),
     sends: () => presses(it.some(pressable(SENDS))),
     settles: () => pressesIn(REQUESTS, SETTLES),
@@ -532,7 +579,7 @@ export async function begins(
       },
     }),
     boards: async () => {
-      const said = [10, 11].find(
+      const said = [10, 11, 12].find(
         (n) => board.has(n) && got.some(({ text }) => new RegExp(`^${n}[ab:]`, "m").test(text)),
       );
       if (said) board.delete(said);
@@ -578,6 +625,7 @@ export async function begins(
       switches: 2,
       picks: 2,
       opens: 2,
+      ...(hasToDo && { dones: 8 }),
       ...(asBoard && { switches: 3, scrolls: 4, moves: 3 }),
     },
     wrong: () => {
@@ -604,7 +652,7 @@ export async function begins(
       const out = [...wrong];
       // What didn't go is still there to see, once what it's for is open.
       const up = new Set();
-      for (const place of Object.keys(ASKS)) {
+      for (const place of Object.keys(asks)) {
         if (!boxOf(place, side)) {
           const [row] = about(place, side).filter(
             ({ id, on }) => on.on_click && /^(question-row-|request-\d-row|pick-)/.test(id),
@@ -618,6 +666,14 @@ export async function begins(
       for (const word of Words.in(JSON.stringify(host.state.shared["tc.asks.words"] ?? {}).replaceAll("\\n", " ")))
         up.add(word);
       const log = kept().log.join("");
+      if (dones.taken && !dones.arrived && !dones.isOver && !JSON.stringify(answersNow()).includes("Done"))
+        out.push("a Done that was taken never went, and isn't there to send");
+      // Each press ends as one that arrived or one that's still there to send, never both.
+      const unsent = Object.values(answersNow().said ?? {}).filter(
+        ({ note, sent }) => note?.trim() === "Done" && !sent,
+      );
+      if (dones.arrived && !dones.isOver && dones.arrived + unsent.length > dones.taken)
+        out.push("a Done that arrived is there to send again");
       for (const [word, one] of words.all) {
         if (one.went.length || ["late", "dropped"].includes(one.is)) continue;
         if (!up.has(word) && !new RegExp(`\\b${word}\\b`).test(log))

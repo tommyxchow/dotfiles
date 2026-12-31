@@ -5,6 +5,7 @@ import { byText } from "./by-text.js";
 
 // `said` is { [question's key]: { pick, note } }, and `words` for a choice that went to HQ and that the
 // doc words another way.
+export const DONE = "Done"; // What answers something to do that has nothing to pick.
 export const isAnswered = (answer) => Boolean(answer?.pick || answer?.words || answer?.note?.trim());
 
 // What the button that takes `n` recommended choices at once says, `skips` being whether it leaves one that needs an answer of its own.
@@ -125,6 +126,8 @@ export function answerText(title, questions, said, where = "in Docs") {
       (q) => `${q.id ? `${q.id}${said[q.key].pick}` : `${of(q)} ${said[q.key].pick}`}${q.says ? ` (${q.says})` : ""}`,
     )
     .join(picked.every((q) => q.id) ? " " : "\n");
-  const notes = noted.map((q) => `${of(q)}: ${said[q.key].note.trim().split(/\r?\n/).join("\n    ")}`);
+  const notes = noted.map(
+    (q) => `${of(q)}: ${said[q.key].note.trim().split(/\r?\n/).join("\n    ")}${q.did ? ` (${q.did})` : ""}`,
+  );
   return `${[picks, ...notes].filter(Boolean).join("\n")}\n\nAnswered ${where}${title ? `, on "${title}"` : ""}.`;
 }

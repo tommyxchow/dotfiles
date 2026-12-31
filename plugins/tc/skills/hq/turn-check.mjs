@@ -230,7 +230,7 @@ export function claims(reply, commands) {
 
 export function brokenLinks(board, readDoc) {
   return linesAsking(board).flatMap(({ line, number, docs }) => {
-    if (line.includes("(live now)")) return [];
+    if (line.includes("(live now)") || /^[^:]*\(to do\):/.test(line)) return [];
     for (const path of docs) {
       if (!/^~\/docs\/[^/\\:]+\/[^/\\:]+\.md$/.test(path) || path.includes("/../")) continue;
       const text = readDoc(path);

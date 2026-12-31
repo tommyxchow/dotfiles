@@ -34,6 +34,7 @@ import {
   withReport,
   sessions,
   staged,
+  toDo,
   week,
   worked,
 } from "./made-up-week.js";
@@ -179,6 +180,10 @@ const SIDEBAR = {
         },
         shows: "commits in", // Under Unpushed, over Activity.
       }),
+    ]),
+    part("Lists, with things to do that have nothing to pick", [
+      lists("As wide as it starts", [430, 640], { world: () => ({ ...toDo(), ...side(430) }), shows: "Paste tonight" }),
+      lists("As narrow as it goes", [268, 640], { world: () => ({ ...toDo(), ...side(268) }), shows: "Paste" }),
     ]),
     part("Lists, with the number of each one's pull request or ticket", [
       lists("As wide as it starts", [430, 1000], { world: () => ({ ...nothingWaits(), ...numbered(), ...side(430) }) }),

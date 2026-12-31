@@ -112,6 +112,7 @@ import {
 } from "./shared/projects.js";
 import { Heard, answersOf, isAbout, isSettledBy, uncarded } from "./shared/activity.js";
 import {
+  DONE,
   NO_CHOICES,
   OWN_ANSWER,
   isAnswered,
@@ -299,6 +300,14 @@ const UNDER = 4,
   ROW_SEND_PX = 20,
   ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
 export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
+// Whether a question of HQ's is something to do, like "Paste tonight's note", so there's nothing to say of it but that it's done. The board's reader
+// says so (`toDo` in asks.js). What waits in its own session isn't, and one that names a doc is dealt with there, where it can have choices.
+const isToDo = (ask) => Boolean(ask.toDo) && !(ask.options.length || ask.live || ask.path || ask.doc);
+// Whether words or a press for it from another box are still to be kept, which its answer doesn't show.
+const isStillToKeep = (ask) => {
+  const names = namesOfAsked(ask);
+  return [...stillDown(), ...(told(HOME_ANSWERS) ?? [])].some(({ id }) => names.includes(id));
+};
 const sendRoom = () => Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 const SAID_LEAST = 72; // A word or two.
 const LETTER_PX = ICON;
@@ -3626,6 +3635,7 @@ export class Inbox {
     const { groups, aside } = this.answers();
     if (groups.some((group) => this.answering.leftToRecommend(group).some((one) => !aside.has(one)))) return null;
     if (own) return OWN_ANSWER;
+    if (isToDo(ask)) return null; // It has its Done.
     const waits = (one) => this.answering.answer(one)?.pick && !this.answering.answer(one).sent;
     return groups.some((group) => group.asks.some(waits)) ? NO_CHOICES : null;
   }
@@ -3647,6 +3657,7 @@ export class Inbox {
       asked = (some) => groups.flatMap(some).filter((ask) => !aside.has(ask)),
       own = asked((group) => this.answering.leftOut(group)),
       bare = asked((group) => this.answering.wordless(group)),
+      worded = bare.filter((ask) => !isToDo(ask)),
       skips = own.length + bare.length > 0,
       named = (some) => some.map(({ id, title }) => id ?? `“${title}”`),
       label = useWays(n, skips).find((words, i, all) => fits(words) || (!beside && i === all.length - 1));
@@ -3668,7 +3679,9 @@ export class Inbox {
       tipOn(t, "recommend-all", {
         title: `Pick ${picks}`,
         copy: picks,
-        under: [own.length && ownAnswers(named(own)), bare.length && wordless(named(bare))].filter(Boolean).join(". "),
+        under: [own.length && ownAnswers(named(own)), worded.length && wordless(named(worded))]
+          .filter(Boolean)
+          .join(". "),
         lesson: PICKS_WAIT,
       }),
     );
@@ -4039,6 +4052,7 @@ export class Inbox {
     };
     const lone = waits && wordsOf(this.saysOf([[group, [ask]]])),
       seen = waits ? this.saysOf([[group, [ask]]], id) : null; // For its Send, since the row can be drawn again with these words.
+    const canBeDone = isToDo(ask) && !(open || aside || gone || went || late || words || answer.sent || answer.was);
     const copies = open && !gone && !answer.sent && !changes; // Copy, at the end of its quiet line.
     const forCopy = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
@@ -4119,9 +4133,11 @@ export class Inbox {
                       ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX, seen })
                       : aside && !open
                         ? this.backButton(t, name, ask)
-                        : copies
-                          ? copyMark(t, `question-${name}-copy`, forCopy)[0]
-                          : null,
+                        : canBeDone
+                          ? this.doneButton(t, `done-${name}`, group, ask)
+                          : copies
+                            ? copyMark(t, `question-${name}-copy`, forCopy)[0]
+                            : null,
               }),
             ),
         );
@@ -5458,6 +5474,58 @@ export class Inbox {
       cx.notify();
     });
   }
+  // Answers one that has nothing to pick with "Done", and sends that at once: where it doesn't go, it's there with its Send.
+  doneButton(t, id, group, ask) {
+    const { answering } = this,
+      of = idOf(group, ask),
+      to = group.to.address,
+      reads = JSON.stringify(wordsFor(ask));
+    // The row can be older than what it stands for, and words of yours can be in a box on Home or in another window. So every box for it closes
+    // first, which keeps what's in it, and only a question that still reads the same, with nothing said to it, gets the word. That's looked at
+    // again right before it goes (`confirmed`), and nothing else goes along.
+    const isSame = (group, ask) =>
+      group.to.address === to && isToDo(ask) && !answering.isBehind(ask) && JSON.stringify(wordsFor(ask)) === reads;
+    const done = (cx) => {
+      const { own } = this,
+        typed = own.draft(of)?.trim();
+      closeBoxes(namesOfAsked(ask));
+      this.fromHome(cx);
+      answering.catchUp();
+      this.asOf = null;
+      const { groups } = this.answers(),
+        its = groups.find(({ asks }) => asks.some((one) => nameOfAsked(one) === nameOfAsked(ask))),
+        now = its?.asks.find((one) => nameOfAsked(one) === nameOfAsked(ask)),
+        has = now && answering.shown(its, now);
+      if (
+        !now ||
+        loading() ||
+        typed ||
+        isStillToKeep(now) ||
+        isAside(namesOfAsked(now), this.news) ||
+        !isSame(its, now) ||
+        has.note?.trim() ||
+        has.pick ||
+        has.sent ||
+        has.was ||
+        answering.holds(its, now)
+      )
+        return this.changed(cx); // Its row says what's so by now.
+      answering.note(now, DONE);
+      const matches = (group, ask) => isSame(group, ask) && answering.answer(ask).note === DONE;
+      this.letGo([[its, [now]]], cx, { confirmed: { ways: [], matches } });
+    };
+    return lowButton(
+      id,
+      DONE,
+      t,
+      (cx, e) => {
+        if (!isTwice(e)) this.pressed(t, cx, done);
+      },
+      false,
+      ROW_SEND_PX,
+    ).my((LINE_PX - ROW_SEND_PX) / 2);
+  }
+
   // Ends a row there.
   backButton(t, name, ask) {
     const back = (cx) => {
