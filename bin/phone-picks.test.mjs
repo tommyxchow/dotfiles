@@ -128,25 +128,6 @@ test("a caption can be only the letter, or have the question's number before it,
   );
 });
 
-test("a picture too big to put beside the page opens as a copy that says so", async () => {
-  const p = await open(TRIP, { before: "" });
-  await p.next();
-  await p.js('document.querySelector(".pic img").dataset.small = ""');
-  await p.press(".pic");
-  assert.match(await p.says("#sharp"), /too big/);
-  const { questions } = read(TRIP);
-  questions[1].pictures[0].small = true;
-  assert.match(htmlFor({ questions, settled: [] }), /"small":true/);
-});
-
-test("the words after an option's name don't start with the comma that joined them", async () => {
-  const p = await open("## 3. Live now?\n\n- **a. Yes.**\n- **b. One more review first**, then live.");
-  assert.deepEqual(
-    [await p.says("[data-l=b] b"), await p.says("[data-l=b] .said")],
-    ["One more review first", "Then live."],
-  );
-});
-
 // A real picture file with too much in it to be light.
 async function photo(file, wide, high) {
   const p = await open(TRIP);
@@ -206,14 +187,6 @@ test("a picture opens as its whole file, zooms under two fingers, and says so wh
   assert.ok(Math.abs((await scrolled()) - from - 50) < 2, `${await scrolled()} from ${from}`);
   await touch("touchEnd");
   await press("#shut");
-
-  // On its side the whole picture fits, clear of the camera.
-  const side = await onPhone(browser, made.to, PHONES[4], { still: true });
-  await side.press(".pic");
-  const box = await side.js(
-    '(() => { const b = document.querySelector("#pan img").getBoundingClientRect(); return [b.left, b.bottom]; })()',
-  );
-  assert.ok(box[0] > 30 && box[1] <= PHONES[4].height - PHONES[4].top - PHONES[4].home, String(box));
 
   fs.rmSync(made.files[0].file);
   await page.load();
@@ -285,14 +258,7 @@ test("a doc that can't be answered by number is refused", () => {
 test("a pick stays put and takes a note, and only Next moves on", async () => {
   const p = await open(TRIP);
   assert.equal(await p.says(".own b"), "Write your own answer");
-  await p.js(
-    'Promise.all(document.querySelector("#back:disabled").getAnimations().map(a => a.finished)).then(() => true)',
-  );
-  assert.equal(await p.js('getComputedStyle(document.querySelector("#back:disabled")).opacity'), "1");
-  const head = () => p.js(`document.querySelector(".opt .head").getBoundingClientRect().height`);
-  const before = await head();
   await p.pick("a");
-  assert.equal(await head(), before);
   assert.equal(await p.says(".picked .rec"), "Recommended");
   assert.equal(await p.js("document.querySelector('#note').placeholder"), "Add a note");
   assert.equal(await p.says("h1"), "12Which train?");

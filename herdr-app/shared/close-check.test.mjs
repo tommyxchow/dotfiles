@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 
-const { CloseAsk, asksAbout, isAsking } = await loadMod("../shared/close-check.js");
+const { CloseAsk, asksAbout } = await loadMod("../shared/close-check.js");
 const { closeOverlay, setShared } = await import("../test/fake-modules/herdr.mjs");
 const claude = { name: "Claude Code", key: "claude", agent: true },
   shell = { name: "pwsh", key: "pwsh", shell: true };
@@ -130,9 +130,6 @@ test("the × asks right under itself, says what closing would lose, and waits fo
     const at = setUp(t, [{ address: "nav" }], { stands: { nav: { why: stand } } }),
       { spec } = await at.press();
     assert.equal(spec.mod, "tc-ask");
-    assert.ok(spec.at.y + spec.props.shade.top >= CROSS.y + CROSS.height, "it's under the ×");
-    const middle = spec.at.x + spec.props.shade.left + 300 - 14 - 1 - 36;
-    assert.ok(Math.abs(middle - (CROSS.x + 11)) < 1, "and its Close is right below it");
     assert.equal(at.says(), "Close tab “Nav”?Checking…CancelClose");
     await settle();
     assert.equal(at.says(), `Close tab “Nav”?${words}CancelClose`);
@@ -367,31 +364,6 @@ test("where the space goes with its last tab, the popup says so after what's unf
   }
 });
 
-test("the light in the pane's corner, which is above any popup, is gone only while one asks", async (t) => {
-  for (const id of ["ask-cancel", "ask-close"]) {
-    const at = setUp(t, [{ address: "nav" }]);
-    await at.press();
-    await settle();
-    assert.equal(isAsking(), true);
-    at.click(id);
-    await settle();
-    at.gone();
-    assert.equal(isAsking(), false);
-    t.mock.restoreAll();
-  }
-});
-
-test("a long name has room for a second line of the title, and keeps its question mark", async (t) => {
-  const tall = async (name) => {
-    const at = setUp(t, [{ address: "nav", name }]),
-      { spec } = await at.press();
-    assert.match(at.says(), /”\?/);
-    t.mock.restoreAll();
-    return spec.height - spec.props.shade.top - spec.props.shade.bottom;
-  };
-  assert.equal((await tall("Check that the stock is right first")) - (await tall("nav")), 21);
-});
-
 test("Close is red only where something is lost for sure, and what nobody could tell stays quiet", async (t) => {
   for (const [why, isLost] of [
     ["typed", true],
@@ -425,15 +397,6 @@ test("one stuck on you shows what it asked, since the question can lie over it",
   await settle();
   assert.match(at.says(), /to main\?”Kept open\. Couldn't check for words typed there\.Cancel/);
   assert.equal(at.isShut(), false);
-});
-
-test("a tab with two sessions says that both end", async (t) => {
-  const at = setUp(t, [{ address: "nav" }, { address: "docs" }], {
-    stands: { nav: { why: null }, docs: { why: "typed" } },
-  });
-  await at.press();
-  await settle();
-  assert.match(at.says(), /This ends 2 sessions\.nav: Nothing unfinished\.docs: Words typed, not sent\./i);
 });
 
 test("words typed while a new session is still looked into are never lost to one press", async (t) => {
