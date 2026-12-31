@@ -86,10 +86,18 @@ EOF
   fi
   grep -F '::error::a/spins.test.mjs hung:' <<<"$out" | sed 's/^::error::/Expected timeout: /'
 
-  # Run just the spinner so even on a one-worker Mac it has started when the group runs out of time.
+  # Run just the spinner, with the run's clock in the test's hands: no time passes until the file starts, and then 3s are left.
+  # On the real clock, a busy Mac took all of a small budget before the file had started (2026-12-31).
   git rm -q --cached a/child.test.mjs a/other.test.mjs
+  cat >late.mjs <<'EOF'
+import { subscribe } from "node:diagnostics_channel";
+process.uptime = () => 0;
+subscribe("child_process", ({ process: file }) => {
+  file.prependOnceListener("spawn", () => (process.uptime = () => Number(process.env.NODE_FILE_BUDGET) - 3));
+});
+EOF
   begins
-  out=$(NODE_FILE_LIMIT=60 NODE_LIMIT=23 bash "$run" node) && fail "the group budget fails the run"
+  out=$(NODE_OPTIONS=--require=./late.mjs NODE_FILE_LIMIT=60 NODE_LIMIT=620 bash "$run" node) && fail "the group budget fails the run"
   grep -Fxq "::error::a/spins.test.mjs didn't finish: the run was out of time" <<<"$out" &&
     ! grep -q 'hung:' <<<"$out" || fail "a file cut short by the group budget isn't called hung"
   git add a
