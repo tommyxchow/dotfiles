@@ -20,7 +20,8 @@ case "$1" in
 esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
-# How long each takes on GitHub's Windows, as `<seconds> <file>` a line. A stale one only makes the parts less even.
+# How long each takes on GitHub, as `<seconds> <file>` a line: a suite on its Windows, and a Node file on its Linux beside seven
+# others, as a run before a push has it. A stale one only makes the parts less even.
 seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
 
