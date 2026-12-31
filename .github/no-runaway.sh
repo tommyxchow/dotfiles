@@ -5,28 +5,46 @@
 
 # A normal suite has 60 at most (hq-wait.test.sh), and the most anyone ran on purpose was 240.
 export RUNAWAY_MOST=${RUNAWAY_MOST:-500}
-# too_many <group>: how many programs that group has, and false while that's fine. Git Bash has it in files, read without starting a program.
-too_many() {
-  local each group many=0
+# still <group>: puts the ids of that group's running programs in `left`. Git Bash has them in files, read without starting a program.
+still() {
+  local each group stat
+  left=()
   if [ -e /proc/self/pgid ]; then
     for each in /proc/[0-9]*; do
-      { read -r group <"$each/pgid"; } 2>/dev/null && [ "$group" = "$1" ] && many=$((many + 1))
+      { read -r group <"$each/pgid" && [ "$group" = "$1" ] && read -r stat <"$each/stat"; } 2>/dev/null || continue
+      stat=${stat##*) } # One that has ended and only waits to be heard of is "Z".
+      [ "${stat:0:1}" = Z ] || left+=("${each#/proc/}")
     done
-  else many=$(ps -A -o pgid= | awk -v its="$1" '$1 == its { n++ } END { print n + 0 }'); fi
-  echo "$many"
-  [ "$many" -gt "$RUNAWAY_MOST" ]
+  else left=($(ps -A -o pid=,pgid=,stat= | awk -v its="$1" '$2 == its && $3 !~ /^Z/ { print $1 }')); fi
+}
+# too_many <group>: how many programs that group has, and false while that's fine.
+too_many() {
+  local left
+  still "$1"
+  echo "${#left[@]}"
+  [ "${#left[@]}" -gt "$RUNAWAY_MOST" ]
 }
 # The seconds in which a test of this run waited for room on this computer (herdr-app/test/room.mjs), which no time limit counts.
 waited() { if [ -s "$TEST_WAITED" ]; then sort -u "$TEST_WAITED" | grep -c .; else echo 0; fi; }
-# The whole group in one go, and again until there's none, since they can start more while they're being stopped.
-ends_all() { local tries; for tries in {1..100}; do kill -KILL -- "-$1" 2>/dev/null || break; done; }
+# The whole group in one go, then whatever is left of it one by one, until there's none: they can start more while they're being
+# stopped, and Git Bash's kill of a group can say it failed with some still running (CI on 2026-12-31). Ten seconds at most.
+ends_all() {
+  local tries left
+  for tries in {1..100}; do
+    kill -KILL -- "-$1" 2>/dev/null
+    still "$1"
+    [ "${#left[@]}" -gt 0 ] || return 0
+    kill -KILL "${left[@]}" 2>/dev/null
+    sleep 0.1 # One that was told to end can take a moment to.
+  done
+}
 # limited <seconds> <a file it makes for one that hung> <command...>: says 124 for that, and ends one that starts programs without end. In a
 # group of its own (set -m), so everything it started ends with it.
 limited() {
   local suite= timer= code limit=$1 hung=$2 end=$((SECONDS + $1))
   shift 2
   # Neither Ctrl+C nor a closed terminal reaches a group of its own. Before it starts, so a stop right after isn't lost.
-  trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; sleep 1; kill -KILL -- "-$suite" 2>/dev/null; exit 130' INT TERM HUP
+  trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; sleep 1; ends_all "$suite"; exit 130' INT TERM HUP
   set -m
   "$@" </dev/null &
   suite=$!
@@ -54,7 +72,7 @@ limited() {
   code=$?
   ends_all "$suite" # What it left running, also when it passed.
   [ ! -e "$hung" ] || code=124
-  kill -KILL -- "-$timer" 2>/dev/null
+  ends_all "$timer"
   wait "$timer" 2>/dev/null
   trap - INT TERM HUP
   return "$code"

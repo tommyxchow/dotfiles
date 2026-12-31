@@ -22,8 +22,14 @@ RUNAWAY_MOST=10 alone many.sh
 [ "$(grep -c . pids)" -gt 10 ] && [ "$(sleeps)" = 0 ] || fail "all it started are gone: $(sleeps) of $(grep -c . pids) run"
 # What stands beside the suite in the same command isn't its own, like the tee it's piped to.
 rm pids; printf 'sleep 60 & echo $! >beside\nbash many.sh\n' >both.sh; RUNAWAY_MOST=10 alone both.sh
-[ "$(sleeps)" = 0 ] && kill -0 "$(cat beside)" || fail "only what the suite started is ended"
+[ "$(sleeps)" = 0 ] || fail "all the suite started are gone, with something beside it: $(sleeps) of $(grep -c . pids) run"
+kill -0 "$(cat beside)" || fail "only what the suite started is ended"
 kill "$(cat beside)"
+# Git Bash's kill of a whole group can say it failed with some of the group still running, so here it never reaches any.
+rm pids; printf '. "%s/no-runaway.sh" watch "$@"\nfor i in {1..5}; do sleep 60 & echo $! >>pids; done\n' "$here" >missed.sh
+kill() { if [[ "$1 $2 $3" == "-KILL -- -"* ]]; then return 1; fi; builtin kill "$@"; }
+export -f kill; alone missed.sh; unset -f kill
+[ "$code" = 0 ] && [ "$(sleeps)" = 0 ] || { fail "what a kill of the group misses is ended one by one: $code, $(sleeps) run"; kill $(cat pids); }
 # Whoever ran it is killed, which no trap hears of.
 rm pids; printf '. "%s/no-runaway.sh" watch "$@"\nsleep 60 & echo $! >>pids; wait\n' "$here" >long.sh; bash long.sh & caller=$!
 until [ -s pids ]; do sleep 0.2; done; { kill -KILL "$caller"; wait "$caller"; } 2>/dev/null

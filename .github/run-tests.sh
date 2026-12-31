@@ -129,7 +129,7 @@ one() {
   } >"$out/$name.said"
   cat "$out/$name.said"
 }
-export -f one limited waited too_many ends_all
+export -f one limited waited still too_many ends_all
 export room_script="$here/../herdr-app/test/room.mjs"
 
 changed=
