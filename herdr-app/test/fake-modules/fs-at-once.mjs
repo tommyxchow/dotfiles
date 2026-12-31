@@ -4,13 +4,19 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 
 // A folder a mod may not read is said at once by Herdr, and not as a promise.
 export const outside = { is: false };
+// A test can answer a read itself with `slow.read`, to have one that never ends, and hold each write up with `slow.write`.
+export const slow = { read: null, write: null };
 export const readFile = (...args) => {
   if (outside.is) throw new Error("outside every granted read root");
+  if (slow.read) return slow.read(...args);
   return new Promise((done) => done(readFileSync(...args)));
 };
 // A test can stand in for the disk here, to have a page close in the middle: `through(name, args, work)` gives what the call does.
 export const gate = { through: async (_name, _args, work) => work() };
-export const writeFile = async (...args) => writeFileSync(...args);
+export const writeFile = async (...args) => {
+  await slow.write?.(...args);
+  writeFileSync(...args);
+};
 // Herdr's folder is only made up in most tests (herdr.mjs), and nothing is made on the disk for it.
 const isMadeUp = (path) => path.startsWith("/fake/");
 export const mkdir = async (...args) => gate.through("mkdir", args, () => isMadeUp(args[0]) || mkdirSync(...args));

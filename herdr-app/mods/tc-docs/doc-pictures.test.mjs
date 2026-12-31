@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { KEY, open, settle } from "../../test/doc-page.mjs";
+import { slow } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { picture } from "../../stress.mjs";
 import { imageSize } from "../../shared/markdown.js";
@@ -144,7 +145,9 @@ function realProgram() {
   const list = host.state.exec,
     helper = installed(),
     asked = [];
-  host.state.writeTextFile = async (path, words) => {
+  // Herdr writes one only over what it's said to hold, and with null only where there is none.
+  host.state.writeTextFile = async (path, words, expected) => {
+    if ((existsSync(path) ? readFileSync(path, "utf8") : null) !== expected) throw new Error("The file changed");
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, words);
   };
@@ -197,7 +200,6 @@ test("a doc of 72 pictures shows every one, reads none of them itself, and has t
   globalThis.tcDocPictures = undefined;
   try {
     const { recallPictures, readyPicture } = await loadMod("tc-docs/doc-pictures.js");
-    host.state.readTextFile = async (path) => readFileSync(path, "utf8");
     await recallPictures(cx);
     const next = doc.blocks.filter(({ kind }) => kind === "image").map(({ src }) => readyPicture(src));
     assert.deepEqual(
@@ -234,7 +236,6 @@ test("how large each picture is stays known for a doc nobody opened, with no cop
     );
     globalThis.tcDocPictures = undefined;
     const next = await loadMod("tc-docs/doc-pictures.js");
-    host.state.readTextFile = async (path) => readFileSync(path, "utf8");
     await next.recallPictures({});
     assert.deepEqual(
       [0, 1, 2].map((i) => next.readyPicture(at(`p-${i}.png`))),
@@ -262,7 +263,8 @@ test("an enlarged picture is the whole file, and nothing changes which copy a ma
   rmSync(at("page.png"));
   docs.openImage({ ...shown, alt: "The page" }, null, { doc, blocks: doc.blocks, index });
   docs.readImage(docs.zoomed, cx);
-  await settle(20);
+  for (const by = clock() + 20_000; !docs.wholes.get(shown.path)?.again && clock() < by;) await settle();
+  assert.ok(docs.wholes.get(shown.path).again, "it failed");
   writeFileSync(at("page.png"), whole);
   Date.now = () => clock() + 5000;
   t.after(() => (Date.now = clock));
@@ -291,15 +293,16 @@ test("a page whose reading of what was kept is cut off goes on without it, and t
   globalThis.tcDocPictures = undefined;
   try {
     const { recallPictures, readyPicture } = await loadMod("tc-docs/doc-pictures.js");
-    host.state.readTextFile = () => new Promise(() => {});
+    slow.read = () => new Promise(() => {});
     await recallPictures(cx);
     assert.equal(readyPicture("C:/a.png"), null);
     const size = { width: 9, height: 9 };
-    host.state.readTextFile = async () =>
+    slow.read = async () =>
       JSON.stringify({ room: 1, pictures: [["C:/a.png", { id: "a", size, name: null, used: 1 }]] });
     await recallPictures({ timer: { after() {} } });
     assert.deepEqual(readyPicture("C:/a.png").size, size);
   } finally {
+    slow.read = null;
     globalThis.tcDocPictures = was;
   }
 });
@@ -404,6 +407,9 @@ test("copies aren't tidied before what was kept is read, since each would look l
     await recallPictures({});
     await tidyPictures(async () => {});
     assert.equal(asked.length, 1);
+    globalThis.tcDocPictures.tidied = false; // The next start, with the list of the last one still there.
+    await tidyPictures(async () => {});
+    assert.equal(asked.length, 2);
   } finally {
     globalThis.tcDocPictures = was;
   }
@@ -429,5 +435,59 @@ test("the sidebar's row has pictures made ahead too, so a doc saved while no Doc
     if (process.platform !== "linux") assert.match(one().name, /-960\./);
   } finally {
     Object.assign(globalThis.tcDocPictures, { known, room });
+  }
+});
+
+test("what was made after the first save is kept too, or every copy would be made again at the next start", async () => {
+  const { at } = folderOf(),
+    paths = ["one.png", "two.png"].map(at);
+  paths.forEach((path, i) => writeFileSync(path, picture(1600, 900, i)));
+  await open({});
+  realProgram();
+  const was = globalThis.tcDocPictures,
+    rest = (ms = 1) => new Promise((done) => setTimeout(done, ms));
+  globalThis.tcDocPictures = undefined;
+  try {
+    const { readyPictures, recallPictures } = await loadMod("tc-docs/doc-pictures.js");
+    await recallPictures({});
+    for (const path of paths) await readyPictures([path], 900, rest, () => {});
+    const { pictures } = JSON.parse(readFileSync(`${host.state.appHome}/docs-ready/known.json`, "utf8"));
+    assert.deepEqual(
+      paths.map((path) => [path, Boolean(new Map(pictures).get(path)?.name)]),
+      paths.map((path) => [path, true]),
+    );
+  } finally {
+    globalThis.tcDocPictures = was;
+  }
+});
+
+test("two docs whose pictures are ready at about the same time are both in the list, though the first save is slow", async () => {
+  const { at } = folderOf(),
+    paths = ["one.png", "two.png"].map(at);
+  paths.forEach((path, i) => writeFileSync(path, picture(1600, 900, i)));
+  await open({});
+  realProgram();
+  const was = globalThis.tcDocPictures,
+    rest = (ms = 1) => new Promise((done) => setTimeout(done, ms));
+  globalThis.tcDocPictures = undefined;
+  try {
+    const { readyPictures, recallPictures } = await loadMod("tc-docs/doc-pictures.js");
+    await recallPictures({});
+    let go = null,
+      saves = 0;
+    slow.write = () => (saves++ ? null : new Promise((done) => (go = done)));
+    const first = readyPictures([paths[0]], 900, rest, () => {});
+    for (const by = Date.now() + 10_000; !go && Date.now() < by;) await rest(5);
+    await readyPictures([paths[1]], 900, rest, () => {});
+    go();
+    await first;
+    const { pictures } = JSON.parse(readFileSync(`${host.state.appHome}/docs-ready/known.json`, "utf8"));
+    assert.deepEqual(
+      paths.filter((path) => new Map(pictures).get(path)?.name),
+      paths,
+    );
+  } finally {
+    slow.write = null;
+    globalThis.tcDocPictures = was;
   }
 });

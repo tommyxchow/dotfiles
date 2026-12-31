@@ -4,7 +4,7 @@
 //
 // What's enlarged is the whole file, which `copyImage` (store.js) copies then.
 
-import { appHome, readTextFile, writeTextFile } from "herdr";
+import { appHome, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { STRANDED, pictureKind } from "./shared/doc-images.js";
 import { isVideo, resolvePath } from "./shared/markdown.js";
@@ -25,7 +25,15 @@ const SCRIPT = "tc-docs/doc-pictures.mjs",
 const home = () => appHome().replace(/\\/g, "/"),
   folder = () => `${home()}/${READY}`;
 // By the picture's own path: { id, size, name, small, clip, used }, with no name until it's there, and its `light` copy as { of, id, name, small }. All panels share it, and it outlives a reload.
-const all = (globalThis.tcDocPictures ??= { known: new Map(), asked: 0, room: 0, read: false, dirty: false });
+const all = (globalThis.tcDocPictures ??= {
+  known: new Map(),
+  asked: 0,
+  room: 0,
+  read: false,
+  turn: 0,
+  saved: 0,
+});
+Object.assign(all, { turn: all.turn ?? 1, saved: all.saved ?? 0 }); // One from before the list had these isn't saved.
 all.sized ??= new Set(); // Whose size was asked for since the start, there or not.
 // By the copy, as the page has its path: where the picture itself is.
 const sources = (globalThis.tcDocPictureSources ??= new Map());
@@ -46,7 +54,7 @@ export const recallPictures = async (cx) => {
 };
 async function recall() {
   try {
-    const { room, pictures } = JSON.parse(await readTextFile(`${folder()}/${KNOWN}`));
+    const { room, pictures } = JSON.parse(await fs.readFile(`${folder()}/${KNOWN}`, "utf8"));
     all.room ||= room;
     for (const [path, one] of pictures) if (!all.known.has(path)) learn(path, one);
   } catch {
@@ -54,11 +62,21 @@ async function recall() {
   }
   all.read = true;
 }
+// Two pages can save at once, so one whose list isn't the newest by the time it's written saves again. One that's cut off by its page closing
+// leaves it to the next save.
 const keep = async () => {
-  if (!all.dirty || !all.read) return; // Or it would drop what it hasn't read yet.
-  all.dirty = false;
-  const pictures = [...all.known].filter(([, { name, size, used }]) => name || (size && Date.now() - used < SIZES_MS));
-  await writeTextFile(`${folder()}/${KNOWN}`, JSON.stringify({ room: all.room, pictures }), null).catch(() => {});
+  if (!all.read) return; // Or it would drop what it hasn't read yet.
+  while (all.saved !== all.turn) {
+    const { turn } = all,
+      pictures = [...all.known].filter(([, { name, size, used }]) => name || (size && Date.now() - used < SIZES_MS));
+    try {
+      await fs.writeFile(`${folder()}/${KNOWN}`, JSON.stringify({ room: all.room, pictures }));
+    } catch (e) {
+      console.log(`tc-docs: pictures: can't keep the list: ${e?.message ?? e}`);
+      break; // The next change saves it.
+    }
+    all.saved = turn;
+  }
 };
 
 // A picture as the page takes it (`imageOf` in main.js), or null before anyone looked at it. Its size can be known before its copy is there.
@@ -147,7 +165,7 @@ async function oneRun(paths, room, sleep, tell, { gone, failed }, { sizes = fals
         light: isWhole && light?.name ? { of: light.path, id: light.id, name: light.name, small: light.small } : null,
       };
       const isSame = was?.name === its.name && was?.light?.name === its.light?.name && was?.small === its.small;
-      if (!isSame || its.used - was.used > HOUR) all.dirty = true;
+      if (!isSame || its.used - was.used > HOUR) all.turn++;
       learn(path, its);
       news.push(path);
     }
@@ -244,11 +262,11 @@ export async function tidyPictures(sleep) {
   ]);
   if (!list.length) return;
   const file = `${folder()}/tidy.json`;
-  await writeTextFile(file, JSON.stringify(list), null);
+  await fs.writeFile(file, JSON.stringify(list));
   const { code, stdout } = await helperOnPc(SCRIPT, ["tidy", folder(), file], { timeout: LIMIT_MS });
   if (code !== 0) return;
   const gone = new Set(JSON.parse(stdout));
   for (const [path, { id }] of all.known) if (gone.has(id)) all.known.delete(path);
-  if (gone.size) all.dirty = true;
+  if (gone.size) all.turn++;
   await keep();
 }
