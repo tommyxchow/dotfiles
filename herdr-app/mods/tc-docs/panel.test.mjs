@@ -2563,6 +2563,25 @@ test("a doc with the same text as one that's gone or missing for a moment takes 
 
 const { saveKept } = await loadMod("../shared/tell.js");
 const { docShown } = await loadMod("../shared/doc-tab.js");
+test("a doc that grows and then moves while another is up opens at the words you were on", async () => {
+  const files = { "a.md": "# First\n\nOne.\n\nTwo.\n\nThree.\n", "b.md": "# Second\n\nFour.\n" },
+    { docs, cx } = await open(files, here);
+  docs.show(key("a.md"), cx);
+  docs.measured = () => true;
+  const scroll = docs.scrolls.get(key("a.md"));
+  scroll.viewport_size = () => ({ width: 1000, height: 90 });
+  for (const piece of [0, 1, 2, 3]) docs.heights.set(`${key("a.md")}|${piece}`, 100);
+  scroll.y = 200;
+  const on = () => docs.doc().blocks[docs.held.piece - 1].text;
+  docs.show(key("b.md"), cx);
+  files["a.md"] = files["a.md"].replace("One.", "New.\n\nAlso new.\n\nOne.");
+  await docs.load(cx);
+  move(files, "a.md", "saved/a.md");
+  await docs.load(cx);
+  docs.show(key("saved/a.md"), cx);
+  assert.equal(on(), "Two.");
+});
+
 test("closed and background docs keep their reading places when moved, leaving the old paths at the top", async () => {
   const { keepPlace, placeIn } = await loadMod("tc-docs/places.js"),
     files = { "a.md": "# First\n\nOne\n\nTwo\n", "b.md": "# Second\n\nThree\n\nFour\n" },

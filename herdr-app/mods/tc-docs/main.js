@@ -2311,6 +2311,9 @@ export default class Docs extends View {
       // Another file can take the old path. Closing its tab must never release this doc's scroll.
       this.scrolls.set(to, this.scrolls.get(key));
       this.scrolls.delete(key);
+      // Nor may it take the place this one goes on from.
+      if (this.savedAt.has(key)) this.savedAt.set(to, this.savedAt.get(key));
+      this.savedAt.delete(key);
     }
     this.active = now(this.active);
     // History entries have Home positions indexed by their stack and place in it.
