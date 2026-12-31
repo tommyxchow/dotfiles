@@ -1,0 +1,92 @@
+// The last keys for a box that went by itself, or wasn't back ten seconds after a start, where Herdr also stops a
+// save (`Leftover` in shared/own-words.js).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { STOPPED } from "./any-order.mjs";
+import { host } from "./fake-host.mjs";
+import {
+  PLACES,
+  becomes,
+  closes,
+  draft,
+  givenUp,
+  inWindow,
+  isThere,
+  isWords,
+  kept,
+  opens,
+  startsWithout,
+  stopsNext,
+} from "./last-key.mjs";
+
+for (const [place, panel] of PLACES)
+  for (const [how, next] of [
+    ["refuseShared", "Ship today"],
+    ["afterShared", "Ship today"],
+    ["afterShared", "Shi"],
+  ])
+    test(`${JSON.stringify(next)} for ${place} in ${panel} is kept once where Herdr stops the save as its box is given up on (${how})`, () =>
+      inWindow(async (it, { by }) => {
+        let isStopped = false;
+        const stops = () => {
+          host[how] = (key) => {
+            if (!isWords(key) || isStopped) return;
+            isStopped = true;
+            throw new Error(STOPPED);
+          };
+        };
+        await opens(it, { by }, place, panel);
+        becomes(it, "Ship");
+        await it.pass(1500);
+        await startsWithout(it, by, place, panel);
+        await it.pass(5000);
+        becomes(it, "Ship to");
+        stops();
+        for (let i = 0; i < 9000 && !isStopped; i++) await it.pass(1);
+        await it.pass(5);
+        assert.ok(isStopped && isThere(it));
+        becomes(it, next);
+        await it.pass(400);
+        if (place === "request 1") await closes([place]); // A press has the words as they are by now, not as the save that was stopped had them.
+        await it.pass(25_000);
+        assert.equal(kept(place), next);
+      }));
+
+for (const how of ["refuseShared", "afterShared"])
+  test(`the keyboard leaves the hidden box though Herdr stops every save for a while (${how})`, () =>
+    inWindow(async (it, { by }) => {
+      await givenUp(it, by, "request 1", "side");
+      stopsNext(3, how);
+      becomes(it, "Ship to");
+      await it.pass(3000);
+      assert.deepEqual([draft(), isThere(it)], ["Ship to", false]);
+    }));
+
+for (const [place, panel] of PLACES)
+  test(`a letter you take back at once is gone for ${place} in ${panel}, though Herdr stopped its save right after it`, () =>
+    inWindow(async (it, { by }) => {
+      await givenUp(it, by, place, panel);
+      stopsNext(1, "afterShared");
+      becomes(it, "Ship to");
+      await it.pass(1);
+      becomes(it, "Ship t");
+      await it.pass(3000);
+      assert.equal(kept(place), "Ship t");
+    }));
+
+test("a save that never gets through isn't tried for ever", () =>
+  inWindow(async (it, { by }) => {
+    await givenUp(it, by, "request 1", "side");
+    let tries = 0;
+    host.refuseShared = (key) => {
+      if (key !== "tc.asks.words") return;
+      tries++;
+      throw new Error(STOPPED);
+    };
+    becomes(it, "Ship to");
+    await it.pass(30_000);
+    assert.ok(tries > 5 && tries < 20, `${tries} tries`);
+    tries = 0;
+    await it.pass(30_000);
+    assert.equal(tries, 0);
+  }));

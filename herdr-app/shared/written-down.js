@@ -32,13 +32,12 @@ export function writeDown(one, over = null, before = null) {
   const all = stillDown(),
     was = all.find(({ box, at }) => box === one.box && at === over);
   if (was && was.words === one.words && was.id === one.id) return was.at;
-  const tried = was && [
-    ...(was.tried ?? []).filter(({ as }) => as !== was.words),
-    { as: was.words, had: before ?? one.had },
-  ];
+  const last = was ? [{ as: was.words, had: before ?? one.had }] : [],
+    tries = [...(one.tried ?? []), ...(was?.tried ?? []), ...last],
+    tried = tries.filter(({ as }, i) => tries.findLastIndex((other) => other.as === as) === i); // Each once, as it was last.
   write(TYPED, [
     ...all.filter((other) => other !== was),
-    was ? { ...one, had: before === null ? was.had : one.had, tried } : one,
+    { ...one, had: was && before === null ? was.had : one.had, ...(tried.length ? { tried } : {}) },
   ]);
   return one.at;
 }

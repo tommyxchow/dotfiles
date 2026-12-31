@@ -7,7 +7,7 @@
 import { typedOver } from "./doc-answers.js";
 import { NEXT } from "./motion.js";
 import { closeBoxes, nameOfRequest } from "./one-box.js";
-import { PageWords, lastKept, wordsBox } from "./own-words.js";
+import { PageWords, letGo, wordsBox } from "./own-words.js";
 import { draftOf, keepDraft, openOn } from "./request-notes.js";
 
 const REST = "Add a note",
@@ -80,8 +80,7 @@ export class RequestWords extends PageWords {
   // What was typed as the mod was reloaded goes on, once its request is on the page. `overdue` is once it won't be, and then it's a draft.
   // Says whether that's done.
   typeOn(typed, overdue, cx) {
-    const number = typed.was.request,
-      had = lastKept(typed.was, draftOf(number));
+    const number = typed.was.request;
     if (this.opened === number && this.asks.some((ask) => ask.number === number)) {
       this.own.follow(this.groups());
       this.own.comeBack(typed);
@@ -90,8 +89,11 @@ export class RequestWords extends PageWords {
     }
     this.last = number;
     if (!overdue) return false;
-    if (typed.input.value() !== had) this.take({ number }, typed.input.value(), had);
-    this.own.keeps.give(typed);
+    letGo(this.own.keeps, typed, draftOf(number), {
+      names: [nameOfRequest({ number })],
+      take: (words, had, how) => this.take({ number }, words, had, null, how),
+      redraw: this.redraw,
+    });
     return true;
   }
 

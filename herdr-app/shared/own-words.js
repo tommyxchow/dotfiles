@@ -8,7 +8,7 @@
 // A box and its words are one thing. Whatever sends or drops them takes them out and closes the box in that same step (`close`, by one-box.js),
 // before anything waits or draws. Herdr gives a key to whatever had the keyboard as the window was last drawn, so one can still come for the old
 // box after that: it's another box by then, and what comes for the old one is heard by nobody. Where nobody pressed anything, as when HQ closes and its
-// questions go, that key is yours all the same, so there the old one is heard until the next box closes (`stray`).
+// questions go, that key is yours all the same, so there the old one is still heard (`Leftover`).
 //
 // `answering` keeps the answers: the sidebar's own (tc-side/answering.js), or Docs' go-between, which hands them to that
 // (tc-docs/home-words.js). What's typed along with a request's buttons is kept by shared/request-words.js.
@@ -22,6 +22,7 @@ import { focusRing } from "./field.js";
 import { sendArrow } from "./buttons.js";
 import { NOTE, OWN } from "./choice-row.js";
 import { ICON, ROW, TEXT, lookOf, nested } from "./look.js";
+import { alive } from "./keep-typing.js";
 import { joinBoxes } from "./one-box.js";
 
 const ROWS = 8;
@@ -33,6 +34,89 @@ export const opens = (ask) => ask.options.length > 0 || !ask.path;
 // What was last kept of the words a reload found in a box, by `was` of keep-typing.js, with `note` what's kept now. Herdr can stop a save on a busy
 // computer, right before it or right after, so a try only counts once what it would have made is there.
 export const lastKept = (was, note) => was.tried?.findLast(({ as }) => as === note)?.words ?? was.words;
+
+// Words whose box has gone though nobody pressed anything: its question went, or after a reload it was never back. Herdr gives a key to whatever had the
+// keyboard as the window was last drawn, so more can come. All of it is kept as that box would have, until a press sends or drops them.
+class Leftover {
+  // `input` is the box they were in, `had` is what was kept of them, `names` what every panel knows their question by (one-box.js), and `take(words, had, { over, tries })` keeps them, with
+  // what they make with what's kept by now from `over(kept, had, words)`. `tries` has the saves before, for whoever goes on with them.
+  constructor({ input, had, words = had, names, take, redraw, tries = [] }) {
+    this.input = input;
+    this.had = had;
+    this.words = words;
+    this.names = names;
+    this.take = take;
+    this.redraw = redraw;
+    this.tries = tries;
+    this.over = eachOver(tries);
+    this.isOver = false;
+    this.isSaving = false; // Still so after a save that was stopped, which can have got through: then `had` isn't what's kept.
+    this.due = null; // The last letter, while another try is to come if this one is stopped.
+  }
+  hears(words, cx) {
+    if (this.isOver) return;
+    this.words = words;
+    this.redraw(cx);
+    const letter = (this.due = {});
+    surely(
+      cx,
+      () => this.isOver || this.keep(),
+      () => {
+        if (this.due === letter) this.due = null;
+      },
+    );
+  }
+  keep() {
+    const { words, had } = this,
+      bare = (one) => one.replace(/\n+$/, ""); // An Enter that came too late adds no line. A space is one of the text.
+    if (!this.isSaving && (bare(words) === bare(had) || (!words.trim() && !had.trim()))) return;
+    this.isSaving = true;
+    this.take(words, had, this);
+    this.isSaving = false;
+    this.had = words;
+  }
+  // They go along with the press, and nothing after it does. There's no box here to draw again, so it says there was none.
+  closeFor(names) {
+    if (this.isOver || !this.names.some((name) => names.includes(name))) return false;
+    // First: with that stopped the press has stopped too, and the next try still keeps them. With no try due any more, because this copy is an old one or
+    // they all were stopped, what's kept can have changed since, and these words would come back into it.
+    if (this.due && alive(this.input)) this.keep();
+    this.isOver = true;
+    return false;
+  }
+}
+// Gives up on a box that isn't back after a reload. `note` is what's kept now, and the rest is as for `Leftover`.
+export function letGo(keeps, back, note, { names, take, redraw }) {
+  const { was } = back;
+  was.tried ??= []; // With the words, so whoever starts this again knows what got through.
+  const its = new Leftover({
+    input: back.input,
+    had: lastKept(was, note),
+    words: back.input.value(),
+    names,
+    take,
+    redraw,
+    tries: was.tried,
+  });
+  its.keep();
+  keeps.letsGo(back, (words, cx) => its.hears(words, cx));
+  joinBoxes(its); // Last: one that was stopped here is started again, and a press isn't to have the older words of that.
+}
+// Herdr can stop a save on a busy computer, and no letter may come after the last one, so it's done again a moment later until it's through. An error of ours
+// would never be, so each wait is twice the one before, up to as long as a box has to come back.
+const AGAIN_MS = 20,
+  LONGEST_MS = 10_000;
+function surely(cx, keep, gaveUp, ms = AGAIN_MS) {
+  let isKept = false;
+  cx.timer.after(ms, (cx) => {
+    if (isKept) return;
+    if (ms <= LONGEST_MS) return surely(cx, keep, gaveUp, ms * 2);
+    gaveUp();
+    console.log("typed words that couldn't be kept");
+  });
+  keep();
+  isKept = true;
+}
 
 export class OwnWords {
   // `groups` gives what's asked now, `send` sends the question with this id, `where` is what a reload has to know to bring
@@ -63,7 +147,6 @@ export class OwnWords {
     this.had = ""; // What was last kept of it, or taken from there.
     this.back = null; // What's still coming back into it after a reload (keep-typing.js).
     this.keeping = null; // While it's kept: { words, as, first }, what the box had, what that is with what came from elsewhere, and what was kept before.
-    this.stray = null; // The box that closed by itself, with the question it was for: { input, ask, had, read, over }.
     this.input = this.made();
     answering.typing = this;
     joinBoxes(this);
@@ -71,13 +154,14 @@ export class OwnWords {
   // Only what the box of now says is heard.
   made() {
     const input = TextareaState.new({ value: "" }),
+      its = (this.its = { leftover: null }), // What comes for it once it closed by itself.
       hears = (does) => (e, cx) => {
         if (this.input === input) does(e, cx);
       };
     input.set_auto_grow(1, ROWS);
     input.on("change", (_e, cx) => {
       if (this.input === input) this.changed(cx);
-      else if (this.stray?.input === input) this.strayed(cx);
+      else its.leftover?.hears(input.value(), cx);
     });
     input.on(
       "submit",
@@ -100,11 +184,22 @@ export class OwnWords {
   // `byItself` is where no press closed it.
   close(byItself = false) {
     if (!this.at) return;
-    this.keeps.ends(this.back);
+    const { input, its, read } = this,
+      { ask } = this.at;
+    // After a reload the keyboard can still be in the stand-in, and what comes for that is as good as in this one.
+    this.keeps.ends(this.back, byItself ? (words, cx) => its.leftover?.hears(words, cx) : null);
     this.back = null;
     this.keep();
-    const { input } = this;
-    this.stray = byItself ? { input, ask: this.at.ask, had: input.value(), read: this.read, over: eachOver() } : null;
+    if (byItself) {
+      its.leftover = new Leftover({
+        input,
+        had: input.value(),
+        names: this.namesOf(ask),
+        take: (words, had, how) => this.answering.take(ask, words, had, read ?? this.answering.reading(ask), how),
+        redraw: this.redraw,
+      });
+      joinBoxes(its.leftover);
+    }
     this.at = this.read = null;
     this.typed = 0;
     this.words = this.before = this.had = "";
@@ -113,9 +208,7 @@ export class OwnWords {
     this.input = this.made();
   }
   closeFor(names) {
-    const isFor = (ask) => this.namesOf(ask).some((name) => names.includes(name)),
-      isIts = Boolean(this.at) && isFor(this.at.ask);
-    if (this.stray && isFor(this.stray.ask)) this.stray = null;
+    const isIts = Boolean(this.at) && this.namesOf(this.at.ask).some((name) => names.includes(name));
     if (isIts) this.close();
     return isIts;
   }
@@ -175,16 +268,6 @@ export class OwnWords {
       this.answering.unfail([this.at.ask]);
       this.redraw(cx);
     }
-  }
-  // A key that came for the box after it had closed by itself, before the window was drawn without it.
-  strayed(cx) {
-    const { input, ask, had, read, over } = this.stray,
-      words = input.value(),
-      isSame = (one, other) => one.replace(/\n+$/, "") === other.replace(/\n+$/, ""); // An Enter that came too late adds no line. A space is one of the text.
-    if (isSame(words, had) || (!words.trim() && !had.trim())) return;
-    this.stray.had = words;
-    this.answering.take(ask, words, had, read ?? this.answering.reading(ask), { over });
-    this.redraw(cx);
   }
   // Enter puts a line in before it says so. Where that took the place of words that were selected, they come back.
   undoLine() {

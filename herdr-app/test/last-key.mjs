@@ -32,6 +32,9 @@ export const becomes = (it, words) => {
   box.set_selected_range({ start: words.length, end: words.length });
   it.tells(box, "change", panel);
 };
+// What a press on any Send does first. A copy of its own, since this one's boxes are those of the window that's open.
+let asks = 0;
+export const closes = async (names) => (await import(`../shared/one-box.js?asks=${asks++}`)).closeBoxes(names);
 // What's written down for the sidebar and not taken yet (shared/written-down.js).
 export const stillDown = () => host.state.shared["tc.words.typed"] ?? [];
 // The notes the Inbox keeps, whichever question they're for.
@@ -144,3 +147,47 @@ export const inDoc = (does, isComment) =>
     await it.pass(1500);
     await does(it, its);
   });
+
+// ---- a box that went, or was never back
+
+export const PLACES = [
+  ["question 10", "side"],
+  ["question 10", "docs"],
+  ["request 1", "side"],
+  ["request 1", "docs"],
+];
+export const isWords = (key) => /^tc\.(asks\.words|side\.answers|words\.typed)$/.test(key);
+export const draft = () => host.state.shared["tc.asks.words"]?.drafts[1]?.words ?? "";
+export const kept = (place) => (place === "request 1" ? draft() : notes().join(" | "));
+export const isThere = (it) => it.boxes.some(({ box }) => box === it.keyboard?.box);
+// A start whose box never comes back: a session has the request, or HQ's board can't be read.
+export const startsWithout = async (it, by, place, panel) => {
+  const { readTextFile } = host.state;
+  if (place === "request 1") by.activity(["ask", "1", "working", "Step 1"]);
+  else if (panel === "side") slowBoard(it, 30_000);
+  else host.state.readTextFile = async (path) => (path.endsWith("/board.md") ? "## Needs you\n" : readTextFile(path));
+  await it.starts();
+};
+// "Ship" is kept, and as its box is given up on, "Ship t" is too. The next letter still comes.
+export const givenUp = async (
+  it,
+  by,
+  place,
+  panel,
+  isDone = () => JSON.stringify([kept(place), stillDown()]).includes("Ship t"),
+) => {
+  await opens(it, { by }, place, panel);
+  becomes(it, "Ship");
+  await it.pass(1500);
+  await startsWithout(it, by, place, panel);
+  await it.pass(5000);
+  becomes(it, "Ship t");
+  for (let i = 0; i < 9000 && !isDone(); i++) await it.pass(1);
+  assert.ok(isDone() && isThere(it));
+};
+export const stopsNext = (times, how) => {
+  host[how] = (key) => {
+    if (!isWords(key) || times-- <= 0) return;
+    throw new Error(STOPPED);
+  };
+};

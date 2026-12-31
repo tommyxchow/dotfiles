@@ -1887,7 +1887,7 @@ test("a draft for a request goes on after a reload, and what was typed since is 
   assert.equal(again.own.input.value(), "The first two");
   draw();
   keepDraft(1, "The first");
-  const late = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps: { give() {} } });
+  const late = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps: { letsGo() {} } });
   const lets = () => late.typeOn({ ...back, was: { ...back.was, words: "The first" } }, true, cx);
   assert.equal(lets(), true);
   assert.equal(

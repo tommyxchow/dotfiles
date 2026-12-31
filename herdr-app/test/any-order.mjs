@@ -23,6 +23,7 @@ import { RAW } from "./fake-modules/gpui-kit.mjs";
 import { EditorState, InputState } from "./fake-modules/gpui-base.mjs";
 import { host } from "./fake-host.mjs";
 import { leaveRoom } from "./room.mjs";
+import { gate } from "./fake-modules/fs-at-once.mjs";
 
 export { random };
 
@@ -31,12 +32,15 @@ const app = new URL("../", import.meta.url).href,
   copyOf = (url) => /[?&]copy=(\d+)/.exec(url ?? "")?.[1];
 registerHooks({
   resolve(specifier, context, next) {
-    const found = next(specifier, context),
-      copy = copyOf(context.parentURL);
+    const copy = copyOf(context.parentURL);
+    // The disk answers in the window's own time (`slowDisk`), or a round is another one each time it's played.
+    if (copy && specifier === "fs/promises") return next(DISK, context);
+    const found = next(specifier, context);
     if (!copy || copyOf(found.url) || !found.url.startsWith(app) || found.url.includes("/test/")) return found;
     return { ...found, url: `${found.url}${found.url.includes("?") ? "&" : "?"}copy=${copy}` };
   },
 });
+const DISK = new URL("fake-modules/fs-at-once.mjs", import.meta.url).href;
 let copies = 0;
 const FRAME = 16,
   settle = async (turns = 3) => {
@@ -44,6 +48,7 @@ const FRAME = 16,
   };
 export const STOPPED = "Herdr stopped this";
 const realNow = Date.now,
+  atOnce = gate.through,
   views = new WeakSet(); // An element says it has anything it's asked for, so this is how a view in a view is told from one.
 
 // The window of now: the fakes of Herdr's boxes say to it what's done to them.
@@ -80,7 +85,16 @@ export class Window {
     this.isBrisk = false;
     InputState.focused = null;
   }
+  // Until the given time the disk takes that long to answer, as on a busy computer.
+  slowDisk(ms) {
+    const until = this.now + ms;
+    gate.through = async (_name, _args, work) => {
+      if (this.now < until) await new Promise((done) => this.after(until - this.now, done));
+      return work();
+    };
+  }
   close() {
+    gate.through = atOnce;
     Date.now = realNow;
     its = null;
   }
@@ -305,10 +319,13 @@ export class Window {
     this.has = panel;
   }
   tells(box, event, panel, e = {}) {
+    this.isKey = event === "change"; // As `isTimer`, for a test that has Herdr stop what this sets off.
     try {
       box.listeners[event]?.(e, panel.cx);
     } catch (error) {
       this.failed(error);
+    } finally {
+      this.isKey = false;
     }
   }
   shows(panel, box) {

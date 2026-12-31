@@ -10,7 +10,7 @@
 import { HOME_ANSWERS, NEEDS, cardOf, heardOf, homeData, homePick } from "./shared/home-data.js";
 import { typedOver } from "./shared/doc-answers.js";
 import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
-import { PageWords, lastKept } from "./shared/own-words.js";
+import { PageWords, letGo } from "./shared/own-words.js";
 import { told } from "./shared/tell.js";
 import { nextAt, writeDown, writtenDown } from "./shared/written-down.js";
 import { keeps } from "./keeps.js";
@@ -73,11 +73,13 @@ export class HomeWords extends PageWords {
     return this.asks.some((ask) => ask.id === id && this.pressed.isSending(ask.name));
   }
   // Over what the box `had`, and with what was kept from elsewhere since.
-  take(ask, words, had, read, { over = typedOver } = {}) {
-    const { note } = this.kept(this.asks.find(({ id }) => id === ask.id) ?? ask); // Its draft is another by now than as its box closed.
-    this.note(ask, over(note, had, words), note, read); // With all of that in it, so that's what it goes over in the sidebar too.
+  // The sidebar can have taken a try that was stopped here right after it was written down, and says so only later, so it's told of those (`tries`).
+  take(ask, words, had, read, { over = typedOver, tries = [] } = {}) {
+    const { note } = this.kept(this.asks.find(({ id }) => id === ask.id) ?? ask), // Its draft is another by now than as its box closed.
+      tried = tries.map(({ as }) => ({ as, had: as }));
+    this.note(ask, over(note, had, words), note ?? had, read, undefined, tried); // With all of that in it, so that's what it goes over in the sidebar too.
   }
-  note(ask, words, had, read) {
+  note(ask, words, had, read, _first, tried = undefined) {
     const at = nextAt();
     const needs = homeData(NEEDS);
     for (const [name, one] of handed)
@@ -87,7 +89,7 @@ export class HomeWords extends PageWords {
       isApart = (told(HOME_ANSWERS) ?? []).some((press) => press.id === ask.name && press.at > before);
     // Words pressed on in between went with that press, so more of them is an entry of its own.
     const stands = writeDown(
-      { box, id: ask.name, key: ask.id, words, had, read, ask: ask.ask, at },
+      { box, id: ask.name, key: ask.id, words, had, tried, read, ask: ask.ask, at },
       isApart ? null : before,
     );
     handed.set(ask.name, { words, at: stands });
@@ -185,10 +187,15 @@ export class HomeWords extends PageWords {
       return true;
     }
     if (!overdue) return false;
-    const had = lastKept(was, this.kept(now ?? { id: was.id, name: was.name, draft: null }).note);
-    if (was.ask && typed.input.value() !== had)
-      this.note({ name: was.name, ask: was.ask }, typed.input.value(), had, was.read);
-    keeps.give(typed);
+    const { id, name, ask } = was,
+      its = { id: now?.id ?? id, name, ask, draft: null };
+    if (ask)
+      letGo(keeps, typed, this.kept(now ?? its).note, {
+        names: namesOf(name, ask),
+        take: (words, had, how) => this.take(its, words, had, was.read, how),
+        redraw: this.redraw,
+      });
+    else keeps.give(typed);
     return true;
   }
   found({ name, ask }) {

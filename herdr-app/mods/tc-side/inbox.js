@@ -19,7 +19,7 @@ import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
-import { OwnWords, keeps, lastKept, opens } from "./own-words.js";
+import { OwnWords, keeps, letGo, opens } from "./own-words.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import {
   ARROW_PX,
@@ -2286,10 +2286,14 @@ export class Inbox {
         own.comeBack(back);
         cx.notify();
       } else if (keeps.overdue(back)) {
-        const kept = was && lastKept(back.was, answering.kept(was).note);
-        if (was && back.input.value() !== kept) answering.take(was, back.input.value(), kept, back.was.read);
+        if (was)
+          letGo(keeps, back, answering.kept(was).note, {
+            names: namesOfAsked(was),
+            take: (words, had, { over }) => answering.take(was, words, had, back.was.read, { over }),
+            redraw: (cx) => cx.notify(),
+          });
+        else keeps.give(back);
         own.resumes = null;
-        keeps.give(back);
         cx.notify();
       }
     }

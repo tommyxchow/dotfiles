@@ -138,13 +138,35 @@ export function typedOver(now, had, words) {
 }
 // `typedOver` for keys that come one after the other to a box which only hands over what it has: each goes over what the first of them did, not over what the
 // one before it made of that, or two windows' words had part of a line twice. Whatever else came since stays.
-export function eachOver() {
-  let last = null; // What the key before went over and made: { from, had, as }.
+// Herdr can stop a save right before it or right after, so `tries` has the last few: what each went over and made, and the words it was for.
+export function eachOver(tries = []) {
   return (now, had, words) => {
-    const from = last && withoutLast(now, last);
-    last = { from: from ?? now, had: from == null ? had : last.had };
-    return (last.as = typedOver(last.from, last.had, words));
+    const last = thereOf(now, [{ as: had, words: had }, ...tries]),
+      from = "from" in last && (last.as === now || !hasWords(now, last.words)) ? withoutLast(now, last) : null,
+      start = from == null ? { from: now, had: last.words } : { from, had: last.had },
+      isIn = last.words === words && hasWords(now, words), // It got through, and lines came from elsewhere since.
+      as = isIn ? now : typedOver(start.from, start.had, words),
+      again = tries.findIndex((one) => one.as === as && one.words === words);
+    if (again >= 0) tries.splice(again, 1); // A busy computer can stop the same one many times, and those before it still count.
+    tries.push({ ...start, as, words });
+    if (tries.length > TRIES) tries.shift();
+    return as;
   };
+}
+const TRIES = 8;
+// Which of all a box had is what `note` has of it, the oldest first in `all`, each `as` it was kept and the `words` it was for. With a line from elsewhere
+// in between it's the longest that's there whole: with a line you deleted still in it, the note never got what came after. With none there it's the first.
+function thereOf(note, all) {
+  const size = ({ words }) => (words ?? "").trim().length,
+    longer = (best, one) => (best && size(best) > size(one) ? best : one),
+    since = all.slice(all.findLastIndex(({ words }) => words === all[0].words)); // From the last one known to be kept.
+  return (
+    all.findLast(({ as }) => as === note) ??
+    all.filter(({ as, words }) => hasWords(note, as) || hasWords(note, words)).reduce(longer, null) ??
+    since.findLast((one) => "from" in one && withoutLast(note, one) != null) ??
+    all.findLast(({ words }) => !(words ?? "").trim()) ?? // You had taken out all of it.
+    all[0]
+  );
 }
 // `now` without what the key before added to it, or null where that isn't there as it was.
 function withoutLast(now, { from, as }) {

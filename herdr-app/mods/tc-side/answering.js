@@ -1103,7 +1103,14 @@ export class Answering {
       wrote = note == null && !sent && own().wrote.find((one) => isSameAsk(one.ask, ask));
     if (wrote) this.keep(ask, { ...this.kept(ask), pick: wrote.pick, note: wrote.note, read: wrote.read }, wrote.note); // `forget` had it go, and its pick with it.
     const had = tried.findLast(({ as }) => !sent && as === note)?.had ?? before,
-      as = over(sent ? null : note, had, words);
+      // Home's next try after a stopped one, with lines from elsewhere since. A shorter one can be all there with a line you took out.
+      isIn =
+        !sent &&
+        !tried.some(({ as }) => as === note) &&
+        tried.at(-1)?.as === words &&
+        words.trim().length > (before ?? "").trim().length &&
+        hasWords(note, words),
+      as = isIn ? note : over(sent ? null : note, had, words);
     first(as);
     this.note(ask, as, had, read);
   }

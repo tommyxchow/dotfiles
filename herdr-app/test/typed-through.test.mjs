@@ -38,8 +38,11 @@ rounds("what you type is kept once and whole, however often its box goes and com
       kept = () =>
         place === "request 1" ? [host.state.shared["tc.asks.words"]?.drafts[1]?.words ?? ""] : [...notes()],
       isThere = () => it.keyboard && it.boxes.some(({ box }) => box === it.keyboard.box),
+      // Whether a box that's still to come back has what you typed since the last start, which is kept once it's there or given up on.
+      isHeld = () => Object.values(globalThis[Symbol.for("tc.typing")] ?? {}).some(({ left }) => left),
       isKept = async () => {
         await it.pass(3000);
+        for (let i = 0; i < 9 && isHeld(); i++) await it.pass(1000); // Ten seconds from the start at most.
         const now = kept().join(" | ").trim();
         if (now !== typed.trim())
           wrong.push(
@@ -62,7 +65,11 @@ rounds("what you type is kept once and whole, however often its box goes and com
     if (STOPS) {
       const roll = random(1 + Math.floor(it.roll() * 1e6));
       host.refuseShared = host.afterShared = (key) => {
-        if (it.isTimer && /^tc\.(side\.answers|words\.typed|asks\.words)$/.test(key) && roll() < STOPS / 2)
+        if (
+          (it.isTimer || it.isKey) &&
+          /^tc\.(side\.answers|words\.typed|asks\.words)$/.test(key) &&
+          roll() < STOPS / 2
+        )
           throw new Error(STOPPED);
       };
     }
@@ -78,8 +85,10 @@ rounds("what you type is kept once and whole, however often its box goes and com
         },
         corrects: () => (typed.length > 6 ? types("\b".repeat(it.some([1, 3]))) : false),
         starts: async () => {
-          const ms = it.some([0, 0, 200, 600, 1500]);
+          const ms = it.some([0, 0, 200, 600, 1500]),
+            disk = it.some([0, 0, 8, 20, 50, 300]); // The log tells of a request that goes right as its box comes back.
           slowBoard(it, ms);
+          it.slowDisk(disk);
           await it.starts();
           const isTwice = it.chance(0.25); // As two updates close together can start one copy.
           if (isTwice) {
@@ -87,7 +96,7 @@ rounds("what you type is kept once and whole, however often its box goes and com
             await it.starts({ isNew: false });
           }
           await it.pass(20); // The next letter comes once the window is drawn with the new copy.
-          return `with the board after ${ms} ms${isTwice ? ", twice" : ""}`;
+          return `with the board after ${ms} ms and the disk after ${disk}${isTwice ? ", twice" : ""}`;
         },
         waits: async () => {
           const ms = it.some([100, 600, 1000]);
@@ -99,14 +108,22 @@ rounds("what you type is kept once and whole, however often its box goes and com
         moves: async () => {
           if (place !== "request 1") return false;
           const goes = !isAway;
+          const isAsItStarts = goes && it.chance(0.4), // Its box closes before the keyboard is back in it.
+            says = () =>
+              page.by.activity([
+                "ask",
+                "1",
+                goes ? "working" : "needs-you",
+                `Step ${++steps}`,
+                ...(goes ? [] : ["--step", "Paste it"]),
+              ]);
           if (!goes) await it.pass(2500);
-          page.by.activity([
-            "ask",
-            "1",
-            goes ? "working" : "needs-you",
-            `Step ${++steps}`,
-            ...(goes ? [] : ["--step", "Paste it"]),
-          ]);
+          if (isAsItStarts) {
+            it.slowDisk(it.some([2, 5, 8, 12]));
+            await it.starts();
+            it.after(1, says);
+            for (let i = 0; i < 50 && !isThere(); i++) await it.pass(1);
+          } else says();
           isAway = goes;
           if (goes) await types(next(300), [2, 5, 9, 16]); // Till there's no box to type in.
           await it.pass(2500);
@@ -114,7 +131,7 @@ rounds("what you type is kept once and whole, however often its box goes and com
             if (!isHome) by.yours = sides.find((panel) => panel !== hidden && !panel.isGone);
             await opens(it, { by }, place, "yours");
           }
-          return goes ? "a session has it" : "it's yours again";
+          return goes ? `a session has it${isAsItStarts ? ", as it starts over" : ""}` : "it's yours again";
         },
         hides: async () => {
           if (isClosed) return false;

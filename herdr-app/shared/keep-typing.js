@@ -17,7 +17,9 @@
 //   `says(words)` is for what else follows them, and `left()` for a box that didn't get the keyboard, since it was elsewhere by
 //   then. `isIts()` is for a box that several things share: whether it's still for what these words are of. `drops()` is for one whose words went to
 //   another window's box after all.
-//   What it waits for may never come, so once `overdue(back)` it goes on without;
+//   What it waits for may never come, so once `overdue(back)` it goes on without, with `letsGo(back, hears)`;
+// - calls `ends(back, hears)` where the box they went to closes. `hears(words, cx)` is for what still comes for the stand-in, which has the keyboard until
+//   the window is drawn again: a letter or two, and with no `hears` they're for nobody;
 // - gives nothing while `isElsewhere(back)`: two windows' sidebars start alike, and only one box may have the words.
 
 import { Editor, EditorState, Input, InputState, Textarea, TextareaState } from "gpui-base";
@@ -52,7 +54,7 @@ const put = (input, { words, caret }) => {
   input.set_selected_range(caret);
 };
 // A box is gone with the copy that made it.
-const alive = (input) => {
+export const alive = (input) => {
   try {
     input.value();
     return true;
@@ -102,15 +104,23 @@ export class KeepTyping {
     if (alive(box.input)) box.what();
     this.now.box = null;
   }
-  // The box that `back` was coming back into is about to be closed: what the stand-in has by now goes into it at once, and nothing after that.
-  ends(back) {
+  // The box that `back` was coming back into is about to be closed: what the stand-in has by now goes into it at once. After that nothing does, or with
+  // `hears` what comes until the window is drawn, and is told of it.
+  ends(back, hears = null) {
     if (!back?.to) return;
     const { input } = back.to;
     if (!back.over) {
       this.take(back);
       input?.blur();
     }
-    this.late(back);
+    if (!hears) return this.late(back);
+    this.passes(back);
+    back.to.says = hears;
+  }
+  // Lets the words go with no box for them, and has `hears(words, cx)` told all the stand-in has with each letter that still comes.
+  letsGo(back, hears) {
+    this.give(back);
+    Object.assign(back.to, { hears, heard: back.input.value() });
   }
   // Whether the box still has words to go on with, for a copy that starts now: one with the keyboard, or a stand-in, whose
   // words are nowhere else yet.
@@ -182,10 +192,10 @@ export class KeepTyping {
     const input = KINDS[left.kind].make(had.words);
     input.set_selected_range(had.caret);
     Object.assign(left, { input, had, lost: !holds, away: awayNow(had.words) });
-    input.on("change", () => {
+    input.on("change", (_e, cx) => {
       if (left.input !== input) return;
       left.had = read(input);
-      if (left.real) this.passes(left.real);
+      if (left.real) this.passes(left.real, cx);
       else this.writes(left);
     });
     input.on("focus", () => {
@@ -246,21 +256,14 @@ export class KeepTyping {
         cx.notify();
       });
     // Each step follows the draw it needs, once, however often the mod is drawn meanwhile.
-    const next =
-      !back.to || gone
-        ? null
-        : !back.over
-          ? () => this.take(back)
-          : () => {
-              this.late(back);
-              done();
-            };
-    if (next && back.next !== back.over) {
-      back.next = back.over;
+    const { over } = back;
+    if (back.to && !gone && back.next !== over) {
+      back.next = over;
       cx.timer.after(0, (cx) => {
-        if (this.mine(back)) next();
-        else done();
+        const isMine = this.mine(back);
         cx.notify();
+        if (over || !isMine) done(); // First, since Herdr can stop what's done with the words, and then the keyboard stayed in here.
+        if (isMine) over ? this.late(back, cx) : this.take(back, cx);
       });
     }
     return div()
@@ -290,14 +293,15 @@ export class KeepTyping {
     }
   }
   // The keyboard goes along only if nothing else has taken it since. The box's own focus says more, once Herdr tells it.
-  take(back) {
+  take(back, cx) {
+    if (back.over) return; // Its box closed since this was to be done.
     const { input, left } = back.to,
       typing = this.has(back);
     back.over = back.left.isOver = true;
     if (this.now.left === back.left) this.now.left = null;
     if (this.now.box?.left === back.left) this.now.box = null;
     if (!input) return;
-    this.passes(back);
+    this.passes(back, cx);
     if (!back.to.isIts()) return;
     back.to.says(input.value());
     if (typing) {
@@ -307,22 +311,27 @@ export class KeepTyping {
   }
   // Herdr gives a letter to the box that had the keyboard as the window was last drawn, so one typed right after it moved went
   // to the stand-in. It belongs before what the real one got since.
-  late(back) {
-    this.passes(back);
+  late(back, cx) {
+    this.passes(back, cx);
     back.to.input = null; // Once, however it goes.
   }
   // From `give` on the words are the real box's alone, which keeps them. So what still comes for the stand-in goes into that at once, and nowhere else:
   // kept from both, the same letters were taken for two people's.
-  passes(back) {
+  passes(back, cx) {
     const { left, to } = back;
     if (!alive(left.input)) return;
     // You can have opened something else in that box since, so these are written down beside what's kept of their own.
     if (!to.input || !alive(to.input) || !to.isIts()) {
       back.had = left.had = read(left.input);
-      this.writes(left);
+      const { words } = left.had;
+      if (!to.hears) this.writes(left);
+      else if (words !== to.heard) {
+        to.heard = words;
+        to.hears(words, cx);
+      }
     } else if (this.adds(back)) {
       back.had = read(left.input);
-      to.says(to.input.value());
+      to.says(to.input.value(), cx);
       left.wrote = back.had.words;
     }
   }
