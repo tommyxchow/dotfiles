@@ -3,8 +3,19 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js"),
-  { pointsIn } = await loadMod("tc-docs/tldr.js"),
+  { cutOf, pointsIn, topOrder } = await loadMod("tc-docs/tldr.js"),
   { questionsIn } = await loadMod("tc-docs/questions.js");
+// What's drawn of the summary, top to bottom, and what's left on the page under it.
+const summed = (text) => {
+  const made = parseDoc("x.md", `# T\n\n${text}\n`, 2026),
+    { blocks, top } = made;
+  return (
+    top && {
+      shows: topOrder(top).map((i) => blocks[i].text.slice(cutOf(made, i))),
+      page: blocks.slice(top.to).map((b) => b.text),
+    }
+  );
+};
 const doc = (text) => parseDoc("x.md", `# T\n\n${text}\n`, 2026);
 // The words in the card, then the pieces left on the page.
 const split = (text) => {
@@ -138,4 +149,59 @@ test("a question right under a TL;DR's heading stays on the page", () => {
   );
   const named = doc("## TL;DR\n\nIt works. Pick a color:\n\n- **a. Red.** Warm.\n- **b. Blue.** Cold.");
   assert.deepEqual([named.tldr, questionsIn(named).length], [null, 1], "with a line between them too");
+});
+
+// ---- the summary at the top
+
+const WHY = "**Why you have this:** you asked.";
+test("a doc is summed up by what it opens with, under Where it stands, down to why you have it", () => {
+  const at = "## Where it stands\n\n";
+  assert.deepEqual(summed(`${at}It's live.\n\n${WHY}\n\nMore.`), { shows: ["It's live.", WHY], page: ["More."] });
+  assert.deepEqual(
+    summed(`${at}It's live.\n\n- One.\n- Two.\n\n${WHY}\n\n## Next`),
+    { shows: ["It's live.", "- One.", "- Two.", WHY], page: ["Next"] },
+    "with its points",
+  );
+  assert.deepEqual(summed(`${at}It's live.\n\n${WHY}`).shows.at(-1), WHY, "why comes last");
+  assert.deepEqual(
+    summed(`${at}It's live.\n\nThe strip is painted now.\n\n![a](a.png)`),
+    { shows: ["It's live."], page: ["The strip is painted now.", "![a](a.png)"] },
+    "a line over a picture stays with it",
+  );
+  const six = "- a\n- b\n- c\n- d\n- e\n- f";
+  assert.deepEqual(summed(`${at}It's live.\n\n${six}`).shows, ["It's live."], "a long list isn't cut in two");
+  assert.deepEqual(
+    summed(`${at}It's live.\n\n${"word ".repeat(95)}`).shows,
+    ["It's live."],
+    "nor is it a wall of words",
+  );
+  assert.deepEqual(
+    summed(`${at}It's live.\n\n- Two.\n- Run this to finish:\n\n\`\`\`sh\nls\n\`\`\``).page,
+    ["- Two.", "- Run this to finish:", "```sh\nls\n```"],
+    "a list that ends in a step stays with what's run",
+  );
+});
+
+test("a TL;DR's first point says the result, and a doc with neither opens with its first paragraph alone", () => {
+  assert.deepEqual(summed("## TL;DR\n\n- **It's live.**\n- Two.\n\n## Next"), {
+    shows: ["**It's live.**", "- Two."],
+    page: ["Next"],
+  });
+  assert.deepEqual(summed("**TL;DR:** it's live.\n\nAfter.").shows, ["it's live."]);
+  assert.deepEqual(summed("One.\n\nTwo."), { shows: ["One."], page: ["Two."] });
+});
+
+test("a doc that opens with a picture, a question, a list, a quote or a step has no result to lift out", () => {
+  for (const text of [
+    "![a](a.png)",
+    "- One.\n- Two.",
+    "> Said.",
+    "**The parts**\n\nOne.",
+    "What works now:\n\n- One.",
+    "Type `yes` in the `nav` session.",
+    `## Where it stands\n\n${WHY}`,
+    "## Another part\n\nOne.",
+    "**1. Which color?**\n\n- **1a. Red.** Warm.\n- **1b. Blue.** Cold.",
+  ])
+    assert.equal(summed(text), null, text);
 });

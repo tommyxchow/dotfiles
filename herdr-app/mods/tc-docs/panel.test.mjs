@@ -775,6 +775,30 @@ test("the highlights on what changed go off and on from the count in the bar, un
 });
 
 // A doc read, then saved with changes, as { page, ... }: every piece 200 tall in a view of 400.
+test("words picked across a doc's summary copy in the order they're drawn, and a comment goes on the last", async () => {
+  const says = "## Where it stands\n\nResult here.\n\n**Why you have this:** asked.\n\n## X\n\ny\n",
+    { docs, cx, draw } = await open({ "a.md": `# T\n\nVerdict: needs you: pick one\n\n${says}` }, here);
+  docs.show(key("a.md"), cx);
+  draw();
+  const doc = docs.doc(),
+    // The result, what it asks and why you have it, each by the number its words are picked under.
+    pick = (piece, words) => docs.selects(doc, piece)({ text: words }, cx);
+  pick(3e-4, "Why: asked.");
+  pick(0, "Pick one");
+  pick(2e-4, "Result here.");
+  assert.equal(docs.copied(), "Result here.\nPick one\nWhy: asked.");
+  assert.equal(docs.takesComment(doc, docs.picked.parts), 2, "on why");
+  docs.selects(doc, 3e-4)(null, cx);
+  assert.equal(docs.takesComment(doc, docs.picked.parts), -1, "on what it asks");
+});
+
+test("words taken out over the first section show over the summary", async () => {
+  const rest = `## Where it stands\n\nIt's live on Windows.\n\n## More\n\n${"The same words stay here. ".repeat(10)}\n`,
+    { docs, draw } = await reread("a.md", `# T\n\nAn old opening that goes away soon.\n\n${rest}`, `# T\n\n${rest}`);
+  assert.ok(docs.doc().top, "it has a summary");
+  assert.match(text(find(draw(), "top-card")), /An old opening that goes away soon\./);
+});
+
 async function reread(name, was, now) {
   const files = { [name]: was },
     page = await open(files, here),
@@ -1142,7 +1166,7 @@ test("what's copied and commented on beside old words in the card is only what's
 
 test("a comment on removed words keeps just that passage readable until the box closes", async () => {
   const doc = (a, b) =>
-      `# Labels\n\nPick ${a} colors for the labels and ${b} icons for the cards.\n\n${"The board stays the same. ".repeat(15)}`,
+      `# Labels\n\n## Which\n\nPick ${a} colors for the labels and ${b} icons for the cards.\n\n${"The board stays the same. ".repeat(15)}`,
     { docs, draw, cx, press } = await reread("labels.md", doc("three", "seven"), doc("four", "six"));
   docs.pane = { x: 0, y: 0 };
   const marks = docs.motion.marks,
@@ -6942,7 +6966,7 @@ test("tidying up never closes the doc being read, one that changed since, or one
 test("searching lists what it found, best first, and one found by its text opens at the words", async () => {
   const { docs, draw, cx } = await open(
     {
-      "a.md": "# Apples\n\nVerdict: good, all picked.\n\nThe orchard gate is locked.\n",
+      "a.md": "# Apples\n\nVerdict: good, all picked.\n\n## The gate\n\nThe orchard gate is locked.\n",
       "b.md": "# Orchard plan\n\nTrees.\n",
     },
     here,
@@ -7850,7 +7874,7 @@ test("a question right under a TL;DR's heading can still be answered", async () 
       "# A\n\nVerdict: needs you: pick one\n\n## TL;DR\n\n- It works.\n\n**1. Which color?**\n\n- **1a. Red.** Recommended: it's warm.\n- **1b. Blue.** Cold.\n",
   });
   docs.show(key("a.md"), cx);
-  assert.deepEqual(pointsOf(draw), ["- It works."]);
+  assert.deepEqual(pointsOf(draw), ["It works."], "the first is the result, with no mark of a list");
   const [q] = docs.asks;
   assert.ok(find(draw(), `choice-${q.key}-a`) && find(draw(), `choice-${q.key}-b`));
 });
@@ -8002,8 +8026,8 @@ test("a link to any other file opens it in Files, and one to nothing says that",
 const WHY = '**Why you have this:** you said "people drop off".',
   topped = (says, rest = "a") =>
     `# One page\n\nVerdict: needs you: pick one.\n\n${says}\n\n## TL;DR\n\n- One page.\n\n## The order\n\n${rest}\n\n### Fields\n\nb\n\n## The total\n\nc\n`;
-const topLine = (page) => {
-  const line = find(page.draw(), "top-line");
+const topLine = (page, id = "top-line") => {
+  const line = find(page.draw(), id);
   return line && text(line);
 };
 const sinceRead = (page) => topLine(page)?.match(/^\*\*Since you read it[^*]*:\*\* (.*)$/)?.[1];
@@ -8033,7 +8057,7 @@ test("a mostly rewritten doc hides what changed until the count in its bar shows
   }
 });
 
-test("a doc's top line is why you have it, until it changes after you read it, and then what changed", async () => {
+test("what changed says since when until you've read it, and why you have the doc stays under it", async () => {
   const page = await reread(
     "one.md",
     topped(WHY),
@@ -8042,16 +8066,13 @@ test("a doc's top line is why you have it, until it changes after you read it, a
   assert.equal(
     sinceRead(page),
     "the card comes last in [the order](#the-order).",
-    "never both, and the section it links to isn't named again",
+    "the section it links to isn't named again",
   );
   click(find(inMenu(page), "read-mark"), page.cx);
   page.docs.close(key("one.md"), page.cx);
   page.docs.show(key("one.md"), page.cx);
-  assert.match(
-    topLine(page),
-    /^\*\*Why you have this:\*\* you said “people drop off”\.$/,
-    "read again, so it's back to why",
-  );
+  assert.equal(topLine(page), "**What changed:** the card comes last in [the order](#the-order).", "read again");
+  assert.match(topLine(page, "top-why"), /^\*\*Why you have this:\*\* you said “people drop off”\.$/);
 });
 
 test("a doc that says why under Where it stands still names the sections that changed since you read it", async () => {
@@ -8061,26 +8082,48 @@ test("a doc that says why under Where it stands still names the sections that ch
   assert.equal(sinceRead(page), "[The order](#the-order) changed.");
 });
 
-test("a doc's result comes before why you have it, in the top card and on the page", async () => {
-  const { docs, draw, cx } = await open({
-      "list.md": topped(WHY),
-      "stands.md": `# Two\n\nVerdict: good.\n\n## Where it stands\n\nIt's live.\n\n${WHY}\n`,
-    }),
-    order = () =>
-      findAll(find(draw(), "top-card"), ({ elementId }) => elementId === "tldr" || elementId === "top-line").map(
-        ({ elementId }) => elementId,
-      );
-  docs.show(key("list.md"), cx);
-  assert.deepEqual(order(), ["tldr", "top-line"], "under the summary");
-  docs.show(key("stands.md"), cx);
-  assert.deepEqual(order(), [], "one the page has isn't in the card as well");
-  assert.match(text(draw()), /It’s live\.[^]*Why you have this/);
+test("what changed never names the heading over the summary, which isn't on the page", async () => {
+  const doc = (live, order = "a", more = "") =>
+      `# Two\n\nVerdict: good.\n\n## Where it stands\n\nIt's live${live}.\n\n${WHY}\n\n${more}## The order\n\n${order}\n\n${"The same words stay here. ".repeat(10)}\n`,
+    says = async (...now) => sinceRead(await reread("over.md", doc(""), doc(...now)));
+  assert.equal(await says(" on a Mac"), "the summary changed.");
+  assert.equal(await says(" on a Mac", "a, then the card"), "[The order](#the-order) changed.");
+  assert.equal(await says("", "a", "One more thing.\n\n"), "the start of it changed.");
+  const long = (words) => `${words} `.repeat(40),
+    page = await reread(
+      "new.md",
+      `# Two\n\n## The old part\n\n${long("Some old words.")}\n`,
+      `# Two\n\n## Where it stands\n\nIt's live.\n\n## Another\n\n${long("Nothing like that.")}\n`,
+    );
+  assert.match(topLine(page), /New: \[Another\]\(#another\)\. Taken out/);
 });
 
-test("what changed in a doc still comes before its summary", async () => {
+test("every doc opens with its result, then what's new, what it asks of you, and why you have it", async () => {
+  const { docs, draw, cx } = await open({
+      "list.md": topped(WHY),
+      "stands.md": `# Two\n\nVerdict: needs you: pick one.\n\n**What changed:** the total.\n\n## Where it stands\n\nIt's live.\n\n${WHY}\n\nMore of it.\n`,
+      "only.md": "# Three\n\nVerdict: good, it's live since noon.\n",
+      "bare.md": "# Four\n\nVerdict: good, nothing for you: with HQ\n",
+      "other.md": "# Five\n\n## The order\n\nIt opens with a section.\n",
+    }),
+    top = (name) => {
+      docs.show(key(name), cx);
+      const card = find(draw(), "top-card");
+      return card && text(card);
+    };
+  assert.match(top("list.md"), /^One page\.Needs you.*Pick one\..*Why you have this/s);
+  assert.match(top("stands.md"), /^It’s live\..*What changed.*Needs you.*Pick one\..*Why you have this/s);
+  assert.equal(text(draw()).match(/Why you have this/g).length, 1, "nothing shows twice");
+  assert.match(text(draw()), /More of it\./, "the rest is right under it");
+  assert.match(top("only.md"), /^It’s live since noon\.$/, "the verdict is the result where nothing else says it");
+  assert.equal(top("bare.md"), null, "nothing to say, so nothing shows");
+  assert.equal(top("other.md"), null);
+});
+
+test("what changed in a doc comes right after its result", async () => {
   const page = await reread("one.md", topped(WHY), topped(`${WHY}\n\n**What changed:** the total.`, "other")),
     drawn = text(find(page.draw(), "top-card"));
-  assert.ok(drawn.indexOf("Since you read it") < drawn.indexOf("One page."), drawn);
+  assert.match(drawn, /^One page\.\*\*Since you read it.*Needs you/s);
 });
 
 test("a link in a doc's top line that leads nowhere has the wavy line, as one on the page has", async () => {
@@ -8088,10 +8131,10 @@ test("a link in a doc's top line that leads nowhere has the wavy line, as one on
   click(find(inMenu(page), "read-mark"), page.cx);
   page.docs.close(key("one.md"), page.cx);
   page.docs.show(key("one.md"), page.cx);
-  assert.match(topLine(page), /the plan/);
-  assert.equal(find(page.draw(), `says-${key("one.md")}-dead`), null);
+  assert.match(topLine(page, "top-why"), /the plan/);
+  assert.equal(find(page.draw(), `why-${key("one.md")}-dead`), null);
   page.docs.dead.of = () => new Set(["nowhere.md"]);
-  assert.ok(find(page.draw(), `says-${key("one.md")}-dead`));
+  assert.ok(find(page.draw(), `why-${key("one.md")}-dead`));
 });
 
 // The page after a reload: another copy starts while the last one's boxes can still be read, and is drawn until what was

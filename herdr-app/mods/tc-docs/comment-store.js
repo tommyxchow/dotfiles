@@ -161,14 +161,10 @@ export function placeOf(doc, on) {
 }
 function find(doc, on) {
   const { index, changed: moved } = seek(doc, on),
-    { tldr } = doc,
+    { top } = doc,
     changed = moved || Boolean(on.exact && on.exact !== exactly(partAt(doc, index)));
-  // The card at the top leaves out a label with its words under it, so nothing can show there.
-  return {
-    index:
-      index === tldr?.at && tldr.to > index + 1 && !doc.blocks[index].text.slice(tldr.skip).trim() ? index + 1 : index,
-    changed,
-  };
+  // The summary leaves out a label with its words under it, or the heading over them, so nothing can show there.
+  return { index: index === top?.at ? top.first : index, changed };
 }
 function seek(doc, on) {
   if (on.kind === "verdict" && doc.verdict) return { index: VERDICT, changed: on.key !== keyAt(doc, VERDICT) };

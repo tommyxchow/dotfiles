@@ -11,7 +11,8 @@
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
-// - A doc's verdict and its TL;DR share one card under its title (tldr.js finds the TL;DR).
+// - Every doc opens with the same summary under its title: the result, a few points, what's new, what it asks of you, and why you have it.
+//   It's drawn from what the doc says already (tldr.js, `topOf`), and a part with nothing to say isn't there.
 // - A doc that needs you leads with the one thing it asks for, as a button (next.js). A step for a
 //   session opens it with the words typed in and, for a doc's step, a bar to send them with (typing.js, `{ part: "send" }`).
 // - The session a doc is from ends its row's line and leads its page as a link to it.
@@ -98,6 +99,7 @@ import {
   handsTo,
   isReport,
   verdictIn,
+  verdictLeads,
   isUnopened,
   looksOf,
 } from "./docs.js";
@@ -323,6 +325,7 @@ import { BUBBLE } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { sameParts } from "./same-parts.js";
+import { cutOf, inTop, topOrder } from "./tldr.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -685,13 +688,17 @@ const LINES = {
   image: 48,
 };
 const itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? listInset(size) : 0);
-const CARD_SIDE = 18; // The top card's, left and right.
-// Above and below the verdict's words, and then above the first line of the TL;DR. A verdict that asks for something is a
-// block of its own, so it has more room. Any other's color is so faint that the same room under it would look like a gap.
-const ASKS = { pad: 14, under: 10 },
-  QUIET = { pad: 9, under: 4 };
-const CARD_FOOT = 12,
-  HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
+const CARD_SIDE = 18, // Left and right in the box of what a doc asks of you, and over and under its words.
+  CARD_PAD = 14;
+const HEAD_FOOT = 36, // Under the summary, near what's over a heading, so the next words don't read as one more part of it.
+  PART = 12, // Between two parts of the summary.
+  BOXED = 6; // More of it over and under a box, whose edge has no room of its own as a line of words has.
+// The result, a step over the page's own text, and the lines under it that are about the doc and not what it says.
+const TWO_LINES = 170, // Letters, about two lines. A longer result has the page's own weight, or it would be a wall of heavy words.
+  FADED = 0.7; // Why you have it. Herdr's Markdown takes no color of its own.
+const WITH_HQ = /^with HQ[.]?$/i; // Whose it is, which is no news on its page.
+const RESULT = { size: typeSize.intro, line: 27 / typeSize.intro },
+  QUIET = { size: typeSize.lead, line: 1.5 };
 const AFTER = 96; // The space after a doc's last piece.
 const SINCE = 440,
   TOLD = 7, // The card on what changed: its width and the most sections it names.
@@ -750,8 +757,8 @@ const seatedWith = (doc, piece) =>
   isGonePiece(piece) ? Math.min(doc.blocks.length - 1, Math.floor(piece)) : piece < 1 ? -1 : piece - 1;
 // The words selected, from the top, without what isn't in the doc any more, unless that's all there is.
 const NO_BLOCK = { kind: "none", text: "" };
-const thereIn = ({ parts, olds }) => {
-    const all = [...parts].sort(([a], [b]) => a - b),
+const thereIn = ({ doc, parts, olds }) => {
+    const all = [...parts].sort(([a], [b]) => drawnAt(doc, a) - drawnAt(doc, b)),
       there = all.filter(([piece]) => !olds.has(piece));
     return new Map(there.length ? there : all);
   },
@@ -763,9 +770,17 @@ const HEAD = {
   length: -2,
   label: -1,
   verdict: 0,
-  says: 5e-5,
   tldr: (index) => (index + 1) / 1e4,
-  why: 0.4, // Under all of that.
+  says: 0.35, // Under all of that, and then why you have it.
+  why: 0.4,
+};
+// Where a part is drawn among those: a verdict that doesn't lead is under the summary, and why you have it is last, wherever it's written.
+const drawnAt = (doc, piece) => {
+  const { top } = doc;
+  if ((piece === HEAD.verdict || piece === HEAD.label) && !verdictLeads(doc))
+    return (HEAD.says + HEAD.why) / 2 + piece / 100;
+  const past = top?.why >= 0 ? piece - HEAD.tldr(top.why) : 1; // Its words taken out are a hair before it.
+  return Math.abs(past) < 5e-5 ? HEAD.why + past : piece;
 };
 // How many rows a section shows before it folds the rest. Every row is built again on each draw, on the
 // screen or not, and Herdr stops a draw of about 90 while the computer is busy with other work.
@@ -2255,8 +2270,8 @@ export default class Docs extends View {
     if (line && !question) {
       const starts = pieceLines({ blocks: doc.blocks, body: doc.body, above: linesAbove(doc) }),
         at = starts.findLastIndex((start) => start <= line);
-      // The title, the verdict and the TL;DR are drawn in the card at the top.
-      if (at > 0 && !(at >= doc.tldr?.at && at < doc.tldr.to)) this.jump(doc, at, cx);
+      // The title and the summary are at the top.
+      if (at > 0 && !inTop(doc, at)) this.jump(doc, at, cx);
       else this.toTop(doc, cx);
       return;
     }
@@ -3939,7 +3954,7 @@ export default class Docs extends View {
         for (const one of some) if (all < most) all += high(one);
         return all;
       },
-      rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }),
+      rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc), over: doc.top?.at }),
       heads = sum(rows.filter(({ sub }) => !sub));
     let under = 0;
     for (const some of Map.groupBy(
@@ -4891,8 +4906,8 @@ export default class Docs extends View {
     if (s.doc === doc && s.lookedFor === s.words) return s.hits;
     if (!readyToFind(doc)) return NOTHING;
     const was = s.doc?.key === doc.key && s.lookedFor === s.words && s.hits.length ? s.hits : null;
-    const shows = this.saysOf(doc)?.of;
-    s.hits = findIn(doc, s.words).filter(({ in: at }) => !(at === "why" || at === "news") || at === shows);
+    const shows = { news: this.saysOf(doc)?.of === "news", verdict: this.verdictAs(doc) !== null };
+    s.hits = findIn(doc, s.words).filter(({ in: at }) => shows[at] ?? true);
     s.doc = doc;
     s.lookedFor = s.words;
     s.byPiece = Map.groupBy(
@@ -4952,15 +4967,18 @@ export default class Docs extends View {
     this.search.at = (this.search.at + by + hits.length) % hits.length;
     this.reveal(doc, hits[this.search.at], cx);
   }
-  // Where a block of the TL;DR is on the page, in the card that ends the header, or null for any other.
+  // Where a block of the summary is on the page, which ends the header, or null for any other.
   inCard(doc, at) {
-    if (!(at >= doc.tldr?.at && at < doc.tldr.to)) return null;
+    if (!inTop(doc, at)) return null;
     const tall = (i) => this.heights.get(`${doc.key}|tldr|${i}`) ?? 0,
-      below = Array.from({ length: doc.tldr.to - at }, (_, i) => tall(at + i)).reduce((sum, px) => sum + px, 0);
+      order = topOrder(doc.top),
+      from = Math.max(0, order.indexOf(at)), // The heading over it isn't drawn.
+      parts = order.slice(from).concat(at === doc.top.why ? [] : "news", "why"),
+      below = parts.reduce((sum, part) => sum + tall(part), 0);
     // Never above the page: a doc that just opened isn't measured yet, and Find would skip a match in it.
     return {
-      top: Math.max(0, (this.heights.get(`${doc.key}|0`) ?? 0) - HEAD_FOOT - CARD_FOOT - below),
-      tall: tall(at),
+      top: Math.max(0, (this.heights.get(`${doc.key}|0`) ?? 0) - HEAD_FOOT - below),
+      tall: tall(order[from]),
     };
   }
 
@@ -5699,9 +5717,9 @@ export default class Docs extends View {
       open: (i) => this.openPair(doc, group, i),
     });
   }
-  // The top card draws its own old words. A choice drops them as soon as it starts folding away.
+  // The summary draws its own old words. A choice drops them as soon as it starts folding away.
   showsOld(doc, at) {
-    return this.tinted[at] && !(at >= doc.tldr?.at && at < doc.tldr.to) && !this.shutIn(doc, at);
+    return this.tinted[at] && !inTop(doc, at) && !this.shutIn(doc, at);
   }
   // A piece in its place, under what was taken out right over it and what it said itself, where that stands whole.
   seated(t, doc, at, across, cx) {
@@ -8218,6 +8236,7 @@ export default class Docs extends View {
     const { parts } = marks(doc),
       stops = this.changesIn(doc),
       line = this.saysOf(doc),
+      as = this.verdictAs(doc),
       size = titleSize(width, short);
     const read = v && verdictIn(v),
       dead = this.dead.of(doc);
@@ -8283,15 +8302,12 @@ export default class Docs extends View {
       : agent.is === "closed" && next?.kind !== "type"
         ? `${agent.name} has closed.`
         : null;
-    const { box, card } = lookOf(t),
-      room = (doc.tldr || line) && v && v.kind !== "needs" ? QUIET : ASKS;
-    // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
-    const verdict = () => {
+    // Only what it asks of you is a box, and stays one once that's done, with its Undo.
+    const asked = () => {
       const own = div()
         .px(CARD_SIDE)
-        .py(room.pad)
-        .rounded_t(box)
-        .when(!doc.tldr && !line, (e) => e.rounded_b(box))
+        .py(CARD_PAD)
+        .rounded(lookOf(t).box)
         .bg(mix(t.background, color, TINT));
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
       if (next?.words)
@@ -8361,9 +8377,79 @@ export default class Docs extends View {
           : `${stops ? counted(stops) : "Changed"} since you read it`;
     const about = this.about(t, doc, width, news, stops);
     // Under the title in a doc with nothing else left to be on.
-    const bare = !v && !doc.blocks.length;
-    // The result comes before why you have it, and what's new comes before both.
-    const last = Boolean(doc.tldr) && line?.of === "why";
+    const bare = !as && !doc.blocks.length;
+    const measured = (name, el) =>
+      el.on_size_change((size) => {
+        this.heights.set(`${doc.key}|tldr|${name}`, size.height / (settings().zoom ?? 1));
+      });
+    const verdict = () => {
+      if (as === "asks")
+        return this.comments.part(t, doc, VERDICT, asked(), {
+          right: width,
+          top: CARD_PAD,
+          line: 24,
+          edge: MARGIN,
+          beside: this.besideParts(this.across(doc), width),
+          inset: CARD_SIDE,
+          width,
+          tint: false,
+        });
+      // Any other is a plain line: the result, in a doc that opens with nothing that says it, or what there is to add to that.
+      const look = as === "result" ? RESULT : QUIET,
+        isShort = as === "result" && plain(read.text).length <= TWO_LINES,
+        names = read.label !== "Nothing needs you" || !read.text;
+      return this.comments.part(
+        t,
+        doc,
+        VERDICT,
+        h_flex()
+          .gap(8)
+          .items_start()
+          .text_size(look.size)
+          .line_height(look.line)
+          .when(names, (e) =>
+            e.child(
+              div()
+                .flex_none()
+                .map(textStyle.emphasis)
+                .child(copyable(`label-${doc.key}`, called, ink, this.selects(doc, HEAD.label))),
+            ),
+          )
+          .when(Boolean(read.text), (e) =>
+            e.child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .map(reading)
+                .when(isShort, textStyle.name)
+                .text_color(t.foreground)
+                .child(says())
+                .map(
+                  deadLines(t, `verdict-${doc.key}`, neat(read.text), dead, {
+                    ...look,
+                    font: (el) => el.map(reading).when(isShort, textStyle.name),
+                  }),
+                )
+                .map(linkTips(t, `verdict-${doc.key}`, neat(read.text), saysIn(t, doc, { dead }))),
+            ),
+          ),
+        {
+          right: width,
+          top: 0,
+          line: look.size * look.line,
+          beside: this.besideParts(this.across(doc), width),
+          width,
+          tint: false,
+        },
+      );
+    };
+    const result = as === "result" ? verdict() : null,
+      why = !doc.whyInPage && doc.why ? { of: "why", label: "Why you have this:", words: doc.why } : null,
+      tail = [line && this.says(t, doc, line), as && !result && verdict()].filter(Boolean);
+    const summed = Boolean(result || doc.top || tail.length || why);
+    // Where a point is on the page is told from what's under it (`inCard`).
+    if (!tail.length) this.heights.set(`${doc.key}|tldr|news`, 0);
+    if (!why) this.heights.set(`${doc.key}|tldr|why`, 0);
     // Its copy button shows while the pointer is on its line, as a section's does, and keeps its place meanwhile.
     const copy = this.copies.at(`title-${doc.key}`),
       title = doc.titled ?? curly(doc.title);
@@ -8403,56 +8489,83 @@ export default class Docs extends View {
       .when(bare, (e) =>
         e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })),
       )
-      .when(Boolean(v || doc.tldr || line), (e) =>
+      .when(summed, (e) =>
         e.child(
           v_flex()
             .id("top-card")
-            .rounded(box)
-            .bg(card)
-            .when(Boolean(v), (e) =>
+            .pt(short ? 0 : 6)
+            .children(result ? [result] : [])
+            .children(
+              doc.top
+                ? this.tldr(
+                    t,
+                    doc,
+                    width,
+                    topOrder(doc.top).filter((i) => i !== doc.top.why),
+                  )
+                : [],
+            )
+            .when(tail.length > 0, (e) =>
               e.child(
-                this.comments.part(t, doc, VERDICT, verdict(), {
-                  right: width,
-                  top: room.pad,
-                  line: 24,
-                  edge: MARGIN,
-                  beside: this.besideParts(this.across(doc), width),
-                  inset: CARD_SIDE,
-                  width,
-                  tint: false,
-                }),
+                measured(
+                  "news",
+                  v_flex().children(
+                    tail.map((el, n) => {
+                      const boxed = as === "asks" && n === tail.length - 1;
+                      return div()
+                        .pt(boxed ? PART + BOXED : PART)
+                        .when(boxed, (e) => e.pb(BOXED))
+                        .child(el);
+                    }),
+                  ),
+                ),
               ),
             )
-            .when(Boolean(line) && !last, (e) => e.child(this.says(t, doc, line, room.under + 2, !doc.tldr)))
-            .when(Boolean(doc.tldr), (e) =>
-              e.child(this.tldr(t, doc, !v, width, line && !last ? 8 : room.under, !last)),
-            )
-            .when(last, (e) => e.child(this.says(t, doc, line, 8, true))),
+            .children(doc.top?.why >= 0 ? this.tldr(t, doc, width, [doc.top.why]) : [])
+            .when(why !== null, (e) =>
+              e.child(
+                measured(
+                  "why",
+                  div()
+                    .pt(PART)
+                    .child(this.says(t, doc, why)),
+                ),
+              ),
+            ),
         ),
       );
   }
-  // The one line at a doc's top, or null: why you have it, or once it has changed since you read it, what did. A session writes both
-  // in the doc (docs.js), and a section that changed with no word on it is named after them. `of` is which one it is.
+  // How a doc's verdict is drawn: "asks" in a box, for what's to do and once it's done, the "result" where the doc opens with nothing that
+  // says it, a "note" where it adds something, or null. That nothing needs you is said by there being no box.
+  verdictAs(doc) {
+    const { verdict: v } = doc;
+    if (!v) return null;
+    if (v.kind === "needs") return "asks";
+    const { label, text } = verdictIn(v),
+      adds = label !== "Nothing needs you" || (text && !WITH_HQ.test(text));
+    if (adds && text && !doc.top) return "result";
+    return adds || this.comments.now.has(VERDICT) ? "note" : null; // One with your words on it stays.
+  }
+  // What's new in a doc, or null: what changed since you read it, or else what its session says did. A section that changed with no word on
+  // it is named after those. `of` is "news" where they're the doc's own words.
   saysOf(doc) {
     const { parts, news, rewritten, pieces, was } = marks(doc),
       read = lastRead(doc),
       at = read && whenIn(read),
       since = `since you read it${at ? ` ${/^\d/.test(at) ? "at " : ""}${at}` : ""}`;
-    const stops = parts ? this.changed.stops(doc, pieces) : [];
+    const stops = parts ? this.changed.stops(doc, pieces) : [],
+      over = doc.top && doc.top.first > doc.top.at ? doc.top.at : -1; // The heading over the summary, which isn't on the page.
     if (rewritten && stops.length)
       return {
         of: news ? "news" : null,
         since: true,
         label: `Mostly rewritten ${since}.`,
-        words: news ? capital(doc.news) : was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i)) : "",
+        words: news ? capital(doc.news) : was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i), over) : "",
       };
     if (!(doc.why || doc.news)) return null;
-    if (!parts && !news) {
-      if (doc.why && !doc.whyInPage) return { of: "why", label: "Why you have this:", words: doc.why };
-      return doc.news ? { of: "news", label: "What changed:", words: doc.news } : null;
-    }
+    if (!parts && !news) return doc.news ? { of: "news", label: "What changed:", words: doc.news } : null;
     const words = news ? doc.news : "",
-      left = sectionsLeft(doc.blocks, stops, words),
+      left = sectionsLeft(doc.blocks, stops, words).filter((i) => i !== over),
       few = fewOf(left, LISTED),
       names = few.map((i) => this.linkTo(doc, i));
     if (left.length > few.length) names.push(`${left.length - few.length} more`);
@@ -8462,8 +8575,8 @@ export default class Docs extends View {
         ? ""
         : !stops.length
           ? "some of it was taken out."
-          : stops.some(({ name }) => name === "TL;DR")
-            ? "the TL;DR changed."
+          : stops.some(({ at }) => inTop(doc, at))
+            ? "the summary changed."
             : "the start of it changed.";
     return {
       of: words ? "news" : null,
@@ -8479,27 +8592,25 @@ export default class Docs extends View {
     // Its quote marks need no backslash, and with one they'd stay straight, as those in code do.
     return `[${written ? words : words.replace(/\\(["'])/g, "$1")}](#${slugsOf(doc.blocks)[i]})`;
   }
-  // `ends` is whether nothing comes under it in the card.
-  says(t, doc, { of, label, words }, above, ends) {
+  says(t, doc, { of, label, words }) {
     const lead = `**${label}** `,
+      name = `${of === "why" ? "why" : "says"}-${doc.key}`,
       line = lead + words,
       hits = of ? this.found(t, doc, 0, of) : [],
       dead = this.dead.of(doc);
     return div()
-      .id("top-line")
-      .px(CARD_SIDE)
-      .pt(above)
-      .pb(ends ? CARD_FOOT : 0)
-      .text_size(typeSize.lead)
-      .line_height(1.5)
+      .id(of === "why" ? "top-why" : "top-line")
+      .text_size(QUIET.size)
+      .line_height(QUIET.line)
       .text_color(t.foreground)
+      .when(of === "why", (e) => e.opacity(FADED))
       .child(
         div()
           .min_w(0)
           .map(reading)
           .child(
             markdown(
-              `says-${doc.key}`,
+              name,
               neat(line),
               hits.map(([from, to, color]) => [from + lead.length, to + lead.length, color]),
               exactly(this.selects(doc, of === "why" ? HEAD.why : HEAD.says), line, neat(line)),
@@ -8507,34 +8618,45 @@ export default class Docs extends View {
               .selectable(true)
               .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
           )
-          .map(deadLines(t, `says-${doc.key}`, neat(line), dead, { size: typeSize.lead, line: 1.5, font: reading }))
-          .map(linkTips(t, `says-${doc.key}`, neat(line), saysIn(t, doc, { dead }))),
+          .map(deadLines(t, name, neat(line), dead, { ...QUIET, font: reading }))
+          .map(linkTips(t, name, neat(line), saysIn(t, doc, { dead }))),
       );
   }
-  // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
-  // the blue of what's new. With no verdict over it, it says what it is.
-  tldr(t, doc, named, width, above, ends) {
+  // The doc's own words that sum it up (tldr.js, `topOf`), each its own piece, with the blue of what's new: the result a step larger, the
+  // points as the page has them, and why you have it quieter. `rows` are the pieces, top to bottom.
+  tldr(t, doc, width, rows) {
     const dead = this.dead.of(doc);
-    const { at, to, skip, lead: open } = doc.tldr;
-    const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
-    const from = doc.blocks[at].text.slice(skip).trim() ? at : at + 1; // A label with its words under it isn't drawn.
-    const row = (i) => {
+    const { at, first, why, lead: open } = doc.top;
+    const beside = this.besideParts(this.across(doc), width);
+    // What was taken out where the heading was, which isn't drawn, goes over the first.
+    const goneOver = (i) =>
+      i === first && at < first
+        ? [...(this.goneAt(doc, at, true) ?? []), ...(this.goneAt(doc, i, true) ?? [])]
+        : (this.goneAt(doc, i, true) ?? []);
+    const row = (i, n) => {
       const id = `${doc.key}|${i + 1}`,
+        cut = cutOf(doc, i),
         as = this.tinted[i] ? this.shownAs(doc, i) : undefined,
         // Its label isn't drawn, so nothing can be put in before that.
-        woven = as?.woven && (i !== at || as.woven.toEnd(skip) === skip) ? as.woven : null,
+        woven = as?.woven && (!cut || as.woven.toEnd(cut) === cut) ? as.woven : null,
         source = (woven?.block ?? doc.blocks[i]).text,
-        words = i === at ? source.slice(skip) : source;
-      if (i < from || !words.trim()) return [];
+        words = source.slice(cut);
+      if (!words.trim()) return [];
+      const isResult = i === first,
+        isShort = isResult && plain(words).length <= TWO_LINES,
+        style = isResult ? RESULT : i === why ? QUIET : { size: typeSize.body, line: 1.5 },
+        font = (el) => el.map(reading).when(isShort, textStyle.name),
+        listed = !isResult && itemAt(doc.blocks[i], style.size) > 0,
+        above = n === 0 && i !== why ? 0 : i === why ? PART : listed ? (isResult || rows[n - 1] === first ? 8 : 4) : 8;
       // On its label's line it starts small, and it gets back the stars its label opened.
       const lead = i === at ? open : "",
         text = lead + (i === at ? words.replace(/^[a-z](?=[a-z']*(?:\s|$))/, (c) => c.toUpperCase()) : words),
-        moved = i === at ? skip - lead.length : 0;
+        moved = cut - lead.length;
       const parts = this.tinted[i],
         fresh = this.isNew(i)
           ? {
-              above: i > from && this.isNew(i - 1),
-              below: i + 1 < to && this.isNew(i + 1),
+              above: n > 0 && this.isNew(rows[n - 1]),
+              below: n + 1 < rows.length && this.isNew(rows[n + 1]),
               lit: this.comments.marks(t, i),
             }
           : null;
@@ -8548,16 +8670,20 @@ export default class Docs extends View {
         .filter(([from, to, , look]) => from < to || look?.was);
       const row = div()
         .id(`tldr-${id}`)
-        .map(reading)
-        .py(3)
-        .when(Boolean(fresh), (e) => freshFill(t, fresh, 0, 0, { column: width - 2 * CARD_SIDE })(e))
+        .map(font)
+        .text_size(style.size)
+        .line_height(style.line)
+        .text_color(t.foreground)
+        .when(i === why, (e) => e.opacity(FADED))
+        .pt(above)
+        .when(Boolean(fresh), (e) => freshFill(t, fresh, above, 0, { column: width })(e))
         .child(
           softly(
             t,
             `tldr-${id}`,
             neat(text),
             marks,
-            { size: typeSize.lead, line: 1.5, font: reading },
+            { ...style, font },
             (left, clear) =>
               markdown(
                 id,
@@ -8572,27 +8698,29 @@ export default class Docs extends View {
               )
                 .selectable(true)
                 .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
-            this.noteOn(t, doc, i, `tldr-${id}`, CARD_SIDE, lookOf(t).card),
+            this.noteOn(t, doc, i, `tldr-${id}`),
           )
-            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { size: typeSize.lead, line: 1.5, font: reading }))
+            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { ...style, font }))
             .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc, { dead }))),
         );
-      const gone = this.goneAt(doc, i, true),
+      const gone = goneOver(i),
         was = as?.isOver || (as?.woven && !woven) ? (this.was.whole[i] ?? this.was.before[i]) : null;
       const over = (gone, name, label) =>
         gonePart(
           t,
           `tldr-${id}-${name}`,
           gone,
-          { column: width - 2 * CARD_SIDE },
+          { column: width },
           {
             wet: this.isWet(i),
             margin: this.noteRoom,
-            inset: CARD_SIDE,
             label,
             fold: this.goneFold(`tldr-${id}-${name}`),
             draws: (piece, id, k) =>
               div()
+                .map(font)
+                .text_size(style.size)
+                .line_height(style.line)
                 .py(3)
                 .child(
                   softly(
@@ -8600,7 +8728,7 @@ export default class Docs extends View {
                     id,
                     neat(piece.text),
                     piece.marks ?? [],
-                    { size: typeSize.lead, line: 1.5, font: reading },
+                    { ...style, font },
                     (left, clear) =>
                       markdown(
                         id,
@@ -8613,13 +8741,13 @@ export default class Docs extends View {
                         ),
                         clear,
                       ).selectable(true),
-                    Object.assign(() => [], { over: overMarks(lookOf(t).card) }),
+                    Object.assign(() => [], { over: overMarks(t.background) }),
                   ),
                 ),
           },
         );
       return [
-        ...(gone ? [over(gone, "over")] : []),
+        ...(gone.length ? [over(gone, "over")] : []),
         ...(was ? [over(was, "was", "Before")] : []),
         div()
           .on_size_change((size) => {
@@ -8627,29 +8755,24 @@ export default class Docs extends View {
           })
           .child(
             this.comments.part(t, doc, i, row, {
-              right: width - 2 * CARD_SIDE,
-              top: 3,
-              line: 21,
-              edge: CARD_SIDE + MARGIN,
+              right: width,
+              top: above,
+              bottom: 0,
+              line: style.size * style.line,
               beside,
-              width: width - 2 * CARD_SIDE,
-              indent: itemAt(doc.blocks[i], typeSize.lead),
+              width,
+              indent: listed ? itemAt(doc.blocks[i], style.size) : 0,
             }),
           ),
       ];
     };
-    return v_flex()
-      .id("tldr")
-      .px(CARD_SIDE)
-      .pt(above)
-      .pb(ends ? CARD_FOOT : 0)
-      .text_size(typeSize.lead)
-      .line_height(1.5)
-      .text_color(t.foreground)
-      .when(named, (e) =>
-        e.child(div().pb(3).text_size(typeSize.ui).map(textStyle.section).text_color(t.muted).child("TL;DR")),
-      )
-      .children(Array.from({ length: to - at }, (_, n) => row(at + n)).flat());
+    return rows.length
+      ? [
+          v_flex()
+            .id(rows[0] === why ? "tldr-why" : "tldr")
+            .children(rows.flatMap(row)),
+        ]
+      : [];
   }
   sessionOf(doc) {
     return this.sessions.of(doc, taskName(doc));
@@ -8682,7 +8805,9 @@ export default class Docs extends View {
     const fits = (words, name) => rest - px(words) - APART >= Math.min(named, name);
     const said = fits(updatedAt(doc), OWNER) ? updatedAt(doc) : fits(when(doc.at), NAMED) ? when(doc.at) : day(doc.at),
       saved = px(said) + (own ? APART : 0),
-      long = rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
+      // A doc with nothing under its title has nothing to time.
+      long =
+        doc.blocks.length > 0 && rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
     const room = rest - saved - (long ? px(length) + APART : 0),
       left = Math.min(named, room) + saved + (long ? px(length) + APART : 0);
     const brief = says && left + APART + px(says) > width ? says.replace(/ since you read it$/, "") : says;
@@ -8843,7 +8968,7 @@ export default class Docs extends View {
   // A piece with its comments under it, and the button for one in the margin. The choices of a question have a note
   // of their own under them, so they get no button.
   commented(t, doc, index, across, el, group = null) {
-    if (index >= doc.tldr?.at && index < doc.tldr.to) return el; // In the card at the top, with its comments.
+    if (inTop(doc, index)) return el; // At the top, with its comments.
     const { column } = across,
       block = this.drawnBlock(doc, index),
       [top, bottom] = spaceAround(doc.blocks, index, across.afterOld),
@@ -9034,12 +9159,10 @@ export default class Docs extends View {
       ),
     ];
   }
-  // What was taken out over a piece, or null. In the card at the top it's what was in there.
+  // What was taken out over a piece, or null. In the summary it's what was in there.
   goneAt(doc, i, card = false) {
-    const gone = this.was?.gone.get(i),
-      { at, to } = doc.tldr ?? {};
-    if (!gone || at === undefined) return card ? null : (gone ?? null);
-    return card === (i >= at && i < to) ? gone : null;
+    const gone = this.was?.gone.get(i);
+    return gone && card === inTop(doc, i) ? gone : null;
   }
   // What the margin says of a piece, `inset` further out than its text. Called with where its marks are it gives the notes, its `over` is for
   // softMarks, on a `page` of that color, and its `weave` for the words of a choice.
@@ -9092,8 +9215,8 @@ export default class Docs extends View {
     };
   }
   piece(t, doc, block, index, across, cx, group = null) {
-    const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
-    if (inCard(index)) return div(); // At the top, with the verdict.
+    const inCard = (i) => inTop(doc, i);
+    if (inCard(index)) return div(); // It's drawn there.
     const id = `${doc.key}|${index + 1}`,
       width = across.column;
     const blue = (i) => {
@@ -9360,9 +9483,9 @@ export default class Docs extends View {
     const { doc: from, parts, gone } = this.picked ?? {},
       doc = this.doc();
     if (gone || !parts?.size || from.key !== doc?.key) return null;
-    // A piece under 1 is in the card at the top or the title (HEAD).
-    const top = ({ title, verdict, why, news, tldr, blocks }) =>
-        JSON.stringify([title, verdict?.text, why, news, tldr && blocks.slice(tldr.at, tldr.to).map((b) => b.text)]),
+    // A piece under 1 is in the summary or the title (HEAD).
+    const top = ({ title, verdict, why, news, top, blocks }) =>
+        JSON.stringify([title, verdict?.text, why, news, top && blocks.slice(top.at, top.to).map((b) => b.text)]),
       stays = (piece) =>
         piece >= 1 ? from.blocks[piece - 1]?.text === doc.blocks[piece - 1]?.text : top(from) === top(doc);
     if (from.hash !== doc.hash && ![...parts.keys()].every(stays)) return null;
@@ -9404,12 +9527,12 @@ export default class Docs extends View {
           ? piece - 1
           : piece === HEAD.verdict || piece === HEAD.label
             ? VERDICT
-            : piece > HEAD.says && piece !== HEAD.why
+            : piece > 0 && piece < HEAD.says
               ? Math.round(piece * 1e4) - 1
               : null;
     return (
       [...parts.keys()]
-        .sort((a, b) => b - a)
+        .sort((a, b) => drawnAt(doc, b) - drawnAt(doc, a))
         .map(at)
         .find((index) => index !== null && !this.answers.at(doc, index, this.asks)) ?? null
     );
@@ -9533,6 +9656,7 @@ export default class Docs extends View {
     const rows = outlineOf(doc.blocks, (at) => at === open || this.motion.folds.has(name(at)), {
       changed: (i) => Boolean(this.tinted[i]),
       questions: this.answers.standings(doc),
+      over: doc.top?.at,
     });
     const wet = new Set(
       outlineOf(doc.blocks, () => true, { changed: (i) => this.isWet(i) }).flatMap(({ at, fresh }) =>
@@ -9780,11 +9904,10 @@ export default class Docs extends View {
     ].join("|");
   }
   // And the few pieces something else changes too, each with what it is now: the choices of a question fold and Find opens them, and a
-  // comment sits under its part, or in the header's card.
+  // comment sits under its part, or in the header.
   varies(doc) {
     const now = new Map(),
-      add = (i, what) => now.set(i, `${now.get(i) ?? ""}|${what}`),
-      { tldr } = doc;
+      add = (i, what) => now.set(i, `${now.get(i) ?? ""}|${what}`);
     for (const i of doc.chartIndices ?? []) {
       const { table, range } = this.chartAt(doc, i);
       add(i + 1, range?.first ?? table);
@@ -9794,7 +9917,7 @@ export default class Docs extends View {
         add(i + 1, !this.search.open && this.answers.folded(doc, q));
     const comments = this.comments.shape(doc);
     for (const at of this.comments.now.keys())
-      if (at !== WHOLE) add(at === VERDICT || (at >= tldr?.at && at < tldr.to) ? 0 : seatOf(doc, at) + 1, comments);
+      if (at !== WHOLE) add(at === VERDICT || inTop(doc, at) ? 0 : seatOf(doc, at) + 1, comments);
     return now;
   }
 

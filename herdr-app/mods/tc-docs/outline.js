@@ -61,7 +61,12 @@ export function standsFor(asked) {
 // Each row has its heading's piece `at`, the main heading `under` it belongs to and `branches` if it has sub-headings.
 // `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, state, letter },
 // as `Answers.standings` has them.
-export function outlineOf(blocks, opens, { changed = /** @returns {boolean} */ (_i) => false, questions = [] } = {}) {
+// One the page doesn't draw, `over` the summary, is left out, unless there's something under it to go to.
+export function outlineOf(
+  blocks,
+  opens,
+  { changed = /** @returns {boolean} */ (_i) => false, questions = [], over = -1 } = {},
+) {
   let under = -1,
     open = false;
   const anyChanged = (at, end) => {
@@ -73,12 +78,14 @@ export function outlineOf(blocks, opens, { changed = /** @returns {boolean} */ (
       under = at;
       open = opens(at);
     } else if (!open) return [];
-    const asked = questions.filter((q) => q.at >= at && q.at < end);
+    const asked = questions.filter((q) => q.at >= at && q.at < end),
+      branches = level === 2 && heads[i + 1]?.level === 3;
+    if (at === over && !branches && !asked.length) return [];
     return [
       {
         at,
         sub: level === 3,
-        branches: level === 2 && heads[i + 1]?.level === 3,
+        branches,
         under,
         fresh: anyChanged(at, end),
         asks: asked.length > 0,

@@ -128,7 +128,7 @@ test("a quick press on Add is never lost without a word", async () => {
 });
 
 test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all take one", async () => {
-  const page = await open(),
+  const page = await open({ body: PLAN.replace(/^Verdict: .*$/m, "Verdict: good, one thing is left") }),
     all = [page.part("Second"), page.part("One"), page.part("| a"), page.part("Short"), -1];
   for (const i of all) {
     page.hover(i);
@@ -140,14 +140,25 @@ test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all 
     kept().list.map((c) => c.on.kind),
     ["text", "h2", "table", "text", "verdict"],
   );
-  assert.match(text(page.at("tldr")), /Short one\.on \d.*Not sent yet/s, "in the card, under its point");
-  assert.match(text(page.at("top-card")), /nothing needs you.*on -1/is);
+  assert.match(text(page.at("tldr")), /Short one\.on \d.*Not sent yet/s, "in the summary, under its point");
+  assert.match(text(page.at("top-card")), /One thing is left.*on -1/is);
   assert.match(text(page.at("answer-bar")), /^5 unsent comments/);
 });
 
-test("a box in the top card has no fill behind its line, which would be a box in a box, and one in the text has", async () => {
-  const page = await open(),
-    inside = { Short: "top-card", Second: `piece-${KEY}|${page.part("Second") + 1}` },
+test("a comment on a verdict that nothing needs you keeps that on the page, with the words under it", async () => {
+  const body = PLAN.replace(/^Verdict: .*$/m, "Verdict: good, one thing is left"),
+    page = await open({ body });
+  page.hover(-1);
+  await page.click("comment--1");
+  page.type("Which one?");
+  await page.click("comment-add");
+  page.docs.docs = page.docs.docs.map((doc) => ({ ...doc, verdict: { kind: "good", label: "Good", text: "" } }));
+  assert.match(text(page.at("top-card")), /Nothing needs you.*Which one\?/s);
+});
+
+test("a box under what a doc asks of you has no fill behind its line, which would be a box in a box, and one in the text has", async () => {
+  const page = await open({ body: PLAN.replace(/^Verdict: .*$/m, "Verdict: needs you: pick one") }),
+    inside = { asked: "top-card", Short: "top-card", Second: `piece-${KEY}|${page.part("Second") + 1}` },
     // What lies behind its words, as large as the part.
     filled = (words) =>
       findAll(
@@ -155,10 +166,11 @@ test("a box in the top card has no fill behind its line, which would be a box in
         (el) => style(el, "absolute") && style(el, "bottom") !== undefined && style(el, "bg"),
       ).length;
   for (const [words, more] of [
-    ["Short", 0],
+    ["asked", 0],
+    ["Short", 1],
     ["Second", 1],
   ]) {
-    const i = page.part(words),
+    const i = words === "asked" ? -1 : page.part(words),
       before = filled(words);
     page.hover(i);
     await page.click(`comment-${i}`);

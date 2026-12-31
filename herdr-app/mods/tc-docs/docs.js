@@ -20,7 +20,7 @@ import { curlyHeading } from "./shared/quotes.js";
 import { aboutOf } from "./about.js";
 import { chartOf, chartNote } from "./chart-table.js";
 import { scaleFor } from "./shared/chart-math.js";
-import { quotedIn, tldrOf, unquoted } from "./tldr.js";
+import { cutOf, inTop, quotedIn, tldrOf, topOf, topOrder, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { newReplies } from "./shared/doc-comments.js";
 import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
@@ -226,6 +226,7 @@ export function* readingDoc(file, text, year) {
     minutes: Math.max(1, Math.round(words / 230)),
     blocks,
     tldr,
+    top: topOf(blocks, tldr, (i) => stepAt(blocks, i) !== null),
     ...(charts.size && { chartIndices: blocks.flatMap((b, i) => (b.chart ? [i] : [])) }),
     why: says.why ?? "",
     ...(says.inPage && { whyInPage: true }),
@@ -341,25 +342,34 @@ export function readMore(doc) {
     const part = parts[read.done];
     left -= part.text.length + 20;
     part.shown = shown(part.text, part.kind);
-    if (part.piece !== doc.tldr?.at + 1) continue; // The card at the top leaves out its label.
+    const cut = part.in === "block" && inTop(doc, part.piece - 1) ? cutOf(doc, part.piece - 1) : 0;
+    if (!cut) continue; // The summary leaves out its label, or the heading over it.
     const { text, at } = part.shown,
-      from = at.findIndex((i) => i >= doc.tldr.skip);
+      from = at.findIndex((i) => i >= cut);
     part.shown = from < 0 ? { text: "", at: [] } : { text: text.slice(from), at: at.slice(from) };
   }
   return read.done === parts.length;
 }
+// Whether its verdict is the first thing under the title, as in a doc that opens with nothing that says the result.
+export const verdictLeads = ({ top, verdict }) => !top && Boolean(verdict) && verdict.kind !== "needs";
 function partsIn(doc) {
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
-  if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" });
-  // The page shows one of these, what changed over the TL;DR and why you have it under that.
+  const verdict = doc.verdict?.text
+    ? [{ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" }]
+    : [];
   const says = (name) => (doc[name] ? [{ piece: 0, in: name, text: doc[name], kind: "text" }] : []);
   const page = doc.blocks
     .map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind }))
     .filter(({ kind }) => kind !== "image" && kind !== "front");
-  // The TL;DR is in the card at the top, so it comes before a line written over it.
-  const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
-  parts.push(...says("news"), ...page.filter(inCard), ...(doc.whyInPage ? [] : says("why")));
-  parts.push(...page.filter((part) => !inCard(part)));
+  // As the top of the page has them (main.js, `header`): the summary, what's new, what's asked of you, and why you have it.
+  const drawn = doc.top ? topOrder(doc.top) : [],
+    summary = drawn.flatMap((i) => page.filter(({ piece }) => piece === i + 1)),
+    why = summary.filter(({ piece }) => piece === doc.top.why + 1);
+  const leads = verdictLeads(doc) ? verdict : [];
+  parts.push(...leads, ...summary.filter((part) => !why.includes(part)), ...says("news"));
+  parts.push(...(leads.length ? [] : verdict), ...why);
+  if (!doc.whyInPage) parts.push(...says("why"));
+  parts.push(...page.filter(({ piece }) => !inTop(doc, piece - 1)));
   return parts;
 }
 

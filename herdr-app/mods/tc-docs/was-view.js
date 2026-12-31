@@ -438,12 +438,13 @@ const goneImage = (t, id, { text, alt = null }, column) =>
     .child(oldLabel(t, `${id}-picture`, curly(alt ?? (plain(text) || "Picture")), GONE).min_w(0));
 
 // A doc that's mostly new, by its headings, in Markdown: which are new, which are gone and which say what they did, since marks on nearly all
-// of it would say nothing. `link(i)` is a link to one. The words are left out where it has no headings.
+// of it would say nothing. `link(i)` is a link to one, and `over` one that isn't drawn. The words are left out where it has no headings.
 const NAMED = 5;
-export function headsIn(blocks, was, link) {
+export function headsIn(blocks, was, link, over = -1) {
   const parts = { New: [], "Taken out": [], "Not changed": [] };
   const heads = blocks.flatMap((block, i) => (block.kind === "h2" ? [i] : []));
   for (const [n, i] of heads.entries()) {
+    if (i === over) continue;
     const end = heads[n + 1] ?? blocks.length,
       its = was.pieces.slice(i, end);
     if (its[0]?.length === 0 && !was.whole[i]) parts.New.push(link(i));

@@ -597,6 +597,14 @@ test("a very long doc is read for find a slice at a time, and has no matches unt
   assert.equal(readyToFind(doc), true);
   assert.equal(findIn(doc, "last").length, 1);
   assert.equal(findIn(doc, "some words").length, 5000);
+  const places = (text) => findIn(parseDoc("x.md", `# T\n\n${text}\n`, 2026), "apples").map((hit) => hit.in);
+  const news = "**What changed:** more apples.";
+  assert.deepEqual(places(`Verdict: good, apples are in\n\n${news}`), ["verdict", "news"], "the result is drawn first");
+  assert.deepEqual(
+    places(`Verdict: needs you: pick the apples\n\n${news}`),
+    ["news", "verdict"],
+    "what it asks is last",
+  );
   assert.equal(readyToFind(parseDoc("b.md", "# B\n\nShort.\n")), true);
 });
 

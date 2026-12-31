@@ -2,7 +2,7 @@
 
 Read this before writing or updating a doc in `~/docs`. `plan.md` says where docs live and what a plan carries, `next-block.md` and `herdr-docs.md` how I answer a question, and [docs-pictures.md](docs-pictures.md) how to write a picture, a chart or a video, for when you add one.
 
-**I skim a doc first, for what I got, what to judge and what I owe. Later I come back to find one thing.** So the top answers in half a minute, and every heading under it is a name I'd look for.
+**I skim a doc first, for what I got, what to judge and what I owe. Later I come back to find one thing.** So every doc opens with the same summary, read in half a minute, and every heading under it is a name I'd look for.
 
 ## The shape
 
@@ -35,9 +35,9 @@ Look at the gap under each card, which used to jump:
 ```
 
 - **The verdict** says who owes what: `good, nothing for you`, with `: with HQ` after it from a worker `hq` started, or `needs you: <the one thing>`. Change it in the same turn that changes, before any other work. While you rework one on my notes, it's `good, nothing for you: reworking on your notes`.
-- **Where it stands is always the first section, and its first sentence is the result with its limit**: what works now, whether it's live, and the biggest thing not tried. My card and Docs list show that sentence, so while you work it says what you're doing, and the next one says the one next step. Replace it when a step is done, never on a timer, and take the finished step out.
+- **Where it stands is always the first section, and Docs draws its opening as the summary, without the heading.** Its first paragraph is the result in one sentence with its limit: what works now, whether it's live, and the biggest thing not tried. At most three short points can follow, for what I'd act on. My card and Docs list show that sentence, so while you work it says what you're doing, and the next one says the one next step. Replace it when a step is done.
 - **Why I have it** is one short line under that, in a few of my own words with the date.
-- **What I should judge comes next**: the newest picture or pair, under a sentence that says where to look. Older views go in a named section, by angle and date.
+- **What I should judge comes next**: the newest picture or pair, under a line that says where to look. Older views go in a named section.
 - **Open questions** follow, in the shape below. A step only I can do, when it isn't a question, is a paragraph of its own right under why I have it, since the verdict's button comes from it.
 - **How it was solved** comes once the work is done, in about 80 words: what was really wrong, why this way over the next best, and the one number that proves it. A tiny fix leaves it out. A lesson I'd use again ends it as a paragraph that opens with `**Worth knowing:**`: what happened and the principle behind it, never a restated change.
 - **What changed** is only for a doc I've read, in one to three sentences with a link to each section they name.
@@ -66,14 +66,14 @@ Look at the gap under each card, which used to jump:
 
 **A question** is a heading like `## 20. Which font?`, a one-line description, and its options as `- **a. Name.** Recommended: why.`, with the recommended one first.
 
-- Its picture or table goes right above the options and carries their letters, so I look first and pick second.
+- Its picture or table goes right above the options and carries their letters.
 - `(live now)` ends the heading of one whose pick is already live, so it stops counting as something that needs me.
 - `**Takes away:**` opens a line above the options when the pick removes something. "Can't be undone" goes there for one `g` doesn't cover.
 - An answered one leaves in the turn you read the answer. Its pick and why go where that subject is told.
 
 ## Other kinds
 
-- **Research and reviews** open with a TL;DR of at most five lines in place of Where it stands, the answer first, and Why you have this right under it. Then a section for each question it answers, with its sources in it. When you learn more, change the answer itself.
+- **Research and reviews** open with a TL;DR in place of Where it stands, drawn as the same summary: the answer as its first point, at most three more, then why I have it. Then a section for each question it answers, with its sources in it.
 - **Picks**: a section for each choice with its picture, what it adds and what it costs, then what wasn't checked.
 - **Today** is the one place I catch up, so no other doc lists the day. It holds everything that happened, down to the nits, and writes itself from the log, by what each thing was about. So a close opens with what I can now do or no longer run into, since that sentence is its line there. `activity today --help` says what HQ adds.
 - **A retro and a check by hand** are laid out in the `retro` and `uat` skills.
@@ -81,7 +81,7 @@ Look at the gap under each card, which used to jump:
 
 ## How it reads
 
-- Write it the way you'd explain it at my desk: everyday words, short paragraphs, and prose for the why. A list is for steps or things to scan, each item a sentence that makes sense alone. A table is for what's compared, with three or more facts a row and no cell past two sentences.
+- Write it the way you'd explain it at my desk, with prose for the why. A list is for steps or things to scan, each item a sentence that makes sense alone. A table is for what's compared, with three or more facts a row and no cell past two sentences.
 - **Bold** opens a list item where a few words help me find it. *Italics* mark a claim's standing, like *not checked*. A quote block holds my words or the one warning a doc has.
 - Three levels of headings at most. Link a doc, commit or page on its name.
 - Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.

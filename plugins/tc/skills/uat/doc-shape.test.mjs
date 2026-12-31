@@ -12,6 +12,7 @@ const words = (many) => Array(many).fill("word").join(" ");
 const doc = ({ stands = "It's live on Windows. A Mac is untried.", top = "", rest = "## Details\n\nOne part." } = {}) =>
   `# A list keeps its place\n\nVerdict: good, nothing for you\n\n## Where it stands\n\n${stands}\n\n${top}\n\n${rest}\n`;
 const said = (text, file) => shapeOf(text, file).map(({ line, says }) => `${line}: ${says}`);
+const points = (many) => Array.from({ length: many }, () => `- ${words(5)}\n`).join("");
 const sections = (many, marks = "##") =>
   Array.from({ length: many }, (_, i) => `${marks} Part ${i + 1} of it\n\na\n`).join("\n");
 
@@ -41,6 +42,28 @@ test("a pile of parts is named, whether they're main sections or all under one",
   assert.match(said(doc({ rest: `## Details\n\n${sections(8, "###")}` }))[0], /^11: Details holds 8 parts/);
   assert.match(said(doc({ rest: `## Which won\n\n${sections(8, "###")}` }))[0], /"Which won" holds 8 parts/);
   assert.deepEqual(said(doc({ rest: `## Details\n\n${sections(7, "###")}` })), []);
+});
+
+test("the result at the top is one sentence, with at most three points under it", () => {
+  const result = "It's live on Windows.";
+  assert.match(said(doc({ stands: words(50) }))[0], /^7: The result at the top takes 50 words/);
+  assert.match(said(doc({ stands: `${result}\n\n${points(4)}` }))[0], /^7: 4 points under the result/);
+  assert.deepEqual(said(doc({ stands: `${result}\n\n${points(3)}` })), []);
+  assert.deepEqual(
+    said(doc({ stands: `${result}\n\n**Why you have this:** you asked.\n\n${points(5)}` })),
+    [],
+    "not under it",
+  );
+  const tldr = (many) => said(`# A\n\n**TL;DR**\n\n${points(many)}\n## Which won\n\na`);
+  assert.match(tldr(5)[0], /^5: 4 points under the result/, "its first is the result");
+  assert.deepEqual(tldr(4), []);
+  const under = (list) => said(doc({ stands: `${result}\n\n${list}` }));
+  assert.deepEqual(under("- a\n  - b\n  - c\n- d\n- e"), [], "one under a point is part of it");
+  assert.match(under("- a\nwrapped\n- b\n- c\n- d")[0], /4 points/, "a wrapped line doesn't end the list");
+  const inline = (many) => said(`# A\n\n**TL;DR:** it works.\n\n${points(many)}\n## Which won\n\na`);
+  assert.match(inline(4)[0], /^3: 4 points under the result/, "the result is on its label's line");
+  assert.deepEqual(inline(3), []);
+  assert.deepEqual(said(doc({ stands: "## Next" })), []);
 });
 
 test("a TL;DR beside Where it stands says it twice", () => {

@@ -5,13 +5,14 @@
 import { spaceAround } from "./shared/page.js";
 import { groupAt } from "./groups.js";
 import { breaksIn, questionsIn } from "./questions.js";
+import { inTop } from "./tldr.js";
 
 // For each part, all that decides how tall it is but the page's width and what's going on in it: its words, the room its neighbors
 // give it, and where it is in a question or a group of pictures.
 const drawnAs = new WeakMap();
 function looks(doc) {
   if (!drawnAs.has(doc)) {
-    const { blocks, tldr } = doc,
+    const { blocks } = doc,
       breaks = breaksIn(doc),
       asks = new Map();
     for (const { at, options } of questionsIn(doc)) {
@@ -29,7 +30,6 @@ function looks(doc) {
           breaks.has(i),
           breaks.has(i + 1),
           asks.get(i) ?? "",
-          i >= tldr?.at && i < tldr.to,
         ]);
       }),
     );
@@ -38,17 +38,21 @@ function looks(doc) {
 }
 
 // For each part of `now`, where it was in `was` and whether it's the `same`. One that isn't is taken for the one that was at its place,
-// reworded, if that's nowhere else now, and is at -1 where it's new.
+// reworded, if that's nowhere else now, and is at -1 where it's new. One that went into the summary or out of it is still that one, so what's
+// typed on it stays, but it isn't drawn the same.
 export function sameParts(was, now) {
   const old = looks(was),
     all = looks(now),
     stays = new Set(all),
     at = Map.groupBy(old.keys(), (i) => old[i]);
   let last = -1;
-  return all.map((look) => {
+  return all.map((look, i) => {
     const some = at.get(look);
     // Of several alike the next one down, since a comment can be on one of them.
-    if (some) return { at: (last = some.find((i) => i > last) ?? some[0]), same: true };
+    if (some) {
+      last = some.find((place) => place > last) ?? some[0];
+      return { at: last, same: inTop(was, last) === inTop(now, i) };
+    }
     const next = last + 1;
     if (next >= old.length || stays.has(old[next])) return { at: -1, same: false };
     return { at: (last = next), same: false };

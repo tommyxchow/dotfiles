@@ -319,7 +319,7 @@ export class TodayFront {
     const key = `${doc.key}|${doc.hash}|${was}|${src}`;
     if (this.beside?.key !== key) {
       const line = was ? `![Before](${was}) ![After](${src})` : `![](${src})`;
-      this.beside = { key, doc: { ...doc, tldr: null, blocks: splitBlocks(line) } };
+      this.beside = { key, doc: { ...doc, tldr: null, top: null, blocks: splitBlocks(line) } };
     }
     return this.beside.doc;
   }

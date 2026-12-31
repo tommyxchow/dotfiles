@@ -4,12 +4,16 @@
 export const TOP = 250, // Words over the first section named for its subject. The rules say 150 to 200, so a few more pass.
   SECTIONS = 5, // Named ones a doc has at most,
   PARTS = 7, // and the subheadings one of them holds before it's a pile again.
+  RESULT = 45, // Words in the paragraph or point that opens the summary. It's to be one sentence, and a long one passes.
+  POINTS = 3, // under it.
   STANDS = 60; // Words up to the end of the second sentence, which is all that says how the work stands.
 
 // Its opening parts, and the two at its end that are nobody's to come back to.
 const OPENS = /^(?:tl;?dr\b|where it stands\b|how it was solved\b|worth knowing\b)/i,
   LAST = /^(?:for the next session|history)\b/i,
   ASKED = /^(?:question )?\d+[a-z]?[.:)]\s/i;
+const LABEL = /^\s*[*_]*tl;?dr\b[*_]*(?:\s*\([^)]*\))?/i;
+const ITEM = /^ {0,3}(?:[-*+]|\d+[.)])\s/;
 // Laid out by a program, or only questions and a day's list.
 const OTHER = /(?:^|\/)(?:today|picks|phone|ui-board)\/[^/]*$/i;
 
@@ -75,6 +79,31 @@ export function shapeOf(source, file = "") {
     tldr = top.findIndex((line) => /^\s*(?:#+\s*)?[*_]*tl;?dr\b/i.test(line));
   if (stands && stands.at < first && tldr >= 0)
     say(tldr, "It has a TL;DR and Where it stands, which say the same. Keep one.");
+
+  // The summary Docs draws at the top: the first paragraph or point under Where it stands or a TL;DR, and the list right under that.
+  const inline = !/^\s*#/.test(lines[tldr] ?? "#") && /[\p{L}\p{N}]/u.test(lines[tldr].replace(LABEL, "")), // On its label's line.
+    from = stands && stands.at < first ? stands.at + 1 : inline ? tldr : tldr + 1,
+    opens = from > 0 || inline ? lines.findIndex((line, i) => i >= from && line.trim()) : -1;
+  if (opens >= 0 && opens < first && !/^#/.test(lines[opens])) {
+    const ends = lines.findIndex((line, i) => i > opens && (!line.trim() || ITEM.test(line) || /^#/.test(line))),
+      result = wordsIn(lines.slice(opens, ends < 0 ? undefined : ends).join("\n"));
+    if (result > RESULT)
+      say(
+        opens,
+        `The result at the top takes ${result} words. Say it in one sentence, and put the rest in a point or further down.`,
+      );
+    // One under a point is part of it, and so is a line that wraps to the edge.
+    let points = 0;
+    for (let i = ends < 0 ? lines.length : ends; i < first; i++) {
+      if (/^ ?\S/.test(lines[i]) && ITEM.test(lines[i])) points++;
+      else if (/^\S/.test(lines[i]) && !lines[i - 1].trim()) break;
+    }
+    if (points > POINTS)
+      say(
+        opens,
+        `${points} points under the result, where three are read at a glance. Keep what someone would act on.`,
+      );
+  }
 
   if (named.length > SECTIONS)
     say(

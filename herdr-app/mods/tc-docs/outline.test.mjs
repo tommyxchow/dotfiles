@@ -52,3 +52,16 @@ test("the place being read is the last headings passed, and the first section be
   assert.deepEqual(readingAt([{ kind: "text" }, ...blocks], 0), { section: 1, sub: -1 });
   assert.deepEqual(readingAt([{ kind: "text" }], 0), { section: -1, sub: -1 });
 });
+
+test("a heading the page doesn't draw, over its summary, is listed only with something under it to go to", () => {
+  const at = (...kinds) =>
+    outlineOf(
+      kinds.map((kind) => ({ kind, text: "a" })),
+      () => true,
+      { over: 0 },
+    ).map((row) => row.at);
+  assert.deepEqual(at("h2", "text", "h2"), [2]);
+  assert.deepEqual(at("h2", "text", "h3", "h2"), [0, 2, 3]);
+  const asked = [{ at: 1, state: "open" }];
+  assert.deepEqual(outlineOf([{ kind: "h2" }, { kind: "text" }], () => true, { over: 0, questions: asked }).length, 1);
+});

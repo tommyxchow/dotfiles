@@ -17,11 +17,14 @@ const doc = (text) => ({ key: "a", ...parseDoc({ key: "a" }, `# A\n\n${text}\n`)
 test("parts that moved are found where they are now, a new one is none, and a reworded one is taken for the one it was", () => {
   assert.deepEqual(after("One.\n\nTwo.\n\nThree.", "New.\n\nOne.\n\nTwo, reworded.\n\nThree."), [
     "New.: -1?",
-    "One.: 0",
+    "One.: 0?", // It was the summary, and now it's under it.
     "Two, reworde: 1?",
     "Three.: 2",
   ]);
-  assert.deepEqual(after("One.\n\nTwo.\n\nThree.", "Three.\n\nOne."), ["Three.: 2", "One.: 0"]);
+  // Three is the summary now and One was, so neither is drawn as it was.
+  assert.deepEqual(after("One.\n\nTwo.\n\nThree.", "Three.\n\nOne."), ["Three.: 2?", "One.: 0?"]);
+  const under = (text) => `Top.\n\n${text}`;
+  assert.deepEqual(after(under("One.\n\nTwo."), under("Two.\n\nOne.")), ["Top.: 0", "Two.: 2", "One.: 1"]);
 });
 
 test("of several that say the same each keeps its own turn, since a comment can be on one of them", () => {
