@@ -214,7 +214,9 @@ while IFS= read -r file; do
     .claude/settings.json | docs/*.md) names+=(-e "$file") ;;
     # A skill's own, as the suites beside it name them.
     */references/*.md) names+=(-e "references/${file##*/}") ;;
-    */skills/*/SKILL.md) names+=(-e "skills/*/SKILL.md") ;; esac
+    */skills/*/SKILL.md) names+=(-e "skills/*/SKILL.md") ;;
+    # Any other a script there takes words from, like hq's brief-words.md.
+    */skills/*.md) names+=(-e "${file##*/}") ;; esac
 done <<<"$changed"
 named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')

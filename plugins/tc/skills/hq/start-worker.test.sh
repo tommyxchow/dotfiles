@@ -554,7 +554,7 @@ start --in "$tmp/app" plain "$tmp/brief.md" high g
 case "$(last)" in *"{when}"* | *"{doc}"* | *"{about}"* | *"{others}"* | *"{hq}"*) fail "a blank was left unfilled: $(last)" ;; esac
 
 # A repo of mine gets the word to push, and another's doesn't.
-[[ "$(last)" = *"red run comes back"*"this prompt is your authority to push"* ]] || fail "a repo of mine gets the push authority: $(last)"
+[[ "$(last)" = *"A red run is yours"*"this prompt is your authority to push"* ]] || fail "a repo of mine gets the push authority: $(last)"
 git -C "$tmp/app" remote add upstream "$tmp/blog.git"
 start --in "$tmp/app" forked "$tmp/brief.md" high g
 [[ "$(last)" != *"authority to push"* && "$said" = *"say in the brief what it may push"* ]] || fail "a fork gets none, and HQ is told: $said"
