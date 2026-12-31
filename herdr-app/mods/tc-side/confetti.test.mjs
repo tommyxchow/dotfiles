@@ -24,7 +24,7 @@ const asks = waits("question a", "question b"),
   clear = waits();
 const lies = (one) => Boolean(one.kept && !one.kept.swept);
 
-test("it's thrown once a day, only when something that needed you is dealt with, and a new question sweeps it up for the day", () => {
+test("two things bring it once a day, only when something that needed you is dealt with, and a new question sweeps it up for the day", () => {
   const one = fresh();
   one.look(clear, NOON);
   assert.equal(lies(one), false, "a sidebar that starts with nothing to do has cleared nothing");
@@ -41,6 +41,22 @@ test("it's thrown once a day, only when something that needed you is dealt with,
   one.look(asks, NOON + DAY);
   one.look(clear, NOON + DAY);
   assert.equal(lies(one), true, "the next day has its own");
+});
+
+test("a pile of three brings it again the same day, and two don't", () => {
+  const one = fresh(),
+    three = waits("question a", "question b", "question c");
+  for (const [pile, at, thrown] of [
+    [asks, 0, true],
+    [asks, 1000, false],
+    [three, 2000, true],
+    [three, 3000, true],
+  ]) {
+    one.look(pile, NOON + at);
+    assert.equal(lies(one), false, "something that needs you sweeps it up");
+    one.look(clear, NOON + at);
+    assert.equal(lies(one), thrown);
+  }
 });
 
 test("it isn't thrown while an agent's work has gone wrong, and only lies there when nobody could see it fly", () => {

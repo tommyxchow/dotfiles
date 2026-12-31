@@ -3314,7 +3314,7 @@ export class Inbox {
     this.titled = many;
     setWindowTitle(many ? count(many, "needs you", "need you") : null);
   }
-  // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
+  // Confetti as the last of several things that need you has left the list and its answer has really gone (confetti.js).
   celebrate(cx) {
     if (!this.persist) return;
     const answers = this.answers(),

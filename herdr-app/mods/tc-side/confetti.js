@@ -1,5 +1,5 @@
-// Confetti as the Inbox clears, once a day: it bursts out of the icon in its heading, behind the words, and
-// lands at the Inbox's bottom. There it stays, still, until something needs you again, which sweeps it up for the day.
+// Confetti as the Inbox clears, once a day after two or more things and every time after three or more: it bursts out of the icon in its heading, behind the words, and
+// lands at the Inbox's bottom. There it stays, still, until something needs you again, which sweeps it up.
 // One question that came alone is no pile to be proud of: clearing it leaves the day's confetti for later. Every time, that one too,
 // the window's light turns from red to green (window-light.js).
 // It isn't thrown while an agent's work has gone wrong. With the sidebar folded, another app in front or less motion asked for,
@@ -7,7 +7,7 @@
 //
 // The pointer pushes it around, in the air and once it lies: a slow one nudges it aside, a fast one throws it further and higher.
 //
-// To change it: REACH is how close the pointer has to come, THROW how far a fast one throws, HOP how high. AT_LEAST is how many things you have to deal with, from one empty Inbox to the next, STAYS whether it stays, PIECES how
+// To change it: REACH is how close the pointer has to come, THROW how far a fast one throws, HOP how high. AT_LEAST is how many things you have to deal with, from one empty Inbox to the next, for the day's throw, PILE how many for another one, STAYS whether it stays, PIECES how
 // many there are, and COLORS theirs. Red isn't one: here it means something needs you.
 
 import { div, svg } from "gpui-kit";
@@ -18,6 +18,7 @@ import { toldKept } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
 const AT_LEAST = 2,
+  PILE = 3,
   STAYS = true,
   PIECES = 34,
   COLORS = ["finished", "working", "link", "decided"];
@@ -174,7 +175,7 @@ export class Confetti {
     this.kept = saved(); // Another window may have thrown it.
     if (wrong()) return;
     const seen = shows && there;
-    if (this.kept?.day === day || many < AT_LEAST) return;
+    if (many < (this.kept?.day === day ? PILE : AT_LEAST)) return;
     if (!STAYS && !seen) return;
     this.keep({ day, swept: false });
     this.thrownAt = now;
