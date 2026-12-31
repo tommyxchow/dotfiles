@@ -38,13 +38,12 @@ export function activity(view) {
       const time = activityTime(row.at, now),
         place = inRepo(row.entry, true, usual),
         count = allSays([row.entry, ...row.more]),
-        says = entrySays(row, { room: view.at.side, place, count }, time);
+        says = entrySays(row, { room: view.at.side - INDENT_PX, place, count }, time);
       return { row, time, says };
     });
   view.lists("activity", () =>
     lines.map(({ time, says }) => ({
       mark: true,
-      inset: -INDENT_PX,
       gap: GAP,
       up: LINE_PAD,
       lines: [drawnPx(says.title, TEXT)],
@@ -60,8 +59,7 @@ export function activity(view) {
         ...lines.map(({ row, time, says }, i) => {
           const id = `activity-${row.key}`;
           return entryLine(t, id, row, { says, time, last: i === lines.length - 1, open: openActivity })
-            .ml(-INDENT_PX - 8)
-            .mr(-8)
+            .mx(-8)
             .map(tipOn(t, id, row.title || row.entry.title, { cut: TEXT }));
         }),
       ),

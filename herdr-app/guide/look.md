@@ -82,7 +82,7 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   another set, and a test fails for it. None is filled for being where you are, since its button
   has a background for that; only a mark whose fill means something is, like a pinned pin.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
-  `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
+  `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. The gutter is inside the column: its icons start on the heading's edge, never out in the margin. A row with a mark of its own there has its arrow at its end.
   A section of the sidebar has its icon there instead (`SECTION_ICONS` in `tc-side/section-icons.js`, one per meaning), and the arrow only while it's folded or the pointer or the keyboard is on the heading (`headMark`). A heading inside a section has the arrow alone.
   A drawing that isn't in the middle of its frame stands off that column's line, which `ACROSS` in `icons.mjs` puts right.
 - **A line that folds has its arrow in the left column, and how it stands at its right end**, in the Inbox, on Home and in the sidebar's groups, open and closed, so nothing but the arrow moves. It stays

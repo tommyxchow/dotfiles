@@ -35,7 +35,7 @@ import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { agentProject, goTo, groupHeading, heading, icon, inGroups, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, outArrow } from "./shared/outward.js";
-import { ASK_WORDS, LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
+import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since, finished }) {
@@ -310,14 +310,11 @@ function failed(t, row, clicks, cards) {
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
 // from. The only row has its heading beside it on a page with one column, so what's under it on Home stays in sight.
-// On Home their marks stand in the margin, as in its other lists. On the Agents page every row starts with its icon (`onAgents`).
-export function loose({ loose: all, at, onAgents = false }) {
+export function loose({ loose: all, at }) {
   const groups = grouped(all);
-  return groups.length
-    ? (t, { clicks, cards }) => looseIn(t, { all, groups, at, clicks, cards, out: onAgents ? 0 : ASK_WORDS })
-    : null;
+  return groups.length ? (t, { clicks, cards }) => looseIn(t, { all, groups, at, clicks, cards }) : null;
 }
-function looseIn(t, { all, groups, at, clicks, cards, out }) {
+function looseIn(t, { all, groups, at, clicks, cards }) {
   const line = (row, room = at.main) => {
     if (row.failure) return failed(t, row, clicks, cards);
     const [who, color] = nowOf(t, row),
@@ -428,14 +425,7 @@ function looseIn(t, { all, groups, at, clicks, cards, out }) {
         section(
           group.id,
           heading(t, group.id, group.name, group.rows.filter((row) => !row.parked).length, null, group.says),
-          rows(
-            (ROW - 20) / 2,
-            ...group.rows.map((row) =>
-              v_flex()
-                .ml(-out)
-                .child(line(row, at.main + out)),
-            ),
-          ),
+          rows((ROW - 20) / 2, ...group.rows.map((row) => line(row))),
         ),
       ),
     );

@@ -501,9 +501,9 @@ function drawn(whole, view, cx, rows = null) {
     isShut = marked && !t.motion.folds.has(`asked-group-${NEWS}`);
   for (const number of [...list.whole])
     if (!list.open.has(numberIn(number)) && !moves(`asked-${numberIn(number)}`)) list.whole.delete(number);
-  const hang = { left: REACH, width: at.main + WORDS, right: REACH }, // Keep its background's sides as it folds away.
-    speaks = { left: WORDS, right: 0, width: at.main },
-    words = at.main,
+  const hang = { left: REACH, width: at.main, right: REACH }, // Keep its background's sides as it folds away.
+    speaks = { left: WORDS, right: 0, width: at.main - WORDS },
+    words = at.main - WORDS, // Each starts beside the marks, which stand under the heading.
     { sessions } = by,
     line = isTimed ? timelineOf(asks, list.way, looked.it?.since, Date.now(), view.reach.from) : null,
     { aim } = list,
@@ -1011,7 +1011,7 @@ function drawn(whole, view, cx, rows = null) {
           ),
         [
           ...aimIn(ids, HEAD),
-          ...(state === "working" ? [{ key: by, mid: HEAD / 2, left: -WORDS }] : []),
+          ...(state === "working" ? [{ key: by, mid: HEAD / 2, left: 0 }] : []),
           ...(turns ? turnsOf(inSight, ids, HEAD) : []),
         ],
       );
@@ -1025,7 +1025,7 @@ function drawn(whole, view, cx, rows = null) {
       .map((ask) => {
         const key = `asked-${ask.number}`,
           down = list.open.has(ask.number) ? APART_OPEN : 0;
-        return { key, mid: top + PAD + LINE / 2 + down, left: -WORDS, under: ids.slice(0, ids.indexOf(key)) };
+        return { key, mid: top + PAD + LINE / 2 + down, left: 0, under: ids.slice(0, ids.indexOf(key)) };
       });
   // Nearer to its own rows than to those over it.
   const dayName = (name, i) =>
@@ -1089,20 +1089,21 @@ function drawn(whole, view, cx, rows = null) {
           .pt(APART)
           .child(dayHead(t, day, HEAD))
           .child(
-            v_flex()
-              .ml(-WORDS)
-              .children(
-                overAim(
-                  ids,
-                  day.asks.map((ask, i) => [lay.sized(ids[i], v_flex().children(apart(ask)))]),
-                ),
+            v_flex().children(
+              overAim(
+                ids,
+                day.asks.map((ask, i) => [lay.sized(ids[i], v_flex().children(apart(ask)))]),
               ),
+            ),
           ),
         [...aimIn(ids, APART + HEAD), ...turnsOf(day.asks, ids, APART + HEAD)],
       );
     });
     const { next, left } = line,
-      more = (label, press) => h_flex().child(hung(textButton("asked-timeline-more", label, t, press, null, true))),
+      more = (label, press) =>
+        h_flex()
+          .pl(WORDS)
+          .child(hung(textButton("asked-timeline-more", label, t, press, null, true))),
       rest =
         next > 0
           ? [
@@ -1143,12 +1144,8 @@ function drawn(whole, view, cx, rows = null) {
   const laid = isTimed ? [] : anchored(groups.flatMap(group)),
     drew = isTimed
       ? timed()
-      : section(
-          "asked",
-          askedHeading(t, view, { many: openIn(groups) }),
-          v_flex().ml(-WORDS).mt(-PAD).mb(-APART).children(laid),
-        );
-  view.lists?.("asked", () => sizes);
+      : section("asked", askedHeading(t, view, { many: openIn(groups) }), v_flex().mt(-PAD).mb(-APART).children(laid));
+  view.lists?.("asked", () => sizes.map((one) => ({ inset: WORDS, ...one })));
   return drew
     .on_mouse_move(() => view.held.hold(kept))
     .on_hover((over, cx) => {

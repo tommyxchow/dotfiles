@@ -73,13 +73,11 @@ function drawn(t, { list, githubNotice, signOut, at, cards, clicks }) {
   return section(
     REVIEWS.id,
     heading(t, REVIEWS.id, REVIEWS.name, list.length || null, null, REVIEWS.says),
-    // Their marks stand in the margin, as those of your requests do, so the words start under the heading.
     rows(
       (ROW - 20) / 2,
       ...(githubNotice
         ? [
             h_flex()
-              .ml(-ASK_WORDS)
               .h(ROW)
               .gap(ASK_WORDS - ASK_MARK)
               .items_center()
@@ -89,22 +87,24 @@ function drawn(t, { list, githubNotice, signOut, at, cards, clicks }) {
               .children(dismissSignOut(t, githubNotice, signOut)),
           ]
         : []),
-      ...shown.map((review) => v_flex().ml(-ASK_WORDS).child(row(review))),
+      ...shown.map((review) => row(review)),
     ),
   ).when(over, (e) =>
     e.child(
-      h_flex().child(
-        hung(
-          textButton(
-            "reviews-more",
-            all ? "Show fewer" : `Show ${list.length - most} more`,
-            t,
-            () => localStorage.setItem(ALL, String(!all)),
-            null,
-            true,
-          ),
-        ).mb(-4),
-      ),
+      h_flex()
+        .pl(ASK_WORDS)
+        .child(
+          hung(
+            textButton(
+              "reviews-more",
+              all ? "Show fewer" : `Show ${list.length - most} more`,
+              t,
+              () => localStorage.setItem(ALL, String(!all)),
+              null,
+              true,
+            ),
+          ).mb(-4),
+        ),
     ),
   );
 }

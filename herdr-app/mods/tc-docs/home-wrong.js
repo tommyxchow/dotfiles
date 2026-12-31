@@ -42,11 +42,10 @@ export function wrong(view) {
     const at = day(entry.at),
       failure = failureIn(entry, view.crew.all.find(({ name }) => name === entry.by)?.address),
       has = failure && whoHas(failure),
-      free = room - wide(at, TEXT) - 10 - placePx(entry),
+      free = room - WORDS_AT - wide(at, TEXT) - 10 - placePx(entry),
       { first: lines, cut } = linesOf(entry.title, "", TEXT, free, 2);
     sizes.push({
       mark: true,
-      inset: -WORDS_AT,
       gap: WORDS_AT - MARK,
       lines: lines.map((words) => drawnPx(words, TEXT)),
       end: drawnPx(at, TEXT) + placePx(entry),
@@ -65,7 +64,6 @@ export function wrong(view) {
       heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }),
       rows(
         LINE_PAD,
-        // Their marks stand in the margin, as those of your requests do, so the words start under the heading.
         ...words.map(({ entry, at, failure, lines, cut }) => {
           const id = `wrong-${entry.id}`;
           const row = pressable(
@@ -90,9 +88,7 @@ export function wrong(view) {
             .child(spreadOut(lines).flex_1().text_color(t.foreground))
             .children(placeIn(t, entry).map((el) => el.line_height(`${WORDS}px`)))
             .child(div().flex_none().line_height(`${WORDS}px`).text_color(t.dim).child(at));
-          return v_flex()
-            .ml(-WORDS_AT)
-            .child(failure ? withFix(t, id, row, failure) : row);
+          return v_flex().child(failure ? withFix(t, id, row, failure) : row);
         }),
       ),
     );

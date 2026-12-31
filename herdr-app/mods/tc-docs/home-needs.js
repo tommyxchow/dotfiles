@@ -78,11 +78,8 @@ export function headlineOf(needs) {
   return { says: quiet?.says ?? "", clear: quiet?.kind === "clear", needs: false };
 }
 
-// How big its check is, and whether it hangs in the page's edge, where that has the room, so the words keep the column's line.
-function checkIn(t, { headline, left }) {
-  const tick = Math.round(headline * lookOf(dress(t)).clear.of);
-  return { tick, hangs: left >= tick + 8 };
-}
+// How big its check is.
+const checkIn = (t, headline) => Math.round(headline * lookOf(dress(t)).clear.of);
 // How the agents stand, in one line, in the order they matter in. Beside Home's headline the ones that need you are
 // left out, or the ones that went wrong when those are the headline, since it has just counted them; `all` counts those too.
 const STANDS = [
@@ -701,7 +698,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
       high: WORDS,
       pad: LINE_PAD,
       beside: room >= 400,
-      room: room - 20,
+      room: room - ASK_WORDS - 20,
       over: rings?.on.map(({ key }) => key),
     },
     grouped = (own.picks = asGrouped(picks, own.picks ?? [], rest.resting)),
@@ -722,7 +719,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
   return [
     v_flex()
       .id(PICKS)
-      .ml(-REACH - ASK_WORDS)
+      .ml(-REACH)
       .mr(-REACH)
       .pt(8)
       .children(
@@ -743,7 +740,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
                         doc: () => openDoc(pick.path, { id: pick.id, key: pick.question }),
                         change: () => tell(CHANGE, { row: pick.row, at: Date.now() }),
                       }),
-                  pick?.turns ? [{ key, mid: LINE / 2, left: -ASK_WORDS }] : [],
+                  pick?.turns ? [{ key, mid: LINE / 2, left: 0 }] : [],
                 ),
               ]),
           })),
@@ -762,11 +759,11 @@ export function needs(t, view, cx) {
     showLeave = needs && !needs.stale && (said.clear || said.needs),
     leave = leaveFor(view.asks, Boolean(showLeave));
   const { clear } = lookOf(dress(t)),
-    { tick, hangs } = checkIn(t, at);
+    tick = checkIn(t, headline);
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
   // most that fit beside the headline are said, and where there's no room there to say why, those that fit under it.
   const words = [said.lead, said.says].filter(Boolean).join(" "),
-    left = room - textPx(words, headline) - HEAD_GAP - (said.clear && !hangs ? headline : 0),
+    left = room - textPx(words, headline) - HEAD_GAP - (said.clear ? headline / 4 + tick : 0),
     can =
       leave && ("request" in leave || leave.go === Boolean(said.clear))
         ? [left, room].map((px) => leaveWords(leave, px, LEAD, view.toReview)).find((said, i) => said.why || i)
@@ -955,25 +952,22 @@ export function needs(t, view, cx) {
                 .line_height(1.2)
                 .map(textStyle.title)
                 .text_color(t.foreground)
-                .relative()
-                .when(Boolean(said.clear), (e) =>
-                  e.child(
-                    checkOver(t, "all-clear", null, true, clear.icon, tick)
-                      .when(hangs, (e) =>
-                        e
-                          .absolute()
-                          .left(-tick - 4)
-                          .top((headline * 1.2 - tick) / 2),
-                      )
-                      .when(!hangs, (e) => e.self_start().mt((headline * 1.2 - tick) / 2)),
-                  ),
-                )
                 // A separate number aligns with the last baseline of wrapped words, reading “things need / 26 you”.
                 .when(Boolean(said.lead) && left >= 0, (e) => e.child(div().flex_none().child(said.lead)))
                 .child(
                   div()
                     .min_w(0)
                     .child(left < 0 ? pretty(words) : said.says),
+                )
+                // After the words, which start on the column's edge as every heading does.
+                .when(Boolean(said.clear), (e) =>
+                  e.child(
+                    div()
+                      .flex_none()
+                      .self_start()
+                      .mt((headline * 1.2 - tick) / 2)
+                      .child(checkOver(t, "all-clear", null, true, clear.icon, tick)),
+                  ),
                 ),
             )
             .when(beside && Boolean(line), (e) => e.child(onHeadline(line, headline))),

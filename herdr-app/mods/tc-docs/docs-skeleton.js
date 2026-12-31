@@ -10,10 +10,9 @@ import { bar, block, fainter, ROWS } from "./shared/skeleton.js";
 export const switchUnder = (name, px, column) => name + 8 + 28 + 8 + px > column;
 
 export const rowFrame = (el, { pad, gap }) => el.py(7).gap(gap).px(pad).items_start();
-export const headFrame = ({ edge, pad }, words, side) =>
+export const headFrame = ({ pad }, words, side) =>
   h_flex()
-    .pl(edge)
-    .pr(pad)
+    .px(pad)
     .gap(24)
     .items_start()
     .justify_between()
@@ -22,10 +21,10 @@ export const headFrame = ({ edge, pad }, words, side) =>
 // The cards that need you go as far past the words at the right as at the left, and stop this short of the page's edges, so a narrow
 // page has the same strip on both sides. `cards` is around them all, and `card` is each one's own room, a pixel less for its border.
 const NEAR = 6;
-export function cardsFrame({ left, edge, pad, tight }) {
-  if (tight) return { cards: (el) => el.mr(pad - 14), card: (el) => el.ml(edge - 14).px(13) };
-  const less = Math.max(0, NEAR - (left - edge)),
-    past = edge - less;
+export function cardsFrame({ left, pad, tight }) {
+  if (tight) return { cards: (el) => el.mr(pad - 14), card: (el) => el.ml(pad - 14).px(13) };
+  const less = Math.max(0, NEAR - (left - pad)),
+    past = pad - less;
   return {
     cards: (el) => el.ml(less).mr(pad - past),
     card: (el) => el.pl(pad - less - 1).pr(past - 1),
@@ -39,8 +38,7 @@ export const sideFrame = (big, search, counts) =>
     .pt(big > 24 ? 4 : 0)
     .child(search)
     .children(counts ? [counts] : []);
-export const saysFrame = (el, { edge, pad }) =>
-  el.ml(edge).mr(pad).mt(8).min_h(22).text_size(typeSize.body).line_height(1.45);
+export const saysFrame = (el, { pad }) => el.mx(pad).mt(8).min_h(22).text_size(typeSize.body).line_height(1.45);
 export const UNDER_COUNTS = 5 + 16 + 16; // What dayBar takes: its space, its bar and its words.
 
 // Before one was ever shown here.
@@ -86,14 +84,16 @@ export function shorten({ cards, under, parts, ...head }) {
   };
 }
 
-// `at` is how the list lies: { left, column, edge, pad, gap, top, big, short, tight, space, search }.
+// `at` is how the list lies: { left, column, pad, gap, top, big, short, tight, space, search }.
 export function docsSkeleton(t, { title, says, counts, cards = [], under = [], parts = [] }, at) {
-  const { edge, pad, gap, column, short, tight, space } = at,
+  const { pad, gap, short, tight, space } = at,
+    words = 8 + gap, // A mark, and what's between it and the words.
+    column = at.column - words,
     { box, corner } = lookOf(t),
     frame = cardsFrame(at);
   let n = 0;
   const next = (el) => fainter(el, n++);
-  const barred = counts && !short && column - 24 - Math.max(210, title * at.big) >= at.search;
+  const barred = counts && !short && at.column - 24 - Math.max(210, title * at.big) >= at.search;
   const dot = () =>
     h_flex()
       .h(22)
@@ -193,7 +193,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
     v_flex()
       .when(Boolean(over), (e) =>
         e.child(
-          heading(v_flex().pl(edge).pr(pad).pt(space).pb(6).gap(8))
+          heading(v_flex().px(pad).pt(space).pb(6).gap(8))
             .child(
               (switchUnder(over.name, over.switch, at.column) ? v_flex().gap(8) : h_flex().h(ROW).justify_between())
                 .child(bar(t, over.name, typeSize.lead, ROW))
@@ -213,7 +213,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
         heading(h_flex())
           .mt(top ? space : over ? 8 : 20)
           .py(6)
-          .pl(edge)
+          .pl(pad + words)
           .child(bar(t, head, typeSize.lead, 20)),
       )
       .child(
@@ -225,17 +225,17 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
             e.child(
               heading(h_flex())
                 .py(6)
-                .pl(edge)
+                .pl(pad + words)
                 .child(bar(t, older, typeSize.ui, 20)),
             ),
           ),
       );
   return v_flex()
-    .pl(at.left - edge)
+    .pl(at.left - pad)
     .pt(at.top)
     .child(
       v_flex()
-        .w(column + edge + pad)
+        .w(at.column + 2 * pad)
         .child(
           headFrame(
             at,
@@ -261,7 +261,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
         .when(under.length > 0, (e) =>
           e.child(
             heading(h_flex())
-              .pl(edge)
+              .pl(pad)
               .pt(8)
               .children(
                 under.map((wide) =>

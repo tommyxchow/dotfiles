@@ -2229,7 +2229,7 @@ test("Your requests leaves out what a card asks already, and lists the ones no c
   assert.match(text(only.at("section-asked")), /No other requests/);
 });
 
-test("the marks of Went wrong, To review, Unpushed and Your requests all stand in the margin, so every list's words start under its heading", async () => {
+test("the marks of Went wrong, To review and Unpushed start on their heading's edge, and the words beside them on one edge", async () => {
   const { ASK_WORDS, REACH } = await loadMod("tc-docs/home-style.js"),
     fail = {
       id: "failed-main",
@@ -2245,16 +2245,27 @@ test("the marks of Went wrong, To review, Unpushed and Your requests all stand i
     // What a row's words start at, from the section's left edge: its own margin and padding, and its mark and the gap after it.
     startOf = (section, id) => {
       const row = page.at(id),
-        out = findAll(page.at(section), (el) => style(el, "ml") === -ASK_WORDS && find(el, id)).length;
-      return (out ? -ASK_WORDS : 0) + style(row, "mx") + REACH + 14 + style(row, "gap");
+        out = findAll(page.at(section), (el) => style(el, "ml") < -REACH && find(el, id)).length;
+      assert.equal(out, 0, `${id} hangs out of its column`);
+      return style(row, "mx") + REACH + 14 + style(row, "gap");
     };
-  assert.equal(startOf("section-wrong", "wrong-failed-main"), 0);
-  assert.equal(startOf("section-reviews", "review-1"), 0);
+  assert.equal(startOf("section-wrong", "wrong-failed-main"), ASK_WORDS);
+  assert.equal(startOf("section-reviews", "review-1"), ASK_WORDS);
   const two = [PR, { ...PR, id: "pr-2" }];
   page.at = (await mod(shared(CLEAR, work([], two)))).at;
-  assert.equal(startOf("section-loose", "loose-pr"), 0);
+  assert.equal(startOf("section-loose", "loose-pr"), ASK_WORDS);
   page.at = (await mod({ page: "agents", ...shared(CLEAR, work([], two)) })).at;
-  assert.equal(startOf("section-loose", "loose-pr"), ASK_WORDS, "on the Agents page every row starts with its icon");
+  assert.equal(startOf("section-loose", "loose-pr"), ASK_WORDS, "and on the Agents page");
+});
+
+test("the check of an all clear comes after the headline's words, so these start on the column's edge", async () => {
+  const page = await mod(shared(CLEAR, work())),
+    // Everything drawn there in order, from the outside in.
+    all = findAll(page.at("section-needs"), () => true),
+    words = all.findIndex((n) => n.kind !== "svg" && text(n) === "Nothing needs you" && !find(n, "all-clear")),
+    check = all.findIndex((n) => n.kind === "svg");
+  assert.ok(words > 0 && check > words, `words ${words}, check ${check}`);
+  assert.equal(all.filter((n) => style(n, "left") < 0).length, 0);
 });
 
 test("a failed push is there until one passes, and anything else that went wrong for its day", async () => {
@@ -2435,6 +2446,7 @@ test("what's kept of a late part for the next start has none of its words, and n
   assert.doesNotMatch(kept, /invoice|tomorrow|site/i);
 
   shapes[0][1].asked.rows = [null];
+  shapes[0][1].activity.rows[0].inset = -22;
   const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
     next = await mod(shared(CLEAR, work()));
   localStorage.setItem("home.shapes", JSON.stringify(shapes));
@@ -2442,6 +2454,7 @@ test("what's kept of a late part for the next start has none of its words, and n
   next.docs.home.skeleton = new HomeSkeleton();
   next.docs.home.skeleton.wait.bars = 1;
   assert.ok(next.at("late-asked"), "what another version kept");
+  assert.equal(findAll(next.at("late-activity"), (row) => style(row, "pl") < 0).length, 0, "nor out in the margin");
   assert.equal(text(next.at("late-activity")), "Activity");
   assert.ok(findAll(next.at("late-activity"), (row) => style(row, "min_h") === 100).length);
   next.it.log.failed = true;
@@ -5606,7 +5619,7 @@ test("a request's fact gives way where it has no room, and is said whole once it
     if (!page.at("asked-1")) page.click("asked-group-next");
     assert.match(plain(page.at("asked-1")), /^Let the ?sidebar ?remember\d/, "its title keeps its words whole");
     page.click("asked-1");
-    assert.match(plain(page.at("asked-1")), /after ?questions ?41 ?and 42/i);
+    assert.match(plain(page.at("asked-1")), /after ?questions ?41 ?and ?42/i);
   }
   const page = await mod({ ...shared({ ...CLEAR, atWork: [name] }, work()), asked: asks, height: 2100 });
   page.click("asked-2");
@@ -8711,6 +8724,7 @@ test("Home gives a picked question and a folded group the same one-line hover as
 });
 
 test("Home lines up picks, folded and open, with the Working heading and its requests", async () => {
+  const { ASK_WORDS } = await loadMod("tc-docs/home-style.js");
   const picks = [1, 2, 3, 4].map((row) => ({
     row,
     title: `Question ${row}`,
@@ -8719,8 +8733,7 @@ test("Home lines up picks, folded and open, with the Working heading and its req
     turns: row !== 4,
     says: "",
   }));
-  // Follow the first words through the drawn columns. Picks hang their whole list out over the edge,
-  // requests hang each row out, and the marks in front of a request title are absolute.
+  // Follow the first words through the drawn columns. The marks in front of a request title are absolute.
   function start(el, words, x = 0) {
     if (typeof el === "string") return el === words ? x : undefined;
     x += (style(el, "ml") ?? style(el, "mx") ?? 0) + (style(el, "pl") ?? style(el, "px") ?? 0);
@@ -8741,7 +8754,7 @@ test("Home lines up picks, folded and open, with the Working heading and its req
     const check = (...labels) => {
       const rows = page.at("page-rows"),
         request = start(rows, "Ask 1");
-      assert.equal(request, style(rows, "pl"), "no indent under Your requests");
+      assert.equal(request, style(rows, "pl") + ASK_WORDS, "beside the marks under Your requests");
       for (const label of labels) assert.equal(start(rows, label), request, label);
       const rings = (part) => page.it.rings.parts.get(part).laid.flatMap(({ rings }) => rings),
         stand = rings("asked").find(({ key }) => key === "asked-group-working").left,
@@ -8756,7 +8769,7 @@ test("Home lines up picks, folded and open, with the Working heading and its req
     check("3 picks being worked on", "Question 1", "Question 4");
     page.click("asked-as-timeline");
     const rows = page.at("page-rows");
-    assert.equal(start(rows, "Ask 1"), style(rows, "pl"), "no indent under the day");
+    assert.equal(start(rows, "Ask 1"), style(rows, "pl") + ASK_WORDS, "beside the marks under the day");
   }
 });
 

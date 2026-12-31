@@ -23,7 +23,7 @@ const MARK = 14,
   TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
   GIVES_UP = 8000; // What needs you then says it can't tell. The log is read again, so its bars stay, and only stop pulsing.
 
-// A row as it was: { inset, mark, gap, lines, end, up, low, size, under }, `inset` for how far in it starts, or out of the column under 0, `mark` for an icon before its
+// A row as it was: { inset, mark, gap, lines, end, up, low, size, under }, `inset` for how far in it starts, `mark` for an icon before its
 // words, `gap` what's between those, how wide each of its `lines` is, the first `titles` of them `size` large, and `end` what ends the first. `under` is a line
 // below the row, { wide, button }, with the size of the button at its end or null.
 const rowOf = (
@@ -34,8 +34,7 @@ const rowOf = (
   fainter(h_flex(), i)
     .pt(up)
     .pb(low)
-    .ml(Math.min(0, inset))
-    .pl(Math.max(0, inset))
+    .pl(Math.max(0, inset)) // One kept from before the marks came in starts left of the column.
     .gap(gap)
     .items_start()
     .when(Boolean(mark), (e) =>
@@ -174,7 +173,7 @@ const FIRST = {
   },
   asked: {
     px: HEAD + 4 + ROWS * (WORDS + 16) - 16,
-    rows: [245, 310, 174, 266, 216, 286, 196].map((wide) => ({ mark: true, lines: [wide], end: 48, up: 8 })),
+    rows: [245, 310, 174, 266, 216, 286, 196].map((wide) => ({ mark: true, gap: 8, lines: [wide], end: 48, up: 8 })),
   },
   board: {
     px: HEAD + 240,

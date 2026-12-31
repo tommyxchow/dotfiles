@@ -109,7 +109,7 @@ export function columnsOf(room) {
 // row's highlight reaches past the words it lines up.
 export const TABLE_ROW = 50,
   REACH = 8;
-// Marks hang in the page margin so the first word stays under the heading.
+// Marks start on the heading's own edge, and every line of words beside them on one edge of its own. In the margin they looked out of place (12/29).
 export const ASK_MARK = 14,
   ASK_WORDS = ASK_MARK + 8;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.

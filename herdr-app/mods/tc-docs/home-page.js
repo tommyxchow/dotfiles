@@ -1207,7 +1207,6 @@ export class HomePage {
       any = crew.all.length > 0,
       under = {
         ...view,
-        onAgents: true,
         at: { ...at, main: room },
         usual: usualIn(this, AGENTS, crew.all.map(agentProject)),
       };

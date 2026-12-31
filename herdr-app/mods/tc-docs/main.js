@@ -2681,10 +2681,15 @@ export default class Docs extends View {
     return this.short() ? SHORT_TOP : TOP;
   }
   // A list row's padding and the gap after its mark, and where they put the text.
-  // Everything in the list starts at one text edge; the marks hang in their own slot before it.
+  // The marks start on the edge of the page's title, and all the words beside them on one edge.
   rowEdge() {
     const [pad, gap] = this.tight() ? [6, 8] : [14, 14];
     return { pad, gap, text: pad + 8 + gap };
+  }
+  // How wide a row's words can be, beside its mark.
+  wordsRoom() {
+    const { pad, text } = this.rowEdge();
+    return this.across().column - (text - pad);
   }
   // A tight row gives the clock's room to the title.
   // Under the list's own "Yesterday" the word would only repeat down every row. A folder there can hold older docs.
@@ -5769,9 +5774,10 @@ export default class Docs extends View {
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
   needsCard(t, doc, done = false, recap = null) {
     const tight = this.tight(),
-      { pad, gap, text } = this.rowEdge(),
+      { pad, gap } = this.rowEdge(),
       { name } = this.whose(doc),
-      { left, column } = this.across(),
+      { left } = this.across(),
+      column = this.wordsRoom(),
       place = placeSaid(this.projectOf(doc));
     const open = (cx) => {
         this.turn(1, doc.key, cx);
@@ -5811,7 +5817,7 @@ export default class Docs extends View {
         .cursor_pointer()
         .border_1()
         .border_color(NO_FILL)
-        .map(cardsFrame({ left, edge: text, pad, tight }).card)
+        .map(cardsFrame({ left, pad, tight }).card)
         .on_click((_e, cx) => open(cx))
         .when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
         .children(glow(t, `card-${doc.key}`, box, done || Boolean(recap)))
@@ -6207,7 +6213,7 @@ export default class Docs extends View {
     const name = called(its, address);
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(),
-      width = this.across().column - less,
+      width = this.wordsRoom() - less,
       icon = harnessIcon(t, id, app, Boolean(address), row),
       small = (el) => el.flex_none().text_size(typeSize.ui).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
@@ -6271,7 +6277,7 @@ export default class Docs extends View {
   }
   // What a row's line has for its words, past its session.
   lineRoom(who, less = 0) {
-    return this.across().column - less - (this.tight() ? 0 : this.whosePx(who));
+    return this.wordsRoom() - less - (this.tight() ? 0 : this.whosePx(who));
   }
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
@@ -6280,7 +6286,7 @@ export default class Docs extends View {
       many && figuresPx(many, typeSize.ui),
     ].filter(Boolean);
     return (
-      this.across().column -
+      this.wordsRoom() -
       less -
       14 -
       Math.max(TOOLS, textPx(facts, typeSize.ui)) -
@@ -6303,7 +6309,7 @@ export default class Docs extends View {
   headed(t, title, { color, chip = null, many = null, right, taken, less = 0, found = false }) {
     const lowered = (el) => div().flex_none().relative().top(2).child(el),
       tight = this.tight(),
-      room = this.across().column - less,
+      room = this.wordsRoom() - less,
       words = (line, wide) =>
         this.lit(t, line, typeSize.body, wide, found).text_size(typeSize.body).map(textStyle.name).text_color(color);
     const { first, rest } = tight ? twoLines(title, typeSize.body, room, taken) : { first: title, rest: "" };
@@ -6577,7 +6583,7 @@ export default class Docs extends View {
     const card = () => {
       const { points, about } = aboutOf(doc),
         tight = this.tight(),
-        { column } = this.across(),
+        column = this.wordsRoom(),
         title = this.titled(doc, true),
         cutTitle = tight ? twoLines(title, typeSize.body, column, 90).cut : wide(title, typeSize.body) > titleRoom;
       const line = this.short() || wide(says, typeSize.lead) > room ? "" : says.toLowerCase(),
@@ -7325,7 +7331,7 @@ export default class Docs extends View {
         needs: recent.length || !cards.length || cards.every(({ waited }) => waited) ? recent : [cards.at(-1).item],
       };
     const { left, column } = this.across(),
-      { pad, gap, text: edge } = this.rowEdge(),
+      { pad, gap } = this.rowEdge(),
       short = this.short();
     const title = this.error
       ? "Couldn't read your docs"
@@ -7492,7 +7498,7 @@ export default class Docs extends View {
     // The switch sits on the heading of what it changes, so what comes first stays put. With one section under it, that one's
     // count is the whole of it, so it isn't said twice.
     const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest),
-      under = (el) => v_flex().pl(edge).pr(pad).child(el),
+      under = (el) => v_flex().px(pad).child(el),
       titled = (name, tool = null) =>
         h_flex()
           .h(ROW)
@@ -7593,7 +7599,7 @@ export default class Docs extends View {
               .when(!this.allFound && others.length > 0, (e) =>
                 e.child(
                   h_flex()
-                    .pl(edge)
+                    .pl(pad)
                     .pt(10)
                     .child(
                       hung(
@@ -7695,13 +7701,13 @@ export default class Docs extends View {
         .w_full()
         .flex_none()
         .relative()
-        .pl(left - edge)
+        .pl(left - pad)
         .on_size_change((size) => {
           this.listed.set(i, size.height / (settings().zoom ?? 1));
         })
         .child(
           v_flex()
-            .w(column + edge + pad)
+            .w(column + 2 * pad)
             .child(el),
         );
     this.sections = ["top", ...parts.map(({ key }) => key)];
@@ -7742,7 +7748,7 @@ export default class Docs extends View {
           .relative()
           .on_scroll_wheel(() => this.glide.stop())
           .children(this.docs ? down(this.scrolls.get("list")) : []) // Before they're read there's nothing to stand on.
-          // Text starts at the column's edge, like a doc's, after the mark.
+          // The title starts at the column's edge, like a doc's, and so does each mark under it.
           .child(
             part(
               0,
@@ -7750,7 +7756,7 @@ export default class Docs extends View {
                 .pt(this.top())
                 .child(
                   headFrame(
-                    { edge, pad },
+                    { pad },
                     h_flex()
                       .relative()
                       .when(!beside && this.finder.isOpen(this.finding, this.query), (e) => e.opacity(0))
@@ -7760,16 +7766,11 @@ export default class Docs extends View {
                       .map(textStyle.title)
                       .text_color(t.foreground)
                       .child(pretty(title))
-                      // In the column the list's marks hang in.
                       .when(known, (e) =>
                         e.child(
                           div()
-                            .absolute()
-                            .left(pad + 4 - edge - tick / 2)
-                            .top(0)
-                            .bottom(0)
-                            .flex()
-                            .items_center()
+                            .ml(10)
+                            .flex_none()
                             .child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)),
                         ),
                       ),
@@ -7779,7 +7780,7 @@ export default class Docs extends View {
                 // It has the whole column, so a line about the day isn't cut short by the search box.
                 .when(saying, (e) =>
                   e.child(
-                    saysFrame(div(), { edge, pad })
+                    saysFrame(div(), { pad })
                       .text_color(t.muted)
                       .child(pretty(says || BLANK)),
                   ),
@@ -7787,7 +7788,7 @@ export default class Docs extends View {
                 .when(Boolean(this.error), (e) =>
                   e.child(
                     h_flex()
-                      .pl(edge)
+                      .pl(pad)
                       .pt(16)
                       .child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx)))),
                   ),
@@ -7799,7 +7800,7 @@ export default class Docs extends View {
                 .when(cards.length > 0 || Boolean(recap), (e) =>
                   e.child(
                     v_flex()
-                      .map(cardsFrame({ left, edge, pad, tight: this.tight() }).cards)
+                      .map(cardsFrame({ left, pad, tight: this.tight() }).cards)
                       .children(
                         cards.flatMap(({ item, open, done }) =>
                           this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8),
@@ -7811,7 +7812,7 @@ export default class Docs extends View {
                 .when(!searching && (folds !== null || Boolean(away)), (e) =>
                   e.child(
                     h_flex()
-                      .pl(edge - 10)
+                      .ml(pad - 10)
                       .pt(8)
                       .when(folds !== null, (row) =>
                         row.child(
@@ -7839,7 +7840,7 @@ export default class Docs extends View {
                 .when(searching && !matched.length, (e) =>
                   e.child(
                     div()
-                      .pl(edge)
+                      .pl(pad)
                       .pt(36)
                       .child(
                         div()
@@ -7867,7 +7868,6 @@ export default class Docs extends View {
           docsSkeleton(t, (this.lastShape ??= shapeFrom(localStorage.getItem(SHAPE))), {
             left,
             column,
-            edge,
             pad,
             gap,
             big,
