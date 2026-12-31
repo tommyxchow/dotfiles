@@ -255,6 +255,11 @@ async function measure(home, ask) {
   }
 }
 
+export function savePng(file, png) {
+  mkdirSync(dirname(resolve(file)), { recursive: true });
+  writeFileSync(file, png);
+}
+
 async function saveShot({ file, part }, getFrame, home, ask) {
   const named = typeof part === "string",
     before = named && (await measure(home, ask));
@@ -280,8 +285,7 @@ async function saveShot({ file, part }, getFrame, home, ask) {
         : [left, 0, frame.width - left, Math.floor((tabs * frame.height) / height)];
     png = encodePng(cut(frame, part));
   } else if (part) png = encodePng(cut(decodePng(png), part));
-  mkdirSync(dirname(resolve(file)), { recursive: true });
-  writeFileSync(file, png);
+  savePng(file, png);
 }
 
 async function realShot(step) {
@@ -658,11 +662,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       writeFileSync(settings, JSON.stringify(withLook(JSON.parse(was), { theme: other }), null, 2));
       const png = drawn(null, { quietMs: QUIET_NEW }).png,
         shapes = await ask({ tell: true });
-      if (file) {
-        mkdirSync(dirname(resolve(file)), { recursive: true });
-        writeFileSync(file, png);
-        writeFileSync(file.replace(/\.png$/i, ".json"), JSON.stringify(shapes));
-      }
+      if (file) savePng(file, png);
       const photo = decodePng(png),
         panel = JSON.parse(was).layouts?.tc?.pane_gaps && (await measure(home, herdr).catch(() => null));
       // The sidebar's own is painted in slices by two panels and is no box (shared/frame.js).

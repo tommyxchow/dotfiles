@@ -9,7 +9,7 @@ import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng } from "./settle.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { cut, goesOn, putIn, stepOf, withLook } from "./win.mjs";
+import { cut, goesOn, putIn, savePng, stepOf, withLook } from "./win.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -182,6 +182,20 @@ test("a repeat launch ages only the demo summaries and hands the delay to the fi
       }
     }
   }
+});
+
+test("corners saves only the named photo and leaves a neighboring manifest alone", () => {
+  const dir = tempFolder("corners"),
+    manifest = join(dir, "package.json"),
+    png = encodePng({ width: 1, height: 1, data: Buffer.alloc(4) });
+  writeFileSync(manifest, "{}");
+  for (const name of ["package.png", "other.PNG"]) {
+    const { file } = stepOf(`corners ${join(dir, name)}`, "win32");
+    savePng(file, png);
+    assert.deepEqual(readFileSync(file), png);
+    assert.equal(readFileSync(manifest, "utf8"), "{}");
+  }
+  assert.ok(!existsSync(join(dir, "other.json")));
 });
 
 test("corners takes a photo's name or nothing, on Windows only", () => {
