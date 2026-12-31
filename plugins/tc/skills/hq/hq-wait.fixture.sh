@@ -18,10 +18,10 @@ if [ $# = 0 ]; then
   # Stopped as hung (run-tests.sh), it still says what each part had, and which check it passed last.
   trap 'for part in $parts; do cat "$tmp/$part"; echo "$part: the last check was \"$(cat "$tmp/$part.last" 2>/dev/null)\""; done; exit 1' TERM
   # At most eight at once, each the next in its own row, since one part is up to ten processes and 36 days filled a computer (2026-12-30).
-  for row in 0 1 2 3 4 5 6 7; do
+  for row in $(seq 0 $((${TRY_ROWS:-8} - 1))); do
     at=0
     for part in $parts; do
-      [ $((at % 8)) != "$row" ] || LAST="$tmp/$part.last" bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed"
+      [ $((at % ${TRY_ROWS:-8})) != "$row" ] || LAST="$tmp/$part.last" bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed"
       at=$((at + 1))
     done &
   done
@@ -112,7 +112,7 @@ cat >"$stub/bin/sleep" <<'EOF'
 #!/bin/bash
 echo "$PPID $1" >>"$STUB/pauses"
 [ -f "$STUB/on-pause" ] && . "$STUB/on-pause"
-[ "$1" = 5 ] || set -- 0.1
+[ "$1" = 5 ] || set -- "${TRY_PAUSE:-0.1}"
 exec "$REAL_SLEEP" "$1"
 EOF
 # The shell a step starts in. While $STUB/slow-step is there it gets going only once the checker has fired.
