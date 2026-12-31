@@ -273,9 +273,14 @@ export function verdict(change, kept, day) {
   return { now, says: helped ? "helped" : "DIDN'T HELP, so take it back" };
 }
 
-// The shorter chat trial ended on December 27 (docs/decisions.md). Its start stays in the append-only history.
+// Trials that are over, by their commit's start. Their lines stay in the append-only history.
+const SETTLED = [
+  "e3efaaf", // The shorter chat, ended 12/27 (docs/decisions.md).
+  "b6b20ee", // Shorter reviews for small changes, kept by the retros of 12/28 and 12/30.
+  "2a94713", // HQ settles how sessions work by itself, kept by the same two.
+];
 const changesOnTrial = (kept, day) =>
-  kept.filter((one) => one.change && one.day <= day && !one.commit?.startsWith("e3efaaf"));
+  kept.filter((one) => one.change && one.day <= day && !SETTLED.some((start) => one.commit?.startsWith(start)));
 
 // The number to work on: the furthest past its line, or past its usual, whichever is more, of those that have no change still too early to tell.
 export function worst(day, numbers, kept) {

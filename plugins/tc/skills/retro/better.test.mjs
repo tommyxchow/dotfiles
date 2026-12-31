@@ -188,14 +188,14 @@ test("the number to work on is the worst with enough counted, and one with a new
   assert.match(report("2026-12-08", back(4), week.slice(1)), /^.*Too few days before it/);
 });
 
-test("ending the chat trial leaves other changes to the same measure on the score", () => {
+test("a settled trial leaves the score, and other changes to the same measure stay", () => {
   const change = { day: "2026-12-26", change: "cost", was: 20, says: "Try a different setting." };
-  const ended = { ...change, commit: "e3efaaf0f" };
+  const ended = ["e3efaaf0f", "b6b20ee91", "2a9471306"].map((commit) => ({ ...change, commit }));
   const day = "2026-12-29";
-  assert.equal(worst(day, numbers(30), [ended])?.id, "cost");
-  const score = report(day, {}, [ended, { ...change, commit: "abc1234" }]);
+  assert.equal(worst(day, numbers(30), ended)?.id, "cost");
+  const score = report(day, {}, [...ended, { ...change, commit: "abc1234" }]);
   assert.match(score, /cost \(abc1234\)/);
-  assert.doesNotMatch(score, /e3efaaf0f/);
+  assert.doesNotMatch(score, /e3efaaf0f|b6b20ee91|2a9471306/);
 });
 
 test("the report says what never helped once its trial is over, and which kind needn't be asked", () => {
