@@ -969,7 +969,7 @@ const FLOATS = {
                 body: [div().mt(4).text_color(t.error_words).child("Commits not pushed.")],
                 buttons: [
                   ringed(t, true, textButton("ask-under-cancel", "Cancel", t, none)),
-                  ringed(t, false, solidButton("ask-under-close", "Close", t, none)),
+                  ringed(t, false, solidButton("ask-under-close", "Close", t, none, false, true)),
                 ],
               }),
             ),
