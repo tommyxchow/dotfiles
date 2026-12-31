@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Whether every first and last thing in the window's top stands on its sheet's line, measured by what's drawn: the sidebar's icons on one line
-// and its words on another, and in the page the tabs, and the bars under them, on one line at each side (shared/ink.js has the two numbers).
+// and its words on another, and in the page the tabs, the bars under them and a terminal's words, on one line at each side (shared/ink.js has the two numbers).
 //
 //   node herdr-app/lines.mjs [folder]     and with a folder its photos stay there
 //
@@ -62,7 +62,7 @@ const on = (at, line, slack, past = 0) => at >= line - past && at <= line + slac
 const ends = (at, line) => Math.abs(at - line) <= SLIGHT;
 
 // What's off its line in one photo, as words. `side` is how wide the sidebar is, `strips` where each bar under the tabs starts, from the top.
-export function offLines(photo, { side, strips = [], light = false }) {
+export function offLines(photo, { side, strips = [], terminals = [], light = false }) {
   const off = [],
     { width } = photo,
     say = (what, at, line) => off.push(`${what} is at ${at}, and its line at ${line}`);
@@ -121,9 +121,17 @@ export function offLines(photo, { side, strips = [], light = false }) {
     if (stops.length && !ends(Math.max(...stops), last))
       say(`the end of ${what.replace("first tab", "tabs")}`, Math.max(...stops), last);
   }
+  // The end of a terminal's row goes by how long its words are, and its columns end where another doesn't fit.
+  for (const y of terminals) {
+    const starts = rowsIn(photo, [side + 2, first + 14], [y, y + PROMPT]).map(({ x }) => x[0]);
+    if (!starts.length || !on(Math.min(...starts), first, LETTER))
+      say(`the terminal at y ${y}`, Math.min(...starts), first);
+  }
   return off;
 }
 
+// How far down in a terminal its first row is sure to end.
+const PROMPT = 50;
 const UNDER = FRAME + TOP_ROW;
 // How to get to each, and where its bars are: two panes over one another share what's under the tabs, with a gap between them.
 const SCENES = {
@@ -131,9 +139,10 @@ const SCENES = {
   split: {
     goes: ["do space.select --index 1", "do tab.select --index 1"],
     bars: (height) => [UNDER, Math.round(UNDER + (height - UNDER) / 2)],
+    terminals: (height) => [UNDER, Math.round(UNDER + (height - UNDER) / 2)].map((y) => y + PANE_STRIP + FRAME),
   },
   page: { goes: ["do tc-docs.page=home"], bars: () => [UNDER] },
-  one: { goes: ["do space.select --index 2"], bars: () => [] },
+  one: { goes: ["do space.select --index 2"], bars: () => [], terminals: () => [UNDER + 4] },
 };
 
 function main([keep]) {
@@ -164,7 +173,8 @@ function main([keep]) {
           if (side !== now) steps.push(`do layout.resize --id sidebar --px ${side}`);
           steps.push(`shot ${file}`);
           now = side;
-          looks.push({ file, side, light: theme === "light", strips: SCENES[scene].bars(height) });
+          const { bars, terminals } = SCENES[scene];
+          looks.push({ file, side, light: theme === "light", strips: bars(height), terminals: terminals?.(height) });
         }
       }
     }

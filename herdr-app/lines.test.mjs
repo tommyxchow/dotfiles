@@ -74,6 +74,17 @@ test("in the folded sidebar each of the first icons is in the middle", () => {
   assert.deepEqual(strip(14).length, 1);
 });
 
+test("a terminal's words start on the page's line, however little of a letter is there", () => {
+  const terminal = (x) =>
+    offLines(photo(Object.values({ ...right, words: { x, y: 110, w: 60, h: 10 } })), {
+      side: SIDE,
+      strips: [46],
+      terminals: [96],
+    });
+  assert.deepEqual([terminal(496), terminal(498)], [[], []]);
+  for (const x of [487, 495, 501]) assert.equal(terminal(x).length, 1, `at ${x}`);
+});
+
 test("a row of what's drawn is told from the one under it by a line with nothing in it", () => {
   const rows = rowsIn(photo([right["Home's icon"], right["the Inbox's name"]]), [2, 100], [0, 100]);
   assert.deepEqual(rows, [

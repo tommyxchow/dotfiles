@@ -9,7 +9,7 @@
 import { layout, panes, run, settings } from "herdr";
 import { heard } from "./card-press.js";
 export { onCard } from "./card-press.js";
-import { FRAME } from "./folded.js";
+import { FRAME, LINE as IN } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
 import {
@@ -234,10 +234,10 @@ async function isCovered() {
   }
 }
 
-// What the terminal keeps: 80 columns, each about 0.64em, with the 6 before and after them.
+// What the terminal keeps: 80 columns, each about 0.64em, with what's before and after them.
 const COLUMNS = 80,
   COLUMN_EM = 0.64,
-  AROUND = 12;
+  AROUND = 2 * IN;
 // The width the sidebar goes back to in a window `wide`. Too narrow for all of it, it leaves the terminal its columns, but goes no
 // narrower than the pages' names need, or half the window. A side panel counts for what it starts with, or
 // one dragged wide would have the same double click give another width.

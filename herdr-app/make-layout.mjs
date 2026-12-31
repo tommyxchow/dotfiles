@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { DEFAULT_SIDEBAR_WIDTH, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
+import { DEFAULT_SIDEBAR_WIDTH, LINE, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
 import { THEME, UI_FOLDER, UI_FONT } from "./shared/look.js";
 import { SERIFS } from "./shared/serifs.js";
 
@@ -197,6 +197,9 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
     ...swap(main),
     ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}),
     theme: THEME,
+    // A terminal's words stand under its tab's icon, where Herdr's own 6 has them left of it. In a split they're a px further in, by the line
+    // around each pane there. It costs two columns.
+    ...(main.terminal_padding ? { terminal_padding: [LINE, main.terminal_padding[1]] } : {}),
     terminal_menu: "tc-menu",
     toast: "tc-notice",
     tc_fonts: fontFiles(),

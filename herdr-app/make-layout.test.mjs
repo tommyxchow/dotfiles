@@ -124,6 +124,11 @@ test("a session alone in its tab has only the tab over it, though Herdr's own la
 
 test("a right-click in a terminal opens our menu", () => {
   assert.equal(tcLayout(main(), "0.1.20").terminal_menu, "tc-menu");
+  assert.deepEqual(
+    tcLayout({ ...main(), terminal_padding: [6, 18] }, "0.1.20").terminal_padding,
+    [16, 18],
+    "a terminal's words start on the page's line, and as far from the top as Herdr has them",
+  );
   assert.equal(tcLayout(main(), "0.1.20").toast, "tc-notice");
 });
 

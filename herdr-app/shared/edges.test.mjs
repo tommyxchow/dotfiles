@@ -253,14 +253,14 @@ test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pa
   open();
   const start = (wide, panel = 0) => sidebarStart(wide, panel);
   assert.deepEqual(
-    [1920, 1600, 1210].map((wide) => start(wide)),
+    [1920, 1600, 1230].map((wide) => start(wide)),
     [480, 480, 480],
   );
-  assert.equal(start(1170), 441, "1170 less 80 columns of 8.96 and 12 around them");
+  assert.equal(start(1170), 421, "1170 less 80 columns of 8.96 and 16 at each side of them");
   assert.equal(start(1000), 409, "the names, in the panel");
   assert.equal(start(700), 350, "half the window");
   assert.equal(start(1920, 830), 480, "a side panel dragged wide changes nothing");
-  assert.equal(start(1520, 368), 423, "one at its first width takes its room");
+  assert.equal(start(1540, 368), 423, "one at its first width takes its room");
 });
 
 test("in a window too narrow for both, their one edge puts the sidebar back and then the side panel", async () => {
