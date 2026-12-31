@@ -59,6 +59,8 @@ const KINDS = /^(node|bun|deno|pythonw?[\d.]*|py|jq|bash|sh|zsh)$/i,
 // What only passes a word on and is done in a moment. One cancelled partway can stay frozen for good on Windows.
 const ONCE = /^("?|.*[\\/])(hc(\.exe)?"? label|herdr-app(\.exe)?"? (status|shot|check|ls|commands|do))\b/i;
 const isOnce = ({ name, command }) => /^(hc|herdr-app)$/i.test(name) && ONCE.test(command);
+// One of those that never began: it used no processor and read nothing in its whole life. A jq is one too, which our statusline starts.
+const neverBegan = (one) => one.work === 0 && (isOnce(one) || /^jq$/i.test(one.name));
 // Git keeps this for every program in a repo, whichever of them happened to start it.
 const FSMONITOR = /fsmonitor--daemon/;
 // Agents themselves, where they run on Node, and the helper that's joined to the person's own Chrome.
@@ -393,8 +395,9 @@ export function leftovers(
       all,
       what: named(servers[0] ?? one),
       folder: (servers[0] ?? one).folder,
-      near: all.some((each) => !CONSOLE.test(each.name) && !naps(each) && inUse(each.folder)),
-      rests: all.every((each) => CONSOLE.test(each.name) || isOnce(each)),
+      // One that never began can't be what a session there uses.
+      near: all.some((each) => !CONSOLE.test(each.name) && !naps(each) && !neverBegan(each) && inUse(each.folder)),
+      rests: all.every((each) => CONSOLE.test(each.name) || isOnce(each) || neverBegan(each)),
       // Whether it's all one server, with what that started. A script that runs one beside something else, or sleeps, has a next step.
       serves: all.every(
         (each) =>

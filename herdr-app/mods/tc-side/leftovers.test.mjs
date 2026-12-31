@@ -401,6 +401,20 @@ test("a command that's done in a moment counts when it froze, and Herdr's own th
   assert.deepEqual(find([program(10, { name: "herdr-app", command: '"C:/x/herdr-app.exe"' })]), []);
 });
 
+test("one that froze before it began ends by itself, also with a session in its folder, and one that did something doesn't", () => {
+  const of = (more) => find([program(10, more)], { live: [["t9", "C:/Users/sam/code/my-app"]] })[0];
+  for (const more of [
+    { name: "jq", command: "jq -r ." },
+    { name: "hc", command: "hc.exe label t1 ctx=5%" },
+  ]) {
+    const { near, rests } = of({ ...more, work: 0 });
+    assert.deepEqual({ near, rests }, { near: false, rests: true }, more.name);
+    assert.equal(of({ ...more, work: 3 }).near, true, more.name);
+  }
+  assert.equal(of({ name: "jq", command: "jq -r .", work: 3 }).rests, false);
+  assert.equal(of({ name: "bash", command: "bash a.sh", work: 0 }).rests, false);
+});
+
 test("git's own watcher isn't part of what happened to start it", () => {
   const git = program(11, { from: 10, name: "git", command: "git fsmonitor--daemon run --detach", at: NOW - HOUR });
   const [found] = find([program(10), git, program(12, { from: 11, name: "conhost" })]);
