@@ -304,8 +304,12 @@ export class Comments {
     if (box?.typed && Date.now() - box.typed >= rested) box.typed = 0;
     saveComments(!rested);
   }
-  ready(doc) {
+  // A doc that moved takes the open box along.
+  goesAlong() {
     if (this.box) this.box.key = keyNow(this.box.key);
+  }
+  ready(doc) {
+    this.goesAlong();
     const opens = !this.seen;
     if (this.seen !== doc) {
       this.seen = doc;

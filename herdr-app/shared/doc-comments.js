@@ -149,11 +149,16 @@ function pending() {
   const changed = Object.entries(moves).filter(([from]) => !now.moves?.[from]);
   const carry = (records) => {
     if (!records || !changed.length) return records;
-    const next = { ...records };
-    // The move log is in order. A second move can start at the first one's destination.
+    const next = { ...records },
+      came = new Set();
+    // The move log is in order. One that moved twice since is in it by both paths it left, and what was written here is by the first: the
+    // other can still have what was said of a doc that was there before.
     for (const [from, to] of changed) {
-      if (from in next) next[to] = next[from];
-      else delete next[to];
+      if (came.has(to)) continue;
+      if (from in next) {
+        next[to] = next[from];
+        came.add(to);
+      } else delete next[to];
     }
     return next;
   };

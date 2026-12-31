@@ -1,4 +1,4 @@
-import { InputState } from "../../test/fake-modules/gpui-base.mjs";
+import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
 import { paste } from "../../test/paste.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -1320,6 +1320,8 @@ test("a doc moved during its send is marked sent where it went, and can't be sen
   const kept = host.state.shared["tc.docs.answers"][moved];
   assert.ok(kept.said[page.q[0]].sent, "its answer is sent at its new path");
   assert.equal(kept.sending, null);
+  const { anySending } = await loadMod("../shared/doc-answers.js");
+  assert.equal(anySending(), false, "nor is it still going at the old one, which an update would wait a minute for");
 });
 
 for (const how of ["opening another doc", "closing the page", "Send"])
@@ -1365,8 +1367,192 @@ test("a Send has the choice and the words from before and after a move the page 
   assert.match(words, /Half a thought/);
 });
 
+// Another window's page reads the folder first, so this one has only heard that its doc moved.
+async function movedElsewhere(page, name = "moved.md") {
+  const was = page.docs.doc().path.split("/").at(-1);
+  page.files[name] = page.files[was];
+  delete page.files[was];
+  const second = new page.docs.constructor();
+  second.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } });
+  await settle();
+  await second.load(page.cx);
+  return `${KEY.slice(0, KEY.lastIndexOf("/"))}/${name}`;
+}
+
+for (const how of ["opening another doc", "closing the page"])
+  for (const late of [false, true])
+    test(`words typed in a doc another page saw move are kept with it by ${how}${late ? ", some looks later" : ""}`, async () => {
+      const page = await open(),
+        { docs, cx, files } = page;
+      files["other.md"] = "# Other\n\nWords.\n";
+      await docs.load(cx);
+      page.type(0, "Half a thought");
+      const now = await movedElsewhere(page);
+      if (late) {
+        docs.answers.rest(docs.doc());
+        docs.answers.tick(docs.doc());
+      }
+      if (how === "closing the page") docs.close();
+      else docs.show("~/.claude/plans/other.md", cx);
+      assert.equal(host.state.shared["tc.docs.answers"][now].said[page.q[0]]?.note, "Half a thought");
+    });
+
+test("an answer sent as another page has just seen its doc move goes once", async () => {
+  const page = await open(),
+    { docs, cx, sent } = page;
+  await page.click(page.choice(0, "b"));
+  const now = await movedElsewhere(page),
+    list = host.state.exec;
+  host.state.exec = async () => ({ code: 1, stdout: "", stderr: "listing failed" }); // So this page stays behind for a while.
+  await docs.answers.send(docs.doc(), cx);
+  assert.ok(docs.answers.seen(docs.doc())[page.q[0]].sent, "it shows as sent");
+  await docs.answers.send(docs.doc(), cx);
+  host.state.exec = list;
+  await docs.load(cx);
+  await docs.answers.send(docs.doc(), cx);
+  assert.deepEqual(
+    sent.map((args) => args[2].split("\n")[0]),
+    ["20b"],
+  );
+  assert.ok(host.state.shared["tc.docs.answers"][now].said[page.q[0]].sent);
+});
+
+test("a choice pressed as another page has just seen its doc move is kept, and goes", async () => {
+  const page = await open(),
+    { docs, cx, sent } = page,
+    now = await movedElsewhere(page);
+  await page.click(page.choice(0, "b"));
+  assert.equal(host.state.shared["tc.docs.answers"][now].said[page.q[0]]?.pick, "b");
+  await docs.load(cx);
+  assert.equal(docs.doc().key, now);
+  await docs.answers.send(docs.doc(), cx);
+  assert.equal(sent[0][2].split("\n")[0], "20b");
+});
+
+test("a note typed as another page has just seen its doc move has a doc that was done ask again", async () => {
+  const page = await open(),
+    { docs, cx } = page,
+    { say, answersTo } = await loadMod("../shared/doc-answers.js"),
+    { follow } = await loadMod("tc-docs/answers.js"),
+    { needsYou } = await loadMod("tc-docs/docs.js"),
+    { state } = await loadMod("tc-docs/store.js");
+  page.type(0, "Only after tests");
+  for (const key of page.q) say(docs.doc(), { key }, { pick: "a", sent: Date.now() }); // From the Inbox, which marks it done.
+  follow(docs.docs);
+  assert.equal(needsYou(docs.doc(), state()), false);
+  await movedElsewhere(page);
+  docs.answers.keepNotes(docs.doc());
+  await docs.load(cx);
+  assert.equal(answersTo(docs.doc()).said[page.q[0]].note, "Only after tests");
+  assert.equal(needsYou(docs.doc(), state()), true, "or nothing says that the words still have to go");
+});
+
+test("a choice pressed in the Inbox as Docs has just seen its doc move is kept, and goes once", async () => {
+  const { docs, cx, side, group, sent, lands, kept, q, files } = await together(),
+    was = group();
+  files["moved.md"] = files["picks.md"];
+  delete files["picks.md"];
+  side.now = () => [was]; // The Inbox still has the list from before.
+  await docs.load(cx);
+  side.pick(was, was.asks[0], "b");
+  side.send(was, cx);
+  await settle();
+  await lands(0);
+  side.send(was, cx);
+  await settle();
+  await lands(1);
+  const moved = kept()["~/.claude/plans/moved.md"];
+  assert.deepEqual([sent, Boolean(moved.said[q[0]]?.sent)], [["20b"], true]);
+});
+
+test("a Send in the Inbox takes along what's typed in a doc it still has where that was", async () => {
+  const messages = [],
+    page = await together(),
+    { docs, cx, side, group, files } = page,
+    was = group(),
+    { hc } = host.state;
+  host.state.hc = (args) => (messages.push(args[2]), hc(args));
+  page.type(0, "one");
+  page.type(1, "two");
+  files["moved.md"] = files["picks.md"];
+  delete files["picks.md"];
+  await docs.load(cx);
+  side.now = () => [was];
+  side.pick(was, was.asks[0], "b");
+  side.pick(was, was.asks[1], "a");
+  side.hold([[was, was.asks]]);
+  side.send(was, cx);
+  await settle();
+  assert.match(messages[0], /^20b 21a\n20: one\n21: two\n/);
+});
+
+test("a tab closed in another page stays closed as this one gets a new copy of the same moves", async () => {
+  const page = await open(),
+    { docs, cx } = page;
+  await movedElsewhere(page);
+  await docs.load(cx);
+  localStorage.setItem("open", "[]");
+  const { shared } = host.state;
+  shared["tc.docs.moved"] = { ...shared["tc.docs.moved"] };
+  docs.followMoved();
+  assert.equal(localStorage.getItem("open"), "[]");
+});
+
+test("a Send that fails as its doc moves still says so on the doc", async () => {
+  let ends = null;
+  const page = await open({
+      hc: () => new Promise((done) => (ends = () => done({ code: 1, stdout: "", stderr: "it is busy" }))),
+    }),
+    { docs, cx } = page;
+  await page.click(page.choice(0, "b"));
+  const sending = docs.answers.send(docs.doc(), cx);
+  while (!ends) await settle();
+  await movedElsewhere(page);
+  docs.doc();
+  ends();
+  await sending;
+  assert.match(docs.answers.failedOn(docs.doc()), /busy/);
+});
+
+test("a path a doc was at on its way never leads to another doc that's there now", async () => {
+  const page = await open(),
+    { docs, cx, files } = page,
+    { keyNow } = await loadMod("../shared/doc-answers.js");
+  const goes = async (from, to) => {
+    files[to] = files[from];
+    delete files[from];
+    await docs.load(cx);
+  };
+  await goes("picks.md", "one.md");
+  await goes("one.md", "two.md");
+  files["one.md"] = "# Another doc\n\nWords.\n";
+  await docs.load(cx);
+  assert.equal(keyNow("~/.claude/plans/picks.md"), "~/.claude/plans/two.md");
+});
+
+test("two moves Herdr cut off before the list of docs was kept leave a path in between with nothing of yours", async () => {
+  const page = await open(),
+    { docs, cx, files } = page,
+    all = () => host.state.shared["tc.docs.answers"];
+  const goes = async (from, to) => {
+    const listed = structuredClone(saidNow["tc.docs.listed"]);
+    files[to] = files[from];
+    delete files[from];
+    await docs.load(cx);
+    saidNow["tc.docs.listed"] = host.state.shared["tc.docs.listed"] = listed;
+  };
+  await page.click(page.choice(0, "b"));
+  await goes("picks.md", "one.md");
+  await page.click(page.choice(1, "a"));
+  await goes("one.md", "two.md");
+  files["one.md"] = PICKS.replace("# Picks", "# Another doc");
+  await docs.load(cx);
+  const picks = (key) => Object.values(all()[key]?.said ?? {}).map(({ pick }) => pick);
+  assert.deepEqual([picks("~/.claude/plans/two.md"), picks("~/.claude/plans/one.md")], [["b", "a"], []]);
+});
+
 test("at random: words typed in a doc that moves are kept with it or sent, whatever you press between", async () => {
-  for (let seed = 1; seed <= 40; seed++) {
+  for (let seed = Number(process.env.SEED ?? 1), last = seed + Number(process.env.ROUNDS ?? 40); seed < last; seed++) {
     const { random } = await import("../../random.mjs"),
       next = random(seed),
       under = (n) => Math.floor(next() * n),
@@ -1374,28 +1560,60 @@ test("at random: words typed in a doc that moves are kept with it or sent, whate
       { docs, cx, files, sent } = page,
       OTHER = "~/.claude/plans/other.md",
       typed = new Map(),
+      picked = new Map(),
+      left = new Set(),
+      strangers = new Set(),
       did = [];
     let at = "~/.claude/plans/picks.md",
-      read = true, // Whether the page has the doc where it is.
       moves = 0;
     const name = (key) => key.slice(key.lastIndexOf("/") + 1),
       all = () => host.state.shared["tc.docs.answers"],
-      isHere = () => docs.doc()?.key !== OTHER,
-      load = async () => {
-        await docs.load(cx);
-        read = true;
-      };
+      isHere = () => docs.doc()?.title === "Picks", // It's the list where the page hasn't heard of the new place yet.
+      load = () => docs.load(cx);
     files["other.md"] = "# Other\n\nWords.\n";
     await load();
     const second = new docs.constructor();
     second.init(null, cx);
     await settle();
+    // Herdr draws a page again as what's shared changes. It can cut that off anywhere, and then draws again. A draw can't make a text box
+    // or a scroll place, nor keep anything: it can run in the turn of another panel, with that one's storage.
+    const draws = () => {
+      const { setItem } = localStorage,
+        make = ScrollHandle.new,
+        { notes } = docs.answers,
+        [thing, name] = [
+          [notes, "set"],
+          [notes, "delete"],
+          [docs.scrolls, "set"],
+          [docs.scrolls, "delete"],
+          [docs.comments, "goesAlong"],
+        ][under(5)],
+        inDraw = () => assert.fail(`seed ${seed}: kept or made in a draw after ${did.join(", ")}`);
+      localStorage.setItem = ScrollHandle.new = inDraw;
+      try {
+        if (!under(3))
+          thing[name] = () => {
+            throw new Error("cut off");
+          };
+        docs.doc();
+      } catch (e) {
+        if (e.message !== "cut off") throw e;
+      } finally {
+        delete thing[name];
+      }
+      try {
+        docs.doc();
+      } finally {
+        localStorage.setItem = setItem;
+        ScrollHandle.new = make;
+      }
+    };
     const acts = {
       type() {
         if (!isHere()) return;
         page.draw();
         const q = page.q[under(2)],
-          note = [...docs.answers.notes.values()].find((one) => one.q.key === q),
+          note = [...docs.answers.notes.values()].find((one) => one.q.key === q && one.doc.key === docs.doc().key),
           words = `words ${did.length} of ${seed}`;
         if (!note) return;
         note.input.set_value(words);
@@ -1403,34 +1621,62 @@ test("at random: words typed in a doc that moves are kept with it or sent, whate
         typed.set(q, words);
       },
       async pick() {
-        const id = page.choice(under(2), "ab"[under(2)]);
-        if (isHere() && find(page.draw(), id)) await page.click(id);
+        const nth = under(2),
+          letter = "ab"[under(2)],
+          id = page.choice(nth, letter);
+        if (!isHere() || !find(page.draw(), id)) return;
+        const was = docs.answers.said(docs.doc())[page.q[nth]];
+        if (was?.sent) return;
+        await page.click(id);
+        picked.set(page.q[nth], was?.pick === letter ? null : letter); // The same one again lets go of it.
       },
+      // To another path, or back to one it was at.
       async move() {
-        const to = `~/.claude/plans/moved-${++moves}.md`;
+        const to = left.size && !under(3) ? [...left][under(left.size)] : `~/.claude/plans/moved-${++moves}.md`,
+          listed = structuredClone(saidNow["tc.docs.listed"]),
+          isCutOff = !under(4);
         files[name(to)] = files[name(at)];
         delete files[name(at)];
+        left.add(at);
+        left.delete(to);
         at = to;
         // The page reads it itself, or another page does first.
-        if (under(2)) return load();
+        if (under(2)) await load();
+        else await second.load(cx);
+        // Herdr stopped it once it was known where the doc went, before the list of docs was kept.
+        if (isCutOff) saidNow["tc.docs.listed"] = host.state.shared["tc.docs.listed"] = listed;
+      },
+      // Another doc that asks the same is written where it was.
+      async taken() {
+        if (!left.size) return;
+        const path = [...left][under(left.size)];
+        left.delete(path);
+        strangers.add(path);
+        files[name(path)] = PICKS.replace("# Picks", `# Another doc ${strangers.size}`);
         await second.load(cx);
-        read = docs.docs.some((doc) => doc.key === at);
       },
       load,
-      // Leaving in the moment a page has only heard of a move isn't here: its words stay behind.
-      go: () => read && docs.show(isHere() ? OTHER : at, cx),
+      go: () => docs.show(isHere() ? OTHER : at, cx),
+      // To another page and back, which opens the doc that was up.
+      pages() {
+        const was = docs.doc()?.title;
+        docs.show("activity", cx);
+        docs.showPage("docs", cx);
+        if (was) assert.equal(docs.doc()?.title, was, `seed ${seed}: the doc isn't up after ${did.join(", ")}`);
+      },
       rest() {
         for (const note of docs.answers.notes.values()) if (note.typed) note.typed -= 60_000;
         docs.answers.rest(docs.doc());
-        docs.answers.tick(docs.doc());
+        if (docs.doc()) docs.answers.tick(docs.doc());
       },
       send: () => isHere() && docs.answers.send(docs.doc(), cx),
     };
     for (let i = 0; i < 25; i++) {
-      const what = Object.keys(acts)[under(7)];
+      const what = Object.keys(acts)[under(9)];
       did.push(what);
       await acts[what]();
       await settle();
+      draws();
     }
     await load();
     docs.close();
@@ -1440,6 +1686,17 @@ test("at random: words typed in a doc that moves are kept with it or sent, whate
         all()[at]?.said[q]?.note === words || went.includes(words),
         `seed ${seed}: "${words}" is gone after ${did.join(", ")}`,
       );
+    assert.equal(new Set(docs.open).size, docs.open.length, `seed ${seed}: two tabs for a doc after ${did.join(", ")}`);
+    for (const path of strangers)
+      assert.deepEqual(
+        all()[path]?.said ?? {},
+        {},
+        `seed ${seed}: another doc has your answers after ${did.join(", ")}`,
+      );
+    for (const [q, letter] of picked)
+      assert.equal(all()[at]?.said[q]?.pick ?? null, letter, `seed ${seed}: a choice is gone after ${did.join(", ")}`);
+    const each = went.match(new RegExp(`words \\d+ of ${seed}\\b`, "g")) ?? [];
+    assert.equal(new Set(each).size, each.length, `seed ${seed}: words went twice after ${did.join(", ")}`);
   }
 });
 
@@ -3432,6 +3689,125 @@ test("between one Docs send and the next, the next one still counts as on its wa
   await settle();
 });
 
+// SEED=7 ROUNDS=1 plays the one that failed, SAYS=1 with what was done.
+test("at random: a doc that moves with its answers under way has each one kept, and sent once", async () => {
+  const from = Number(process.env.SEED ?? 1),
+    { random } = await import("../../random.mjs");
+  for (let seed = from; seed < from + Number(process.env.ROUNDS ?? 40); seed++) {
+    const next = random(seed),
+      under = (n) => Math.floor(next() * n),
+      messages = [],
+      ends = [],
+      one = await together({
+        hc: (args) => {
+          messages.push(args[2]);
+          return new Promise((done) => ends.push(() => done({ code: 0, stdout: "", stderr: "" })));
+        },
+      }),
+      { docs, cx, files, side, q } = one,
+      { publishQuestions } = await loadMod("tc-docs/answers.js"),
+      OTHER = "~/.claude/plans/other.md",
+      did = [],
+      typed = new Map(),
+      picked = new Map(),
+      isHere = () => Boolean(docs.doc()) && docs.doc().key !== OTHER,
+      name = (key) => key.slice(key.lastIndexOf("/") + 1),
+      moreTurns = async () => {
+        for (let i = 0; i < 8; i++) await settle();
+      };
+    let at = KEY,
+      moves = 0;
+    files["other.md"] = "# Other\n\nWords.\n";
+    await docs.load(cx);
+    const second = new docs.constructor();
+    second.init(null, { ...cx, ticks: [], timer: { every() {}, after() {} } });
+    await settle();
+    const acts = {
+      type() {
+        if (!isHere()) return;
+        docs.answers.tick(docs.doc());
+        const nth = under(2),
+          note = docs.answers.notes.get(docs.answers.noteKey(docs.doc(), { key: q[nth] })),
+          words = `words ${did.length} of ${seed}`;
+        if (!note || docs.answers.seen(docs.doc())[q[nth]]?.sent) return;
+        note.input.set_value(words);
+        note.input.listeners.change({}, cx);
+        typed.set(q[nth], words);
+      },
+      pick() {
+        const nth = under(2),
+          letter = "ab"[under(2)],
+          was = isHere() && docs.answers.seen(docs.doc())[q[nth]];
+        if (!isHere() || was?.sent || docs.answers.pressing.has(docs.doc().key)) return;
+        docs.answers.pick(docs.doc(), one.asks[nth], letter);
+        picked.set(q[nth], docs.answers.said(docs.doc())[q[nth]]?.pick ?? null); // The same one again lets go of it.
+      },
+      inboxPicks() {
+        const letter = "ab"[under(2)],
+          [group] = side.groups([], null),
+          ask = group?.asks[under(2)];
+        if (!ask || side.shown(group, ask).sent) return;
+        side.pick(group, ask, letter);
+        picked.set(ask.key, side.answer(ask).pick ?? null);
+      },
+      async move() {
+        const to = `~/.claude/plans/moved-${++moves}.md`;
+        files[name(to)] = files[name(at)];
+        delete files[name(at)];
+        at = to;
+        await (under(3) ? second : docs).load(cx); // Mostly another page sees it first.
+      },
+      load: () => docs.load(cx),
+      row: () => publishQuestions(second.docs), // The Inbox hears of the docs only now and then.
+      go: () => docs.show(isHere() ? OTHER : at, cx),
+      tick() {
+        for (const note of docs.answers.notes.values()) if (note.typed) note.typed -= 60_000;
+        docs.answers.rest(docs.doc());
+        if (docs.doc()) docs.answers.tick(docs.doc());
+      },
+      send: () => void (isHere() && docs.answers.send(docs.doc(), cx)),
+      inboxSends() {
+        const [group] = side.groups([], null);
+        if (group) side.send(group, cx);
+      },
+      land: () => ends.shift()?.(),
+    };
+    for (let i = 0; i < 30; i++) {
+      const what = Object.keys(acts)[under(Object.keys(acts).length)];
+      did.push(what);
+      await acts[what]();
+      await moreTurns();
+    }
+    // Whatever was under way gets there, and what's left goes with one last Send.
+    const landsAll = async () => {
+      for (let i = 0; i < 10; i++) {
+        ends.shift()?.();
+        await moreTurns();
+      }
+    };
+    await docs.load(cx);
+    docs.show(at, cx);
+    await landsAll();
+    docs.answers.tick(docs.doc());
+    docs.answers.send(docs.doc(), cx);
+    await landsAll();
+    const says = `seed ${seed}, after ${did.join(", ")}:\n${messages.join("\n---\n")}\n`;
+    for (const [nth, id] of ["20", "21"].entries()) {
+      const went = messages.flatMap((one) => {
+          const letter = new RegExp(`\\b${id}([ab])\\b`).exec(one)?.[1] ?? null,
+            words = new RegExp(`^${id}: (.*)$`, "m").exec(one)?.[1] ?? null;
+          return letter || words ? [JSON.stringify([letter, words])] : [];
+        }),
+        words = typed.get(q[nth]) ?? null,
+        letter = picked.get(q[nth]) ?? null;
+      if (!letter && !words) continue;
+      // Words typed as the choice alone was going go after it, with that choice again.
+      assert.equal(went.at(-1), JSON.stringify([letter, words]), `question ${id}, ${says}`);
+      assert.equal(new Set(went).size, went.length, `question ${id} goes once, ${says}`);
+    }
+  }
+});
+
 test("one that waits its turn is kept as sent where its doc was moved to meanwhile", async () => {
   const { docs, cx, files, sent, lands, kept, q, asks } = await together(),
     { answers } = docs;
@@ -3452,6 +3828,8 @@ test("one that waits its turn is kept as sent where its doc was moved to meanwhi
     [sent, q.slice(0, 2).map((key) => Boolean(moved.said[key].sent)), moved.next],
     [["20b", "21a"], [true, true], null],
   );
+  const { pageSending } = await loadMod("../shared/doc-answers.js");
+  assert.equal(pageSending(), false, "nothing waits at the old place either, for another page to send again");
 });
 
 test("a doc the sidebar sends from by its path alone can't be answered in Docs meanwhile", async () => {
@@ -3843,6 +4221,7 @@ for (const arrived of ["unknown", "no"])
         change: (kept) => {
           const old = { ...structuredClone(kept), said: {}, sending: Date.now() + ahead };
           host.state.shared["tc.docs.answers"][OLD] = old;
+          host.state.shared["tc.docs.moved"] = { [OLD]: KEY };
         },
       }),
       [way] = Object.keys(one.kept().goes);

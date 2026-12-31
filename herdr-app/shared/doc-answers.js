@@ -23,7 +23,10 @@ import { readForAll } from "./read-words.js";
 export const ANSWERS = "tc.docs.answers";
 // And to the questions only HQ's board has, which the sidebar keeps, with `open`, the numbers on that board now.
 export const BOARD_ANSWERS = "tc.side.answers";
-export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[doc.key] });
+// They go by where the doc is now. A page or the Inbox can have it at its old place for a moment, as another page sees it move first, and what's kept
+// there is found by nobody. One `asIs` is that very place, as `sentAs` and `waitingAt` give them: a send is ended in each it's in.
+const placeOf = ({ key, asIs }) => (asIs ? key : keyNow(key));
+export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[placeOf(doc)] });
 // When a doc that needs you asked. The time it was saved moves with every small edit, and this one doesn't.
 export const askedAt = (doc) => answersTo(doc).asks?.at ?? doc.at;
 // The ones of a doc's questions still open, from what DOC_QUESTIONS has of it: not answered yet, or sent back.
@@ -36,7 +39,7 @@ export function keepAnswers(doc, change) {
   // One that has gone since, from wherever, has nothing left to say of a send that was cut short.
   if (now.lost && Object.keys(now.lost).some((key) => now.said[key]?.sent))
     now.lost = Object.fromEntries(Object.entries(now.lost).filter(([key]) => !now.said[key]?.sent));
-  write(ANSWERS, { ...read(ANSWERS), [doc.key]: now });
+  write(ANSWERS, { ...read(ANSWERS), [placeOf(doc)]: now });
 }
 // `lost` with `ones` in it as well, { [answer or comment]: { to, maybe, by } }. One that may have arrived stays that until it's sent,
 // also where a later try surely didn't go.
@@ -246,7 +249,7 @@ export const waitsOf = ({ next }) => Object.entries(next ?? {}).filter(([, one])
 export const waitingAt = (id) =>
   Object.entries(read(ANSWERS) ?? {})
     .filter(([, { next }]) => next?.[id])
-    .map(([key]) => ({ key }));
+    .map(([key]) => ({ key, asIs: true }));
 export function keepWait(doc, id, one) {
   const { [id]: _was, ...others } = answersTo(doc).next ?? {},
     now = one ? { ...others, [id]: one } : others;
@@ -322,7 +325,7 @@ export const goingAnywhere = (key) =>
     0,
     ...Object.entries(read(ANSWERS) ?? {})
       .filter(([, { goes, next }]) => goes?.[key] || next) // Few of them have either, and each draw asks this of each comment.
-      .map(([at]) => goingSince({ key: at }, key)),
+      .map(([at]) => goingSince({ key: at, asIs: true }, key)),
   );
 // Whether a Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short. With `pane`,
 // not one known to be another page's, whose id ends in "@" and its pane.
@@ -354,7 +357,7 @@ export const sentAs = (doc, id) =>
         .filter(([, kept]) => kept.sendId === id)
         .map(([key]) => key),
     ]),
-  ].map((key) => ({ key }));
+  ].map((key) => ({ key, asIs: true }));
 
 // The answers in `went` that still say what the message said: a note can be typed during a send.
 export const unchanged = (went, now) => (q) =>

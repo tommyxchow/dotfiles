@@ -213,7 +213,11 @@ for (const action of ["remove", "cancel"])
 function sidebarMove(from, to) {
   const shared = host.state.shared;
   const { [to]: _old, ...past } = shared[MOVED] ?? {};
-  shared[MOVED] = { ...past, [from]: to };
+  // As `followMoves` keeps it: each says where its doc is by now.
+  shared[MOVED] = {
+    ...Object.fromEntries(Object.entries(past).map(([key, at]) => [key, at === from ? to : at])),
+    [from]: to,
+  };
   const disk = shared[CKEY];
   if (disk) {
     const next = { ...disk };
@@ -222,6 +226,26 @@ function sidebarMove(from, to) {
     shared[CKEY] = next;
   }
 }
+
+test("a comment not saved yet goes along with two moves, past a path that has another doc's", () => {
+  const { doc, type } = begin(),
+    there = "~/between.md",
+    to = "~/end.md";
+  dc.commitComments({
+    ...dc.allComments(),
+    [there]: { list: [{ id: "theirs", on: { kind: "doc" }, text: "Of another doc", at: 1 }], drafts: [], gone: [] },
+  });
+  dc.saveComments(true);
+  type("Original words and more");
+  sidebarMove(doc.key, there);
+  sidebarMove(there, to);
+  dc.refreshComments();
+  dc.saveComments(true);
+  assert.deepEqual(
+    host.state.shared[CKEY][to].drafts.map((d) => d.text),
+    ["Original words and more"],
+  );
+});
 
 test("an Inbox still showing the old path cannot send a comment erased after the move", () => {
   const { doc, c, id } = begin(),

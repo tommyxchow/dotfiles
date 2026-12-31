@@ -276,10 +276,11 @@ import {
   playing,
   settle,
   settleNamed,
+  whereNow,
 } from "./answers.js";
 import { asName, capital, named, shownLetter } from "./shared/decision.js";
 import { answerMark } from "./shared/decided-view.js";
-import { answersTo, askedAt, goingSince, isChanged, keyNow } from "./shared/doc-answers.js";
+import { MOVED, answersTo, askedAt, goingSince, isChanged, keyNow } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { focused, oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
@@ -867,6 +868,8 @@ const TOUR = "tour"; // The walk through every question, as `keepTour` has it.
 const WENT_LOOKS = 1500; // How long after the sidebar took an answer it's plain whether that went.
 const TOUR_WAITS = 3000; // How long it waits for the sidebar to say what there is to ask.
 const TOUR_SETTLES = 1500; // How long a question that just came up can take to be told, and one you just answered to be told so.
+const nowOf = (key) => (typeof key === "string" ? keyNow(key) : key); // Where a doc is by now. A page, or none, is where it was.
+const asNow = (docs) => (docs?.some(({ key }) => keyNow(key) !== key) ? docs.map(whereNow) : docs); // A list can be from before one moved.
 const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
 
 // Herdr keeps this drawing while the picture above it moves. It takes the page's
@@ -948,12 +951,13 @@ export default class Docs extends View {
       if (!checking()) this.sender = new SendBar(cx);
       return;
     }
-    this.docs = lastDocs();
+    this.docs = asNow(lastDocs());
+    this.moves = read(MOVED); // Those that these docs have gone along with (`goesAlong`).
     this.visitors = new Map(); // Files from outside the docs folders, by their keys, for as long as the page is here.
     this.error = null;
     if (!this.inSidebar) {
       // Its doc's, for a question's picture, and an agent's own is in none.
-      const alone = this.onlyPicture && (this.onlyPicture.doc?.key ?? null);
+      const alone = this.onlyPicture && nowOf(this.onlyPicture.doc?.key ?? null);
       this.open = this.onlyPicture ? [alone].filter(Boolean) : openDocs();
       // The pane it's in, and the tab that's in, once it can tell. Until then it's on what any page showed last.
       this.me = this.seems = null;
@@ -969,7 +973,9 @@ export default class Docs extends View {
       this.copy = THIS_COPY;
       const [here, other] = this.onlyPicture ? [] : pagesIn(focused()?.tab),
         // A new pane hasn't said anything yet. Its opening note already names the page.
-        first = (here && !other ? (this.showed(here) ?? (keptPage(here) ? null : noteOn(here)?.page)) : null) ?? active;
+        first = nowOf(
+          (here && !other ? (this.showed(here) ?? (keptPage(here) ? null : noteOn(here)?.page)) : null) ?? active,
+        );
       this.active = isPage(first) || this.open.includes(first) ? first : null;
       this.picks = new Pressed(); // On a question's own page.
       this.writing = new HomeWords({
@@ -1075,7 +1081,7 @@ export default class Docs extends View {
         const was = old.findLast((page) => page.me === here);
         if (this.here() === null && was?.here() === null) {
           // A change to the parser starts a new cache. Keep the list while it reads, never seed the cache with old docs.
-          if (!this.docs && was.docs) lendTo(this, { docs: was.docs });
+          if (!this.docs && was.docs) lendTo(this, { docs: asNow(was.docs) });
           this.rowViews.ahead(cx, null, was.rowViews);
         }
         if (was && this.active === was.active) {
@@ -1467,6 +1473,7 @@ export default class Docs extends View {
     this.newDay(cx);
     if (this.wasTyping) this.typeOn(cx);
     const doc = this.doc();
+    if (this.hasMoved) this.followMoved();
     this.answers.rest(doc);
     if (doc) {
       if (!areReady(doc)) this.recall(doc, cx); // As after it's marked unread again, when its marks go by another version.
@@ -1740,7 +1747,7 @@ export default class Docs extends View {
     const doc = await readAlone(key, () => cx.sleep(1));
     while (doc && !this.docs && !this.at) await cx.sleep(20);
     if (!doc || this.docs || this.active !== key || asked() || (keptPage(this.me) ?? "docs") !== "docs") return;
-    this.early = [doc];
+    this.early = [whereNow(doc)];
     this.resume(doc);
     cx.notify();
   }
@@ -1763,7 +1770,7 @@ export default class Docs extends View {
   // The first list, when another panel read it.
   firstList(docs, cx) {
     if (this.docs || !docs) return;
-    this.docs = docs;
+    this.docs = asNow(docs);
     this.error = null;
     grouped(docs); // Both go through every doc, the first time by its words, which is too long for a draw.
     reads(docs);
@@ -1814,7 +1821,7 @@ export default class Docs extends View {
           const open = this.inSidebar ? null : this.doc(),
             up = open && this.changed.now && this.changed.on === marks(open).pieces,
             first = !this.docs;
-          this.docs = docs;
+          this.docs = asNow(docs);
           // A stroke can end before the picture window's next tick. Move its targets with the doc.
           if (this.onlyPicture?.pair && this.zoomed?.set && this.zoomed.set.doc.hash !== this.doc()?.hash)
             this.readImage(this.zoomed, cx);
@@ -2361,28 +2368,47 @@ export default class Docs extends View {
     return many > 1 ? `${path} fits ${many} docs, so it needs its full path` : `${path} isn't one of the docs`;
   }
 
-  // An open doc that moved on disk keeps its tab, its place and its turn in Back.
-  followMoved() {
-    followKept();
-    this.order.set(this.order.parts);
-    const now = (key) => key && keyNow(key);
-    if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
-    for (const key of this.open) {
-      const to = now(key);
-      if (to === key || !this.scrolls.has(key)) continue;
-      // Another file can take the old path. Closing its tab must never release this doc's scroll.
-      this.scrolls.set(to, this.scrolls.get(key));
-      this.scrolls.delete(key);
-      // Nor may it take the place this one goes on from.
+  // Another page can see a doc move first. What this one has of it goes along then and there, before anything more is done to it by the path it
+  // left, which another doc can take right after. A draw asks for it, which Herdr can cut off anywhere and which can run in another panel's turn.
+  // So this only renames what's in memory, each step can be done again, and what's kept follows at the tick (`followMoved`).
+  goesAlong() {
+    const moves = read(MOVED);
+    if (this.moves === moves) return;
+    // It's a new copy now and then with nothing moved, and then nothing is to be kept: that would bring back a tab another page closed.
+    const isElsewhere = (key) => nowOf(key) !== key;
+    if ([this.active, this.last, ...[this.open, this.past, this.future].flatMap((all) => all ?? [])].some(isElsewhere))
+      this.hasMoved = true;
+    this.docs = asNow(this.docs);
+    this.early = asNow(this.early);
+    this.answers?.move();
+    this.comments?.goesAlong();
+    for (const [key, scroll] of this.scrolls ?? []) {
+      const to = keyNow(key);
+      if (to === key) continue;
+      // Another file can take the old path. Closing its tab must never release this doc's scroll, nor may it take the place this one goes on from.
+      this.scrolls.set(to, scroll);
       if (this.savedAt.has(key)) this.savedAt.set(to, this.savedAt.get(key));
+      this.scrolls.delete(key);
       this.savedAt.delete(key);
     }
-    this.active = now(this.active);
     // History entries have Home positions indexed by their stack and place in it.
     for (const stack of [this.open, this.past, this.future])
-      for (const [i, key] of stack.entries()) stack[i] = now(key);
+      for (const [i, key] of stack?.entries() ?? []) stack[i] = nowOf(key);
+    if (this.open) this.open = [...new Set(this.open)];
+    this.active = nowOf(this.active);
+    this.last = nowOf(this.last);
+    this.moves = moves;
+  }
+
+  // An open doc that moved on disk keeps its tab, its place and its turn in Back.
+  followMoved() {
+    this.goesAlong();
+    followKept();
+    this.order.set(this.order.parts);
+    if (!this.hasMoved) return;
     this.sync();
     this.save();
+    this.hasMoved = false;
   }
   // Docs read and left alone since are closed.
   tidyOpen(cx) {
@@ -2438,7 +2464,9 @@ export default class Docs extends View {
     this.sync();
   }
   // Puts back the tab of a doc you went on from as it was sent, once that didn't go: beside the one you're on, and asking again.
-  comesBack(key) {
+  comesBack(asked) {
+    const key = nowOf(asked);
+    this.passed.delete(asked);
     this.passed.delete(key);
     this.sync();
     if (!this.doc(key) || this.open.includes(key)) return;
@@ -2449,7 +2477,8 @@ export default class Docs extends View {
   }
   // What every press that closes a doc comes to. A pinned one stays until you unpin it, so no slip closes it, but for one whose file is gone.
   // Says so when what you wrote in it hasn't gone, since a tab that closes over it looks as if it took it along.
-  closeByHand(key, cx) {
+  closeByHand(asked, cx) {
+    const key = nowOf(asked);
     if ((key === TODAY || isKeptTab(key)) && (this.doc(key) || !this.docs)) return;
     this.close(key, cx);
     const doc = this.doc(key),
@@ -2482,7 +2511,9 @@ export default class Docs extends View {
     return comments || notes.length || picks ? "What you wrote is kept" : null;
   }
 
-  doc(key = this.active) {
+  doc(asked) {
+    this.goesAlong();
+    const key = asked === undefined ? this.active : nowOf(asked);
     return (key && ((this.docs ?? this.early)?.find((d) => d.key === key) ?? this.visitors.get(key))) || null;
   }
 
@@ -2569,7 +2600,8 @@ export default class Docs extends View {
   }
   // Shows a doc, opening it if it isn't, another page, or the list for null. Opening one fades in. A tab or a
   // key is just there, since going between open docs that way happens too often to animate.
-  show(key, cx, moving = false) {
+  show(asked, cx, moving = false) {
+    const key = nowOf(asked); // It can be from before the doc moved, as in the ones below.
     if (!moving && !this.taking && this.goesBeside(key)) return;
     // Gone on before the tick was there, so it's about the page still here. On the way to another doc that one is told in its place, and Home has none.
     if (this.owes && !this.turning) this.comeBack(!isPage(key));
@@ -2870,7 +2902,8 @@ export default class Docs extends View {
     for (const { own } of [this.home.typing, this.home.notes, this.writing]) own.keep();
   }
   // Back opens a closed doc again.
-  close(key, cx) {
+  close(asked, cx) {
+    const key = nowOf(asked);
     // Herdr calls this too, as a view goes, and then what's only told is saved. Not for a doc's own tab, which each turn of the page closes:
     // that wrote it all in the middle of the slide, and every write draws every panel.
     if (typeof key !== "string") saveKept(true);

@@ -492,9 +492,25 @@ export function firstRun() {
 // A copy whose original is deleted later, or a path once used by another doc, starts over as
 // new, since asking twice is better than hiding a question.
 const LISTED = "tc.docs.listed";
+// `went` is kept just before that record, so one that was stopped in between still has a doc where it was. What's done since is where the doc
+// went, so it's from there that the next move carries it.
+function caughtUp(last, went) {
+  const isLeft = (key) => Boolean(last[key]?.startsWith("-")),
+    behind = last ? Object.entries(went).filter(([from]) => !isLeft(from)) : [];
+  if (!behind.length) return last;
+  const next = { ...last };
+  for (const [from, to] of behind) if (last[from] && (!last[to] || isLeft(to))) next[to] = last[from];
+  // One it was at only in between isn't in that record at all.
+  for (const [from, to] of behind) {
+    const hash = last[from] ?? next[to];
+    if (hash) next[from] = `-${hash.replace(/^-/, "")}`;
+  }
+  return next;
+}
 const MOST_MOVED = 50; // How many of those that moved are remembered (`MOVED`).
 export function followMoves(docs) {
-  const last = toldKept(LISTED);
+  const went = shared(MOVED) ?? {},
+    last = caughtUp(toldKept(LISTED), went);
   // Nearly always they're all where they were, with other words in one of them at most, and the rest of this took half the time of a list.
   // One where another moved away from has a "-" there, and is a new doc.
   if (last && docs.every(({ key }) => key in last && !last[key].startsWith("-"))) {
@@ -524,17 +540,14 @@ export function followMoves(docs) {
     if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`)
       moved.set(doc.key, null);
   // One that's listed is where it says.
-  const went = shared(MOVED) ?? {},
-    going = [
-      ...Object.entries(went)
-        .filter(([from]) => !here.has(from))
-        .slice(-MOST_MOVED),
-      ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to]),
-    ];
+  const going = [
+    ...Object.entries(went)
+      .filter(([from]) => !here.has(from))
+      .slice(-MOST_MOVED),
+    ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to]),
+  ];
   // Publish the new path only once all the words are there. Until then
-  // writers still use the old one. After publication, a retry must leave
-  // any edits or removals at the destination alone.
-  for (const [to, from] of moved) if (from && went[from] === to) moved.delete(to);
+  // writers still use the old one.
   if (moved.size) {
     const s = state(),
       carry = (all) => {
@@ -579,12 +592,17 @@ export function followMoves(docs) {
       tellOrWrite(PLACES, Object.fromEntries(next), Object.keys);
     }
   }
-  const paths = Object.fromEntries(going);
+  // Each says where its doc is by now, not the next place it was at: another doc can be there since, and it isn't that one's.
+  const next = Object.fromEntries(going),
+    endOf = (key) => (next[key] ? endOf(next[key]) : key),
+    paths = Object.fromEntries(Object.keys(next).map((from) => [from, endOf(from)]));
   if (JSON.stringify(paths) !== JSON.stringify(went)) write(MOVED, paths);
   // Each save changes a hash here, which no panel shows. Which docs there are and which left goes in at once: with an older record, the
   // next start would carry the answers of one that moved over again, onto what was said since.
   tellOrWrite(LISTED, now, (all) => Object.entries(all).map(([key, hash]) => [key, hash.startsWith("-")]));
 }
+// A page can still have a doc where it was, as another sees it move first. Its mark goes by both names then: that page reads the old one.
+const namesOf = ({ key }) => new Set([key, keyNow(key)]);
 export function setDone(doc, done) {
   setAllDone([doc], done);
 }
@@ -595,11 +613,11 @@ export function setAllDone(docs, done) {
     marks = { ...s.done };
   for (const doc of docs) {
     if (done) {
-      marks[doc.key] = doc.verdict.text;
+      for (const key of namesOf(doc)) marks[key] = doc.verdict.text;
       // Its answers didn't settle it, so nothing they do later brings it back. answers.js says so after this where they did.
       if (answersTo(doc).settled) keepAnswers(doc, { settled: null });
     } else {
-      delete marks[doc.key];
+      for (const key of namesOf(doc)) delete marks[key];
       reopen(doc);
     }
   }
@@ -610,8 +628,10 @@ export function setAllDone(docs, done) {
 // One marked done while an answer to it was still being typed.
 export function askAgain(doc, afresh = true) {
   const s = state(),
-    { [doc.key]: marked, ...done } = s.done;
-  if (marked == null) return;
+    names = [...namesOf(doc)];
+  if (names.every((key) => s.done[key] == null)) return;
+  const done = { ...s.done };
+  for (const key of names) delete done[key];
   write(STATE, { ...s, done });
   const { asks } = answersTo(doc);
   if (asks && afresh) keepAnswers(doc, { asks: { ...asks, at: Date.now() } });

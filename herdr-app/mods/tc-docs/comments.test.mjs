@@ -1202,6 +1202,28 @@ test("a box still being written goes along with a doc that moves", async () => {
   }
 });
 
+test("a comment being written goes along with its doc, and never to another that takes the path it left", async () => {
+  const page = await open(),
+    second = await page.page(),
+    i = page.part("First");
+  page.hover(i);
+  await page.click(`comment-${i}`);
+  page.type("Half");
+  page.files["moved.md"] = page.files["plan.md"];
+  delete page.files["plan.md"];
+  await second.docs.load(second.cx);
+  page.draw(); // As Herdr does when what's shared changes.
+  page.files["plan.md"] = PLAN.replace("# Plan", "# Another doc");
+  await second.docs.load(second.cx);
+  page.type("Half a thought");
+  page.docs.close();
+  assert.deepEqual(kept().drafts, []);
+  assert.deepEqual(
+    host.state.shared["tc.docs.comments"]["~/.claude/plans/moved.md"].drafts.map((d) => d.text),
+    ["Half a thought"],
+  );
+});
+
 test("a comment on a point that left the TL;DR still shows", async () => {
   const body = PLAN.replace("- Short one.", "- Short one.\n- Long two."),
     page = await open({ body });

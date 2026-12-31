@@ -36,6 +36,7 @@ import { tellOrWrite, withoutTime } from "./shared/tell.js";
 import {
   ANSWERS,
   BOARD_ANSWERS,
+  MOVED,
   answersTo,
   NOT_SENDING,
   endsCut,
@@ -339,10 +340,12 @@ export function isAtRest(doc) {
     board.every((id) => isResting(doc.path, { id }))
   );
 }
+const boxOf = (doc, q) => `${keyNow(doc.key)}|${q.key}`; // What the box for a question of it goes by.
+const pathOf = (key) => key.replace(/^~(?=\/)/, slash(home()));
 // A doc as it is where it was moved to.
-const whereNow = (doc) => {
+export const whereNow = (doc) => {
   const key = keyNow(doc.key);
-  return key === doc.key ? doc : { ...doc, key, path: key.replace(/^~(?=\/)/, slash(home())) };
+  return key === doc.key ? doc : { ...doc, key, path: pathOf(key) };
 };
 
 // What a page was sending, or had waiting its turn, when it closed or reloaded, and `takeUp` couldn't finish. Nothing can tell
@@ -365,7 +368,8 @@ const cutShort = (kept) => ({
     .map(([id]) => id),
 });
 function lose(key, doc) {
-  const kept = answersTo({ key }),
+  const place = { key, asIs: true },
+    kept = answersTo(place),
     { left, behind: waited } = cutShort(kept),
     behind = doc ? [] : waited, // Those go yet, but for a doc that's gone itself.
     all = Object.assign({}, left, ...behind.map((id) => kept.next[id].goes));
@@ -380,8 +384,8 @@ function lose(key, doc) {
         .map((one) => [one, { to: who, maybe: Boolean(left?.[one]) }]),
     ),
     was = Object.fromEntries(Object.entries(kept.lost ?? {}).filter(([one]) => isOpen(one)));
-  for (const id of behind) keepWait({ key }, id, null);
-  keepAnswers({ key }, { ...(left && NOT_SENDING), lost: withLost(was, back) });
+  for (const id of behind) keepWait(place, id, null);
+  keepAnswers(place, { ...(left && NOT_SENDING), lost: withLost(was, back) });
   return saysOfLost(
     Object.keys(back)
       .filter(isHere)
@@ -940,6 +944,7 @@ export class Answers {
     this.pane = () => null; // The page's own, as those a page sets are, which are none until it does.
     this.stands = this.grew = this.took = this.wentBy = this.cameBack = this.tellLost = undefined;
     this.notes = new Map();
+    this.moves = undefined; // The moves its boxes have followed (`move`).
     joinBoxes(this);
     this.failures = new Map(); // Why what was sent from a doc is back, by its key. You can be on another by then, and have sent that.
     this.told = null;
@@ -1204,8 +1209,7 @@ export class Answers {
   // it's for is known a moment after the press.
   waitsBehind(doc, id, waits, chat) {
     this.queued.add(id);
-    // Also where a doc that moved is by now, as this page can still have it in its old place, which nobody opens again.
-    for (const key of new Set([doc.key, keyNow(doc.key)])) keepWait({ key }, id, { ...waits, at: Date.now() });
+    keepWait(doc, id, { ...waits, at: Date.now() });
     Promise.resolve(chat).then((chat) => {
       for (const at of waitingAt(id)) keepWait(at, id, { ...answersTo(at).next[id], chat });
     });
@@ -1301,7 +1305,8 @@ export class Answers {
   }
 
   noteKey(doc, q) {
-    return `${doc.key}|${q.key}`;
+    this.move();
+    return boxOf(doc, q);
   }
 
   // What was picked and written, with a note still being typed.
@@ -1318,10 +1323,14 @@ export class Answers {
   // As the Inbox or Home sends or drops the answer to one of these: the words in its note's box are kept, and what's there from here on is
   // another box, or the next key would bring them all back.
   closeFor(names) {
+    this.move();
+    const left = Object.keys(read(MOVED) ?? {});
     let any = false;
     for (const [at, note] of [...this.notes]) {
-      const { doc, q, input } = note;
-      if (!names.includes(nameOfAsked({ path: slash(doc.path), key: q.key }))) continue;
+      const { doc, q, input } = note,
+        // The Inbox can still have it where it was.
+        paths = [doc.path, ...left.filter((key) => keyNow(key) === doc.key).map(pathOf)];
+      if (!paths.some((path) => names.includes(nameOfAsked({ path: slash(path), key: q.key })))) continue;
       keeps.ends(note.back);
       this.keepNote(doc, q, note);
       keeps.forget(input);
@@ -1451,18 +1460,31 @@ export class Answers {
     );
   }
 
-  // A doc can move while a note in it is being typed, after its answers went along, so its boxes go to where it is now.
+  // A doc can move while a note in it is being typed, after its answers went along, so its boxes go to where it is now. Whoever looks for one asks
+  // for this first (`noteKey`), which costs nothing while no doc has moved since.
   move() {
-    for (const [from, note] of this.notes) {
+    const moves = read(MOVED);
+    if (this.moves === moves) return;
+    // Herdr can stop this anywhere, and then it's done again, so a box is at its new place before it leaves the old one.
+    for (const [from, note] of [...this.notes]) {
       const { doc, q } = note,
-        now = keyNow(doc.key);
-      if (now === doc.key) continue;
-      note.doc = { ...doc, key: now };
-      note.key = this.noteKey(note.doc, q);
+        to = boxOf(doc, q);
+      if (to === from) continue;
+      if (note.typed || !this.notes.get(to)?.typed) this.notes.set(to, note);
+      note.doc = whereNow(doc);
+      note.key = to;
+      if (this.writing?.key === from) this.writing = { key: to, question: q.key };
       this.notes.delete(from);
-      if (note.typed || !this.notes.get(note.key)?.typed) this.notes.set(note.key, note);
-      if (this.writing?.key === from) this.writing = { key: note.key, question: q.key };
     }
+    // What the bar says of the last Send goes along too.
+    for (const [from, failed] of [...this.failures]) {
+      const to = keyNow(from);
+      if (to === from) continue;
+      this.failures.set(to, failed);
+      this.failures.delete(from);
+    }
+    if (this.told) this.told.key = keyNow(this.told.key);
+    this.moves = moves;
   }
   // Takes what isn't sent along to a question its session just worded another way, with the box you may be typing in.
   catchUp(doc) {
@@ -1472,7 +1494,7 @@ export class Answers {
       { said } = answersTo(doc);
     for (const [from, note] of this.notes) {
       if (
-        !from.startsWith(`${doc.key}|`) ||
+        !from.startsWith(`${keyNow(doc.key)}|`) ||
         here.has(from) ||
         !(note.typed || (note.focused && !said[note.q.key]?.sent))
       )
@@ -1495,9 +1517,6 @@ export class Answers {
 
   // Every mod draws again when shared state changes, so a note is kept once the typing rests.
   keepNotes(doc, rested = 0) {
-    // The page can have the doc where it moved to since the last draw, and its words would stay behind under the old name. Until the page has it
-    // there, they stay with the choices you press meanwhile, or a Send would leave one of the two out.
-    if (keyNow(doc.key) === doc.key) this.move();
     for (const q of questionsIn(doc)) {
       const note = this.notes.get(this.noteKey(doc, q));
       if (note?.typed && (!rested || isDue(note, rested))) this.keepNote(doc, q, note);
@@ -1568,8 +1587,6 @@ export class Answers {
   }
   // `rested` is how long the typing has to have rested.
   tick(doc, rested = NOTE_IDLE) {
-    this.move();
-    if (keyNow(doc.key) !== doc.key) return; // The page finds out in a moment, and a blank box would take the place of the one that went.
     adopt(doc);
     this.catchUp(doc);
     this.keepNotes(doc, rested);
@@ -1940,10 +1957,10 @@ export class Answers {
       // One that may have arrived is kept, for every page and for the Sends that wait. The row shows none of it itself either way.
       if (e?.maybe || (again && !this.pane()))
         lostTo(whereNow(doc), failed.keys, { to: failed.to, maybe: Boolean(e?.maybe), by: "slow" });
-      else this.failures.set(doc.key, failed);
+      else this.failures.set(whereNow(doc).key, failed);
       followSends(true);
       ends();
-      this.cameBack?.(doc, failed);
+      this.cameBack?.(whereNow(doc), failed);
       return null;
     }
     const gone = {
@@ -1962,13 +1979,13 @@ export class Answers {
       const at = Date.now(),
         places = sentAs(doc, id).map(({ key }) => key);
       for (const key of places) commentsWent({ key }, comments, { at, to: to.address, copied: !to.address });
-      over(({ key }) => {
-        const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
+      over((place) => {
+        const now = place.key === doc.key ? this.said(doc) : answersTo(place).said;
         const sent = Object.fromEntries(list.map((q) => [q.key, asSent(q, at)])),
           same = unchanged(went, now);
         return {
           said: {
-            ...answersTo({ key }).said,
+            ...answersTo(place).said,
             ...Object.fromEntries(
               list
                 .map((q) => [q.key, same(q) ? sent[q.key] : landed(now[q.key], went[q.key], sent[q.key], began)])

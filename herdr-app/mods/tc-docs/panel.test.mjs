@@ -6936,8 +6936,8 @@ test("a doc that moved, as another page read first, has one tab in a page that h
   p.read(4);
   await p.docs.load(p.cx);
   assert.deepEqual(
-    p.docs.bar().docs.map(({ title }) => title), // Doc 1 stays one doc longer, as this page can't tell of the moved one yet.
-    ["Doc 1", "Doc 2", "Doc 4"],
+    p.docs.bar().docs.map(({ title }) => title),
+    ["Doc 2", "Doc 4"],
   );
   assert.equal(new Set(p.docs.open).size, p.docs.open.length);
 });
