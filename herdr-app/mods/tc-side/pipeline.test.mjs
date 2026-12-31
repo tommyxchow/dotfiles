@@ -156,6 +156,24 @@ test("a pull request's failed CI outranks its review, and a running one only sho
   );
 });
 
+test("a pull request in a state nobody here knows is a quiet row under the rest, never an error", async () => {
+  const { hueName, isYours, linesOf, markOf } = await loadMod("tc-side/work.js"),
+    folders = { "/code/idle": folder("/code/idle"), "/code/nav": folder("/code/nav", { branch: "pr-1", ahead: 2 }) };
+  for (const review of ["queued", undefined]) {
+    const all = told({ folders, prs: [pr(1, review), pr(2, "draft"), pr(3, "changes")] }),
+      row = all.find(({ number, also }) => number === 1 || also.some((one) => one.number === 1)),
+      own = [row, ...row.also].find(({ number }) => number === 1);
+    assert.deepEqual(
+      all.map((one) => [one.number, ...one.also.map(({ number }) => number)].filter(Boolean)),
+      [[3], [2], [1]],
+    );
+    assert.deepEqual([wordsOf(own), hueName(own), isYours(own)], ["#1 status unknown", "muted", false]);
+    assert.ok(markOf({ ...own, number: null }));
+    assert.ok(linesOf(theme(), row, stepsFor(row)).length);
+    assert.ok(stepsFor({ ...own, number: null }));
+  }
+});
+
 test("a push belongs to the session that made its commit", () => {
   const folders = { "/code/nav": folder("/code/nav", { made: made("a") }), "/code/other": folder("/code/other") };
   assert.deepEqual(rows({ folders, pushes: [push("a", "running", 1), push("b", "running", 2)] }), [

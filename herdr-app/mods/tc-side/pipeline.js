@@ -87,6 +87,8 @@ export const STATES = [
   { id: "passed", says: "CI passed", step: "shipped", icon: `${DOCS_ICONS}/circle-check.svg`, color: "finished" },
   { id: "parked", says: "parked", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
 ];
+// A state none of these is, like one GitHub added since. Its row stays quiet and goes last, where one error took the whole list with it.
+const UNKNOWN = { id: null, says: "status unknown", step: "build", icon: "mods/tc-docs/minus.svg", color: "muted" };
 // Long enough to be seen between two looks at the sidebar; after that Activity tells it.
 const PASSED_MS = 60 * 60_000;
 // A week, so Monday still shows Friday's. One nobody fixed by then was left.
@@ -111,7 +113,8 @@ const TOLD = "pipeline.told",
 const commitIn = (repo, sha) => `${repo.replace(/^[^/]+\//, "")} ${sha}`;
 
 const rankOf = new Map(STATES.map((state, i) => [state.id, i]));
-export const stateOf = (id) => STATES[rankOf.get(id)];
+const placeOf = (id) => rankOf.get(id) ?? STATES.length;
+export const stateOf = (id) => STATES[placeOf(id)] ?? UNKNOWN;
 
 // The ones that are a failure (shared/failures.js), with someone to have it.
 const FAILURES = new Set(["failed", "stopped"]);
@@ -368,7 +371,7 @@ export function pipelineRows({ folders = {}, repos = {}, parked = [] }, sessions
     if (row.state === "push" && row.checkout.at.joined)
       Object.assign(row, { state: "joined", into: row.checkout.at.joined, main: true });
 
-  rows.sort((a, b) => rankOf.get(a.state) - rankOf.get(b.state) || b.at - a.at);
+  rows.sort((a, b) => placeOf(a.state) - placeOf(b.state) || b.at - a.at);
   const shown = [],
     known = new Map();
   for (const { checkout, ...row } of rows) {
