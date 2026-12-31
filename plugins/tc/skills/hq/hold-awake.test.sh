@@ -15,7 +15,7 @@ cp "$tmp/bin/powershell.exe" "$tmp/bin/caffeinate"
 [ "$(uname -s)" != Linux ] || printf '#!/bin/bash\necho Darwin\n' >"$tmp/bin/uname"
 chmod +x "$tmp/bin"/*
 export PATH="$tmp/bin:$PATH" HQ_HOLD_EVERY=0.1
-file="$tmp/hold"
+file="$tmp/awake"
 
 pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1"; failed=1; }

@@ -60,16 +60,16 @@ reset
 children t7g nav 0 working >"$stub/ls"
 HQ_WATCH_EVERY=100 bash "$hq/hq-wait.sh" >/dev/null &
 wrapper=$!
-within 30 grep -q work "$state/hold" && within 30 started
-echo "1 work" >"$state/hold"
+within 30 grep -q work "$state/awake" && within 30 started
+echo "1 work" >"$state/awake"
 kill "$wrapper"
 wait "$wrapper" 2>/dev/null
-[ "$(cat "$state/hold" 2>/dev/null)" = "1 work" ] || { echo "FAIL  a stopped wait removed a later wait's hold"; failed=1; }
+[ "$(cat "$state/awake" 2>/dev/null)" = "1 work" ] || { echo "FAIL  a stopped wait removed a later wait's hold"; failed=1; }
 
 
 # While a child works the computer is held awake, and for the gap after. hold-awake.test.sh tries the holder itself.
 reset
-hold="$state/hold"
+hold="$state/awake"
 holds() { [ "$(cut -d' ' -f2 "$hold" 2>/dev/null)" = "$1" ]; }
 children t7g nav 0 working >"$stub/ls"
 bash "$hq/hq-wait.sh" >/dev/null &
@@ -91,6 +91,23 @@ children t7n menu 3 done t7p docs 2 blocked >"$stub/ls"
 (within 30 started; echo 'reason: done' >"$stub/news") &
 bash "$hq/hq-wait.sh" >/dev/null
 [ ! -e "$stub/holds" ] && [ ! -e "$hold" ] || { echo "FAIL  with no child at work nothing should hold the computer"; failed=1; }
+# `hold` is HQ's to pause others by, so what the holder left there under that name goes, and nothing else does.
+for left in "1763038 rest" ""; do
+  reset
+  echo "$left" >"$state/hold"
+  children t7g nav 0 working >"$stub/ls"
+  bash "$hq/hq-wait.sh" >/dev/null &
+  wrapper=$!
+  within 30 holds work && within 30 started || { echo "FAIL  the wait never held the computer awake"; failed=1; }
+  if [ -n "$left" ]; then
+    [ ! -e "$state/hold" ] || { echo "FAIL  the old holder's file is still there: $(cat "$state/hold")"; failed=1; }
+  else
+    [ -e "$state/hold" ] || { echo "FAIL  the wait removed HQ's own pause"; failed=1; }
+  fi
+  kill "$wrapper"
+  wait "$wrapper" 2>/dev/null
+done
+rm -f "$state/hold"
 # With no battery it can't sleep before the work ends, since the wait holds it.
 reset
 echo 0258 >"$stub/sleep"

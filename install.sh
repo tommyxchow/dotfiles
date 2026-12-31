@@ -574,6 +574,11 @@ check_tool_search() {
 }
 check_tool_search
 
+# HQ's keep-awake file was `hold` until 2026-12-31, the name other programs read as HQ asking them to pause.
+if grep -qxE '[0-9]+ (work|rest)' "$HOME/.local/state/hq/hold" 2>/dev/null; then
+  rm -f "$HOME/.local/state/hq/hold"
+fi
+
 printf "\n"
 node "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
 finish_panel_checks

@@ -61,11 +61,11 @@ after() {
     { echo "FAIL  on $system, after: ${1:-nothing}: wanted '$2' and '$3', got '$said' and '$(cat "$tmp/slept" 2>/dev/null)'"; failed=1; }
 }
 also() { echo "echo '{\"terminals\":[$idle,$1]}' >\"\$STUB/ls.json\""; }
-echo "1 work" >"$state/hold"
+echo "1 work" >"$state/awake"
 after 'touch "$HOME/.local/state/hq/stay-awake"' "Stayed awake: stay-awake is there."
-[ -e "$state/hold" ] || { echo "FAIL  staying awake should leave the wait's hold"; failed=1; }
+[ -e "$state/awake" ] || { echo "FAIL  staying awake should leave the wait's hold"; failed=1; }
 after "" "Going to sleep." "pmset sleepnow"
-[ ! -e "$state/hold" ] || { echo "FAIL  going to sleep should end the wait's hold"; failed=1; }
+[ ! -e "$state/awake" ] || { echo "FAIL  going to sleep should end the wait's hold"; failed=1; }
 after 'rm "$HOME/.local/state/hq/autopilot"' "Stayed awake: autopilot is off."
 after 'touch "$HOME/.local/state/hq/stay-awake"' "Stayed awake: stay-awake is there."
 after 'echo 599 >"$STUB/untouched"' "Stayed awake: a key or the mouse was used in the last ten minutes, or that can't be read."

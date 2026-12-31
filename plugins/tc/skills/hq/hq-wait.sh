@@ -436,21 +436,23 @@ say_can_go() {
 
 # While a child works the computer is held awake, by hold-awake.sh, which goes by what this writes and stays on a while
 # once nothing works, for the gap until HQ's next wait. Only the checker says so, beside the wait, so the wait starts no later.
-hold="$HOME/.local/state/hq/hold"
+awake="$HOME/.local/state/hq/awake"
 holder=""
+# This was `hold` until 2026-12-31, which other programs read as HQ asking them to pause.
+! grep -qxE '[0-9]+ (work|rest)' "${awake%/*}/hold" 2>/dev/null || rm -f "${awake%/*}/hold"
 # hold_awake <list>
 hold_awake() {
   local status works=""
-  [ -d "${hold%/*}" ] || return 0
+  [ -d "${awake%/*}" ] || return 0
   while read -r _ _ _ status; do case "$status" in working | starting) works=1 ;; esac done 2>/dev/null <"$1"
   if [ -n "$works" ]; then
-    echo "$$ work" >"$hold"
+    echo "$$ work" >"$awake"
     : >"$made/held"
     [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null && return 0
-    bash "$(dirname "$0")/hold-awake.sh" $$ "$hold" </dev/null >/dev/null 2>&1 &
+    bash "$(dirname "$0")/hold-awake.sh" $$ "$awake" </dev/null >/dev/null 2>&1 &
     holder=$!
   elif [ -e "$made/held" ]; then
-    echo "$$ rest" >"$hold"
+    echo "$$ rest" >"$awake"
   fi
 }
 
@@ -619,7 +621,7 @@ keep_since() {
 noting=""
 trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"
   [ -z "$noting" ] || { cp "$made/list-was" "$handoff"; cp "$made/answers-were" "$answers_told"; } 2>/dev/null
-  [ ! -e "$made/held" ] || { read -r by _ <"$hold" && [ "$by" != $$ ] || rm -f "$hold"; } 2>/dev/null
+  [ ! -e "$made/held" ] || { read -r by _ <"$awake" && [ "$by" != $$ ] || rm -f "$awake"; } 2>/dev/null
   cleanup; exit 143' TERM INT HUP
 
 # Here too, since a wait with nothing at work ends before its first check.
@@ -945,6 +947,6 @@ keep_since
 [ ! -s "$silent" ] || { { tail -n 200 "$quiet_told" 2>/dev/null; cut -f1 "$silent"; } >"$quiet_told.new" && mv "$quiet_told.new" "$quiet_told"; }
 # One step for the rest, since from here a stop would come after the end.
 trap '' TERM INT HUP
-[ ! -e "$made/held" ] || echo "$$ rest" >"$hold"
+[ ! -e "$made/held" ] || echo "$$ rest" >"$awake"
 rm -rf "$slow-now" "$cloud-now" "$own-now" "$loose-now" "${made:?}"
 exit "$code"
