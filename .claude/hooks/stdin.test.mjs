@@ -500,7 +500,7 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
   fs.cpSync(here, hooks, { recursive: true });
   // Outlive the assertion below: Git Bash's timeout used to report a timeout
   // only after the native jq had finished on its own.
-  fs.writeFileSync(path.join(hooks, "rm-guard.jq"), '"end", (now as $start | until(now > $start + 22; .) | empty)\n');
+  fs.writeFileSync(path.join(hooks, "rm-guard.jq"), '"end", (now as $start | until(now > $start + 60; .) | empty)\n');
   const before = performance.now();
   const result = feed("settings", "rm *", { SHELL: "/bin/bash", HOME: up(slow) });
   const ms = performance.now() - before;
@@ -509,7 +509,7 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
   assert.match(result.stderr, /short.*busy.*run it again/);
   assert.ok(ms < 15000, `slow check took ${ms} ms`);
   if (process.platform === "win32") {
-    // Only the jq reading the copy under this test's unique folder.
+    // Only the jq reading the copy under this test's unique folder. PowerShell took over 10 seconds to start on GitHub's busy Windows (2026-12-31).
     const remaining = execFileSync(
       "powershell.exe",
       [
@@ -519,7 +519,7 @@ test("settings: a slow deletion check blocks even if it printed an answer", () =
         `Get-CimInstance Win32_Process -Filter "Name='jq.exe'" -ErrorAction Stop |
           Where-Object { $_.CommandLine -like "*$env:GUARD_TEST_FOLDER*" } | Select-Object -ExpandProperty ProcessId`,
       ],
-      { encoding: "utf8", timeout: 10000, env: { ...process.env, GUARD_TEST_FOLDER: path.basename(bin) } },
+      { encoding: "utf8", timeout: 40000, env: { ...process.env, GUARD_TEST_FOLDER: path.basename(bin) } },
     );
     assert.equal(remaining.trim(), "", `jq still running: ${remaining}`);
   }
