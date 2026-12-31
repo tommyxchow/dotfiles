@@ -2,7 +2,17 @@
 
 Read this when running the checks in `ui-done.md`, "The whole screen", or when reproducing a reported UI bug. `ui-done.md` says what has to hold; this file says how to see whether it does.
 
-## Measuring
+## Edges, middles and room
+
+**Measure what is drawn, not its box.** An icon's square can hold up to 3px of nothing, and a line of text has room over and under its letters, so equal boxes draw unequal edges. Take an icon from its pixels, words from their letters, and a box only where its fill or line shows. Then compare each with its neighbors both ways: left and right edges down a column, middles along a row, and the room on every side of what's in a box. A few pixels off is a fault, and a clear difference is a choice.
+
+**A web page is one command**: `node ~/.claude/skills/uat/measure.mjs <address>`. It measures at phone, half and full width, light and dark, in under a minute, and names what's a few pixels off, too close, cut off, scrolling too far, or moving as it loads, with a number on a picture. "To fix" fails, and "to look at" is for your eye. It misses a wrong distance that's large enough to look chosen, so the Room question in `ui-done.md` is still yours to answer.
+
+**A check points at what looks odd, and a good reason wins.** Write the reason beside the exception, which for that command is a line in the project's `measure.json`, as its top says. It names small faults too, and it stays cheap: it measures only the pages a change touched.
+
+**Outside a browser, do the same by hand.** In a Flutter widget test, `tester.getRect` gives the box, and the pixels inside it, from a `RepaintBoundary`'s `toImage`, give what's drawn. Load the real fonts with `FontLoader` first: with the test font every icon is a square block, and one 3px low measured as centered. That was tried on one icon and never in a real app. Compose's `getUnclippedBoundsInRoot` and XCUITest's `frame` give boxes too, so the pixels come from a screenshot there; neither has been tried.
+
+## Measuring the rest
 
 - **Timing.** Anything about timing, like a flash, a pending delay, or a toggle's answer, runs with the CPU throttled 4x and a slow network, since a fast machine hides it.
 - **Frames, not stills.** Record hover, focus, and timing frame by frame, with a `requestAnimationFrame` loop logging the rects that matter or a screencast. A single screenshot misses every flash and jump. Under a see-through bar, scroll a bright row slowly across the edge, where a still misses a reflected copy or a jump in the blur.

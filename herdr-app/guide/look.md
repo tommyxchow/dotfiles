@@ -23,8 +23,7 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
 
 ## Shapes and depth
 
-- **A thing inside a rounded box is as far from its top and bottom as from its end, and takes its corner from
-  `nested(outer, gap)` in `look.js`**: the box's corner less that gap, the box's line counted. One further
+- **What's inside a rounded box takes its corner from `nested(outer, gap)` in `look.js`**: the box's corner less that gap, the box's line counted. One further
   in than the box's own corner keeps its own, and a button that's in several places looks the same in all of them.
   The Kitchen sink names one that's off by over 1.5px (`herdr-app/parts/corners.mjs`), so draw a new shape there in its box, lit.
   **Every big panel has the same corner on all four sides**, the sidebar, a page, a pane of a split, Files and Changes: `ROUND` in `folded.js`, 13px, the most Herdr rounds a pane. What's inside a
@@ -33,20 +32,19 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   Then look at it at real size. What holds words says how tall a line is, or they sit up to a pixel high and the icon beside them looks low: `WORDS_TALL` from `look.js` for a bar with buttons, `LINE_TALL` at the top of a page, a card or a menu, and `LEAD_TALL` for words at 14.
 - **A square thing in a round box has its corners painted over in the color of what it stands on**, since Herdr cuts only along straight lines (`cornersOver` in `shared/page.js`). So `drawPiece` is told its
   `ground` wherever that isn't the page. The Kitchen sink names a corner that's another color than the ground beside it, dark and light.
-- **Only the main button has depth** (`solidButton` in `buttons.js`, drawn by `metal.js`, and Send in the Inbox): a steel rim whose face goes down when it's
-  pressed, with a light where the pointer is. So depth means "this is the one to press", and every other button is flat, one that's off too. One
-  group has one, and where many show at once the first has it and the rest are flat, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
-- **A shadow says how high something floats, and there are three, `raised` in `look.js`**: `card` for one that lifts under the pointer, `tip` for a tooltip or
-  what's being dragged, `menu` for a tab that's off its row, a menu, a hover card or a dialog. Put it on with `.map(raised.menu)`. What lies flat on the page has none, and a test
+- **The main button is `solidButton`** (`buttons.js`, drawn by `metal.js`, and Send in the Inbox): a steel rim whose face goes down when it's
+  pressed, with a light where the pointer is. Every other button is flat, one that's off too. Where many show at once the first has the depth, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
+- **The three shadows are `raised` in `look.js`**: `card` for one that lifts under the pointer, `tip` for a tooltip or
+  what's being dragged, `menu` for a tab that's off its row, a menu, a hover card or a dialog. Put it on with `.map(raised.menu)`. A test
   fails on a shadow drawn by its size. All that floats is one material: `t.popover`, which is a clear step lighter than the page in a dark
   theme since a shadow hardly shows there, with the look's `rim` around it. A tooltip is a step lighter again (`tipFill`).
 - **Distances are the steps in `SPACES`** (`look.js`): by 2 up to 16, then by 4 to 32, 40, 48 and 64. A test fails on a new one that isn't. Take a shared part's own first, like `CARD_SIDE`, `FLOAT_PAD` or
   `underRows`, since a step only says how far and those say what for.
-- **Words that step back go down a gray, and only icons, pictures and controls fade.** A fade on a gray drops it under 4.5:1 at once. `stepsBack(t)` is the theme for a row that's quieter than its
+- **For words that step back, `stepsBack(t)`** is the theme for a row that's quieter than its
   neighbors, like a choice you didn't take, `onSelected(t)` the one for a state's color on a picked row, and `FADE` names the fades. All three are in `look.js`, and a test fails on a fade typed by hand.
-- **Each text size has one line height, in whole pixels, by name in `look.js`**: `SMALL_TALL` 16, `LINE_TALL` 20, `LEAD_TALL` 21, `SUMMARY_TALL` 23, `BODY_TALL` 24 and `INTRO_TALL` 25, or `tallAt(size)`.
+- **Line heights have names in `look.js`**: `SMALL_TALL` 16, `LINE_TALL` 20, `LEAD_TALL` 21, `SUMMARY_TALL` 23, `BODY_TALL` 24 and `INTRO_TALL` 25, or `tallAt(size)`.
   Different on purpose: `WORDS_TALL` 18 for one line in a button or a bar, a title's own ratio, and a doc's text, which goes by the reader's size.
-- **A round thing with a line around it in a color far from its own is `ringed` from `shared/ringed.js`**, never one element with a fill and a border, where the fill shows as a broken fringe outside the line.
+- **A round thing with a line around it in a color far from its own is `ringed` from `shared/ringed.js`**.
 - **Herdr's border color is see-through.** A line drawn over another comes out stronger than
   a single one, so draw each edge the same number of times all the way around.
 
@@ -63,20 +61,19 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   alphabet. The one you use stays when it leaves the list, since Herdr doesn't open a layout whose theme is gone.
   In a dark one no big surface is lighter than the theme's own darkest, and what's behind words keeps only a hint of its color (`calmed` and `backdrop` there): Arc Reversed's blue made a mud of the red
   light, and Tommy picks a dark theme for its dark. What needs you is a true red in each, never the theme's orange.
-- **In a dark theme a thing stands out by how much lighter it is, so that's a ratio, not an amount.** The same share of the text's color laid on pure black is a
-  weaker step than on Tidy's gray, and OLED's cards nearly vanished. So `convert` picks the color the steps are made with (`STEP`), lightens a menu that's too near
+- **A step on a dark theme is held to a ratio**, since the same amount nearly hid OLED's cards. `convert` picks the color the steps are made with (`STEP`), lightens a menu that's too near
   the page (`FLOATS`), and `bearded.test.mjs` holds each step to Tidy's.
-- **A color beside plain words is never louder than they are** (`QUIET` and `noLouder` in `look.js`). Theirs are picked for code, where a yellow may outshine the rest,
+- **`QUIET` and `noLouder` in `look.js` tone down a theme's color beside plain words.** Theirs are picked for code, where a yellow may outshine the rest,
   but on Home it outshone the red of what needs you. Code and the terminal keep them as they are.
 
 ## Words
 
 - **Choose text by its job in `shared/look.js`.** Use `TEXT` for a row's ordinary words and `typeSize` for a different size, both to measure and to draw. Put `.map(textStyle.section)` on the words of a page or sidebar heading and `.map(textStyle.group)` on a group in a page's list. Keep sidebar counts and details regular, even beside a semibold heading. The row sets the line height. The reader shares `titleLine` and `readingLine` with its placeholders and marks. Keep the reason for a special size beside it in `look.js`. `test/text-styles.test.mjs` checks the panels and shared parts.
-- **A name with a line under it is medium. A list of one-line rows is regular, in every section and page**, and so are titles that are sentences, like what happened and what Tommy asked. Weight comes from `shared/names.js`: `nameWeight` and `rowWeight`. It goes by the list and not by the row, and red, a mark or a dot says what needs him or is new. The same weight is used in light and dark: measured on screen, words in light have 11 to 26% less ink, so a lighter one there would be thin.
+- **Weight comes from `shared/names.js`**: `nameWeight` for a name with a line under it, and `rowWeight` for one-line rows, in every section and page, and for titles that are sentences, like what happened and what Tommy asked. It goes by the list and not by the row, and red, a mark or a dot says what needs him or is new. The same weight is used in light and dark: measured on screen, words in light have 11 to 26% less ink, so a lighter one there would be thin.
   In the font we have, medium shows only a little beside regular at 100%, which is meant: Tommy likes the calm look and wanted
   "more variety sometimes" (12/25). A task and the character that does it are `taskWords` and `whoWords` wherever the two stand together, or they read as one sentence.
 - **Words of ours that can wrap go through `pretty` in `shared/pretty.js`**, as text on the web takes `text-wrap: pretty`: the last word never stands alone on its line, and no line is added. Markdown goes through `heldWords` in `quotes.js`, or `neat` with its quote marks curled, and what holds words that can be selected through `copiesPlainly`. `parts.test.mjs` fails for a text that skips it. Code, a table's cells, a tooltip and what's cut with "…" stay as they are.
-- **An empty list says which kind of empty it is, with one way on**: `notice(words, color, button)` in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where all of them are one list, each with the fact it needs, and `shared/day-facts.js` has the facts, out of what Home has read already. A new one comes once you've been away for an hour. It says nothing while an agent's work has gone wrong.
+- **An empty list is `notice(words, color, button)`** in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where all of them are one list, each with the fact it needs, and `shared/day-facts.js` has the facts, out of what Home has read already. A new one comes once you've been away for an hour. It says nothing while an agent's work has gone wrong.
 
 ## Icons
 

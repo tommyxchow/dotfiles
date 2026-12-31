@@ -4,7 +4,7 @@ Read this before building, changing, or mocking up a screen. It's the core every
 
 ## Which parts to read
 
-Read a part before the first edit it covers, and leave the ones for what you aren't touching. A new screen touches nearly all of them.
+Read a part before the first edit it covers, and leave the ones for what you aren't touching. A new screen touches nearly all of them. **A design lesson I teach on one app goes in the general screen files in the same task.** That app's own guide keeps only how it's done there.
 
 | Before you touch | Read |
 | --- | --- |
