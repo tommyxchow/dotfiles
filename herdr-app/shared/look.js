@@ -314,7 +314,9 @@ const approved = (t) => {
     apart: 1,
     drop: 4,
     // What's finished but not shipped, as a heading's words (work-states.js). Its mark has the green of a step that's done.
-    done_words: quietGreen(t.finished_words),
+    done_words: untilRead(t, quietGreen(t.finished_words), (one) =>
+      [t.background, t.chrome ?? t.background].every((under) => contrast(one, under) >= READS),
+    ),
     // The five steps (steps-view.js): what's done, dots and line alike, in a quieter green than work that shipped,
     // the gray for what nothing proves, the line ahead, the dot on it for a step to come, and the
     // edge of one that was skipped. The one it's at has its state's color.

@@ -54,6 +54,21 @@ test("every role has a color, in our themes and in one that names none of them",
   }
 });
 
+test("Finished can be read as a heading, in our themes too", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme);
+    for (const under of ["chrome", "background"])
+      assert.ok(
+        contrast(t.look.done_words, t[under]) >= 4.5,
+        `${name}: ${contrast(t.look.done_words, t[under])} on ${under}`,
+      );
+    assert.ok(
+      contrast(t.look.done_words, t.chrome) <= contrast(t.finished_words, t.chrome),
+      "never louder than what's live",
+    );
+  }
+});
+
 // Bearded's are held to the same in bearded.test.mjs, where one is made.
 test("a name leads over the line under it in the sidebar, and that over what's beside the name", () => {
   for (const [name, theme] of themes) {
@@ -183,7 +198,8 @@ test("in a theme of Herdr's own every word can be read, and what needs you is as
     for (const role of ["needs", "finished", "working", "waiting", "changed", "decided", "nearly_full"])
       for (const [under, ground] of grounds)
         assert.ok(contrast(t[role], ground) >= 3, `${name}: ${role} on ${under} is ${contrast(t[role], ground)}`);
-    assert.ok(contrast(t.look.faint, t.chrome) >= 4.5, `${name}: faint`);
+    for (const role of ["faint", "done_words"])
+      assert.ok(contrast(t.look[role], t.chrome) >= 4.5, `${name}: ${role} is ${contrast(t.look[role], t.chrome)}`);
     // The match you're on, in Files and in Changes, and then the others.
     for (const [words, fill] of [
       [t.ansi0, t.match],

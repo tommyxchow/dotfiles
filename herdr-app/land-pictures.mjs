@@ -129,7 +129,7 @@ function viewOf(name, sky) {
   };
   if (hour === "night") {
     for (let i = 0; i < 90; i++) {
-      const y = 36 + chance(i, 6) * (view.up - 40);
+      const y = 45 + chance(i, 6) * (view.up - 49); // Over the names of the steps, where one looks like a dash.
       const x = chance(i, 5) * WIDE;
       if (Math.hypot(x - MOON.x, y - MOON.y) > 14 && y > SEA + cityTop(x - CITY) + 2)
         put(x, y, rgb(STAR), 0.16 + 0.42 * chance(i, 7));

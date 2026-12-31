@@ -179,8 +179,12 @@ function table(t, groups, room, byProject, jobs = false) {
                     ? `$${compact(n / UNITS_PER_DOLLAR)}${row.unpriced ? "+" : ""}`
                     : compact(n)
                   : full;
+              // Its + hangs past the column's edge, so the digits stay in line.
+              const isPart = k === 0 && text.endsWith("+");
               return cell(k)
-                .child(figures(text, TEXT))
+                .relative()
+                .child(figures(isPart ? text.slice(0, -1) : text, TEXT))
+                .when(isPart, (el) => el.child(div().absolute().left(widths[k]).child("+")))
                 .map(tipOn(t, `${id}-${k}`, short ? full : null));
             }),
       );

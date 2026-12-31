@@ -13,7 +13,7 @@ import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
 import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
-import { textPx, wordLines } from "./shared/lines.js";
+import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { inOnly, placeOf, projectOf } from "./shared/projects.js";
 import { TEXT, lookOf, textStyle } from "./shared/look.js";
 import { HELD, LIFT, isStill, lifted, lit } from "./shared/motion.js";
@@ -51,6 +51,7 @@ import {
   PICTURE,
   PICTURE_AT,
   PICTURE_GAP,
+  LEAD,
   SECTION,
   SECTION_SHORT,
   SMALL,
@@ -580,14 +581,21 @@ function doingOf(t, view, agent) {
         : saysOf(t, agent).lines.find(({ isTask }) => !isTask)?.words;
   return words ? { words, color: loud ? t.foreground : t.muted } : null;
 }
+// What the heading of the agents has beside those words: its name, See all, By project and the room between them.
+const BESIDE_REST = 262,
+  SAYS_LEAST = 100; // Enough for "1 in the back…", which its tooltip has whole.
 // Home's: everyone once, on the land of the steps, and the way to the page with their cards.
 export function agents(t, view) {
   const { crew, at, running, inCloud, hq } = view,
     behind = running.alone.length,
     empty = !hq && !crew.line.length && !behind && !inCloud.length && view.needs && !view.needs.stale,
+    rest = [behind && `${behind} in the background`, restSays(inCloud, crew.line)].filter(Boolean).join(", "),
+    // Cut to "1 more i…" it says nothing, and See all has them.
     says = empty
       ? `No agents running${inOnly()}`
-      : [behind && `${behind} in the background`, restSays(inCloud, crew.line)].filter(Boolean).join(", ") || null;
+      : Math.min(drawnPx(rest, LEAD), SAYS_LEAST) <= at.main - BESIDE_REST
+        ? rest || null
+        : null;
   reads(
     view,
     crew.line.filter(({ row }) => !row),

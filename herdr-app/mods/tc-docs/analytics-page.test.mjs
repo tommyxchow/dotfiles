@@ -282,6 +282,24 @@ test("sub-cent amounts add up to the same rounded total in All and Project", asy
   assert.match(it.says(), /Opus<\$0\.01.*Known total\$0\.02303/);
 });
 
+test("the + of a price that isn't all of it hangs past its column, so the digits stay in line", async () => {
+  const response = measured();
+  response.models.week.push({
+    project: "shop",
+    model: "claude-opus-5-6",
+    units: null,
+    tokens: 9,
+    calls: 1,
+    unpriced: true,
+  });
+  const it = open({ run: () => response });
+  await it.tick();
+  it.press("analytics-view-models");
+  const plus = findAll(it.draw(), (n) => text(n) === "+" && style(n, "left") > 0);
+  assert.equal(plus.length, 2, "the model's and the total's");
+  for (const one of plus) assert.equal(style(one, "left"), 110, "where the column ends");
+});
+
 test("a list of models keeps no empty column, and a narrow one never cuts off which model it is", async () => {
   const response = measured();
   response.models.week.push(
