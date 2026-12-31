@@ -48,6 +48,9 @@ export const PUBLIC_HOSTS = [
   "claude.com",
   "opencode.ai",
   "artificialanalysis.ai",
+  // The public model benchmarks docs/decisions.md cites.
+  "capy.ai",
+  "coderabbit.ai",
   // Docs for the stacks and tools the repo's files name.
   "nodejs.org",
   "npmjs.com",

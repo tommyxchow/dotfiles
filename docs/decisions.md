@@ -154,12 +154,21 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   has 49.1 at $0.74 on `medium` and 54.2 at $1.42 on `high`.
   **Sonnet does more of the work (2026-12-30).** "I want to use Claude Sonnet
   mostly ... Trying to be more mindful and balance of usage". It builds, at
-  `medium`, what has a clear brief and a check, and at `low` it does every review
-  that isn't `deep`. Opus keeps what `dispatch.md` step 3 lists. This replaced a
-  trial of six small Sonnet jobs from 2026-12-26, before it had its six. In a
-  public review benchmark Sonnet at `low` found 70.3% of known issues and Opus
-  at `low` 73.0% (from an upstream note, not checked here). Lookups stay on
+  `medium`, what has a clear brief and a check, and at `medium` too it does every
+  review that isn't `deep`. Opus keeps what `dispatch.md` step 3 lists. This replaced a
+  trial of six small Sonnet jobs from 2026-12-26, before it had its six. Lookups stay on
   Haiku, which costs less than Sonnet and does them.
+  Reviews ran at `low` for a few hours, and I picked `medium` the same evening. All
+  read that day: [Greptile's test](https://github.com/greptileai/validation-bench/blob/main/results/claude-5.6.md)
+  ran Claude Code three times on 168 pull requests, and Sonnet found 37.6% of
+  known issues at `low` for $0.20 and 66.5% at `medium` for $0.43, though its
+  `low` also used the lighter review mode.
+  [Capy](https://capy.ai/research/frontier-review/claude-sonnet-5-6) counted 1.57
+  and 1.70 bugs a pull request at $0.28 and $0.30, within its margin of error.
+  [CodeRabbit](https://www.coderabbit.ai/blog/claude-opus-sonnet-5-6-code-review)
+  found 70.3% at both. [Anthropic](https://platform.claude.com/docs/en/build-with-claude/effort)
+  says Sonnet at `low` "checks its work less". HQ compares it with our own
+  numbers on 2027-01-06.
   **The retro judges it from 2027-01-13, after two weeks**, on two counts. What
   reviewers cost is `token-spend 14`, "By helper". In the two weeks before, on
   Opus, it was $2,271 for 1,197 reviews, $1.90 each and 16% of all spend. Bugs
@@ -469,7 +478,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 - **`.claude/agents/reviewer-quick.md` and `reviewer-deep.md` are the final review as Claude Code agents.**
   The installer links them into `~/.claude/agents`. They fix what the `review`
   skill otherwise asks the building session to remember: the model and effort
-  (Sonnet at `low` for `quick` and plain, Opus at `high` for `deep`), the `review`
+  (Sonnet at `medium` for `quick` and plain, Opus at `high` for `deep`), the `review`
   skill preloaded, and no Edit or Write tool. There is no plain `reviewer`
   (2026-12-30), so a builder can't get the wrong one by leaving the depth out.
   How deep a review goes and what is read again is one rule in the global
@@ -477,7 +486,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   took as long to review as an 800-line one and two thirds of the time went
   to second and later looks. A `quick` one ran at `high` until 2026-12-30: tried
   at `medium` on two changes, it had missed a slip anyone would see and saved a
-  minute, so watch for that on Sonnet at `low`. Neither has a body, on
+  minute, so watch for that on Sonnet at `medium`. Neither has a body, on
   purpose, since a body would replace Claude Code's own system
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
   words. `.claude/agents/lookup.md` sits beside it for the global lookup list:
