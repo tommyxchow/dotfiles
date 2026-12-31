@@ -21,6 +21,7 @@
 #   photos.sh mac <screen>...      the last commit here on GitHub's Mac, at a
 #                                  MacBook's size, with nothing opened here
 #                                  (mac-photos.sh).
+#   --dark after any but mac       dark alone, for the rounds before the last look.
 #
 # Screens: sidebar home docs changes files search, or all. Photos go to
 # ~/.local/state/herdr-photos/<checkout>/<before or after>/, named
@@ -58,11 +59,18 @@ die() {
 }
 
 usage() {
-  sed -n '6,25p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,/^# clears the sets/p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 set_name="${1:-}"
+if [ "$set_name" != mac ]; then
+  for arg in "$@"; do
+    shift
+    if [ "$arg" = --dark ]; then THEMES=dark; else set -- "$@" "$arg"; fi
+  done
+  set_name="${1:-}"
+fi
 case "$set_name" in
   mac) shift; exec bash "$here/mac-photos.sh" "$@" ;;
   before | after) shift; [ $# -gt 0 ] || usage ;;
@@ -415,6 +423,8 @@ photograph_parts() {
     case "$setup" in *-home | none) app pane.focus --pane "$half" ;; esac
     pause 0.6
     same ask "$scene" act "$work" "$home"
+    # In dark alone, a light photo from an earlier run would look like this one's.
+    rm -f "$work/photos/$scene-light.png"
     pause 1.2 # A card waits for the pointer to rest, and then rises.
     for look in $THEMES; do
       theme "$look"

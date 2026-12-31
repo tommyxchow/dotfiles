@@ -8,7 +8,7 @@
 // session's address, and an id that ends in * is the first that starts so. For a scene's ids, write {"n":1,"ids":true}
 // into the window's probe.json and read app.log.
 
-import { readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fontCss, pageCss } from "../pick-theme.mjs";
@@ -368,17 +368,19 @@ function crop(scene, look, [left, top, wide, high], size, most = high) {
 }
 const STYLE = `body{margin:24px;background:var(--page);color:var(--ink);font:var(--lead) var(--font)}h1,h2{margin:32px 0 12px}h1{font-size:var(--shortTitle)}h2{font-size:var(--intro)}.same{display:flex;flex-wrap:wrap;gap:20px;align-items:start}
 figure{margin:0;display:flex;flex-direction:column;gap:6px}figcaption{font-size:var(--small)}i{display:block;border-radius:var(--chip)}img{max-width:48%;margin-right:8px;vertical-align:top}b{color:var(--gone)}`;
-const whole = (name) =>
-  `<h2>${name}</h2>${LOOKS.map((look) => `<a href="${name}-${look}.png"><img src="${name}-${look}.png" loading="lazy"></a>`).join("")}`;
+// A set can be of dark alone (photos.sh --dark).
+const looksOf = (photos, scene) => LOOKS.filter((look) => existsSync(join(photos, `${scene}-${look}.png`)));
+const whole = (name, looks) =>
+  `<h2>${name}</h2>${looks.map((look) => `<a href="${name}-${look}.png"><img src="${name}-${look}.png" loading="lazy"></a>`).join("")}`;
 const page = (body) =>
   `<!doctype html><meta charset="utf-8"><title>Every part of our screens</title><style>${fontCss()}${pageCss()}${STYLE}</style>\n${body}`;
-export function pageOf({ boxes, sizes }) {
+export function pageOf({ boxes, sizes, looks = {} }) {
   const lined = SAME.map(
     ([what, places]) =>
       `<h2>${text(what)}</h2><div class="same">${places
         .map(([where, scene, id, most]) => {
           const box = boxes[scene]?.[id];
-          return `<figure><figcaption>${text(where)}</figcaption>${box ? LOOKS.map((look) => crop(scene, look, box, sizes[scene], most)).join("") : "<b>Not found</b>"}</figure>`;
+          return `<figure><figcaption>${text(where)}</figcaption>${box ? (looks[scene] ?? LOOKS).map((look) => crop(scene, look, box, sizes[scene], most)).join("") : "<b>Not found</b>"}</figure>`;
         })
         .join("")}</div>`,
   );
@@ -424,14 +426,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
         .filter((name) => name.endsWith("-dark.png"))
         .map((name) => name.slice(0, -9)),
       boxes = {},
-      sizes = {};
+      sizes = {},
+      looks = {};
     if (set !== "parts") {
       writeFileSync(
         join(photos, "index.html"),
         page(
           Object.keys(SCENES)
             .filter((name) => scenes.includes(name))
-            .map(whole)
+            .map((name) => whole(name, looksOf(photos, name)))
             .join("\n"),
         ),
       );
@@ -444,12 +447,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
           photo,
           ids.map((_, i) => colorOf(i)),
         );
+      looks[scene] = looksOf(photos, scene);
       sizes[scene] = { width: photo.width, height: photo.height };
       boxes[scene] = Object.fromEntries(ids.map((id, i) => [id, found[i]]));
       for (const [i, id] of ids.entries()) if (!found[i]) console.log(`not found in ${scene}: ${id}`);
     }
     writeFileSync(join(photos, "boxes.json"), JSON.stringify(boxes, null, 1));
-    writeFileSync(join(photos, "index.html"), pageOf({ boxes, sizes }));
+    writeFileSync(join(photos, "index.html"), pageOf({ boxes, sizes, looks }));
   } else {
     console.error("usage: node same.mjs scenes | ask <scene> act|mark|rest <work> <home> | draw <work> <photos>");
     process.exitCode = 2;

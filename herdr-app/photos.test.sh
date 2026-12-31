@@ -42,7 +42,12 @@ photos heavy docs home >/dev/null
 check "$(ls "$mine/heavy" | tr '\n' ' ')$(grep '^probed' "$LOG" | sort -u)" "docs-dark.png docs-light.png home-dark.png home-light.png index.html probed my edit" \
   "a set of parts takes the scenes named, of this checkout with the probe in, and writes their page"
 check "$(photos heavy nowhere | grep -c 'no scene called nowhere')" 1 "a scene there isn't is said"
+photos heavy docs --dark >/dev/null
+check "$(ls "$mine/heavy" | tr '\n' ' ')$(grep -c 'docs-light' "$mine/heavy/index.html")" "docs-dark.png home-dark.png home-light.png index.html 0" \
+  "dark alone leaves no older light photo of what it took, on the page either"
 rm -rf "${mine:?}/heavy"
+photos after --dark files >/dev/null
+check "$(ls "$mine/after" | tr '\n' ' ')" "files-1920x1080-dark.png files-1920x2160-dark.png " "--dark takes a screen in dark alone, at both sizes"
 
 out="$(photos after files)"
 case "$out" in *"run before again"*) fail "after a before set of the same main says nothing: $out" ;; *) pass "after a before set of the same main says nothing" ;; esac

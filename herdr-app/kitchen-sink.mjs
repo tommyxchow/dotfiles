@@ -1,7 +1,7 @@
 // The Kitchen sink: every part of our Herdr UI in every state, drawn and photographed, dark and light. Look at the
 // sections a change touches after it, instead of opening each screen. It also says what it can find without eyes, and how long each part takes.
 //
-//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--check] [--theme "Monokai Black"]
+//   node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--check] [--dark] [--theme "Monokai Black"]
 //
 // Sections are the ones in parts/tc-parts/sections.js, like buttons or home, and in pages.js there, whole pages of ours read from made-up
 // facts, like sidebar or changes-page. With none it draws the ones this branch's changes touch, and with `all` every one, for a change to
@@ -9,7 +9,7 @@
 // run's, each small enough to be seen at full size, and it prints which parts changed since the last run. It opens a private window out of
 // sight (try.sh) and closes it. On a Mac that shows meanwhile. With --keep the window stays for the next run, which then takes half as
 // long. The first run without it closes it. --theme draws one of ours in place of the Tidy that's as dark or light, with its sheets
-// in a folder of their own, like kitchen-sink-oled. It fails for a part that doesn't draw, and with --check for room that's
+// in a folder of their own, like kitchen-sink-oled. --dark leaves light out, for the rounds before the last look. It fails for a part that doesn't draw, and with --check for room that's
 // uneven (parts/room.mjs), as GitHub runs it (.github/workflows/empty-room.yml). What else it finds is printed, for you to judge.
 //
 //   node herdr-app/kitchen-sink.mjs --page [--now]
@@ -241,7 +241,7 @@ function enlarge(it, from, to) {
 const workOf = () =>
     slash(join(realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"), `herdr-sink-${checkout}`)),
   lockOf = () => `${workOf()}.pid`;
-async function main(asked, { keep = false, check = false, forPage = false, named = null } = {}) {
+async function main(asked, { keep = false, check = false, forPage = false, dark = false, named = null } = {}) {
   const known = ["sections.js", "pages.js"].flatMap((name) =>
       [...readFileSync(join(here, "parts/tc-parts", name), "utf8").matchAll(/^  id: "(.+)",$/gm)].map(([, id]) => id),
     ),
@@ -359,6 +359,8 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     // A window an earlier run kept may still have that one's theme.
     const themes = { dark: "tidy-dark", light: "tidy-light" };
     if (named) themes[pickTheme(app, named)] = named;
+    if (dark && themes.light === named) throw new Error(`${named} is a light theme, so --dark would leave it out`);
+    const looks = dark ? ["dark"] : THEMES;
     const look = async (theme) => {
       const file = `${app}/settings.json`;
       if (!forPage) pickTheme(app, themes[theme]);
@@ -390,7 +392,7 @@ async function main(asked, { keep = false, check = false, forPage = false, named
       wants = [],
       corners = [];
     if (!forPage) reader = readerOf(width);
-    for (const theme of THEMES) {
+    for (const theme of looks) {
       if (theme !== "dark") await look(theme);
       for (const [i, turn] of turns.entries()) {
         const { errors: bad } = await ask({ does: "turn", turn });
@@ -398,8 +400,10 @@ async function main(asked, { keep = false, check = false, forPage = false, named
         photos[`${theme}-${i}`] = shot(`${theme}-${i}`);
         if (forPage) continue;
         // Last, since it leaves each box in a color of its own until the next turn.
-        if (theme !== "dark") {
+        const shapes = async () =>
           corners.push({ i, turn, ...(await ask({ does: "boxes" })), file: shot(`shapes-${i}`) });
+        if (theme !== "dark") {
+          await shapes();
           continue;
         }
         // A page that was cut off in one of the photos has other numbers from there on, so they're all taken once more.
@@ -420,6 +424,10 @@ async function main(asked, { keep = false, check = false, forPage = false, named
           inks.push(reader.read(lit));
           wants.push(...said.filter(({ part }) => !cut.has(part)));
           break;
+        }
+        if (dark) {
+          await ask({ does: "turn", turn }); // Drawn as it is again, after the photos for the letters.
+          await shapes();
         }
       }
       say(`${theme} photographed`);
@@ -453,12 +461,12 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     const out = `${state}/herdr-photos/${checkout}/kitchen-sink${named ? `-${slugOf(named)}` : ""}`,
       was = existsSync(`${out}/run.json`) ? JSON.parse(readFileSync(`${out}/run.json`, "utf8")) : { prints: {} },
       fresh = `${out}.new`,
-      prints = asked.length ? { ...was.prints } : {},
+      prints = asked.length || dark ? { ...was.prints } : {}, // Light keeps its last ones for the next run that draws it.
       changed = new Set(),
       names = [];
     rmSync(fresh, { recursive: true, force: true });
     mkdirSync(fresh, { recursive: true });
-    for (const theme of THEMES)
+    for (const theme of looks)
       for (const [i, turn] of turns.entries()) {
         const photo = seen(photos[`${theme}-${i}`]);
         for (const [k, at] of turn.entries()) {
@@ -519,8 +527,8 @@ async function main(asked, { keep = false, check = false, forPage = false, named
         ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
         ...unlike(boxes).map((one) => ({ ...one, isNew: "corners" })), // These fail the check.
         ...zigzags(boxes, all[i].leaves),
-        // Only light has that photo, and a box lies in the same place in both.
-        ...THEMES.flatMap((theme) => notches(boxes, seen(photos[`${theme}-${i}`]))),
+        // Only the last theme has that photo, and a box lies in the same place in both.
+        ...looks.flatMap((theme) => notches(boxes, seen(photos[`${theme}-${i}`]))),
       ]) {
         const { left, top } = box,
           sheet = sheets[turn[Math.floor(left / wide)]],
@@ -548,7 +556,7 @@ async function main(asked, { keep = false, check = false, forPage = false, named
     writeFileSync(`${state}/herdr-photos/${checkout}/checkout`, `${dirname(here)}\n`); // photos.sh clears one that's gone by it.
     const list = (title, lines) =>
       lines.length && console.log(`\n${title}\n${lines.map((line) => `  ${line}`).join("\n")}`);
-    console.log(`${sheets.length} sheets in each theme, in ${took()}: ${out}`);
+    console.log(`${sheets.length} sheets in ${dark ? "dark alone" : "each theme"}, in ${took()}: ${out}`);
     for (const { file, theme } of names) if (theme === "dark") console.log(`  ${file}`);
     if (changed.size > MANY) console.log(`\n${changed.size} parts changed since the last run`);
     else list("Changed since the last run", [...changed]);
@@ -832,6 +840,7 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
     flag = (name) => args.includes(name) && Boolean(args.splice(args.indexOf(name), 1)),
     keep = flag("--keep"),
     check = flag("--check"),
+    dark = flag("--dark"),
     forDocs = flag("--page"),
     now = flag("--now"),
     at = args.indexOf("--theme"),
@@ -841,22 +850,22 @@ if (process.argv[1] && basename(process.argv[1]) === "kitchen-sink.mjs") {
     console.error(`kitchen-sink.mjs: --theme takes one of ${OUR_THEMES.join(", ")}`);
     process.exit(2);
   }
-  if (args.some((arg) => arg.startsWith("-")) || (forDocs && (args.length || named))) {
+  if (args.some((arg) => arg.startsWith("-")) || (forDocs && (args.length || named || dark))) {
     console.error(
-      "usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--check] [--theme <name>], or --page [--now]",
+      "usage: node herdr-app/kitchen-sink.mjs [section... | all] [--keep] [--check] [--dark] [--theme <name>], or --page [--now]",
     );
     process.exit(2);
   }
   const run = () => {
-    if (args.includes("all")) return main([], { keep, check, named });
-    if (args.length) return main(args, { keep, check, named });
+    if (args.includes("all")) return main([], { keep, check, dark, named });
+    if (args.length) return main(args, { keep, check, dark, named });
     const ours = touched();
     if (!ours) console.log("Git can't say what this checkout changed, so this draws everything.");
     else if (!ours.length) {
       console.log("Nothing on it is drawn with what this checkout changed. `all` draws it anyway.");
       return Promise.resolve(0);
     } else console.log(`Drawing what this checkout's changes touch: ${ours.join(", ")}`);
-    return main(ours ?? [], { keep, check, named });
+    return main(ours ?? [], { keep, check, dark, named });
   };
   (forDocs ? page({ now }) : run()).then(
     (code) => process.exit(code),
