@@ -349,7 +349,9 @@ test("full screen that Claude turned off is named, with the way back", async (t)
   mkdirSync(join(home, ".claude2"));
   writeFileSync(join(home, ".claude.json"), "{}");
   const { check } = await import("./tool-health.mjs");
-  const run = async (name) => (name === "claude" ? "No MCP servers configured" : "");
+  let version = "2.1.358";
+  const run = async (name, flag) =>
+    name !== "claude" ? "" : flag === "--version" ? `${version} (Claude Code)` : "No MCP servers configured";
   const now = Date.now();
   const alerts = async (at) => {
     await check(state, run, at, false, home);
@@ -359,6 +361,19 @@ test("full screen that Claude turned off is named, with the way back", async (t)
   writeFileSync(join(home, ".claude2", ".claude.json"), '{"fullscreenAutoDisabled":{"version":"2.1.358"}}');
   await alerts(now + 2 * 3600000);
   assert.deepEqual(await alerts(now + 2 * 3600000 + 6 * 60000), [
+    "Claude turned full screen off on the second account after starts that didn't finish. Type /tui fullscreen in a claude2 session.",
+  ]);
+  // Claude Code counts failed starts for each version, so a mark from an older one holds nothing back.
+  version = "2.1.359";
+  assert.deepEqual(await alerts(now + 4 * 3600000), []);
+  // Fixing the first account must not leave its notice standing in the second's place.
+  const mark = `{"fullscreenAutoDisabled":{"version":"${version}"}}`;
+  writeFileSync(join(home, ".claude.json"), mark);
+  writeFileSync(join(home, ".claude2", ".claude.json"), mark);
+  await alerts(now + 6 * 3600000);
+  assert.equal((await alerts(now + 6 * 3600000 + 6 * 60000)).length, 2);
+  writeFileSync(join(home, ".claude.json"), "{}");
+  assert.deepEqual(await alerts(now + 8 * 3600000), [
     "Claude turned full screen off on the second account after starts that didn't finish. Type /tui fullscreen in a claude2 session.",
   ]);
 });

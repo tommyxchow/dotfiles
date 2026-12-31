@@ -123,23 +123,32 @@ function connections(output) {
 }
 
 // After two starts that didn't finish, Claude Code stays out of full screen and says so only once (its
-// fullscreen docs), so this says it where it gets seen. Each account keeps its own.
-function fullscreenOff(home) {
-  const off = [];
+// fullscreen docs), so this says it where it gets seen. Each account keeps its own, and counts the starts
+// for each version, so a mark left by an older one holds nothing back.
+async function fullscreenOff(home, ask) {
+  const marked = [];
   for (const [file, account, command] of [
     [join(home, ".claude.json"), "", "claude"],
     [join(home, ".claude2", ".claude.json"), " on the second account", "claude2"],
   ]) {
     try {
-      if (!JSON.parse(readFileSync(file, "utf8")).fullscreenAutoDisabled) continue;
+      const mark = JSON.parse(readFileSync(file, "utf8")).fullscreenAutoDisabled;
+      if (mark) marked.push({ version: mark.version, account, command });
     } catch {
       continue; // no such account, or caught mid-write
     }
-    off.push(
-      `Claude turned full screen off${account} after starts that didn't finish. Type /tui fullscreen in a ${command} session.`,
-    );
   }
-  return off;
+  if (!marked.length) return [];
+  // With no answer the mark is taken at its word.
+  const running = await ask("claude", "--version")
+    .then((output) => /\d+\.\d+\.\d+/.exec(output)?.[0])
+    .catch(() => null);
+  return marked
+    .filter(({ version }) => !version || !running || version === running)
+    .map(({ account, command }) => [
+      command,
+      `Claude turned full screen off${account} after starts that didn't finish. Type /tui fullscreen in a ${command} session.`,
+    ]);
 }
 
 // Never persist command output: even a server URL can be private.
@@ -183,7 +192,7 @@ async function inspect(ask, astra, home) {
   }
   if (gh.length) failures.set("gh", gh[0]);
   if (ai.length) failures.set("opencode", ai[0]);
-  for (const [at, message] of fullscreenOff(home).entries()) failures.set(`fullscreen:${at}`, message);
+  for (const [account, message] of await fullscreenOff(home, ask)) failures.set(`fullscreen:${account}`, message);
   return { failures, names: mcp?.names };
 }
 
