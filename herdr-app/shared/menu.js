@@ -29,6 +29,8 @@ import { DRAWN, tipOn } from "./tip.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
 const LIST_MAX = 18 * ROW;
+// Under a strip of choices that ends a menu, so it has the room it has beside it.
+const UNDER_CHOICES = 8;
 // The same for rows of two lines: about nine and a half, so the cut one says there are more.
 const TALL_MAX = 17 * ROW;
 
@@ -282,7 +284,7 @@ export class Menu {
                   v_flex()
                     .flex_none()
                     .when(i === 0, (e) => e.pt(FLOAT_ENDS))
-                    .when(i === rows.length - 1, (e) => e.pb(FLOAT_ENDS))
+                    .when(i === rows.length - 1, (e) => e.pb(FLOAT_ENDS + (row.choices ? UNDER_CHOICES : 0)))
                     .when(Boolean(row.title), (e) =>
                       e.child(div().px(8).pt(4).pb(2).text_color(faint).child(row.title)),
                     )
