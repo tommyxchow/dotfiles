@@ -10,7 +10,7 @@ import { nodeAs } from "../test/node-as.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { PATIENCE, until } from "../test/patience.mjs";
 
-const { bothFailed, chatAt, chatOnceUp, deliver, hasArrived, isHeld, sendBoth, clearOldSends } =
+const { bothFailed, boxOf, chatAt, chatOnceUp, deliver, hasArrived, isHeld, sendBoth, clearOldSends } =
   await loadMod("../shared/deliver.js");
 test("a reused process number belongs to the later chat in either account", async () => {
   const files = new Map();
@@ -294,6 +294,101 @@ const sending = async (looks, { stuck = false, during = () => {}, at = () => {},
     Date.now = real;
   }
 };
+// Two messages, the second `apart` ms behind, to a box that `shows` this until the first is in. `back` is what's in it a moment after that, till it's sent
+// 20 seconds later. Gives what each found as it went in, and when.
+const inARow = async (shows, back, apart, { during = () => {}, takes = 400 } = {}) => {
+  let now = Date.now(),
+    box = shows;
+  globalThis.tcSendWent.clear(); // The time before was just now.
+  const from = now,
+    went = [],
+    timers = [],
+    { now: real } = Date;
+  Date.now = () => now;
+  const cx = {
+    spawn: (fn) => void fn(cx),
+    sleep: (ms) => new Promise((done) => timers.push({ at: now + ms, done })),
+  };
+  host.reset({
+    terminals: [{ address: "t1", status: "idle", turn: 3 }],
+    arrived: () => "no",
+    boxes: () => box,
+    hc: async (args) => {
+      if (args[0] !== "send") return ok;
+      during();
+      await cx.sleep(700);
+      went.push([args[2], box, now - from]);
+      void cx.sleep(takes).then(() => (box = back));
+      void cx.sleep(20_000).then(() => (box = "empty"));
+      return ok;
+    },
+  });
+  try {
+    const to = { address: "t1", chat: "90001 a" };
+    let left = 2;
+    for (const [words, ms] of [
+      ["first", 0],
+      ["second", apart],
+    ])
+      void cx
+        .sleep(ms)
+        .then(() => deliver(to, words, cx))
+        .finally(() => left--);
+    while (left && now < from + 60_000) {
+      for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      if (!next) continue;
+      now = Math.max(now, next.at);
+      next.done();
+    }
+    return went;
+  } finally {
+    Date.now = real;
+  }
+};
+// Claude Code has a draft that's put away back in its box right after a message, so the next one would go in behind it, and send it.
+test("the second of two messages waits for a draft you put away, which the first brings back", async () => {
+  for (const apart of [0, 250, 600, 900, 1500, 3000]) {
+    const went = await inARow("stashed", "draft", apart);
+    assert.deepEqual(
+      went.map(([words, box]) => [words, box]),
+      [
+        ["first", "stashed"],
+        ["second", "empty"],
+      ],
+      `${apart} ms apart`,
+    );
+    assert.equal(went[0][2], 700, "the first isn't held up");
+  }
+});
+test("the second waits for a draft that a busy computer brings back late, and not for good where it never comes", async () => {
+  for (const takes of [900, 2000, 4000])
+    assert.deepEqual(
+      (await inARow("stashed", "draft", 250, { takes })).map(([words, box]) => [words, box]),
+      [
+        ["first", "stashed"],
+        ["second", "empty"],
+      ],
+      `after ${takes} ms`,
+    );
+  const [, [words, , at]] = await inARow("stashed", "stashed", 250);
+  assert.equal(words, "second");
+  assert.ok(at < 8000, `it went after ${at} ms`);
+});
+test("a panel that looks at the box in between doesn't let the second one go", async () => {
+  const went = await inARow("stashed", "draft", 100, { during: () => void boxOf("t1") });
+  assert.deepEqual(went.at(-1).slice(0, 2), ["second", "empty"]);
+});
+test("two messages where no draft is seen put away don't wait for each other", async () => {
+  for (const shows of ["empty", "low"])
+    for (const apart of [0, 250, 900])
+      assert.deepEqual(await inARow(shows, "empty", apart), [
+        ["first", shows, 700],
+        ["second", apart === 900 ? "empty" : shows, apart + 700],
+      ]);
+});
+
 const CLEARS = ["terminal.send_key", { keys: "ctrl-u", terminal: "t1" }];
 // A send pressed for nav, in t1, where `changes(looks)` says who's there by the time of each look at the box.
 const pressedForNav = async (boxes, changes, id = "nav") => {

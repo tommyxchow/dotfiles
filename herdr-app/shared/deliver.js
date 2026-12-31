@@ -104,20 +104,25 @@ const WRITTEN_MS = 5000; // A session writes down what it got a moment after its
 export const outlives = (cx, work) => cx.spawn(work, { owner: null });
 // What's in the box there, in the words of `boxesAt` in finish.mjs. Only "empty" and "draft" say that the box was seen, and nothing here
 // remembers a look: what's true now is asked right before it counts, since another panel's look or an older one can't tell it.
-const lookAt = async (address) => {
+//
+// Claude Code has a draft that's put away back in its box right after a message. The box is as free as an empty one till then, but a second message
+// that looked by then would go in behind the draft and send it. So `seen.away` is when a message's own last look began, if that saw one (`isBehind`).
+const lookAt = async (address, seen = null) => {
+  const began = Date.now();
   try {
     const { code, stdout } = await helper("tc-side/finish.mjs", ["box", address], {
       timeout: LOOK_MS,
     });
     const box = stdout.trim();
-    return code !== 0 ? "unknown" : box === "stashed" || box === "low" ? "empty" : box; // Claude Code has a draft that's put away back in its box after a message.
+    if (seen) seen.away = box === "stashed" ? began : null;
+    return code !== 0 ? "unknown" : box === "stashed" || box === "low" ? "empty" : box;
   } catch {
     return "unknown";
   }
 };
 // What's written in an editor there is a draft like any other, except to what types there.
 const asDraft = (box) => (box === "editor" ? "draft" : box);
-export const boxOf = async (address) => asDraft(await lookAt(address));
+export const boxOf = async (address, seen) => asDraft(await lookAt(address, seen));
 // Of several, read side by side in one go, as { address: box }, for what closes them. A draft that's put away goes with its session, so there it's one like any other.
 export async function boxesOf(addresses) {
   const none = new Map(addresses.map((address) => [address, "unknown"]));
@@ -136,9 +141,9 @@ export async function inTheWay(address) {
   const box = await seenAt(address);
   return box === "empty" || box === "draft" ? null : box;
 }
-async function seenAt(address) {
+async function seenAt(address, seen) {
   let box = "unknown";
-  for (let left = 3; left && box === "unknown"; left--) box = await lookAt(address);
+  for (let left = 3; left && box === "unknown"; left--) box = await lookAt(address, seen);
   return box;
 }
 const sessionAt = (address) => terminals().find((k) => k.address === address);
@@ -240,7 +245,7 @@ async function readyFor(address, chat, words, fresh) {
 // asked before that is old by then, so it's asked again. The box comes last, since an old look at it costs a draft. `looked` is when
 // it was last seen, as `box`.
 const OLD_MS = 250;
-async function lastLook(address, chat, words, fresh, looked = 0, box = null) {
+async function lastLook(address, chat, words, fresh, looked = 0, box = null, seen = null) {
   let asked = 0;
   const isOld = (at) => Date.now() - at > OLD_MS;
   for (let left = 2; left && (isOld(asked) || isOld(looked)); left--) {
@@ -249,7 +254,7 @@ async function lastLook(address, chat, words, fresh, looked = 0, box = null) {
       asked = Date.now();
     }
     if (isOld(looked)) {
-      box = await seenAt(address);
+      box = await seenAt(address, seen);
       looked = Date.now();
     }
   }
@@ -310,6 +315,11 @@ const BLOCKED = "it's waiting on a prompt. Answer it there first",
 const waits = (globalThis.tcSendWaits ??= new Set()),
   holds = (globalThis.tcSendHolds ??= new Set()); // What herdr-core has itself, each { address, until }, since one that's cut off never says it's over.
 const isHolding = (address) => [...holds].some((one) => one.address === address && Date.now() < one.until);
+// Whether another message is going in where that look saw a draft put away, or went in too short a while before it for the draft to be back.
+const wentIn = (globalThis.tcSendWent ??= new Map()), // When the last one was over, by address.
+  BACK_MS = 5000; // A guess. It was back in the next look each time (2026-12-31), and a busy computer takes longer.
+const isBehind = (address, { away = null }) =>
+  away !== null && (isHolding(address) || away < (wentIn.get(address) ?? 0) + BACK_MS);
 const ASLEEP_MS = 3000,
   GONE_MS = 5000; // Its panel's next copy stops looking for it well after this and a send.
 const waitingAt = (address) => {
@@ -658,11 +668,11 @@ export async function deliver(
   try {
     if (!chat) throw new Error(CANT_TELL); // Said at once, however long a draft is in the way.
     for (;;) {
-      let box = await boxOf(address);
+      let box = await boxOf(address, seen);
       // One look can fail on a busy computer.
       for (let again = 0; box === "unknown" && again < 2; again++) {
         await cx.sleep(STEP_MS);
-        box = await boxOf(address);
+        box = await boxOf(address, seen);
       }
       if (box === "blocked" && !seen.draft) throw new Error(AT_PROMPT);
       if (box === "draft") seen.draft = true;
@@ -674,7 +684,7 @@ export async function deliver(
         seen.draft = false;
       }
       const isReadable = box === "empty";
-      const last = await lastLook(address, chat, words, fresh, Date.now(), box);
+      const last = await lastLook(address, chat, words, fresh, Date.now(), box, seen);
       words = last.words;
       if (last.box !== box) {
         if (Date.now() - began >= LONGEST_MS) throw new Error(UNSEEN_TOO_LONG);
@@ -735,7 +745,7 @@ async function boxFrees(address, began, { chat, words, fresh, more, isOurs }, se
       mustRun(address);
       let box = null,
         pressed = false; // One that failed leaves the box other than the look before it saw.
-      const look = boxOf(address).then((is) => (box = is));
+      const look = boxOf(address, seen).then((is) => (box = is));
       while (box === null) {
         const went = await Promise.race([look.then(() => false), next()]);
         if (went) return WENT;
@@ -767,6 +777,10 @@ async function send(address, chat, words, fresh, box, seen, isOurs, cx) {
     began = Date.now(),
     timeout = isReadable ? BEHIND_MS : LONGEST_MS;
   mustRun(address);
+  if (isBehind(address, seen)) {
+    await cx.sleep(STEP_MS);
+    return false; // It looks again.
+  }
   let result,
     going = true;
   const hold = { address, until: began + timeout };
@@ -798,6 +812,8 @@ async function send(address, chat, words, fresh, box, seen, isOurs, cx) {
   } finally {
     going = false;
     holds.delete(hold);
+    for (const [one, at] of wentIn) if (Date.now() - at > LONGEST_MS) wentIn.delete(one);
+    wentIn.set(address, Date.now());
   }
   if (result.code !== 0) throw new Error(sendFailure(result));
   return true;
