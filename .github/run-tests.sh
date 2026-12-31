@@ -4,6 +4,8 @@
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
 #   run-tests.sh hooks         all Claude hook tests, both shell and Node
+#   run-tests.sh touched       the test files that differ from origin/main, outside the hooks and short ones only. A push's runs
+#                              them on Windows, since a test a push changes is what breaks there most (2026-12-31)
 #   run-tests.sh changed [i/n] only what covers the difference from origin/main, of both, or one part of it, and in the first
 #                              part whether every file is formatted and whether the linter or the type check finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
@@ -15,8 +17,8 @@
 part=${2:-1/1}
 [[ $part =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] && [ "${part%/*}" -le "${part#*/}" ] || set -- usage
 case "$1" in
-  node | shell | changed | hooks) ;;
-  *) echo "usage: run-tests.sh node [i/n] | shell [i/n] | changed | hooks" >&2; exit 64 ;;
+  node | shell | changed | hooks | touched) ;;
+  *) echo "usage: run-tests.sh node [i/n] | shell [i/n] | changed | hooks | touched" >&2; exit 64 ;;
 esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -25,6 +27,7 @@ here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || 
 seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
 
+set_of=$1
 at_once=${AT_ONCE:-$([ -n "$CI" ] && echo 2 || echo 4)}
 # The memory a test file may take, which Node otherwise fills with leftovers for as long as some is free: one took 1.7 GB on 2026-12-24,
 # and none needs more than 0.8: Node never lets go of the panels' code, and a test that has them load again loads it anew each time. One that
@@ -132,7 +135,10 @@ one() {
 export -f one limited waited still too_many ends_all
 export room_script="$here/../herdr-app/test/room.mjs"
 
+counted_from() { git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}"; }
+
 changed=
+node_run=
 shell_tests='*.test.sh'
 if [ "$1" = hooks ]; then
   shell_tests='.claude/hooks/*.test.sh'
@@ -141,8 +147,23 @@ if [ "$1" = hooks ]; then
   git ls-files --error-unmatch "$shell_tests" >/dev/null 2>&1 || { echo "::error::no shell hook tests"; exit 1; }
   nodes "$out/node.tap" --test-reporter="$([ -n "$CI" ] && echo spec || echo dot)" --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
   node_run=$!
+elif [ "$1" = touched ]; then
+  base=$(counted_from) || { echo "::error::nothing to count what changed from"; exit 1; }
+  # Not the hooks', which all run on Windows as it is.
+  touched=$({ git diff --name-only --no-renames --diff-filter=d "$base" -- '*.test.sh' '*.test.mjs' ':!.claude/hooks'
+    git ls-files -o --exclude-standard -- '*.test.sh' '*.test.mjs' ':!.claude/hooks'; })
+  # One that takes over a minute on Windows is left to the full run, so this stays short. The list has a Node file's seconds on
+  # Linux, which Windows takes longer than, so those count from 50.
+  long=$(SECONDS_IN=$seconds TOUCHED=$touched awk '
+    BEGIN { split(ENVIRON["TOUCHED"], all, "\n"); for (i in all) here[all[i]] = 1
+      while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); if (its[1] > (its[2] ~ /\.mjs$/ ? 50 : 60) && here[its[2]]) print its[2] } }')
+  [ -z "$long" ] || { echo "over a minute, so left to the full run:"; echo "$long"; touched=$(grep -vxF "$long" <<<"$touched"); }
+  [ -n "$touched" ] || { echo "no changed test file to run"; exit 0; }
+  tests=$(grep '\.mjs$' <<<"$touched")
+  [ -z "$tests" ] || { tests=$(timed <<<"$tests" | awk '{ print $3 }'); nodes "$out/node.tap" --test-concurrency=4 \
+    --test-reporter=dot --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 & node_run=$!; }
 elif [ "$1" = changed ]; then
-  base=$(git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}") || { echo "::error::nothing to count what changed from"; exit 1; }
+  base=$(counted_from) || { echo "::error::nothing to count what changed from"; exit 1; }
   # Every file, since that takes no longer than a few.
   code=
   if [ -f .oxfmtrc.json ] && [ "${part%/*}" = 1 ]; then
@@ -209,6 +230,7 @@ ordered=$(git ls-files -co --exclude-standard "$shell_tests" | tr '\n' '\0' | xa
       print ($2 in covers ? 0 : 1), ($2 in takes ? takes[$2] : $1 / 5), $2
     }' | sort -k1,1n -k2,2nr -k3)
 mine=$(share "$1" <<<"$ordered")
+[ "$1" != touched ] || mine=$(grep '\.sh$' <<<"$touched")
 all=$(grep -c . <<<"$mine")
 tr '\n' '\0' <<<"$mine" | xargs -0 -P "$at_once" -n 1 bash -c '[ -z "$1" ] || one "$1"' _
 
@@ -235,7 +257,9 @@ if [ -n "$node_run" ]; then
     cat "$out/code.log"
     echo "::error::$code"
   fi
-  echo "$all shell suites and $(grep -c . <<<"$tests") Node test files cover what changed, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
+  kind='cover what changed'
+  [ "$set_of" != touched ] || kind='this push changes ran'
+  echo "$all shell suites and $(grep -c . <<<"$tests") Node test files $kind, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
   [ -z "$good" ] || [ -n "$CI" ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
 elif [ "$all" = 0 ]; then
   good=

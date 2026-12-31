@@ -46,7 +46,8 @@ or wait for it.
 Before a push, commit and then run `.github/linux-tests.sh changed`. It runs the
 Node tests and shell suites that cover the changed files on GitHub's free
 computers. A change under `.claude/hooks` also runs all hook tests on one
-Windows runner there, even for a Windows-only fix. It also fails when a JS
+Windows runner there, even for a Windows-only fix. A test file the push adds or
+edits runs on a Windows runner there too, unless it takes over a minute. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
 leak check has read it. When it can't use GitHub, as with uncommitted

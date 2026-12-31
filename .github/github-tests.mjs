@@ -37,6 +37,7 @@ export async function githubTests(
   const began = Date.now(),
     git = (...args) => run("git", args, { cwd, env: QUIET, timeout: limits.all });
   let branch, runId, over, key;
+  let windows = []; // The parts that run on Windows, beside the Linux ones.
   // An account gets 5,000 answers an hour, which every session shares. One that's still the same doesn't count.
   const known = new Map();
 
@@ -116,20 +117,26 @@ export async function githubTests(
     await untracked(git); // On its own, since it can write the settings that every check above reads.
 
     branch = `${UNDER}${Math.floor(began / SECOND)}-${randomBytes(4).toString("hex")}-${short}`;
-    const [pushed, hooks] = await Promise.all([
+    const names = (...of) =>
+      git("diff", "--name-only", "--no-renames", "--diff-filter=d", base.trim(), sha, "--", ...of);
+    const [pushed, hooks, tests] = await Promise.all([
       git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch((error) => error),
       what === "changed" && git("diff", "--name-only", "--no-renames", base.trim(), sha, "--", ".claude/hooks/"),
+      // Which run on Windows too. Not the hooks', which all do when one changes.
+      what === "changed" && names("*.test.sh", "*.test.mjs", ":!.claude/hooks"),
     ]);
     // Git keeps track of a branch it pushed, whatever that setting says.
     await git("update-ref", "-d", `refs/remotes/origin/${branch}`).catch(() => {});
     if (pushed instanceof Error)
       throw new RunHere(`GitHub didn't get the commit (${lastLine(pushed.stderr) || pushed.message})`);
-    const started = await start(ask, branch, { what, base: base.trim(), hooks: hooks ? true : undefined }, limits);
+    windows = [hooks && "hooks", tests && "touched"].filter(Boolean);
+    const inputs = { what, base: base.trim(), hooks: hooks ? true : undefined, touched: tests ? true : undefined };
+    const started = await start(ask, branch, inputs, limits);
     runId = started.workflow_run_id;
     say(`github-tests: ${short} is being tested at ${started.html_url}`);
     sweep(ask).catch(() => {});
 
-    const jobs = await finished(ask, runId, limits, began, Boolean(hooks));
+    const jobs = await finished(ask, runId, limits, began, windows);
     over = true;
     const passed = (job) =>
         job.steps.some((step) => step.name === "every test passed" && step.conclusion === "success"),
@@ -149,7 +156,10 @@ export async function githubTests(
     for (const [i, job] of jobs.entries())
       if (failed.includes(job)) say(said[i] ?? `github-tests: what ${job.name} said couldn't be read: ${job.html_url}`);
     const took = `in ${Math.round((Date.now() - began) / SECOND)}s`,
-      counted = said.every((one) => COVER.test(one ?? "")) && said.map((one) => COVER.exec(one).slice(1).map(Number)),
+      // The changed tests on Windows are some of what the others already count.
+      others = said.filter((_, i) => jobs[i].name !== "part touched"),
+      counted =
+        others.every((one) => COVER.test(one ?? "")) && others.map((one) => COVER.exec(one).slice(1).map(Number)),
       covered = counted
         ? `${counted.reduce((n, [suites]) => n + suites, 0)} shell suites and ${counted.reduce((n, [, files]) => n + files, 0)} Node test files cover what changed, and `
         : "";
@@ -160,7 +170,10 @@ export async function githubTests(
     return failed.length ? 1 : 0;
   } catch (error) {
     const why = error instanceof RunHere ? error.message : `it broke (${error.message})`;
-    const extra = what === "changed" ? ". If hooks changed, also run .github/run-tests.sh hooks on Windows." : "";
+    const extra =
+      what === "changed"
+        ? ". If hooks changed, also run .github/run-tests.sh hooks on Windows, and if tests did, .github/run-tests.sh touched."
+        : "";
     say(`github-tests: ${why.replace(/[\r\n]+/g, " ")}. To run locally: .github/linux-tests.sh here ${what}${extra}`);
     return HERE;
   } finally {
@@ -218,7 +231,7 @@ async function start(ask, ref, inputs, limits) {
 }
 
 // The run's jobs, once all of them are over.
-async function finished(ask, id, limits, began, hooks) {
+async function finished(ask, id, limits, began, windows) {
   const sent = Date.now();
   let heard = sent;
   for (;;) {
@@ -233,12 +246,12 @@ async function finished(ask, id, limits, began, hooks) {
       if (now - heard > limits.answer) throw new RunHere("GitHub stopped answering");
       continue;
     }
-    // GitHub can list the Windows job first, or only after Linux has finished.
-    const linux = jobs.filter((job) => job.name !== "part hooks");
+    // GitHub can list a Windows job first, or only after Linux has finished.
+    const linux = jobs.filter((job) => job.name.includes("/"));
     const all =
       linux.length > 0 &&
       linux.length === Number(linux[0].name.split("/")[1]) &&
-      jobs.length === linux.length + Number(hooks);
+      jobs.length === linux.length + windows.length;
     if (all && jobs.every((job) => job.status === "completed")) return jobs;
     const started = jobs.filter((job) => /^(in_progress|completed)$/.test(job.status)).length,
       wait = limits.computer * (started ? 2 : 1); // With one part started, the others are next in line.

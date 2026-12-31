@@ -205,6 +205,7 @@ test("every part counts from one commit, and no tag goes along", async (t) => {
   assert.notEqual(seen.runs[0].sha, sha);
   assert.equal(seen.runs[0].base, base);
   assert.equal(seen.runs[0].hooks, undefined);
+  assert.equal(seen.runs[0].touched, undefined, "no Windows computer for a push that changes no test");
   assert.equal(git(bare, "tag"), "");
 });
 
@@ -225,6 +226,29 @@ test("a hook anywhere in the push needs the Windows result even after Linux pass
   assert.match(failed.out, /FAIL  it broke/);
   parts[0] = { ...passed, name: "part hooks" };
   assert.equal((await go()).code, 0);
+});
+
+test("a test file the push changes also runs on Windows, and its failure fails it", async (t) => {
+  const touched = {
+    name: "part touched",
+    said: ["0 shell suites and 1 Node test files this push changes ran, and all passed."],
+  };
+  const parts = [
+    { ...passed, of: 2 },
+    { ...passed, of: 2 },
+    { ...touched, red: true, said: red.said },
+  ];
+  const { mine, go, seen } = await setUp(t, { parts });
+  commit(mine, "a.test.mjs");
+  const failed = await go();
+  assert.equal(seen.runs[0].touched, true);
+  assert.equal(seen.runs[0].hooks, undefined);
+  assert.equal(failed.code, 1, failed.out);
+  assert.match(failed.out, /FAIL  it broke/);
+  parts[2] = touched;
+  const fine = await go();
+  assert.equal(fine.code, 0, fine.out);
+  assert.match(fine.out, /2 shell suites and 40 Node test files cover/, "what Windows ran again isn't counted twice");
 });
 
 test("a failing test fails it, with what its part said and no other", async (t) => {

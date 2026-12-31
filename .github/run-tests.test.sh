@@ -305,6 +305,22 @@ touch -t 202601010000 "$tmp/temp/$at"
 out=$(in_temp); [ -z "$(ls "$tmp/temp")" ] || fail "and a later run clears it: $(ls "$tmp/temp")"
 rm leaves.test.sh
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
+# touched: the changed test files themselves, committed or not, and neither the hooks' nor one over a minute.
+git add -A . && git commit -qm all && git update-ref refs/remotes/origin/main HEAD
+out=$(bash "$run" touched) && grep -qx 'no changed test file to run' <<<"$out" || fail "with no test changed, touched passes and runs nothing"
+echo more >>a/one.sh; echo 'echo more' >>a/two.test.sh; echo 'echo slow' >>five.test.sh
+printf 'import test from "node:test";\ntest("new one", () => {});\n' >a/new.test.mjs
+mkdir -p .claude/hooks; echo 'exit 1' >.claude/hooks/new.test.sh
+printf 'import test from "node:test";\ntest("long", () => { console.log("ran long"); });\n' >a/long.test.mjs
+printf '61 five.test.sh\n51 a/long.test.mjs\n' >"$tmp/seconds"
+out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched) || fail "changed tests that pass, pass"
+[ "$(ran)" = a/two.test.sh ] || fail "touched runs the changed suites only, not what covers a changed script, a slow one or a hook's"
+grep -qx '1 shell suites and 1 Node test files this push changes ran, and all passed.' <<<"$out" || fail "and says so"
+echo 'exit 1' >>a/two.test.sh
+TEST_SECONDS="$tmp/seconds" bash "$run" touched >/dev/null && fail "a red changed suite fails it"
+git checkout -q a/two.test.sh; echo 'throw new Error("broke");' >>a/new.test.mjs
+TEST_SECONDS="$tmp/seconds" bash "$run" touched >/dev/null && fail "and a red changed Node test"
+rm -r .claude/hooks a/new.test.mjs a/long.test.mjs; git checkout -q a five.test.sh
 
 wait "$files" || failed=1
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"
