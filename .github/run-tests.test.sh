@@ -43,6 +43,27 @@ ends() {
   [ -n "$ended" ]
 }
 
+# held "<files>" <command...>: runs it with run-tests.sh's time limit held until those files are there, so a busy Mac can't stop
+# what has to hang before it's up. `limited` in no-runaway.sh keeps its time with `sleep 2`, and "$tmp/held" shows it still does.
+held() (
+  export until_there=$1
+  shift
+  rm -f "$tmp/held"
+  sleep() {
+    if [ "$1" = 2 ]; then
+      : >"$tmp/held"
+      local each left=600
+      for each in $until_there; do
+        until [ -e "$each" ] || [ "$left" = 0 ]; do command sleep 0.2; left=$((left - 1)); done
+      done
+    fi
+    command sleep "$@"
+  }
+  export tmp
+  export -f sleep
+  "$@"
+)
+
 # While the shell cases run, exercise node-files.mjs with no failing assertions or group timeout to hide a miss.
 (
   mkdir -p "$tmp/files/a" && cd "$tmp/files" && git init -q || exit 1
@@ -57,29 +78,33 @@ spawn(process.execPath, ["-e", `
   setInterval(() => fs.existsSync("running") ? fs.writeFileSync("alive", "") : process.exit(), 100);
 `], { stdio: "ignore", detached: true, windowsHide: true });
 EOF
-  # Run before the reporter's spawn listener arms the three-second timer. The child
-  # writes from another process, so it can signal even while the runner waits.
-  cat >ready.mjs <<'EOF'
+  # Sets each file's limit, before the reporter's spawn listener arms it: 3s for one that has to be stopped, and plenty for the
+  # healthy one, which a busy Mac can take longer than 3s to start (2026-12-31). One that has something to do first says so in a
+  # file, and its 3s start there. Its child writes from another process, so it can signal even while the runner waits.
+  cat >limits.mjs <<'EOF'
 import { subscribe } from "node:diagnostics_channel";
 import { existsSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
+const first = { "child.test.mjs": "alive", "inherited.test.mjs": "leaving" };
 subscribe("child_process", ({ process: file }) => {
   file.prependOnceListener("spawn", () => {
-    if (basename(file.spawnargs.at(-1)) !== "child.test.mjs") return;
+    const name = basename(file.spawnargs.at(-1));
+    process.env.NODE_FILE_LIMIT = name === "other.test.mjs" ? "60" : "3";
+    if (!first[name]) return;
     const deadline = Date.now() + 20000;
     const wait = new Int32Array(new SharedArrayBuffer(4));
-    while (!existsSync("alive") && Date.now() < deadline) Atomics.wait(wait, 0, 0, 25);
-    if (existsSync("alive")) writeFileSync("ready", "");
+    while (!existsSync(first[name]) && Date.now() < deadline) Atomics.wait(wait, 0, 0, 25);
+    if (existsSync(first[name])) writeFileSync(`saw-${first[name]}`, "");
   });
 });
 EOF
   git add a
-  out=$(NODE_OPTIONS=--require=./ready.mjs NODE_FILE_LIMIT=3 NODE_LIMIT=60 bash "$run" node) && fail "a file that hangs fails its part"
+  out=$(NODE_OPTIONS=--require=./limits.mjs NODE_LIMIT=60 bash "$run" node) && fail "a file that hangs fails its part"
   for file in spins child; do
     grep -Fxq "::error::a/$file.test.mjs hung: stopped after 3s" <<<"$out" || fail "the file limit names $file"
   done
   ! grep -q 'the Node tests hung' <<<"$out" && grep -q 'still runs (' <<<"$out" || fail "other files finish before the group limit"
-  if [ ! -e ready ]; then
+  if [ ! -e saw-alive ]; then
     rm -f running
     fail "the hung file's child didn't signal startup in time"
   else
@@ -114,16 +139,19 @@ EOF
   begins
   cat >a/inherited.test.mjs <<'EOF'
 import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 spawn(process.execPath, ["-e", `
   const fs = require("node:fs");
   setInterval(() => { if (!fs.existsSync("running")) process.exit(); }, 100);
   setTimeout(() => process.exit(), 20000);
 `], { stdio: "inherit", detached: true, windowsHide: true }).unref();
+writeFileSync("leaving", "");
 process.exit(0);
 EOF
   git add a/inherited.test.mjs
-  out=$(NODE_FILE_LIMIT=3 NODE_LIMIT=60 bash "$run" node); code=$?
+  out=$(NODE_OPTIONS=--require=./limits.mjs NODE_LIMIT=60 bash "$run" node); code=$?
   rm -f running
+  [ -e saw-leaving ] || fail "the file that holds its output didn't get as far as leaving"
   [ "$code" = 1 ] && grep -Fxq '::error::a/inherited.test.mjs hung: stopped after 3s' <<<"$out" &&
     grep -q 'still runs (' <<<"$out" || fail "a file whose program holds its output fails by name and the other result survives"
   exit "$failed"
@@ -164,9 +192,11 @@ printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 out=$(bash "$run" shell) && fail "a red suite fails the run"
 grep -qx '::error::six.test.sh failed: FAIL  it broke' <<<"$out" || fail "and says its first failure"
 [ "$(ran | sort)" = "$every" ] || fail "and the rest still run"
-printf 'trap "echo kept back; exit 1" TERM\necho so far\n(%s) &\nwhile :; do sleep 0.2; done\n' "$beats" >six.test.sh; begins
-out=$(SUITE_LIMIT=1 bash "$run" shell) && fail "a suite that hangs fails the run"
-grep -qx '::error::six.test.sh hung: stopped after 1s' <<<"$out" || fail "and is named"
+printf 'trap "echo kept back; exit 1" TERM\necho so far\n(%s) &\nuntil [ -e alive ]; do sleep 0.1; done\n: >"%s/up"\nwhile :; do sleep 0.2; done\n' "$beats" "$tmp" >six.test.sh; begins
+# 2s and not 1, which a second that ticks over as it starts would use up before the first `sleep`.
+out=$(SUITE_LIMIT=2 held "$tmp/up" bash "$run" shell) && fail "a suite that hangs fails the run"
+[ -e "$tmp/held" ] || fail "the time limit is still held by its \`sleep 2\`"
+grep -qx '::error::six.test.sh hung: stopped after 2s' <<<"$out" || fail "and is named"
 grep -qx 'so far' <<<"$out" && grep -qx 'kept back' <<<"$out" || fail "with what it printed until then"
 [ "$(ran | sort)" = "$every" ] || fail "and the rest still run beside one that hangs"
 ends || fail "what it started ends with it"
@@ -194,12 +224,14 @@ out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
 for name in two three four; do printf 'import test from "node:test";\ntest("in %s", () => {});\n' $name >a/$name.test.mjs; done; git add a
 out=$(for part in 1/3 2/3 3/3; do bash "$run" node "$part"; done)
 [ "$(grep -oE '(in (two|three|four)|adds up) \(' <<<"$out" | sort | tr '\n' ' ')" = "adds up ( in four ( in three ( in two ( " ] || fail "every Node test runs in exactly one part"
+tmp_js=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp") # As Node on Windows reads it.
 # One that spins, which only a stop from outside ends, and one that holds something open once its tests are through.
-printf 'import test from "node:test";\nimport { existsSync } from "node:fs";\ntest("goes on", () => { while (existsSync("running")); process.exit(); });\n' >a/spins.test.mjs
-printf 'import test from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\ntest("ends", () => {});\nsetInterval(() => (existsSync("running") ? writeFileSync("alive", "") : process.exit()), 200);\n' >a/open.test.mjs; git add a
+printf 'import test from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\ntest("goes on", () => { writeFileSync("%s/up-spins", ""); while (existsSync("running")); process.exit(); });\n' "$tmp_js" >a/spins.test.mjs
+printf 'import test from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\ntest("ends", () => {});\nsetInterval(() => (existsSync("running") ? (writeFileSync("alive", ""), writeFileSync("%s/up-open", "")) : process.exit()), 200);\n' "$tmp_js" >a/open.test.mjs; git add a
 for what in node changed; do
-  begins
-  out=$(NODE_LIMIT=5 bash "$run" $what) && fail "$what: Node tests that hang fail the run"
+  begins; rm -f "$tmp"/up-*
+  out=$(NODE_LIMIT=5 held "$tmp/up-spins $tmp/up-open" bash "$run" $what) && fail "$what: Node tests that hang fail the run"
+  [ -e "$tmp/held" ] || fail "$what: the time limit is still held by its \`sleep 2\`"
   grep -qx '::error::the Node tests hung: stopped after 5s, and what was still running is above' <<<"$out" || fail "$what: and it says so"
   grep -q 'spins.test.mjs' <<<"$out" && grep -q 'open.test.mjs' <<<"$out" || fail "$what: and names each file"
   ends || fail "$what: what they started ends with them"
