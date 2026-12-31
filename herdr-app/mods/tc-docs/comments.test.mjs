@@ -1089,6 +1089,72 @@ test("words typed after another page took the first ones are still there, whatev
   }
 });
 
+test("keys still reach a comment another page adds twice as you type on", async () => {
+  const one = await open(),
+    i = one.part("First");
+  one.hover(i);
+  await one.click(`comment-${i}`);
+  const { comments } = one.docs,
+    { input } = comments,
+    two = await one.page(),
+    key = (words) => {
+      input.set_value(words);
+      input.listeners.change({}, one.cx);
+      comments.keep();
+    };
+  comments.focused = true;
+  key("Words");
+  for (const words of ["Words more", "Words more still"]) {
+    two.docs.comments.ready(two.docs.doc());
+    two.docs.comments.edit(two.docs.doc(), kept().drafts[0].id);
+    two.docs.comments.add(two.docs.doc());
+    comments.tick(one.docs.doc());
+    assert.equal(comments.box, null);
+    key(words);
+  }
+  assert.deepEqual(
+    kept().drafts.map((d) => d.text),
+    ["Words more still"],
+  );
+});
+
+test("what's typed in an empty box that's closing goes in the one that opened", async () => {
+  const page = await open();
+  await page.write("First", "Hello");
+  const { comments } = page.docs,
+    i = page.part("Second");
+  page.hover(i);
+  await page.click(`comment-${i}`);
+  const closing = comments.input;
+  comments.reply(page.docs.doc(), kept().list[0].id);
+  assert.notEqual(comments.input, closing);
+  for (const letters of ["M", "ine"]) {
+    closing.set_value(letters);
+    closing.listeners.change({}, page.cx);
+  }
+  comments.keep();
+  assert.deepEqual([comments.input.value(), kept().drafts.map((d) => d.text)], ["Mine", ["Mine"]]);
+});
+
+test("a closing box passes on what's typed in it, and not the words it was opened on", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  comments.quote(doc, page.part("Second"), "Second part");
+  const closing = comments.input;
+  comments.open(doc, -2);
+  if (comments.input === closing) assert.fail("the whole doc's box is another");
+  const quote = closing.value(),
+    says = [];
+  for (const words of [quote.slice(0, -2), `M${quote}`, "ine"]) {
+    comments.left.passedOn = words === "ine";
+    closing.set_value(words);
+    closing.listeners.change({}, page.cx);
+    says.push(comments.input.value());
+  }
+  assert.deepEqual(says, ["", "M", "Mine"]);
+});
+
 test("a new comment cancelled with words in it can be brought back", async () => {
   const page = await open(),
     i = page.part("First");

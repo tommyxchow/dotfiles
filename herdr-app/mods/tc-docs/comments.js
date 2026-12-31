@@ -204,8 +204,28 @@ export class Comments {
     input.on("change", (_e, cx) => {
       caretInSight(input, cx);
       // A key that was on its way to it is yours all the same, so it's open again with that.
-      if (!this.box && this.stray?.input === input) this.box = this.stray.box;
+      if (!this.box && this.stray?.input === input) {
+        this.box = this.stray.box;
+        this.focused = true; // The keyboard never left, so nothing else says so.
+      }
       this.stray = null;
+      if (this.isClosing(input) && input.value()) {
+        // Two quick keys can both come here, and they're one word.
+        const { left } = this,
+          { text } = this.box,
+          had = left.passedOn ? "" : left.box.text, // The words it was opened on, which are about its own part.
+          typed = bothSaid(had, "", input.value()),
+          words = `${text}${text && !left.passedOn && !/\s$/.test(text) ? " " : ""}${typed}`;
+        left.passedOn = true;
+        input.set_value("");
+        if (typed) {
+          this.typed(words);
+          setWords(this.input, this.beforeChange);
+        }
+        this.goOn();
+        cx.notify();
+        return;
+      }
       const text = input.value(),
         box = this.box;
       if (!box || input !== this.input || text === this.beforeChange) return;
@@ -231,6 +251,7 @@ export class Comments {
     });
     input.on("focus", (_e, cx) => {
       caretInSight(input, cx);
+      if (this.isClosing(input)) return this.goOn();
       this.focused = true;
       typing();
       cx.notify();
@@ -249,6 +270,10 @@ export class Comments {
     return input;
   }
 
+  // An empty box is still drawn for a moment as it closes for another (`leaves`). A press in it, or a key, is for the one that's open.
+  isClosing(input) {
+    return Boolean(this.box && this.left) && input !== this.input && input === this.inputFor(this.left.box);
+  }
   // Whether the box is for all of a doc. That one is in the bar over the page (main.js), in reach wherever they are, and never among the parts.
   onAll(doc = null) {
     return Boolean(this.box) && (!doc || this.box.key === doc.key) && isOnAll(this.box.on);

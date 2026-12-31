@@ -330,20 +330,26 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
   const types = async () => {
     // A hand takes longer to get to the other pane than that pane takes to show what was typed here.
     if (typedIn && it.keyboard && it.keyboard.panel !== typedIn) await it.pass(300);
-    const { box, panel } = it.keyboard ?? {};
+    const { box, panel } = it.keyboard ?? {},
+      its = panel?.view.comments;
     typedIn = panel;
     if (!box) return false;
+    const id = its?.box?.id ?? lastBox.get(panel);
+    lastBox.set(panel, id);
     const word = words.next();
     words.typed(word, "a comment");
     // The box went with its copy, or a press just before it closed the box, so the key is for nobody.
     const got = await it.type(word);
     if (!heldIn(kept(), word).length) {
-      if (got && !closed) wrong.push(`${word} went nowhere`);
+      // One cancelled in the other page doesn't come back with a key that was on its way to it here.
+      if (got && !closed && !(cancelled.has(id) && !its?.box)) wrong.push(`${word} went nowhere`);
       dropped.set(word, "typed at a box that was closed");
     }
     return word;
   };
   let closed = false;
+  const cancelled = new Set(),
+    lastBox = new Map(); // The comment each page's box was for as you typed there last.
   const looks = async () => {
     await it.pass(it.some([20, 20, 40, 700]));
     closed = false;
@@ -496,7 +502,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
         { id, text } = (part && comments(part.panel).box) ?? {},
         original = id && kept().list.find((c) => c.id === id),
         newer = kept().drafts.find((c) => c.id === id && c.text !== text),
-        said = await presses(part);
+        said = await presses(part, () => id && cancelled.add(id));
       if (said && original) {
         drops(text, "cancelled");
         if (!newer) emptied.delete(id); // It says what it did before, and what's typed there later is another edit.
@@ -515,9 +521,14 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       const id = part.id.slice("remove-".length),
         original = kept().list.find((c) => c.id === id),
         draft = kept().drafts.find((c) => c.id === id),
+        wasDrawnBefore = part.cx.isOver(),
         said = await presses(part);
       if (said && (original || draft)) {
-        const back = comments(part.panel).removed.findLast((r) => r.comment.id === id);
+        // A press right on an update can be on what the copy before drew. Only that one does nothing, so the comment is still there.
+        const back = [
+          comments(part.panel).removed.findLast((r) => r.comment.id === id),
+          ...(wasDrawnBefore ? [...kept().list, ...kept().drafts].filter((c) => c.id === id) : []),
+        ];
         for (const version of [original, draft])
           if (version?.text.trim()) {
             if (!Words.in(version.text).every((word) => heldIn(back, word).length))
@@ -532,6 +543,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
         said = await presses(part);
       if (said) {
         const id = part.id.slice("undo-".length);
+        cancelled.delete(id);
         restored(kept().list.find((c) => c.id === id)?.text);
         restored(kept().drafts.find((c) => c.id === id)?.text);
       }
