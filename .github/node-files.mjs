@@ -103,6 +103,7 @@ subscribe("child_process", ({ process: child }) => {
       }
     });
     child.once("close", () => {
+      if (process.env.CI) console.log(`\ntook ${(process.uptime() - began).toFixed(1)}s ${name}`);
       clearTimeout(slow);
       timer.stop();
     });
