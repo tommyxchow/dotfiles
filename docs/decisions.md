@@ -226,6 +226,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   worker that goes back and forth with me, and it's picked only at the start,
   since changing it writes the whole chat again. `token-spend pauses` shows
   what the pauses and check-ins cost.
+  **Check-ins may turn out to be unneeded.** Five minutes is the shortest the
+  cache lasts, not the longest. On 2026-12-30 two idle workers with no check-in
+  still read theirs after 9 and 13 minutes, while past helper chats lost it past
+  five. They stay until a week of `token-spend pauses` shows how often a
+  worker's long pause reads the chat again.
 
 - **The hooks in `.claude/settings.json` are ours and stay.** What each one
   does and its test are in the README's Hooks table. A long foreground command
