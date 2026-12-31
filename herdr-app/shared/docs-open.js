@@ -243,59 +243,6 @@ export function giveWay(page) {
   run("tab.close", { id: tab });
 }
 
-// Home was a mod of its own until 12/2026, and Herdr keeps its panes after the mod is gone. Each gives its place to this
-// page, once. This can go when every computer has had an install since.
-// Each is replaced once, since one Herdr asks about before closing is still there a second later. One it won't replace
-// now is tried again, and said once.
-const retired = new Set(),
-  refused = new Set();
-export function retireHome() {
-  for (const { pane: old, tab } of panes().filter((p) => p.mod === "tc-home" && !retired.has(p.pane))) {
-    try {
-      replace(old, tab);
-    } catch (e) {
-      if (!refused.has(old)) console.log(`tc-docs: the old Home in ${tab} stays: ${e?.message ?? e}`);
-    } // Its computer can be out of reach.
-    if (!retired.has(old)) refused.add(old);
-  }
-}
-// The new page knows it's Home by its tab's name, or from what's noted for a half.
-function replace(old, tab) {
-  const held = within(tab),
-    beside = held.find((p) => p.terminal),
-    here = tab === focused()?.tab;
-  // A space with the page in a tab already has a Home: another would be a second one, with nothing to say which is which.
-  const space = spaces().find((s) => s.tabs.some((one) => one.id === tab)),
-    other = held.length === 1 && alonePages(space).find((one) => tabOf(one) !== tab);
-  if (other) {
-    if (here) {
-      ask({ page: "home" }, { pane: other });
-      run("tab.select", { id: tabOf(other) });
-    }
-    retired.add(old);
-    run("tab.close", { id: tab });
-    return;
-  }
-  if (held.length === 1) {
-    run("tab.new", { mod: MOD, name: "Home", space: space?.id, focus: here });
-    retired.add(old);
-    run("tab.close", { id: tab });
-    return;
-  }
-  if (held.some((p) => p.mod === MOD)) {
-    retired.add(old);
-    run("pane.close", { pane: old });
-    return;
-  }
-  // Made first, since Herdr can refuse, and out of the old one's place. Split across the way that one was put there, it has
-  // the place to itself once the old one closes: split the same way, it would share that room with the terminal.
-  const place = shared("tc.home.placed")?.[tab] === "below" ? "below" : "beside";
-  const key = newKey(tab, "home", { place, beside: beside?.pane ?? null });
-  making(key, () => run("pane.split", { direction: place === "beside" ? "down" : "right", mod: MOD, pane: old }));
-  retired.add(old);
-  run("pane.close", { pane: old });
-  if (here && beside) run("pane.focus", { pane: beside.pane });
-}
 // The pages of `space` that have a tab to themselves.
 function alonePages(space) {
   const all = panes();

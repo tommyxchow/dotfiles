@@ -349,7 +349,6 @@ import {
   namePanes,
   nameTab,
   giveWay,
-  retireHome,
   openActivity,
   openDoc,
   openPage,
@@ -1503,7 +1502,6 @@ export default class Docs extends View {
       const began = Date.now();
       saveNext();
       job("saving what docs say", saveRead);
-      retireHome();
       tidyTwins();
       if (this.width) fitPages();
       if (this.docs)
