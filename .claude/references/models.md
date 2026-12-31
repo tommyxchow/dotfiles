@@ -14,7 +14,8 @@ Read this before you start a session, a worker or a helper that doesn't carry it
 | Risks to words or data, sign-ins, permissions, security, deletions, migrations | Opus | `high` | `xhigh` | 2026-12-30 |
 | Plans, research, and hard or unexplained bugs | Opus | `high` | `xhigh`, or built another way | 2026-12-30 |
 | Design and frontend that decides how a screen looks | Opus | `high` | Built another way | 2026-12-30 |
-| 3D, games and web 3D | Opus | `high` | `xhigh`, or built another way | 2026-12-30 |
+| Games, web 3D and environments | Opus | `high` | `xhigh`, or built another way | 2026-12-30 |
+| Detailed 3D modeling, like in Blender | Opus | `high` | `xhigh`, or built another way | 2026-12-30 |
 | Other design and frontend, like how a screen behaves | Opus | `medium` | `high` | 2026-12-30 |
 | The wording of instruction files | Opus | `medium` | `high` | 2026-12-30 |
 | A clear brief with a check that can judge it: a fix whose cause is known, logic with a test, a script, a mechanical edit, landing a small finished branch | Sonnet | `medium` | Redone on Opus | 2026-12-30 |
@@ -36,4 +37,4 @@ Read this before you start a session, a worker or a helper that doesn't carry it
 
 **The roles.** Other files name a role instead of a model: the daily driver is Opus 5.6, the middle model Sonnet 5.6, the cheapest Haiku 5.5, and the top one Fable 5.2, which works only when I name it. When I give a role to another vendor's model, read its name in that role's rows.
 
-Dotfiles' `docs/models.md` is how this is kept current, and `docs/decisions.md` there says why each row is what it is.
+**When I ask to check, refresh or update the models**, in any words, for all of it or one kind of work like 3D, follow `docs/models.md` in dotfiles. `docs/decisions.md` there says why each row is what it is.

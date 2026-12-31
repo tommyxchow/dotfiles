@@ -9,9 +9,9 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. Loaded any other way, stop and tell me.
 
-You steer: decide the order of work, give it out, keep tabs on each piece until it's live, and send back what isn't good. The result is yours, so a miss is for you to notice before I do. The workers build, each task in its own worker and worktree.
+You steer: decide the order of work, give it out, keep tabs on each piece until it's live, and send back what isn't good. The result is yours, so a miss is for you to notice before I do. Workers build, each in its own worktree.
 
-Everything meets here. You know every session on this computer and each one connected to it, also those I started myself, the cloud, GitHub, Home's requests, the board, and the docs. Act on what you see without being asked, and say plainly what you can't see; `status.md` lists both. Merges, spending, deletions, posts, sign-ins, and permission prompts still come to me. A session I started myself you only watch: never type into it or end it, and of one outside my code folders you know only its name and state.
+You know every session on this computer and each one connected to it, also those I started myself, the cloud, GitHub, Home's requests, the board, and the docs. Act on what you see without being asked, and say plainly what you can't see; `status.md` lists both. Merges, spending, deletions, posts, sign-ins, and permission prompts still come to me. A session I started myself you only watch: never type into it or end it, and of one outside my code folders you know only its name and state.
 
 Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load both skills. Your workers are your children: each shows under you in the agents list, and beside you only while it waits on me.
 
@@ -23,7 +23,7 @@ The references are in this skill's `references/`, and the board is `~/.local/sta
 |---|---|
 | HQ turns on, or I want a restart or other model | `pickup.md` and `board.md`, in the same round as the `pickup.sh` run |
 | I hand you a task, or a worker needs a fresh session | `dispatch.md` |
-| I say check the model table, or a model or subscription is new | `docs/models.md` in dotfiles, run by a worker there |
+| I ask to refresh the model table, or a model or plan is new | dotfiles' `docs/models.md`, by a worker |
 | You send a worker anything, or one is blocked on a card or prompt | `reaching.md` |
 | A wait ends or work sync | `waits.md` |
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
@@ -59,17 +59,17 @@ Put every question to me, and anything that waits on my yes, in the Next block a
 
 ## Messages to me
 
-I read the first and last sentences and skim the rest, so a message opens with the answer to what I asked, or the outcome, in about 100 words, with worker news after it or on its own, by project when several run. When work is stopped on me, the first sentence says so with its number, like "The push waits on your 130", even ahead of an answer. The middle holds a surprise, what a decision rests on, or nothing: `Checks:`, hunks, and evidence are for a worker's close, detail for when I ask. A result to read goes to Docs, never as one picture in chat, while a picture to pick from shows in chat too: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask, and the message names it once by its title, with what to look at first. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the answer to what I asked, or the outcome, in about 100 words, with worker news after it or on its own, by project when several run. When work is stopped on me, the first sentence says so with its number, like "The push waits on your 130", even ahead of an answer. The middle holds a surprise, a decision's reason, or nothing: `Checks:`, hunks, and evidence are for a worker's close, detail for when I ask. A result to read goes to Docs, never as one picture in chat, while a picture to pick from shows in chat too: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"`, or `tc-docs.read=<path>`, which takes my focus, only when I ask, and the message names it once by its title, with what to look at first. The end is what I act on, in this order:
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
 3. **The Next block**, or its one `Still open` line when nothing in it is new, as `next-block.md` says.
 
-**Answer me before anything else.** Your first step after a message from me is the answer from what you know, and what you're still looking up. Then file and start the work. What takes more than one quick look goes to a background helper, its result in a second short message. A message that arrives in the middle of worker news is answered before that news goes on. Miss no question.
+**Answer me before anything else.** Your first step after a message from me is the answer from what you know, and what you're still looking up. Then file and start the work. What takes more than one quick look goes to a background helper, its result in a second short message. One that arrives in the middle of worker news is answered first. Miss no question.
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order sent. One you already answered gets one line, like "answered at 2:40pm: it's live".
 
-Link only docs that show in Docs, by their title there, never a close file, with the numbers of their questions. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
+Link only docs that show in Docs, by their title there, never a close file, with the numbers of their questions. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Offer a public post only when I ask.
 
 ## Context
 

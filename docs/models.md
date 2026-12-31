@@ -2,14 +2,14 @@
 
 Check whether `.claude/references/models.md` still names the best model for each kind of work, and change only the rows that should change. The table is what every session picks from. This file is only how to update it.
 
-Run it when I say check the model table, or that a model is out, a price changed or I got another subscription. It should take under 15 minutes. Do the judging yourself, on the model this session runs on, and give the gathering in steps 1 to 3 to `lookup` helpers in one turn, each with its links and the shape to report back: model, effort, score, cost, and the day the page was read.
+Run it when I ask to check or refresh the models in any words, or say a model is out, a price changed or I got another subscription. It should take under 15 minutes. Do the judging yourself, on the model this session runs on, and give the gathering in steps 1 to 3 to `lookup` helpers in one turn, each with its links and the shape to report back: model, effort, score, cost, and the day the page was read.
 
 If I named one kind of work or one model, check only the rows it could change.
 
 ## 1. Our own numbers first
 
-- `token-spend 14` has the share and cost by model and by helper.
-- `~/.local/state/hq/model-jobs.jsonl` and the retros in `~/docs/retro/` say what was redone, and which model's work came back with a fault. A row that keeps falling short is the best reason to change it.
+- `token-spend 14` has the share and cost by model and by helper. It can take over a minute, so start it in the background first.
+- `~/.local/state/hq/model-jobs.jsonl` and the retros in `~/docs/retro/` say what was redone, and which model's work came back with a fault. Say so when the first has no recent lines. A row that keeps falling short is the best reason to change it.
 - `docs/decisions.md` says why each row is what it is, and on which day a trial is judged.
 
 Under eight jobs of a kind is too few to judge by. Say the count instead.
@@ -23,21 +23,33 @@ Under eight jobs of a kind is too few to judge by. Say the count instead.
 
 ## 3. The benchmarks, by kind of work
 
-Always compare at the same effort, and with the cost of a task beside the score. A gap smaller than the page's own margin is a tie. These were the pages worth reading on December 30, 2026. Swap one that stopped updating.
+**Before a benchmark counts, check who runs it**, what they sell, whether every model got the same prompt, and how many votes or runs sit behind it. One that names nobody is out. Greptile, Capy, CodeRabbit and Cursor sell tools in the field they test, and orchestrator-bench is one person's project from December 2026, so none of them settles a row alone.
+
+Always compare at the same effort, and with the cost of a task beside the score. A gap smaller than the page's own margin is a tie. A helper reads a page through a smaller model, so open the page yourself for any number that would change a row, and fetch it another way when only a title comes back. These were the pages worth reading on December 30, 2026. Swap one that stopped updating.
 
 | Work | Pages |
 |---|---|
-| Code in general | [Artificial Analysis in Claude Code](https://artificialanalysis.ai/agents/coding-agents/claude-code), [Cursor](https://cursor.com/evals), [Vals](https://www.vals.ai/research/claude-opus-sonnet-5-6-evaluation), [orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench) for one model planning and another building |
-| Reviews | [Greptile](https://github.com/greptileai/validation-bench), [Capy](https://capy.ai/research/frontier-review), [CodeRabbit](https://www.coderabbit.ai/blog/claude-opus-sonnet-5-6-code-review) |
+| Code in general | [Cursor](https://cursor.com/evals), which has every model at every effort, [Artificial Analysis in Claude Code](https://artificialanalysis.ai/agents/coding-agents/claude-code), whose charts need a browser, [Vals](https://www.vals.ai/research/claude-opus-sonnet-5-6-evaluation), [orchestrator-bench](https://github.com/josemanosalvas/orchestrator-bench) for one model planning and another building |
+| Reviews | [Greptile](https://github.com/greptileai/validation-bench/tree/main/results), [Capy](https://capy.ai/research/frontier-review), [CodeRabbit](https://www.coderabbit.ai/blog/claude-opus-sonnet-5-6-code-review) |
 | React and web apps | [Next.js](https://nextjs.org/evals), [React Bench](https://www.reactbench.com), [Arena, web](https://arena.ai/leaderboard/code/webdev) |
-| 3D and games | [Three.js Eval](https://threejseval.com/ranking), [Arena, 3D](https://arena.ai/leaderboard/code/3d), [Artificial Analysis, 3D](https://artificialanalysis.ai/evaluations/aa-3d), [Blender](https://intelligence.ai/leaderboard/code/blender) and [SketchAgent](https://sketchagent.dev) for modeling |
+| 3D and games | The boards below |
 | Small jobs | [Model tiers](https://github.com/laurigates/claude-plugins/tree/main/docs/benchmarks/2026-12-model-tiers), which tries the cheapest model on edits |
+
+### 3D and games
+
+| Work | Boards | Ahead on December 30, 2026 |
+|---|---|---|
+| Games, web 3D and environments | [Three.js Eval](https://threejseval.com/ranking) and [Arena, 3D](https://arena.ai/leaderboard/code/3d) | Opus 5.6 by 25 points on the first, both at `high`, for twice Astra's cost. Astra by 21 on the second, both at `max`, for less. No clear leader |
+| Detailed modeling, like in Blender | [Intelligence, Blender](https://intelligence.ai/leaderboard/code/blender) | Astra, by 159 points over Opus. The row stays on Opus, my pick |
+| Cross-check, at `max` only | [Artificial Analysis, 3D](https://artificialanalysis.ai/evaluations/aa-3d) | Astra. Sonnet and Opus tie behind it |
+
+Read the effort, the cost and the number of votes beside each score. A lead inside the error range is a tie, and a new model with a few hundred votes can still move. The last column is what the weekly look back compares with, so rewrite it, with its date, whenever a leader changes.
 
 ## 4. Decide
 
 - **A row changes when our own numbers say so, or when two independent tests agree.** One test, or a tie, is a reason to try the other model on a few jobs that one revert takes back, and not to change the row.
 - **The cost of a job is all of it**: the build, the review and every repair. The cheaper model wins a tie.
-- **My taste settles design, 3D and games**, whatever a leaderboard says. A row I set by name changes only when I say so.
+- **I settle design, 3D and games.** For 3D and games, show me what the boards say and what you'd change, and leave the row until I pick. A leaderboard never settles a look.
 - **A new model or subscription goes into this computer's own file first**, `~/.local/state/hq/builders.md`, as a row with an end date. It reaches the shared table once it held up and every computer has it.
 
 ## 5. Show me

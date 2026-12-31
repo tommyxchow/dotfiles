@@ -146,6 +146,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   today's Claude model, so another vendor's model can take one when I name it.
   **3D, games and web 3D run on Opus at `high`, the same day**: "for now, let's
   settle on Opus 5.6, and then I will manually like mention Astra if needed".
+  Detailed modeling, like in Blender, has a row of its own. Astra leads there
+  (1578 against 1419 on Intelligence's board, 2026-12-30), and it stays on Opus
+  all the same, with Astra when I name it. "I'll want to know which models are best
+  overall at 3D work and be updated with that", so the weekly look back opens
+  those boards.
   The pairings follow Artificial Analysis's score and cost per task,
   where Opus 5.6 scores above Fable 5.2 at every level and costs less
   (2026-12-21), so one model is both the daily driver and the top one, and HQ runs on it too
