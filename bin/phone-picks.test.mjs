@@ -220,7 +220,7 @@ test("a picture opens as its whole file, zooms under two fingers, and says so wh
   await press(".pic");
   await until(`${state} === "no"`);
   assert.match(await js('document.getElementById("sharp").textContent'), /didn't load/);
-  assert.ok((await tryPage(browser, made.to, made)).some((what) => /whole file doesn't open/.test(what)));
+  assert.ok((await tryPage(browser, made.to, made, [PHONES[0]])).some((what) => /whole file doesn't open/.test(what)));
 });
 
 test("a takes-away line counts wherever it starts, and is marked in red", () => {
@@ -1121,7 +1121,10 @@ test("the try says when a picture doesn't open, and passes twenty questions", as
   assert.deepEqual(await tryPage(browser, file, twenty), []);
   const bad = read("## 3. Which?\n\n![Gone](broken.svg)\n\n- **a. One.**\n- **b. Two.**");
   fs.writeFileSync(file, htmlFor(bad));
-  assert.match((await tryPage(browser, file, bad)).join("\n"), /3 on a large iPhone: has a picture that doesn't open/);
+  assert.match(
+    (await tryPage(browser, file, bad, [PHONES[0]])).join("\n"),
+    /3 on a large iPhone: has a picture that doesn't open/,
+  );
 });
 
 test("words in the doc can't end the page's data early", async () => {
@@ -1149,6 +1152,7 @@ test("a doc becomes a page, and what's printed says where it goes, before and af
     `attach: ${out} as index.html\ntitle: Phone picks\nupdate: https://example.com/page\nread: once “done” is typed in the chat, get_artifact on that address gives the slug db_get needs for picks/now, and done.round there has to be ${made.round}\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`,
   );
   assert.match(fs.readFileSync(out, "utf8"), new RegExp(`"round":"${made.round}"`));
-  const again = await phonePicks(doc, { docs, folder });
+  // Every phone was tried just above, and doing it again came close to this test's minute on GitHub's Windows.
+  const again = await phonePicks(doc, { docs, folder, phones: [PHONES[0]] });
   assert.notEqual(again.round, made.round, "the same doc sent twice is two rounds");
 });

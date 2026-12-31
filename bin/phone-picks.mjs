@@ -332,11 +332,11 @@ const NEXT = 'document.getElementById("next").textContent',
   SAID = 'document.getElementById("said").textContent';
 // Answers every question the way a thumb would, on each phone, and returns what went wrong. The first thing that does is
 // saved as a picture beside the page.
-export async function tryPage(browser, file, { questions }) {
+export async function tryPage(browser, file, { questions }, phones = PHONES) {
   const wrong = [],
     shot = file.replace(/\.html$/, "-wrong.png");
   fs.rmSync(shot, { force: true });
-  for (const phone of PHONES) {
+  for (const phone of phones) {
     const page = await onPhone(browser, file, phone, { still: true }),
       { js, until, press, errors, cdp } = page;
     const say = async (where, found, typing) => {
@@ -488,7 +488,7 @@ async function split(browser, pictures, folder) {
 // Makes the page and tries it. `docs` and `chrome` are for the tests.
 export async function phonePicks(
   file,
-  { docs = path.join(os.homedir(), "docs"), folder = path.join(os.homedir(), "docs", "phone"), chrome } = {},
+  { docs = path.join(os.homedir(), "docs"), folder = path.join(os.homedir(), "docs", "phone"), chrome, phones } = {},
 ) {
   const full = path.resolve(file),
     out = path.join(path.resolve(folder), "picks.html"),
@@ -513,7 +513,7 @@ export async function phonePicks(
     const { files, warnings } = await split(browser, all, path.dirname(out));
     picks.warnings.push(...warnings);
     fs.writeFileSync(out, htmlFor(picks));
-    return { ...picks, to: out, files, wrong: await tryPage(browser, out, picks) };
+    return { ...picks, to: out, files, wrong: await tryPage(browser, out, picks, phones) };
   } finally {
     await browser.close();
   }
