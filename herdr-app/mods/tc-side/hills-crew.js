@@ -20,9 +20,9 @@ const ICON = 16, // One past the last animal is its program's icon.
   PLAIN = { icon: "icons/agent.svg" }; // And one with no icon.
 // What that mark takes over a head, with its dark edge.
 export const MARK = CELL + 1 + DOT + 2;
-export const bodyIn = ({ wears }, size) => (isPet(wears) ? measured(wears, size) : { wide: ICON, tall: ICON });
+export const bodyIn = ({ animal }, size) => (isPet(animal) ? measured(animal, size) : { wide: ICON, tall: ICON });
 // How far one comes up over its feet, with a hat on.
-export const headOf = (pet, size) => bodyIn(pet, size).tall + (holiday() && isPet(pet.wears) ? HAT : 0);
+export const headOf = (pet, size) => bodyIn(pet, size).tall + (holiday() && isPet(pet.animal) ? HAT : 0);
 
 const DRAWN = { works: "works", looks: "stands", peek: "lies", nap: "naps" };
 // Its drawing for a pose of shared/figure.js.
@@ -34,13 +34,13 @@ const WAVE = 280,
   gazeAt = (there) => ({ ms: WAVE, goes: GAZE.map((look, i) => rippling(look ?? there, i)) });
 // One that waits looks round and back.
 const ROUND = { ms: 980, goes: ["stands", "stands-left"] };
-const listOf = ({ hq = false, wears, state }, as) =>
+const listOf = ({ hq = false, animal, state }, as) =>
   hq
     ? gazeAt(as)
-    : !isPet(wears)
+    : !isPet(animal)
       ? null
       : as === "works"
-        ? MOVES[wears]
+        ? MOVES[animal]
         : as === "stands" && state === "waiting"
           ? ROUND
           : null;
@@ -80,8 +80,8 @@ export function figure(t, pet, as, size, { says = false, pat = null } = {}) {
   const app = pet.app?.icon ? pet.app : PLAIN,
     { wide, tall } = bodyIn(pet, size),
     today = holiday(),
-    isOne = isPet(pet.wears),
-    head = (isOne && headIn(pet.wears, size, as)) || { x: wide / 2, up: tall },
+    isOne = isPet(pet.animal),
+    head = (isOne && headIn(pet.animal, size, as)) || { x: wide / 2, up: tall },
     over = head.up + (isOne && today && !today.is ? HAT - CELL : 0),
     on = [];
   const isMarked = pet.state === "blocked" && !says;
@@ -117,7 +117,7 @@ export function figure(t, pet, as, size, { says = false, pat = null } = {}) {
     .w(wide)
     .h(tall)
     .flex_none()
-    .child(isOne ? petOf(pet.wears, size, as, today) : appIcon(app, ICON, t))
+    .child(isOne ? petOf(pet.animal, size, as, today) : appIcon(app, ICON, t))
     .children(on);
 }
 

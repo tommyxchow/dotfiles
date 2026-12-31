@@ -3606,7 +3606,7 @@ test("a row of the Inbox that's kept shows what it would if it were drawn again,
     "the pointer is on the list": () => row("sheet-inbox-part").handlers.on_hover(true, cx),
     "HQ words it another way": () => save(board.replace("save the rule", "save the longer rule")),
     "a new one comes": () => save(`${board}- 11. nav-menu: which font? (a, pick: serif / b: sans).\n`),
-    "its session has something on": () => (state.shared = { ...state.shared, "tc.side.worn": { t2: "wolf" } }),
+    "its session has something on": () => (state.shared = { ...state.shared, "tc.side.animals": { t2: "wolf" } }),
     "its session closes": () => (state.terminals = [hq]),
     "its session is back and stops": () =>
       (state.terminals = [hq, { address: "t2", state: "live", program: claude, name: "nav-menu", status: "blocked" }]),
@@ -13555,7 +13555,7 @@ test("HQ's own question still has its dragon once HQ has closed, and another's h
     ]),
   };
   const app = (who) => inbox.ownerNow(PICKS, who, null).app;
-  assert.deepEqual(app("hq"), { ...claude, wears: "dragon" });
+  assert.deepEqual(app("hq"), { ...claude, animal: "dragon" });
   assert.deepEqual(app("nav"), claude);
 });
 

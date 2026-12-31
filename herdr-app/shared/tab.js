@@ -16,7 +16,7 @@ import { hasMark, programMark } from "./program-mark.js";
 import { projectOf } from "./projects.js";
 import { called, isHq } from "./session-name.js";
 import { fallbackName, ownTitle } from "./titles.js";
-import { dressedAs, inLine, namesOf } from "./who.js";
+import { inLine, namesOf, withAnimal } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
 import { NEW, ringedMark, unreadDot } from "./news-dot.js";
 import { MARKS, YOURS, rowMark, stateColor, stateMark, stateName, urgency, yoursOf } from "./work-states.js";
@@ -164,7 +164,7 @@ export function tabFace(tab, panes, live) {
     others,
     icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null,
     tint: program ? Boolean(program.tint) : true,
-    wears: program?.agent ? (dressedAs(program, lead.terminal).wears ?? null) : null,
+    animal: program?.agent ? (withAnimal(program, lead.terminal).animal ?? null) : null,
     about:
       marked?.program?.agent && k
         ? {
@@ -175,7 +175,7 @@ export function tabFace(tab, panes, live) {
             agent: {
               address: k.address,
               name: nameOf(marked),
-              app: dressedAs(marked.program, marked.terminal),
+              app: withAnimal(marked.program, marked.terminal),
               get says() {
                 return report(state, k).slice(2) || null;
               },

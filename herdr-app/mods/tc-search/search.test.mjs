@@ -434,7 +434,7 @@ test("an agent's animal is its icon, and is named only beside one that has no na
   const { terminals } = STATE,
     worn = (terminal, says) => ({
       terminals: [{ ...terminal, status: "working", report: { msg: "Running the tests" } }],
-      shared: { ...STATE.shared, "tc.side.worn": { k1: "wolf" }, ...says },
+      shared: { ...STATE.shared, "tc.side.animals": { k1: "wolf" }, ...says },
     }),
     row = async (state) => (await open(state)).rows().find((one) => /Running the tests/.test(one));
   const named = { ...terminals[0], address: "k1", name: "nav-flicker" };
@@ -587,7 +587,7 @@ test("a worktree is made or opened from here, for the project of the terminal yo
 });
 
 test("a session is found by who it is, too", async () => {
-  const { type, rows } = await open({ shared: { ...STATE.shared, "tc.side.worn": { k2: "wolf" } } });
+  const { type, rows } = await open({ shared: { ...STATE.shared, "tc.side.animals": { k2: "wolf" } } });
   type("wolf");
   assert.equal(rows().length, 1);
   assert.match(rows()[0], /^Nav flicker/);

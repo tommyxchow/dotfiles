@@ -1,4 +1,4 @@
-// The animal every agent is (worn.js has which): its drawings, which are its picture wherever it's named or stands, whatever program it runs.
+// The animal every agent is (agent-animals.js has which): its drawings, which are its picture wherever it's named or stands, whatever program it runs.
 //
 // They're in tc-docs: `animal-lion-14.svg` for beside a name, on a grid of 14 with its edge around that, and the big one on a grid of 18 by 17 cells of 2px, facing right
 // with its feet on the last row, for Home. That one also lies down as it `peeks`, `naps`, `looks` round while it waits, `calls` with a paw up, and
@@ -12,7 +12,7 @@ import { div, image } from "gpui-kit";
 import { lookOf, stillOf } from "./animal-moves.js";
 import { HEAD } from "./holidays.js";
 import { CELL as HILL, measured, petOf } from "./hills-pets.js";
-import { inCoats } from "./worn.js";
+import { inCoats } from "./agent-animals.js";
 
 // How many cells `tall` it stands, how many `low`er it lies, where a day's hat sits, as the middle of its head and how far down that starts, and how far
 // in its `back` or tail begins, up where the sign of one that needs you stands. `works` is how tall it is at work, where that's more, one that `swims`
@@ -216,7 +216,7 @@ export function over(name, size, today) {
 }
 
 // One in a square of `size`, in a figure's `pose` or as any of its drawings, with what it wears `today`.
-export function animal(name, pose, size, today = null) {
+export function drawAnimal(name, pose, size, today = null) {
   // Only the hills have these two poses. Fit their near drawing on the same baseline as the large ones.
   if (pose === "sits" || pose === "faces") {
     const { wide, tall } = measured(name, "near"),

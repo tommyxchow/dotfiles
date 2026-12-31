@@ -22,7 +22,7 @@ import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stan
 import { Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { paneName } from "./shared/tab.js";
 import { called, isHq } from "./shared/session-name.js";
-import { dressedAs } from "./shared/who.js";
+import { withAnimal } from "./shared/who.js";
 
 // The sessions it lists: enough to find an old one, few enough to take in at once.
 const MOST = 5;
@@ -369,7 +369,7 @@ export class HeavySessions {
           .min_w(0)
           .gap(4)
           .children(
-            [appIcon(dressedAs(program, address), ICON, t)].filter(Boolean).map((icon) =>
+            [appIcon(withAnimal(program, address), ICON, t)].filter(Boolean).map((icon) =>
               div()
                 .flex_none()
                 .when(!k, (el) => el.opacity(0.65))

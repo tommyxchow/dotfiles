@@ -6,7 +6,7 @@
 // To change it: SPOTS is the land, SKY the air, OFTEN how much goes on. A walk is a straight line between two drawings, or two or three of them where that would
 // cross the highway (`wayTo`), and whoever is further back is drawn first. No Herdr imports, so Node can test it.
 
-import { HQ_WEARS, animalOf, isAnimal, isFlying } from "./shared/worn.js";
+import { HQ_ANIMAL, animalOf, isAnimal, isFlying } from "./shared/agent-animals.js";
 import { LAND, ROAD, groundAt } from "./hills-bay.js";
 import { chance } from "./hills-day.js";
 import { farOf, goesFar, trickAt, trickOf } from "./hills-tricks.js";
@@ -44,25 +44,25 @@ export const SPOTS = {
 };
 // Where one can be in the air, `at` such a part of the room there is from its left, and how far `up`, over the city. HQ is over everybody else, and in the
 // middle only from a sidebar so wide on, in px, since the moon stands there in a narrower one.
-/** @type {{ id: string, at: number, up: number, wears: string, least?: number }[]} */
+/** @type {{ id: string, at: number, up: number, animal: string, least?: number }[]} */
 export const SKY = [
-  { id: "over city", at: 1, up: 66, wears: HQ_WEARS },
-  { id: "over land", at: 0, up: 66, wears: HQ_WEARS },
-  { id: "over bridge", at: 0.5, up: 66, wears: HQ_WEARS, least: 400 },
-  ...[0, 0.2, 0.4, 0.6, 0.8, 1].map((at, i) => ({ id: `air ${i}`, at, up: 61, wears: "eagle" })),
+  { id: "over city", at: 1, up: 66, animal: HQ_ANIMAL },
+  { id: "over land", at: 0, up: 66, animal: HQ_ANIMAL },
+  { id: "over bridge", at: 0.5, up: 66, animal: HQ_ANIMAL, least: 400 },
+  ...[0, 0.2, 0.4, 0.6, 0.8, 1].map((at, i) => ({ id: `air ${i}`, at, up: 61, animal: "eagle" })),
 ];
-const WINGS = { [HQ_WEARS]: 72, eagle: 30 }, // How wide each is there, in px,
+const WINGS = { [HQ_ANIMAL]: 72, eagle: 30 }, // How wide each is there, in px,
   BUTTON = 44; // and what the button that folds the hills takes at the right, up where they are.
 export const AT_SEA = new Set(["dolphin", "whale", "narwhal", "octopus", "seal", "penguin", "turtle"]);
 // Small enough for the far hill, where the house's door would be as tall as they are.
 export const SMALL = new Set(["fox", "cat", "raccoon", "koala", "monkey", "dog", "eagle"]);
-const livesAt = (pet, { isSea = false, isHill = false, wears = null }) =>
-  isFlying(pet) || wears
-    ? isFlying(pet) && wears === pet.wears
-    : isSea === AT_SEA.has(pet.wears) && (!isHill || SMALL.has(animalOf(pet.wears)));
+const livesAt = (pet, { isSea = false, isHill = false, animal = null }) =>
+  isFlying(pet) || animal
+    ? isFlying(pet) && animal === pet.animal
+    : isSea === AT_SEA.has(pet.animal) && (!isHill || SMALL.has(animalOf(pet.animal)));
 // One that has a place of its own out there, and isn't in the row while there's room.
-const belongs = (pet) => isFlying(pet) || AT_SEA.has(pet.wears);
-const isHere = ({ wears }) => isAnimal(wears) || wears === HQ_WEARS;
+const belongs = (pet) => isFlying(pet) || AT_SEA.has(pet.animal);
+const isHere = ({ animal }) => isAnimal(animal) || animal === HQ_ANIMAL;
 const AT_FRONT = 40; // In px: the row there is lower than this and every spot is higher.
 const LATE = 30_000; // Later than that it's no longer news.
 const DIVES = 6; // Steps of the clock a dive takes, half of them where it goes down.
@@ -82,7 +82,7 @@ const HURRY = { ms: 140, px: 10 }, // and of one that needs you.
 
 // The spots in sight, as { id, x, up } in px, where it's `wide` and has the land `aside` cells further to the left. None is where the house and its fir stand, which
 // are at `keeps` as { x, wide } in px.
-/** @returns {{ id: string, x: number, up: number, isSea?: boolean, isHill?: boolean, wears?: string }[]} */
+/** @returns {{ id: string, x: number, up: number, isSea?: boolean, isHill?: boolean, animal?: string }[]} */
 export const spotsIn = (wide, aside, edge, keeps = null) => [
   ...Object.entries(SPOTS)
     .map(([id, { x, up, ...more }]) => ({
@@ -95,9 +95,9 @@ export const spotsIn = (wide, aside, edge, keeps = null) => [
     .filter(
       ({ x, isSea = false }) => isSea || !keeps || x + ROOM / 2 <= keeps.x || x - ROOM / 2 >= keeps.x + keeps.wide,
     ),
-  ...SKY.filter(({ least = 0 }) => wide >= least).map(({ at, up, wears, id }) => {
-    const [from, to] = [edge + WINGS[wears] / 2, wide - edge - WINGS[wears] / 2 - BUTTON];
-    return { id, wears, x: CELL * Math.round((from + at * Math.max(0, to - from)) / CELL), up: up * CELL };
+  ...SKY.filter(({ least = 0 }) => wide >= least).map(({ at, up, animal, id }) => {
+    const [from, to] = [edge + WINGS[animal] / 2, wide - edge - WINGS[animal] / 2 - BUTTON];
+    return { id, animal, x: CELL * Math.round((from + at * Math.max(0, to - from)) / CELL), up: up * CELL };
   }),
 ];
 
@@ -145,10 +145,10 @@ function pointsOn(way, px, land) {
 // The drawings of wings that beat, and of the wave along a dragon, for the `i`th step.
 const BEATS = {
   eagle: ["flies", "flies-b", "flies-c", "flies-b"],
-  [HQ_WEARS]: ["", "-b", "-c", "-d", "-e", "-f"].map((one) => `flies${one}`),
+  [HQ_ANIMAL]: ["", "-b", "-c", "-d", "-e", "-f"].map((one) => `flies${one}`),
 };
-export const beatIn = (wears, i) =>
-  BEATS[wears][((i % BEATS[wears].length) + BEATS[wears].length) % BEATS[wears].length];
+export const beatIn = (animal, i) =>
+  BEATS[animal][((i % BEATS[animal].length) + BEATS[animal].length) % BEATS[animal].length];
 
 const WAY = 8; // Steps in one of them. Smaller ones would be more to go through in a draw, and larger ones would hide more.
 export class Roam {
@@ -156,7 +156,7 @@ export class Roam {
     this.at = new Map(); // { address: a spot's id } of those that are out. Any other is in its place at the front.
     this.walks = new Map(); // { address: { from, to, points, i, ms, spot } }
     this.leaving = new Map(); // Those that walk off, as they were.
-    this.trick = null; // The one that goes on, as { address, wears, i }.
+    this.trick = null; // The one that goes on, as { address, animal, i }.
     this.pets = new Map();
     this.ran = new Set();
     this.outside = new Set();
@@ -218,7 +218,7 @@ export class Roam {
     for (const [address, id] of this.at) {
       const spot = spots.find((one) => one.id === id);
       // In a narrower sidebar the places in the air are nearer to each other, and there HQ keeps its own.
-      const isTight = spot?.wears && spot.wears !== HQ_WEARS && !this.isClear(spot);
+      const isTight = spot?.animal && spot.animal !== HQ_ANIMAL && !this.isClear(spot);
       if (isIn(address) && spot && livesAt(this.pets.get(address), spot) && !isTight) continue;
       this.at.delete(address);
       // Down from the air, or HQ has just said that it's HQ.
@@ -231,10 +231,10 @@ export class Roam {
     // The bay is where one of the sea belongs, and the air where HQ does, so each is there whenever there's room.
     for (const pet of pets.toSorted(
       (a, b) =>
-        Number(b.wears === HQ_WEARS) - Number(a.wears === HQ_WEARS) ||
+        Number(b.animal === HQ_ANIMAL) - Number(a.animal === HQ_ANIMAL) ||
         Number(this.outside.has(b.address)) - Number(this.outside.has(a.address)),
     )) {
-      const { address, wears } = pet,
+      const { address, animal } = pet,
         isOut = this.outside.has(address);
       if (this.at.has(address) || (asks(pet) && !isFlying(pet)) || !(isOut || belongs(pet))) continue;
       // One that has a place at the front makes room for one that has none.
@@ -244,7 +244,7 @@ export class Roam {
               (one) =>
                 !this.outside.has(one) &&
                 !isFlying(this.pets.get(one)) &&
-                AT_SEA.has(this.pets.get(one).wears) === AT_SEA.has(wears),
+                AT_SEA.has(this.pets.get(one).animal) === AT_SEA.has(animal),
             )
           : null;
       if (back) {
@@ -254,9 +254,9 @@ export class Roam {
         if (moves) this.sets(back, stood.get(back) ?? home(back), null, PACE);
       }
       let spot = this.freeFor(pet, 0);
-      if (!spot && wears === HQ_WEARS) {
+      if (!spot && animal === HQ_ANIMAL) {
         // There's room for one in the air only, and that's HQ.
-        for (const [one, id] of this.at) if (spots.find((its) => its.id === id)?.wears) this.at.delete(one);
+        for (const [one, id] of this.at) if (spots.find((its) => its.id === id)?.animal) this.at.delete(one);
         spot = this.freeFor(pet, 0);
       }
       if (!spot) {
@@ -328,8 +328,11 @@ export class Roam {
   isClear(spot) {
     const taken = new Set(this.at.values());
     return !this.spots.some(
-      ({ id, wears, x }) =>
-        wears && wears !== spot.wears && taken.has(id) && Math.abs(x - spot.x) < (WINGS[wears] + WINGS[spot.wears]) / 2,
+      ({ id, animal, x }) =>
+        animal &&
+        animal !== spot.animal &&
+        taken.has(id) &&
+        Math.abs(x - spot.x) < (WINGS[animal] + WINGS[spot.animal]) / 2,
     );
   }
   // A spot nobody is at or on the way to.
@@ -341,7 +344,7 @@ export class Roam {
           livesAt(pet, spot) &&
           (!only || spot.id === only) &&
           !taken.has(spot.id) &&
-          (!spot.wears || this.isClear(spot)),
+          (!spot.animal || this.isClear(spot)),
       );
     const from = [...address].reduce((sum, letter) => sum + letter.charCodeAt(0), nth);
     return free[from % (free.length || 1)] ?? null;
@@ -350,8 +353,8 @@ export class Roam {
     const end = to ?? this.placeOf(address, spot);
     if (end.x === from.x && end.up === from.up) return;
     const pet = this.pets.get(address) ?? this.leaving.get(address) ?? {},
-      isDive = AT_SEA.has(pet.wears),
-      flies = pet.wears === HQ_WEARS || pet.wears === "eagle",
+      isDive = AT_SEA.has(pet.animal),
+      flies = pet.animal === HQ_ANIMAL || pet.animal === "eagle",
       points = isDive
         ? Array.from({ length: DIVES + 1 }, (_, i) => (i < DIVES / 2 ? from : end))
         : flies
@@ -366,7 +369,7 @@ export class Roam {
       ms,
       spot,
       isDive,
-      flies: flies ? pet.wears : null,
+      flies: flies ? pet.animal : null,
     });
   }
   placeOf(address, spot = this.at.get(address) ?? null) {
@@ -396,14 +399,14 @@ export class Roam {
         isUp: Boolean(flies),
       };
     }
-    const { x, up, wears } = this.placeOf(address);
-    if (wears) return { x, up, as: "flies", isUp: true };
+    const { x, up, animal } = this.placeOf(address);
+    if (animal) return { x, up, as: "flies", isUp: true };
     if (this.trick?.address === address) {
-      const { wears, i, what } = this.trick,
-        now = trickAt(wears, i, what);
+      const { animal, i, what } = this.trick,
+        now = trickAt(animal, i, what);
       if (!now) return { x, up };
       const there = x + CELL * now.on;
-      return { x: there, up: this.under(wears, up, there) + CELL * now.up, as: now.as };
+      return { x: there, up: this.under(animal, up, there) + CELL * now.up, as: now.as };
     }
     return { x, up };
   }
@@ -414,8 +417,8 @@ export class Roam {
     return up < AT_FRONT && x >= 0 && x <= this.wide ? { x, up } : null;
   }
   // How high one is that stands `up` and goes to `x`: on the land there, or on the water.
-  under(wears, up, x) {
-    return AT_SEA.has(wears) ? up : Math.min(up, this.land(x));
+  under(animal, up, x) {
+    return AT_SEA.has(animal) ? up : Math.min(up, this.land(x));
   }
   // Every so often one of them goes somewhere or does its trick. `stays` are those who can't, `plain` a day when nobody does a trick. Says if one started.
   lives(now, { asleep, stays = [], plain = false }) {
@@ -431,7 +434,7 @@ export class Roam {
       const { calls } = this,
         hq = [...this.pets.values()].find((pet) => pet.hq && this.at.has(pet.address)),
         over = this.spots
-          .filter(({ wears }) => wears && wears === hq?.wears)
+          .filter(({ animal }) => animal && animal === hq?.animal)
           .sort((a, b) => Math.abs(a.x - calls) - Math.abs(b.x - calls))
           .find((spot) => spot.id === this.at.get(hq.address) || this.freeFor(hq, 0, spot.id));
       this.calls = null;
@@ -471,13 +474,13 @@ export class Roam {
     return this.goes;
   }
   // Some take a run at it, which only one that's out has the room for, with nobody where it comes down.
-  hasRoom({ address, wears }) {
-    if (!trickOf(wears)) return false;
-    if (!goesFar(wears)) return true;
+  hasRoom({ address, animal }) {
+    if (!trickOf(animal)) return false;
+    if (!goesFar(animal)) return true;
     if (!this.at.has(address)) return false;
     const { x, up } = this.placeOf(address),
-      ends = x + CELL * farOf(wears),
-      low = this.under(wears, up, ends);
+      ends = x + CELL * farOf(animal),
+      low = this.under(animal, up, ends);
     if (wayTo({ x, up }, { x: ends, up: low }, this).length > 2) return false;
     return (
       ends + BODY / 2 <= this.wide &&
@@ -490,14 +493,14 @@ export class Roam {
   tricks(address, what = "trick") {
     const pet = this.pets.get(address);
     if (!pet || isFlying(pet) || !this.canGo(pet) || (what === "trick" && !this.hasRoom(pet))) return false;
-    this.trick = { address, wears: pet.wears, i: 0, what };
+    this.trick = { address, animal: pet.animal, i: 0, what };
     return true;
   }
   // How long till the next step, by whoever is quickest.
   get ms() {
     return Math.min(
       ...[...this.walks.values()].map(({ ms }) => ms),
-      this.trick ? trickOf(this.trick.wears, this.trick.what).ms : Infinity,
+      this.trick ? trickOf(this.trick.animal, this.trick.what).ms : Infinity,
     );
   }
   // One step of all that goes, `ms` long. Says whether somebody got where they were going.
@@ -513,11 +516,11 @@ export class Roam {
       ends = true;
     }
     if (this.trick) {
-      const { wears, what } = this.trick;
+      const { animal, what } = this.trick;
       this.trick.late = (this.trick.late ?? 0) + ms;
-      if (this.trick.late >= trickOf(wears, what).ms) {
+      if (this.trick.late >= trickOf(animal, what).ms) {
         this.trick.late = 0;
-        if (!trickAt(wears, ++this.trick.i, what)) this.trick = null;
+        if (!trickAt(animal, ++this.trick.i, what)) this.trick = null;
       }
     }
     return ends;

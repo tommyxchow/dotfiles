@@ -49,7 +49,7 @@ import { APART, askedLine, cameLine, lineSays, saidAt, speaker } from "./shared/
 import { trade, keyStop } from "./shared/row-end.js";
 import { shortDay } from "./shared/usage.js";
 import { stateName } from "./shared/work-states.js";
-import { dressedAs, wornIn } from "./shared/who.js";
+import { withAnimal, withPastAnimal } from "./shared/who.js";
 import { PAIR, PEEK, forget, isPair, pairOf, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
 import { goTo } from "./home-parts.js";
@@ -246,7 +246,9 @@ const STUCK = { waits: "turn", pausing: "waiting", waiting: "waiting", blocked: 
 export function replyOf(ask, view, { its, project, check, waits, place, has }, now = Date.now()) {
   const { stands, by, went, at } = ask,
     whom = by ? called(by, its?.address) : null,
-    app = by ? (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(by.toLowerCase()), by)) : null,
+    app = by
+      ? (withAnimal(its?.program, its?.address) ?? withPastAnimal(view.log.apps?.names.get(by.toLowerCase()), by))
+      : null,
     day = stands === "next" && fromDay(ask, now),
     // What it waits for, or who has it. With neither its words say that nobody does.
     first = waits
@@ -313,7 +315,9 @@ export function standsNow(ask, view, sessions, place, checks) {
       `after question${ask.questions.length > 1 ? "s" : ""} ${ask.questions.join(" and ")}`,
     project = askIn(ask),
     app =
-      whom && (dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(ask.by.toLowerCase()), ask.by));
+      whom &&
+      (withAnimal(its?.program, its?.address) ??
+        withPastAnimal(view.log.apps?.names.get(ask.by.toLowerCase()), ask.by));
   return {
     place,
     isYours: ask.stands === "needs-you" && !isAway,

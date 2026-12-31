@@ -71,7 +71,7 @@ const CLEAR = 3; // Between its feet and the mark, which can stand a px over the
 function walk(t, agent, room, view, turned = false) {
   const { address, steps, state, wrong } = agent,
     { size, under } = walkerOf(agent),
-    body = hasMark({ ...agent.app, wears: agent.wears });
+    body = hasMark({ ...agent.app, animal: agent.animal });
   const now = steps ? steps.findIndex(({ at }) => at === "now") : -1,
     at = !steps ? 0 : now < 0 ? steps.length - 1 : now,
     stand = (steps ? STEPS_H + CLEAR : 0) - under,

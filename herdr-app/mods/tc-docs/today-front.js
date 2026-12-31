@@ -7,9 +7,9 @@
 import { h_flex, v_flex } from "gpui-base";
 import { div, image } from "gpui-kit";
 import { clock, count } from "./shared/format.js";
-import { animal } from "./shared/animals.js";
+import { drawAnimal } from "./shared/animals.js";
 import { isAbout } from "./shared/activity.js";
-import { isDrawn } from "./shared/worn.js";
+import { isDrawn } from "./shared/agent-animals.js";
 import { changeOf } from "./shared/work-rows.js";
 import { openChange } from "./shared/open-changes.js";
 import { called } from "./shared/session-name.js";
@@ -129,9 +129,9 @@ export function liveOn({ front, phase, at }, work, items, waiting) {
     working = [
       ...active
         .filter(({ name }) => !plan.some((item) => item.by === name && item.stands === "working"))
-        .map(({ name, app, wears, task, says }) => ({
+        .map(({ name, app, animal, task, says }) => ({
           by: name,
-          app: { icon: app?.icon, wears },
+          app: { icon: app?.icon, animal },
           title: task || says || called(name),
         })),
       ...(front.working ?? []).filter(
@@ -787,7 +787,7 @@ export class TodayFront {
               .left(12)
               .top(16)
               .size(90)
-              .child(animal("fox", "stands", 90)),
+              .child(drawAnimal("fox", "stands", 90)),
           ),
       )
       .child(
@@ -1445,9 +1445,9 @@ export class TodayFront {
               .items_center()
               .justify_center()
               .child(
-                size === 30 && isDrawn(app.wears)
-                  ? animal(app.wears, "works", size)
-                  : app?.icon || isDrawn(app?.wears)
+                size === 30 && isDrawn(app.animal)
+                  ? drawAnimal(app.animal, "works", size)
+                  : app?.icon || isDrawn(app?.animal)
                     ? programMark(app, size, t.muted)
                     : div().size(5).rounded_full().bg(t.dim),
               ),

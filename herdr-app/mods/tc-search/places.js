@@ -19,7 +19,7 @@ import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from ".
 import { fallbackName, nameOf, plainly, spoken } from "./shared/titles.js";
 import { SHELLS_ONLY, isLimited, waitingOn } from "./shared/waiting.js";
 import { GROUPS, groupOf, urgency } from "./shared/work-states.js";
-import { dressedAs, inLine, namesOf } from "./shared/who.js";
+import { inLine, namesOf, withAnimal } from "./shared/who.js";
 
 const PAGE_WORDS = {
   home: "overview dashboard today usage commits needs you",
@@ -80,7 +80,7 @@ export function agentItems(t, typed) {
         title,
         note: inLine(beside, says || (place === own ? "" : place)),
         more: `${own} ${quiet ?? ""} agent session ${k.program?.name ?? ""} ${folder} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`,
-        lead: appIcon(dressedAs(k.program, k.address), ICON, t),
+        lead: appIcon(withAnimal(k.program, k.address), ICON, t),
         state,
         since: k.created_ms ?? 0,
         go: () => goToSession(k.address),
@@ -158,7 +158,7 @@ export function placeItems(t) {
             .filter((name, i, both) => name !== title && both.indexOf(name) === i)
             .join(", "),
           more: `pane terminal ${pane.program?.name ?? ""} ${face.name} ${space.name}`,
-          lead: appIcon(dressedAs(pane.program, pane.terminal), ICON, t),
+          lead: appIcon(withAnimal(pane.program, pane.terminal), ICON, t),
           go: () => run("pane.focus", { pane: pane.pane }),
         });
       }

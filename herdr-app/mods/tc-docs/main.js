@@ -179,7 +179,7 @@ import {
   wentTogether,
 } from "./tidy-tabs.js";
 import { nextOf } from "./next.js";
-import { dressedAs, inLine, namesOf, putFirst, wornIn } from "./shared/who.js";
+import { inLine, namesOf, putFirst, withAnimal, withPastAnimal } from "./shared/who.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
@@ -10603,8 +10603,8 @@ export default class Docs extends View {
       face: (by) => {
         const its = this.sessions?.named(by);
         return (
-          dressedAs(terminals().find(({ address }) => address === its?.address)?.program, its?.address) ??
-          wornIn(this.activity.log.apps?.names.get(by.toLowerCase()), by) ??
+          withAnimal(terminals().find(({ address }) => address === its?.address)?.program, its?.address) ??
+          withPastAnimal(this.activity.log.apps?.names.get(by.toLowerCase()), by) ??
           null
         );
       },

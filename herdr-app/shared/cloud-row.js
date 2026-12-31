@@ -8,7 +8,7 @@ import { pageOf } from "./pages.js";
 import { agentIcon } from "./plays.js";
 import { sinceSaid, stepsOf } from "./steps.js";
 import { bare } from "./titles.js";
-import { dressedAs, namesOf } from "./who.js";
+import { namesOf, withAnimal } from "./who.js";
 import { stepState } from "./work-states.js";
 
 export const inPlace = (row) => row?.place ?? "the cloud";
@@ -82,7 +82,7 @@ const UNKNOWN = { icon: pageOf("agents").icon, tint: true };
 export const programOf = (row) => (row.other ? UNKNOWN : HARNESSES.claude);
 // The animal it is, as an agent of this computer has. `moving` is where in its move it is (plays.js).
 export const cloudMark = (t, row, moving = (_move) => null) =>
-  agentIcon(t, dressedAs(programOf(row), row.id), restOf(row), moving);
+  agentIcon(t, withAnimal(programOf(row), row.id), restOf(row), moving);
 // `since` is of what was last seen, so it's only how long it rests where that's still so: one nobody knows of isn't asleep.
 const restOf = (row) => {
   const state = standsNow(row) ?? "idle";

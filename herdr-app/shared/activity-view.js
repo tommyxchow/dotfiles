@@ -31,7 +31,7 @@ import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { workedOut } from "./worked-out.js";
 import { nowOf } from "./asked-now.js";
-import { wornIn } from "./who.js";
+import { withPastAnimal } from "./who.js";
 import { earlier, lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
@@ -507,7 +507,7 @@ export const sinceLine = (t, line, { now = Date.now(), size = TEXT, gap = 8 } = 
 export const appOf = ({ entries, names }, { id, by }, live) => {
   if (!by) return null;
   const its = live.get(by);
-  return wornIn(entries.get(id) ?? its?.program ?? names.get(by.toLowerCase()), by, its) || null;
+  return withPastAnimal(entries.get(id) ?? its?.program ?? names.get(by.toLowerCase()), by, its) || null;
 };
 
 // The line that joins the kinds down a day, so it reads as one: a piece from under each icon to the next one, a little off

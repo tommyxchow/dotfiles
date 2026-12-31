@@ -259,7 +259,7 @@ function today(home, put, scene) {
       live = single ? [stories[3]] : stories.slice(0, finished),
       working = facts.working
         .slice(0, scene === "working" ? 2 : scene === "first-hour" ? 1 : 0)
-        .map((one, i) => ({ ...one, app: { wears: i ? "panda" : "tiger" } })),
+        .map((one, i) => ({ ...one, app: { animal: i ? "panda" : "tiger" } })),
       day = !planned ? before.day : scene === "monday" || scene === "return" ? "2026-12-18" : "2026-12-21",
       now = !planned
         ? scene === "past"

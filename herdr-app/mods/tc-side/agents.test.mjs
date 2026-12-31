@@ -48,7 +48,7 @@ function context() {
 }
 
 const claude = { name: "Claude Code", key: "claude", agent: true };
-const { characterOf } = await import("../../shared/worn.js"),
+const { characterOf } = await import("../../shared/agent-animals.js"),
   { asleep } = await import("../../shared/figure.js");
 const agent = (address, status, extra = {}) => ({
   address,
@@ -353,7 +353,7 @@ async function waiters(t, all, { persist = false } = {}) {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     list = new AgentList(context().cx, persist);
   list.width = 480;
-  host.state.shared["tc.side.worn"] = Object.fromEntries(
+  host.state.shared["tc.side.animals"] = Object.fromEntries(
     Object.keys(all).map((address, i) => [address, ["dog", "cat", "fox", "horse"][i]]),
   );
   return {
@@ -734,8 +734,8 @@ test("an agent of any program is an animal, also one Herdr has no icon for, and 
   const { AgentList } = await loadMod("tc-side/agents.js"),
     list = new AgentList(context().cx, true),
     pets = list.pets();
-  assert.equal(new Set(pets.map(({ wears }) => wears)).size, 5);
-  assert.ok(pets.every(({ wears }) => characterOf(wears)));
+  assert.equal(new Set(pets.map(({ animal }) => animal)).size, 5);
+  assert.ok(pets.every(({ animal }) => characterOf(animal)));
   assert.deepEqual(
     Object.fromEntries(list.forHome().map(({ address, model }) => [address, model])),
     Object.fromEntries(Object.entries(runs).map(([address, [, , says]]) => [address, says])),
@@ -753,7 +753,7 @@ test("a new OpenCode row leaves out the program-only line and picks up its sessi
     spaces: space(["tab-t1"]),
     localStorage: { "idle.open": "true" },
     shared: {
-      "tc.side.worn": { t1: "giraffe" },
+      "tc.side.animals": { t1: "giraffe" },
       "tc.projects": { active: ["billing", "shop"], of: {}, names: {}, spaces: {} },
     },
   });
@@ -1075,7 +1075,7 @@ test("the card over a folded group names each session and dresses its icon as it
   const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
     k = { address: "t1", state: "live", name: "calm-antivirus", program };
   reset({ agents: [], terminals: [k], spaces: [] });
-  host.state.shared["tc.side.worn"] = { t1: "wolf" };
+  host.state.shared["tc.side.animals"] = { t1: "wolf" };
   const { AgentList } = await loadMod("tc-side/agents.js"),
     card = new AgentList(context().cx, false).groupCard(theme(), "Nothing new", [
       { k, address: "t1", program, status: "idle", name: "calm-antivirus" },
@@ -1319,7 +1319,7 @@ test("the folded sidebar's list of agents says what the open one does: each head
 async function workingList(helpers = []) {
   const worker = agent("t1", "working"),
     page = await agentsPart([worker], {
-      shared: { "tc.side.worn": { t1: "dog" } },
+      shared: { "tc.side.animals": { t1: "dog" } },
       window: { visible: true, active: true },
       terminals: [{ ...worker, state: "live" }, ...helpers],
     });
@@ -1500,7 +1500,7 @@ for (const kind of ["svg", "image"]) {
       { at, cx, over, list } = await folded(agents, {
         props: { part: "lists" },
         terminals: agents.map((a) => ({ ...a, state: "live", labels: {} })),
-        shared: kind === "image" ? { "tc.side.worn": { t1: "wolf", t2: "lion" } } : {},
+        shared: kind === "image" ? { "tc.side.animals": { t1: "wolf", t2: "lion" } } : {},
       }),
       cell = at("agents-counts");
     assert.equal(findAll(find(cell, "agents-face"), (el) => el.kind === kind).length, 1);
@@ -1530,7 +1530,7 @@ test("the folded list draws a working animal on its own and stops when the list 
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const worker = agent("t1", "working"),
     { side, cx, over, list } = await folded([worker], {
-      shared: { "tc.side.worn": { t1: "dog" } },
+      shared: { "tc.side.animals": { t1: "dog" } },
       window: { visible: true, active: true },
       terminals: [{ ...worker, state: "live" }],
     });
@@ -2668,7 +2668,7 @@ test("on the hills HQ is the dragon, and one that's only called hq is like anyon
       list.rows(theme());
       return list
         .pets()
-        .filter(({ wears }) => wears === "dragon")
+        .filter(({ animal }) => animal === "dragon")
         .map(({ address, hq }) => [address, hq]);
     };
   assert.deepEqual(capsOf({ "tc.agent": "hq" }), [["t1", true]]);

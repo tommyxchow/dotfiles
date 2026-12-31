@@ -123,7 +123,7 @@ export class Cloud {
     const { rows } = this;
     return rows.length ? groupOf(rows, this.checked ? `Checked ${ago(this.checked, now)}` : null) : null;
   }
-  // Each as one to be an animal (worn.js), with the one it was, and `keeps` writes down who each is now.
+  // Each as one to be an animal (agent-animals.js), with the one it was, and `keeps` writes down who each is now.
   crew() {
     this.animals ??= keptAnimals();
     return this.rows.map(({ id, name, started }) => ({
@@ -133,10 +133,10 @@ export class Cloud {
       label: this.animals[id],
     }));
   }
-  keeps(worn) {
-    const came = this.crew().filter(({ address, label }) => worn[address] && worn[address] !== label);
+  keeps(animals) {
+    const came = this.crew().filter(({ address, label }) => animals[address] && animals[address] !== label);
     if (!came.length) return;
-    const all = { ...this.animals, ...Object.fromEntries(came.map(({ address }) => [address, worn[address]])) };
+    const all = { ...this.animals, ...Object.fromEntries(came.map(({ address }) => [address, animals[address]])) };
     this.animals = Object.fromEntries(Object.entries(all).slice(-ANIMALS_KEPT));
     localStorage.setItem(ANIMALS, JSON.stringify(this.animals));
   }

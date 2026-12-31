@@ -96,7 +96,7 @@ function turningIn(t, row, top, columns, table, room) {
 function line(t, row, columns, table, room, clicks, turned = false) {
   const [stands, color] = nowOf(t, row),
     who = clicks.says(row.id) ?? stands,
-    app = rowAnimal(t, { ...row.app, wears: row.wears }, row),
+    app = rowAnimal(t, { ...row.app, animal: row.animal }, row),
     { lead, quiet: beside, isTurned } = namesOf(row.name, row.id),
     repeated = !table && !row.steps && who === stateName(row.state),
     says = columns.who > 0 || repeated ? (row.task === who ? null : goalOf(row)) : who,

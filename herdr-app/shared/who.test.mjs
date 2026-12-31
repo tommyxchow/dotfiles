@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { WORN, breedOf } = await loadMod("../shared/worn.js"),
+const { WHICH_ANIMAL, breedOf } = await loadMod("../shared/agent-animals.js"),
   { plainly } = await loadMod("../shared/titles.js"),
   { called, toldAs } = await loadMod("../shared/session-name.js"),
-  { besides, breedAt, dressedAs, namesOf, putFirst, wearsAt, whoIs, wornIn } = await loadMod("../shared/who.js"),
+  { besides, breedAt, withAnimal, namesOf, putFirst, animalAt, whoIs, withPastAnimal } =
+    await loadMod("../shared/who.js"),
   agent = { name: "Claude Code", key: "claude", agent: true },
   here = (...terminals) => {
     host.state.terminals = terminals.map((k) => ({ state: "live", program: agent, labels: {}, ...k }));
@@ -57,7 +58,7 @@ test("HQ stays HQ, a folder keeps its own spelling, and what goes to an agent ha
 
 test("the task comes first with who it is quiet beside it, and the switch turns that round", () => {
   here({ address: "t1", name: "calm-antivirus" }, { address: "t2", name: "nav" });
-  host.state.shared = { [WORN]: { t1: "wolf" } };
+  host.state.shared = { [WHICH_ANIMAL]: { t1: "wolf" } };
   assert.equal(whoIs("t1"), "Wolf");
   assert.deepEqual(namesOf("calm-antivirus", "t1"), { lead: "Calm antivirus", quiet: "Wolf", isTurned: false });
   assert.deepEqual(namesOf("nav", "t2"), { lead: "Nav", quiet: null, isTurned: false });
@@ -71,26 +72,26 @@ test("the task comes first with who it is quiet beside it, and the switch turns 
 
 test("one the sidebar wrote down before the animals has its animal at once", () => {
   here({ address: "t1", name: "calm-antivirus" });
-  host.state.shared = { [WORN]: { t1: "scarf" } };
+  host.state.shared = { [WHICH_ANIMAL]: { t1: "scarf" } };
   assert.equal(whoIs("t1"), "Wolf");
-  assert.equal(dressedAs(agent, "t1").wears, "wolf");
+  assert.equal(withAnimal(agent, "t1").animal, "wolf");
 });
 
 test("a dog is Dog in every list and says its breed on its card, and one written down as a dog long ago has a coat too", () => {
   here({ address: "t1", name: "calm-antivirus" });
-  host.state.shared = { [WORN]: { t1: "headphones" } };
+  host.state.shared = { [WHICH_ANIMAL]: { t1: "headphones" } };
   assert.equal(whoIs("t1"), "Dog");
   assert.match(breedAt("t1"), /^(Golden retriever|American Eskimo|Border collie)$/);
-  assert.equal(breedAt("t1"), breedOf(wearsAt("t1")));
+  assert.equal(breedAt("t1"), breedOf(animalAt("t1")));
   assert.equal(breedAt("gone"), null);
 });
 
 test("HQ is a dragon and has no character's name, also when it was somebody before it said it's HQ", () => {
   here({ address: "t1", name: "hq", labels: { "tc.agent": "hq" } });
-  host.state.shared = { [WORN]: { t1: "lion" } };
+  host.state.shared = { [WHICH_ANIMAL]: { t1: "lion" } };
   assert.equal(whoIs("t1"), null);
-  assert.equal(wearsAt("t1"), "dragon");
-  assert.deepEqual(dressedAs(agent, "t1"), { ...agent, wears: "dragon" });
+  assert.equal(animalAt("t1"), "dragon");
+  assert.deepEqual(withAnimal(agent, "t1"), { ...agent, animal: "dragon" });
   assert.deepEqual(namesOf("hq", "t1"), { lead: "HQ", quiet: null, isTurned: false });
 });
 
@@ -98,21 +99,21 @@ test("only HQ is the dragon: not a session that's called that, nor one that was 
   here({ address: "t1", name: "hq" }, { address: "t2", name: "hq", labels: { "tc.agent": "hq-retired" } });
   host.state.shared = {};
   for (const address of ["t1", "t2", "gone", null]) {
-    assert.equal(wearsAt(address), null, address);
-    assert.equal(dressedAs(agent, address), agent);
+    assert.equal(animalAt(address), null, address);
+    assert.equal(withAnimal(agent, address), agent);
   }
 });
 
 test("what's past has the plain icon, as anyone's task there is over, and HQ's is its dragon", () => {
-  assert.equal(wornIn(agent, "calm-antivirus"), agent);
-  assert.deepEqual(wornIn(agent, "hq"), { ...agent, wears: "dragon" });
-  assert.equal(wornIn(null, "hq"), null, "none for one whose program isn't known");
-  assert.equal(wornIn(agent, null), agent);
+  assert.equal(withPastAnimal(agent, "calm-antivirus"), agent);
+  assert.deepEqual(withPastAnimal(agent, "hq"), { ...agent, animal: "dragon" });
+  assert.equal(withPastAnimal(null, "hq"), null, "none for one whose program isn't known");
+  assert.equal(withPastAnimal(agent, null), agent);
 });
 
 test("a name you gave a tab leads it either way round, with who's in it beside that", () => {
   here({ address: "t1", name: "calm-antivirus" });
-  host.state.shared = { [WORN]: { t1: "wolf" } };
+  host.state.shared = { [WHICH_ANIMAL]: { t1: "wolf" } };
   putFirst(true);
   assert.deepEqual(namesOf("release", "t1", true), { lead: "release", quiet: "Wolf", isTurned: false });
   putFirst(false);
@@ -125,8 +126,8 @@ test("a program we have no icon for has its animal wherever a session is named, 
     { AgentList } = await loadMod("tc-side/agents.js"),
     program = { name: "Newcomer", key: "newcomer", agent: true };
   here({ address: "t1", name: "tax-rules", program }, { address: "t2", name: "nobody", program });
-  host.state.shared = { [WORN]: { t1: "lion" } };
-  const app = dressedAs(program, "t1");
+  host.state.shared = { [WHICH_ANIMAL]: { t1: "lion" } };
+  const app = withAnimal(program, "t1");
   assert.deepEqual(
     pieces("Tax rules is done", [{ name: "Tax rules", app }]).map((one) => one.text),
     ["Tax rules", " is done"],

@@ -1591,7 +1591,7 @@ export class ActivityPage {
               isStory(row) ? storyKey(row) : titleOf(row),
               whose(row, this.usual),
               appOf(this.visibleLog.apps, row, this.live)?.name,
-              appOf(this.visibleLog.apps, row, this.live)?.wears,
+              appOf(this.visibleLog.apps, row, this.live)?.animal,
               this.live.has(row.by),
               last,
               heading,

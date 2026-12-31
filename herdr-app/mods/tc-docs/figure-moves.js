@@ -9,7 +9,7 @@
 
 import { div } from "gpui-kit";
 import { MOVES, drawingsOf, stillOf } from "./shared/animal-moves.js";
-import { CELL, animal } from "./shared/animals.js";
+import { CELL, drawAnimal } from "./shared/animals.js";
 import { animalPose, bodyOf, dressed, poseOf, zs } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { HELD, isStill } from "./shared/motion.js";
@@ -131,7 +131,7 @@ export function movingFigure(
         .left(CELL * frame.on)
         .top(-CELL * frame.up)
         .size(size)
-        .child(animal(who.animal, frame.as, size, today)),
+        .child(drawAnimal(who.animal, frame.as, size, today)),
     );
   if (!cheers) return box.child(faced ? stands() : body()).children(unseen(who?.animal, frame, size, today));
   // Its other poses and what it hops in are there from one draw before the hop, as those of its work are.

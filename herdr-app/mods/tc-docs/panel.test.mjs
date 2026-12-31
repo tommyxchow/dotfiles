@@ -3198,7 +3198,7 @@ test("under a doc's title its session has its animal as an icon, and that one's 
         ...here,
         terminals: [session("t9", "builtins-audit")],
         panes: [{ pane: "p4", terminal: "t9", tab: "x" }],
-        shared: { "tc.side.worn": { t9: "wolf" }, "tc.names.first": first },
+        shared: { "tc.side.animals": { t9: "wolf" }, "tc.names.first": first },
       },
     );
     docs.show(key(BUILTINS), cx);

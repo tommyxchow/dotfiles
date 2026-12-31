@@ -360,7 +360,7 @@ test("the same icon leads an agent's row and its card, with its move in it, and 
       asked.push(move);
       return null;
     },
-    icon = (wears, is) => agentIcon(t, { ...claude, wears }, is, moving),
+    icon = (animal, is) => agentIcon(t, { ...claude, animal }, is, moving),
     hours = Date.now() - 3_600_000;
   assert.match(screenOf(icon("dog", { state: "working", since: hours })), /animal-dog-14/);
   assert.deepEqual(asked.at(-1), MOVES.dog);
@@ -382,7 +382,7 @@ test("the card that opens says which dog it is, and the one on a page says Dog",
   const { cardFacts, cardHead } = await loadMod("../shared/agent-card.js"),
     { breedAt } = await loadMod("../shared/who.js"),
     app = { icon: "icons/claude.svg", name: "Claude Code", agent: true };
-  host.reset({ shared: { "tc.side.worn": { t9: "dog" } } });
+  host.reset({ shared: { "tc.side.animals": { t9: "dog" } } });
   const facts = () =>
       cardFacts(t, { address: "t9", name: "nav-flicker", app, state: "working", since: 1 }, null, () => null),
     says = (picks) => text(cardHead(theme(), facts(), picks));
@@ -395,16 +395,16 @@ test("on a card the animal is the small icon on its name's line, and every line 
   const { COLUMN, cardFacts, cardHead } = await loadMod("../shared/agent-card.js"),
     { ICON } = await loadMod("../shared/look.js"),
     app = { icon: "icons/claude.svg", name: "Claude Code", agent: true };
-  for (const [wears, state] of [
+  for (const [animal, state] of [
     ["dog", "working"],
     ["dog", "blocked"],
     ["dragon", "done"],
   ])
-    for (const as of [null, stillOf(wears)]) {
+    for (const as of [null, stillOf(animal)]) {
       host.reset({
-        shared: { "tc.side.worn": wears === "dragon" ? {} : { t9: wears } },
+        shared: { "tc.side.animals": animal === "dragon" ? {} : { t9: animal } },
         terminals:
-          wears === "dragon" ? [{ address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: app }] : [],
+          animal === "dragon" ? [{ address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: app }] : [],
       });
       const facts = cardFacts(
           t,
@@ -413,8 +413,8 @@ test("on a card the animal is the small icon on its name's line, and every line 
           () => as && { as, on: 0, up: 0, next: [] },
         ),
         [name, ...under] = kids(cardHead(theme(), { ...facts, note: "in shop" }));
-      assert.equal(style(facts.icon, "size"), ICON, wears);
-      assert.match(screenOf(facts.icon), new RegExp(`animal-${wears}`));
+      assert.equal(style(facts.icon, "size"), ICON, animal);
+      assert.match(screenOf(facts.icon), new RegExp(`animal-${animal}`));
       assert.equal(kids(kids(name)[0])[0], facts.icon);
       assert.deepEqual(
         under.map((line) => style(line, "pl")),

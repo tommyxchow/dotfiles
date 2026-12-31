@@ -35,7 +35,7 @@ import { opened, stateColor, stateMark, stateName, stateWords, stepState, timeSa
 import { pretty } from "./pretty.js";
 import { lookOf } from "./look.js";
 import { taskWords, whoWords } from "./names.js";
-import { besides, breedAt, dressedAs, namesOf } from "./who.js";
+import { besides, breedAt, namesOf, withAnimal } from "./who.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = LINE_HIGH;
@@ -90,7 +90,7 @@ export const cardFacts = (
 ) => ({
   id: address,
   name,
-  icon: app && agentIcon(t, dressedAs(app, address), { state, since, sleeps, finished }, moving),
+  icon: app && agentIcon(t, withAnimal(app, address), { state, since, sleeps, finished }, moving),
   state,
   ...stands(state, { since, worked, shippedAt, quiet: state === "working" ? quiet : "" }),
   task,

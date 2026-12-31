@@ -31,7 +31,7 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { fallbackName, nameOf, spoken } from "./shared/titles.js";
 import { LIVE, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
 import { NAME_WIDER, taskWords, whoWords } from "./shared/names.js";
-import { dressedAs, namesOf, whoIs } from "./shared/who.js";
+import { namesOf, whoIs, withAnimal } from "./shared/who.js";
 
 const PAD = 14,
   GAP = 10,
@@ -125,7 +125,7 @@ export default class SessionHead extends View {
       now = stepState(state, wrong),
       { name: at } = (!needs && step) || { name: stateName(state) ?? "" },
       stands = ICON + 4 + textPx(at, TEXT) + (needs ? 8 : 2),
-      app = appIcon(dressedAs(k?.program, k?.address), ICON, t),
+      app = appIcon(withAnimal(k?.program, k?.address), ICON, t),
       where = [
         k?.cwd && folderPath(k.cwd),
         this.branch && `On ${this.branch}`,

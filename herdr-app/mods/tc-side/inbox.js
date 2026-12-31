@@ -225,7 +225,7 @@ import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
 import { unlessCut } from "./shared/unless-cut.js";
 import { checkFolder, watchFolder } from "./shared/where.js";
-import { dressedAs, namesOf, wornIn } from "./shared/who.js";
+import { namesOf, withAnimal, withPastAnimal } from "./shared/who.js";
 
 const TITLE = "Inbox",
   KEEP = "Keep it as it is",
@@ -1027,7 +1027,7 @@ export class Inbox {
         const command = !early && kidStatus(k) === "blocked" && /^approve Bash: (.+)$/s.exec(report)?.[1];
         return {
           address: k.address,
-          app: dressedAs(k.program, k.address),
+          app: withAnimal(k.program, k.address),
           ...(command && { command }),
           own: own || "An agent",
           name: called(own, k.address) || "An agent",
@@ -1678,7 +1678,7 @@ export class Inbox {
   ran({ app, address }) {
     return {
       app: hasMark(app)
-        ? { name: app.name, icon: app.icon, tint: Boolean(app.tint), ...(app.wears && { wears: app.wears }) }
+        ? { name: app.name, icon: app.icon, tint: Boolean(app.tint), ...(app.animal && { animal: app.animal }) }
         : null,
       runs: Boolean(address),
     };
@@ -3907,7 +3907,10 @@ export class Inbox {
     if (its.address) this.goals.set(its.name, goalOf(this.sessions.find((k) => k.address === its.address)));
     return {
       ...its,
-      app: dressedAs(its.app, its.address) ?? wornIn(this.apps.names.get(its.name.toLowerCase()), its.name) ?? null,
+      app:
+        withAnimal(its.app, its.address) ??
+        withPastAnimal(this.apps.names.get(its.name.toLowerCase()), its.name) ??
+        null,
       goal: this.goals.get(its.name) ?? "",
       project: projectOf(its),
     };

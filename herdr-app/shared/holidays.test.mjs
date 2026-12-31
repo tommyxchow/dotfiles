@@ -6,7 +6,7 @@ import "../test/fake-host.mjs";
 
 const { HOLIDAYS, LUNAR, holiday } = await import("./holidays.js"),
   { CHARACTERS } = await import("./figure.js"),
-  { LOOKS } = await import("./worn.js");
+  { LOOKS } = await import("./agent-animals.js");
 const at = (...date) => holiday(new Date(...date))?.name ?? null;
 
 test("each holiday starts and ends at this computer's own midnight, wherever it is", () => {

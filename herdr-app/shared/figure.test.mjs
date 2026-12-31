@@ -6,7 +6,7 @@ import { findAll, loadMod, theme } from "../test/fake-host.mjs";
 
 const { CHARACTERS, asleep, bodyOf, overhead, poseOf, reaches, reporterOf, signAt } = await import("./figure.js"),
   { HOLIDAYS } = await import("./holidays.js"),
-  { HQ_WEARS, LOOKS } = await import("./worn.js"),
+  { HQ_ANIMAL, LOOKS } = await import("./agent-animals.js"),
   { stillOf } = await import("./animal-moves.js"),
   { Motion } = await import("./motion.js"),
   { appIcon } = await import("./app-icon.js"),
@@ -39,19 +39,19 @@ test("an agent is the same animal on Home and on the hills, whatever it does and
   for (const day of DAYS) {
     t.mock.timers.setTime(day.getTime());
     for (const icon of [...Object.keys(CHARACTERS), "icons/agent.svg", null])
-      for (const wears of LOOKS)
+      for (const animal of LOOKS)
         for (const state of ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"]) {
-          const agent = { address: "a", name: "nav", app: icon && { icon }, state, wears, since: day - 60 * 60_000 },
+          const agent = { address: "a", name: "nav", app: icon && { icon }, state, animal, since: day - 60 * 60_000 },
             th = new Motion().on(theme(), null),
-            why = `${icon} ${wears} ${state} on ${day.toDateString()}`;
+            why = `${icon} ${animal} ${state} on ${day.toDateString()}`;
           const onSheet = state === "wrong" || state === "blocked";
           assert.ok(
             filesOf(onHome(th, agent)).some((name) =>
-              onSheet ? name === `hills-${wears}` : name.startsWith(`animal-${wears}-`),
+              onSheet ? name === `hills-${animal}` : name.startsWith(`animal-${animal}-`),
             ),
             why,
           );
-          assert.ok(filesOf(onHills(th, agent, day.getTime())).includes(`hills-${wears}`), why);
+          assert.ok(filesOf(onHills(th, agent, day.getTime())).includes(`hills-${animal}`), why);
           compared++;
         }
   }
@@ -63,7 +63,7 @@ test("HQ is its dragon on both too, with the day's hat on, whatever it runs", (t
   for (const day of DAYS)
     for (const icon of Object.keys(CHARACTERS)) {
       t.mock.timers.setTime(day.getTime());
-      const hq = { address: "a", name: "hq", app: { icon }, state: "working", hq: true, wears: HQ_WEARS },
+      const hq = { address: "a", name: "hq", app: { icon }, state: "working", hq: true, animal: HQ_ANIMAL },
         th = new Motion().on(theme(), null),
         files = filesOf(onHome(th, hq, 36)),
         { is = "stands", wears = [] } = HOLIDAYS.find((one) => one.on(day)) ?? {},
@@ -76,10 +76,10 @@ test("HQ is its dragon on both too, with the day's hat on, whatever it runs", (t
 
 test("one past the last animal is its program's icon on the hills, as small as they are", () => {
   const th = new Motion().on(theme(), null);
-  assert.deepEqual(filesOf(onHills(th, { state: "working", app: { icon: "icons/codex.svg" }, wears: null })), [
+  assert.deepEqual(filesOf(onHills(th, { state: "working", app: { icon: "icons/codex.svg" }, animal: null })), [
     "codex",
   ]);
-  assert.deepEqual(filesOf(onHills(th, { state: "working", app: null, wears: null })), ["bot"]);
+  assert.deepEqual(filesOf(onHills(th, { state: "working", app: null, animal: null })), ["bot"]);
 });
 
 test("a still picture tells who works, who waits, who calls you and who rests, and nobody has a tool", () => {
@@ -110,8 +110,8 @@ test("HQ looks toward whoever reported last, and one that works or rests reports
 
 test("a line of them has room for the tallest at work, with the hat of any day", () => {
   for (const day of [null, ...HOLIDAYS])
-    for (const wears of LOOKS) assert.ok(overhead(30, day) >= reaches({ wears }, 30, day), `${wears} ${day?.name}`);
-  assert.ok(reaches({ wears: "whale" }, 30, null) > reaches({ wears: "tiger" }, 30, null), "its spout counts");
+    for (const animal of LOOKS) assert.ok(overhead(30, day) >= reaches({ animal }, 30, day), `${animal} ${day?.name}`);
+  assert.ok(reaches({ animal: "whale" }, 30, null) > reaches({ animal: "tiger" }, 30, null), "its spout counts");
   assert.ok(stillOf("whale") === "spouts");
 });
 

@@ -1,15 +1,15 @@
 // An agent's little figure, the same wherever it stands: on Home's cards and its five steps (tc-docs/figure-moves.js, which moves it). On the hills at
-// the sidebar's bottom it's a miniature that goes by the same (tc-side/hills-crew.js). Who it is (worn.js), what it does, the day's hat (holidays.js)
+// the sidebar's bottom it's a miniature that goes by the same (tc-side/hills-crew.js). Who it is (agent-animals.js), what it does, the day's hat (holidays.js)
 // and when it's asleep are all decided here and nowhere else, so those can't drift apart. It holds nothing: the words beside it say which step its work is at.
 //
 // To change it: `poseOf` is what it does for each state, and DOZES how long until it falls asleep. A pose is a drawing in tc-docs, as in CHARACTERS.
 
 import { textStyle, typeSize } from "./look.js";
 import { div, image, svg } from "gpui-kit";
-import { ANIMALS, animal, over, signBeside } from "./animals.js";
+import { ANIMALS, drawAnimal, over, signBeside } from "./animals.js";
 import { HEAD, holiday } from "./holidays.js";
 import { CLAUDE_INK } from "./program-mark.js";
-import { isDrawn } from "./worn.js";
+import { isDrawn } from "./agent-animals.js";
 
 // How long one rests, or only waits (tc-side/nods.js), until it falls asleep.
 export const DOZES = 5 * 60_000;
@@ -38,8 +38,8 @@ export const CHARACTERS = {
 };
 // What an agent is drawn as: its animal, whatever program it runs, as HQ is its dragon, or its program's own figure for one past the last animal. Null
 // for one with neither, which is its program's icon.
-export const bodyOf = ({ app = null, wears = null }) =>
-  isDrawn(wears) ? { animal: wears } : (CHARACTERS[app?.icon] ?? null);
+export const bodyOf = ({ app = null, animal = null }) =>
+  isDrawn(animal) ? { animal } : (CHARACTERS[app?.icon] ?? null);
 // Where the sign of one that needs you is, at its shoulder in px: clear of an arm that `waves`, and of a tail.
 export const signAt = (who, waves = false) => (who?.animal ? signBeside(who.animal) : waves ? -15 : -11);
 export const drawing = (t, { art, tinted }, name, size) =>
@@ -91,8 +91,8 @@ const placedOn = (who, one) => ({ ...one, ...who.fits?.[one.art] });
 
 // How far it comes up over its own square, in px, or less than none when it's lower: its head, or what it wears `on` a day. An animal counts as it
 // stands, at work and as it calls you, so a card stays as tall when its agent goes on.
-export function reaches({ app, wears = null }, size, on = holiday()) {
-  const who = bodyOf({ app, wears });
+export function reaches({ app, animal = null }, size, on = holiday()) {
+  const who = bodyOf({ app, animal });
   if (!who) return 0;
   if (who.animal) return over(who.animal, size, on);
   return (-Math.min(who.head, ...(on?.wears ?? []).map((one) => placedOn(who, one).top + who.head - HEAD)) * size) / 24;
@@ -105,14 +105,14 @@ export const overhead = (size, on = holiday()) =>
     Math.max(
       on ? 8 : 6,
       ...Object.keys(CHARACTERS).map((icon) => reaches({ app: { icon } }, size, on)),
-      ...Object.keys(ANIMALS).map((wears) => reaches({ app: null, wears }, size, on)),
+      ...Object.keys(ANIMALS).map((animal) => reaches({ app: null, animal }, size, on)),
     ),
   );
 
 // One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it. A ghost puts both arms up where another waves, and a
 // program's own figure stands there as it works.
 export function dressed(t, who, pose, body, size, today) {
-  if (who.animal) return animal(who.animal, pose, size, today);
+  if (who.animal) return drawAnimal(who.animal, pose, size, today);
   const name = pose === "works" || pose === "looks" ? "stands" : pose;
   const { is } = today ?? {},
     wears = today?.wears ?? [],

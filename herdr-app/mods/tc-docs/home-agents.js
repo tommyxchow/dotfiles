@@ -27,9 +27,9 @@ import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { figures } from "./shared/figures.js";
 import { NAME_WIDER, taskWords } from "./shared/names.js";
-import { namesOf, wearsAt } from "./shared/who.js";
+import { animalAt, namesOf } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
-import { isFlying } from "./shared/worn.js";
+import { isFlying } from "./shared/agent-animals.js";
 
 // HQ's own size, the room it has at the land's left end, and how far that is from the first step.
 const BIG = 36,
@@ -311,7 +311,7 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
 
 // One that is no animal and whose program has no icon has nothing to stand there.
 const drawn = (t, agent, how) =>
-  hasMark({ ...agent.app, wears: agent.wears })
+  hasMark({ ...agent.app, animal: agent.animal })
     ? [movingFigure(t, agent, () => appIcon(agent.app, how.size, t), how)]
     : [];
 
@@ -367,7 +367,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
             waterOf(bodyOf(agent)?.animal) === "swims"
               ? el.relative().top(SINKS)
               : isFlying(agent)
-                ? el.relative().top(-(agent.wears === "eagle" ? EAGLE_LIFT : LIFT))
+                ? el.relative().top(-(agent.animal === "eagle" ? EAGLE_LIFT : LIFT))
                 : el,
           ),
         )
@@ -575,7 +575,7 @@ export function hqCard(t, view, room, doing) {
       top = line.tall + EDGE - y - row.top;
     view.animals.set(id, { top, bottom: top - TALL });
     view.cards.plays.listed.add(id);
-    view.cards.plays.offer(id, agent.wears, poseOf(agent));
+    view.cards.plays.offer(id, agent.animal, poseOf(agent));
   }
   const onLand = (id) => fadesIn(div().id(`land-${id}`).absolute().inset_0(), view.firstLand?.crew);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
@@ -614,7 +614,7 @@ export function hqCard(t, view, room, doing) {
     .child(onLand("crew").children(line.places.map((place, i) => one(t, view, place, i, pace, row.top, doing))));
   // The others are all to its right, and so whoever reported last is.
   const looks = reporterOf(line.places.map(({ agent }) => agent)) ? "right" : "stands",
-    itself = hq && { app: hq.program, name: "hq", state: "working", hq: true, looks, wears: wearsAt(hq.address) };
+    itself = hq && { app: hq.program, name: "hq", state: "working", hq: true, looks, animal: animalAt(hq.address) };
   // Its dragon moves as you rest on it too, though it has no card.
   const { plays } = view.cards;
   const own = hq
@@ -681,13 +681,13 @@ export function hqCard(t, view, room, doing) {
   // A different layout gets its own land and places. Walking between them crosses names over one another.
   // Each pond is where its animal goes, and doesn't walk along.
   const wet = line.places.flatMap(({ agent, x, y, w }) => {
-      const wears = bodyOf(agent)?.animal,
-        kind = waterOf(wears),
+      const animal = bodyOf(agent)?.animal,
+        kind = waterOf(animal),
         { size } = walkerOf(agent);
       if (!kind) return [];
       const at = AGENT_X + x + Math.round((w - size) / 2) + size / 2;
       return [
-        { key: agent.address, wears, x: at, feet: over + y + row.top + TALL - FEET + (kind === "swims" ? SINKS : 0) },
+        { key: agent.address, animal, x: at, feet: over + y + row.top + TALL - FEET + (kind === "swims" ? SINKS : 0) },
       ];
     }),
     water = ponds(t, wet);
@@ -696,8 +696,8 @@ export function hqCard(t, view, room, doing) {
     "agents",
     isBare || !every.some(({ state }) => state === "working")
       ? []
-      : wet.map(({ key, wears, x, feet }) => {
-          const { x: on, down } = GLINTS[waterOf(wears)];
+      : wet.map(({ key, animal, x, feet }) => {
+          const { x: on, down } = GLINTS[waterOf(animal)];
           return { key, up: tall - feet - down, left: x + on };
         }),
     view.motion.cx,

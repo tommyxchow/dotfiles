@@ -180,7 +180,7 @@ test("the boxes of a hop, and the two drawings of one at work, are there from on
     motion.drawing(cx, () => {
       el = movingFigure(
         motion.on(theme(), cx),
-        { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", wears: "dog" },
+        { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", animal: "dog" },
         () => ({ children: [] }),
         { size: 24, id: "w", card: "c", turn: 0, entries: log, step },
       );
@@ -223,7 +223,7 @@ test("every animal that comes to a step goes between two drawings that are there
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 25, 12).getTime() });
   const { MOVES } = await import("../../shared/animal-moves.js"),
     cx = { notify() {}, spawn() {}, timer: { after() {} } };
-  for (const wears of Object.keys(MOVES)) {
+  for (const animal of Object.keys(MOVES)) {
     const motion = new Motion();
     const draw = (step) => {
       motion.seen();
@@ -231,7 +231,7 @@ test("every animal that comes to a step goes between two drawings that are there
       motion.drawing(cx, () => {
         el = movingFigure(
           motion.on(theme(), cx),
-          { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", wears },
+          { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", animal },
           () => ({ children: [] }),
           { size: 30, id: "w", card: "c", turn: 0, entries: [], step },
         );
@@ -244,7 +244,7 @@ test("every animal that comes to a step goes between two drawings that are there
       t.mock.timers.tick(500); // What it does as the page opens isn't a walk.
     }
     const drawings = new Set(draw("review"));
-    assert.equal(drawings.size, 2, `${wears}: ${[...drawings].join(", ")}`);
+    assert.equal(drawings.size, 2, `${animal}: ${[...drawings].join(", ")}`);
     for (const file of drawings) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
   }
 });
@@ -257,7 +257,7 @@ test("how far one comes up over its square, with what it wears, is what a card l
   assert.deepEqual([of("claude", null), of("claude", party), of("opencode", party)], [-5, 12, 15]);
   assert.equal(of("gear", party), 0, "one with no character wears nothing");
   // Upright as it calls you, a dolphin's hat is higher than at rest or at work.
-  assert.equal(Math.round(reaches({ app: null, wears: "dolphin" }, 24, party)), 16);
+  assert.equal(Math.round(reaches({ app: null, animal: "dolphin" }, 24, party)), 16);
 });
 
 test("an agent is its animal in every pose, whatever it runs, with the day's hat on and nothing in its hands", (t) => {
@@ -270,7 +270,7 @@ test("an agent is its animal in every pose, whatever it runs, with the day's hat
         app: { icon: "icons/claude.svg" },
         state: "working",
         since: date.getTime() - 60 * MINUTE,
-        wears: "wolf",
+        animal: "wolf",
         ...more,
       },
       el = movingFigure(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
@@ -299,5 +299,6 @@ test("an agent is its animal in every pose, whatever it runs, with the day's hat
       "with its own nose",
     );
   }
-  for (const wears of [null, undefined]) assert.ok(!drawn({ wears }, plain).some((name) => /animal|wears/.test(name)));
+  for (const animal of [null, undefined])
+    assert.ok(!drawn({ animal }, plain).some((name) => /animal|wears/.test(name)));
 });

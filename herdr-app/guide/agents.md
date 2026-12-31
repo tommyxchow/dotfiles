@@ -59,22 +59,22 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
   Draw a program's icon only through `programMark` in `shared/program-mark.js`, or `appIcon` over it. Herdr's `image()` mixes the edges of a drawing toward black, a gray line around it, and `svg()` in one color doesn't.
   So Claude's and OpenCode's are our own drawings, one a size, with every edge on a whole pixel, and a new size needs a new one: `program-mark.test.mjs` checks them.
-  An agent's picture beside its name is its animal instead, once its program has gone through `dressedAs` in `shared/who.js`, and HQ's is its dragon. Each is drawn anew at 14,
+  An agent's picture beside its name is its animal instead, once its program has gone through `withAnimal` in `shared/who.js`, and HQ's is its dragon. Each is drawn anew at 14,
   since the big one made smaller is a smudge. Activity has the program's plain icon, since an animal has had many tasks by then,
-  but for HQ, which is always the same one (`wornIn`).
-- **Who each one is** comes from `CREW` in `shared/worn.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
+  but for HQ, which is always the same one (`withPastAnimal`).
+- **Who each one is** comes from `CREW` in `shared/agent-animals.js`: an animal everyone knows, which is its picture everywhere too, whatever program or model it
   runs, so the lion in the list is the lion on the hills. The program and model are words in its card. One is
   drawn by chance from the first nineteen that are free, the best known, and one new agent in eight is a rarer guest (`COMMON` and `RARELY`), as are all once
   those are taken. So no two on screen are ever the same, and the chance comes from the session itself, so every panel gets the same answer. A session
-  keeps its own for as long as it exists: the sidebar shares it (`tc.side.worn`) and puts it on the session as the label `tc.character`, which is also
+  keeps its own for as long as it exists: the sidebar shares it (`tc.side.animals`) and puts it on the session as the label `tc.character`, which is also
   how a terminal finds it, with `hc ls --label tc.character=wolf`. To change a name, change it there. HQ is HQ and is
-  the dragon of the Chinese zodiac, which nobody else is (`HQ_WEARS`), jade and gold and never red, and one that another agent started to help it isn't one. It never sleeps. On the hills it's in the air, and flies over to whoever
+  the dragon of the Chinese zodiac, which nobody else is (`HQ_ANIMAL`), jade and gold and never red, and one that another agent started to help it isn't one. It never sleeps. On the hills it's in the air, and flies over to whoever
   reported last (`reporterOf` in `figure.js`). On Home it looks toward them. Beside a name it's its face alone, since a long body is a line at 14.
   One in the cloud is one of them too, another system's as well, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
 - **A dog and a cat have a coat each**: golden retriever, American Eskimo or border collie, and orange, black or white, the first of each about half the time
-  (`COATS` in `shared/worn.js`). It's worked out from the session's address, so it's the same for life and on every page, and nothing is written down. An agent
-  `wears` its coat's name, `collie`, which is what its drawings are called, while its label and what the sidebar shares say `dog`. It's Dog in every list and
+  (`COATS` in `shared/agent-animals.js`). It's worked out from the session's address, so it's the same for life and on every page, and nothing is written down. An agent's
+  `animal` is its coat's name, `collie`, which is what its drawings are called, while its label and what the sidebar shares say `dog`. It's Dog in every list and
   "Border collie" on the card that opens (`breedAt`). A table by animal has a line for each coat with `inCoats`. The large drawings of all six are rows of letters in
   `herdr-app/coats.mjs`, and `node herdr-app/draw-sky.mjs` makes their files.
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style } from "../test/fake-host.mjs";
 import { coatFiles } from "../coats.mjs";
-import { HQ_WEARS, LOOKS } from "./worn.js";
+import { HQ_ANIMAL, LOOKS } from "./agent-animals.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
   { ANIMALS } = await loadMod("../shared/animals.js"),
@@ -68,7 +68,7 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
   const poses = ["14", "calls", "ghost", "looks", "naps", "peeks", "stands"],
     of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing])])];
   assert.deepEqual(Object.keys(ANIMALS).sort(), LOOKS.toSorted());
-  assert.deepEqual(Object.keys(MOVES).sort(), [...LOOKS, HQ_WEARS].sort());
+  assert.deepEqual(Object.keys(MOVES).sort(), [...LOOKS, HQ_ANIMAL].sort());
   assert.deepEqual(
     readdirSync(drawings)
       .filter((name) => /^animal-(?!dragon)/.test(name))
@@ -185,17 +185,17 @@ test("beside words a session is its animal whatever it runs, HQ its dragon, and 
   const art = (program, size) =>
     findAll(programMark(program, size, "#123456"), (n) => n.kind === "image" || n.kind === "svg").map((n) => n.arg);
   for (const icon of ["icons/claude.svg", "icons/opencode.svg", "icons/codex.svg", "icons/agent.svg", undefined]) {
-    assert.deepEqual(art({ icon, wears: "wolf" }, 14), ["mods/tc-docs/animal-wolf-14.svg"], icon);
-    assert.deepEqual(art({ icon, wears: "wolf" }, 28), ["mods/tc-docs/animal-wolf-14.svg"], icon);
-    assert.ok(hasMark({ icon, wears: "wolf" }));
-    assert.equal(hasMark({ icon, wears: null }), Boolean(icon));
+    assert.deepEqual(art({ icon, animal: "wolf" }, 14), ["mods/tc-docs/animal-wolf-14.svg"], icon);
+    assert.deepEqual(art({ icon, animal: "wolf" }, 28), ["mods/tc-docs/animal-wolf-14.svg"], icon);
+    assert.ok(hasMark({ icon, animal: "wolf" }));
+    assert.equal(hasMark({ icon, animal: null }), Boolean(icon));
   }
   for (const who of ["claude", "opencode"]) {
-    const program = { icon: `icons/${who}.svg`, wears: HQ_WEARS };
+    const program = { icon: `icons/${who}.svg`, animal: HQ_ANIMAL };
     assert.deepEqual(art(program, 14), ["mods/tc-docs/animal-dragon-14.svg"]);
-    assert.ok(hasMark({ wears: HQ_WEARS }));
+    assert.ok(hasMark({ animal: HQ_ANIMAL }));
     assert.deepEqual(art(program, 30), [`mods/tc-docs/${who}-30.svg`]);
-    assert.deepEqual(art({ ...program, wears: null }, 14), [`mods/tc-docs/${who}-14.svg`]);
+    assert.deepEqual(art({ ...program, animal: null }, 14), [`mods/tc-docs/${who}-14.svg`]);
   }
 });
 

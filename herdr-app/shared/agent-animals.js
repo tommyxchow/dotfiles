@@ -45,10 +45,10 @@ export const CREW = [
 ];
 const RARELY = 8, // One new agent in so many is a rare guest,
   AGAIN = 4; // and none is one of the last so many that left, while there's another.
-// Each by its animal in small letters, as an agent's `wears` and its label have it.
+// Each by its animal in small letters, as an agent's `animal` and its label have it.
 export const THINGS = CREW.map(({ name }) => name.toLowerCase());
 // A dog and a cat come in a few coats, and each keeps its own for life: it's worked out from the agent's address, so nothing is written down, and one from
-// before there were any has one too. The usual one comes first and about half the time. What an agent `wears` names its drawings, so it's "collie" there, while
+// before there were any has one too. The usual one comes first and about half the time. An agent's `animal` names its drawings, so it's "collie" there, while
 // what's written down and its label say "dog". `says` is for its card, and everywhere else it's Dog or Cat.
 export const COATS = {
   dog: [
@@ -88,11 +88,11 @@ export function coatOf(thing, address) {
 }
 // HQ is none of them, so what it is stays out of that list: the dragon of the Chinese zodiac, long and
 // without wings.
-export const HQ_WEARS = "dragon";
+export const HQ_ANIMAL = "dragon";
 // Whether one is in the air for as long as it's like this, on the hills and on Home's land: HQ's dragon always, and the eagle as long as it works.
-export const isFlying = ({ wears, state = null, hq = false }) =>
-  hq || wears === HQ_WEARS || (wears === "eagle" && state === "working");
-export const isDrawn = (thing) => isAnimal(thing) || thing === HQ_WEARS;
+export const isFlying = ({ animal, state = null, hq = false }) =>
+  hq || animal === HQ_ANIMAL || (animal === "eagle" && state === "working");
+export const isDrawn = (thing) => isAnimal(thing) || thing === HQ_ANIMAL;
 
 // Its character is on its terminal too, as this label with the name in small letters, so `hc ls --label tc.character=wolf` finds it, and it
 // has the same one after Herdr starts again.
@@ -105,13 +105,16 @@ export const thingOf = (label) =>
   THINGS[CREW.findIndex(({ was }, i) => [THINGS[i], ...was].includes(label?.toLowerCase()))] ?? null;
 
 // { address: thing }, by who came last. Those that are gone stay in it for a while, so one that's only missing for a moment has its own again.
-export const WORN = "tc.side.worn";
+export const WHICH_ANIMAL = "tc.side.animals";
+// Where that was until 2026-12-31, when each still wore something instead. The sidebar moves it over (nameAll in tc-side/agents.js). This can go in
+// March 2027, with its uses.
+export const WAS_WORN = "tc.side.worn";
 const KEPT = 60;
 
 // Who is who now, from `was`. No two here are ever the same one: past the last character an agent has none, till one is free. Which one is new is by
 // chance and not by its name, but the same chance for whoever asks before it's written down: by its address and when it started. `agents` are
 // { address, born }, and `label` its character where its terminal says one, which counts for more than `was`.
-export function wornBy(agents, was = {}) {
+export function animalsFor(agents, was = {}) {
   const older = [...agents].sort((a, b) => (a.born ?? 0) - (b.born ?? 0) || (a.address < b.address ? -1 : 1)),
     here = new Set(agents.map(({ address }) => address)),
     now = new Map(),

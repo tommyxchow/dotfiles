@@ -11,7 +11,7 @@ const FAR_UP = 32; // Up from here one is far: past the row at the front, and be
 const FAR_OUT = 56;
 export const sizeAt = (up, { isSea = false, isUp = false } = {}) =>
   isUp ? "air" : up < (isSea ? FAR_OUT : FAR_UP) ? "near" : "far";
-export const isPet = (wears) => Object.hasOwn(SIZES, wears ?? "") && wears !== "hats";
+export const isPet = (animal) => Object.hasOwn(SIZES, animal ?? "") && animal !== "hats";
 // How `wide` and `tall` one stands, in px.
 export function measured(name, size) {
   const { wide, tall } = SIZES[name][size] ?? SIZES[name].near;

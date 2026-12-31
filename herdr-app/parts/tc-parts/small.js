@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { CLAUDE, STEPS } from "./made-up.js";
 import { meter } from "./side/meters.js";
-import { animal } from "./shared/animals.js";
+import { drawAnimal } from "./shared/animals.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
 import { changeSwitch } from "./shared/changed.js";
@@ -19,7 +19,7 @@ import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
 import { STATUS_PX, stepLine } from "./shared/steps-view.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
-import { HQ_WEARS, LOOKS, breedOf } from "./shared/worn.js";
+import { HQ_ANIMAL, LOOKS, breedOf } from "./shared/agent-animals.js";
 
 const none = () => {};
 const one = (says, w, h, draw) => ({ says, w, h, draw });
@@ -31,7 +31,7 @@ const stood = (says, thing, pose, today = null) =>
     div()
       .size(30)
       .mt(10)
-      .child(animal(thing, pose, 30, today)),
+      .child(drawAnimal(thing, pose, 30, today)),
   );
 export const SMALL_THINGS = {
   "Colors in code": [
@@ -90,8 +90,8 @@ export const SMALL_THINGS = {
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
   ],
   // Every one of them, so two that look alike at this size show.
-  Characters: [...LOOKS.map((thing) => [breedOf(thing), CLAUDE, thing]), ["HQ", CLAUDE, HQ_WEARS]].map(
-    ([says, app, wears]) => one(says, 20, 20, (t) => programMark({ ...app, wears }, ICON, t.foreground)),
+  Characters: [...LOOKS.map((thing) => [breedOf(thing), CLAUDE, thing]), ["HQ", CLAUDE, HQ_ANIMAL]].map(
+    ([says, app, animal]) => one(says, 20, 20, (t) => programMark({ ...app, animal }, ICON, t.foreground)),
   ),
   "Agent rows": [
     ["Working", "working"],
@@ -101,7 +101,7 @@ export const SMALL_THINGS = {
     ["Went wrong", "wrong"],
     ["Needs you", "blocked"],
   ].map(([says, state, sleeps = false]) =>
-    one(says, 24, 24, (t) => rowAnimal(t, { ...CLAUDE, wears: "dog" }, { state, sleeps })),
+    one(says, 24, 24, (t) => rowAnimal(t, { ...CLAUDE, animal: "dog" }, { state, sleeps })),
   ),
   // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
   Animals: LOOKS.map((thing) => stood(breedOf(thing), thing, "stands")),
@@ -125,7 +125,7 @@ export const SMALL_THINGS = {
         .size(36)
         .mt(20)
         .ml(6)
-        .child(animal(HQ_WEARS, pose, 36)),
+        .child(drawAnimal(HQ_ANIMAL, pose, 36)),
     ),
   ),
   Icons: [

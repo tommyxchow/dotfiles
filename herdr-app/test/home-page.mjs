@@ -4192,7 +4192,7 @@ test("a request that's being worked on is drawn again once its session has somet
     },
     at = look();
   assert.ok(at);
-  host.state.shared = { ...host.state.shared, "tc.side.worn": { nav: "wolf" } };
+  host.state.shared = { ...host.state.shared, "tc.side.animals": { nav: "wolf" } };
   assert.notEqual(look(), at);
 });
 
@@ -7647,7 +7647,7 @@ test("a table with character names first keeps the task once at either width", a
     page: "agents",
     ...shared(CLEAR, work([agent("report", "idle", { task: "Report", group: "done" })]), {
       "tc.names.first": true,
-      "tc.side.worn": { report: "wolf" },
+      "tc.side.animals": { report: "wolf" },
     }),
   });
   page.click("agents-view-table");
@@ -7665,7 +7665,7 @@ test("compact Steps keeps the project ahead of a second name and says Working on
     width: 400,
     ...shared(CLEAR, work([agent("export", "working", { steps: null, name: "send-the-receipts-again" })]), {
       ...projects(["shop", "billing"]),
-      "tc.side.worn": { export: "whale" },
+      "tc.side.animals": { export: "whale" },
     }),
   });
   page.click("agents-view-steps");

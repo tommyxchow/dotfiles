@@ -2,7 +2,7 @@
 // Its rows go in as they are in the list, each as { says, needs, wrong, moves, who, icon, at }, all of them optional:
 //   says   a name, a title or a time, in a few words, as the row has it. A list of them goes from the longest, and the first that fits whole wins
 //   needs  it waits on you, `wrong` it failed, `moves` it's being worked on
-//   who    whose small figure stands for it, or before its name, { program, address }, as `dressedAs` takes them
+//   who    whose small figure stands for it, or before its name, { program, address }, as `withAnimal` takes them
 //   icon   { path, color }, the row's own sign for how it stands, where the heading doesn't have it already
 //   at     when it came, for which is newest. Without one on any, the first is.
 // It says nothing the heading does, like the count, and with nothing worth saying it stays empty.
@@ -18,7 +18,7 @@ import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, lookOf, textStyle } from "./look.js";
 import { Motion } from "./motion.js";
 import { tipOn } from "./tip.js";
-import { dressedAs } from "./who.js";
+import { withAnimal } from "./who.js";
 
 const APART = 4, // Between two figures, and an icon and its words.
   DOT = 8,
@@ -29,11 +29,11 @@ const told = ({ says, needs = false, icon = null, who = null }) => ({
   says,
   needs,
   icon,
-  who: hasMark(dressedAs(who?.program, who?.address)) ? who : null,
+  who: hasMark(withAnimal(who?.program, who?.address)) ? who : null,
 });
 
 // Those of them that have a figure. One that's on its way up has none yet.
-const crewOf = (rows) => rows.flatMap(({ who }) => (hasMark(dressedAs(who?.program, who?.address)) ? who : []));
+const crewOf = (rows) => rows.flatMap(({ who }) => (hasMark(withAnimal(who?.program, who?.address)) ? who : []));
 // What needs you comes first, then what went wrong, then what's moving, then the newest. With `all` it's who is in it, whatever they're at, which
 // is what a group of agents says (Tommy, 12/28: "Animals on the right side, I kind of like that though").
 export function worthOf(rows, all = false) {
@@ -65,7 +65,7 @@ const lastOf = (motion) => {
   return LAST.get(motion);
 };
 
-const figureOf = (t, { program, address }) => appIcon(dressedAs(program, address), ICON, t, t.muted);
+const figureOf = (t, { program, address }) => appIcon(withAnimal(program, address), ICON, t, t.muted);
 
 // How many of `many` figures fit, with how many more after them where they don't all.
 export function crewIn(many, room) {

@@ -160,7 +160,7 @@ test("another system's never has its heading's icon again, nor Claude's, also be
 });
 
 test("each is an animal of its own among the agents, which it keeps through a restart, and no agent is ever the same one", async () => {
-  const { THINGS, WORN, coatOf } = await loadMod("../shared/worn.js"),
+  const { THINGS, WHICH_ANIMAL, coatOf } = await loadMod("../shared/agent-animals.js"),
     agents = Array.from({ length: 6 }, (_, i) => ({
       address: `t${i}`,
       status: "working",
@@ -177,10 +177,10 @@ test("each is an animal of its own among the agents, which it keeps through a re
       findAll(row(`work-cloud-session_${id}`), (n) => /animal-(\w+)-14/.test(String(n.arg))).map(
         (n) => String(n.arg).match(/animal-(\w+)-14/)[1],
       ),
-    worn = () => host.state.shared[WORN];
+    animals = () => host.state.shared[WHICH_ANIMAL];
   const first = await sidebar({ kept, agents });
   first.side.agents.nameAll(first.cx);
-  const was = { ...worn() },
+  const was = { ...animals() },
     here = kept.map(({ id }) => `cloud-${id}`);
   assert.equal(
     new Set(Object.values(was)).size,
@@ -196,8 +196,8 @@ test("each is an animal of its own among the agents, which it keeps through a re
   // Herdr starts again with nothing written down, and an agent that began before them all.
   const next = await sidebar({ kept, storage, agents: [{ ...agents[0], address: "new", title: "lists" }] });
   next.side.agents.nameAll(next.cx);
-  for (const id of here) assert.equal(worn()[id], was[id], id);
-  assert.ok(!here.some((id) => worn()[id] === worn().new), "the new one is another");
+  for (const id of here) assert.equal(animals()[id], was[id], id);
+  assert.ok(!here.some((id) => animals()[id] === animals().new), "the new one is another");
   assert.ok(
     next.side.agents.pets().every(({ address }) => !address.startsWith("cloud-")),
     "only who works here walks the hills",

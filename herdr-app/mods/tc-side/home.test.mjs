@@ -32,7 +32,7 @@ const { comesBack, keepDraft, press, pressed, takeBack: undoPress } = await load
 const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
 const { isPutAway, putAway, start } = await loadMod("../shared/request-do.js");
 const { cheer } = await loadMod("../shared/cheer.js"),
-  { labelOf } = await loadMod("../shared/worn.js");
+  { labelOf } = await loadMod("../shared/agent-animals.js");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
 const hq = {
@@ -3309,21 +3309,21 @@ test("what needs you is told as it changes also while no Home is on screen, so t
   assert.deepEqual(told(TO_SEND).asks, [], "nor does Next on a doc offer one");
 });
 
-test("each has one thing it wears, nobody else has the same, and it keeps it as others come", async () => {
+test("each has one animal, nobody else has the same, and it keeps it as others come", async () => {
   const runs = (icon) => ({ program: { agent: true, icon: `icons/${icon}.svg` } }),
     own = runs("claude"),
     { side, tick } = await part("agents", {
       workers: [worker("nav", own), worker("docs", own), worker("open", runs("opencode"))],
     }),
-    wears = () => Object.fromEntries(homeData(WORK).agents.map((one) => [one.name, one.wears]));
+    animal = () => Object.fromEntries(homeData(WORK).agents.map((one) => [one.name, one.animal]));
   tick();
-  const first = wears();
+  const first = animal();
   assert.ok(first.nav && first.docs && first.nav !== first.docs, JSON.stringify(first));
   assert.ok(first.open && ![first.nav, first.docs].includes(first.open), "OpenCode's too");
   host.state.terminals = [...host.state.terminals, worker("late", own)];
   side.agents.current(host.state.terminals);
   tick(60_000);
-  const { late, ...rest } = wears();
+  const { late, ...rest } = animal();
   assert.deepEqual(rest, first);
   assert.ok(late && !Object.values(first).includes(late));
 });
@@ -3559,7 +3559,7 @@ async function startedOver(t, how, asks = PICKED, { pressed, ...more } = {}) {
     wasClear = Boolean(find(its.side.render(its.cx), "inbox-clear")),
     remembers = () => globalThis.tcKept.facts.get("tc.side.picks") ?? host.state.shared["tc.side.picks"],
     kept = structuredClone(remembers()),
-    worn = structuredClone(host.state.shared["tc.side.worn"]),
+    animals = structuredClone(host.state.shared["tc.side.animals"]),
     stored = ["inbox.picks", "inbox.last", "pipeline", "activity.rows"].map((key) => [key, localStorage.getItem(key)]);
   if (how === "engine") {
     delete globalThis.tcCarriesOn;
@@ -3570,7 +3570,7 @@ async function startedOver(t, how, asks = PICKED, { pressed, ...more } = {}) {
   const next = await part("lists", {
     home: its.home,
     workers: [NAV()],
-    shared: { "tc.side.picks": kept, "tc.side.worn": worn },
+    shared: { "tc.side.picks": kept, "tc.side.animals": animals },
     told: pressed && { "tc.asks.settled": pressed(its.side.inside[0].inbox.every[0]) },
     readTextFile: () => new Promise(() => {}),
     localStorage: Object.fromEntries(stored),
@@ -4705,43 +4705,57 @@ test("each is labeled with who it is once, so a terminal finds it, and with noth
   };
   side.agents.labelled.clear();
   tick(60_000);
-  const worn = host.state.shared["tc.side.worn"];
+  const animals = host.state.shared["tc.side.animals"];
   assert.deepEqual(
     labels.map(([what, address, label]) => [what, address, label]).sort(),
-    ["docs", "nav"].map((name) => ["label", name, `tc.character=${labelOf(worn[name])}`]),
+    ["docs", "nav"].map((name) => ["label", name, `tc.character=${labelOf(animals[name])}`]),
     "and HQ, which stays HQ, has none",
   );
   tick(60_000);
   tick(600_000);
   assert.equal(labels.length, 2, "it reads its own label back");
-  assert.equal(host.state.shared["tc.side.worn"], worn, "the same object, so no panel is drawn for it");
+  assert.equal(host.state.shared["tc.side.animals"], animals, "the same object, so no panel is drawn for it");
 });
 
 test("a session keeps who it is through a sidebar that starts with nothing kept", async () => {
   const labels = { "tc.character": "lion" },
     { tick } = await part("agents", { workers: [worker("nav", { ...own, labels }), worker("docs", own)] });
   tick();
-  assert.equal(host.state.shared["tc.side.worn"].nav, "lion");
-  assert.notEqual(host.state.shared["tc.side.worn"].docs, "lion");
+  assert.equal(host.state.shared["tc.side.animals"].nav, "lion");
+  assert.notEqual(host.state.shared["tc.side.animals"].docs, "lion");
+});
+
+test("everyone keeps the animal they had from before that was saved under its new name", async () => {
+  const { tick } = await part("agents", { workers: [worker("nav", own), worker("docs", own)] });
+  host.state.shared = {
+    ...host.state.shared,
+    "tc.side.animals": undefined,
+    "tc.side.worn": { nav: "octopus", docs: "narwhal" },
+  };
+  const { animalAt } = await loadMod("../shared/who.js");
+  assert.deepEqual(["nav", "docs"].map(animalAt), ["octopus", "narwhal"], "also before the sidebar has moved it");
+  tick(60_000);
+  const { "tc.side.animals": now, "tc.side.worn": was } = host.state.shared;
+  assert.deepEqual([now.nav, now.docs, was ?? null], ["octopus", "narwhal", null]);
 });
 
 test("one that turns out to be HQ gives its character back, on its terminal too", async () => {
   const { side, tick } = await part("agents", { workers: [worker("nav", own)] }),
     labels = [],
-    worn = () => host.state.shared["tc.side.worn"];
+    animals = () => host.state.shared["tc.side.animals"];
   host.state.hc = async (args) => (labels.push(args), { code: 0, stdout: "", stderr: "" });
   side.agents.labelled.clear();
   const hqAt = host.state.terminals.find((k) => k.labels?.["tc.agent"] === "hq").address;
-  host.state.shared["tc.side.worn"] = { [hqAt]: "lion" };
+  host.state.shared["tc.side.animals"] = { [hqAt]: "lion" };
   host.state.terminals = host.state.terminals.map((k) =>
     k.address === hqAt ? { ...k, labels: { ...k.labels, "tc.character": "lion" } } : k,
   );
   tick(60_000);
-  assert.deepEqual(Object.keys(worn()), ["nav"]);
+  assert.deepEqual(Object.keys(animals()), ["nav"]);
   assert.ok(labels.some(([, address, label]) => address === hqAt && label === "tc.character="));
-  const kept = worn();
+  const kept = animals();
   tick(60_000);
-  assert.equal(worn(), kept, "and then it's left as it is");
+  assert.equal(animals(), kept, "and then it's left as it is");
 });
 
 test("what's alive in the hills turns in the sidebar's own view with nothing beside it that makes a turn dear", async () => {

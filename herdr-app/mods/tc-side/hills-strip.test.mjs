@@ -11,7 +11,7 @@ const { bodyIn, figure, headOf } = await loadMod("tc-side/hills-crew.js"),
   { AT_SEA } = await loadMod("tc-side/hills-roam.js");
 const { HOLIDAYS } = await import("../../shared/holidays.js");
 const EDGE = 8;
-const { HQ_WEARS, LOOKS, THINGS } = await import("../../shared/worn.js");
+const { HQ_ANIMAL, LOOKS, THINGS } = await import("../../shared/agent-animals.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
 const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
@@ -111,7 +111,7 @@ test("no car shows on an animal that walks in front of the road, from its first 
       state: "working",
       yours: null,
       since: 0,
-      wears: LOOKS[i],
+      animal: LOOKS[i],
     })),
     one = standing(pets);
   one.draw("hills", WIDE);
@@ -153,7 +153,7 @@ test("a walk has the sidebar drawn as it starts only where it crosses what turns
       state: "working",
       yours: null,
       since: 0,
-      wears: LOOKS[i],
+      animal: LOOKS[i],
     })),
     one = standing(pets),
     { strip } = one,
@@ -273,8 +273,8 @@ test("a layer that says it looks the same draws the same, whatever happens meanw
 });
 
 test("each stays where it is as its work starts, stops and moves on, and two side by side work after one another", () => {
-  const wears = "wolf",
-    pets = [pet("a", "working", { wears, steps: [{ id: "build", at: "now" }] }), pet("b")],
+  const animal = "wolf",
+    pets = [pet("a", "working", { animal, steps: [{ id: "build", at: "now" }] }), pet("b")],
     one = standing(pets),
     spot = (i = 0) => one.strip.spot(pets[i], 320),
     was = spot();
@@ -285,7 +285,7 @@ test("each stays where it is as its work starts, stops and moves on, and two sid
     ["done", "review"],
     ["idle", "build"],
   ]) {
-    pets[0] = pet("a", state, { wears, steps: [{ id, at: "now" }] });
+    pets[0] = pet("a", state, { animal, steps: [{ id, at: "now" }] });
     one.draw();
     assert.deepEqual([spot().left, spot().up, spot().x], [was.left, was.up, was.x], state);
   }
@@ -301,7 +301,7 @@ test("with only the ground HQ stands in the middle of them, and nobody there is 
 });
 
 test("how one at work stands still doesn't depend on when it stopped", () => {
-  const one = standing([pet("a", "working", { wears: "horse" })]),
+  const one = standing([pet("a", "working", { animal: "horse" })]),
     crew = () => JSON.stringify(whole(find(one.layer("crew", 300), "hills-crew-a"))),
     rests = crew();
   one.strip.moves.at = 11 * 140;
@@ -311,8 +311,8 @@ test("how one at work stands still doesn't depend on when it stopped", () => {
 });
 
 test("on the hills HQ flies over everybody, and goes over to whoever has just reported", () => {
-  const hq = pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-    pets = [hq, ...["wolf", "lion"].map((wears, i) => pet(`a${i}`, "working", { wears, since: 5 }))],
+  const hq = pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+    pets = [hq, ...["wolf", "lion"].map((animal, i) => pet(`a${i}`, "working", { animal, since: 5 }))],
     one = standing(pets);
   one.draw("hills", 440);
   const { size, isUp, up } = one.strip.spot(hq, 440);
@@ -335,8 +335,8 @@ test("on the hills HQ flies over everybody, and goes over to whoever has just re
 });
 
 test("HQ flies to the place at the front where one that needs you is going, and not to where it was", () => {
-  const hq = pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-    pets = [hq, ...THINGS.slice(0, 12).map((wears, i) => pet(`a${i}`, "working", { wears, since: 5 }))],
+  const hq = pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+    pets = [hq, ...THINGS.slice(0, 12).map((animal, i) => pet(`a${i}`, "working", { animal, since: 5 }))],
     one = standing(pets);
   one.now(MINUTE);
   one.draw("hills", 368);
@@ -357,14 +357,14 @@ test("HQ flies to the place at the front where one that needs you is going, and 
 
 test("an eagle in the air can be pointed at wherever it is, also while HQ says something under it", () => {
   for (const wide of [234, 300, 368, 440]) {
-    const hq = pet("hq", "blocked", { hq: true, wears: HQ_WEARS, yours: { id: 1064 } }),
-      eagle = pet("e", "working", { wears: "eagle" }),
+    const hq = pet("hq", "blocked", { hq: true, animal: HQ_ANIMAL, yours: { id: 1064 } }),
+      eagle = pet("e", "working", { animal: "eagle" }),
       one = standing([hq, eagle]);
     one.draw("hills", wide);
     const { roam } = one.strip;
     let pairs = 0;
-    for (const over of roam.spots.filter(({ wears }) => wears === HQ_WEARS))
-      for (const air of roam.spots.filter(({ wears }) => wears === "eagle"))
+    for (const over of roam.spots.filter(({ animal }) => animal === HQ_ANIMAL))
+      for (const air of roam.spots.filter(({ animal }) => animal === "eagle"))
         for (const says of ["I need you: 1064", "Twenty seven letters it has"]) {
           roam.at = new Map([["hq", over.id]]);
           if (!roam.isClear(air)) continue;
@@ -392,34 +392,34 @@ test("there's enough to hit of everyone, however small, and no two of those are 
   for (const wide of [240, 300, 368, 410, 440, 576, 760])
     for (const count of [3, 8, 16]) {
       const pets = [
-          pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-          ...THINGS.slice(0, count).map((wears, i) => pet(`a${i}`, i % 5 === 1 ? "blocked" : "working", { wears })),
+          pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+          ...THINGS.slice(0, count).map((animal, i) => pet(`a${i}`, i % 5 === 1 ? "blocked" : "working", { animal })),
         ],
         one = standing(pets);
       one.draw("hills", wide);
-      const hits = one.strip.inView().map((its) => ({ ...one.strip.hitOf(its, wide), wears: its.wears }));
+      const hits = one.strip.inView().map((its) => ({ ...one.strip.hitOf(its, wide), animal: its.animal }));
       if (wide >= 410) assert.equal(hits.length, count + 1, `all of them are there at ${wide}`);
       for (const hit of hits) {
-        assert.ok(hit.wide >= 24 && hit.tall >= 24, `${hit.wears}: ${hit.wide} by ${hit.tall}`);
-        assert.ok(hit.left >= 0 && hit.left + hit.wide <= wide, `${hit.wears} at ${wide}`);
+        assert.ok(hit.wide >= 24 && hit.tall >= 24, `${hit.animal}: ${hit.wide} by ${hit.tall}`);
+        assert.ok(hit.left >= 0 && hit.left + hit.wide <= wide, `${hit.animal} at ${wide}`);
         for (const other of hits)
-          assert.ok(other === hit || !lap(hit, other), `${hit.wears} and ${other.wears} at ${wide} of ${count}`);
+          assert.ok(other === hit || !lap(hit, other), `${hit.animal} and ${other.animal} at ${wide} of ${count}`);
       }
     }
 });
 
 test("up the hills and far out at sea they're smaller than at the front, and one in the air is as large as it flies", () => {
   const pets = [
-      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-      ...THINGS.slice(0, 16).map((wears, i) => pet(`a${i}`, "working", { wears })),
+      pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+      ...THINGS.slice(0, 16).map((animal, i) => pet(`a${i}`, "working", { animal })),
     ],
     one = standing(pets);
   one.draw("hills", 410);
   const sizes = new Set();
   for (const its of one.strip.inView()) {
     const { size, up, isUp } = one.strip.spot(its, 410);
-    assert.equal(size, isUp ? "air" : up < (AT_SEA.has(its.wears) ? 56 : 32) ? "near" : "far", its.wears);
-    assert.equal(isUp, its.hq || its.wears === "eagle", its.wears);
+    assert.equal(size, isUp ? "air" : up < (AT_SEA.has(its.animal) ? 56 : 32) ? "near" : "far", its.animal);
+    assert.equal(isUp, its.hq || its.animal === "eagle", its.animal);
     sizes.add(size);
   }
   assert.equal(sizes.size, 3);
@@ -427,16 +427,16 @@ test("up the hills and far out at sea they're smaller than at the front, and one
 
 test("with more of the sea than the bay has room for, the others are at the front in water of their own and nobody is left out", () => {
   const pets = [
-      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-      ...["wolf", "lion", "cat", "bear", "zebra", ...AT_SEA].map((wears, i) => pet(`a${i}`, "working", { wears })),
+      pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+      ...["wolf", "lion", "cat", "bear", "zebra", ...AT_SEA].map((animal, i) => pet(`a${i}`, "working", { animal })),
     ],
     one = standing(pets);
   one.draw("hills", 410);
   assert.equal(one.strip.inView().length, pets.length);
-  for (const its of pets.filter(({ wears }) => AT_SEA.has(wears))) {
+  for (const its of pets.filter(({ animal }) => AT_SEA.has(animal))) {
     const { up, pond } = one.strip.spot(its, 410),
       isAtSea = one.strip.roam.spots.some((spot) => spot.isSea && spot.up === up);
-    assert.equal(pond === null, isAtSea, `${its.wears} is at sea or in a pond, and on no hill`);
+    assert.equal(pond === null, isAtSea, `${its.animal} is at sea or in a pond, and on no hill`);
   }
 });
 
@@ -444,10 +444,10 @@ test("a pond is there for each that lives in the water and isn't at sea, stays i
   // At noon, since a pond is two pictures while one light turns into the next.
   t.mock.method(Date, "now", () => NOON);
   const pets = [
-      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-      pet("wolf", "working", { wears: "wolf" }),
-      ...["whale", "seal"].map((wears) => pet(wears, "blocked", { wears })),
-      pet("octopus", "working", { wears: "octopus" }),
+      pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+      pet("wolf", "working", { animal: "wolf" }),
+      ...["whale", "seal"].map((animal) => pet(animal, "blocked", { animal })),
+      pet("octopus", "working", { animal: "octopus" }),
     ],
     one = standing(pets),
     ponds = () =>
@@ -459,7 +459,7 @@ test("a pond is there for each that lives in the water and isn't at sea, stays i
   const { roam } = one.strip,
     before = ponds();
   assert.equal(before.length, 2, "the whale's and the seal's, who ask");
-  roam.trick = { address: "whale", wears: "whale", what: "joy", i: 1 };
+  roam.trick = { address: "whale", animal: "whale", what: "joy", i: 1 };
   assert.notEqual(roam.where("whale").up, roam.placeOf("whale").up, "in the air");
   assert.deepEqual(ponds(), before);
   const { x, up } = roam.placeOf("octopus");
@@ -489,10 +489,10 @@ test("a pond is there for each that lives in the water and isn't at sea, stays i
 });
 
 test("past the places at the front the rest are out on the land, so all are there at the width it usually has, and one of them comes to the front to ask", () => {
-  const wears = ["dog", "cat", "wolf", "giraffe", "elephant", "gorilla", "whale", "bear", "lion", "panda", "zebra"],
+  const animal = ["dog", "cat", "wolf", "giraffe", "elephant", "gorilla", "whale", "bear", "lion", "panda", "zebra"],
     pets = [
-      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-      ...wears.map((one, i) => pet(`a${i}`, i > 7 ? "idle" : "working", { wears: one })),
+      pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+      ...animal.map((one, i) => pet(`a${i}`, i > 7 ? "idle" : "working", { animal: one })),
     ],
     one = standing(pets);
   one.draw("hills", 410);
@@ -510,9 +510,9 @@ test("past the places at the front the rest are out on the land, so all are ther
 
 test("one out on the land whose work goes wrong comes to the front to say so", () => {
   const pets = [
-      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-      ...["dog", "cat", "wolf", "bear", "lion", "panda", "zebra"].map((wears, i) =>
-        pet(`a${i}`, ["blocked", "waiting", "idle"][i] ?? "working", { wears }),
+      pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+      ...["dog", "cat", "wolf", "bear", "lion", "panda", "zebra"].map((animal, i) =>
+        pet(`a${i}`, ["blocked", "waiting", "idle"][i] ?? "working", { animal }),
       ),
     ],
     one = standing(pets);
@@ -847,7 +847,10 @@ test("nobody says anything while your pointer or keys are busy in the sidebar, o
 });
 
 test("one you point at looks at you, a longer rest pats it once, and a press still goes to its session", () => {
-  const pets = [pet("a", "working", { wears: "wolf" }), pet("b", "idle", { wears: "cat", since: NOON - 60 * MINUTE })],
+  const pets = [
+      pet("a", "working", { animal: "wolf" }),
+      pet("b", "idle", { animal: "cat", since: NOON - 60 * MINUTE }),
+    ],
     one = standing(pets),
     as = (i) => one.strip.spot(pets[i], 300).as,
     heart = () => one.strip.pat?.i ?? 0,
@@ -874,7 +877,10 @@ test("one you point at looks at you, a longer rest pats it once, and a press sti
 });
 
 test("one that's done is glad once, and one that slept stretches as it starts again", () => {
-  const pets = [pet("a", "working", { wears: "wolf" }), pet("b", "idle", { wears: "cat", since: NOON - 60 * MINUTE })],
+  const pets = [
+      pet("a", "working", { animal: "wolf" }),
+      pet("b", "idle", { animal: "cat", since: NOON - 60 * MINUTE }),
+    ],
     one = standing(pets),
     due = () => one.strip.roam.due.splice(0).map(({ address, what }) => [address, what]);
   due();
@@ -922,8 +928,8 @@ test("what one says goes by itself with the pointer anywhere else on the hills",
 
 test("while one speaks only who's under its bubble has less to press, and everyone still has enough", () => {
   const pets = [
-      pet("hq", "working", { hq: true, wears: HQ_WEARS }),
-      ...THINGS.slice(0, 16).map((wears, i) => pet(`a${i}`, i === 1 ? "blocked" : "working", { wears })),
+      pet("hq", "working", { hq: true, animal: HQ_ANIMAL }),
+      ...THINGS.slice(0, 16).map((animal, i) => pet(`a${i}`, i === 1 ? "blocked" : "working", { animal })),
     ],
     one = standing(pets);
   for (const wide of [300, 410, 576]) {
@@ -940,15 +946,15 @@ test("while one speaks only who's under its bubble has less to press, and everyo
         isBeside = own.left >= says[0] + says[2] || own.left + own.wide <= says[0];
       if (isBeside || own.bottom >= top) {
         clear++;
-        assert.equal(box(hit)[3], own.tall, `${its.wears} at ${wide} is all there`);
-      } else if (hit) assert.ok(box(hit)[1] + box(hit)[3] <= says[1], `${its.wears} at ${wide} isn't over the words`);
+        assert.equal(box(hit)[3], own.tall, `${its.animal} at ${wide} is all there`);
+      } else if (hit) assert.ok(box(hit)[1] + box(hit)[3] <= says[1], `${its.animal} at ${wide} isn't over the words`);
     }
     assert.ok(clear > 3);
   }
 });
 
 test("a heart goes up beside the head, clear of the red mark and of the tooltip over both", () => {
-  const its = pet("a", "blocked", { wears: "wolf" }),
+  const its = pet("a", "blocked", { animal: "wolf" }),
     parts = (el) => findAll(el, (n) => n !== el && style(n, "bottom") !== undefined),
     [mark] = parts(figure(theme(), its, "faces", "near")),
     markTop = style(mark, "bottom") + 10;
@@ -968,13 +974,13 @@ test("an animal's tooltip says what it needs from you, an approval too, and what
 });
 
 test("the red mark has a dark edge, as red on dark grass is the same shade", () => {
-  const its = pet("a", "blocked", { wears: "wolf" }),
+  const its = pet("a", "blocked", { animal: "wolf" }),
     [mark] = findAll(figure(theme(), its, "faces", "near"), (n) => n.calls?.some(([name]) => name === "rounded_full"));
   assert.equal(style(mark, "border_color"), "#241c1a");
 });
 
 test("the red mark and a bubble never both say that one needs you", () => {
-  const one = standing([pet("a", "blocked", { wears: "wolf" })]),
+  const one = standing([pet("a", "blocked", { animal: "wolf" })]),
     marks = () =>
       findAll(find(one.layer("crew", 300), "hills-crew-a"), (n) => n.calls?.some(([name]) => name === "rounded_full"))
         .length;
@@ -1042,7 +1048,7 @@ test("only what shipped while you were away counts, not what did while there was
 
 test("what HQ says up there is under it, in from the edges, and what one below says is as before", () => {
   for (const wide of [234, 340, 480]) {
-    const hq = pet("hq", "blocked", { hq: true, wears: HQ_WEARS }),
+    const hq = pet("hq", "blocked", { hq: true, animal: HQ_ANIMAL }),
       one = standing([hq, pet("nav")]);
     one.draw("hills", wide);
     one.strip.bubble = { key: "asks hq", who: "hq", says: "Merge it?", at: NOON, up: true };
@@ -1056,7 +1062,7 @@ test("what HQ says up there is under it, in from the edges, and what one below s
 test("a walk draws whoever stands there and nothing else, holds still in a scroll or out of sight, and pointing finds one on its way", (t) => {
   let now = NOON;
   t.mock.method(Date, "now", () => now);
-  const pets = ["wolf", "lion", "seal", "cat"].map((wears, i) => pet(`a${i}`, "working", { wears })),
+  const pets = ["wolf", "lion", "seal", "cat"].map((animal, i) => pet(`a${i}`, "working", { animal })),
     one = standing(pets),
     drawn = [];
   one.strip.moves.views.crew = { view: "crew", every: 1, there: () => true };
@@ -1106,7 +1112,7 @@ test("a walk draws whoever stands there and nothing else, holds still in a scrol
 });
 
 test("an animal out on the land with nothing to do lies down there, one at work goes on with it, and the front is drawn last", () => {
-  const pets = ["wolf", "lion", "seal", "cat"].map((wears, i) => pet(`a${i}`, i % 2 ? "done" : "working", { wears })),
+  const pets = ["wolf", "lion", "seal", "cat"].map((animal, i) => pet(`a${i}`, i % 2 ? "done" : "working", { animal })),
     one = standing(pets),
     out = pets.filter(({ address }) => one.strip.roam.at.has(address)),
     poses = out.map((pet) => one.strip.spot(pet, 300).as);
@@ -1123,7 +1129,7 @@ test("an animal out on the land with nothing to do lies down there, one at work 
 function going(t, what, more = {}) {
   const clock = { now: NOON };
   t.mock.method(Date, "now", () => clock.now);
-  const pets = ["wolf", "lion", "seal", "tiger"].map((wears, i) => pet(`a${i}`, "working", { wears })),
+  const pets = ["wolf", "lion", "seal", "tiger"].map((animal, i) => pet(`a${i}`, "working", { animal })),
     one = standing(pets),
     { strip } = one,
     drawn = [];
@@ -1175,7 +1181,7 @@ test("in a window too short for the hills nobody is on the way, and nobody walks
   const { one, strip, pets } = going(t, "walk");
   one.draw(null);
   assert.equal(strip.roam.goes, false);
-  pets.splice(0, 1, pet("new", "working", { wears: "cat" }));
+  pets.splice(0, 1, pet("new", "working", { animal: "cat" }));
   one.draw(null);
   one.draw("hills");
   assert.equal(strip.roam.goes, false);

@@ -64,9 +64,9 @@ import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, shared, spaces, terminals, write } from "./shared/one-read.js";
 import { nameRed, nameWeight, whoWords } from "./shared/names.js";
 import { goalOf } from "./work.js";
-import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
+import { animalAt, animalsNow, isNameFirst, namesOf, whoIs, withAnimal } from "./shared/who.js";
 import { hasMark } from "./shared/program-mark.js";
-import { LABEL, WORN, coatOf, labelOf, wornBy } from "./shared/worn.js";
+import { LABEL, WAS_WORN, WHICH_ANIMAL, animalsFor, coatOf, labelOf } from "./shared/agent-animals.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder } from "./calm-order.js";
 import { Nods } from "./nods.js";
@@ -845,7 +845,7 @@ export class AgentList {
   }
   // The room a row's words have.
   roomIn(a) {
-    const indent = hasMark(dressedAs(a.program, a.address)) ? INDENT_PX : 0;
+    const indent = hasMark(withAnimal(a.program, a.address)) ? INDENT_PX : 0;
     // The row's padding and the list's 8 on each side.
     return { machine: machineOf(a.address), indent, room: this.width - 32 - indent };
   }
@@ -1025,7 +1025,7 @@ export class AgentList {
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
           quiet: status === "working" ? this.progress.says(k.address) : "",
-          icon: agentIcon(t, dressedAs(k.program, k.address), this.looksOf(k, status), this.cards.moving(id)),
+          icon: agentIcon(t, withAnimal(k.program, k.address), this.looksOf(k, status), this.cards.moving(id)),
           opened: this.cards.openingOf(id),
         },
         t.motion.cx,
@@ -1109,7 +1109,7 @@ export class AgentList {
                 .h(LINE_HIGH)
                 .flex_none()
                 .items_center()
-                .children([rowAnimal(t, dressedAs(program, address), this.looksOf(k, status))].filter(Boolean)),
+                .children([rowAnimal(t, withAnimal(program, address), this.looksOf(k, status))].filter(Boolean)),
             )
             .child(
               v_flex()
@@ -1312,7 +1312,7 @@ export class AgentList {
         };
       };
     return [
-      ...(hq ? [{ ...as({ ...hq, name: "HQ" }), hq: true, wears: wearsAt(hq.address) }] : []),
+      ...(hq ? [{ ...as({ ...hq, name: "HQ" }), hq: true, animal: animalAt(hq.address) }] : []),
       ...this.dressed(this.everyone().map(as)),
     ];
   }
@@ -1331,27 +1331,27 @@ export class AgentList {
       born: k?.created_ms ?? 0,
     };
   }
-  // Each of `all` as the character it is, one animal each (worn.js) whatever program that runs. Who's new is written down by a timer and never in a draw, and till then
+  // Each of `all` as the character it is, one animal each (agent-animals.js) whatever program that runs. Who's new is written down by a timer and never in a draw, and till then
   // each asks for the same list and so has the same answer.
   dressed(all) {
-    const worn = this.wornBy(all);
-    return all.map((agent) => ({ ...agent, wears: coatOf(worn[agent.address], agent.address) }));
+    const animals = this.animalsFor(all);
+    return all.map((agent) => ({ ...agent, animal: coatOf(animals[agent.address], agent.address) }));
   }
   // The sessions in the cloud are among them (`elsewhere`, set in main.js), so no agent here is ever the same one as any of those.
-  wornBy(all) {
-    return wornBy(
+  animalsFor(all) {
+    return animalsFor(
       [
         ...all.map((one) => ({ ...one, label: this.byAddr.get(one.address)?.labels?.[LABEL] })),
         ...(this.elsewhere?.crew() ?? []),
       ],
-      this.wornNow(),
+      this.animalsKept(),
     );
   }
   // What's written down, without HQ: it runs like any other for a moment before it says who it is, and what it had is free again from then on.
-  wornNow() {
-    const worn = read(WORN) ?? {},
-      some = Object.entries(worn).filter(([address]) => !isHq(this.byAddr.get(address)));
-    return some.length < Object.keys(worn).length ? Object.fromEntries(some) : worn;
+  animalsKept() {
+    const animals = animalsNow() ?? {},
+      some = Object.entries(animals).filter(([address]) => !isHq(this.byAddr.get(address)));
+    return some.length < Object.keys(animals).length ? Object.fromEntries(some) : animals;
   }
   // Writes that down for every panel, and on each one's terminal, where `hc ls --label` finds it. Both only when somebody is new.
   nameAll(cx, now = Date.now()) {
@@ -1359,12 +1359,13 @@ export class AgentList {
       const k = this.byAddr.get(address);
       return { address, name, app: k?.program, born: k?.created_ms ?? 0, label: k?.labels?.[LABEL] ?? "" };
     });
-    const worn = this.wornBy(all);
-    if (worn !== read(WORN) && Object.keys(worn).length) write(WORN, worn);
-    this.elsewhere?.keeps(worn);
+    const animals = this.animalsFor(all);
+    if (animals !== read(WHICH_ANIMAL) && Object.keys(animals).length) write(WHICH_ANIMAL, animals);
+    if (read(WHICH_ANIMAL) && read(WAS_WORN)) write(WAS_WORN, null);
+    this.elsewhere?.keeps(animals);
     const hqs = [...this.byAddr.values()].filter((k) => isHq(k) && k.labels[LABEL]);
     for (const { address, label } of [...all, ...hqs.map((k) => ({ address: k.address, label: k.labels[LABEL] }))]) {
-      const its = labelOf(worn[address]) ?? "";
+      const its = labelOf(animals[address]) ?? "";
       if (label === its || now - (this.labelled.get(address) ?? -Infinity) < LABEL_AGAIN_MS) continue;
       this.labelled.set(address, now);
       cx.spawn(async () => {
@@ -1432,7 +1433,7 @@ export class AgentList {
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
-    const its = dressedAs(a.program, a.address),
+    const its = withAnimal(a.program, a.address),
       pic = rowAnimal(t, its, this.looksOf(this.byAddr.get(a.address), a.status), this.cards, `agent-${a.address}`);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
@@ -2050,7 +2051,7 @@ export class AgentList {
   face(t, { ordered }) {
     const a = ordered[0]?.agent;
     return a
-      ? (rowAnimal(t, dressedAs(a.program, a.address), this.looksOf(this.byAddr.get(a.address), a.status)) ??
+      ? (rowAnimal(t, withAnimal(a.program, a.address), this.looksOf(this.byAddr.get(a.address), a.status)) ??
           svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim))
       : null;
   }

@@ -1812,13 +1812,13 @@ const WORKERS = {
           says: "not committed",
           counts: { added: "+390", removed: "−133" },
         },
-        card = (id, state, wears, model, more) =>
+        card = (id, state, animal, model, more) =>
           surface(
             t,
             agentCard(t, {
               id: `kind-${id}`,
               name: id,
-              icon: agentIcon(t, { ...CLAUDE, wears }, { state, since: now }, () => null),
+              icon: agentIcon(t, { ...CLAUDE, animal }, { state, since: now }, () => null),
               state,
               ...stands(state, { since: now - 2_400_000 }),
               now: stepState(state),
@@ -2052,17 +2052,17 @@ const WORKERS = {
             ["Needs you", "blocked", "wolf", 0],
             ["Asleep", "idle", "tiger", 3_600_000],
             ["HQ", "done", "dragon", 60_000],
-          ].map(([says, state, wears, ago]) => [
+          ].map(([says, state, animal, ago]) => [
             says,
             surface(
               t,
               agentCard(t, {
-                id: `with-${wears}`,
-                name: wears === "dragon" ? "hq" : "nav-flicker",
-                icon: agentIcon(t, { ...CLAUDE, wears }, { state, since: Date.now() - ago }, () => null),
+                id: `with-${animal}`,
+                name: animal === "dragon" ? "hq" : "nav-flicker",
+                icon: agentIcon(t, { ...CLAUDE, animal }, { state, since: Date.now() - ago }, () => null),
                 ...stands(state, { since: Date.now() - ago }),
                 state,
-                task: wears === "dragon" ? null : AGENT.task,
+                task: animal === "dragon" ? null : AGENT.task,
               }),
             ),
           ]),
@@ -2973,10 +2973,10 @@ const home = (t, v, cx, sections, given) => {
 // A project's line, with who is at work there by the animal each is.
 const stood = (name, more = {}) => ({ name, repo: name, week: null, needs: 0, working: [], push: null, ...more });
 const atWork = (...animals) =>
-  animals.map((wears) => ({
-    address: `w-${wears}`,
-    name: `${wears}-task`,
-    app: { ...CLAUDE, wears },
+  animals.map((animal) => ({
+    address: `w-${animal}`,
+    name: `${animal}-task`,
+    app: { ...CLAUDE, animal },
     state: "working",
   }));
 const pushed = (minutes, passed = true) => ({

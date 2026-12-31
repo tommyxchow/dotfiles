@@ -4,7 +4,7 @@
 // To change what one does, change its line. Its large self on Home has its own in shared/animal-moves.js.
 
 import { frameOf } from "./shared/animal-moves.js";
-import { inCoats } from "./shared/worn.js";
+import { inCoats } from "./shared/agent-animals.js";
 
 const [A, B] = ["works", "works-b"],
   run = [A, [B, 2], [A, 4], [B, 5], [`${A}-left`, 4], [`${B}-left`, 2], `${A}-left`, "stands", "stands", "stands"],
@@ -105,12 +105,12 @@ const ONCE = {
   joy: { ms: 140, goes: [...now("faces", ["faces", 0, 2], 2), ["faces", 0, 1], ...Array(5).fill("faces")] },
   wakes: { ms: 280, goes: ["bows", "bows", "bows", "stands"] },
 };
-export const trickOf = (wears, what = "trick") => ONCE[what] ?? OWN[wears] ?? MOVES[wears] ?? null;
-// What the one called `wears` does at step `i` of it, as { as, on, up }, or null once that's over.
-export function trickAt(wears, i, what) {
-  const its = trickOf(wears, what)?.goes[i];
+export const trickOf = (animal, what = "trick") => ONCE[what] ?? OWN[animal] ?? MOVES[animal] ?? null;
+// What the one called `animal` does at step `i` of it, as { as, on, up }, or null once that's over.
+export function trickAt(animal, i, what) {
+  const its = trickOf(animal, what)?.goes[i];
   return its ? frameOf(its) : null;
 }
 // How many cells to its right it goes, and whether that takes room beside it: more than there is between any two.
-export const farOf = (wears) => Math.max(0, ...(trickOf(wears)?.goes ?? []).map((one) => frameOf(one).on));
-export const goesFar = (wears) => farOf(wears) > 5;
+export const farOf = (animal) => Math.max(0, ...(trickOf(animal)?.goes ?? []).map((one) => frameOf(one).on));
+export const goesFar = (animal) => farOf(animal) > 5;

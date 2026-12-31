@@ -1226,7 +1226,7 @@ test("Today uses fresh goals, branches and unanswered questions, and leaves stal
     work = {
       at: Date.now(),
       agents: [
-        { name: "tax", state: "working", task: "Round the totals", wears: "fox" },
+        { name: "tax", state: "working", task: "Round the totals", animal: "fox" },
         {
           name: "menu",
           state: "idle",

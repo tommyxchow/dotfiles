@@ -6,7 +6,7 @@
 
 import { image, svg } from "gpui-kit";
 import { smallAnimal } from "./animals.js";
-import { isDrawn } from "./worn.js";
+import { isDrawn } from "./agent-animals.js";
 
 export const CLAUDE_INK = "#D97757";
 const SIZES = [14, 30, 36],
@@ -35,10 +35,10 @@ const SMALL = 14,
   drawnAt = (size) => (size % SMALL ? size : SMALL);
 
 // Whether there's anything to draw for it: a program Herdr has no icon for has an animal all the same.
-export const hasMark = (program) => Boolean(program?.icon || isDrawn(program?.wears));
-// `ink` is for one that takes the color of the words beside it (`tint`), and `wears` what the session is (dressedAs in who.js).
-export function programMark({ icon = null, tint = false, wears = null }, size, ink) {
-  if (isDrawn(wears) && drawnAt(size) === SMALL) return smallAnimal(wears, size);
+export const hasMark = (program) => Boolean(program?.icon || isDrawn(program?.animal));
+// `ink` is for one that takes the color of the words beside it (`tint`), and `animal` what the session is (withAnimal in who.js).
+export function programMark({ icon = null, tint = false, animal = null }, size, ink) {
+  if (isDrawn(animal) && drawnAt(size) === SMALL) return smallAnimal(animal, size);
   const { art, color = tint ? ink : null } = OWN[icon] ?? {},
     file = art && SIZES.includes(drawnAt(size)) ? `mods/tc-docs/${art}-${drawnAt(size)}.svg` : (PLAIN[icon] ?? icon);
   return (color ? svg(file).text_color(color) : image(file)).size(size).flex_none();

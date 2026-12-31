@@ -141,7 +141,7 @@ test("the name of one that waits on you is red on its card, over what it's for o
   };
   assert.deepEqual(await reds(), ["menu", "asks", "open", ""]);
   // With the character first, that one's name stays as it is, also as the title.
-  const turned = { "tc.names.first": true, "tc.side.worn": { menu: "wolf", asks: "wolf" } },
+  const turned = { "tc.names.first": true, "tc.side.animals": { menu: "wolf", asks: "wolf" } },
     names = await reds({ shared: turned });
   assert.deepEqual(names, ["menu", "asks", "open", ""]);
   // The same names on the Agents page, however you have it drawn.
@@ -465,14 +465,14 @@ test("while one look is under way no other starts, and one that never came back 
 test("a card is as tall as what it says and as the one beside it, and the agent does what its animal does at work, but not asleep", async () => {
   const page = await home(
       [
-        agent("short", "working", { says: "Moving the menu", wears: "wolf" }),
+        agent("short", "working", { says: "Moving the menu", animal: "wolf" }),
         agent("beside", "working", {
           task: "A calmer menu that keeps its place while you sign in, on every page and at every size",
           says: "Go on",
         }),
-        agent("naps", "idle", { wears: "cat", steps: stepsOf({ now: "review", done: ["build"] }) }),
+        agent("naps", "idle", { animal: "cat", steps: stepsOf({ now: "review", done: ["build"] }) }),
         agent("other"),
-        agent("bare", "blocked", { steps: null, says: "Which one?", wears: "bear" }),
+        agent("bare", "blocked", { steps: null, says: "Which one?", animal: "bear" }),
       ],
       { width: 1000 }, // Two of them to a row.
     ),
@@ -489,14 +489,14 @@ test("a hat stays clear of the last line of what its card says", async (t) => {
     { AGENT_Y, walkerOf } = await loadMod("tc-docs/home-style.js"),
     { reaches } = await loadMod("../shared/figure.js");
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 26, 12).getTime() });
-  for (const wears of ["dolphin", "wolf", "bear", "cat"]) {
-    const it = agent("bare", "blocked", { steps: null, says: "Which one?", wears }),
+  for (const animal of ["dolphin", "wolf", "bear", "cat"]) {
+    const it = agent("bare", "blocked", { steps: null, says: "Which one?", animal }),
       page = await home([it], { width: 1000 }),
       tall = find(page.draw(), "face-bare").calls.find(([call]) => call === "h")[1][0],
       { size, under } = walkerOf(it),
       words = AGENT_Y + LINE + 6 + LINE, // Its title and one line.
       hat = tall - AGENT_Y + under - size - reaches(it, size);
-    assert.ok(hat - (words - 3) >= 6, `${wears}: ${hat - (words - 3)}px`);
+    assert.ok(hat - (words - 3) >= 6, `${animal}: ${hat - (words - 3)}px`);
   }
 });
 

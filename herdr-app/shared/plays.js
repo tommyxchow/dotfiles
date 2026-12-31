@@ -12,13 +12,13 @@
 import { div } from "gpui-kit";
 import { window } from "herdr";
 import { MOVES, drawingsOf, frameOf } from "./animal-moves.js";
-import { animal, smallAnimal } from "./animals.js";
+import { drawAnimal, smallAnimal } from "./animals.js";
 import { appIcon } from "./app-icon.js";
 import { animalPose, asleep, poseOf } from "./figure.js";
 import { ICON, textStyle, typeSize } from "./look.js";
 import { PICK, isStill } from "./motion.js";
 import { hushed, sliding } from "./quiet.js";
-import { HQ_WEARS, isDrawn } from "./worn.js";
+import { HQ_ANIMAL, isDrawn } from "./agent-animals.js";
 
 const RESTS = 600; // As long as the pointer rests before a card opens, for one with none.
 const READS = 140, // As long as a step of the hills' clock.
@@ -32,8 +32,8 @@ const watching = () => {
   const here = window();
   return here?.visible && here.active && !isStill() && !sliding();
 };
-// What the one that `wears` this animal does as it plays, or null for one that's none.
-export const moveOf = (wears, sleeps = false) => (!isDrawn(wears) ? null : sleeps ? STIRS : MOVES[wears]);
+// What this animal does as it plays, or null for one that's none.
+export const moveOf = (animal, sleeps = false) => (!isDrawn(animal) ? null : sleeps ? STIRS : MOVES[animal]);
 
 export class Plays {
   constructor() {
@@ -43,15 +43,15 @@ export class Plays {
     this.turns = new Map();
     this.panel = Symbol();
   }
-  offer(id, wears, pose) {
+  offer(id, animal, pose) {
     const was = this.turns.get(id);
-    if (was?.wears === wears && was?.pose === pose) return;
+    if (was?.animal === animal && was?.pose === pose) return;
     if (this.on.get(id)?.automatic) this.ends(id);
-    if (!isDrawn(wears) || wears === HQ_WEARS || (pose !== "works" && pose !== "looks")) {
+    if (!isDrawn(animal) || animal === HQ_ANIMAL || (pose !== "works" && pose !== "looks")) {
       this.turns.delete(id);
       return;
     }
-    this.turns.set(id, { wears, pose, due: Date.now() + AGAIN });
+    this.turns.set(id, { animal, pose, due: Date.now() + AGAIN });
   }
   tick(cx, draws, visible = (_id) => true) {
     const now = Date.now();
@@ -72,7 +72,7 @@ export class Plays {
     }
     const { id, turn } = next,
       // Just the contrasting drawing, with no travel. Hover still plays the whole move.
-      as = turn.pose === "looks" ? "stands" : drawingsOf(MOVES[turn.wears])[1];
+      as = turn.pose === "looks" ? "stands" : drawingsOf(MOVES[turn.animal])[1];
     turns.next = now + APART;
     turns.last = this.panel;
     turns.waiting = false;
@@ -145,18 +145,18 @@ const HALF = { left: -0.5, top: 1.5, size: 15 };
 // HQ's dragon is only its face there, and its whole body in that room would be somebody else, so it nods and blinks instead.
 const BLINKS = "14-blinks";
 function nods(icon, { as, up }) {
-  const face = as?.endsWith("-c") ? smallAnimal(HQ_WEARS, ICON, BLINKS) : icon;
+  const face = as?.endsWith("-c") ? smallAnimal(HQ_ANIMAL, ICON, BLINKS) : icon;
   return div()
     .relative()
     .size(ICON)
     .flex_none()
     .child(div().absolute().left(0).top(-up).child(face))
-    .children(as ? [] : [smallAnimal(HQ_WEARS, ICON, BLINKS).absolute().opacity(0)]);
+    .children(as ? [] : [smallAnimal(HQ_ANIMAL, ICON, BLINKS).absolute().opacity(0)]);
 }
-export function rowIcon(icon, wears, sleeps, moving) {
-  const frame = moving(moveOf(wears, sleeps));
-  if (wears === HQ_WEARS) return frame ? nods(icon, frame) : icon;
-  const large = frame?.as ?? (sleeps && isDrawn(wears) ? "naps" : null); // Asleep it lies there, as it does on the hills.
+export function rowIcon(icon, animal, sleeps, moving) {
+  const frame = moving(moveOf(animal, sleeps));
+  if (animal === HQ_ANIMAL) return frame ? nods(icon, frame) : icon;
+  const large = frame?.as ?? (sleeps && isDrawn(animal) ? "naps" : null); // Asleep it lies there, as it does on the hills.
   if (!frame && !large) return icon;
   return div()
     .relative()
@@ -169,20 +169,20 @@ export function rowIcon(icon, wears, sleeps, moving) {
             .left(HALF.left)
             .top(HALF.top - (frame?.up ?? 0))
             .size(HALF.size)
-            .child(animal(wears, large, HALF.size))
+            .child(drawAnimal(animal, large, HALF.size))
         : icon,
     )
-    .children(unseen(wears, frame, HALF.size));
+    .children(unseen(animal, frame, HALF.size));
 }
 // The drawings a move still has to have read, for what draws the animal.
-export const unseen = (wears, frame, size, today = null) =>
-  (frame?.next ?? []).map((as) => animal(wears, as, size, today).absolute().opacity(0));
-// The icon of one agent as `dressedAs` gives it, in its row and at the top of its card. The third is how it stands, as `asleep` reads it (figure.js).
+export const unseen = (animal, frame, size, today = null) =>
+  (frame?.next ?? []).map((as) => drawAnimal(animal, as, size, today).absolute().opacity(0));
+// The icon of one agent as `withAnimal` gives it, in its row and at the top of its card. The third is how it stands, as `asleep` reads it (figure.js).
 export const agentIcon = (t, program, { state, since = null, finished = null, sleeps = undefined }, moving) =>
   rowIcon(
     appIcon(program, ICON, t),
-    program?.wears,
-    program?.wears !== HQ_WEARS && asleep({ state, since, sleeps, finished }),
+    program?.animal,
+    program?.animal !== HQ_ANIMAL && asleep({ state, since, sleeps, finished }),
     moving,
   );
 
@@ -208,13 +208,13 @@ export function changing(t, id, pose, draw) {
 
 // Only a list row opts in. The icon in a card keeps its own hover drawing.
 export function rowAnimal(t, program, agent, cards = null, id = null) {
-  const wears = program?.wears,
+  const animal = program?.animal,
     pose = animalPose(agent, poseOf(agent)),
     moving = cards ? cards.moving(id) : () => null;
-  cards?.plays.offer(id, wears, pose);
-  if (!isDrawn(wears) || wears === HQ_WEARS) return agentIcon(t, program, agent, moving);
-  const frame = moving(moveOf(wears, pose === "nap")),
-    draw = (name) => animal(wears, name, HALF.size);
+  cards?.plays.offer(id, animal, pose);
+  if (!isDrawn(animal) || animal === HQ_ANIMAL) return agentIcon(t, program, agent, moving);
+  const frame = moving(moveOf(animal, pose === "nap")),
+    draw = (name) => drawAnimal(animal, name, HALF.size);
   return div()
     .relative()
     .size(ICON)
@@ -227,7 +227,7 @@ export function rowAnimal(t, program, agent, cards = null, id = null) {
         .size(HALF.size)
         .child(frame?.as ? draw(frame.as) : changing(t, id, pose, draw)),
     )
-    .children(unseen(wears, frame, HALF.size))
+    .children(unseen(animal, frame, HALF.size))
     .when(pose === "nap" && !frame?.as, (el) =>
       el.child(
         div()

@@ -1,11 +1,11 @@
-// Tests for worn.js. Run: node --test herdr-app/shared/worn.test.mjs
+// Tests for agent-animals.js. Run: node --test herdr-app/shared/agent-animals.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   COATS,
   COMMON,
   CREW,
-  HQ_WEARS,
+  HQ_ANIMAL,
   LOOKS,
   THINGS,
   breedOf,
@@ -15,12 +15,12 @@ import {
   isAnimal,
   labelOf,
   thingOf,
-  wornBy,
-} from "./worn.js";
+  animalsFor,
+} from "./agent-animals.js";
 
 const agents = (...names) => names.map((name, i) => ({ address: `t-${name}`, name, born: i })),
   many = (n) => agents(...Array.from({ length: n }, (_, i) => `job-${i}`)),
-  things = (worn) => Object.values(worn);
+  things = (animals) => Object.values(animals);
 
 test("no two characters share a name, before or now, or could be typed for each other, and none is a word that means something else here", () => {
   const all = CREW.flatMap(({ name, was }) => [name.toLowerCase(), ...was]);
@@ -65,9 +65,9 @@ test("a dog and a cat have a coat for life, the usual one about half the time, a
       assert.ok(isAnimal(look) && LOOKS.includes(look));
     }
   }
-  assert.deepEqual([breedOf("wolf"), breedOf(HQ_WEARS), breedOf(null)], ["Wolf", null, null]);
+  assert.deepEqual([breedOf("wolf"), breedOf(HQ_ANIMAL), breedOf(null)], ["Wolf", null, null]);
   assert.ok(
-    Object.values(wornBy(many(THINGS.length))).every((thing) => THINGS.includes(thing)),
+    Object.values(animalsFor(many(THINGS.length))).every((thing) => THINGS.includes(thing)),
     "none is written down",
   );
 });
@@ -82,21 +82,21 @@ test("a table by animal has a line for each coat, its own where it has one", () 
 
 test("no two are ever the same one, a common one or a rare one is never missing while the other is free, and past the last there's none", () => {
   for (const n of [COMMON, COMMON + 1, THINGS.length - 1]) {
-    const some = things(wornBy(many(n)));
+    const some = things(animalsFor(many(n)));
     assert.equal(some.length, n);
     assert.equal(new Set(some).size, n);
   }
-  assert.deepEqual(new Set(things(wornBy(many(THINGS.length)))), new Set(THINGS));
-  const full = wornBy(many(THINGS.length + 5));
+  assert.deepEqual(new Set(things(animalsFor(many(THINGS.length)))), new Set(THINGS));
+  const full = animalsFor(many(THINGS.length + 5));
   assert.equal(things(full).length, THINGS.length);
   assert.equal(new Set(things(full)).size, THINGS.length);
-  assert.equal(wornBy(many(THINGS.length + 5), full), full, "and with nothing free there's nothing to write");
+  assert.equal(animalsFor(many(THINGS.length + 5), full), full, "and with nothing free there's nothing to write");
 });
 
 test("the common ones come seven times out of eight, each about as often as another, and a rare guest the eighth", () => {
   const n = 8000,
     came = Map.groupBy(
-      Array.from({ length: n }, (_, i) => things(wornBy([{ address: `term-${i}`, born: 1.7e12 + 40_009 * i }]))[0]),
+      Array.from({ length: n }, (_, i) => things(animalsFor([{ address: `term-${i}`, born: 1.7e12 + 40_009 * i }]))[0]),
       (one) => one,
     ),
     often = (one) => came.get(one)?.length ?? 0,
@@ -113,52 +113,52 @@ test("the common ones come seven times out of eight, each about as often as anot
 
 test("which one is by chance and not by its name, and the same for whoever asks before it's written down", () => {
   const born = 1.7e12,
-    one = wornBy([{ address: "here", name: "loading", born }]);
-  assert.deepEqual(wornBy([{ address: "here", name: "another name", born }]), one);
+    one = animalsFor([{ address: "here", name: "loading", born }]);
+  assert.deepEqual(animalsFor([{ address: "here", name: "another name", born }]), one);
   const days = Array.from({ length: 30 }, (_, i) =>
-    things(wornBy([{ address: "here", name: "loading", born: born + 86_400_000 * i }])),
+    things(animalsFor([{ address: "here", name: "loading", born: born + 86_400_000 * i }])),
   );
   assert.ok(new Set(days.flat()).size > 8, "the same job is somebody else on another day");
 });
 
 test("HQ is a dragon, which no agent is", () => {
-  assert.equal(HQ_WEARS, "dragon");
-  assert.ok(!isAnimal(HQ_WEARS));
-  assert.equal(characterOf(HQ_WEARS), null);
+  assert.equal(HQ_ANIMAL, "dragon");
+  assert.ok(!isAnimal(HQ_ANIMAL));
+  assert.equal(characterOf(HQ_ANIMAL), null);
 });
 
 test("nobody changes as others come and go, or gets a new name, or is missing for a moment", () => {
   const all = many(7),
-    first = wornBy(all);
-  assert.equal(wornBy(all, first), first, "with nobody new there's nothing to write");
-  assert.equal(wornBy([...all].reverse(), first), first);
-  const fewer = wornBy(all.slice(3), first),
-    later = wornBy([...all.slice(3), { address: "new", name: "job-0", born: 99 }], fewer);
+    first = animalsFor(all);
+  assert.equal(animalsFor(all, first), first, "with nobody new there's nothing to write");
+  assert.equal(animalsFor([...all].reverse(), first), first);
+  const fewer = animalsFor(all.slice(3), first),
+    later = animalsFor([...all.slice(3), { address: "new", name: "job-0", born: 99 }], fewer);
   for (const { address } of all) assert.equal(later[address], first[address], address);
   assert.ok(!things(first).includes(later.new), "a new one is one nobody was lately");
-  assert.equal(wornBy([{ ...all[0], name: "another" }], first)["t-job-0"], first["t-job-0"]);
+  assert.equal(animalsFor([{ ...all[0], name: "another" }], first)["t-job-0"], first["t-job-0"]);
 });
 
 test("a new one is none of the last few that left while there's another", () => {
   for (let i = 0; i < 200; i++) {
     const gone = { a: "tiger", b: "wolf", c: "fox", d: "whale" },
-      { next } = wornBy([{ address: "next", born: i }], gone);
+      { next } = animalsFor([{ address: "next", born: i }], gone);
     assert.ok(!Object.values(gone).includes(next), next);
   }
   const all = THINGS.slice(1).map((label, i) => ({ address: label, label, born: i }));
-  assert.equal(wornBy([...all, { address: "next", born: 99 }], { gone: "tiger" }).next, "tiger", "but there it is");
+  assert.equal(animalsFor([...all, { address: "next", born: 99 }], { gone: "tiger" }).next, "tiger", "but there it is");
 });
 
 test("what its terminal says counts for more than what was written down, and of two that say the same the older has it", () => {
   const [one, other] = agents("one", "other");
-  assert.equal(wornBy([{ ...one, label: "wolf" }], { "t-one": "giraffe" })["t-one"], "wolf");
-  const both = wornBy([
+  assert.equal(animalsFor([{ ...one, label: "wolf" }], { "t-one": "giraffe" })["t-one"], "wolf");
+  const both = animalsFor([
     { ...other, label: "wolf" },
     { ...one, label: "wolf" },
   ]);
   assert.equal(both["t-one"], "wolf");
   assert.ok(both["t-other"] && both["t-other"] !== "wolf");
-  assert.ok(THINGS.includes(wornBy([{ ...one, label: "nobody" }])["t-one"]));
+  assert.ok(THINGS.includes(animalsFor([{ ...one, label: "nobody" }])["t-one"]));
 });
 
 test("one that ran before the animals has the animal its old name became, and never none", () => {
@@ -182,26 +182,30 @@ test("one that ran before the animals has the animal its old name became, and ne
   const now = Object.fromEntries(Object.entries(OLD).map(([was, [, animal]]) => [was, animal])),
     ran = Object.keys(OLD).map((was, i) => ({ address: was, name: `job-${i}`, born: i })),
     kept = Object.fromEntries(Object.entries(OLD).map(([was, [thing]]) => [was, thing]));
-  assert.deepEqual(wornBy(ran.map((one) => ({ ...one, label: one.address }))), now, "by the label on its terminal");
-  assert.deepEqual(wornBy(ran, kept), now, "by what the sidebar wrote down");
-  assert.ok(things(wornBy(ran, kept)).every(isAnimal), "and that's written down again");
+  assert.deepEqual(animalsFor(ran.map((one) => ({ ...one, label: one.address }))), now, "by the label on its terminal");
+  assert.deepEqual(animalsFor(ran, kept), now, "by what the sidebar wrote down");
+  assert.ok(things(animalsFor(ran, kept)).every(isAnimal), "and that's written down again");
   const [one] = agents("one");
-  assert.equal(wornBy([one], { "t-one": "glasses" })["t-one"], "giraffe", "what the old Turtle wore is the giraffe");
-  assert.equal(wornBy([{ ...one, label: "turtle" }])["t-one"], "turtle", "and its name is an animal's again");
-  const next = wornBy([{ address: "next", name: "job-0", born: 99 }], { gone: "scarf" });
+  assert.equal(
+    animalsFor([one], { "t-one": "glasses" })["t-one"],
+    "giraffe",
+    "what the old Turtle wore is the giraffe",
+  );
+  assert.equal(animalsFor([{ ...one, label: "turtle" }])["t-one"], "turtle", "and its name is an animal's again");
+  const next = animalsFor([{ address: "next", name: "job-0", born: 99 }], { gone: "scarf" });
   assert.notEqual(next.next, "wolf", "one that has gone still counts as here lately");
 });
 
 test("it doesn't grow without end, and never forgets one that's there", () => {
-  let worn = {};
+  let animals = {};
   const stays = { address: "stays", name: "stays", born: 0 };
-  worn = wornBy([stays], worn);
-  const own = worn.stays;
-  for (let i = 0; i < 300; i++) worn = wornBy([stays, { address: `a${i}`, name: `n${i}`, born: i }], worn);
-  assert.equal(worn.stays, own);
-  assert.ok(Object.keys(worn).length <= 60, String(Object.keys(worn).length));
+  animals = animalsFor([stays], animals);
+  const own = animals.stays;
+  for (let i = 0; i < 300; i++) animals = animalsFor([stays, { address: `a${i}`, name: `n${i}`, born: i }], animals);
+  assert.equal(animals.stays, own);
+  assert.ok(Object.keys(animals).length <= 60, String(Object.keys(animals).length));
 });
 
-test("a thing that's no longer one of them is worn no more", () => {
-  assert.ok(THINGS.includes(wornBy(agents("one"), { "t-one": "beard" })["t-one"]));
+test("an animal that's no longer one of them is nobody's", () => {
+  assert.ok(THINGS.includes(animalsFor(agents("one"), { "t-one": "beard" })["t-one"]));
 });

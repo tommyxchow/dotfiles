@@ -1,5 +1,5 @@
 // The large drawings of the dogs and the cats, for Home and beside a name (shared/animals.js): each has a few coats, and which one an agent has is in
-// shared/worn.js (`COATS`). `node herdr-app/draw-sky.mjs` makes a file of each, mods/tc-docs/animal-<coat>-<drawing>.svg, and a test fails while those differ
+// shared/agent-animals.js (`COATS`). `node herdr-app/draw-sky.mjs` makes a file of each, mods/tc-docs/animal-<coat>-<drawing>.svg, and a test fails while those differ
 // from the rows here. The same ones as miniatures, for the hills, are in pets.mjs.
 //
 // A row is a string with a letter for each cell of 2px by the coat's INKS, and a dot for none, from its head down to its feet, 18 by 17 of them. `small` is on

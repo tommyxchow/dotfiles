@@ -23,7 +23,7 @@ test("a closed session takes its icon from the history, and with no history it h
     });
     const known = new Harnesses();
     await known.learn([doc], () => own);
-    assert.equal(known.of(doc, { ...own, name: "hq" })?.wears, known.saves.has("hq") ? "dragon" : undefined);
+    assert.equal(known.of(doc, { ...own, name: "hq" })?.animal, known.saves.has("hq") ? "dragon" : undefined);
     return known.of(doc, own)?.name ?? null;
   };
   const saved = async () => ({ code: 0, stdout: line("nav/plan.md added by nav", "OpenCode"), stderr: "" });

@@ -48,13 +48,13 @@ const pond = (lights, which, { x, feet }) => {
       .opacity(part),
   );
 };
-// The ponds of `all` who live in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { wears, x, feet }: its middle, and
+// The ponds of `all` who live in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { animal, x, feet }: its middle, and
 // where its drawing ends.
 export function ponds(t, all, now = Date.now()) {
   const lights = lightsOf(t, now);
   return {
-    under: all.flatMap((one) => pond(lights, waterOf(one.wears), one)),
-    over: all.filter(({ wears }) => waterOf(wears) === "swims").flatMap((one) => pond(lights, "over", one)),
+    under: all.flatMap((one) => pond(lights, waterOf(one.animal), one)),
+    over: all.filter(({ animal }) => waterOf(animal) === "swims").flatMap((one) => pond(lights, "over", one)),
   };
 }
 // Where the light moves on each pond, from its middle and its feet: over water nobody is in.

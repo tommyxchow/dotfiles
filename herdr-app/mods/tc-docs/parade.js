@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { animal } from "./shared/animals.js";
+import { drawAnimal } from "./shared/animals.js";
 import { CHARACTERS, drawing } from "./shared/figure.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
@@ -18,10 +18,10 @@ import { HELD, isStill } from "./shared/motion.js";
 import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
 import { keptForDay, shippedIn } from "./shared/shipped.js";
-import { wornIn } from "./shared/who.js";
+import { withPastAnimal } from "./shared/who.js";
 import { toldKept } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
-import { HQ_WEARS } from "./shared/worn.js";
+import { HQ_ANIMAL } from "./shared/agent-animals.js";
 
 const LEAST = 20,
   BEATS = 1.5,
@@ -83,7 +83,9 @@ export class Parade {
       return null;
     const big = bigDay(log.entries, now);
     if (!big) return null;
-    const crew = big.crew.slice(0, MOST).map((name) => wornIn(log.apps.names.get(name.toLowerCase()), name) ?? null),
+    const crew = big.crew
+        .slice(0, MOST)
+        .map((name) => withPastAnimal(log.apps.names.get(name.toLowerCase()), name) ?? null),
       says = `${big.n} shipped, the most in a week`;
     if (STANDS || isStill()) return { says, crew, stands: true };
     if (!seen) {
@@ -131,12 +133,12 @@ function walker(t, app, i, walks, holds = false) {
       .when(walks, (e) => e.loop("top", { from: i % 2 ? 0 : -2, to: i % 2 ? -2 : 0, period: 320 }))
       .children(el);
   // HQ flies along.
-  if (app?.wears === HQ_WEARS)
+  if (app?.animal === HQ_ANIMAL)
     return div()
       .relative()
       .size(SIZE)
       .flex_none()
-      .child(box([animal(HQ_WEARS, "right", SIZE)]));
+      .child(box([drawAnimal(HQ_ANIMAL, "right", SIZE)]));
   if (who)
     return div()
       .relative()

@@ -5,7 +5,7 @@
 import { called, isHq } from "./session-name.js";
 import { read, shared, terminals, write } from "./one-read.js";
 import { sessionName } from "./sessions.js";
-import { dressedAs, wornIn } from "./who.js";
+import { withAnimal, withPastAnimal } from "./who.js";
 
 // In Herdr's shared state, by the id of the comment it answers, wherever its doc is by now: { [id]: { replies: [{ at, by, text }], seen } }.
 // `by` is who said it, { address, name, app }, with `app` as { icon, name, tint } so it's drawn once the session is gone too, and `seen` how many
@@ -83,4 +83,4 @@ export function replyIn(command) {
 }
 // Never its address, which says nothing to a person.
 export const signedBy = ({ address, name }) => (name ? called(name, address) : "A session");
-export const drawnBy = ({ address, name, app }) => (name === HQ ? wornIn(app, name) : dressedAs(app, address));
+export const drawnBy = ({ address, name, app }) => (name === HQ ? withPastAnimal(app, name) : withAnimal(app, address));

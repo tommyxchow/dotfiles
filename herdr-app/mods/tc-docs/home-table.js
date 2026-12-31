@@ -166,7 +166,7 @@ const CELLS = {
           .w(ICON)
           .flex_none()
           .items_center()
-          .children([rowAnimal(t, { ...row.app, wears: row.wears }, row)].filter(Boolean)),
+          .children([rowAnimal(t, { ...row.app, animal: row.animal }, row)].filter(Boolean)),
       )
       .child(
         v_flex()

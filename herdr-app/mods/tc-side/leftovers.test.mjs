@@ -234,10 +234,10 @@ test("a test window goes with its own Herdr and all that runs in it, and the per
   );
   assert.deepEqual(rest, [], "what's in it isn't one of its own, nor is another window's");
   assert.deepEqual(find(all, { isTest: () => false }), [], "a window that try.sh didn't make");
-  const wears = (marks) => find([{ ...window, marks }]);
-  assert.deepEqual(wears({ ...WINDOW, HERDR_APP_HOME: "C:\\Users\\sam\\.config\\herdr-app" }), []);
-  assert.deepEqual(wears({ CLAUDECODE: "1", CLAUDE_PID: "500" }), []);
-  assert.deepEqual(wears({ ...WINDOW, HC_SESSION: undefined }), [], "one on the person's own spaces");
+  const animal = (marks) => find([{ ...window, marks }]);
+  assert.deepEqual(animal({ ...WINDOW, HERDR_APP_HOME: "C:\\Users\\sam\\.config\\herdr-app" }), []);
+  assert.deepEqual(animal({ CLAUDECODE: "1", CLAUDE_PID: "500" }), []);
+  assert.deepEqual(animal({ ...WINDOW, HC_SESSION: undefined }), [], "one on the person's own spaces");
 });
 
 test("a test window stays while anything in it is a live session's, an agent, or can't be told", () => {

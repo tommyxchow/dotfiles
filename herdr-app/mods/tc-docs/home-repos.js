@@ -16,7 +16,7 @@ import { programMark } from "./shared/program-mark.js";
 import { isMany, laneOf, lanes, isHere, lanesWith, only, projectIn, showOnly, spaceOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { STARTS } from "./shared/today-front.js";
-import { dressedAs } from "./shared/who.js";
+import { withAnimal } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
 import { shadesOf, weeksOf } from "./home-grid.js";
@@ -212,7 +212,7 @@ function crew(t, one, left, names, view) {
         .map(tipOn(t, id, { title: agent.name, ...(agent.task && { under: agent.task }) }))
         .on_click(inside((cx) => (agent.row ? opensIt(view, agent, cx) : goTo(agent.address))))
         .child(
-          programMark(dressedAs(agent.app ?? {}, agent.address), ICON, t.muted)
+          programMark(withAnimal(agent.app ?? {}, agent.address), ICON, t.muted)
             .relative()
             .top(-1),
         ); // An animal has more room under it than over it.

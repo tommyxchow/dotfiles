@@ -8,7 +8,7 @@ import { exec, home } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { HARNESSES } from "./shared/harness.js";
 import { folderThere } from "./store.js";
-import { dressedAs, wornIn } from "./shared/who.js";
+import { withAnimal, withPastAnimal } from "./shared/who.js";
 
 const NAMED = Object.fromEntries(Object.values(HARNESSES).map((app) => [app.name, app]));
 const SAVES = 1000; // The newest saves looked through: weeks of them, and git lists them in 50ms.
@@ -39,8 +39,8 @@ export class Harnesses {
   // `own` is the doc's session, from sessionFinder.
   of(doc, own) {
     const program = own?.address ? this.running.get(own.address) : null;
-    if (program) return dressedAs(program, own.address);
-    return (own && wornIn(this.seen[doc.key] ?? this.saves.get(own.name.toLowerCase()), own.name)) || null;
+    if (program) return withAnimal(program, own.address);
+    return (own && withPastAnimal(this.seen[doc.key] ?? this.saves.get(own.name.toLowerCase()), own.name)) || null;
   }
 
   // After the docs load: what the history says, and what runs now, kept for once it has closed.

@@ -31,7 +31,7 @@ import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
-import { dressedAs } from "./shared/who.js";
+import { withAnimal } from "./shared/who.js";
 
 const copyChange = imageCopier("pane-changed-images");
 
@@ -155,7 +155,7 @@ export default class Pane extends View {
     const terminal = liveTerminals().get(p.terminal);
     const name = stripName(p, terminal);
     const pic = icon(
-      p.program?.agent ? dressedAs(p.program, p.terminal) : p.program,
+      p.program?.agent ? withAnimal(p.program, p.terminal) : p.program,
       14,
       p.focused ? t.foreground : t.dim,
     );

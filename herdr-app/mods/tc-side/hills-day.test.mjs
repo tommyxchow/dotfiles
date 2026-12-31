@@ -15,7 +15,7 @@ const { HIGH, fogTimes, keptMore, moreOf, mix, oaksFor, outline, scene, sceneOf 
 const { livelierAt } = await loadMod("tc-side/hills-alive.js");
 const { paceAt } = await loadMod("tc-side/hills-moves.js");
 const { ROCKET, beatOf, drawnAs, figure, shapesOf } = await loadMod("tc-side/hills-crew.js");
-const { HQ_WEARS, LOOKS } = await import("../../shared/worn.js"),
+const { HQ_ANIMAL, LOOKS } = await import("../../shared/agent-animals.js"),
   { HOLIDAYS } = await import("../../shared/holidays.js");
 const { lookOf } = await import("../../shared/animal-moves.js"),
   { MOVES } = await loadMod("tc-side/hills-tricks.js"),
@@ -657,23 +657,23 @@ test("each animal and each thing it does is a drawing of its own, at both sizes"
 });
 
 test("one at work does what only its animal does, whatever its step, and how each stands is told by the animal alone", () => {
-  for (const wears of LOOKS) {
+  for (const animal of LOOKS) {
     for (const { id } of STEPS)
-      assert.equal(drawn(pet("working", id, { wears })), "works", "the words beside it say which step");
+      assert.equal(drawn(pet("working", id, { animal })), "works", "the words beside it say which step");
     assert.deepEqual(
-      ["working", "waiting", "blocked", "wrong", "done", "idle"].map((state) => drawn(pet(state, "build", { wears }))),
+      ["working", "waiting", "blocked", "wrong", "done", "idle"].map((state) => drawn(pet(state, "build", { animal }))),
       ["works", "naps", "faces", "sits", "lies", "naps"],
-      wears,
+      animal,
     );
-    assert.equal(drawn({ ...pet("waiting", "build", { wears }), sleeps: false }), "stands", "it hasn't waited long");
+    assert.equal(drawn({ ...pet("waiting", "build", { animal }), sleeps: false }), "stands", "it hasn't waited long");
   }
-  const hq = pet("idle", null, { hq: true, wears: HQ_WEARS });
+  const hq = pet("idle", null, { hq: true, animal: HQ_ANIMAL });
   assert.equal(drawn(hq), "stands", "HQ never sleeps, as on Home");
 });
 
 test("only one that needs you has the red mark, one asleep its zs, and nobody two marks", () => {
   const marks = (state, says) => {
-    const its = pet(state, "build", { wears: "wolf", sleeps: false }),
+    const its = pet(state, "build", { animal: "wolf", sleeps: false }),
       el = figure(theme(), its, drawn(its), "near", { says });
     return findAll(el, () => true).filter((n) => (n.calls ?? []).some(([name]) => name === "bg")).length;
   };
@@ -690,10 +690,10 @@ test("on any day each of them has the day's hat on, at both sizes, and none has 
   for (const { on, wears = [], is, name } of HOLIDAYS) {
     const day = Array.from({ length: 366 }, (_, i) => new Date(2027, 0, 1 + i, 12)).find(on);
     t.mock.timers.setTime(day.getTime());
-    for (const one of [...LOOKS, HQ_WEARS])
-      for (const size of one === HQ_WEARS ? ["near"] : ["near", "far"]) {
+    for (const one of [...LOOKS, HQ_ANIMAL])
+      for (const size of one === HQ_ANIMAL ? ["near"] : ["near", "far"]) {
         const files = (as) =>
-          findAll({ children: [figure(theme(), { state: "working", wears: one }, as, size)] }, (n) => n.arg).map(
+          findAll({ children: [figure(theme(), { state: "working", animal: one }, as, size)] }, (n) => n.arg).map(
             ({ arg }) => arg.replace(/.*hills-|\.svg/g, ""),
           );
         assert.equal(
@@ -705,28 +705,29 @@ test("on any day each of them has the day's hat on, at both sizes, and none has 
       }
     if (wears.some(({ behind, isHeld }) => !behind && !isHeld))
       assert.equal(
-        findAll(figure(theme(), { state: "working", wears: "dolphin" }, "works-b", "near"), (n) => n.arg).length,
+        findAll(figure(theme(), { state: "working", animal: "dolphin" }, "works-b", "near"), (n) => n.arg).length,
         1,
       );
   }
 });
 
 test("at rest each is as in a still picture, wherever the clock stopped, and it moves by whole cells and never far", () => {
-  for (const wears of LOOKS) {
-    const its = pet("working", "build", { wears }),
+  for (const animal of LOOKS) {
+    const its = pet("working", "build", { animal }),
       seen = new Set();
     assert.equal(beatOf(its, "works", null, 3).as, "works");
     for (let now = 0; now < 8000; now += 140) {
       const { as, on, up } = beatOf(its, "works", now, 3);
-      assert.ok([on, up].every(Number.isInteger) && on >= 0 && on <= 5 && up >= 0 && up <= 1, `${wears} ${on} ${up}`);
-      for (const size of ["near", "far"]) assert.ok(as.replace("-left", "") in posesOf(wears, size), `${wears} ${as}`);
+      assert.ok([on, up].every(Number.isInteger) && on >= 0 && on <= 5 && up >= 0 && up <= 1, `${animal} ${on} ${up}`);
+      for (const size of ["near", "far"])
+        assert.ok(as.replace("-left", "") in posesOf(animal, size), `${animal} ${as}`);
       seen.add(as);
     }
-    assert.ok(seen.size > 1, wears);
+    assert.ok(seen.size > 1, animal);
     assert.equal(beatOf({ ...its, state: "done" }, "lies", 900), null, "one at rest lies still");
-    assert.ok(MOVES[wears].ms % 140 === 0);
+    assert.ok(MOVES[animal].ms % 140 === 0);
   }
-  const looks = pet("waiting", "build", { wears: "wolf" });
+  const looks = pet("waiting", "build", { animal: "wolf" });
   assert.deepEqual(
     [0, 980, 1960].map((now) => beatOf(looks, "stands", now).as),
     ["stands", "stands-left", "stands"],
@@ -734,7 +735,7 @@ test("at rest each is as in a still picture, wherever the clock stopped, and it 
 });
 
 test("HQ looks where it's told to and now and then round at the others", () => {
-  const hq = pet("working", null, { hq: true, wears: HQ_WEARS });
+  const hq = pet("working", null, { hq: true, animal: HQ_ANIMAL });
   assert.equal(beatOf(hq, "up", null).as, "up");
   const beats = Array.from({ length: 64 }, (_, i) => beatOf(hq, "up", 140 * i)),
     seen = beats.map(({ as }) => lookOf(as));
@@ -745,7 +746,7 @@ test("HQ looks where it's told to and now and then round at the others", () => {
   );
   assert.equal(new Set(beats.map(({ as }) => as)).size, 8, "with a wave along its body all the while");
   assert.ok(seen.filter((as) => as === "up").length > seen.length / 2, "but mostly there");
-  for (const { as } of beats) assert.ok(as in posesOf(HQ_WEARS, "near"), as);
+  for (const { as } of beats) assert.ok(as in posesOf(HQ_ANIMAL, "near"), as);
 });
 
 // Tommy, 12/28: on a full computer the hills had Herdr's error in place of the cars, from a draw that was cut off while their paths were made.

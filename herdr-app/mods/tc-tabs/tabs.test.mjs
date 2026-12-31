@@ -528,8 +528,8 @@ test("a tab is as wide as its name, its mark and its ×, and none changes while 
 });
 
 test("an agent's tab has its picture and its session's name, not its animal's, with no room left for that", async () => {
-  const wide = async (worn, more = {}) => {
-    const { tab } = await open({ names: ["one", "two"], shared: { "tc.side.worn": worn }, ...more });
+  const wide = async (animals, more = {}) => {
+    const { tab } = await open({ names: ["one", "two"], shared: { "tc.side.animals": animals }, ...more });
     return [text(tab("one")), style(tab("one"), "w")];
   };
   // One that just opened has no title yet, and its name is long enough to reach under the ×.
@@ -800,7 +800,7 @@ test("the tab follows the name's measured width when the app font draws wider", 
 });
 
 test("a wider font gives the name more room", async () => {
-  const r = await open({ shared: { "tc.side.worn": { "k-one": "wolf" } } }),
+  const r = await open({ shared: { "tc.side.animals": { "k-one": "wolf" } } }),
     width = () => style(r.tab("one"), "w");
   const before = width();
   find(r.draw(), "measure-one").handlers.on_size_change({ width: 46 }, r.cx);
@@ -1265,8 +1265,8 @@ test("the card over a tab has the animal of its session, as its row has it", asy
   const { tell } = await loadMod("../shared/tell.js"),
     { TAB_AGENTS } = await loadMod("../shared/home-data.js"),
     { write } = await loadMod("../shared/one-read.js"),
-    { WORN } = await loadMod("../shared/worn.js");
-  write(WORN, { t1: "wolf" });
+    { WHICH_ANIMAL } = await loadMod("../shared/agent-animals.js");
+  write(WHICH_ANIMAL, { t1: "wolf" });
   draw();
   Object.assign(row.cards, { on: "a", warm: true });
   const app = { ...claude, icon: "icons/claude.svg" };

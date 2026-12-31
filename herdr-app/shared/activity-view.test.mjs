@@ -910,12 +910,12 @@ test("what HQ did has its dragon, and nobody else's does, nor one's that's only 
       ]),
     },
     hq = { address: "t1", state: "live", program: app, labels: { "tc.agent": "hq" } },
-    wears = (id, by, live = []) => appOf(log, { id, by }, new Map(live)).wears ?? null;
+    animal = (id, by, live = []) => appOf(log, { id, by }, new Map(live)).animal ?? null;
   for (const id of ["a", "b"]) {
-    assert.equal(wears(id, "hq"), "dragon", "once it has closed");
-    assert.equal(wears(id, "hq", [["hq", hq]]), "dragon");
-    assert.equal(wears(id, "hq", [["hq", { ...hq, labels: {} }]]), null);
-    assert.equal(wears(id, "nav", [["nav", { ...hq, labels: {} }]]), null);
+    assert.equal(animal(id, "hq"), "dragon", "once it has closed");
+    assert.equal(animal(id, "hq", [["hq", hq]]), "dragon");
+    assert.equal(animal(id, "hq", [["hq", { ...hq, labels: {} }]]), null);
+    assert.equal(animal(id, "nav", [["nav", { ...hq, labels: {} }]]), null);
   }
   assert.equal(appOf({ entries: new Map(), names: new Map() }, { id: "b", by: "hq" }, new Map()), null);
 });

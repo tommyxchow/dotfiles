@@ -7,7 +7,7 @@
 //
 // To change what one does, change its line. A new drawing is on the grid animals.js has, in the water for one that lives there.
 
-import { inCoats } from "./worn.js";
+import { inCoats } from "./agent-animals.js";
 
 export const MOVES = inCoats({
   // Prowls low, there and back.

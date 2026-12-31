@@ -15,7 +15,7 @@ import { ICON, TEXT } from "./look.js";
 import { END_MOST, pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 import { nameOf } from "./titles.js";
-import { dressedAs } from "./who.js";
+import { withAnimal } from "./who.js";
 
 // Between a session's harness and its name, about a space, so the two read as one thing.
 export const NAME_GAP = 4;
@@ -25,7 +25,7 @@ export const iconPx = (app) => (hasMark(app) ? ICON + NAME_GAP : 0);
 // The program of the session at an address, or null where that isn't an agent's.
 export function programAt(address) {
   const program = address && terminals().find((k) => k.address === address)?.program;
-  return program?.agent ? dressedAs(program, address) : null;
+  return program?.agent ? withAnimal(program, address) : null;
 }
 
 // `id` is the line's own, since two lines can name the same session. `go` is what a press does, where that's more than going there.
@@ -166,7 +166,7 @@ export function whoAre(names = []) {
   const live = names.length ? terminals().filter((k) => k.state === "live" && k.program?.agent) : [];
   return names.map((name) => {
     const its = live.find((k) => nameOf(k) === name);
-    return { name: called(name), app: dressedAs(its?.program, its?.address) ?? null };
+    return { name: called(name), app: withAnimal(its?.program, its?.address) ?? null };
   });
 }
 // What `tipOn` takes for a tooltip that names a session.

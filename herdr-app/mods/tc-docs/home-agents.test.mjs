@@ -11,10 +11,10 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { CHARACTERS, overhead, reaches } = await import("../../shared/figure.js"),
   { HOLIDAYS } = await import("../../shared/holidays.js"),
-  { HQ_WEARS } = await import("../../shared/worn.js"),
+  { HQ_ANIMAL } = await import("../../shared/agent-animals.js"),
   { plainly } = await import("../../shared/titles.js"),
   { putFirst } = await loadMod("../shared/who.js"),
-  { LOOKS, WORN } = await loadMod("../shared/worn.js"),
+  { LOOKS, WHICH_ANIMAL } = await loadMod("../shared/agent-animals.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-agents.js"),
   { MARKS, land } = await loadMod("tc-docs/home-land.js"),
   { LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
@@ -76,7 +76,7 @@ const line = (page) =>
 const at = (now, state = "working") => ({ state, steps: stepsOf({ now, done: [] }) });
 
 async function workingHome() {
-  const page = await home([agent("nav", "working", { wears: "dog" })], { now: Date.now() + 30_000 });
+  const page = await home([agent("nav", "working", { animal: "dog" })], { now: Date.now() + 30_000 });
   assert.ok(page.at("crew-nav-face"));
   const { rings } = page.it;
   for (const part of rings.at.parts) rings.tall.set(part, 200);
@@ -157,7 +157,7 @@ test("one whose question has a card at the top only waits on the line, so the qu
 
 test("with the character's name first, what each does is still what's under it, and not its task", async () => {
   const page = await home([agent("one", "working", { task: "A calmer menu", says: "Moving it" })]);
-  host.state.shared[WORN] = { one: "scarf" };
+  host.state.shared[WHICH_ANIMAL] = { one: "scarf" };
   putFirst(true);
   assert.match(text(find(page.draw(), "crew-one")), /^WolfMoving it$/);
   putFirst(false);
@@ -278,22 +278,22 @@ test("the sign of the first one at a step is clear of what the step is known by,
     { WALKER } = await loadMod("tc-docs/home-style.js"),
     near = [];
   for (const now of ["plan", "build", "review", "uat", "shipped"])
-    for (const wears of [...Object.keys(ANIMALS), null])
+    for (const animal of [...Object.keys(ANIMALS), null])
       for (const n of [1, 2, 5, 9, 12])
         for (const room of [420, 560, 666, 700, 838]) {
           const all = Array.from({ length: n }, (_, i) =>
               agent(`${NAMES[i % NAMES.length]} ${i}`, "blocked", {
                 ...at(i ? ["plan", "build", "review", "uat"][i % 4] : now),
-                wears,
+                animal,
               }),
             ),
             { places, titles } = laidIn(standsAt(all), room, lineOf(), 60);
           for (const { id, x, all } of titles) {
             if (!all.length || !MARKS[id] || MARKS[id].isWater) continue;
             const first = places.find(({ agent }) => agent === all[0]),
-              sign = first.x + (first.w - WALKER.size) / 2 + signAt(wears && { animal: wears }, true);
+              sign = first.x + (first.w - WALKER.size) / 2 + signAt(animal && { animal }, true);
             if (sign < x + MARKS[id].wide + 2)
-              near.push(`${wears} at ${id}, ${n} in ${room}px: ${sign - x - MARKS[id].wide}px`);
+              near.push(`${animal} at ${id}, ${n} in ${room}px: ${sign - x - MARKS[id].wide}px`);
           }
         }
   assert.deepEqual(near.slice(0, 8), [], `${near.length} in all`);
@@ -728,7 +728,7 @@ test("HQ's dragon is there, with room over it for the hat of any day, beside the
         over = findAll(card, (n) => findAll(n, (one) => one === own[0]).length)
           .map((n) => style(n, "pt") ?? 0)
           .reduce((sum, pt) => sum + pt, 0),
-        needs = reaches({ wears: HQ_WEARS }, 36) + 12 - 16; // It's 12 over the grass, and has the 16 of the others' titles over it.
+        needs = reaches({ animal: HQ_ANIMAL }, 36) + 12 - 16; // It's 12 over the grass, and has the 16 of the others' titles over it.
       assert.equal(own.length, 1, now.toDateString());
       assert.ok(over >= needs + 4, `at ${width} on ${now.toDateString()}: ${over} for ${needs}`);
     }
@@ -765,8 +765,8 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
 
 const OVER = 6; // The room over them in a row, so a wing never lies over the title there.
 test("HQ and an eagle at work are in the air with their shadow on the ground, and an eagle at rest stands", async () => {
-  const lifts = async (state, wears) => {
-    const page = await home([agent("one", state, { wears })], { terminals: [HQ] }),
+  const lifts = async (state, animal) => {
+    const page = await home([agent("one", state, { animal })], { terminals: [HQ] }),
       face = find(page.draw(), "crew-one-face");
     return findAll(face, (n) => style(n, "top") === -OVER).length;
   };
@@ -774,7 +774,7 @@ test("HQ and an eagle at work are in the air with their shadow on the ground, an
     [await lifts("working", "eagle"), await lifts("idle", "eagle"), await lifts("working", "bear")],
     [1, 0, 0],
   );
-  const page = await home([agent("one", "working", { wears: "eagle" })], { terminals: [HQ] }),
+  const page = await home([agent("one", "working", { animal: "eagle" })], { terminals: [HQ] }),
     hq = find(page.draw(), "hq-itself");
   assert.ok(style(hq, "top") < -8);
   const shades = findAll(page.at("agents-land"), (n) => style(n, "h") === 4 && style(n, "rounded") === 2);
@@ -784,14 +784,14 @@ test("HQ and an eagle at work are in the air with their shadow on the ground, an
 test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {
   const swims = ["dolphin", "whale", "narwhal", "octopus", "turtle"],
     shore = ["penguin", "seal"];
-  for (const wears of LOOKS) {
-    const page = await home([agent("one", "working", { wears })]),
+  for (const animal of LOOKS) {
+    const page = await home([agent("one", "working", { animal })]),
       water = findAll(page.at("agents-land"), (n) => n.kind === "image" && /\/pond-/.test(n.arg)).slice(1), // The first is the boat's.
       kinds = new Set(water.map((one) => one.arg.match(/pond-(\w+)/)[1]));
     assert.deepEqual(
       [...kinds],
-      swims.includes(wears) ? ["swims", "over"] : shore.includes(wears) ? ["shore"] : [],
-      wears,
+      swims.includes(animal) ? ["swims", "over"] : shore.includes(animal) ? ["shore"] : [],
+      animal,
     );
   }
 });
@@ -801,7 +801,7 @@ test("the light on the ponds moves only while someone works", async () => {
     ["working", 1],
     ["idle", 0],
   ])) {
-    const page = await home([agent("one", state, { wears: "whale" })]);
+    const page = await home([agent("one", state, { animal: "whale" })]);
     page.draw();
     assert.equal(page.it.rings.glints.get("agents")?.length ?? 0, many, state);
   }
@@ -937,7 +937,7 @@ test("By project keeps the same hills crew, counts worktrees together and follow
 
 test("one in the cloud stands on the step it said, as its own animal with the cloud after its name, and opens in the browser", async () => {
   const page = await home([agent("one")], { cloud: [inCloud("banner", "uat")] });
-  host.state.shared[WORN] = { "cloud-banner": "zebra" };
+  host.state.shared[WHICH_ANIMAL] = { "cloud-banner": "zebra" };
   assert.deepEqual(line(page), ["one", "cloud-banner"]);
   const its = find(page.draw(), "crew-cloud-banner");
   assert.match(text(its), /^BannerTrying the banner$/);

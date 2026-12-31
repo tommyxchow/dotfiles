@@ -29,7 +29,7 @@ import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/session-name.js";
 import { MARK, beatOf, bodyIn, drawnAs, figure, headOf } from "./hills-crew.js";
 import { STEP, HillsMoves, paceAt } from "./hills-moves.js";
-import { HQ_WEARS, isAnimal, isFlying } from "./shared/worn.js";
+import { HQ_ANIMAL, isAnimal, isFlying } from "./shared/agent-animals.js";
 import { asksFor } from "./shared/stalls.js";
 import { HOUSE, SEA, TREE, groundAt } from "./hills-bay.js";
 import { clearOf, placed, slot, starSlots } from "./hills-alive.js";
@@ -657,7 +657,7 @@ export class HillsStrip {
   }
 
   // Before it's drawn, as this `form`, with `shipped` things of today and `pets` as { address, name, app, state, steps, yours, since,
-  // finished, wears, line, asks, hq }, with `line` its words in the list, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in
+  // finished, animal, line, asks, hq }, with `line` its words in the list, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in
   // work-states.js) and `asks` what it needs from you in words, an approval too.
   // `shipped` is null until the log has been read, so what it has isn't taken for news.
   set(t, { form, wide, pets, shipped = null, day = null, cx }) {
@@ -679,7 +679,7 @@ export class HillsStrip {
       from = wide / 2 + CELL * homeIn(cellsIn(wide)),
       spots = spotsIn(wide, aside, EDGE, { x: from + CELL * (HOUSE - 1), wide: CELL * (TREE + 6 - HOUSE) }),
       outside = pets
-        .filter(({ address, wears, state }) => !this.places.has(address) && isAnimal(wears) && !asks({ state }))
+        .filter(({ address, animal, state }) => !this.places.has(address) && isAnimal(animal) && !asks({ state }))
         .slice(0, MOST - 1 - this.places.size);
     // HQ flies over all of them, with no place in the row.
     for (const pet of pets.filter(isUp)) this.places.set(pet.address, MOST);
@@ -753,8 +753,8 @@ export class HillsStrip {
 
   // With more of the sea out there than it has room for, the others are at the front in their own patch of water, for one of the land that can be anywhere.
   beaches(outside, room) {
-    const swims = ({ wears }) => AT_SEA.has(wears),
-      onLand = this.standing().filter((pet) => !pet.hq && !swims(pet) && isAnimal(pet.wears) && !asks(pet));
+    const swims = ({ animal }) => AT_SEA.has(animal),
+      onLand = this.standing().filter((pet) => !pet.hq && !swims(pet) && isAnimal(pet.animal) && !asks(pet));
     for (const pet of outside.filter(swims).slice(room)) {
       const other = onLand.pop();
       if (!other) return;
@@ -779,7 +779,7 @@ export class HillsStrip {
         holiday()?.name,
         this.roam.cuts,
         this.bubble?.up && this.bubble.who,
-        ...this.inView().map((pet) => [pet.address, pet.app, pet.state, pet.wears, this.spot(pet, wide)]),
+        ...this.inView().map((pet) => [pet.address, pet.app, pet.state, pet.animal, this.spot(pet, wide)]),
       ],
     ]);
   }
@@ -982,15 +982,15 @@ export class HillsStrip {
         all.map((pet) => {
           const { left, up, as, size } = this.spot(pet, wide),
             goes = this.roam.walks.has(pet.address),
-            isLong = pet.wears === HQ_WEARS,
+            isLong = pet.animal === HQ_ANIMAL,
             // An eagle glides, and beats its wings now and then.
             now =
               goes || isStill()
                 ? as
                 : isLong
-                  ? beatIn(pet.wears, nth)
+                  ? beatIn(pet.animal, nth)
                   : this.moves.on && nth % 14 < 4
-                    ? beatIn(pet.wears, nth % 14)
+                    ? beatIn(pet.animal, nth % 14)
                     : "flies-b",
             sways = goes || isStill() ? 0 : CELL * [0, 0, 1, 1, 1, 0][Math.floor(nth / 2) % 6];
           return div()
@@ -1015,7 +1015,7 @@ export class HillsStrip {
       left = stood + CELL * (now?.on ?? 0),
       long = CELL * Math.round((casts * SHADOW) / CELL), // Longer to one side with the sun low.
       inks = isDarkOut && !isDark(t) ? onDark(t) : t,
-      water = pet.hq ? null : waterOf(pet.wears);
+      water = pet.hq ? null : waterOf(pet.animal);
     return [
       // What keeps it on the ground, which water has none of. On land whoever swims is in a pond of its own, and one of the shore stands beside it.
       ...(water
@@ -1107,14 +1107,14 @@ export class HillsStrip {
     const isHere = this.isOpen && wide === this.roam.wide,
       where = isHere ? this.roam.where(pet.address) : this.homeAt(pet, wide),
       { up, x } = where,
-      size = where.isUp ? "air" : pet.hq ? "near" : sizeAt(up, { isSea: AT_SEA.has(pet.wears) }),
+      size = where.isUp ? "air" : pet.hq ? "near" : sizeAt(up, { isSea: AT_SEA.has(pet.animal) }),
       { wide: across } = bodyIn(pet, size),
       drawn = drawnAs(pet, poseOf(pet.hq ? { ...pet, looks: "stands" } : pet)),
       // The one you point at looks at you, and one that sleeps only opens its eyes.
       sees = pet.hq ? "stands" : drawn === "naps" || drawn === "lies" ? "lies" : "faces";
     return {
       isUp: Boolean(where.isUp),
-      as: where.as ?? (this.pointed === pet.address && isAnimal(pet.wears) ? sees : drawn),
+      as: where.as ?? (this.pointed === pet.address && isAnimal(pet.animal) ? sees : drawn),
       size,
       pond: isHere ? this.roam.pondOf(pet.address) : where,
       late: 3 * (this.places.get(pet.address) ?? 0), // Each goes a little after the one beside it.

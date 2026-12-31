@@ -6,7 +6,7 @@ import { cloudCard, endOf, inPlace, programOf, underSays } from "./shared/cloud-
 import { WORK } from "./shared/home-data.js";
 import { projectIn } from "./shared/projects.js";
 import { told } from "./shared/tell.js";
-import { wearsAt } from "./shared/who.js";
+import { animalAt } from "./shared/who.js";
 import { agentProject, goTo } from "./home-parts.js";
 
 // One as the agents of this computer are, with its `row`.
@@ -17,7 +17,7 @@ const asAgent = (row) => ({
   state: row.stands ?? "idle",
   since: row.stands === "idle" ? (row.since ?? null) : null, // One nobody knows of isn't asleep.
   finished: null,
-  wears: wearsAt(row.id),
+  animal: animalAt(row.id),
   steps: endOf(row).steps,
   row,
 });
