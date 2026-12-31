@@ -870,10 +870,10 @@ export class TodayFront {
   // fill that.
   picture({ t, doc, picture, copy, enlarge, arrived, cx }, id, its, title, wide, high, isSmall = true) {
     const src = this.src(t, its),
-      found = this.asked.has(src) ? picture(src, doc, cx) : null,
+      sheet = (!isDark(t) && its.viewLight) || its.view, // Of a sheet of several photos only one is shown, and all of it once it's pressed.
+      found = this.asked.has(src) ? picture(src, doc, cx, sheet && { of: sheet[2], wide }) : null,
       whole = found?.size ?? (its.size && { width: its.size[0], height: its.size[1] }),
-      // Of a sheet of several photos only one is shown, and all of it once it's pressed.
-      view = whole && ((!isDark(t) && its.viewLight) || its.view),
+      view = whole && sheet,
       size = view ? { width: view[2], height: view[3] } : whole;
     // Only the first read has `loading`. Keep the text in place while a missing picture is checked again.
     if (found && !found.path && !found.loading) return null;

@@ -7,11 +7,19 @@ import { isDark } from "./look.js";
 import { hash, resolvePath, imageSize, isLightCopy, isVideo } from "./markdown.js";
 import { SLOW } from "./skeleton.js";
 import { unlessCut } from "./unless-cut.js";
-import { readFile } from "./where.js";
+import { helperOnPc, readFile, seenOnPc } from "./where.js";
+
+// Herdr writes no file that's larger, so a program copies those. They showed as missing before (2026-12-30).
+const MOST = 8 << 20;
+async function copied(from, to) {
+  const { code, stdout, stderr } = await helperOnPc("tc-docs/doc-pictures.mjs", ["copy", seenOnPc(from), to]);
+  if (code !== 0) throw new Error(stderr.trim() || `Couldn't copy ${from}`);
+  return stdout;
+}
 
 // Pages share each job. One that closes stops its script midway and the job never ends, so another
 // page waits for it only this long and then does it itself.
-const STRANDED = 3000;
+export const STRANDED = 3000;
 export async function once(jobs, name, work, sleep) {
   const under = jobs.get(name);
   if (under && (await Promise.race([under.then(() => true), sleep(STRANDED)]))) return;
@@ -90,7 +98,12 @@ export function imageCopier(name, keeps = () => [], video = null) {
     for (let i = 0; i < bytes.length; i += step) sample += String.fromCharCode(bytes[i]);
     const file = `${hash(path)}-${hash(sample)}${ext}`;
     await once(jobs, "", empty, sleep);
-    await once(jobs, file, () => fs.writeFile(`${dir()}/${file}`, bytes), sleep);
+    await once(
+      jobs,
+      file,
+      () => (bytes.length > MOST ? copied(path, `${dir()}/${file}`) : fs.writeFile(`${dir()}/${file}`, bytes)),
+      sleep,
+    );
     return `${name}/${file}`;
   };
   // Null with none. One of another size is of an older drawing.
@@ -117,8 +130,19 @@ export function imageCopier(name, keeps = () => [], video = null) {
       return found;
     }
     if (!ext) return null;
-    const bytes = await readFile(path),
-      size = imageSize(bytes);
+    let bytes;
+    try {
+      bytes = await readFile(path);
+    } catch (e) {
+      if (seenOnPc(path) === path) throw e;
+      // One in a Linux behind Windows comes through what a program prints, which takes 6 MB at most.
+      await once(jobs, "", empty, sleep);
+      const its = JSON.parse(await copied(path, `${dir()}/${hash(path)}-*${ext}`)),
+        light = await lightOf(path, its.size, sleep);
+      if (its.size) sizes.set(path, its.size);
+      return { path: `${name}/${its.name}`, size: its.size, ...(light && { light }) };
+    }
+    const size = imageSize(bytes);
     if (size) sizes.set(path, size);
     sized(size);
     const light = await lightOf(path, size, sleep);

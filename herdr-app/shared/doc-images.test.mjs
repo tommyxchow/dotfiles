@@ -180,3 +180,46 @@ test("a video on another computer is never looked at, since that would sign in t
   assert.equal((await at("x.mp4")).path, "a.jpg");
   assert.deepEqual(asked, ["C:/docs/x.mp4"]);
 });
+
+test("a picture over the 8 MB Herdr can write is copied by a program, and shows", async () => {
+  const root = tempFolder("doc-images-").replaceAll("\\", "/"),
+    bytes = Buffer.concat([png(3840, 2160, {}), Buffer.alloc(8 << 20)]),
+    asked = [];
+  writeFileSync(`${root}/large.png`, bytes);
+  host.reset({
+    appHome: `${root}/app`,
+    exec: async (_program, args) => {
+      asked.push(args.slice(1));
+      writeFileSync(args[3], readFileSync(args[2]));
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  });
+  const { imageCopier } = await loadMod("../shared/doc-images.js"),
+    it = await imageCopier("docs-images")("large.png", `${root}/plan.md`, async () => {});
+  assert.deepEqual(asked, [["copy", `${root}/large.png`, `${root}/app/${it.path}`]]);
+  assert.equal(readFileSync(`${root}/app/${it.path}`).length, bytes.length);
+});
+
+test("a picture in a Linux behind Windows that's too large to hand over is copied by a program in Windows", async () => {
+  const root = tempFolder("doc-images-").replaceAll("\\", "/"),
+    asked = [];
+  host.reset({
+    appHome: root,
+    settings: { wsl: "Tux" },
+    exec: async () => ({ code: 1, stdout: "", stderr: "it prints too much" }),
+    run: async (_starter, args) => {
+      const file = args.at(-1).replaceAll("\\", "/"),
+        { args: its } = JSON.parse(readFileSync(file, "utf8"));
+      asked.push(its.slice(1));
+      const stdout = JSON.stringify({ name: "a-b.png", size: { width: 3840, height: 2160 } });
+      writeFileSync(`${file}.out`, JSON.stringify({ code: 0, stdout, stderr: "" }));
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  });
+  const { imageCopier } = await loadMod("../shared/doc-images.js"),
+    it = await imageCopier("docs-images")("large.png", "/home/me/plan.md", async () => {});
+  assert.deepEqual(it, { path: "docs-images/a-b.png", size: { width: 3840, height: 2160 } });
+  const [[what, from, to]] = asked;
+  assert.deepEqual([what, from], ["copy", "//wsl.localhost/Tux/home/me/large.png"]);
+  assert.match(to, /docs-images\/\w+-\*\.png$/);
+});

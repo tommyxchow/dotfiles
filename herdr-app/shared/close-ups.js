@@ -7,10 +7,17 @@ import { helperOnPc, seenOnPc } from "./where.js";
 const LIMIT_MS = 20_000; // For all of one send's, which take about a second.
 const homeOf = () => appHome().replace(/\\/g, "/");
 
-// What it takes to cut one: the copy of the picture that was on screen, and the picture itself, `src` in the doc at `path`.
+// What it takes to cut one: the copy of the picture that was on screen, and the picture itself, `src` in the doc at `path`. What's marked before
+// the whole picture is there is on the page's own copy (doc-pictures.js), whose name begins with which version of the file it's of. A mark
+// never changes which it says: a send knows it by all that's in it, so a name that came later left one unsent, or sent it twice.
+const PAGES = /^[0-9a-f]{16}[-.]/;
+export const isPagesCopy = (file) => PAGES.test(file?.split("/").at(-1) ?? "");
 export const pinOf = ({ id, on: { spot } }, path, src = spot.src) => ({
   id,
-  files: [`${homeOf()}/docs-images/${spot.file}`, seenOnPc(resolvePath(src, path) ?? "")],
+  files: [
+    `${homeOf()}/${isPagesCopy(spot.file) ? "docs-ready" : "docs-images"}/${spot.file}`,
+    seenOnPc(resolvePath(src, path) ?? ""),
+  ],
   x: spot.x,
   y: spot.y,
   area: spot.area,

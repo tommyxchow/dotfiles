@@ -237,10 +237,21 @@ import { TALL } from "./home-style.js";
 import { awayButton, signIcon, goTo as toSession } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./shared/usage.js";
+import { copyWidth } from "./picture-size.js";
 import { fitPages, pagesRow } from "./pages-row.js";
-import { BACK, GROW, ImageView, pictureShade } from "./image-view.js";
+import { BACK, GROW, ImageView, UNDER_MS, pictureShade } from "./image-view.js";
 import { Said } from "./said.js";
-import { forTheme, pictureIn, pictureKind, sameSize, sizeOf, waits } from "./shared/doc-images.js";
+import { STRANDED, forTheme, pictureIn, pictureKind, sameSize, waits } from "./shared/doc-images.js";
+import {
+  canReady,
+  isReady,
+  learnSizes,
+  preparePictures,
+  readyPicture,
+  readyPictures,
+  recallPictures,
+  tidyPictures,
+} from "./doc-pictures.js";
 import {
   Answers,
   bringBack,
@@ -464,7 +475,8 @@ import { fewOf, clock, count, datesOf, day, daysAgo, momentTip, thousands } from
 import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
 import { drawnPx, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
-import { Wait } from "./shared/skeleton.js";
+import { SLOW, Wait } from "./shared/skeleton.js";
+import { unlessCut } from "./shared/unless-cut.js";
 import { Waits, pageBars } from "./shared/waits.js";
 import { freshSink } from "./kitchen-sink.js";
 import {
@@ -698,6 +710,9 @@ const UNINK = "docs-take-back-stroke";
 const EMPTY = "DocsEmptyOver";
 const STEPS = { left: "docs-image-before", right: "docs-image-after" };
 const STROKES = 24; // The most in one comment, since every panel holds a copy of it.
+const WHOLE_MS = 25_000; // As long as a picture on the page may take to be copied.
+const AGAIN_MS = 3000; // Before a whole copy that failed is tried again.
+const LIKELY_MS = 86_400_000; // A doc saved this lately is likely to be opened, so its pictures are made ahead.
 const HOLD = 1000; // How long a resize's new heights have to come in.
 const GUESSED = 40; // How tall a part counts as that Herdr never has the time to draw, until it's on screen.
 const PICTURES_MS = 270; // Between two draws for pictures that come in.
@@ -708,7 +723,6 @@ const STAYS = 15, // Looks for its pane, five a second.
 // A square icon button in each margin. Keep clear of the scroll bar and list of sections, and at least a button's padding off the words.
 const TURN_GAP = 16,
   TURN_EDGE = 12;
-const READY_PICTURES = 3; // Of the docs beside the open one, about as many as a first screenful has.
 const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
 const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
@@ -959,6 +973,8 @@ export default class Docs extends View {
       this.boxes = 0;
       this.names = new Map(); // What the box of each part of a doc is called, once a save moved some (keepHeights).
       this.images = new Counted();
+      this.pictureJobs = new Map(); // By doc, the last reading of its pictures (readPictures).
+      this.wholes = new Map(); // The whole files of those that were enlarged, by the copy the page draws.
       this.placed = new WeakMap();
       this.spread = new Map(); // Which open docs are mostly to look at, by key.
       this.listTalls = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them or from the headings.
@@ -1206,7 +1222,11 @@ export default class Docs extends View {
         else this.pairs.split(groupAt(doc, this.onlyPicture.index), share);
         // A pending read belongs to the page. The overlay must start its own if it has no copy.
         for (const one of pictures)
-          if (one.path && one.size) this.images.set(`${doc.key}|${one.src}`, { ...one, reading: false });
+          if (one.path && one.size) {
+            const { under, ...whole } = one;
+            this.images.set(`${doc.key}|${one.src}`, { ...whole, ...under, reading: false });
+            if (under) this.wholes.set(under.path, { path: one.path, light: one.light });
+          }
       }
     }
     if (this.onlyPicture && !this.onlyPicture.doc) {
@@ -1647,6 +1667,7 @@ export default class Docs extends View {
   // The doc its tab was left on, before the list is here, which takes seconds after Herdr starts. It waits to know its tab,
   // since another tab's page could have been the last one up.
   async readEarly(cx) {
+    await recallPictures(cx); // As in `load`.
     const key = this.active;
     // Nor in a page opened for something else, which waits for the list.
     const asked = () => {
@@ -1697,6 +1718,7 @@ export default class Docs extends View {
     this.askedAt = Date.now();
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
+      const pictures = recallPictures(cx); // Before anything is drawn, or its first draw wouldn't have them.
       if (playing()) await cx.sleep(playing());
       const wait = (ms = 1) => {
         this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
@@ -1704,6 +1726,7 @@ export default class Docs extends View {
       };
       // What changed in the open doc is worked out here, or the draw that brings it would do it.
       const ready = async (docs) => {
+        await pictures;
         const open = this.row ? null : docs.find(({ key }) => key === this.active);
         if (open) {
           this.recall(open, cx); // Not waited for: the list is worth more than the words that were there before.
@@ -1750,6 +1773,7 @@ export default class Docs extends View {
         }, TIMER),
       );
       this.readWords(cx);
+      if (!this.row && !this.onlyPicture) this.picturesAhead(cx);
       if (!this.row)
         cx.spawn(async (cx) => {
           const sessions = sessionFinder();
@@ -2961,8 +2985,8 @@ export default class Docs extends View {
         if (!next) continue;
         await recallMarks(next.doc, () => cx.sleep(this.motion.scrolling() ? SCROLLED : 1));
         if (this.readied !== id) return;
-        for (const block of next.doc.blocks.filter(({ kind }) => kind === "image").slice(0, READY_PICTURES))
-          this.imageOf(block, next.doc, cx, () => this.doc()?.key !== next.doc.key);
+        const picture = next.doc.blocks.find(({ kind }) => kind === "image"); // It brings the others along.
+        if (picture) this.imageOf(picture, next.doc, cx, () => this.doc()?.key !== next.doc.key);
       }
     });
   }
@@ -5409,58 +5433,148 @@ export default class Docs extends View {
     this.images.set(id, { ...this.images.get(id), hash: null, reading: false });
   }
 
-  // Asks for an image's copy once for each version of its doc; the render after it arrives
+  // What's known of an image, and has the doc's pictures read once for each version of it; the render after one arrives
   // draws it. Until then the last copy stays, so a save doesn't shrink the page and lose
   // the reading place.
   // `ahead` is for one read before its doc is up, and says whether that's still so: what comes then draws nothing.
   imageOf(block, doc, cx, ahead = () => false) {
     const id = `${doc.key}|${block.src}`,
       known = this.images.get(id);
-    if (known?.hash === doc.hash) return known;
-    const waiting = {
-      ...(known ?? waits(block.src, doc.path)),
-      hash: doc.hash,
-      reading: true,
-    };
+    // One that's shown in part can need a wider copy than the page's.
+    if (known?.hash === doc.hash && (!block.scale || known.scale >= block.scale)) return known;
+    this.readPictures(doc, block, cx, ahead);
+    return this.askedFor(block, doc);
+  }
+  askedFor(block, doc) {
+    const id = `${doc.key}|${block.src}`,
+      known = this.images.get(id),
+      had = known?.path
+        ? known
+        : (readyPicture(resolvePath(block.src, doc.path)) ?? known ?? waits(block.src, doc.path)),
+      scale = Math.max(block.scale ?? 0, known?.scale ?? 0),
+      stays = known?.stays ?? (known?.path && known.hash === doc.hash ? known : null),
+      waiting = { ...had, hash: doc.hash, reading: true, ...(scale && { scale }), ...(stays && { stays }) };
     this.images.set(id, waiting);
-    cx.spawn(async (cx) => {
-      // How tall its piece is changes with its size.
-      // Whether the page can wait with it, since nothing on it changes.
-      const forget = () => {
-        const now = this.doc()?.key === doc.key ? this.doc() : doc,
-          its = now.blocks.flatMap((b, i) => (showsImage(this, b, block.src) ? [seatOf(now, i) + 1] : []));
-        for (const i of its) this.sizes.get(doc.key)?.pieces.delete(i);
-        return now === this.doc() && !this.covered() && !this.leaving && this.pieces.later(its);
-      };
-      const copy = await pictureIn(copyImage, block.src, doc.path, cx, (more) => {
-        if (known?.path || this.images.get(id)?.hash !== doc.hash) return;
-        const was = this.images.get(id),
-          held = this.holding();
-        this.images.set(id, { ...was, ...more });
-        if (!sameSize(was.size, more.size)) {
-          const waits = forget();
-          if (ahead() || waits) return;
-          if (held) held.until = Math.max(held.until, Date.now() + HOLD);
-        }
-        if (!ahead()) this.pictureNews(cx);
-      }); // Null is drawn as missing.
-      if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
-      const held = this.holding();
-      this.images.set(id, { hash: doc.hash, ...copy });
-      if (
-        known?.path &&
-        JSON.stringify([known.path, known.light, known.size]) === JSON.stringify([copy?.path, copy?.light, copy?.size])
-      ) {
-        if (block.nth !== undefined) this.pictureNews(cx); // The next one of its group is read after it.
-        return; // As it was, so nothing changes.
-      }
-      const later = forget();
-      if (ahead() || later) return; // One nobody saw loading needn't fade in either.
-      if (waiting.loading) this.motion.comes(`picture-${id}`);
-      if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
-      this.pictureNews(cx);
-    });
     return waiting;
+  }
+  // All of a doc's pictures at once, the ones nearest to what you read first, in a program of their own (doc-pictures.js). One by one, and whole,
+  // each arrived with a new height for what's under it, and those over 8 MB never did.
+  readPictures(doc, asked, cx, ahead) {
+    const under = this.pictureJobs.get(doc.key);
+    if (under?.hash === doc.hash && !under.taken) return void under.asked.push(asked); // Its first step takes all that are asked for by then.
+    const job = { hash: doc.hash, taken: false, asked: [asked], at: Date.now(), over: false, room: 0, wider: 0 };
+    this.pictureJobs.set(doc.key, job);
+    cx.spawn(async (cx) => {
+      const sleep = (ms) => {
+        job.at = Date.now();
+        return cx.sleep(ms);
+      };
+      await sleep(0);
+      job.taken = true;
+      const here = doc.key === this.doc()?.key ? (this.readAt()?.piece ?? 1) - 1 : 0,
+        far = (i) => (i < here ? 2 * (here - i) : i - here),
+        inDoc = [...doc.blocks.entries()]
+          .filter(([, { kind }]) => kind === "image")
+          .sort(([a], [b]) => far(a) - far(b)),
+        by = new Map(); // By file, whichever blocks have it.
+      for (const block of [...inDoc.map(([, block]) => block), ...job.asked]) {
+        const now = this.images.get(`${doc.key}|${block.src}`);
+        if (now?.hash === doc.hash && !now.reading) continue;
+        if (now?.hash !== doc.hash) this.askedFor(block, doc); // One no draw has asked for.
+        const path = resolvePath(block.src, doc.path);
+        by.set(path, [...(by.get(path) ?? []), block]);
+      }
+      const all = [...by.keys()],
+        its = (paths) => paths.flatMap((path) => by.get(path) ?? []),
+        come = (blocks, known) => this.picturesCome(doc, blocks, known, cx, ahead),
+        scales = new Map(
+          all.map((path) => [
+            path,
+            Math.max(...by.get(path).map(({ src }) => this.images.get(`${doc.key}|${src}`)?.scale ?? 0)),
+          ]),
+        );
+      job.room = this.pictureRoom(doc);
+      cx.timer.after(SLOW, () => come(its(all), () => ({ slow: true })));
+      const { gone, failed } = await readyPictures(
+        all.filter(canReady),
+        job.room,
+        sleep,
+        (paths) => come(its(paths), readyPicture),
+        () => (this.doc(doc.key)?.hash ?? doc.hash) === doc.hash,
+        scales,
+      );
+      come(its([...gone, ...all.filter((path) => !canReady(path))]), () => null); // Drawn as missing.
+      // With nothing here to make smaller ones, each is copied whole and one at a time, since a file is whole in memory while it's copied.
+      for (const block of its(failed)) {
+        if (!this.stillWaits(doc, block)) continue;
+        job.at = Date.now() + 50_000; // As long as its two tries take at most.
+        const copy = await pictureIn(copyImage, block.src, doc.path, cx, (more) => come([block], () => more));
+        come([block], () => copy);
+      }
+      job.over = true;
+    });
+  }
+  // The pictures of what you're likely to open next: open and pinned docs, and those saved in the last day, the newest first.
+  picturesAhead(cx) {
+    cx.spawn(async (cx) => {
+      const rest = () => cx.sleep(this.motion.scrolling() ? SCROLLED : 20),
+        likely = ({ key, at }) => Date.now() - at < LIKELY_MS || this.pins.has(key) || this.open.includes(key);
+      await learnSizes(this.docs, rest);
+      await preparePictures(
+        this.docs.filter(likely).sort((a, b) => b.at - a.at),
+        (doc) => this.pictureRoom(doc),
+        rest,
+      );
+      await tidyPictures((ms) => cx.sleep(ms));
+    });
+  }
+  // The widest a picture in the doc can be, in the window's own pixels.
+  pictureRoom(doc) {
+    const { reach, column, past } = this.across(doc);
+    return Math.round((reach + column + past) * (settings().zoom ?? 1));
+  }
+  // Not once it was saved again.
+  stillWaits(doc, { src }) {
+    const now = this.images.get(`${doc.key}|${src}`);
+    return now?.hash === doc.hash && now.reading;
+  }
+  // `known(path)` is what each of these is now, or null for one that's missing. Those that come together share a draw.
+  picturesCome(doc, blocks, known, cx, ahead) {
+    const held = this.holding(),
+      changed = new Set();
+    let news = false;
+    for (const block of blocks) {
+      if (!this.stillWaits(doc, block)) continue;
+      const id = `${doc.key}|${block.src}`,
+        was = this.images.get(id),
+        now = known(resolvePath(block.src, doc.path)) ?? was.stays ?? null; // One that was up stays when only another copy of it was asked for.
+      if (now && !now.path) {
+        // More of one that's still on its way. What it had stays up.
+        if (was.path) continue;
+        this.images.set(id, { ...was, ...now, slow: now.slow || was.slow });
+        news = true;
+      } else {
+        this.images.set(id, { hash: doc.hash, ...now, slow: was.slow, ...(was.scale && { scale: was.scale }) });
+        // As it was, so nothing changes.
+        if (was.path && now && [was.path, was.light].join() === [now.path, now.light].join()) continue;
+        news = true;
+        if (was.loading && now && !ahead()) this.motion.comes(`picture-${id}`);
+      }
+      if (!sameSize(was.size, this.images.get(id).size) || !now) changed.add(block.src);
+    }
+    if (!news) return;
+    // How tall its piece is changes with its size, and whether the page can wait with it, since nothing on it changes.
+    let later = false;
+    if (changed.size) {
+      const now = this.doc()?.key === doc.key ? this.doc() : doc,
+        its = now.blocks.flatMap((b, i) =>
+          [...changed].some((src) => showsImage(this, b, src)) ? [seatOf(now, i) + 1] : [],
+        );
+      for (const i of its) this.sizes.get(doc.key)?.pieces.delete(i);
+      later = now === this.doc() && !this.covered() && !this.leaving && this.pieces.later(its);
+      if (held && !later) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
+    }
+    if (!ahead() && !later) this.pictureNews(cx);
   }
   // The first is drawn at once and what follows shares a draw, since a doc of many pictures drew itself again for each one's size, for the
   // picture and as it came in: 45 times in three seconds (2026-12-25).
@@ -5475,8 +5589,28 @@ export default class Docs extends View {
     });
   }
 
-  // A picture nobody has said is there stays unseen, so one whose timer was lost is asked for again.
+  // A picture nobody has said is there stays unseen, so one whose timer was lost is asked for again. So are a doc's pictures when Herdr ended
+  // their reading midway, as it can on a busy computer without a word.
+  // And those of a page that got wider, once it has stayed so for two looks: what's there stays up until the wider one comes.
   picturesLate(cx) {
+    const doc = this.doc(),
+      { key } = doc ?? {},
+      job = this.pictureJobs?.get(key); // The row over the pages has none.
+    const again = (which) => {
+      this.pictureJobs.delete(key);
+      for (const [id, one] of this.images) if (which(one) && id.startsWith(`${key}|`)) this.lookAgain(id);
+      cx.notify();
+    };
+    if (job && !job.over && Date.now() - job.at > STRANDED) again(({ reading }) => reading);
+    else if (job?.over) {
+      const wide = copyWidth(this.pictureRoom(doc));
+      if (wide > copyWidth(job.room) && job.wider === wide) {
+        again(() => false);
+        for (const [id, one] of this.images)
+          if (one.path && id.startsWith(`${key}|`))
+            this.images.set(id, { ...one, hash: null, reading: false, stays: one });
+      } else job.wider = wide;
+    }
     if (this.motion.waits && Date.now() - (this.picturesAt ?? 0) > PICTURES_MS) this.pictureNews(cx);
   }
 
@@ -5498,19 +5632,11 @@ export default class Docs extends View {
   // What's known of a picture without asking for it.
   heldImage(doc, index) {
     const { src } = doc.blocks[index];
-    return (
-      this.images.get(`${doc.key}|${src}`) ?? { loading: true, slow: false, size: sizeOf(resolvePath(src, doc.path)) }
-    );
+    return this.images.get(`${doc.key}|${src}`) ?? readyPicture(resolvePath(src, doc.path)) ?? waits(src, doc.path);
   }
-  // What drawPiece needs to draw a group's picture. The ones that don't show are read too, one at a time and the nearest first, since a
-  // file is whole in memory while it's copied.
+  // What drawPiece needs to draw a group's picture. The ones that don't show are asked for too.
   grouped(t, doc, group, index, across, cx) {
-    this.imageOf(doc.blocks[index], doc, cx);
-    if (!this.zoomed && !group.all.some((i) => this.heldImage(doc, i).reading)) {
-      const rest = group.all.filter((i) => i !== index).sort((a, b) => Math.abs(a - index) - Math.abs(b - index));
-      const next = rest.find((i) => this.heldImage(doc, i).hash !== doc.hash);
-      if (next !== undefined) this.imageOf(doc.blocks[next], doc, cx);
-    }
+    for (const i of group.all) this.imageOf(doc.blocks[i], doc, cx);
     if (this.isPair(doc, group)) return this.paired(t, doc, group, across);
     return this.groups.parts(
       t,
@@ -10160,7 +10286,12 @@ export default class Docs extends View {
       again: (cx) => this.todayPage.again(cx),
       filled: (span, row) => this.fills.set("lead", { ...span, left, row }),
       dates: this.dayControl(t, doc, room, cx),
-      picture: (src, doc, cx) => this.imageOf({ src }, doc, cx),
+      picture: (src, doc, cx, shows) =>
+        this.imageOf(
+          { src, ...(shows && { scale: copyWidth(shows.wide * (settings().zoom ?? 1)) / shows.of }) },
+          doc,
+          cx,
+        ),
       arrived: (src) => this.motion.arrived(`picture-${doc.key}|${src}`),
       copy: (path, size, wide, high, cx) =>
         size ? this.groups.smallOf(path, size, cx, { wide, high, name: `front-${wide}` }) : path,
@@ -10490,7 +10621,7 @@ export default class Docs extends View {
   pairPictures(doc, group) {
     return group.all.map((i) => {
       const { src, alt, side: name } = doc.blocks[i];
-      return { ...this.heldImage(doc, i), index: i, src, name, alt, file: resolvePath(src, doc.path) };
+      return { ...this.asWhole(this.heldImage(doc, i)), index: i, src, name, alt, file: resolvePath(src, doc.path) };
     });
   }
   openPair(doc, group, index, pin = null, scale = null) {
@@ -11029,7 +11160,12 @@ export default class Docs extends View {
         spot = { ...spot, area: areaFrom({ x: x * by, y: y * down }, { x: right * by, y: bottom * down }, size) };
       } else spot = { x: Math.floor(spot.x * by), y: Math.floor(spot.y * down) };
     }
-    return { ...spot, of: [size.width, size.height], src: doc.blocks[index].src, file: path.split("/").at(-1) };
+    return {
+      ...spot,
+      of: [size.width, size.height],
+      src: doc.blocks[index].src,
+      file: path.split("/").at(-1),
+    };
   }
   // `spot` is { x, y }, or { area, shape } (pins.js).
   putSpot(spot, side = this.zoomed?.markSide) {
@@ -11374,7 +11510,7 @@ export default class Docs extends View {
     const { doc, blocks, index } = set,
       block = blocks[index],
       group = block?.side && doc.blocks === blocks && groupAt(doc, index),
-      both = group?.sides && group.all.map((i) => this.imageOf(blocks[i], doc, cx)),
+      both = group?.sides && group.all.map((i) => this.wholeOf(this.imageOf(blocks[i], doc, cx), blocks[i], doc, cx)),
       { all, at } = this.among(set);
     if (both && this.isPair(doc, group)) {
       // Neither side changes until both are ready, including after the file is saved again.
@@ -11390,20 +11526,64 @@ export default class Docs extends View {
       const {
           path = null,
           light = null,
+          under = null,
           size: its = null,
           loading = false,
           slow = false,
-        } = this.imageOf(block, set.doc, cx),
+        } = this.wholeOf(this.imageOf(block, set.doc, cx), block, set.doc, cx),
         size = path && its;
       Object.assign(
         view,
-        { dark: path, light, size, loading, waits: slow && its, src: block.src, alt: block.alt },
+        { dark: path, light, under, size, loading, waits: slow && its, src: block.src, alt: block.alt },
         !size && { goal: null, view: null },
       );
     }
     view.among =
       at >= 0 && all.length > 1 ? { at: at + 1, of: all.length, step: (by, cx) => this.stepImage(by, cx) } : null;
     view.imageTurn = this.images.turn;
+  }
+  // An enlarged picture is the whole file, over the copy the page draws, `under`, until Herdr has opened it.
+  asWhole(one) {
+    const whole = this.wholes.get(one.path);
+    if (!whole?.path) return one;
+    const { path, light } = one;
+    return { ...one, path: whole.path, light: whole.light, under: { path, light } };
+  }
+  wholeOf(one, block, doc, cx) {
+    const { path } = one;
+    const had = this.wholes.get(path);
+    if (isReady(path) && !one.clip && (!had || Date.now() > had.again)) {
+      this.wholes.set(path, {});
+      cx.spawn(async (cx) => {
+        const copy = await unlessCut(
+          cx,
+          copyImage(block.src, doc.path, (ms) => cx.sleep(ms)),
+          WHOLE_MS,
+        ).catch((e) => console.log(`tc-docs: can't copy ${block.src} whole: ${e?.message ?? e}`));
+        if (!copy) {
+          // The page's own copy stays up, and as long as it's enlarged this is tried again, since a file can be in the middle of a save.
+          this.wholes.set(path, { again: Date.now() + AGAIN_MS });
+          cx.timer.after(AGAIN_MS + 50, (cx) => {
+            this.images.turn++;
+            cx.notify();
+          });
+          return;
+        }
+        // Saved again since at another size, so the page's own is looked at again first, or a mark would be on a spot of the older one.
+        if (copy.size && !sameSize(copy.size, one.size)) {
+          this.wholes.set(path, { again: Date.now() + AGAIN_MS });
+          this.lookAgain(`${doc.key}|${block.src}`);
+          this.images.turn++;
+          cx.notify();
+          return;
+        }
+        this.wholes.set(path, copy);
+        this.images.turn++; // For whoever reads it only after news.
+        cx.notify();
+        cx.timer.after(UNDER_MS + 50, (cx) => cx.notify());
+      });
+    }
+    return this.asWhole(one);
   }
   // Leaves the page at the picture last looked at, unless it's in view already.
   showPicture({ doc, index: shown, first }) {

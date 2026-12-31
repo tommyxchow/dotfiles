@@ -7,6 +7,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { copyPicture } from "./shared/clip-image.js";
 import { dress, lookOf, raised } from "./shared/look.js";
+import { sourceOf } from "./doc-pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { Motion, checkOver } from "./shared/motion.js";
 
@@ -17,7 +18,8 @@ const LEAST = 120; // A picture smaller than this either way is a badge or an ic
 const INSET = 8; // How far the button is from the picture's corner.
 
 // One for each page. A picture is { id, path, file }: `path` is Herdr's own copy, which is what's on
-// screen, and `file` the picture in the doc's folder. `back` gives the page the keyboard.
+// screen, and `file` the picture in the doc's folder. `back` gives the page the keyboard. What's copied is the whole picture, also where a
+// smaller copy of it is drawn (doc-pictures.js).
 export class Pictures {
   constructor(cx, back) {
     this.menu = new RightMenu("picture-menu", cx, back);
@@ -64,7 +66,10 @@ export class Pictures {
         return Boolean(next);
       };
       try {
-        await copyPicture(`${appHome().replace(/\\/g, "/")}/${path}`);
+        const copy = `${appHome().replace(/\\/g, "/")}/${path}`,
+          whole = sourceOf(path);
+        // The picture can have moved since, and then what's on screen is what there is.
+        await (whole ? copyPicture(whole).catch(() => copyPicture(copy)) : copyPicture(copy));
         if (!after()) this.flash(id, cx);
       } catch (e) {
         console.log(`tc-docs: can't copy ${file}: ${e?.message ?? e}`);

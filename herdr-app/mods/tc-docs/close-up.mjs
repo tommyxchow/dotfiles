@@ -11,14 +11,16 @@
 // an area { closeUp, crop, size, panels, marks, mark }: the part of the picture that's in the close-up, how big it came out, and
 // what's marked in the area, or the nearest mark when nothing is. A pin asked with "changed", when the two files aren't the same, comes back
 // with it false where they're one picture all the same. A pin whose files are both gone is
-// left out, and one that couldn't be cut has no `closeUp`.
+// left out, and one that couldn't be cut has no `closeUp`. When the first is the page's own copy, whose name begins with which version of the
+// picture it's of, `changed` says whether that's still the one, and while it is the picture itself is cut.
 
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { curveOf, pointsOf } from "./ink.js";
+import { idNow } from "./picture-id.mjs";
 import { cutPng, isSamePicture, openPng, tooBig } from "./png.mjs";
 
 const WAITS_MS = 14_000; // For the browser. The page waits a little longer than this for all of it (pins.js), so the names get there without the close-ups.
@@ -271,11 +273,27 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
       const [was, ...now] = await Promise.all([seen, ...may].map(read));
       return Boolean(was) && now.some((bytes) => bytes && isSamePicture(was, bytes));
     };
-  for (const pin of pins) {
+  const versions = new Map(),
+    versionOf = (file) => versions.get(file) ?? versions.set(file, idNow(file)).get(file);
+  for (const asked of pins) {
+    const pin = { ...asked },
+      [seen, file] = pin.files,
+      version = /^([0-9a-f]{16})[-.]/.exec(basename(seen))?.[1];
+    let changed;
+    if (version && file) {
+      // It has a light copy too, which is what was on screen in a light theme.
+      const both = [file, file.replace(/\.png$/i, "-light$&")],
+        now = both[(await Promise.all(both.map(versionOf))).indexOf(version)];
+      changed = !now;
+      if (now) pin.files = [now];
+    }
     const all = await Promise.all(pin.files.map(read)),
       at = all.findIndex(Boolean),
       bytes = all[at];
-    if (!bytes) continue;
+    if (!bytes) {
+      if (changed) found[pin.id] = { changed };
+      continue;
+    }
     // One drawn again at another size since has its boxes in that size. Only a PNG has a note, and its width comes first in it.
     const note = noteIn(bytes),
       scale = note ? bytes.readUInt32BE(16) / pin.of[0] : 1;
@@ -285,7 +303,8 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
           pin.area.map((at) => at * scale),
         )
       : nearest(note, { x: pin.x * scale, y: pin.y * scale });
-    if (pin.changed && (await isSame(pin))) found[pin.id].changed = false;
+    if (changed !== undefined) found[pin.id].changed = changed;
+    else if (pin.changed && (await isSame(pin))) found[pin.id].changed = false;
     cuts.push({ pin, bytes, kind: kindOf(pin.files[at]) });
   }
   if (!cuts.length) return found;

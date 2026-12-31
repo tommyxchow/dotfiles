@@ -51,8 +51,18 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
 
 ## Pictures and videos
 
-- **A picture in a doc has its room before it's there**: `pictureIn` in `shared/doc-images.js` says how big it is once its file is read, before its copy is made, and
-  remembers that for the next time, and `pictureBlock` in `shared/page.js` draws the block. One never seen before is taken for 16 by 9.
+- **A doc draws a copy of each picture as wide as it shows**, which `doc-pictures.mjs` makes with the system's own program, all of a doc's in one run
+  and the nearest to what you read first. It says every size within about 0.2 seconds, from the first bytes of each file, so each picture has its room before
+  it's there. The copies stay in `docs-ready` between starts (`doc-pictures.js`), up to 600 MB, and are made ahead for docs saved in the last day, pinned or open. Only the
+  size of every other doc's pictures is learned ahead, so a doc you open for the first time doesn't move as they come in.
+  Before 12/30 the page read each file whole: 275 MB for a doc of 72 4K pictures, only to learn how tall each was.
+  - Herdr writes no file over 8 MB for a mod, and says so only in an error, which showed as a missing picture. `imageCopier` in `shared/doc-images.js`, for every other place,
+    has a program copy those.
+  - Herdr takes 50 to 70 ms to show a 4K picture for the first time, in which the window stands still, so only an enlarged one is the whole file (`wholeOf`
+    in `tc-docs/main.js`), over the page's copy until it's opened. Copying one to the clipboard takes the picture itself (`sourceOf`).
+  - `node herdr-app/stress-pictures.mjs` opens and scrolls a made-up doc of 72 pictures, twice, and says how long the window stood still, how far the words moved by themselves and
+    which pictures never came. `--doc <folder>` takes a copy of a real one, and `--busy` fills every processor. Compare two runs only when
+    `the Inbox's tick` in their tallies costs about the same, since other work on the PC can double every number.
   To see what a panel shows while it loads, `hold 3` in `win.mjs` makes every `exec`, `hc` and `readTextFile` take 3 seconds longer, right after a start too. What a mod reads
   through `fs/promises` can't be held, so read it in the code: the list of docs, the activity log, the pictures.
 - **Pictures on touching lines of a doc are a group, in the room of one** (`tc-docs/groups.js`). `splitBlocks` in `shared/markdown.js` gives each its place in it as

@@ -21,6 +21,8 @@ import { ringedDot } from "./shared/ringed.js";
 import { tipOn } from "./shared/tip.js";
 import { unlessCut } from "./shared/unless-cut.js";
 import { helperOnPc } from "./shared/where.js";
+import { smallReady } from "./doc-pictures.js";
+import { MOST, SMALL, smallSize, widthOf } from "./picture-size.js";
 import { questionsIn, startOf } from "./questions.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -29,10 +31,7 @@ const GOES = { duration: 240, easing: "ease-out" },
 const APART = 12, // Between two pictures on the track.
   RIM = 4, // Enough to reach the tip of such a corner.
   INSET = 12;
-const SMALL = 36, // How tall a small picture is, and how wide at least and at most.
-  LEAST = 24,
-  MOST = 96,
-  RING = 3, // What the ring of the one you're on takes on each side.
+const RING = 3, // What the ring of the one you're on takes on each side.
   TIGHT = 2,
   UNDER = 8;
 const ARROW = 32,
@@ -88,12 +87,6 @@ export function roomOf(sizes, across) {
     most = flat.length ? Math.round(OVER * Math.max(box.wide * WINDOW, ...flat)) : Infinity;
   return { ...box, high: highs.length ? Math.min(tall, most, Math.max(...highs)) : Math.round(box.wide * WINDOW) };
 }
-const smallSize = (size) => {
-  if (!size) return { wide: 64, high: SMALL };
-  const wide = Math.min(MOST, Math.max(LEAST, Math.round((SMALL * size.width) / size.height)));
-  return { wide, high: Math.min(SMALL, Math.max(8, Math.round((wide * size.height) / size.width))) };
-};
-
 // Herdr cuts what slides out of the room off along straight lines, so a picture's corners were sharp for as long as a slide took. So the edge
 // it's cut at has round ones of its own meanwhile, as pieces of a ring in the color that's around it: just the corners, since the pictures
 // can be of different heights and the rest of a ring would cross the other one.
@@ -226,11 +219,13 @@ export class Groups {
   // `as` is another size to have one at, as { wide, high, name }, and its file has that name.
   smallOf(path, size, cx, as = undefined) {
     if (!path) return null;
+    const made = !as && smallReady(path); // With the copy itself (doc-pictures.mjs).
+    if (made) return made;
     const name = as?.name ?? "small",
       key = as ? `${path}|${name}` : path;
     if (!this.small.has(key)) {
       const { wide, high } = as ?? smallSize(size),
-        make = size && size.width > 3 * wide;
+        make = size && widthOf(path, size) > 3 * wide;
       this.small.set(key, make ? null : path);
       if (make) {
         this.waiting.push({ path, key, name, width: 2 * wide, height: 2 * high });

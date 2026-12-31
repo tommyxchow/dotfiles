@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launchChrome } from "../../../plugins/tc/skills/uat/walk.mjs";
 import { drawPicture } from "../../../plugins/tc/skills/uat/picture.mjs";
 import { decodePng } from "../../settle.mjs";
+import { picture } from "../../stress.mjs";
 import { ownTemp } from "../../test/temp-folder.mjs";
 import { closeUps, cropAt, cropOf, inArea, scaleOf, nearest, noteIn } from "./close-up.mjs";
+import { idNow } from "./picture-id.mjs";
 
 test("a spot is named by the panel it's in, and by that panel's nearest mark", () => {
   const note = {
@@ -210,4 +212,29 @@ test("an area is cut out with its line around it, and one bigger than a session 
       [0, 0, 2400, 1000],
     ],
   );
+});
+
+test("a pin on the page's own copy is cut from the picture itself while that's the same file, and from the copy once it was saved again", async () => {
+  const dir = ownTemp("close-up-").replaceAll("\\", "/"),
+    file = `${dir}/a.png`;
+  await writeFile(file, picture(1600, 900, 1));
+  const copy = `${dir}/${await idNow(file)}-800.png`,
+    pin = { id: "p", files: [copy, file], x: 800, y: 450, of: [1600, 900] },
+    cut = async () => (await closeUps({ folder: `${dir}/cut`, pins: [pin] })).p;
+  // No copy is there, so only the picture can be what's cut.
+  const same = await cut();
+  assert.equal(same.changed, false);
+  assert.ok(same.closeUp);
+  // Packed since, which makes it shorter and keeps its time.
+  const { atime, mtime } = await stat(file);
+  await writeFile(file, Buffer.concat([await readFile(file), Buffer.alloc(9)]));
+  await utimes(file, atime, mtime);
+  assert.equal((await cut()).changed, false);
+  await writeFile(copy, picture(800, 450, 1));
+  await writeFile(file, "another picture");
+  const other = await cut();
+  assert.equal(other.changed, true);
+  assert.ok(other.closeUp, "the copy still shows what was marked");
+  await Promise.all([rm(copy), rm(file)]);
+  assert.equal((await cut()).changed, true, "with neither there it's not the same picture");
 });

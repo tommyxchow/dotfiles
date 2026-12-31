@@ -88,6 +88,15 @@ const PER_LINE = 0.07,
   PER_PIXEL = PER_LINE / 21,
   PER_PINCH = 0.005;
 
+// How long the page's own copy stays under the whole one, which Herdr takes about a tenth of a second to open.
+export const UNDER_MS = 1500;
+const filling = (path, corner) =>
+  image(path)
+    .absolute()
+    .inset_0()
+    .size_full()
+    .rounded(corner - 1);
+
 function waitingIn(t, size, room) {
   if (!size) return div().id("waits-zoomed");
   const { scale } = fitted(size, room);
@@ -112,6 +121,7 @@ export class ImageView {
     this.path = path;
     this.dark = path;
     this.light = light;
+    this.under = null; // The page's own copy, { path, light }, which shows while Herdr opens the whole one.
     this.size = size;
     this.alt = alt;
     this.id = id;
@@ -143,8 +153,15 @@ export class ImageView {
 
   // `path` is the one on screen: the light copy in a light theme, when there is one. Each draw asks, so it follows the theme.
   wear(t) {
+    const { under } = this.pair?.pictures[1] ?? this;
+    if (under) this.wholeAt ??= Date.now();
+    else this.wholeAt = undefined;
+    // Not for good, or what can be seen through would be there twice.
+    const below = (one) => (one && Date.now() - this.wholeAt < UNDER_MS ? forTheme(one, t).path : null);
+    this.below = below(this.under);
     this.path = forTheme({ path: this.dark, light: this.light }, t).path;
-    if (this.pair) this.pair.shown = this.pair.pictures.map((one) => forTheme(one, t));
+    if (this.pair)
+      this.pair.shown = this.pair.pictures.map((one) => ({ ...forTheme(one, t), below: below(one.under) }));
   }
   compare(pictures, share, save = (_share) => {}) {
     const size = larger(pictures.map((one) => one.size));
@@ -180,9 +197,8 @@ export class ImageView {
     const [before, after] = this.pair.shown,
       { left, x } = this.split();
     return [
-      image(after.path)
-        .size_full()
-        .rounded(corner - 1),
+      ...(after.below ? [filling(after.below, corner)] : []),
+      filling(after.path, corner),
       div()
         .id("pair-before-zoomed")
         .absolute()
@@ -192,14 +208,16 @@ export class ImageView {
         .h_full()
         .overflow_hidden()
         .bg(t.background)
-        .child(
-          image(before.path)
-            .absolute()
-            .left(0)
-            .top(0)
-            .w(place.width)
-            .h(place.height)
-            .rounded(corner - 1),
+        .children(
+          [before.below, before.path].filter(Boolean).map((path) =>
+            image(path)
+              .absolute()
+              .left(0)
+              .top(0)
+              .w(place.width)
+              .h(place.height)
+              .rounded(corner - 1),
+          ),
         ),
     ];
   }
@@ -796,6 +814,7 @@ export class ImageView {
                           ? e.cursor_grabbing()
                           : e.cursor_grab(),
               );
+    const pictured = () => [this.below, path].filter(Boolean).map((one) => filling(one, corner));
     return (
       stage
         .map(tipRoom(t, "zoomed", 12))
@@ -810,13 +829,7 @@ export class ImageView {
               )
                 .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
                 .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner)))
-                .when(!crop && !this.pair, (e) =>
-                  e.child(
-                    image(path)
-                      .size_full()
-                      .rounded(corner - 1),
-                  ),
-                )
+                .when(!crop && !this.pair, (e) => e.children(pictured()))
                 .when(Boolean(crop && !this.pair), (e) =>
                   e
                     .overflow_hidden()
@@ -826,11 +839,7 @@ export class ImageView {
                         .top(inner.top)
                         .w(inner.width)
                         .h(inner.height)
-                        .child(
-                          image(path)
-                            .size_full()
-                            .rounded(corner - 1),
-                        ),
+                        .children(pictured()),
                     )
                     .child(
                       faded(div().id("zoomed-crop-edge").absolute().inset_0().size_full(), !home)

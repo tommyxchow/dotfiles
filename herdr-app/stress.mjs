@@ -149,7 +149,7 @@ const links = (parts) =>
   ).join("\n\n")}\n`;
 
 // A plain PNG with a few blocks of color, so a big one is quick to make.
-function picture(width, height, at) {
+export function picture(width, height, at) {
   const table = Array.from({ length: 256 }, (_, n) => {
     for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
     return n >>> 0;
@@ -412,7 +412,7 @@ function countIn(folder, up) {
 
 // Done to a page itself, as text since it goes into the window, and what each mod's page has up: undefined until it can say. One that
 // gives a function back is over with the draw after which that says so, whichever panel's it is.
-const ACTS = `export const ACTS = {
+export const ACTS = `export const ACTS = {
   type: (view, [words], cx) => { view.find.set_value(words); view.query = words; view.cards.reset(); cx.notify(); },
   find: (view, [words], cx) => { view.openFind(); view.search.input.set_value(words); view.look(words, cx); cx.notify(); },
   search: (view, [words], cx) => { view.input.set_value(words); view.asks(words, cx); cx.notify(); },
@@ -1171,7 +1171,7 @@ const FRAME = 16,
 // The day's confetti, already thrown and lying there.
 const LIES = `localStorage.setItem("confetti", '${JSON.stringify({ day: dayOf(Date.now()), swept: false })}'); `;
 // Gives `use` what sweeps the pointer over one of them: `first` brings up what it's about, `once` is one try, and `last` clears up.
-async function sweeping({ steps, command, app, work }, use) {
+export async function sweeping({ steps, command, app, work }, use) {
   const pid = readFileSync(join(app, "../app.pid"), "utf8").match(/\d+/)[0],
     { zoom = 1 } = JSON.parse(readFileSync(join(app, "settings.json"), "utf8")),
     mover = spawn(...pointerFor(pid), { stdio: ["pipe", "pipe", "inherit"] });
@@ -1207,6 +1207,7 @@ async function sweeping({ steps, command, app, work }, use) {
     command("tab.new", "--mod", "tc-docs", "--name", "Docs");
     return await use(
       sweeper({ steps, say, to, zoom, save: (name) => rewrite(join(work, "home/docs", name, "plan.md")) }),
+      { say, zoom },
     );
   } finally {
     mover.stdin.end();

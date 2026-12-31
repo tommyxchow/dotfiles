@@ -11,7 +11,7 @@ import { div, svg } from "gpui-kit";
 import { isDark, lookOf, raised } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
 import { ringed } from "./shared/ringed.js";
-import { closeUps, pinOf } from "./shared/close-ups.js";
+import { closeUps, pinOf, isPagesCopy } from "./shared/close-ups.js";
 import { placeOf } from "./comment-store.js";
 import { inkMoved, inkPin } from "./ink.js";
 
@@ -266,11 +266,12 @@ export async function lookClose(doc, comments, copy) {
       return pinOf(comment, doc.path, changed ? spot.src : (doc.blocks[index]?.src ?? spot.src));
     });
   if (!pins.length) return {};
-  // A copy is named by what's in its file, so another name now is another picture, unless the script finds that every pixel is the same, as
+  // Of one marked before it was enlarged the script says whether it changed, from the name of the page's own copy (`isPagesCopy`).
+  // Any other copy is named by what's in its file, so another name now is another picture, unless the script finds that every pixel is the same, as
   // after docs-pictures packed it. It was the light one in a light theme.
   const copies = new Map(
     await Promise.all(
-      [...new Set(pins.map((pin) => pin.files[1]))].map(
+      [...new Set(pins.flatMap(({ files: [seen, file] }) => (isPagesCopy(seen) ? [] : [file])))].map(
         /** @returns {Promise<[string, string[]]>} */ async (file) => [
           file,
           [await copy(file).catch(() => null)]
@@ -283,11 +284,11 @@ export async function lookClose(doc, comments, copy) {
   const files = Object.fromEntries(
     pins.map(({ id, files: [seen, file] }) => [
       id,
-      { file, changed: !copies.get(file).includes(seen.split("/").at(-1)) },
+      { file, changed: !isPagesCopy(seen) && !copies.get(file).includes(seen.split("/").at(-1)) },
     ]),
   );
   const found = await closeUps(
-    pins.map((pin) => ({ ...pin, changed: files[pin.id].changed, light: Boolean(copies.get(pin.files[1])[1]) })),
+    pins.map((pin) => ({ ...pin, changed: files[pin.id].changed, light: Boolean(copies.get(pin.files[1])?.[1]) })),
   );
   return Object.fromEntries(pins.map(({ id }) => [id, { ...files[id], ...found[id] }]));
 }
