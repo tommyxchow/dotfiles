@@ -23,6 +23,8 @@ export const floatCorner = (t) => nested(lookOf(t).box, FLOAT_PAD + 1);
 // The line between two things in one row, or between two rows.
 export const floatRule = (t, flat = false) =>
   (flat ? div().h(1).my(FLOAT_PAD) : div().w(1).h(16).mx(4).flex_none()).bg(lookOf(t).line);
+// One with an icon before it and a button with words after it, whose own room is 10 where the icon's is 7: what's seen on each side is even.
+export const floatRuleToWords = (t) => floatRule(t).mr(1);
 
 // A row that steps through a page, its questions or what was found: the two arrows together at its left, the words, then
 // a line and what ends the row. So the words are always between an arrow, pressed over and over, and what a slip mustn't hit.

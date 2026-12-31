@@ -534,6 +534,7 @@ import {
   floatCorner,
   floatRow,
   floatRule,
+  floatRuleToWords,
   heldBar,
 } from "./shared/float-bar.js";
 import {
@@ -3166,7 +3167,7 @@ export default class Docs extends View {
   // Where nothing is left to go on to: closes the doc, and goes back to where you came from. Null while it still asks for something. What you
   // haven't sent is kept, and `closeByHand` says so. `quiet` is for a doc that never asked, which has it all along, so the bar stays as it is.
   // A pinned doc stays open, so there it only goes back, and only once you've answered: Back is in the row over the page as you read.
-  wayOut(t, doc, quiet = false) {
+  wayOut(t, doc, quiet = false, afterWords = false) {
     const stays = isToday(doc) || isKeptTab(doc.key);
     if (needsYou(doc, this.kept()) || (stays && quiet)) return null;
     // It can come up right where Send was, so the second press of a double click there isn't one on it.
@@ -3177,7 +3178,7 @@ export default class Docs extends View {
     return quiet
       ? {
           el: floatRow()
-            .child(floatRule(t))
+            .child(afterWords ? floatRule(t) : floatRuleToWords(t))
             .child(
               textButton(
                 "close-doc",
@@ -10740,7 +10741,7 @@ export default class Docs extends View {
     );
     // Close ends the bar's last row. A send that the bar has forgotten can still come back with your answers, so not while one is out.
     const out = answers || (questionsIn(doc).length > 0 && this.answers.goes(doc)) ? null : this.wayOut(t, doc, true),
-      ending = out ? [out.el] : [],
+      ending = (after) => (out ? [this.wayOut(t, doc, true, after.endsInWords).el] : []),
       endsPx = out ? FLOAT_GAP + out.wide : 0;
     // Reserve the same label space as before the first mark replaced Close with Send.
     const closePx = keepRow ? this.wayOut(t, doc, true)?.wide : 0;
@@ -10771,9 +10772,9 @@ export default class Docs extends View {
         floatRow()
           .w_full()
           .child(el)
-          .child(floatRule(t))
+          .child(beside.rule)
           .child(answers ? beside.el : beside.el.flex_1())
-          .children(answers ? [floatRule(t), answers.rows.at(-1).flex_1()] : ending),
+          .children(answers ? [floatRule(t), answers.rows.at(-1).flex_1()] : ending(beside)),
       ]);
     // Else the changes are over your answers, or with none over the buttons and Close. A short pane has no second row for those, and only Close where it fits.
     const over = steps(room - both.wide, true),
@@ -10782,11 +10783,11 @@ export default class Docs extends View {
       changes = led ? over : steps(room - (ended ? endsPx : 0), !ended);
     return bar([
       led
-        ? floatRow().w_full().child(el).child(floatRule(t)).child(changes.el.flex_1())
+        ? floatRow().w_full().child(el).child(changes.rule).child(changes.el.flex_1())
         : floatRow()
             .w_full()
             .child(changes.el.flex_1())
-            .children(ended ? ending : []),
+            .children(ended ? ending(changes) : []),
       ...(answers ? [floatRule(t, true), ...answers.rows] : []),
       ...(led || short ? [] : [floatRule(t, true), answers ? alone() : closing()]),
     ]);

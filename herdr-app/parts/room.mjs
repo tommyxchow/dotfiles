@@ -160,12 +160,6 @@ export const LEFT = [
     why: "the bar over questions, 20 left of its line and 6 right of it, where a filled button is",
   },
   {
-    kind: "upright",
-    id: /^float-.*-in$/,
-    by: 4.5,
-    why: "a doc's bar, 4 or 5 more on one side of the line before Close than on the other",
-  },
-  {
     kind: "box",
     id: /^$/,
     part: /^questions: (Shipped|The thumbnail)/,

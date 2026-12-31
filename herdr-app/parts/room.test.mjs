@@ -113,7 +113,7 @@ test("a page whose boxes never came is no even one", () => {
 test("what's let be is only as uneven as it was, and only where it was", () => {
   const upright = (id, by) => ({ kind: "upright", id, by, part: "p" });
   assert.deepEqual(
-    [4, 14, 40].map((by) => isLeft(upright("float-~/docs/x.md-in", by))),
+    [4, 14, 40].map((by) => isLeft(upright("find-steps", by))),
     [true, false, false],
   );
   const line = (part) => ({ kind: "line", id: "changes", by: 57, part });

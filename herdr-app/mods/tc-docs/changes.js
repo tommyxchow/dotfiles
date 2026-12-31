@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { changeSwitch, switchPx } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { FLOAT_WORDS, floatCorner } from "./shared/float-bar.js";
+import { FLOAT_WORDS, floatCorner, floatRule, floatRuleToWords } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
 import { ROW, TEXT, textStyle } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
@@ -253,14 +253,15 @@ export class ChangesBar extends Stepper {
           radius: floatCorner(t),
         }),
       );
-    if (!shows || !steps) return { wide, steps, el: row };
+    const rule = way.form === "pen" ? floatRule(t) : floatRuleToWords(t); // Before it, after an icon.
+    if (!shows || !steps) return { wide, steps, rule, endsInWords: way.form !== "pen", el: row };
     const bar = h_flex()
       .id("changes-bar")
       .flex_1()
       .gap(2)
       .items_center()
       .children(this.arrows(t, "changes", now, "change", go));
-    if (!way.step) return { wide, steps, el: row.child(bar) };
+    if (!way.step) return { wide, steps, rule, endsInWords: false, el: row.child(bar) };
     const says = stop ? way.step(at + 1, kind?.(stop)) : way.some ? stands : "",
       // Keep just the digits of a countdown steady, even from ten to nine.
       holds = figuresPx(!stop && says && left && left < 10 && n >= 10 ? way.some(10) : says, TEXT);
@@ -280,6 +281,6 @@ export class ChangesBar extends Stepper {
           .when(!isStill(), (e) => e.transition("width", { duration: 160, easing: "ease-out" })),
       )
       .map(tipOn(t, "changes-words", stop?.name ?? null));
-    return { wide, steps, el: row.child(bar.child(words)) };
+    return { wide, steps, rule, endsInWords: Boolean(says), el: row.child(bar.child(words)) };
   }
 }
