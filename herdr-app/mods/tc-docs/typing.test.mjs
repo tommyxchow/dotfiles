@@ -248,6 +248,34 @@ test("Send presses Enter and marks the doc done, but not for the second half of 
   }
 });
 
+test("Send presses nothing while the words are open in an editor, and says so", async () => {
+  const page = await bar();
+  try {
+    page.later(600);
+    page.boxIs("editor");
+    await press(page);
+    assert.deepEqual(host.ran, []);
+    assert.match(text(page.draw()), /Close what's open in.*Nav.*Send/);
+    page.boxIs("draft");
+    await press(page);
+    assert.equal(host.ran[0][1].keys, "enter");
+  } finally {
+    page.back();
+  }
+});
+
+test("Send presses Enter for an agent whose box nothing here can read", async () => {
+  const page = await bar();
+  try {
+    page.later(600);
+    page.boxIs("none");
+    await press(page);
+    assert.deepEqual(host.ran[0], ["terminal.send_key", { keys: "enter", terminal: "t7" }]);
+  } finally {
+    page.back();
+  }
+});
+
 test("the bar goes once the session starts working, and the doc still asks, since the words may not be why", async () => {
   const page = await bar();
   page.tick("idle");

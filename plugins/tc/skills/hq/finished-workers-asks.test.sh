@@ -113,6 +113,27 @@ done
 grep -q "^t922$(printf '\t')3$(printf '\t')0$(printf '\t')0$(printf '\t')words wait unsent" "$state/kept" || { echo "FAIL  and notes it for wait-guard.sh"; failed=1; }
 # By hand, words still keep a session, and a menu keeps only OpenCode's, since it hides what was typed under it.
 quit() { bash "$(dirname "$script")/quit.sh" "$@"; }
-[ "$(quit t922 1)$(quit t930 1)" = typedtyped ] && [ "$(quit t927 1)$(quit t931 1)" = killedtyped ] && ! grep -qE "^(kill|keys) t9(22|30|31)" "$stub/log" ||
-  { echo "FAIL  quit.sh by hand leaves unsent words, and ends only a Claude Code one with a menu open"; failed=1; }
+# t927 has a menu open, and then, all over an input that looks empty, an editor and only half a picture.
+said=$(quit t922 1)$(quit t930 1)$(quit t931 1)$(quit t927 1)
+for way in vim half; do
+  rm -f "$stub"/{menu,vim,half}-t927
+  touch "$stub/$way-t927"
+  said=$said$(quit t927 1)
+done
+[ "$said" = typedtypedtypedtypedtypedtyped ] && ! grep -qE "^(kill|keys) t9(22|27|30|31)" "$stub/log" ||
+  { echo "FAIL  quit.sh by hand leaves unsent words, and a session whose input can't be read: $said"; failed=1; }
+# Once it got /exit: an editor someone opened since, its question about background work, a plain shell, and one where someone started a new
+# session and is typing.
+mkdir -p "$HOME/.claude/sessions"
+said=""
+for way in vim asks shell again; do
+  rm -f "$stub"/{menu,vim,half,asks,shell,box,sent}-t927
+  sed -i.bak '/ t927/d' "$stub/log"
+  echo t927 >>"$stub/stuck"
+  echo "$way" >"$stub/after-t927"
+  echo '{}' | tee "$HOME/.claude/sessions/1927.json" >"$HOME/.claude/sessions/8927.json"
+  said="$said $way:$(QUIT_NO_UNLIST=1 quit t927 1)"
+done
+[ "$said" = " vim:typed asks:killed shell:killed again:typed" ] ||
+  { echo "FAIL  quit.sh after /exit ends one that asks or has quit, and leaves one with an editor open:$said"; failed=1; }
 finish

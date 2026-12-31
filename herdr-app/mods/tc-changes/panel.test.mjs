@@ -2699,6 +2699,7 @@ test("Send both now goes to the session with the first comment that waits, not t
     t.mock.timers.tick(5000);
   }
   host.state.shared["tc.send.drafts"] = { api: Date.now() };
+  host.state.boxes = () => "draft";
   assert.match(text(foot("comments-late")), /^1 comment waits for your draft in API/);
   foot("comments-both").handlers.on_click({}, { ...live, stop_propagation() {} });
   await settle();

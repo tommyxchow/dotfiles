@@ -44,8 +44,8 @@ const WAYS = {
 const UNSURE = new Set(["hidden", "unsure", "nogit", "other", "away", "gone"]),
   loses = ({ why }) => Boolean(why) && why !== "unseen" && !UNSURE.has(why);
 
-// A box with something over it, or that never got painted, may hold words.
-const isHidden = (box) => box === "unknown" || box === "none";
+// Only a box that was seen says what's in it. Any other may hold words, like one with something over it or that never got painted.
+const isHidden = (box) => box !== undefined && box !== "empty" && box !== "draft";
 
 // Each session it would end, with the pane it's in. A page ends none, nor does a terminal whose program has gone.
 function sessionsIn(what, id, live) {

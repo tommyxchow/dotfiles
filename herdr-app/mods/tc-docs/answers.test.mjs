@@ -1017,6 +1017,7 @@ test("Send both now ends the draft in the session the answer waits for, once, an
   await page.click("answers-send");
   t.mock.timers.tick(4000);
   host.state.shared["tc.send.drafts"] = { t14: Date.now() };
+  host.state.boxes = () => "draft";
   await page.click("answer-both");
   const once = keys();
   assert.deepEqual([...new Set(once.map(([, { terminal }]) => terminal))], ["t14"]);
@@ -1150,6 +1151,7 @@ test("a doc told it needs nothing while its answers were going still counts as r
   const going = page.docs.answers.send(page.docs.doc(), page.cx);
   page.files["picks.md"] = PICKS.replace("needs you: two questions", "good, all answered");
   await page.docs.load(page.cx);
+  await settle();
   finish({ code: 0, stdout: "", stderr: "" });
   await going;
   assert.ok(host.state.shared["tc.docs"].done[KEY]);

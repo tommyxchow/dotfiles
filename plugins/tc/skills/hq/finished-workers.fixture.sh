@@ -46,7 +46,11 @@ mkdir -p "$stub/bin" "$state/closes"
 # reached it while --apply was stopping its leftovers. attach draws a terminal's
 # input box with the words in $stub/box-<terminal>, which keys change, and enter
 # moves to sent-<terminal>. $stub/joins-<terminal> holds words someone types
-# just before the next keys, and $stub/menu-<terminal> hides the box. An OpenCode
+# just before the next keys, $stub/menu-<terminal> hides the box, with
+# $stub/vim-<terminal> an editor Claude Code opened is in front, and with
+# $stub/half-<terminal> only the first part of the picture comes. What shows once
+# it got /exit is $stub/after-<terminal>: vim, asks, shell, or again for a
+# shell with a new session in it, whose input has words. An OpenCode
 # terminal, marked by $stub/opencode-<terminal>, draws its own kind of box.
 # It uses bash alone where it can, since a run asks it many times over.
 cat >"$stub/bin/hc" <<'EOF'
@@ -68,7 +72,8 @@ case "$1" in
       .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end) + ($arrived[0] // []))' "$STUB/ls.json" ;;
   get)
     echo "$2" >>"$STUB/gets"
-    busy=false quit=false resumed=false
+    busy=false quit=false resumed=false front=0
+    has "$STUB/after-$2" again && has "$STUB/log" "keys $2 enter" && front=7000
     has "$STUB/busy" "$2" && busy=true
     has "$STUB/log" "keys $2 enter" && ! has "$STUB/stuck" "$2" && quit=true
     if [ -f "$STUB/resumes" ]; then
@@ -76,9 +81,9 @@ case "$1" in
         [ "$worker" = "$2" ] && has "$STUB/log" "kill $child" && resumed=true
       done <"$STUB/resumes"
     fi
-    exec jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" '.terminals[] | select(.address == $t)
+    exec jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" --argjson front "$front" '.terminals[] | select(.address == $t)
       | if $resumed then .status = "working" | .turn += 1 else . end
-      | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)), foreground: {pid: (1000 + (.address[1:] | tonumber))},
+      | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)), foreground: {pid: (1000 + $front + (.address[1:] | tonumber))},
          state: (if $quit then "finished" else "live" end),
          labels: (.labels // {}), records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
@@ -95,7 +100,11 @@ case "$1" in
     [ ! -f "$STUB/joins-$t" ] || rm -f "$STUB/joins-$t"
     for key in "$@"; do
       case $key in
-        enter) echo "$words" >"$STUB/sent-$t"; words="" ;;
+        enter) echo "$words" >"$STUB/sent-$t"; words=""
+          read_all "$STUB/after-$t"
+          case "$REPLY" in vim* | asks*) : >"$STUB/${REPLY%"$nl"}-$t" ;; shell* | again*)
+            [ "${REPLY%"$nl"}" = again ] && words="half a thought" || : >"$STUB/shell-$t"
+            rm -f "$HOME/.claude/sessions/$((1000 + ${t#t})).json" ;; esac ;;
         backspace) words=${words%?} ;;
         *) words=$words$key ;;
       esac
@@ -104,9 +113,13 @@ case "$1" in
   attach) # --observe <terminal>
     rule=──────────────────────────────
     read_all "$STUB/box-$3"
-    if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"
+    if [ -f "$STUB/half-$3" ]; then printf '\033[?2031h\033[H%s\r\n❯ \r\n%s' "$rule" "$rule"
+    elif [ -f "$STUB/asks-$3" ]; then printf '\033[?2031h\033[H▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\r\n  Background work is running\r\n  The following will stop when you exit:\033[8;3H\033]7501;state=working\033\\'
+    elif [ -f "$STUB/shell-$3" ]; then printf '\033[?2031l\033[HC:\\>\033[1;5H\033]7501;state=idle\033\\'
+    elif [ -f "$STUB/vim-$3" ]; then printf '\033[?2031l\033[HResume this session with:\r\nclaude --resume 1\033[?1049h\033[H%s\r\n❯ \r\n%s\033]7501;state=idle\033\\' "$rule" "$rule"
+    elif [ -f "$STUB/menu-$3" ]; then printf '\033[?2031h\033[HPick a model\033[?25l\033[1;1H\033]7501;state=idle\033\\'
     elif [ -f "$STUB/opencode-$3" ]; then printf '\033[?2031hOpenCode\r\n  ┃\r\n  ┃  %s\r\n  ┃\r\n  ┃  Build · a model\r\n  ╹%s\r\n\033[3;6H\033]7501;state=idle\033\\' "$REPLY" "${rule//─/▀}"
-    else printf '%s\n❯ %s\n%s\n' "$rule" "$REPLY" "$rule"; fi
+    else printf '\033[?2031h\033[H%s\r\n❯ %s\r\n%s\033[2;3H\033]7501;state=idle\033\\' "$rule" "$REPLY" "$rule"; fi
     : >"$STUB/painted-$$"
     exec sleep 30 ;;
 esac

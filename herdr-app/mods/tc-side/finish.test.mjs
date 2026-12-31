@@ -323,19 +323,58 @@ const github =
   async () =>
     found;
 const none = async () => null;
+// A screen as `hc attach --observe` paints it, all of it, with no editor in front.
+// The cursor is in the row under the first rule, where a box's words start.
+const whole = (rows) =>
+  `\x1b[?2031h\x1b[H${rows}\x1b[${rows.split(/\r?\n/).findIndex((row) => row.startsWith("───")) + 2};3H\x1b]7501;state=idle\x1b\\`;
 
 test("a session's box is empty, has a draft, or can't be read", () => {
-  const claude = (words) => ["─".repeat(60), words, "─".repeat(60), "  Opus 5.6"].join("\r\n");
+  const claude = (words) => whole(["─".repeat(60), words, "─".repeat(60), "  Opus 5.6"].join("\r\n"));
   assert.deepEqual(
     [
       claude("❯\xa0"),
       claude('❯\xa0\x1b[2mTry "edit a file"\x1b[0m'),
       claude("❯\xa0half a tho"),
-      "Trust this folder?\r\n ❯ No, exit",
+      claude("❯\xa0Save and close the editor to continue"),
+      whole("Trust this folder?\r\n ❯ No, exit"),
       "",
     ].map((paint) => boxOf(paint, "claude-code")),
-    ["empty", "empty", "draft", "none", "unknown"],
+    ["empty", "empty", "draft", "draft", "covered", "unknown"],
   );
+});
+
+// What `hc attach --observe` painted of Claude Code 2.1.358 on Windows, with an editor from Ctrl+G and without.
+const CLAUDE = JSON.parse(readFileSync(new URL("../../test/claude-screens.json", import.meta.url), "utf8"));
+test("a draft in an editor, or a picture that isn't all there, never reads as Claude Code's box", () => {
+  const boxes = Object.fromEntries(Object.entries(CLAUDE).map(([name, paint]) => [name, boxOf(paint, "claude-code")]));
+  assert.deepEqual(boxes, {
+    "at rest": "empty",
+    draft: "draft",
+    notepad: "editor",
+    "notepad, small window": "editor",
+    vim: "editor",
+    "editor in its own window": "editor",
+    prompt: "covered",
+    menu: "covered",
+    "asks before it quits": "covered",
+  });
+  for (const [name, paint] of Object.entries(CLAUDE)) {
+    const end = paint.indexOf("\x1b]7501;");
+    for (let cut = 0; cut <= end; cut++)
+      assert.equal(boxOf(paint.slice(0, cut), "claude-code"), "unknown", `${name}, its first ${cut}`);
+    if (name === "at rest") continue;
+    // However low its window.
+    const at = paint.lastIndexOf("\x1b[H") + 3,
+      rows = paint.slice(at).split("\r\n");
+    for (let first = 0; first < rows.length; first++)
+      assert.notEqual(
+        boxOf(paint.slice(0, at) + rows.slice(first).join("\r\n"), "claude-code"),
+        "empty",
+        `${name}, from row ${first}`,
+      );
+  }
+  // An editor that left the box behind it, empty.
+  assert.equal(boxOf(CLAUDE["at rest"].replaceAll("\x1b[?2031h", ""), "claude-code"), "editor");
 });
 
 // What `hc attach --observe` painted of OpenCode 2.7.0 on Windows, at 90 by 24. All but the fresh ones have a Claude Code box in
@@ -351,12 +390,12 @@ test("an OpenCode box is empty only when its own prompt shows with nothing in it
     idle: "empty",
     popup: "draft",
     "two lines": "draft",
-    "blank lines": "none", // Its text can be above them, scrolled out of the box.
+    "blank lines": "covered", // Its text can be above them, scrolled out of the box.
     shell: "draft",
-    "menu over a draft": "none",
+    "menu over a draft": "covered",
     working: "empty",
     "working draft": "draft",
-    "question over a draft": "none",
+    "question over a draft": "covered",
     "from a shell": "empty",
     "draft from a shell": "draft",
     // Herdr still says OpenCode is idle there, with an empty prompt left behind the editor. A message would go into vim.
@@ -364,15 +403,15 @@ test("an OpenCode box is empty only when its own prompt shows with nothing in it
     "editor in its own window": "editor",
     cleared: "empty",
     "cleared, draft": "draft",
-    "longer draft, three rows high": "none", // Only its last line shows, which is blank.
+    "longer draft, three rows high": "covered", // Only its last line shows, which is blank.
   });
   assert.deepEqual(boxes(SCREENS.full), {
     fresh: "empty",
     idle: "empty",
-    "blank lines": "none",
+    "blank lines": "covered",
     "menu over a draft": "draft", // It still shows beside the menu.
     "working draft": "draft",
-    "question over a draft": "none",
+    "question over a draft": "covered",
     "from a shell": "empty",
     "draft from a shell": "draft",
     // Herdr still says OpenCode is idle there, with an empty prompt left behind the editor. A message would go into vim.
@@ -418,12 +457,12 @@ test("no OpenCode screen with words on it ever reads as empty, however low the w
 
 test("an OpenCode screen that's cut off, or not as we know it, can't be told", () => {
   const { idle, fresh } = SCREENS.mini,
-    is = (paint) => assert.equal(boxOf(paint, "opencode"), "none");
-  is(idle.replace(/\x1b\[\d+;\d+H[^]*$/, "")); // Before the cursor's place has come.
+    is = (paint, box = "covered") => assert.equal(boxOf(paint, "opencode"), box);
+  is(idle.replace(/\x1b\[\d+;\d+H[^]*$/, ""), "unknown"); // Before the cursor's place has come.
   is(idle.replace(/\x1b\[17;3H/, "\x1b[17;4H")); // A space was typed.
   is(idle.replaceAll("┃", "|"));
   is(SCREENS.full.idle.replace("╹", " "));
-  is(idle.replace("\x1b]7501;", "")); // The picture isn't all there.
+  is(idle.replace("\x1b]7501;", ""), "unknown"); // The picture isn't all there.
   is(idle.replace("\x1b]7501;", "\x1b[?25l$&")); // Halfway through a draw, with the cursor hidden.
   is(low(fresh, 3));
   is(low(fresh, 2, "said before"));
@@ -449,9 +488,13 @@ test("the panels read a box by the agent that's there, also with another program
     };
     return boxesAt(["t2"]).then(([box]) => box);
   };
-  const claude = ["─".repeat(60), "❯\xa0", "─".repeat(60)].join("\r\n");
+  const claude = whole(["─".repeat(60), "❯\xa0", "─".repeat(60)].join("\r\n"));
   assert.equal(await box({ status: { app: "opencode" } }, SCREENS.mini["working draft"]), "draft");
   assert.equal(await box({ status: { app: "claude-code" } }, claude), "empty");
+  assert.equal(await box({ status: { app: "claude-code", state: "idle" } }, CLAUDE.menu), "covered");
+  assert.equal(await box({ status: { app: "claude-code", state: "blocked" } }, CLAUDE.prompt), "blocked");
+  assert.equal(await box({ status: { app: "claude-code", state: "blocked" } }, CLAUDE.notepad), "editor");
+  assert.equal(await box({ state: "finished", status: null }, claude), "gone");
   assert.equal(await box({ status: { app: "opencode" } }, SCREENS.full["draft from a shell"]), "draft");
   assert.equal(await box({ status: { app: "opencode" } }, SCREENS.full["from a shell"]), "empty");
   // Herdr can name no agent, and then no box is called empty.
@@ -475,7 +518,7 @@ test("no box is looked at before Herdr has said which agent each one is", async 
     says = [];
   io.run = (_, [, address]) =>
     new Promise((resolve) => says.push(() => resolve(JSON.stringify({ address, status: { app: "claude-code" } }))));
-  io.paintOf = async (address) => ["─".repeat(60), `❯\xa0${typed[address]}`, "─".repeat(60)].join("\r\n");
+  io.paintOf = async (address) => whole(["─".repeat(60), `❯\xa0${typed[address]}`, "─".repeat(60)].join("\r\n"));
   const boxes = boxesAt(["t2", "t3"]);
   says[0]();
   await new Promise(setImmediate);
@@ -484,16 +527,72 @@ test("no box is looked at before Herdr has said which agent each one is", async 
   assert.deepEqual(await boxes, ["draft", "empty"]);
 });
 
-test("quit.sh gets the words in an OpenCode box, and a failure where they can't be told", () => {
-  const typed = (name, app = "opencode") =>
-    spawnSync(process.execPath, [join(import.meta.dirname, "finish.mjs"), "typed", app], {
-      input: SCREENS.mini[name],
-      encoding: "utf8",
-    });
+// The shell's screen is painted before Claude Code's own, with what an earlier session left there.
+const LEFT = [
+  "C:\\shop>",
+  "─".repeat(60),
+  "❯ ",
+  "─".repeat(60),
+  "Resume this session with:",
+  "claude --resume 1",
+  "",
+].join("\r\n");
+test("what an earlier Claude Code left behind it never reads as this one's box", () => {
+  for (const [name, paint] of Object.entries(CLAUDE)) {
+    if (!paint.includes("\x1b[?1049h")) continue;
+    const over = paint.replace("\x1b[?1049h", `${LEFT}\x1b[?1049h`);
+    assert.equal(boxOf(over, "claude-code"), boxOf(paint, "claude-code"), name);
+  }
+  // An editor that has news of the theme turned on for itself.
+  const vim = CLAUDE.vim.replace("\x1b[?1049h", `\x1b[?2031h${LEFT}\x1b[?1049h`);
+  assert.equal(boxOf(vim, "claude-code"), "covered");
+  // Without full screen all of it is on one, and the cursor is where Claude Code's own is.
+  const menu = `\x1b[?2031h\x1b[?25l\x1b[H${LEFT}Select model\r\n❯ 1. Opus\x1b[9;1H\x1b]7501;state=idle\x1b\\`;
+  assert.equal(boxOf(menu, "claude-code"), "covered");
+});
+test("an OpenCode that Herdr doesn't name is only taken for one with nothing in the way where its box shows that", () => {
+  // The mark at a picture's end is what the program said of itself, and this one said nothing.
+  const is = (name) => boxOf(SCREENS.mini[name].replace(/\x1b\]7501;[^\x07\x1b]*(\x07|\x1b\\)?/g, ""), "hidden");
+  assert.deepEqual(
+    ["idle", "two lines", "menu over a draft", "question over a draft", "blank lines", "vim in front"].map(is),
+    ["none", "draft", "covered", "covered", "covered", "editor"],
+  );
+});
+test("a session's name in the top edge of its box leaves it readable in a narrow window", () => {
+  const box = (top, wide, words = "") =>
+    boxOf(
+      `\x1b[?2031h\x1b[H\r\n${top}\r\n❯ ${words}\r\n${"─".repeat(wide)}\r\n  Opus\x1b[3;3H\x1b]7501;state=idle\x1b\\`,
+      "claude-code",
+    );
+  assert.equal(box(`${"─".repeat(18)} editor-draft ─`, 34), "empty");
+  assert.equal(box("── a-rather-long-session-name-for-this ─", 40, "half a"), "draft");
+});
+test("quit.sh gets the words in a box, and a failure where they can't be told", () => {
+  const typed = (name, app = "opencode", input = (app === "opencode" ? SCREENS.mini : CLAUDE)[name]) =>
+    spawnSync(process.execPath, [join(import.meta.dirname, "finish.mjs"), "typed", app], { input, encoding: "utf8" });
   assert.equal(typed("two lines").stdout.trimEnd(), "one\ntwo");
   assert.deepEqual([typed("idle").status, typed("idle").stdout.trim()], [0, ""]);
   assert.equal(typed("menu over a draft").status, 1);
-  assert.equal(typed("vim in front").status, 1);
+  assert.equal(typed("vim in front").status, 5);
+  const claude = (...asked) => {
+    const { status, stdout } = typed(asked[0], "claude-code", ...asked.slice(1));
+    return [status, stdout.trim()];
+  };
+  assert.deepEqual(
+    [claude("at rest"), claude("draft")],
+    [
+      [0, ""],
+      [0, "keep this"],
+    ],
+  );
+  assert.deepEqual(claude("menu"), [1, ""]);
+  for (const name of ["notepad", "vim"]) assert.deepEqual(claude(name), [5, ""], name);
+  // Not even with an earlier session's last words behind it.
+  for (const name of ["notepad", "vim", "menu", "prompt"])
+    assert.notEqual(claude(name, CLAUDE[name].replace("\x1b[?1049h", `${LEFT}\x1b[?1049h`))[0], 4, name);
+  assert.deepEqual(claude("half of one", CLAUDE.notepad.slice(0, 900)), [3, ""], "so it looks again");
+  // After /exit, with work that would stop with it.
+  assert.deepEqual(claude("asks before it quits"), [4, ""]);
 });
 
 test("work is finished once it's on the default branch, and not with a change or a commit left behind", async () => {
@@ -622,7 +721,7 @@ test("the checkouts it worked in are found, its own first, and one Claude Code w
 
 // ---- judging and closing, with a stand-in for hc and for HQ's scripts, in a home of its own
 
-const BOX = (words) => `${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`;
+const BOX = (words) => whole(`${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`);
 // One session at rest in a clean checkout, and what a test changes about it. `box` is what's in its input, and `left` what the look for leftovers prints, by folder.
 function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")], session = {}, others = {} } = {}) {
   const { root, dir, git, commit } = repo(),

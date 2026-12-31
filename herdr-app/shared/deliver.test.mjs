@@ -240,7 +240,7 @@ test("where hc isn't on the path Herdr's own is used", async () => {
 
 // One send, with what each look at the box finds. herdr-core lets it go at once from an empty box, unless it's `stuck`, when only
 // Ctrl+U or the end of its time does. Gives back all that happened, in order.
-const sending = async (looks, { stuck = false, during = () => {}, at = () => {} } = {}) => {
+const sending = async (looks, { stuck = false, during = () => {}, at = () => {}, slow = 0, listed = true } = {}) => {
   const did = [];
   let now = Date.now(),
     release = () => {},
@@ -248,7 +248,7 @@ const sending = async (looks, { stuck = false, during = () => {}, at = () => {} 
   const { now: real } = Date;
   Date.now = () => now;
   host.reset({
-    terminals: [{ address: "t1", status: "idle", turn: 3 }],
+    terminals: listed ? [{ address: "t1", status: "idle", turn: 3 }] : [],
     arrived: () => "no", // As Claude Code's own notes say of one that was held.
     hc: (args, options) => {
       did.push(args[0]);
@@ -278,7 +278,9 @@ const sending = async (looks, { stuck = false, during = () => {}, at = () => {} 
     },
   };
   try {
-    await deliver({ address: "t1", chat: "90001 a" }, "10b", cx);
+    // What it says is asked for again before it goes, which can take `slow` ms.
+    const says = () => ((now += slow), "10b");
+    await deliver({ address: "t1", chat: "90001 a" }, slow ? says : "10b", cx);
     return { did, pressed: host.ran, held: isHeld("t1", 1) };
   } catch (e) {
     return { did, pressed: host.ran, held: isHeld("t1", 1), why: e.message };
@@ -382,6 +384,135 @@ test("a draft is never sent or touched: herdr-core gets nothing until it's gone,
   );
   assert.ok(said.length && said.every(Boolean), "and it's said to wait for the draft all the while");
 });
+test("Send both now takes nothing back in an editor opened right after its keys", async () => {
+  let box = "draft",
+    now = Date.now();
+  const { now: real } = Date;
+  Date.now = () => now;
+  globalThis.tcSendWaits.clear();
+  host.reset({ terminals: [{ address: "t1", status: "idle", turn: 3 }], boxes: () => box, hc: async () => ok });
+  const turn = () => new Promise((resolve) => setImmediate(resolve)),
+    cx = { spawn: (fn) => void fn(cx), sleep: turn },
+    pressed = () => host.ran.filter(([command]) => command === "terminal.send_key").map(([, { keys }]) => keys),
+    // Getting the words ready takes 300 ms, once the keys are in.
+    says = () => {
+      if (pressed().length && box === "draft") {
+        now += 300;
+        box = "editor";
+      }
+      return "10b";
+    };
+  try {
+    const sent = deliver({ address: "t1", chat: "90001 a" }, says, cx);
+    for (let i = 0; i < 40; i++) await turn();
+    await sendBoth("t1", 1, cx);
+    assert.match(bothFailed("t1", 1), /^Couldn't send both: your draft is open in an editor there\. Close that first/);
+    assert.ok(pressed().includes("ctrl-end"));
+    assert.ok(!pressed().includes("backspace"), "it would take letters of the draft");
+    box = "empty";
+    await sent;
+  } finally {
+    Date.now = real;
+  }
+});
+test("a session missing from Herdr's list still holds a message while an editor is open there", async () => {
+  const { did } = await sending([...Array(30).fill("editor"), "empty"], { listed: false });
+  assert.deepEqual([did.indexOf("send"), did.filter((one) => one === "send").length], [31, 1]);
+  const { did: closed } = await sending(["editor", "gone"], { listed: false });
+  assert.deepEqual(closed, ["editor", "gone", "send"], "one that has closed is left to hc, which says so");
+});
+test("it looks once more where getting the words ready took a while", async () => {
+  const { did } = await sending(["empty", "editor", "editor", "empty"], { slow: 1000 });
+  assert.deepEqual([did.at(-1), did.at(-2), did.filter((one) => one === "send").length], ["send", "empty", 1]);
+  assert.ok(did.lastIndexOf("editor") > 1, "it went round again");
+});
+// The second look takes a while too, and what it says and whose chat it is can change in that.
+test("what changes during that last look counts as well", async () => {
+  const cases = [
+    [{ chat: "cleared" }, /the chat it was for isn't in that terminal any more/],
+    [{ words: null }, /it changed while it waited/],
+    [{ words: "11b" }, null],
+  ];
+  for (const [change, why, during] of cases.flatMap((one) => [2, 3].map((look) => [...one, look]))) {
+    let now = Date.now(),
+      chat = "a",
+      words = "10b",
+      looks = 0;
+    const sent = [],
+      { now: real } = Date;
+    Date.now = () => now;
+    host.reset({
+      terminals: [{ address: "t1", status: "idle", turn: 3 }],
+      chats: () => ({ pid: 90001, id: chat }),
+      hc: async (args) => (args[0] === "send" && sent.push(args[2]), ok),
+      boxes: async () => {
+        if (++looks > 1) {
+          // On a busy computer, so all that's quicker is long over.
+          for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+          now += 600;
+          if (looks === during) ({ chat = chat, words = words } = { ...{ chat, words }, ...change });
+        }
+        return "empty";
+      },
+    });
+    let slow = 300;
+    const says = async () => {
+      now += slow;
+      slow = 0;
+      // As long as the look that goes on beside it.
+      const was = words;
+      await null;
+      return was;
+    };
+    const cx = { spawn() {}, sleep: async (ms) => void (now += ms) };
+    try {
+      const went = deliver({ address: "t1", chat: "90001 a" }, says, cx);
+      // One with fewer looks than that has gone before anything changed.
+      const how = await went.then(
+        () => null,
+        (e) => e.message,
+      );
+      if (looks < during) assert.equal(how, null);
+      else if (why) assert.match(how, why);
+      else assert.equal(how, null);
+    } finally {
+      Date.now = real;
+    }
+    assert.deepEqual(sent, looks < during ? ["10b"] : why ? [] : ["11b"], JSON.stringify([change, during]));
+  }
+});
+test("Herdr's own hc, where ours can't start, gets nothing for an editor opened meanwhile", async () => {
+  let box = "empty",
+    now = Date.now(),
+    calls = 0;
+  const sent = [],
+    { now: real } = Date;
+  Date.now = () => now;
+  host.reset({
+    terminals: [{ address: "t1", status: "idle", turn: 3 }],
+    boxes: () => box,
+    hc: async (args, how) => {
+      if (args[0] !== "send") return ok;
+      if (!how) return (sent.push(box), ok);
+      if (++calls === 1) box = "editor";
+      throw new Error("not found");
+    },
+  });
+  const cx = {
+    spawn() {},
+    sleep: async (ms) => {
+      now += ms;
+      if (++waited === 40) box = "empty";
+    },
+  };
+  let waited = 0;
+  try {
+    await deliver({ address: "t1", chat: "90001 a" }, "10b", cx);
+  } finally {
+    Date.now = real;
+  }
+  assert.deepEqual(sent, ["empty"]);
+});
 test("a draft begun once it's on its way stops it before herdr-core would paste it behind that", async () => {
   const { did, pressed } = await sending(["empty", ...Array(20).fill("draft"), "empty"], { stuck: true });
   assert.deepEqual(did.slice(0, 3), ["empty", "send", "draft"]);
@@ -406,7 +537,7 @@ test("a turn that began about something else, while a draft held it, isn't taken
   assert.equal(did.filter((one) => one === "send").length, 2);
 });
 test("a draft begun on the way still holds it when a menu then hides the box", async () => {
-  const { did } = await sending(["empty", ...Array(13).fill("draft"), ...Array(5).fill("none"), "empty"], {
+  const { did } = await sending(["empty", ...Array(13).fill("draft"), ...Array(5).fill("covered"), "empty"], {
     stuck: true,
   });
   const second = did.lastIndexOf("send");
@@ -608,7 +739,6 @@ const both = async (
     lookTakes = 0,
     sendTakes = 0,
     box = "draft",
-    agent = "claude",
   } = {},
 ) => {
   const did = [],
@@ -618,7 +748,7 @@ const both = async (
   Date.now = () => now;
   globalThis.tcSendWaits.clear();
   host.reset({
-    terminals: [{ address: "t1", status, turn: 3, program: { key: agent, agent: true } }],
+    terminals: [{ address: "t1", status, turn: 3, program: { key: "claude", agent: true } }],
     hc: async (args, how) => {
       if (offPath && how && args[0] === "send") throw new Error("no such program");
       did.push(args[0] === "send" ? args[2] : args.slice(2).join(" "));
@@ -724,15 +854,25 @@ test("one for another chat never counts as sent, however long the look at who's 
   assert.ok([...did, ...later].includes("10b failed: the chat it was for isn't in that terminal any more"));
   assert.equal([...did, ...later].filter((what) => what === "11a").length, 1);
 });
-test("a message waits while your draft is open in an editor, and Send both now types nothing into that", async () => {
-  const { did, why, later } = await both([{ words: "10b" }], { box: "editor", agent: "opencode" });
-  assert.deepEqual(did, []);
-  assert.match(why, /^Couldn't send both: your draft is open in an editor there\. Close that first/);
-  assert.deepEqual(
-    later.filter((what) => what.startsWith("10b")),
-    ["10b", "10b is done"],
-    "and it goes once the box is empty",
-  );
+test("a message waits while your draft is open in an editor or under a menu, and Send both now types nothing there", async () => {
+  for (const [box, says] of [
+    ["editor", /^Couldn't send both: your draft is open in an editor there\. Close that first/],
+    ["covered", /^Couldn't send both: something is open over its box there\. Close that first/],
+  ]) {
+    const { did, why, later } = await both([{ words: "10b" }], { box });
+    assert.deepEqual(did, [], box);
+    assert.match(why, says);
+    assert.deepEqual(
+      later.filter((what) => what.startsWith("10b")),
+      ["10b", "10b is done"],
+      "and it goes once the box is empty",
+    );
+  }
+});
+test("a message to a session at a prompt comes straight back, since typing would answer that", async () => {
+  const { did, why } = await sending(["blocked"]);
+  assert.deepEqual(did, ["blocked"]);
+  assert.match(why, /^it's waiting on a prompt\. Answer it there, then send again/);
 });
 test("Send both now looks again after a look that failed, and types nothing where none works", async () => {
   // The first look is the waiting message's own.
@@ -740,10 +880,10 @@ test("Send both now looks again after a look that failed, and types nothing wher
     let n = 0;
     return () => looks[n++] ?? looks.at(-1);
   };
-  const blind = await both([{ words: "10b" }], { look: after("draft", "unknown"), agent: "opencode" });
+  const blind = await both([{ words: "10b" }], { look: after("draft", "unknown") });
   assert.deepEqual(blind.did, []);
   assert.match(blind.why, /^Couldn't send both: Herdr couldn't see what's open there\. Press it again/);
-  const again = await both([{ words: "10b" }], { look: after("draft", "unknown", "draft"), agent: "opencode" });
+  const again = await both([{ words: "10b" }], { look: after("draft", "unknown", "draft") });
   assert.deepEqual(again.did, [...KEYS, "10b", "10b is done"]);
 });
 test("a look the computer slept through ends the press, and what waited still goes once", async () => {
@@ -773,16 +913,6 @@ test("Send both now sends your draft and all that waits as one message, once, wi
   ]);
   assert.deepEqual(did, [...KEYS, "10b\n\n11a\n\na comment", "10b is done", "a comment is done"]);
   assert.deepEqual([why, later], [null, []]);
-});
-test("it doesn't wait for a look at the box, which takes seconds on a busy computer", async () => {
-  let ends = () => {};
-  const held = new Promise((resolve) => (ends = resolve));
-  let looks = 0;
-  const { did } = await both([{ words: "10b" }], {
-    look: () => (looks++ > 0 ? held : null),
-  });
-  ends();
-  assert.deepEqual(did, [...KEYS, "10b", "10b is done"]);
 });
 test("one that went though `hc` was too slow to say so isn't sent again, and one that didn't go still waits", async () => {
   const all = [{ words: "10b", more: async () => ({ words: "11a", back() {} }) }];

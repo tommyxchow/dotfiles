@@ -2,7 +2,8 @@
 //
 // herdr-core holds them while it takes the session's box for one with a draft in it, but only for a minute after the last key
 // there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
-// waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
+// waits like a full one, and one whose draft is open in Notepad gets it. So this looks in the box first: only one seen empty gets it, and
+// behind anything else, also a look that failed, it waits here.
 
 import { appHome, checking, exec, hc, run, writeTextFile } from "herdr";
 import { readdir, unlink } from "fs/promises";
@@ -11,7 +12,7 @@ import { setShared, shared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
-import { keyless, sendFailure } from "./send.js";
+import { AT_PROMPT, keyless, sendFailure } from "./send.js";
 import { tipOn } from "./tip.js";
 import { helper, linux, machineOf, onIts } from "./where.js";
 
@@ -101,6 +102,8 @@ const WRITTEN_MS = 5000; // A session writes down what it got a moment after its
 // For what goes on once the card or the row it began in has closed, which ends the rest without a word (2026-12-25). It's no view's, and
 // still ends with its page or a reload.
 export const outlives = (cx, work) => cx.spawn(work, { owner: null });
+// What's in the box there, in the words of `boxesAt` in finish.mjs. Only "empty" and "draft" say that the box was seen, and nothing here
+// remembers a look: what's true now is asked right before it counts, since another panel's look or an older one can't tell it.
 const lookAt = async (address) => {
   try {
     const { code, stdout } = await helper("tc-side/finish.mjs", ["box", address], {
@@ -111,7 +114,7 @@ const lookAt = async (address) => {
     return "unknown";
   }
 };
-// What's written in an editor there is a draft like any other, except to Send both now.
+// What's written in an editor there is a draft like any other, except to what types there.
 const asDraft = (box) => (box === "editor" ? "draft" : box);
 export const boxOf = async (address) => asDraft(await lookAt(address));
 // The same of several, read side by side in one go, as { address: box }.
@@ -126,6 +129,16 @@ export async function boxesOf(addresses) {
   } catch {
     return none;
   }
+}
+// What keeps anything from being typed at the end of the draft there now, or null for nothing. Ask it right before.
+export async function inTheWay(address) {
+  const box = await seenAt(address);
+  return box === "empty" || box === "draft" ? null : box;
+}
+async function seenAt(address) {
+  let box = "unknown";
+  for (let left = 3; left && box === "unknown"; left--) box = await lookAt(address);
+  return box;
 }
 const sessionAt = (address) => terminals().find((k) => k.address === address);
 const hasAgent = (address) => {
@@ -222,6 +235,25 @@ async function readyFor(address, chat, words, fresh) {
     if (!fresh || (await fresh()) === words) return words;
   }
 }
+// All that has to hold as words go in: what they say, whose chat it is and what its box holds. Any of it can take long, and what was
+// asked before that is old by then, so it's asked again. The box comes last, since an old look at it costs a draft. `looked` is when
+// it was last seen, as `box`.
+const OLD_MS = 250;
+async function lastLook(address, chat, words, fresh, looked = 0, box = null) {
+  let asked = 0;
+  const isOld = (at) => Date.now() - at > OLD_MS;
+  for (let left = 2; left && (isOld(asked) || isOld(looked)); left--) {
+    if (isOld(asked)) {
+      words = await readyFor(address, chat, words, fresh);
+      asked = Date.now();
+    }
+    if (isOld(looked)) {
+      box = await seenAt(address);
+      looked = Date.now();
+    }
+  }
+  return { words, box, looked };
+}
 // An empty box that's still taken for a full one gets Ctrl+U, which clears nothing there and tells herdr-core so. It's pressed
 // once, right after the look: `hc keys` would keep it until a pause, and it could then take words typed meanwhile.
 async function freeBox(address, isGoing, seen, cx) {
@@ -266,6 +298,7 @@ const BLOCKED = "it's waiting on a prompt. Answer it there first",
   MAY_HAVE = "it may have arrived already. Look there before you send it again",
   SLEPT = "it took too long. Press it again",
   EDITING = "your draft is open in an editor there. Close that first",
+  COVERED = "something is open over its box there. Close that first",
   UNSEEN = "Herdr couldn't see what's open there. Press it again",
   LINE_LEFT = "Your draft has a blank line at its end now";
 
@@ -328,6 +361,7 @@ export async function sendBoth(address, since, cx) {
   };
   let its = [],
     says,
+    eye = { at: 0 }, // When its box was last seen.
     typed = null; // How the keys went in, and when.
   note(address, { at, until: at + OVER_MS });
   by.went = new Promise((resolve) => (says = resolve));
@@ -350,15 +384,13 @@ export async function sendBoth(address, since, cx) {
       one.back = more.back;
       behind.set(one, more.words);
     }
-    // Only OpenCode's editor can be told, and Herdr calls it idle meanwhile.
-    if (sessionAt(address)?.program?.key === "opencode") {
-      let box = "unknown";
-      for (let left = 3; left && box === "unknown"; left--) box = await lookAt(address);
-      if (box === "editor") throw new Error(EDITING);
-      if (box === "unknown") throw new Error(UNSEEN);
-    }
+    // The draft can be open in an editor by now, and Herdr calls the session idle meanwhile.
+    await mustShow(address);
     goesOn();
     typed = { way: await endDraft(address), at: Date.now() };
+    // `hc keys` waits for a pause, in which an editor can open.
+    if (typed.way === "hc") await mustShow(address);
+    eye.at = Date.now();
     const wordsNow = async () => {
       await settle();
       return its.length ? its.flatMap((one) => [one.words, behind.get(one) ?? []].flat()).join("\n\n") : null;
@@ -369,14 +401,23 @@ export async function sendBoth(address, since, cx) {
       if (its.some((one) => one.isOurs?.() === false)) throw new Error(LOOKED_UP);
       by.at = Date.now();
     };
-    if (its.length) await sendNow({ address, chat: now }, wordsNow, cx, types);
+    if (its.length) await sendNow({ address, chat: now, eye }, wordsNow, cx, types);
     note(address, { at, until: its.length ? 0 : at + JOINS_MS });
     says("yes");
   } catch (e) {
     let why = e?.message ?? String(e);
     if (!e?.maybe) for (const one of its) letBack(one, by);
     says(e?.maybe ? "maybe" : "no");
-    if (typed && !e?.isHeld && !e?.isElse && !e?.maybe && !undoEnd(address, typed) && hasAgent(address))
+    // Backspace in an editor opened since would take letters of the draft.
+    const isSeen = async () => Date.now() - eye.at <= OLD_MS || (await inTheWay(address)) === null;
+    if (
+      typed &&
+      !e?.isHeld &&
+      !e?.isElse &&
+      !e?.maybe &&
+      !((await isSeen()) && undoEnd(address, typed)) &&
+      hasAgent(address)
+    )
       why += `. ${LINE_LEFT}`;
     note(address, { at, until: 0, why });
   }
@@ -406,6 +447,11 @@ async function tookAlong(one, cx) {
   if (said === "yes") return true;
   letBack(one, by);
   return false;
+}
+const mustShow = async (address) => mustBeIn(await seenAt(address));
+function mustBeIn(box) {
+  if (box !== "empty" && box !== "draft")
+    throw new Error({ editor: EDITING, blocked: BLOCKED, covered: COVERED }[box] ?? UNSEEN);
 }
 const mayHave = () => Object.assign(new Error(MAY_HAVE), { maybe: true });
 // Whether a message is there: "yes", "no", or "maybe" where nothing can tell, as in OpenCode, on another computer or after a few looks that failed.
@@ -463,12 +509,19 @@ async function byHerdr(address, args, words, cx) {
   }
 }
 // `types` is called right before each try, and stops it by throwing. `fresh` is as for `deliver`.
-async function sendNow({ address, chat }, fresh, cx, types) {
-  let words = await readyFor(address, chat, null, fresh),
+// `eye.at` is when its box was last seen with nothing in the way.
+async function sendNow({ address, chat, eye }, fresh, cx, types) {
+  const ready = async (was) => {
+    const last = await lastLook(address, chat, was, fresh, eye.at, "draft");
+    mustBeIn(last.box);
+    eye.at = last.looked;
+    return last.words;
+  };
+  let words = await ready(null),
     result;
   while (needsFile(words)) {
     const sent = await sendFile(address, words, BEHIND_MS, async () => {
-      const current = await readyFor(address, chat, words, fresh);
+      const current = await ready(words);
       mayType(address);
       types();
       if (current === words) return true;
@@ -491,8 +544,8 @@ async function sendNow({ address, chat }, fresh, cx, types) {
       if (came === "yes") return;
       throw came === "maybe" ? mayHave() : Object.assign(new Error(TYPED), { isHeld: true });
     }
-    words = await readyFor(address, chat, words, fresh);
-    if (needsFile(words)) return sendNow({ address, chat }, fresh, cx, types);
+    words = await ready(words);
+    if (needsFile(words)) return sendNow({ address, chat, eye }, fresh, cx, types);
     types();
     result = await byHerdr(address, args(), words, cx);
   }
@@ -605,24 +658,31 @@ export async function deliver(
     if (!chat) throw new Error(CANT_TELL); // Said at once, however long a draft is in the way.
     for (;;) {
       let box = await boxOf(address);
-      // One look can fail on a busy computer. Where there's no box to read, like in another program, it goes as `hc` sends it.
+      // One look can fail on a busy computer.
       for (let again = 0; box === "unknown" && again < 2; again++) {
         await cx.sleep(STEP_MS);
         box = await boxOf(address);
       }
+      if (box === "blocked" && !seen.draft) throw new Error(AT_PROMPT);
       if (box === "draft") seen.draft = true;
       if (box === "empty") seen.draft = false;
-      const isReadable = seen.draft || box === "empty";
-      if (seen.draft) {
-        noteDraft(address, Date.now());
-        if (await draftEnds(address, began, { chat, words, fresh, more, isOurs }, cx)) return;
+      if (seen.draft || !isFree(box)) {
+        if (seen.draft) noteDraft(address, Date.now());
+        box = await boxFrees(address, began, { chat, words, fresh, more, isOurs }, seen, cx);
+        if (box === WENT) return;
         seen.draft = false;
       }
-      words = await readyFor(address, chat, words, fresh);
+      const isReadable = box === "empty";
+      const last = await lastLook(address, chat, words, fresh, Date.now(), box);
+      words = last.words;
+      if (last.box !== box) {
+        if (Date.now() - began >= LONGEST_MS) throw new Error(UNSEEN_TOO_LONG);
+        continue;
+      }
       if (isOurs?.() === false) throw new Error(TAKEN);
       if (!isReadable) holds?.(Date.now() + LONGEST_MS);
       try {
-        if (await send(address, chat, words, fresh, isReadable, seen, isOurs, cx)) return;
+        if (await send(address, chat, words, fresh, box, seen, isOurs, cx)) return;
       } catch (e) {
         // Only before hc has seen any words. The caller leaves the largest comment
         // pending and rebuilds the message and its receipts on the next look.
@@ -635,9 +695,13 @@ export async function deliver(
     noteDraft(address, 0);
   }
 }
-// Until the draft there was sent or cleared, or Send both now has sent this with it, which gives true. Only a box seen empty says it's gone:
-// after a look that failed `hc` could paste right behind it. A session that has closed is left to `hc`, which says so.
-async function draftEnds(address, began, { chat, words, fresh, more, isOurs }, cx) {
+// Whether a message can go in with what a look found. Another program, with no box to read, gets it as `hc` sends it, and one that has closed is
+// left to `hc`, which says so.
+const isFree = (box) => ["empty", "none", "gone"].includes(box);
+const WENT = "went";
+// Until nothing is in the way there any more, which gives what that look found, or Send both now has sent this with the draft, which gives
+// WENT. After a draft a program with no box won't do: the agent's own can be behind it.
+async function boxFrees(address, began, { chat, words, fresh, more, isOurs }, seen, cx) {
   const one = {
     address,
     chat,
@@ -664,29 +728,28 @@ async function draftEnds(address, began, { chat, words, fresh, more, isOurs }, c
   };
   waits.add(one);
   try {
-    for (let gone = 0; ;) {
-      for (let waited = 0; waited < AGAIN_MS; waited += STEP_MS) if (await next()) return true;
-      if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
-      gone = sessionAt(address) ? 0 : gone + 1;
+    for (;;) {
+      for (let waited = 0; waited < AGAIN_MS; waited += STEP_MS) if (await next()) return WENT;
+      if (Date.now() - began >= LONGEST_MS) throw new Error(seen.draft ? HELD_TOO_LONG : UNSEEN_TOO_LONG);
       mustRun(address);
-      if (gone > 2) return false;
       let box = null,
         pressed = false; // One that failed leaves the box other than the look before it saw.
       const look = boxOf(address).then((is) => (box = is));
       while (box === null) {
         const went = await Promise.race([look.then(() => false), next()]);
-        if (went) return true;
+        if (went) return WENT;
         pressed ||= one.tried;
       }
       // Pressed as that look ended.
       while (one.by) {
-        if (await tookAlong(one, cx)) return true;
+        if (await tookAlong(one, cx)) return WENT;
         pressed = true;
       }
       one.tried = false;
       if (pressed) continue;
-      if (box === "empty") return false;
-      noteDraft(address, Date.now()); // Another send there that ended took it away.
+      if (isFree(box) && !(box === "none" && seen.draft)) return box;
+      if (box === "draft") seen.draft = true;
+      if (seen.draft) noteDraft(address, Date.now()); // Another send there that ended took it away.
     }
   } finally {
     one.over = true;
@@ -695,9 +758,11 @@ async function draftEnds(address, began, { chat, words, fresh, more, isOurs }, c
 }
 const TAKEN = "another window sends it now";
 const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
+const UNSEEN_TOO_LONG = "its box couldn't be seen for ten minutes. Close what's open over it there, then send again";
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
-async function send(address, chat, words, fresh, isReadable, seen, isOurs, cx) {
-  const args = () => ["send", address, keyless(words)],
+async function send(address, chat, words, fresh, box, seen, isOurs, cx) {
+  const isReadable = box === "empty",
+    args = () => ["send", address, keyless(words)],
     began = Date.now(),
     timeout = isReadable ? BEHIND_MS : LONGEST_MS;
   mustRun(address);
@@ -709,9 +774,9 @@ async function send(address, chat, words, fresh, isReadable, seen, isOurs, cx) {
   try {
     if (needsFile(words))
       return await sendFile(address, words, timeout, async () => {
-        const current = await readyFor(address, chat, words, fresh);
+        const last = await lastLook(address, chat, words, fresh);
         if (isOurs?.() === false) throw new Error(TAKEN);
-        return current === words;
+        return last.words === words && last.box === box;
       });
     result = await exec("hc", args(), { timeout });
   } catch (error) {
@@ -724,8 +789,9 @@ async function send(address, chat, words, fresh, isReadable, seen, isOurs, cx) {
       return came === "yes";
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
-    words = await readyFor(address, chat, words, fresh);
-    if (needsFile(words)) return false;
+    const last = await lastLook(address, chat, words, fresh);
+    words = last.words;
+    if (last.box !== box || needsFile(words)) return false;
     if (isOurs?.() === false) throw new Error(TAKEN);
     result = await byHerdr(address, args(), words, cx);
   } finally {

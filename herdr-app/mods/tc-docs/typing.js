@@ -5,7 +5,7 @@ import { h_flex } from "gpui-base";
 import { closeOverlay, focused, hc, props, run } from "herdr";
 import { COPIED, NAME_MAX, find, left, typed } from "./shared/type-into.js";
 import { iconButton, solidButton } from "./shared/buttons.js";
-import { boxOf } from "./shared/deliver.js";
+import { boxOf, inTheWay } from "./shared/deliver.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { named, namedPx, programAt } from "./shared/session-line.js";
 import { called } from "./shared/hq.js";
@@ -16,7 +16,8 @@ export { typeInto } from "./shared/type-into.js";
 // left, or nothing has come of it for a while. Only its own Send marks the doc done: a session can start working for many reasons, so
 // after Enter there its next verdict says so.
 const LOOK_EVERY_MS = 3000,
-  STAYS_MS = 120_000;
+  STAYS_MS = 120_000,
+  FAILED = "Couldn't press Enter in";
 export class SendBar {
   constructor(cx) {
     const { to, doc, said, copied } = props();
@@ -73,6 +74,15 @@ export class SendBar {
     if (left(this.to.address, this.tab)) return this.close();
     this.sending = true;
     cx.notify();
+    // Claude Code keeps an Enter for later while the words are open in an editor, and then sends them half written.
+    // An agent with no box to read gets its Enter as it always did.
+    const found = await inTheWay(this.to.address),
+      box = found === "none" ? null : found;
+    if (box || this.gone || left(this.to.address, this.tab) || [null, "blocked"].includes(this.status())) {
+      this.sending = false;
+      this.failed = !box ? null : box === "editor" || box === "covered" ? "Close what's open in" : FAILED;
+      return cx.notify();
+    }
     // The session is on screen, so this goes as a key typed there would. `hc keys` waits for quiet first.
     let pressed = true;
     try {
@@ -82,7 +92,7 @@ export class SendBar {
     }
     this.sending = false;
     if (pressed) return this.sent();
-    this.failed = true;
+    this.failed = FAILED;
     cx.notify();
   }
 
@@ -110,7 +120,7 @@ export class SendBar {
       .child(
         h_flex()
           .gap(4)
-          .child(this.failed ? "Couldn't press Enter in" : typed(this.said))
+          .child(this.failed ?? typed(this.said))
           .child(
             h_flex()
               .id("send-recipient")

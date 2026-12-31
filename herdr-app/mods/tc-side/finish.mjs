@@ -275,13 +275,16 @@ function plain(row) {
     .replace(/\xa0/g, " ");
 }
 
+// The box's bottom edge is all line, and so is its top one but for the session's name near its right end, however narrow the window.
+const isEdge = (row) => /^─{20,}|^─{2,} \S.* ─+\s*$/.test(plain(row));
+
 // What `hc attach --observe` paints, with its colors. Null when no input box is on it, like under a menu. Claude Code's
 // own suggestion sits in the box too, and only being dim tells it from typed words. A shell command keeps its !, so none reads
 // as nothing typed or as our own /exit.
 export function typedIn(paint) {
   const rows = paint.split(/\r?\n/);
   // Every row of what's typed is indented, so a line drawn in it isn't an edge of the box.
-  const rules = rows.map((row, i) => (/^─{20,}/.test(plain(row)) ? i : -1)).filter((i) => i >= 0),
+  const rules = rows.map((row, i) => (isEdge(row) ? i : -1)).filter((i) => i >= 0),
     [top, bottom] = rules.slice(-2);
   const mark = bottom === undefined ? "" : plain(rows[top + 1])[0];
   if (mark !== "❯" && mark !== "!") return null;
@@ -309,11 +312,44 @@ function firstOf(paint) {
   const end = paint.indexOf("\x1b]7501;");
   return end < 0 ? null : paint.slice(0, end);
 }
-// OpenCode turns 2031, news of a light or dark theme, off for as long as an editor it opened is in front.
+// Claude Code and OpenCode turn 2031, news of a light or dark theme, off for as long as an editor they opened is in front (Claude Code
+// 2.1.358). It's written down nowhere. If that ends, no box shows as empty, so nothing is sent or closed, rather than a draft lost.
 const hasEditor = (first) => !first.includes("\x1b[?2031h");
-function typedInOpenCode(paint) {
-  const first = firstOf(paint);
-  if (first === null) return null;
+// The rows of the screen in front, with their colors, and the row the cursor is in. The shell's own comes before it in the picture, and can
+// have what an earlier session left there.
+function inFront(first) {
+  const screen = first
+      .split("\x1b[?1049h")
+      .at(-1)
+      .replace(/^[^]*\x1b\[H/, ""),
+    [, row] = [...screen.matchAll(/\x1b\[(\d+);\d+H/g)].at(-1) ?? [];
+  return { screen, cursor: row - 1 };
+}
+// The words in Claude Code's box, or null when nothing proves what they are. The cursor is in the box whenever typing goes there
+// (360 of 360 looks at six sessions at work, 2026-12-31), and elsewhere under a menu, so another box on the screen doesn't count.
+function typedInClaude(first) {
+  const { screen, cursor } = inFront(first),
+    [top, bottom] = screen
+      .split(/\r?\n/)
+      .flatMap((row, i) => (isEdge(row) ? [i] : []))
+      .slice(-2);
+  return cursor > top && cursor < bottom ? typedIn(screen) : null;
+}
+// Claude Code leaves it on for an editor like Notepad, and says so where its box was. This only picks the words for it, since there's no box.
+function waitsOnEditor(first) {
+  const rows = inFront(first).screen.split(/\r?\n/).map(plain),
+    [top, bottom] = rows.flatMap((row, i) => (isEdge(row) ? [i] : [])).slice(-2);
+  return (
+    bottom !== undefined &&
+    /^\s*Save and close the editor to continue/.test(
+      rows
+        .slice(top + 1, bottom)
+        .join(" ")
+        .replace(/\s+/g, " "),
+    )
+  );
+}
+function typedInOpenCode(first) {
   const screen = first
       .split("\x1b[?1049h")
       .at(-1)
@@ -356,17 +392,35 @@ function typedInOpenCode(paint) {
     : null;
 }
 
-// Each has a reader of its own, since a conversation can show the other's box. Where Herdr doesn't name OpenCode, no box is empty.
-const typedOf = (paint, app) =>
-  app === "opencode" ? typedInOpenCode(paint) : app === "hidden" ? typedInOpenCode(paint) || null : typedIn(paint);
-// Whether a session's box has words in it: "empty", "draft", "none" for a screen with no such box, like under a menu, or "unknown"
-// where nothing was painted. "editor" is for one that OpenCode opened, which a message would be typed into.
-export function boxOf(paint, app) {
-  if (app === "opencode" && firstOf(paint) !== null && hasEditor(firstOf(paint))) return "editor";
-  const typed = typedOf(paint, app);
-  return typed === null ? (paint.trim() ? "none" : "unknown") : typed ? "draft" : "empty";
+// What a session's box holds, as { box, words }. Of Claude Code and OpenCode, "empty" and "draft" are proof: all of the first picture is
+// there, with no editor in front, and the box is on it. Only on those is anything sent or closed. The rest say what's in the way:
+// "editor" for one the agent opened, "covered" for a menu or a prompt, "unknown" for a picture that isn't all there. "none" is another
+// program, with no box to read.
+//
+// Each has a reader of its own, since a conversation can show the other's box. Where Herdr doesn't name OpenCode ("hidden"), no box is empty.
+export function lookIn(paint, app) {
+  const has = (words) => ({ box: words ? "draft" : "empty", words });
+  if (!["claude-code", "opencode", "hidden"].includes(app)) {
+    const words = typedIn(paint);
+    return words === null ? { box: paint.trim() ? "none" : "unknown" } : has(words);
+  }
+  // The end mark is what the program said it's doing. An OpenCode without a name has said nothing, but the cursor comes after all the rows,
+  // so its box can't be told from less than all of them.
+  const first = firstOf(paint) ?? (app === "hidden" && paint ? paint : null);
+  if (first === null) return { box: "unknown" };
+  if (hasEditor(first) || (app === "claude-code" && waitsOnEditor(first))) return { box: "editor" };
+  const words = app === "claude-code" ? typedInClaude(first) : typedInOpenCode(first);
+  if (app === "hidden" && words === "") return { box: "none" };
+  return words === null ? { box: "covered" } : has(words);
+}
+export const boxOf = (paint, app) => lookIn(paint, app).box;
+// Whether Claude Code's question about work that would stop with it is what's open. Only after /exit does that say anything.
+function asksToQuit(paint) {
+  const [, menu = ""] = plain(inFront(firstOf(paint)).screen).match(/.*^\s*▔{20,}([^]*)$/ms) ?? [];
+  return /^\s*The following will stop when you exit/m.test(menu);
 }
 
+const isWhole = (paint) => firstOf(paint) !== null;
 // Watches a terminal, without typing or resizing, until its first full picture is in.
 // `enough` says when what's there will do. A session at work never stops painting, and its first picture is the whole screen.
 const paintOf = (address, enough = null) =>
@@ -690,20 +744,31 @@ const appOf = ({ status, argv, foreground }) =>
   })
     ? "hidden"
     : "");
-// What's in each session's box now, for the panels. The look comes last and takes each at once, since what's typed after it is never
-// seen. OpenCode's is told from the first picture, once all of it is in.
+// What's in each session's box now, for the panels: what `lookIn` says, "blocked" for one covered by a prompt, or "gone" for a terminal that
+// has closed. The look comes last and takes each at once, since what's typed after it is never seen. An agent's is told from the first
+// picture, once all of it is in.
 export async function boxesAt(addresses) {
-  const apps = await Promise.all(addresses.map((address) => get(address).then(appOf, () => null)));
+  const all = await Promise.all(
+    addresses.map((address) =>
+      get(address).catch((e) => ({ is: /"not_found"/.test(`${e?.message}${e?.stderr}`) ? "gone" : "unknown" })),
+    ),
+  );
   return Promise.all(
     addresses.map(async (address, i) => {
-      const app = apps[i];
-      if (app === null) return "unknown";
-      const isTold = (paint) =>
-        app === "opencode" ? firstOf(paint) !== null : ["empty", "draft"].includes(boxOf(paint, app));
-      return boxOf(await io.paintOf(address, isTold), app);
+      const k = all[i];
+      if (k.is) return k.is;
+      if ((k.state ?? "live") !== "live") return "gone";
+      const app = appOf(k),
+        box = boxOf(
+          await io.paintOf(address, (paint) => isWhole(paint) || ["empty", "draft"].includes(boxOf(paint, app))),
+          app,
+        );
+      return box === "covered" && k.status?.state === "blocked" ? "blocked" : box;
     }),
   );
 }
+// The words in a Claude Code session's box, or null where nothing proves what it holds.
+const wordsIn = async (address) => lookIn(await io.paintOf(address, isWhole), "claude-code").words ?? null;
 const resting = (k, turn) =>
   k.state === "live" &&
   k.turn === turn &&
@@ -732,7 +797,7 @@ export async function judge({ address, turn }, all, table) {
   if (last.cut) return { why: "cut" };
   if (asks(last.said) || (k.labels?.["tc.plan"] && (await planAsks(k.labels["tc.plan"])))) return { why: "asks" };
   if (scheduled(timersIn(file))) return { why: "timer" };
-  const typed = typedIn(await io.paintOf(address));
+  const typed = await wordsIn(address);
   if (typed === null) return { why: "unsure" };
   if (typed) return { why: "typed" };
 
@@ -776,12 +841,14 @@ export async function quit({ address, turn }) {
   if (!resting(before, turn)) return { why: "working" };
   if (before.labels?.["herdr.pinned"]) return { why: "pinned" };
   if (await onScreen(address)) return { why: "front" };
-  if (typedIn(await io.paintOf(address)) !== "") return { why: "typed" };
+  if ((await wordsIn(address)) !== "") return { why: "typed" };
   await io.run("hc", ["keys", address, "/", "e", "x", "i", "t"]);
   let box = "";
   // It's drawn a moment after it's typed.
-  for (let i = 0; i < 6 && box !== "/exit" && "/exit".startsWith(box ?? ""); i++)
-    box = typedIn(await io.paintOf(address));
+  for (let i = 0; i < 6 && box !== "/exit" && "/exit".startsWith(box ?? ""); i++) {
+    await new Promise((resolve) => setTimeout(resolve, io.quitMs / 40));
+    box = await wordsIn(address);
+  }
   if (box !== "/exit") {
     if (!box || box.endsWith("/exit") || "/exit".startsWith(box))
       await io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
@@ -797,7 +864,7 @@ export async function quit({ address, turn }) {
   if (gone(now)) return { why: null };
   if (!resting(now, turn)) return { why: "working" };
   // It's never ended by force: Claude Code asks first when something would stop with it, and that's for you to answer.
-  const left = typedIn(await io.paintOf(address));
+  const left = await wordsIn(address);
   if (left === "/exit") await io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
   return { why: left && left !== "/exit" ? "typed" : "stuck" };
 }
@@ -863,11 +930,15 @@ async function sendFile(terminal, path, timeout) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  // HQ's quit.sh hands over a picture it took itself and which agent it's of, and gets the words, or a failure when they can't be told.
+  // HQ's quit.sh hands over a picture it took itself and which agent it's of, and gets the words, or a failure when nothing proves what they
+  // are: 3 while the picture isn't all there, 4 for Claude Code's question before it quits, 5 for an editor it opened.
   if (process.argv[2] === "typed") {
-    const typed = typedOf(readFileSync(0, "utf8"), process.argv[3]);
-    if (typed === null) process.exitCode = 1;
-    else console.log(typed);
+    const paint = readFileSync(0, "utf8"),
+      { box, words } = lookIn(paint, process.argv[3]);
+    if (words !== undefined) console.log(words);
+    else if (box === "unknown") process.exitCode = 3;
+    else if (box === "editor") process.exitCode = 5;
+    else process.exitCode = process.argv[3] === "claude-code" && asksToQuit(paint) ? 4 : 1;
   } else if (process.argv[2] === "box") process.stdout.write((await boxesAt(process.argv.slice(3))).join("\n"));
   else if (process.argv[2] === "arrived")
     process.stdout.write(await arrived(process.argv[3], Number(process.argv[4]), process.argv[5]));

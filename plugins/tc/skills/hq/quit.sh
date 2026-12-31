@@ -22,10 +22,10 @@
 #
 # Words someone left unsent in a Claude Code or OpenCode session's input would go
 # out with /exit, or be lost to hc kill, so a session with any is left open: this
-# prints "typed" and exits 3. --look only says so, also when it can't read the
-# input, and exits 0 when nothing waits there or the terminal runs something else.
-# An OpenCode session whose input can't be read is left open as "typed" however
-# this is run, since its menus and questions hide what was typed under them.
+# prints "typed" and exits 3. Such a session ends only once its input was seen
+# empty. One that can't be read is left as "typed" too, however this is run,
+# since a menu, a prompt or an editor it opened can hide a draft. --look only
+# says so, and exits 0 when nothing waits there or the terminal runs something else.
 #
 # --to-shell is for restart.sh: the session quits and the shell it was started
 # from stays, so nothing is ever killed. It prints "exited" once the session is
@@ -48,12 +48,11 @@
 # start one on a new turn. Then an agent that is at work, at a turn other than
 # <turn>, or can't be read is left alone: this prints "moved" and exits 3. It
 # checks again right before any hc kill, since a message can reach the session
-# while /exit waits. A session whose input can't be read, like one with a menu
-# open, is left as "typed".
+# while /exit waits.
 # hc starts the --unlist helper with no login shell, so Git Bash's own tools aren't on its path.
 command -v dirname >/dev/null 2>&1 || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
-turn="" look="" pid="" command=/exit
+turn="" look="" pid="" claude="" command=/exit
 cr=$'\r'
 pid_now() {
   local now
@@ -85,6 +84,37 @@ listed() {
     [ -f "$file" ] && jq -e --arg id "$2" '.sessionId == $id and ((.bridgeSessionId // "") != "")' "$file" >/dev/null 2>&1 && return 0
   done
   return 1
+}
+
+# Reads the words waiting in the input of a Claude Code or OpenCode session into $words, as the
+# sidebar does. Fails when nothing proves what they are, with 4 for Claude Code's
+# question before it quits and 5 for an editor it opened.
+read_words() {
+  local paint watch size part status=1 LC_ALL=C
+  words=""
+  [ "$app" != hidden ] || return 1
+  paint=$(mktemp) || return 1
+  hc attach --observe "$address" >"$paint" 2>/dev/null </dev/null &
+  watch=$!
+  # It paints the whole screen at once and then watches on, so the first picture
+  # tells it. Until all of that is there, 3, it's looked at for about five seconds.
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    sleep 0.2
+    # One that ended by itself has nothing more to show.
+    kill -0 "$watch" 2>/dev/null || watch=""
+    size=0
+    # A zero byte would end a read early.
+    while IFS= read -r -d '' part || [ -n "$part" ]; do size=$((size + ${#part} + 1)); done <"$paint"
+    if [ "$size" -gt 0 ]; then
+      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed "$app" <"$paint" 2>/dev/null)
+      status=$?
+      [ "$status" = 3 ] || break
+    fi
+    [ -n "$watch" ] || break
+  done
+  [ -z "$watch" ] || { kill "$watch" 2>/dev/null; wait "$watch" 2>/dev/null; }
+  rm -f "$paint"
+  return "$status"
 }
 
 if [ "$1" = --unlist ]; then
@@ -137,7 +167,12 @@ if [ "$1" = --unlist ]; then
     how=$(QUIT_NO_UNLIST=1 bash "$here/quit.sh" "$address")
     break
   done
-  # Words typed there meanwhile are someone's.
+  # Words typed there meanwhile are someone's. Nobody else has seen it, so a menu or a prompt it came up with hides none.
+  if [ "$how" = typed ]; then
+    app=claude-code
+    read_words
+    case "$?" in 0) [ -n "$words" ] || how="" ;; 1 | 4) how="" ;; esac
+  fi
   [ "$how" != typed ] || end "not unlisted: someone typed in it, so $address stays open"
   [ -n "$how" ] || hc kill "$address" >/dev/null 2>&1
   hc rm "$address" >/dev/null 2>&1
@@ -201,58 +236,35 @@ turn_now() { hc get "$address" --json 2>/dev/null | jq -r '"\(.turn) \(.status.s
 
 has_input() { case "$app" in claude-code | opencode | hidden) ;; *) return 1 ;; esac; }
 
-# Reads the words waiting in such a session's input into $words, as the
-# sidebar does. Fails when no input shows.
-read_words() {
-  local paint watch size part last="" status=1 LC_ALL=C
-  words=""
-  [ "$app" != hidden ] || return 1
-  paint=$(mktemp) || return 1
-  hc attach --observe "$address" >"$paint" 2>/dev/null </dev/null &
-  watch=$!
-  # It paints the whole screen at once and then watches on. A screen that
-  # animates never stops, so the first picture with the input in it will do
-  # (2026-12-27: waiting for the paint to stop took 7 seconds a look). One with
-  # none is looked at until nothing more comes, or for about five seconds.
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
-    sleep 0.2
-    # One that ended by itself has nothing more to show.
-    kill -0 "$watch" 2>/dev/null || watch=""
-    size=0
-    # A zero byte would end a read early.
-    while IFS= read -r -d '' part || [ -n "$part" ]; do size=$((size + ${#part} + 1)); done <"$paint"
-    if [ "$size" -gt 0 ]; then
-      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed "$app" <"$paint" 2>/dev/null)
-      status=$?
-      [ "$status" != 0 ] && [ "$size" != "$last" ] || break
-    fi
-    [ -n "$watch" ] || break
-    last=$size
-  done
-  [ -z "$watch" ] || { kill "$watch" 2>/dev/null; wait "$watch" 2>/dev/null; }
-  rm -f "$paint"
-  return "$status"
-}
-
 leave_typed() {
   echo typed
   exit 3
 }
 
+# Whether the Claude Code that got /exit has quit to the shell its terminal runs. It takes its own file away as it goes, and only that shell
+# in front says that nobody started another one there.
+has_file() { [ -f "$HOME/.claude/sessions/$1.json" ] || [ -f "$HOME/.claude2/sessions/$1.json" ]; }
+is_gone() { case "$claude" in "" | none) return 1 ;; *) ! has_file "$claude" && [ "$(hc get "$address" --json 2>/dev/null | jq -r '.pid != null and .pid == .foreground.pid' | tr -d '\r')" = true ] ;; esac; }
+
 kill_it() {
   [ -z "$pid" ] || { echo stayed; exit 3; }
-  if [ "$app" = opencode ] || [ "$app" = hidden ]; then
-    read_words && [ -z "$words" ] || leave_typed
-  elif [ "$app" = claude-code ]; then
-    # Only Claude Code gets /exit from this script.
-    ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
-  fi
   local id="" current
   if [ "$app" = claude-code ] && [ -z "$QUIT_NO_UNLIST" ]; then
     current=$(pid_now)
-    if [ -f "$HOME/.claude/sessions/$current.json" ] || [ -f "$HOME/.claude2/sessions/$current.json" ]; then
+    if has_file "$current"; then
       id=$(session_of "$current")
       listed "$current" "$id" || id=""
+    fi
+  fi
+  # The look comes last, since the lookup above takes a second in which someone can type.
+  if [ "$app" = opencode ] || [ "$app" = hidden ]; then
+    read_words && [ -z "$words" ] || leave_typed
+  elif [ "$app" = claude-code ]; then
+    # Only Claude Code gets /exit from this script. After that its own question
+    # can stand where its input was, which was empty then.
+    if ! { is_gone && sleep 0.5 && is_gone; }; then
+      read_words
+      case "$?$claude" in 0*) [ -z "$words" ] || [ "$words" = /exit ] || leave_typed ;; 4?*) ;; *) leave_typed ;; esac
     fi
   fi
   [ -z "$turn" ] || read_it
@@ -311,7 +323,11 @@ if [ -n "$pid" ] && [ "$(turn_now)" != "$began" ]; then
   echo moved
   exit 3
 fi
+now=none
+if [ -z "$pid" ]; then now=$(pid_now); has_file "$now" || now=none; fi
 hc keys "$address" enter >/dev/null 2>&1 || kill_it
+# Set once it has been told to quit, as the program whose file `is_gone` looks for.
+claude=$now
 
 if [ "$command" != /exit ]; then
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do

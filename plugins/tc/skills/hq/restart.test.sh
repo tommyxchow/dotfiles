@@ -333,6 +333,8 @@ fresh; echo 60 >"$tmp/new"; CLAUDE_CONFIG_DIR="$HOME/.claude2" unlist abc-2
   fail "and one that moved to the main one there, whatever account HQ is on: $code $said $(cat "$tmp/log")"
 fresh; echo 60 >"$tmp/new"; echo "half a thought" >"$tmp/typed"; unlist abc-2
 [ "$code" = 1 ] && ! grep -q '^kill\|^rm' "$tmp/log" || fail "one someone typed in stays open: $said $(cat "$tmp/log")"
+fresh; echo 60 >"$tmp/new"; : >"$tmp/unreadable"; unlist abc-2; rm -f "$tmp/unreadable"
+[ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" || fail "one that comes up under a menu is ended, since nobody typed in it: $said $(cat "$tmp/log")"
 echo '{"sessionId":"abc-4","bridgeSessionId":"old"}' >"$HOME/.claude/sessions/61.json"
 fresh; echo 61 >"$tmp/new"; unlist abc-2
 [ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] || fail "one that never connects is ended, with no second helper: $said"
