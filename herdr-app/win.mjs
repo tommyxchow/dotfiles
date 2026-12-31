@@ -13,7 +13,7 @@
 //
 //   open [mod...]          only to name a panel to load beside the ones your branch changes, which it has by itself
 //   do <command> [args]    a window command, as `herdr-app do` has it. After a `=` the rest is one value, spaces and all
-//   click x,y              also `right`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (not on a Mac)
+//   click x,y              also `right`, `middle`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (not on a Mac)
 //   ctrl-move x,y          the pointer comes there with Ctrl held, and `ctrl-click` presses there with it (Windows only)
 //   double x,y             two presses as close together as a hand's (not on a Mac)
 //   drag x,y x,y           from one spot to the other with the button down (not on a Mac)
@@ -86,7 +86,9 @@ const SPOT = /^(-?\d+),(-?\d+)$/;
 const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
 // What `shot … after` counts from.
 const PRESSES = new Set(
-  "do click ctrl-move ctrl-click right double drag move down up wheel type key size theme gaps zoom agent".split(" "),
+  "do click ctrl-move ctrl-click right middle double drag move down up wheel type key size theme gaps zoom agent".split(
+    " ",
+  ),
 );
 const STATES = new Set("working blocked done idle error".split(" "));
 const READERS = new Set("machine log docs git reviews sessions".split(" "));
@@ -106,7 +108,7 @@ export function stepOf(text, platform = process.platform) {
   // Not even with xdotool alone, for reasons nobody has found (0.1.21, 2026-12-25).
   if (name.startsWith("ctrl-") && platform === "linux")
     return bad("Herdr doesn't see Ctrl held with the pointer on Linux, so try this one on Windows");
-  if (["click", "ctrl-move", "ctrl-click", "double", "right", "move", "down", "up"].includes(name))
+  if (["click", "ctrl-move", "ctrl-click", "double", "right", "middle", "move", "down", "up"].includes(name))
     return words.length === 1 && spot(words[0])
       ? { name, at: spot(words[0]) }
       : bad(`${name} needs a spot, like 400,120`);
@@ -548,8 +550,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       const kind = { name: step.who, says: step.states, line: "Looking at the order page", where: "shop" };
       return () => start(coreOf(at), made, [kind]);
     }
-    if (name === "click" || name === "right") {
-      const [down, up] = name === "click" ? ["down", "up"] : ["right-down", "right-up"];
+    if (["click", "right", "middle"].includes(name)) {
+      const [down, up] = name === "click" ? ["down", "up"] : [`${name}-down`, `${name}-up`];
       return async () => {
         await point(spot); // It has to be there first, as a hand's is.
         await point(`${down} ${spot}`);

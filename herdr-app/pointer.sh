@@ -24,6 +24,8 @@ while IFS= read -r line; do
     up) to "$x" "$y" mouseup 1 ;;
     right-down) to "$x" "$y" mousedown 3 ;;
     right-up) to "$x" "$y" mouseup 3 ;;
+    middle-down) to "$x" "$y" mousedown 2 ;;
+    middle-up) to "$x" "$y" mouseup 2 ;;
     # A notch is a press of button 4 for up and 5 for down. None is no press.
     wheel)
       button=4

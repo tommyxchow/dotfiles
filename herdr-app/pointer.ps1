@@ -1,5 +1,5 @@
 # Moves the pointer inside one window, for stress.mjs and win.mjs: posted to that window alone, so the person's own pointer stays where it is.
-# Each line it reads is `x y` in the window's pixels, `down x y` and `up x y` for its left button and `right-down` and `right-up` for the other, `ctrl-move x y` and `ctrl-click x y` with Ctrl held, `wheel x y notches`,
+# Each line it reads is `x y` in the window's pixels, `down x y` and `up x y` for its left button, `right-down` and `right-up` for the other, `middle-down` and `middle-up` for the wheel's, `ctrl-move x y` and `ctrl-click x y` with Ctrl held, `wheel x y notches`,
 # `type words` for letters into whatever has the keyboard there, `key enter`, `key ctrl-s` and the others in $keys, `size width height` for the window itself, or `active` for it to act as the one in front, and it answers `ok`. `handle` is answered with the window's own number. Windows only: a Mac asks the person before it lets a
 # program do this.
 param([int]$ProcessId)
@@ -13,6 +13,7 @@ public static class Pointer {
   public static void Down(IntPtr h, int x, int y) { held = (IntPtr)1; PostMessageW(h, 0x201, held, At(x, y)); }
   public static void Up(IntPtr h, int x, int y) { held = IntPtr.Zero; PostMessageW(h, 0x202, held, At(x, y)); }
   public static void Right(IntPtr h, bool down, int x, int y) { PostMessageW(h, down ? 0x204u : 0x205u, down ? (IntPtr)2 : IntPtr.Zero, At(x, y)); }
+  public static void Middle(IntPtr h, bool down, int x, int y) { PostMessageW(h, down ? 0x207u : 0x208u, down ? (IntPtr)16 : IntPtr.Zero, At(x, y)); }
   [StructLayout(LayoutKind.Sequential)] struct Point { public int x, y; }
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref Point p);
@@ -72,6 +73,7 @@ while ($line = [Console]::In.ReadLine()) {
     if ($Matches[1] -eq 'down') { [Pointer]::Down($window, $Matches[2], $Matches[3]) } else { [Pointer]::Up($window, $Matches[2], $Matches[3]) }
   }
   elseif ($line -match '^right-(down|up) (-?\d+) (-?\d+)$') { [Pointer]::Right($window, $Matches[1] -eq 'down', $Matches[2], $Matches[3]) }
+  elseif ($line -match '^middle-(down|up) (-?\d+) (-?\d+)$') { [Pointer]::Middle($window, $Matches[1] -eq 'down', $Matches[2], $Matches[3]) }
   elseif ($line -match '^ctrl-(move|click) (-?\d+) (-?\d+)$') {
     if ($Matches[1] -eq 'move') { [Pointer]::CtrlMove($window, $Matches[2], $Matches[3]) } else { [Pointer]::CtrlClick($window, $Matches[2], $Matches[3]) }
   }
