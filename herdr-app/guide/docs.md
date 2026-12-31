@@ -27,6 +27,14 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
 - **What may have arrived goes again only with a press made after that was said.** `lost` in `shared/doc-answers.js` has when, for an answer and a
   comment alike, and every way of sending asks `mayHaveSince` with the time of its own press right before it goes. A Send can wait for minutes and be
   finished by another page, so what it knew at the press is never enough.
+- **A doc's top is one line, then its updates, and nobody writes those** (12/31). The first sentence of the summary is drawn large (`leadEnd` in
+  `tc-docs/tldr.js`), with the rest of its paragraph under it as the page's own text. Each update is what a saved version opened with: its "What changed", or else the first
+  sentence under Where it stands. `shared/doc-updates.js` reads that from a version, `bin/docs-history.mjs` keeps the list as it saves one, in
+  `docs-updates.jsonl` beside the history, and `tc-docs/updates.js` draws up to three with all of them a press away. A line about work under way (`isDoing`)
+  is only in the whole list. `docs-history updates` works all of it out again, in about four seconds, and raising `VERSION` there has the installer do that.
+- **Over a title goes the doc's first photo**, or the picture its `<!-- cover: … -->` names (`coverOf` in `tc-docs/main.js`). A low strip of a screenshot is
+  cut words, so one never goes there by itself: of 510 docs on 12/31, 12 had a photo. Any other doc has its session's animal beside its title while that runs. A
+  band of the hills lost: it was the same on every doc, and it pushed the result down by 110px.
 - **The row of open docs looks after itself** (12/24): it holds the doc you're reading, the one before it, and any that still needs you, has something you haven't sent, or that you've pinned. `tc-docs/tidy-tabs.js` has the rule and why, and `tidy` in `tc-docs/main.js` runs it only as a doc with no tab opens, never on a timer or between tabs. No press closes a pinned doc until it's unpinned (`closeByHand`), and one on its tab nudges the pin instead. What closed is in the menu of pages on Docs and over a doc (`closed` in what `shared/page-bar.js` is told). To take the rule out, have `spentTabs` return none.
 - **"Reads"**, the Inbox's last row, is one rule, `tc-docs/reads.js`, which picks from what each doc already has.
   `tc-side/reads-row.js` draws the row. It never counts as something that needs you, so keep it out of `answers()` and the folded sidebar's strip. It's in the card its Inbox opens.

@@ -416,6 +416,9 @@ export const MOVES = [
 
 // What has no line, by why.
 const UNFILMED = {
+  "the made-up docs have no older versions, so no doc there has a list of updates to open": [
+    'mods/tc-docs/main.js fold "updates-rest"',
+  ],
   "not filmed yet: the page goes back to Day before it can be pressed": [
     "mods/tc-docs/activity-calendar.js fold `activity-ran-${was}`",
     "mods/tc-docs/activity-calendar.js fold `activity-ran-${day}`",
@@ -603,6 +606,7 @@ export const CONTROLS = {
   'mods/tc-docs/home-board.js switcher "asked-as"': "home-requests-as",
   'mods/tc-docs/home-page.js switcher "agents-view"': "agents-as",
   "mods/tc-docs/main.js foldArrow id": "docs-group",
+  'mods/tc-docs/main.js foldArrow "all-updates-arrow"': "the made-up docs have no older versions: motion.js folds it",
   'mods/tc-docs/main.js switcher "view"': "docs-by",
   "mods/tc-docs/was-view.js foldArrow `${id}-arrow`": "the made-up docs have nothing taken out: motion.js folds it",
   "mods/tc-files/main.js foldArrow `folder-arrow-${row.path}`": "files-folder",

@@ -8142,7 +8142,20 @@ const topLine = (page, id = "top-line") => {
   const line = find(page.draw(), id);
   return line && text(line);
 };
-const sinceRead = (page) => topLine(page)?.match(/^\*\*Since you read it[^*]*:\*\* (.*)$/)?.[1];
+// What's under the result, as its label without the time and the words of each row.
+const updates = (page) => {
+  const all = find(page.draw(), "updates");
+  if (!all) return null;
+  const rows = findAll(all, ({ elementId: id }) => /^update-\d+$/.test(id ?? ""));
+  return {
+    label: text(find(all, "updates-label")).replace(/ at .*$/, ""),
+    rows: rows.map((row) => text(row).replace(/^(?:\d+:\d\d[ap]m|Yesterday)/, "")),
+  };
+};
+const sinceRead = (page) => {
+  const { label, rows } = updates(page);
+  return label === "New since you read it" ? rows.join(" ") : undefined;
+};
 
 test("a mostly rewritten doc hides what changed until the count in its bar shows it, in a narrow panel too", async () => {
   const page = await reread(
@@ -8153,9 +8166,12 @@ test("a mostly rewritten doc hides what changed until the count in its bar shows
     button = () => find(page.draw(), "highlights"),
     counts = () => text(find(page.draw(), "changed-words")),
     shows = () => page.docs.highlighted(page.docs.doc());
-  assert.equal(
-    topLine(page).replace(/ at [^*]*(?=\.\*\*)/, ""),
-    "**Mostly rewritten since you read it.** New: [Another](#another), [And one more](#and-one-more). Taken out: ~~The order~~, ~~The total~~.",
+  assert.deepEqual(
+    updates(page),
+    {
+      label: "Mostly rewritten since you read it",
+      rows: ["New: [Another](#another), [And one more](#and-one-more). Taken out: ~~The order~~, ~~The total~~."],
+    },
     "the line says so, and which parts are new and gone",
   );
   for (const width of [1200, 380]) {
@@ -8177,13 +8193,17 @@ test("what changed says since when until you've read it, and why you have the do
   );
   assert.equal(
     sinceRead(page),
-    "the card comes last in [the order](#the-order).",
+    "The card comes last in [the order](#the-order)",
     "the section it links to isn't named again",
   );
   click(find(inMenu(page), "read-mark"), page.cx);
   page.docs.close(key("one.md"), page.cx);
   page.docs.show(key("one.md"), page.cx);
-  assert.equal(topLine(page), "**What changed:** the card comes last in [the order](#the-order).", "read again");
+  assert.deepEqual(
+    updates(page),
+    { label: "Latest updates", rows: ["The card comes last in [the order](#the-order)"] },
+    "read again",
+  );
   assert.match(topLine(page, "top-why"), /^\*\*Why you have this:\*\* you said “people drop off”\.$/);
 });
 
@@ -8198,9 +8218,9 @@ test("what changed never names the heading over the summary, which isn't on the 
   const doc = (live, order = "a", more = "") =>
       `# Two\n\nVerdict: good.\n\n## Where it stands\n\nIt's live${live}.\n\n${WHY}\n\n${more}## The order\n\n${order}\n\n${"The same words stay here. ".repeat(10)}\n`,
     says = async (...now) => sinceRead(await reread("over.md", doc(""), doc(...now)));
-  assert.equal(await says(" on a Mac"), "the summary changed.");
+  assert.equal(await says(" on a Mac"), "The summary changed.");
   assert.equal(await says(" on a Mac", "a, then the card"), "[The order](#the-order) changed.");
-  assert.equal(await says("", "a", "One more thing.\n\n"), "the start of it changed.");
+  assert.equal(await says("", "a", "One more thing.\n\n"), "The start of it changed.");
   const long = (words) => `${words} `.repeat(40),
     page = await reread(
       "new.md",
@@ -8224,7 +8244,7 @@ test("every doc opens with its result, then what's new, what it asks of you, and
       return card && text(card);
     };
   assert.match(top("list.md"), /^One page\.Needs you.*Pick one\..*Why you have this/s);
-  assert.match(top("stands.md"), /^It’s live\..*What changed.*Needs you.*Pick one\..*Why you have this/s);
+  assert.match(top("stands.md"), /^It’s live\.Latest updates.*The totalNeeds you.*Pick one\..*Why you have this/s);
   assert.equal(text(draw()).match(/Why you have this/g).length, 1, "nothing shows twice");
   assert.match(text(draw()), /More of it\./, "the rest is right under it");
   assert.match(top("only.md"), /^It’s live since noon\.$/, "the verdict is the result where nothing else says it");
@@ -8235,7 +8255,7 @@ test("every doc opens with its result, then what's new, what it asks of you, and
 test("what changed in a doc comes right after its result", async () => {
   const page = await reread("one.md", topped(WHY), topped(`${WHY}\n\n**What changed:** the total.`, "other")),
     drawn = text(find(page.draw(), "top-card"));
-  assert.match(drawn, /^One page\.\*\*Since you read it.*Needs you/s);
+  assert.match(drawn, /^One page\.New since you read it.*The total\[The order.* also changed\.Needs you/s);
 });
 
 test("a link in a doc's top line that leads nowhere has the wavy line, as one on the page has", async () => {
@@ -9435,4 +9455,174 @@ test("a page that closes while it reads the docs' words leaves the rest to anoth
     Date.now = real;
   }
   assert.equal(many("wombat"), 2);
+});
+
+test("a doc's first photo goes over its title, or the one it names, and never a picture that's at its top already", async () => {
+  const doc = (more) => `# Two\n\n## Where it stands\n\nIt's live.\n\n## The house\n\nWords.\n\n${more}\n`,
+    { docs, draw, cx } = await open({
+      "photo.md": doc("![a](shot.png)\n\nMore.\n\n![b](house.jpg)\n\n![c](yard.jpg)"),
+      "named.md": doc("<!-- cover: shot.png -->\n\n![a](shot.png)\n\n![b](house.jpg)"),
+      "shots.md": doc("![a](shot.png)"),
+      "first.md": "# Two\n\n## Where it stands\n\nIt's live.\n\n![b](house.jpg)\n",
+      "soon.md": doc("![c](yard.jpg)").replace("## The house", "Look at the glass:\n\n![b](house.jpg)\n\n## The house"),
+    }),
+    over = (name) => {
+      docs.show(key(name), cx);
+      draw();
+      const at = docs.coverOf(docs.doc());
+      return at < 0 ? null : docs.doc().blocks[at].src;
+    };
+  assert.deepEqual(
+    ["photo.md", "named.md", "shots.md", "first.md", "soon.md"].map(over),
+    ["house.jpg", "shot.png", null, null, "yard.jpg"], // The last would have the same picture twice on one screen.
+  );
+  docs.show(key("photo.md"), cx);
+  click(find(draw(), "cover"), cx);
+  assert.equal(docs.zoomed.set.index, docs.coverOf(docs.doc()), "a press opens it large, among the doc's others");
+  docs.zoomed = null;
+  docs.images.set(`${docs.doc().key}|house.jpg`, { hash: docs.doc().hash });
+  assert.equal(find(draw(), "cover"), null, "one whose file is missing leaves no empty box");
+});
+
+test("all updates of a doc open under its result, by day, and close again", async () => {
+  const files = { "one.md": topped(`${WHY}\n\n**What changed:** the total.`) },
+    page = await open(files),
+    at = (days) => new Date().setHours(12, 0, 0, 0) - days * 24 * 3_600_000;
+  page.docs.versions.recordOf = () => ({
+    last: {},
+    all: Array.from({ length: 30 }, (_, i) => ({
+      at: at(40 - i),
+      says: `Part ${String.fromCharCode(97 + (i % 26))}${i} works`,
+    })),
+  });
+  page.docs.show(key("one.md"), page.cx);
+  assert.equal(updates(page).rows.length, 3);
+  click(find(page.draw(), "all-updates"), page.cx);
+  assert.deepEqual([updates(page).label, updates(page).rows.length], ["Latest updates", 23]);
+  click(find(page.draw(), "more-updates"), page.cx);
+  assert.equal(updates(page).rows.length, 31);
+  click(find(page.draw(), "all-updates"), page.cx);
+  page.docs.motion.folds.clear(); // Once they have folded away.
+  assert.equal(updates(page).rows.length, 3);
+});
+
+test("the end of a long line on what changed is a press away, also in a doc with no history", async () => {
+  const long = Array.from({ length: 6 }, (_, i) => `Part ${i} of it now says how many there are left.`).join(" "),
+    page = await open({ "one.md": topped(`${WHY}\n\n**What changed:** ${long}`) }),
+    shows = () => updates(page).rows.join(" ").includes("Part 5");
+  page.docs.show(key("one.md"), page.cx);
+  assert.equal(shows(), false);
+  assert.match(text(find(page.draw(), "all-updates")), /Show more/);
+  click(find(page.draw(), "all-updates"), page.cx);
+  assert.equal(shows(), true);
+});
+
+test("the doc's own news stays in the open list under twenty newer updates", async () => {
+  const page = await open({ "one.md": topped(`${WHY}\n\n**What changed:** the total.`) }),
+    now = Date.now();
+  page.docs.versions.recordOf = () => ({
+    last: {},
+    all: [{ at: now - 90 * 3_600_000, says: "the total" }].concat(
+      Array.from({ length: 25 }, (_, i) => ({ at: now - (30 - i) * 60_000, says: `Step${i} number${i} works${i}` })),
+    ),
+  });
+  page.docs.show(key("one.md"), page.cx);
+  click(find(page.draw(), "all-updates"), page.cx);
+  assert.equal(updates(page).rows.length, 23);
+  assert.match(updates(page).rows[2], /The total$/, "the ones there were stay where they are");
+});
+
+const viewsIn = (el) => (el ? findAll(el, (n) => n.kind === "text_view") : []),
+  pick = (view, words, cx, from = 0) =>
+    view.handlers.on_selection_change(
+      { text: words, range: { start: from, end: from + words.length }, position: { x: 200, y: 300 } },
+      cx,
+    );
+const TAIL =
+  " A Mac is untried, and so is a very narrow window with no room for the row of tabs at the top, however long that gets.";
+const standing = (words) =>
+  `# Two\n\n## Where it stands\n\n${words}\n\n## The order\n\n${"The same words stay here. ".repeat(12)}\n`;
+
+test("copying what's new has both its line and the sections that changed", async () => {
+  const page = await reread(
+      "one.md",
+      topped(WHY, "A list of rows."),
+      topped(`${WHY}\n\n**What changed:** the total is right.`, "A list of columns."),
+    ),
+    many = viewsIn(find(page.draw(), "updates")).length;
+  assert.equal(many, 2);
+  for (let i = 0; i < many; i++) {
+    const view = viewsIn(find(page.draw(), "updates"))[i];
+    pick(view, view.arg.text.trimEnd(), page.cx);
+  }
+  assert.match(page.docs.copied(), /The total is right[\s\S]*The order/);
+});
+
+test("what's copied from the updates is in the order they're drawn, also when the doc's own news isn't new", async () => {
+  const news = `${WHY}\n\n**What changed:** the total is right.`,
+    page = await reread("one.md", topped(news, "A list of rows."), topped(news, "A list of columns.")),
+    drawn = viewsIn(find(page.draw(), "updates")).map(({ arg }) => arg.text.trimEnd()),
+    plain = (words) => words.replace(/\W/g, "");
+  assert.equal(drawn.length, 2);
+  assert.match(drawn[0], /The order/);
+  for (const i of [0, 1]) pick(viewsIn(find(page.draw(), "updates"))[i], drawn[i], page.cx);
+  assert.deepEqual(page.docs.copied().split("\n").filter(Boolean).map(plain), drawn.map(plain));
+});
+
+test("a match at the end of what's new is marked inside its words", async () => {
+  const page = await open({ "one.md": topped(`${WHY}\n\n**What changed:** the total is right.`) });
+  page.docs.show(key("one.md"), page.cx);
+  const seen = page.docs.found;
+  page.docs.found = function (t, doc, piece, of) {
+    return of === "news" ? [[13, 19, "#fff"]] : seen.call(this, t, doc, piece, of);
+  };
+  const [view] = viewsIn(find(page.draw(), "updates"));
+  assert.ok(view.arg.text.trimEnd().length >= 19, view.arg.text);
+});
+
+test("a comment on words taken out of either part of the first paragraph keeps them readable", async () => {
+  for (const lead of ["The nav is live. ", ""]) {
+    const page = await reread(
+      "w.md",
+      standing(`${lead}The nav takes three colors for the labels.${TAIL}`),
+      standing(`${lead}The nav takes four colors for the labels.${TAIL}`),
+    );
+    page.docs.pane ??= { x: 0, y: 0 };
+    const view = viewsIn(find(page.draw(), "tldr")).find((view) => view.arg.text.includes("three"));
+    pick(view, "three", page.cx, view.arg.text.indexOf("three"));
+    click(find(page.draw(), "comment-quote"), page.cx);
+    assert.ok(page.docs.quotedOld?.range, lead || "in the result");
+  }
+});
+
+test("however a first paragraph was rewritten, neither of its two parts is cut inside what's crossed out", async () => {
+  const lines = [
+      "The nav is live.",
+      "A Mac is untried.",
+      "It has seven tabs now.",
+      "Search finds [short words](#the-order).",
+      "**Nothing jumps** when it opens.",
+      'You said "people drop off".',
+      "Building the pool now.",
+      "*It waits. And it works.*",
+    ],
+    ends = [];
+  let seed = 7;
+  const roll = (n) => ((seed = (seed * 1_103_515_245 + 12_345) & 0x7fffffff) >>> 12) % n,
+    some = () => Array.from({ length: 1 + roll(4) }, () => lines[roll(lines.length)]);
+  for (let i = 0; i < 60; i++) {
+    let was = some(),
+      now = [...was];
+    now.splice(roll(now.length), roll(3), lines[roll(lines.length)]);
+    if (!i) [was, now] = [["Building the pool now.", "It takes a day more."], ["The nav is live."]];
+    if (was.join() === now.join()) continue;
+    const page = await reread("w.md", standing(was.join(" ") + TAIL), standing(now.join(" ") + TAIL));
+    for (const { arg } of viewsIn(find(page.draw(), "tldr")))
+      for (const sign of ["~~", "\u200a", "\u2060"])
+        ends.push([(arg.text.split(sign).length - 1) % 2, `${was.join(" ")} -> ${now.join(" ")}: ${arg.text}`]);
+  }
+  assert.deepEqual(
+    ends.filter(([odd]) => odd).map(([, how]) => how),
+    [],
+  );
 });

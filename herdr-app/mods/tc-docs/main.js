@@ -59,7 +59,7 @@
 //   `read-worth=<path>` is a press there: `read`, and it won't be back.
 // - Every icon is in the list all our panels share (herdr-app/icons.mjs), and this folder has any that more than one of them draws.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, InputState } from "gpui-base";
 import {
   appHome,
@@ -179,7 +179,8 @@ import {
   wentTogether,
 } from "./tidy-tabs.js";
 import { nextOf } from "./next.js";
-import { inLine, namesOf, putFirst, withAnimal, withPastAnimal } from "./shared/who.js";
+import { drawAnimal } from "./shared/animals.js";
+import { animalAt, inLine, namesOf, putFirst, withAnimal, withPastAnimal } from "./shared/who.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
@@ -328,7 +329,8 @@ import { BUBBLE } from "./shared/comments.js";
 import { INSET as CONTROLS_INSET, Clips, LIFT, atFoot } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { sameParts } from "./same-parts.js";
-import { cutOf, inTop, topOrder } from "./tldr.js";
+import { cutOf, inTop, leadEnd, topOrder } from "./tldr.js";
+import { PER, Updates, noStop, updatesByDay, shortNews, whenOf } from "./updates.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
 import { INSET as CORNER_INSET, Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -708,14 +710,19 @@ const LINES = {
 const itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? listInset(size) : 0);
 const CARD_SIDE = 18, // Left and right in the box of what a doc asks of you, and over and under its words.
   CARD_PAD = 14;
+const ANIMAL = 48; // The one by a title.
 const HEAD_FOOT = 36, // Under the summary, near what's over a heading, so the next words don't read as one more part of it.
-  PART = 12, // Between two parts of the summary.
+  PART = 18, // Between two parts of the summary, twice what's inside one.
+  LEAD = 8, // Between the result and the rest of its paragraph.
+  REST = 3e-5, // Where those come among the words selected (HEAD), after the result and before what was taken out over the next piece.
   BOXED = 6; // More of it over and under a box, whose edge has no room of its own as a line of words has.
 // The result, a step over the page's own text, and the lines under it that are about the doc and not what it says.
 const TWO_LINES = 170, // Letters, about two lines. A longer result has the page's own weight, or it would be a wall of heavy words.
-  FADED = 0.7; // Why you have it. Herdr's Markdown takes no color of its own.
+  FADED = 0.7, // Why you have it. Herdr's Markdown takes no color of its own.
+  PAST = 0.85; // What a doc says is new once you've read it, whose links would be too dim at that.
 const WITH_HQ = /^with HQ[.]?$/i; // Whose it is, which is no news on its page.
-const RESULT = { size: typeSize.intro, line: 27 / typeSize.intro },
+const RESULT = { size: typeSize.feature, line: 28 / typeSize.feature },
+  LONG_RESULT = { size: typeSize.intro, line: 27 / typeSize.intro },
   QUIET = { size: typeSize.lead, line: 1.5 };
 const AFTER = 96; // The space after a doc's last piece.
 const SINCE = 440,
@@ -789,14 +796,18 @@ const HEAD = {
   label: -1,
   verdict: 0,
   tldr: (index) => (index + 1) / 1e4,
-  says: 0.35, // Under all of that, and then why you have it.
+  says: 0.35, // Under all of that, then the sections that changed, and then why you have it.
+  sections: 0.36,
   why: 0.4,
 };
-// Where a part is drawn among those: a verdict that doesn't lead is under the summary, and why you have it is last, wherever it's written.
+// Where a part is drawn among those: a verdict that doesn't lead is under the summary, before what's new unless it asks for something, and why you have it is last, wherever it's written.
 const drawnAt = (doc, piece) => {
   const { top } = doc;
   if ((piece === HEAD.verdict || piece === HEAD.label) && !verdictLeads(doc))
-    return (HEAD.says + HEAD.why) / 2 + piece / 100;
+    return doc.verdict?.kind === "needs"
+      ? (HEAD.sections + HEAD.why) / 2 + piece / 100
+      : HEAD.says - 0.005 + piece / 1000;
+  if (piece === HEAD.sections && !marks(doc).news) return HEAD.says - 0.001; // Over what it says is new, when that isn't.
   const past = top?.why >= 0 ? piece - HEAD.tldr(top.why) : 1; // Its words taken out are a hair before it.
   return Math.abs(past) < 5e-5 ? HEAD.why + past : piece;
 };
@@ -1011,6 +1022,10 @@ export default class Docs extends View {
       this.names = new Map(); // What the box of each part of a doc is called, once a save moved some (keepHeights).
       this.images = new Counted();
       this.pictureJobs = new Map(); // By doc, the last reading of its pictures (readPictures).
+      this.versions = new Updates();
+      this.updatesOpen = null; // The doc whose updates are all open, and how many of them show.
+      this.updatesMost = PER;
+      this.covers = null; // Which picture is over the open doc's title (`coverOf`).
       this.wholes = new Map(); // The whole files of those that were enlarged, by the copy the page draws.
       this.placed = new WeakMap();
       this.spread = new Map(); // Which open docs are mostly to look at, by key.
@@ -1709,7 +1724,7 @@ export default class Docs extends View {
   // The doc its tab was left on, before the list is here, which takes seconds after Herdr starts. It waits to know its tab,
   // since another tab's page could have been the last one up.
   async readEarly(cx) {
-    await recallPictures(cx); // As in `load`.
+    await Promise.all([recallPictures(cx), this.versions?.recall()]); // As in `load`.
     const key = this.active;
     // Nor in a page opened for something else, which waits for the list.
     const asked = () => {
@@ -1760,7 +1775,7 @@ export default class Docs extends View {
     this.askedAt = Date.now();
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
-      const pictures = recallPictures(cx); // Before anything is drawn, or its first draw wouldn't have them.
+      const pictures = Promise.all([recallPictures(cx), this.versions?.recall()]); // Before anything is drawn, or its first draw wouldn't have them. The sidebar's row has no updates.
       if (playing()) await cx.sleep(playing());
       const wait = (ms = 1) => {
         this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
@@ -4936,7 +4951,7 @@ export default class Docs extends View {
     if (s.doc === doc && s.lookedFor === s.words) return s.hits;
     if (!readyToFind(doc)) return NOTHING;
     const was = s.doc?.key === doc.key && s.lookedFor === s.words && s.hits.length ? s.hits : null;
-    const shows = { news: this.saysOf(doc)?.of === "news", verdict: this.verdictAs(doc) !== null };
+    const shows = { verdict: this.verdictAs(doc) !== null };
     s.hits = findIn(doc, s.words).filter(({ in: at }) => shows[at] ?? true);
     s.doc = doc;
     s.lookedFor = s.words;
@@ -8456,9 +8471,9 @@ export default class Docs extends View {
     };
     // The line under the verdict says since when, where there is one.
     const news =
-      !parts || (line?.since && !stops)
+      !parts || (line?.rest && !stops)
         ? null
-        : line?.since
+        : line?.rest || line?.isNews
           ? counted(stops)
           : `${stops ? counted(stops) : "Changed"} since you read it`;
     const about = this.about(t, doc, width, news, stops);
@@ -8481,8 +8496,8 @@ export default class Docs extends View {
           tint: false,
         });
       // Any other is a plain line: the result, in a doc that opens with nothing that says it, or what there is to add to that.
-      const look = as === "result" ? RESULT : QUIET,
-        isShort = as === "result" && plain(read.text).length <= TWO_LINES,
+      const isShort = as === "result" && plain(read.text).length <= TWO_LINES,
+        look = as === "result" ? (isShort ? RESULT : LONG_RESULT) : QUIET,
         names = read.label !== "Nothing needs you" || !read.text;
       return this.comments.part(
         t,
@@ -8508,7 +8523,7 @@ export default class Docs extends View {
                 .min_w(0)
                 .map(reading)
                 .when(isShort, textStyle.name)
-                .text_color(t.foreground)
+                .text_color(as === "result" ? t.foreground : t.muted)
                 .child(says())
                 .map(
                   deadLines(t, `verdict-${doc.key}`, neat(read.text), dead, {
@@ -8531,7 +8546,12 @@ export default class Docs extends View {
     };
     const result = as === "result" ? verdict() : null,
       why = !doc.whyInPage && doc.why ? { of: "why", label: "Why you have this:", words: doc.why } : null,
-      tail = [line && this.says(t, doc, line), as && !result && verdict()].filter(Boolean);
+      // What it asks is the last thing, in its box. A note belongs to the result, and after the updates it read as one with no date.
+      tail = (
+        as === "asks"
+          ? [this.updates(t, doc, line), verdict()]
+          : [as && !result && verdict(), this.updates(t, doc, line)]
+      ).filter(Boolean);
     const summed = Boolean(result || doc.top || tail.length || why);
     // Where a point is on the page is told from what's under it (`inCard`).
     if (!tail.length) this.heights.set(`${doc.key}|tldr|news`, 0);
@@ -8539,13 +8559,29 @@ export default class Docs extends View {
     // Its copy button shows while the pointer is on its line, as a section's does, and keeps its place meanwhile.
     const copy = this.copies.at(`title-${doc.key}`),
       title = doc.titled ?? curly(doc.title);
+    const cover = this.coverOf(doc),
+      creature = this.animalOf(doc, width),
+      titleRoom = width - (creature ? ANIMAL + APART : 0);
     return v_flex()
+      .children(cover < 0 ? [] : [this.cover(t, doc, cover, width, short, cx)].filter(Boolean))
       .gap(short ? 10 : 14)
       .pb(HEAD_FOOT)
       .children(isToday(doc) || isEarlierDay(doc) ? [h_flex().child(this.dayControl(t, doc, width, cx))] : [])
       .child(
         div()
           .id(`title-row-${doc.key}`)
+          .relative()
+          .when(creature !== null, (e) =>
+            e.child(
+              div()
+                .absolute()
+                .right(0)
+                .top(-6)
+                .w(48)
+                .h(48)
+                .child(drawAnimal(creature, "stands", ANIMAL)),
+            ),
+          )
           .on_hover(copy.over)
           .on_mouse_down("right", (e, cx) => this.rowMenu.ask([this.linkRow(doc)], e, cx))
           .child(
@@ -8561,7 +8597,7 @@ export default class Docs extends View {
                   title,
                   this.found(t, doc, 0, "title"),
                   {
-                    width,
+                    width: titleRoom,
                     size,
                     onSelect: exactly(this.selects(doc, HEAD.title), doc.title, title, literal(title)),
                     box: besideTitle(size).box,
@@ -8597,9 +8633,10 @@ export default class Docs extends View {
                   "news",
                   v_flex().children(
                     tail.map((el, n) => {
-                      const boxed = as === "asks" && n === tail.length - 1;
+                      const boxed = as === "asks" && n === tail.length - 1,
+                        isNote = as === "note" && n === 0;
                       return div()
-                        .pt(boxed ? PART + BOXED : PART)
+                        .pt(boxed ? PART + BOXED : isNote ? LEAD : PART)
                         .when(boxed, (e) => e.pb(BOXED))
                         .child(el);
                     }),
@@ -8621,6 +8658,89 @@ export default class Docs extends View {
         ),
       );
   }
+  // Which of its pictures goes over its title, or -1. The doc can name one, and by itself it's only ever its first photo: a low
+  // strip of a screenshot is cut words. With a picture right under the summary there's one at the top already, and one over the first heading
+  // would be on the screen twice, so it's one from further down. It's settled as the doc opens
+  // or changes and not as its pictures come in, so the words never move for it.
+  coverOf(doc) {
+    if (this.covers?.of === doc.hash && this.covers.key === doc.key) return this.covers.at;
+    const at = (src) => doc.blocks.findIndex((block) => block.kind === "image" && block.src === src),
+      // By its name before anyone has looked at it, so its room is there from the first draw.
+      isPhoto = (src) => {
+        const its = readyPicture(resolvePath(src, doc.path)),
+          copy = its && "path" in its ? its.path : "";
+        if (!/\.jpe?g$/i.test(src) && !/\.jpe?g$/i.test(copy)) return false;
+        return !its?.size || its.size.width >= 1.2 * its.size.height;
+      },
+      pick = () => {
+        if (doc.cover) return at(doc.cover);
+        const from = doc.top?.to ?? 0,
+          isFirst = doc.blocks[from]?.kind === "image",
+          head = doc.blocks.findIndex(({ kind }, i) => i >= from && /^h[2-6]$/.test(kind));
+        return isToday(doc) || doc.visits || isFirst || head < 0
+          ? -1
+          : doc.blocks.findIndex(({ kind, src }, i) => i > head && kind === "image" && isPhoto(src));
+      };
+    this.covers = { key: doc.key, of: doc.hash, at: pick() };
+    return this.covers.at;
+  }
+  // The animal of the session that's on it now, by its title in a doc with no cover, or null. One that has closed is nobody's animal any more.
+  animalOf(doc, width) {
+    return doc.visits || width < 360 || this.coverOf(doc) >= 0 ? null : animalAt(this.sessionOf(doc)?.address);
+  }
+  // The middle of it, low enough that the result still shows without a scroll. A press shows all of it. Null once its file is known to be missing.
+  cover(t, doc, index, width, short, cx) {
+    const known = this.imageOf(doc.blocks[index], doc, cx);
+    if (!known?.path && !known?.reading && !known?.slow) return null;
+    const round = lookOf(t).box,
+      its = forTheme(known, t),
+      tall = short ? 88 : Math.round(Math.max(120, Math.min(200, width * 0.22))),
+      { width: w = 0, height: h = 0 } = its?.size ?? {},
+      high = w ? Math.max(tall, (width * h) / w) : tall,
+      wide = w ? (high * w) / h : width;
+    return (
+      div()
+        .id("cover")
+        .relative()
+        .w(width)
+        .h(tall)
+        .mb(short ? 4 : 10)
+        .overflow_hidden()
+        .rounded(round)
+        .bg(t.hover)
+        .cursor_pointer()
+        .on_click((_e, cx) => {
+          this.openImage({ ...its, alt: doc.blocks[index].alt, id: `${doc.key}|${index + 1}` }, cx, {
+            doc,
+            blocks: doc.blocks,
+            index,
+          });
+          cx.notify();
+        })
+        .when(Boolean(its?.path), (e) =>
+          e.child(
+            image(its.path)
+              .absolute()
+              .left((width - wide) / 2)
+              .top((tall - high) / 2)
+              .w(wide)
+              .h(high),
+          ),
+        )
+        // Herdr cuts a picture off along straight lines, so the page's own color goes over its corners: a frame around it with a round hole.
+        .child(
+          div()
+            .absolute()
+            .left(-round)
+            .top(-round)
+            .w(width + 2 * round)
+            .h(tall + 2 * round)
+            .rounded(2 * round)
+            .border(round)
+            .border_color(t.background),
+        )
+    );
+  }
   // How a doc's verdict is drawn: "asks" in a box, for what's to do and once it's done, the "result" where the doc opens with nothing that
   // says it, a "note" where it adds something, or null. That nothing needs you is said by there being no box.
   verdictAs(doc) {
@@ -8632,44 +8752,169 @@ export default class Docs extends View {
     if (adds && text && !doc.top) return "result";
     return adds || this.comments.now.has(VERDICT) ? "note" : null; // One with your words on it stays.
   }
-  // What's new in a doc, or null: what changed since you read it, or else what its session says did. A section that changed with no word on
-  // it is named after those. `of` is "news" where they're the doc's own words.
+  // What changed in a doc since you read it, or null: { label, isNews, rest }. `isNews` is whether what it says is new came since, and `rest` the
+  // sections that changed, as a sentence that links to them.
   saysOf(doc) {
     const { parts, news, rewritten, pieces, was } = marks(doc),
-      read = lastRead(doc),
-      at = read && whenIn(read),
-      since = `since you read it${at ? ` ${/^\d/.test(at) ? "at " : ""}${at}` : ""}`;
-    const stops = parts ? this.changed.stops(doc, pieces) : [],
+      read = lastRead(doc);
+    if (!parts && !news) return null;
+    const at = read && whenIn(read),
+      since = `since you read it${at ? ` ${/^\d/.test(at) ? "at " : ""}${at}` : ""}`,
+      stops = parts ? this.changed.stops(doc, pieces) : [],
       over = doc.top && doc.top.first > doc.top.at ? doc.top.at : -1; // The heading over the summary, which isn't on the page.
     if (rewritten && stops.length)
       return {
-        of: news ? "news" : null,
-        since: true,
-        label: `Mostly rewritten ${since}.`,
-        words: news ? capital(doc.news) : was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i), over) : "",
+        label: `Mostly rewritten ${since}`,
+        isNews: news,
+        rest: !news && was ? headsIn(doc.blocks, was, (i) => this.linkTo(doc, i), over) : "",
       };
-    if (!(doc.why || doc.news)) return null;
-    if (!parts && !news) return doc.news ? { of: "news", label: "What changed:", words: doc.news } : null;
-    const words = news ? doc.news : "",
-      left = sectionsLeft(doc.blocks, stops, words).filter((i) => i !== over),
+    const says = { label: `New ${since}`, isNews: news, rest: "" };
+    if (!(doc.why || doc.news)) return says; // The marks on the page and the count over it say it in a doc with no such top.
+    const left = sectionsLeft(doc.blocks, stops, news ? doc.news : "").filter((i) => i !== over),
       few = fewOf(left, LISTED),
       names = few.map((i) => this.linkTo(doc, i));
     if (left.length > few.length) names.push(`${left.length - few.length} more`);
     const rest = names.length
-      ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${words ? "also " : ""}changed.`
-      : words
+      ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${news ? "also " : ""}changed.`
+      : news
         ? ""
         : !stops.length
-          ? "some of it was taken out."
+          ? "Some of it was taken out."
           : stops.some(({ at }) => inTop(doc, at))
-            ? "the summary changed."
-            : "the start of it changed.";
-    return {
-      of: words ? "news" : null,
-      since: true,
-      label: `S${since.slice(1)}:`,
-      words: words && rest ? `${words}${/[.?!…:]["'”’)*_]*$/.test(words) ? "" : "."} ${rest}` : words || rest,
+            ? "The summary changed."
+            : "The start of it changed.";
+    return { ...says, rest };
+  }
+  // What was new in it, under its result: up to three rows, each when and what, and all there are a press away. Null with none of them.
+  updates(t, doc, line) {
+    const { rows, all } = this.versions.of(doc, {
+        result: doc.top ? doc.blocks[doc.top.first].text : "",
+        read: line ? lastRead(doc) : 0,
+        isNews: Boolean(line?.isNews),
+      }),
+      isNews = rows.some(({ isNew }) => isNew),
+      // With no update since, the sections that changed are the news. Else they're under what's new, as where it is.
+      sections = line?.rest ? [{ at: doc.at, words: line.rest, own: false, isNew: true, isSections: true }] : [],
+      split = isNews ? rows.findLastIndex(({ isNew }) => isNew) + 1 : 0,
+      shows = [...rows.slice(0, split), ...sections, ...rows.slice(split)];
+    if (!shows.length) return null;
+    const open = this.updatesOpen === doc.key,
+      isCut = rows.some(({ own, words }) => own && shortNews(words) !== words),
+      total = all.length > rows.length ? `All ${count(all.length, "update")}` : "Show more",
+      label = line && (isNews || sections.length) ? line.label : "Latest updates",
+      hasNew = shows.some(({ isNew }) => isNew),
+      times = shows.map((_, i) => (isNews && shows[i].isSections ? "" : whenOf(shows, i))),
+      column = Math.ceil(Math.max(...[...times, "12:00am"].map((time) => textPx(time, typeSize.ui))));
+    const found = this.found(t, doc, 0, "news").length > 0; // A match in what's cut off a long one shows all of it.
+    const row = ({ at, words, own, isNew, isSections = false }, i, time, whole) => {
+      const id = `update-${i}`,
+        isBright = isNew || (!hasNew && i === 0);
+      return h_flex()
+        .id(id)
+        .items_start()
+        .gap(APART)
+        .child(
+          (time ? this.timed(t, div(), `${id}-at`, at) : div())
+            .flex_none()
+            .w(column)
+            .text_size(typeSize.ui)
+            .line_height("21px")
+            .text_color(t.dim)
+            .child(time),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .when(own && !isBright, (e) => e.opacity(PAST))
+            .child(
+              own || isSections
+                ? this.says(t, doc, {
+                    of: own ? "news" : "sections",
+                    label: "",
+                    words: own ? capital(found ? words : noStop(whole ? words : shortNews(words))) : words,
+                  })
+                : div()
+                    .map(reading)
+                    .text_size(QUIET.size)
+                    .line_height(QUIET.line)
+                    .text_color(isBright ? t.foreground : t.muted)
+                    .child(pretty(curly(words))),
+            ),
+        );
     };
+    const most = this.updatesMost,
+      rest = all.filter((one) => !rows.some(({ at, words }) => at === one.at && words === one.words)),
+      isToday = (list) => updatesByDay(list)[0]?.name === "Today",
+      goesOn = isToday(rest) && isToday(rows.slice(-1)); // More of today, under today's.
+    let n = shows.length;
+    return (
+      v_flex()
+        .id("updates")
+        .child(
+          h_flex()
+            .items_center()
+            .justify_between()
+            .text_size(typeSize.ui)
+            .line_height("20px")
+            .text_color(t.dim)
+            .child(div().id("updates-label").map(textStyle.label).child(label))
+            .when(all.length > rows.length || isCut, (e) =>
+              e.child(
+                textButton(
+                  "all-updates",
+                  open ? "Show fewer" : total,
+                  t,
+                  (cx) => {
+                    this.updatesOpen = open ? null : doc.key;
+                    this.updatesMost = PER;
+                    this.motion.fold("updates-rest", !open, cx);
+                  },
+                  foldArrow(t, "all-updates-arrow", open),
+                  true,
+                )
+                  .mr(-10)
+                  .my(-4),
+              ),
+            ),
+        )
+        .child(
+          v_flex()
+            .pt(8)
+            .gap(6)
+            .children(shows.map((one, i) => row(one, i, times[i], open))),
+        )
+        // The others come under those, which stay where they are.
+        .children(
+          this.motion.folded("updates-rest", open, () => [
+            ...updatesByDay(rest.slice(0, most)).map(({ name, rows }, i) =>
+              v_flex()
+                .pt(goesOn && !i ? 6 : PART)
+                .gap(6)
+                .when(!goesOn || i > 0, (e) =>
+                  e.child(div().text_size(typeSize.ui).line_height("20px").map(textStyle.label).child(name)),
+                )
+                .children(rows.map((one) => row(one, n++, one.time, true))),
+            ),
+            ...(rest.length > most
+              ? [
+                  h_flex()
+                    .pt(8)
+                    .child(
+                      this.button(
+                        t,
+                        "more-updates",
+                        `Show ${Math.min(PER, rest.length - most)} more`,
+                        () => (this.updatesMost = most + PER),
+                        null,
+                        true,
+                      ).ml(-10),
+                    ),
+                ]
+              : []),
+          ]),
+        )
+    );
   }
   // A link to a section, with its heading's words.
   linkTo(doc, i) {
@@ -8679,10 +8924,10 @@ export default class Docs extends View {
     return `[${written ? words : words.replace(/\\(["'])/g, "$1")}](#${slugsOf(doc.blocks)[i]})`;
   }
   says(t, doc, { of, label, words }) {
-    const lead = `**${label}** `,
-      name = `${of === "why" ? "why" : "says"}-${doc.key}`,
+    const lead = label && `**${label}** `,
+      name = `${{ why: "why", sections: "sections" }[of] ?? "says"}-${doc.key}`, // Its links and what's selected go by it, so no two share one.
       line = lead + words,
-      hits = of ? this.found(t, doc, 0, of) : [],
+      hits = of !== "sections" ? this.found(t, doc, 0, of) : [],
       dead = this.dead.of(doc);
     return div()
       .id(of === "why" ? "top-why" : "top-line")
@@ -8699,7 +8944,7 @@ export default class Docs extends View {
               name,
               neat(line),
               hits.map(([from, to, color]) => [from + lead.length, to + lead.length, color]),
-              exactly(this.selects(doc, of === "why" ? HEAD.why : HEAD.says), line, neat(line)),
+              exactly(this.selects(doc, { why: HEAD.why, sections: HEAD.sections }[of] ?? HEAD.says), line, neat(line)),
             )
               .selectable(true)
               .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
@@ -8729,8 +8974,11 @@ export default class Docs extends View {
         words = source.slice(cut);
       if (!words.trim()) return [];
       const isResult = i === first,
-        isShort = isResult && plain(words).length <= TWO_LINES,
-        style = isResult ? RESULT : i === why ? QUIET : { size: typeSize.body, line: 1.5 },
+        // Its first sentence as it says it now, since an old one woven in can end in the middle of what's crossed out.
+        now = doc.blocks[i].text.slice(cut),
+        ends = isResult ? leadEnd((i === at ? open : "") + now) - (i === at ? open.length : 0) : now.length,
+        isShort = isResult && plain(now.slice(0, ends)).length <= TWO_LINES,
+        style = isResult ? (isShort ? RESULT : LONG_RESULT) : i === why ? QUIET : { size: typeSize.body, line: 1.5 },
         font = (el) => el.map(reading).when(isShort, textStyle.name),
         listed = !isResult && itemAt(doc.blocks[i], style.size) > 0,
         above = n === 0 && i !== why ? 0 : i === why ? PART : listed ? (isResult || rows[n - 1] === first ? 8 : 4) : 8;
@@ -8746,48 +8994,66 @@ export default class Docs extends View {
               lit: this.comments.marks(t, i),
             }
           : null;
-      const hits = this.found(t, doc, i + 1),
-        hears = this.selects(doc, HEAD.tldr(i), (at) => at + moved);
+      const hits = this.found(t, doc, i + 1);
       const marks = [
         ...this.marksOf(t, i, as && { woven, isOver: !woven }),
         ...(woven ? hits.map(([from, to, ...how]) => [woven.to(from), woven.toEnd(to), ...how]) : hits),
       ]
         .map(([from, to, ...how]) => [Math.max(lead.length, from - moved), Math.max(lead.length, to - moved), ...how])
         .filter(([from, to, , look]) => from < to || look?.was);
+      // Its first sentence is the result, and the rest of a longer paragraph is under it as the page has its words.
+      const splits = ends === now.length ? text.length : (woven ? woven.toEnd(cut + ends) : cut + ends) - moved,
+        said = (from, to, style, font) => {
+          const own = from ? `${id}-rest` : id,
+            part = neat(text).slice(from, to),
+            mine = marks
+              .filter(([a, b]) => (b > from && a < to) || (a === b && a >= from && a < to))
+              .map(([a, b, ...how]) => [Math.max(a, from) - from, Math.min(b, to) - from, ...how]),
+            hears = this.selects(doc, HEAD.tldr(i) + (from ? REST : 0), (at) => at + from + moved);
+          return div()
+            .map(font)
+            .text_size(style.size)
+            .line_height(style.line)
+            .child(
+              softly(
+                t,
+                `tldr-${own}`,
+                part,
+                mine,
+                { ...style, font },
+                (left, clear) =>
+                  markdown(
+                    own,
+                    part,
+                    left,
+                    exactly(
+                      woven ? (found, cx) => hears(found && { ...found, ...live(found, part) }, cx) : hears,
+                      text.slice(from, to),
+                      part,
+                    ),
+                    clear,
+                  )
+                    .selectable(true)
+                    .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
+                this.noteOn(t, doc, i, `tldr-${own}`, 0, t.background, this.noteRoom, !from),
+              )
+                .map(deadLines(t, `tldr-${own}`, part, dead, { ...style, font }))
+                .map(linkTips(t, `tldr-${own}`, part, saysIn(t, doc, { dead }))),
+            );
+        };
       const row = div()
         .id(`tldr-${id}`)
-        .map(font)
-        .text_size(style.size)
-        .line_height(style.line)
         .text_color(t.foreground)
         .when(i === why, (e) => e.opacity(FADED))
         .pt(above)
         .when(Boolean(fresh), (e) => freshFill(t, fresh, above, 0, { column: width })(e))
-        .child(
-          softly(
-            t,
-            `tldr-${id}`,
-            neat(text),
-            marks,
-            { ...style, font },
-            (left, clear) =>
-              markdown(
-                id,
-                neat(text),
-                left,
-                exactly(
-                  woven ? (found, cx) => hears(found && { ...found, ...live(found, neat(text)) }, cx) : hears,
-                  text,
-                  neat(text),
-                ),
-                clear,
-              )
-                .selectable(true)
-                .on_link_click((url, cx) => this.pressLink(url, doc, cx)),
-            this.noteOn(t, doc, i, `tldr-${id}`),
-          )
-            .map(deadLines(t, `tldr-${id}`, neat(text), dead, { ...style, font }))
-            .map(linkTips(t, `tldr-${id}`, neat(text), saysIn(t, doc, { dead }))),
+        .child(said(0, splits, style, font))
+        .when(splits < text.length, (e) =>
+          e.child(
+            div()
+              .pt(LEAD)
+              .child(said(splits, text.length, { size: typeSize.body, line: 1.5 }, reading)),
+          ),
         );
       const gone = goneOver(i),
         was = as?.isOver || (as?.woven && !woven) ? (this.was.whole[i] ?? this.was.before[i]) : null;
@@ -8910,7 +9176,7 @@ export default class Docs extends View {
           .gap(APART)
           .items_center()
           .mr(APART / 2)
-          .when(Boolean(own), (e) => e.child(this.sessionLink(t, doc, room)))
+          .when(Boolean(own), (e) => e.child(this.sessionLink(t, doc, room, this.animalOf(doc, width) !== null)))
           .child(
             this.timed(t, div().flex_none(), "updated", doc.at).child(
               copyable(`updated-${doc.key}`, said, t.dim, this.selects(doc, HEAD.updated)),
@@ -8931,7 +9197,7 @@ export default class Docs extends View {
       );
   }
   // Whose doc this is: a link while that session runs, in the ink of what can be pressed, and only its name once it has closed.
-  sessionLink(t, doc, room) {
+  sessionLink(t, doc, room, hasAnimal) {
     const own = this.sessionOf(doc),
       { address } = own,
       { lead: name, quiet, isTurned } = namesOf(own.name, address),
@@ -8942,7 +9208,7 @@ export default class Docs extends View {
         .items_center()
         .line_height(20 / 13)
         .text_color(address ? t.foreground : t.dim);
-    const icon = harnessIcon(t, "header", app, Boolean(address)),
+    const icon = hasAnimal ? [] : harnessIcon(t, "header", app, Boolean(address)),
       most = Math.max(40, room - (icon.length ? 20 : 0)),
       // Its animal's name is only on a card, and with those first the task's name is beside it.
       beside = isTurned && quiet && factPx(name) + 6 + factPx(quiet) <= most ? quiet : null,
@@ -9252,7 +9518,8 @@ export default class Docs extends View {
   }
   // What the margin says of a piece, `inset` further out than its text. Called with where its marks are it gives the notes, its `over` is for
   // softMarks, on a `page` of that color, and its `weave` for the words of a choice.
-  noteOn(t, doc, i, id, inset = 0, page = t.background, room = this.noteRoom) {
+  // `isFirst` is false for the rest of a paragraph drawn in two, whose first part says it.
+  noteOn(t, doc, i, id, inset = 0, page = t.background, room = this.noteRoom, isFirst = true) {
     const wet = this.isWet(i);
     const note = (boxes, tall) => {
       if (!room || !this.tinted[i]) return [];
@@ -9260,7 +9527,7 @@ export default class Docs extends View {
         // The first of a run of new ones speaks for all of them.
         leads = this.isBlue(i) && !(this.isBlue(i - 1) && !this.was?.whole[i - 1]?.length),
         isNew = block.kind === "image" ? "New picture" : this.was ? "New" : MIXED,
-        label = labelOf(this.was, i, block) ?? (leads ? isNew : null);
+        label = isFirst ? (labelOf(this.was, i, block) ?? (leads ? isNew : null)) : null;
       return notes(
         t,
         id,
@@ -9684,7 +9951,9 @@ export default class Docs extends View {
                   () => {
                     if (now) {
                       this.comments.quote(doc, on, inShort(words));
-                      const range = picked.olds.get(on + 1) ?? picked.olds.get(HEAD.tldr(on));
+                      const range = [on + 1, HEAD.tldr(on), HEAD.tldr(on) + REST]
+                        .map((at) => picked.olds.get(at))
+                        .find(Boolean);
                       if (range && picked.olds.size === picked.parts.size)
                         this.quotedOld = { id: this.comments.box.id, index: on, hash: doc.hash, range };
                       this.picked = null;

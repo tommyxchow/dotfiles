@@ -605,6 +605,13 @@ test("a very long doc is read for find a slice at a time, and has no matches unt
     ["news", "verdict"],
     "what it asks is last",
   );
+  assert.deepEqual(
+    places(
+      `Verdict: good, a Mac has no apples\n\n**Why you have this:** you asked.\n\n${news}\n\n## Where it stands\n\nIt's live.`,
+    ),
+    ["verdict", "news"],
+    "a note is under the result",
+  );
   assert.equal(readyToFind(parseDoc("b.md", "# B\n\nShort.\n")), true);
 });
 

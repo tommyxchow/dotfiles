@@ -134,6 +134,27 @@ export const topOrder = ({ first, to, why }) => {
 export const cutOf = ({ blocks, top }, i) =>
   i === top.at && top.skip ? top.skip : i === top.first ? (ITEM.exec(blocks[i].text)?.[0].length ?? 0) : 0;
 
+// Where the first sentence of the result ends in its Markdown, with the space after it, or the end of all of it: the first line of a page is
+// one sentence, however long a paragraph someone wrote. A date in front is no sentence, and one that ends inside a mark, a link or code isn't cut there.
+const ENDS = /[.!?](?:["”’)*_~]|\[\^?\w+\])*\s+(?=["“‘([*_~]*[`\p{Lu}\p{N}])/gu,
+  DATED = /^\W*(?:now|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d{1,2}(?:, [\d:]+ ?[ap]m)?)\W*$/i;
+export function leadEnd(text) {
+  for (const { index, 0: mark } of text.matchAll(ENDS)) {
+    const end = index + mark.length,
+      said = text.slice(0, end),
+      // Without code, whose marks are only letters, and marks that touch no word.
+      plain = said.replace(/(`+)(?:(?!`)[\s\S])+\1/g, "x").replace(/(?<=\s)[*_~]+(?=\s)/g, ""),
+      count = (sign, words = plain) => words.split(sign).length - 1;
+    if (DATED.test(said) || /(?:^|\s)(?:\d+|e\.g|i\.e|vs|Mrs?|Ms|Dr|(?:\p{Lu}\.)+\p{Lu})\.\s+$/u.test(said)) continue;
+    if (count("*", plain.replaceAll("**", "")) % 2 || count("~~") % 2) continue;
+    if (plain.match(/(?<![\p{L}\p{N}_])__?(?=\S)/gu)?.length !== plain.match(/(?<=\S)__?(?![\p{L}\p{N}_])/gu)?.length)
+      continue;
+    if (count("**") % 2 || count("`") % 2 || count("[") !== count("]") || count("(") !== count(")")) continue;
+    return end;
+  }
+  return text.length;
+}
+
 // Its opening sentence, if it has one, and its items, each whole, in their own Markdown.
 export function pointsIn(blocks, { at, to, skip, lead }) {
   const lines = [blocks[at].text.slice(skip), ...blocks.slice(at + 1, to).map((b) => b.text)].join("\n\n").split("\n"),

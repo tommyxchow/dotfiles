@@ -140,17 +140,20 @@ export function parseDoc(...args) {
     if (done) return value;
   }
 }
+const COVER = /^ {0,3}<!--\s*cover:\s*(\S.*?)\s*-->\s*$/;
 // The same in parts, so a very long doc can be read over a few steps (store.js).
 export function* readingDoc(file, text, year) {
   const { front, source } = splitFront(text),
     kept = frontIn(source),
     // The hidden page's closing mark mustn't close a quoted opening mark in the news above it.
     wordsOfPage = kept ? blankFront(source) : source,
-    charts = new Map(),
-    lines = withoutComments(wordsOfPage.split("\n"), undefined, (line, i) => {
-      const note = chartNote(line);
-      if (note) charts.set(i + 1, note);
-    });
+    charts = new Map();
+  let cover = null; // Which of its pictures goes over its title, where the doc says so: <!-- cover: shots/after.jpg -->
+  const lines = withoutComments(wordsOfPage.split("\n"), undefined, (line, i) => {
+    const note = chartNote(line);
+    if (note) charts.set(i + 1, note);
+    cover ??= COVER.exec(line)?.[1] ?? null;
+  });
   yield;
   let title = null,
     titled = null, // With its quote marks as they're drawn, when only its Markdown can tell which are in code.
@@ -221,6 +224,7 @@ export function* readingDoc(file, text, year) {
     body,
     ...(front && { above: front.split("\n").length - 1 }),
     hash: hash(source),
+    ...(cover && { cover }),
     ...(kept && { front: kept }), // What Today's front page is drawn from (today-front.js).
     words,
     minutes: Math.max(1, Math.round(words / 230)),
@@ -361,13 +365,14 @@ function partsIn(doc) {
   const page = doc.blocks
     .map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind }))
     .filter(({ kind }) => kind !== "image" && kind !== "front");
-  // As the top of the page has them (main.js, `header`): the summary, what's new, what's asked of you, and why you have it.
+  // As the top of the page has them (main.js, `header`): the summary, how it went, what's new, what's asked of you, and why you have it.
   const drawn = doc.top ? topOrder(doc.top) : [],
     summary = drawn.flatMap((i) => page.filter(({ piece }) => piece === i + 1)),
     why = summary.filter(({ piece }) => piece === doc.top.why + 1);
   const leads = verdictLeads(doc) ? verdict : [];
-  parts.push(...leads, ...summary.filter((part) => !why.includes(part)), ...says("news"));
-  parts.push(...(leads.length ? [] : verdict), ...why);
+  const asks = doc.verdict?.kind === "needs";
+  parts.push(...leads, ...summary.filter((part) => !why.includes(part)));
+  parts.push(...(leads.length || asks ? [] : verdict), ...says("news"), ...(asks ? verdict : []), ...why);
   if (!doc.whyInPage) parts.push(...says("why"));
   parts.push(...page.filter(({ piece }) => !inTop(doc, piece - 1)));
   return parts;

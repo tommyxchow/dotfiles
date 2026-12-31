@@ -308,7 +308,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   exclusion, no Dev Drive, no changed setting (my pick of 2026-12-21).
 
 - **`~/docs` keeps its older versions in a local git history (2026-12-20, my
-  pick, with no screen for it yet).** `bin/docs-history.mjs` saves at the end
+  pick; since 2026-12-31 a doc's top lists what was new in each).** `bin/docs-history.mjs` saves at the end
   of a turn. A commit from where reports are filed lost, since most docs are
   written straight to the folder and a plain session files nothing, and a
   watcher lost, since it is one more program to keep running. The history sits

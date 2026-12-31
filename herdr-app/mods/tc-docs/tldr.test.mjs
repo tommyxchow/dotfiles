@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js"),
-  { cutOf, pointsIn, topOrder } = await loadMod("tc-docs/tldr.js"),
+  { cutOf, leadEnd, pointsIn, topOrder } = await loadMod("tc-docs/tldr.js"),
   { questionsIn } = await loadMod("tc-docs/questions.js");
 // What's drawn of the summary, top to bottom, and what's left on the page under it.
 const summed = (text) => {
@@ -204,4 +204,36 @@ test("a doc that opens with a picture, a question, a list, a quote or a step has
     "**1. Which color?**\n\n- **1a. Red.** Warm.\n- **1b. Blue.** Cold.",
   ])
     assert.equal(summed(text), null, text);
+});
+
+test("the result is its first sentence, cut only where nothing is left open", () => {
+  const cut = (text) => [text.slice(0, leadEnd(text)), text.slice(leadEnd(text))];
+  assert.deepEqual(cut("The nav is live. A Mac is untried."), ["The nav is live. ", "A Mac is untried."]);
+  assert.deepEqual(cut("**The nav is live.** `x` is next."), ["**The nav is live.** ", "`x` is next."]);
+  for (const whole of [
+    "The nav is live",
+    "It's v2.1 now, e.g. on a Mac",
+    "**It's live. And it works.**",
+    "[It's live. Look](a.md)",
+    "It says `a. B` now",
+  ])
+    assert.deepEqual(cut(whole), [whole, ""]);
+  assert.equal(cut("**December 30, 9:27pm.** The pool plays. More.")[0], "**December 30, 9:27pm.** The pool plays. ");
+});
+
+test("the first sentence never ends inside a mark, a name's title or a country's", () => {
+  const first = (text) => text.slice(0, leadEnd(text)).trim();
+  assert.equal(first("*It's live. And it works.* More."), "*It's live. And it works.*");
+  assert.equal(first("_It's live. And it works._ More."), "_It's live. And it works._");
+  assert.equal(first("~~It's live. And it works.~~ More."), "~~It's live. And it works.~~");
+  assert.equal(first("Mr. Smith's page is live. More."), "Mr. Smith's page is live.");
+  assert.equal(first("The U.S. Mac is live. More."), "The U.S. Mac is live.");
+  assert.equal(first("The some_name file is *live*. More."), "The some_name file is *live*.");
+  for (const plain of [
+    "All `*.md` files are read.",
+    "The `_private` folder is gone.",
+    "It is 5 * 3 wide.",
+    "It takes `~~` now.",
+  ])
+    assert.equal(first(`${plain} More of it. And more.`), plain);
 });
