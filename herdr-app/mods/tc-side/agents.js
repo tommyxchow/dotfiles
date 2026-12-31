@@ -95,7 +95,7 @@ import {
 import { markFirst } from "./shared/program-mark.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { fallbackName, ownTitle } from "./shared/titles.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveControl, leaveFor, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
@@ -882,17 +882,12 @@ export class AgentList {
   status(t, k, status, { room, machine = null, where = null, task = null, end = null, leave = null }) {
     const g = (k?.parent && this.git[k.cwd]) || {},
       id = k?.address ?? "none";
-    const counts = [
-      g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)),
-      g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT)),
-    ].filter(Boolean);
-    if (counts.length)
+    if (g.added || g.removed)
       end ??= {
-        px: [g.added, g.removed].filter(Boolean).reduce((px, one) => px + 4 + figuresPx(one, TEXT), -4),
+        px: lineCountsPx(g, TEXT),
         el: h_flex()
           .id(`lines-${id}`)
           .flex_none()
-          .gap(4)
           .map(lightsWords(t, `lines-${id}`, { x: 2, inside: true })) // As on a space's row, so it stays clear of what's beside it.
           .on_click((_e, cx) => {
             cx.stop_propagation(); // The rest of the row goes to the session.
@@ -900,7 +895,7 @@ export class AgentList {
             openChange({ id: `lines-${id}`, folder: k.cwd, target: k.address, compare: "uncommitted" });
             asksFor("the changes of an agent, opened", cx);
           })
-          .children(counts),
+          .child(lineCounts(t, g, TEXT)),
       };
     const number = this.numberOf(t, k),
       endPx = (end ? end.px + GAP : 0) + (number ? number.px + GAP : 0);

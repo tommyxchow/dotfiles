@@ -30,7 +30,7 @@ import { charWidth, diffFlags, nextUnviewed, rowPitch, syntaxFor, colorRows, row
 import { rowLit, rowText, rowTint } from "./row-text.js";
 import { Deeper } from "./deeper.js";
 import { bodyOf, findIn, focusOf, knownOf, piecesBeside, viewOf, warningsOf, withFiles, wordsOf } from "./focus.js";
-import { drawFocus, focusTall, modePx, modeSwitch, stacksUp } from "./focus-view.js";
+import { BAND_IN, drawFocus, focusTall, modePx, modeSwitch, stacksUp, totals, totalsPx } from "./focus-view.js";
 import { Report } from "./report-view.js";
 import { askPull, commitsAfter, commitsSince } from "./shared/pull-commits.js";
 import { listIn } from "./shared/focus-list.js";
@@ -766,6 +766,7 @@ export class Reader {
     const here = new Set(shownHere(files)),
       names = shortNames(files.map((file) => file.path));
     this.names = new Map(files.map((file, i) => [file.path, names[i]]));
+    this.widest = Math.max(0, ...files.map(totalsPx)); // Of all their counts.
     const shown = inFocus ? viewOf(focus, { ...this.view, opened }) : null;
     if (shown) this.focusItems(shown, add);
     const onPage = (page.shown = (
@@ -1632,26 +1633,6 @@ export class Reader {
       );
   }
 
-  counts(file, t, slots = null) {
-    const one = (text, color, width) =>
-      h_flex()
-        .flex_none()
-        .when(Boolean(width), (e) => e.w(width))
-        .justify_end()
-        .text_color(color)
-        .when(Boolean(text), (e) => e.child(figures(text, TEXT)));
-    return h_flex()
-      .flex_none()
-      .gap(8)
-      .text_size(TEXT)
-      .when(Boolean(file.add || slots?.add), (e) =>
-        e.child(one(file.add ? `+${thousands(file.add)}` : "", t.added_words, slots?.add)),
-      )
-      .when(Boolean(file.del || slots?.del), (e) =>
-        e.child(one(file.del ? `−${thousands(file.del)}` : "", t.removed, slots?.del)),
-      );
-  }
-
   // One line for each file: what it is, where in it the changes are, and how much. A click goes to it. A list too long
   // to show whole starts with the biggest changes, and opened it goes by path, as the page under it does.
   fileLines(t, column) {
@@ -1661,26 +1642,19 @@ export class Reader {
     const sum = (name) => files.reduce((n, file) => n + file[name], 0),
       viewed = files.filter((file) => file.viewed).length,
       onPage = new Set(items.map((item) => item.path));
-    const widest = (sign, name) =>
-      Math.max(0, ...listed.map((file) => (file[name] ? figuresPx(`${sign}${thousands(file[name])}`, TEXT) : 0)));
-    // The totals sit over the numbers they add up, so a column is as wide as the wider of the two.
+    // The totals sit over the pairs they add up, so nothing in the list needs more room than the widest of them.
     const total = { add: sum("add"), del: sum("del") },
       narrow = column < NARROW;
-    const slot = (sign, name) =>
-        Math.max(widest(sign, name), total[name] ? figuresPx(`${sign}${thousands(total[name])}`, TEXT) : 0),
-      slots = { add: slot("+", "add"), del: slot("−", "del") };
+    const pairs = BAND_IN + Math.max(...[total, ...listed].map(totalsPx));
     // On a narrow panel a note shows only where it leaves the name whole, past the letter's and the row's own space.
-    const fits = (file, note) =>
-      note && textPx(this.names.get(file.path) + note, TEXT) + slots.add + slots.del + 70 <= column;
+    const fits = (file, note) => note && textPx(this.names.get(file.path) + note, TEXT) + pairs + 62 <= column;
     // On a narrow panel the viewed count leaves before it would push the totals out, and then how the list is sorted.
     const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`,
       notes = [!all && "Biggest first", viewed > 0 && `${thousands(viewed)} viewed`].filter(Boolean);
     const roomy = () =>
       textPx(label, typeSize.subheading) * 1.06 +
         notes.reduce((px, note) => px + textPx(note, TEXT) + 10, 0) +
-        slots.add +
-        slots.del +
-        8 +
+        pairs +
         2 * 10 <=
       column; // 18 is semibold, a little wider.
     const switches = Boolean(this.page.focus);
@@ -1699,12 +1673,11 @@ export class Reader {
           .items_center()
           .child(div().text_size(typeSize.subheading).map(textStyle.section).child(label))
           .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
-          .when(
-            switches && textPx(label, typeSize.subheading) * 1.06 + slots.add + slots.del + modePx() + 40 <= column,
-            (e) => e.child(this.counts(total, t)),
+          .when(switches && textPx(label, typeSize.subheading) * 1.06 + pairs + modePx() + 40 <= column, (e) =>
+            e.child(totals(t, total)),
           )
           .child(div().flex_1())
-          .child(switches ? modeSwitch(this, t) : this.counts(total, t, slots)),
+          .child(switches ? modeSwitch(this, t) : totals(t, total).mr(BAND_IN)),
       )
       .children(
         listed.map((file) => {
@@ -1716,13 +1689,10 @@ export class Reader {
           const name = this.names.get(file.path),
             nameMost = narrow
               ? column
-              : Math.max(
-                  Math.round(column * 0.45),
-                  column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT),
-                );
+              : Math.max(Math.round(column * 0.45), column - pairs - (file.viewed ? 82 : 56) - textPx(note, TEXT));
           const noteRoom = narrow
               ? 0
-              : column - slots.add - slots.del - (file.viewed ? 90 : 64) - Math.min(textPx(name, TEXT), nameMost),
+              : column - pairs - (file.viewed ? 82 : 56) - Math.min(textPx(name, TEXT), nameMost),
             noted = narrow ? fits(file, note) : textPx(note, TEXT) <= noteRoom;
           const tip =
             name !== path || textPx(name, TEXT) > nameMost
@@ -1773,7 +1743,7 @@ export class Reader {
             .when(Boolean(file.viewed), (e) =>
               e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(ink.muted)),
             )
-            .child(this.counts(file, ink, slots));
+            .child(totals(ink, file).mr(BAND_IN));
         }),
       )
       .when(files.length > CAPS.listed + 2, (e) =>
@@ -1809,17 +1779,15 @@ export class Reader {
     const name = this.names.get(path),
       folder = path.slice(0, path.length - name.length).replace(/\/$/, ""),
       small = column < 420;
-    // A narrow bar keeps the counts, then the word Viewed, while the name still has its room, and its note cuts before its name.
-    const sizes = [file.add && `+${thousands(file.add)}`, file.del && `−${thousands(file.del)}`].filter(Boolean),
-      counts = sizes.reduce((sum, text) => sum + 8 + figuresPx(text, TEXT), 0);
-    const spare = column - 110 - codeWordsPx(name),
-      sized = !small || spare >= counts,
-      labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
+    // Every bar has its counts, and in a narrow panel none has the word Viewed, so its box is at one spot from file to file. The name gives way.
+    const counts = this.widest && this.widest + 8;
+    const spare = column - 118 - codeWordsPx(name),
+      labeled = !small;
     const folderRoom = Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0));
     // Where not even the end of its folder fits, only the name shows, since a folder cut inside a word says nothing.
     const inCode = codeWords(),
       said = folderIn(folder, folderRoom, TEXT, codeWordsPx),
-      whole = folder ? !small && codeWordsPx(folder) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
+      whole = folder ? !small && codeWordsPx(folder) <= folderRoom : spare >= counts + (labeled ? 56 : 0);
     return div()
       .w(column)
       .pt(gapOver({ close }))
@@ -1828,8 +1796,7 @@ export class Reader {
         h_flex()
           .map(tipRoom(t, `band-${path}`, BAND_PAD))
           .h(BAND)
-          .pl(12)
-          .pr(BAND_PAD)
+          .px(BAND_IN)
           .gap(8)
           .items_center()
           .rounded(lookOf(t).box)
@@ -1864,7 +1831,6 @@ export class Reader {
                 e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note)),
               ),
           )
-          .when(sized, (e) => e.child(this.counts(file, t)))
           .child(
             h_flex()
               .flex_none()
@@ -1881,7 +1847,9 @@ export class Reader {
                   lookOf(t).box - BAND_PAD,
                 ),
               ),
-          ),
+          )
+          // Last, on the line where the list's end, in the widest one's room, so Viewed is at one spot in every bar.
+          .child(totals(t, file).min_w(this.widest).justify_end()),
       );
   }
 

@@ -5,6 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, home, readTextFile } from "herdr";
+import { totals } from "./focus-view.js";
 import { setShared, shared, terminals } from "./shared/one-read.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { chatAt, deliver, outlives } from "./shared/deliver.js";
@@ -670,7 +671,7 @@ export class Report {
               .map(textStyle.section)
               .child(count(report.parts.length, "part")),
           )
-          .child(this.reader.counts({ add, del }, t))
+          .child(totals(t, { add, del }))
           .child(div().flex_1())
           .child(
             div()
@@ -842,7 +843,7 @@ export class Report {
               .text_color(t.dim)
               .child(left.map(({ why }) => why).join(", ")),
           )
-          .child(this.reader.counts(sum, t)),
+          .child(totals(t, sum)),
       );
   }
   file(file, t, column) {
@@ -876,6 +877,6 @@ export class Report {
       .map(tipOn(t, id, { title: file.path, copy: file.path }, { cut: TEXT }))
       .on_click((_e, cx) => this.reader.openFromReport(file.path, cx))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(file.path))
-      .child(this.reader.counts(file, t));
+      .child(totals(t, file));
   }
 }

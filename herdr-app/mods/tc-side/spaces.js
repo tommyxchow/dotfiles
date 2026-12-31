@@ -34,7 +34,7 @@ import { BADGE, badgeColor, badgeTip } from "./badge-words.js";
 import { warn } from "./warn.js";
 import { centered } from "./shared/centered.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -1142,14 +1142,7 @@ export class SpaceList {
         g.behind > 0 && figuresPx(`↓${thousands(g.behind)}`, TEXT),
       ].filter(Boolean),
       badge: b?.pr ? [textPx(b.pr, TEXT)] : [],
-      lines:
-        b?.added || b?.removed
-          ? [
-              [b.added && figuresPx(b.added, TEXT), b.removed && figuresPx(b.removed, TEXT)]
-                .filter(Boolean)
-                .reduce((sum, px) => sum + px + 5, -5),
-            ]
-          : [],
+      lines: b?.added || b?.removed ? [lineCountsPx(b, TEXT)] : [],
     };
     const marksPx = (kept) => {
       const all = kept.flatMap((part) => parts[part]);
@@ -1237,11 +1230,9 @@ export class SpaceList {
           h_flex()
             .id(`lines-${id}`)
             .flex_none()
-            .gap(5)
             .map(opens("lines", "uncommitted"))
             .map(tipOn(t, `lines-${id}`, notCommitted(t, b)))
-            .when(Boolean(b.added), (el) => el.child(div().text_color(t.added_words).child(figures(b.added, TEXT))))
-            .when(Boolean(b.removed), (el) => el.child(div().text_color(t.removed).child(figures(b.removed, TEXT)))),
+            .child(lineCounts(t, b, TEXT)),
         ),
       );
     return [where && whereText, hasMarks && marks].filter(Boolean);

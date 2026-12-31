@@ -53,11 +53,18 @@ export function figures(text, size) {
 }
 
 // Changed lines as every row and card has them, "+16" in green and "−4" in red: a count and its color are read faster
-// than a sentence. Either can be missing.
+// than a sentence. Either can be missing. The two are one pair with one gap, so where they stand under each other each pair ends on the same line
+// and a short number is as near its other half as a long one (Tommy, 12/31).
+const PAIR_GAP = 5;
+export const lineCountsPx = ({ added, removed }, size) =>
+  Math.max(
+    0,
+    [added, removed].filter(Boolean).reduce((px, one) => px + PAIR_GAP + figuresPx(one, size), -PAIR_GAP),
+  );
 export const lineCounts = (t, { added, removed }, size) =>
   h_flex()
     .flex_none()
-    .gap(5)
+    .gap(PAIR_GAP)
     .children(
       [
         added && div().text_color(t.added_words).child(figures(added, size)),

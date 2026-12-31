@@ -304,7 +304,7 @@ import { isCss } from "./shared/color-spots.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { earlier, giveBack, lendTo, reads, trying } from "./shared/carry-on.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.js";
 import { called } from "./shared/session-name.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
@@ -451,18 +451,11 @@ const PATH_PAD = 6;
 const FOLDER_MIN = 40;
 // The gap between a name and its folder.
 const FOLDER_GAP = 8;
-// How wide a file's count draws, kept, since each draw measures every file's and most are the same few.
-const fileCounts = forFont(() => new Map());
-function countPx(sign, n) {
-  const countWidths = fileCounts();
-  const said = sign + n;
-  let px = countWidths.get(said);
-  if (px === undefined) {
-    if (countWidths.size >= 5000) countWidths.clear();
-    countWidths.set(said, (px = figuresPx(sign + compact(n), TEXT)));
-  }
-  return px;
-}
+// A file's added and removed lines as its row in the list has them.
+const rowCounts = ({ add, del }) => ({
+  added: add > 0 ? `+${compact(add)}` : "",
+  removed: del > 0 ? `−${compact(del)}` : "",
+});
 // Under this much room the file header's name cuts at the start, not the middle.
 const NAME_TIGHT = 100;
 
@@ -5304,26 +5297,11 @@ export default class Changes extends View {
     ].filter(Boolean);
   }
 
-  // The widths of the file list's two count columns, each its longest "+n" or "−n" among the
-  // listed files (0 when none has one), so the numbers line up down the list. Kept until the
-  // list or the filter changes, since a render reads them for every row.
-  // Not cached: opening a new file fills in its line count in place, which would slip past a cache.
-  countSlots(shown) {
-    let add = 0,
-      del = 0;
-    for (const f of shown) {
-      if (f.add > 0) add = Math.max(add, countPx("+", f.add));
-      if (f.del > 0) del = Math.max(del, countPx("−", f.del));
-    }
-    return { add, del };
-  }
-
   // The room a file row has for its path: the list's width (the panel's, or its column's) less
-  // the list's and row's padding, the status letter, the count columns and the gaps between them.
-  // A file with no lines added leaves that column to its path, and one with no counts both.
-  pathRoom(slots, f) {
-    const besides =
-      12 + 16 + 14 + 8 + (f.add > 0 && 8 + slots.add) + ((f.add > 0 || f.del > 0) && slots.del && 8 + slots.del);
+  // the list's and row's padding, the status letter, its counts and the gaps between them.
+  pathRoom(f) {
+    const counts = lineCountsPx(rowCounts(f), TEXT),
+      besides = 12 + 16 + 14 + 8 + (counts && counts + 8);
     return this.listWidth() - besides - Number(this.columned()); // The column's own line.
   }
 
@@ -5344,7 +5322,7 @@ export default class Changes extends View {
 
   // Virtual rows can't take handlers. Listen on the list and hang the preview
   // behind it so the row still gets its click.
-  filePreviews(t, shown, slots) {
+  filePreviews(t, shown) {
     const tips = (t.motion.tips ??= new Tips());
     this.still.tips = tips;
     const leave = (cx) => {
@@ -5364,7 +5342,7 @@ export default class Changes extends View {
       )
         return;
       leave(cx);
-      const words = file && this.rowTip(file, this.pathRoom(slots, file));
+      const words = file && this.rowTip(file, this.pathRoom(file));
       if (!words) return;
       const id = `preview-${file.path}`,
         top = 6 + index * ROW - offset;
@@ -5404,18 +5382,11 @@ export default class Changes extends View {
   }
 
   // One already viewed steps back, with a check in place of its letter.
-  fileRow(f, t, slots) {
+  fileRow(f, t) {
     const open = this.open === f.path,
       viewed = Boolean(f.viewed),
       dim = open ? lookOf(t).faint : t.dim,
-      room = this.pathRoom(slots, f);
-    const cell = (text, width, color) =>
-      h_flex()
-        .flex_none()
-        .min_w(width)
-        .justify_end()
-        .text_color(color)
-        .when(Boolean(text), (e) => e.child(figures(text, TEXT)));
+      room = this.pathRoom(f);
     return (
       listRow(t, open)
         .id(`file-${f.path}`)
@@ -5437,9 +5408,8 @@ export default class Changes extends View {
             .text_color(!viewed ? t.foreground : open ? t.muted : t.dim)
             .children(this.pathParts(f, room, t, false, dim)),
         )
-        .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, viewed ? dim : t.added_words)))
-        .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) =>
-          e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, viewed ? dim : t.removed)),
+        .when(f.add > 0 || f.del > 0, (e) =>
+          e.child(lineCounts(viewed ? { added_words: dim, removed: dim } : t, rowCounts(f), TEXT)),
         )
     );
   }
@@ -5973,7 +5943,7 @@ export default class Changes extends View {
             ? textPx(baseLabel.replace(this.base.ref, ""), TEXT) + codeWordsPx(this.base.ref)
             : 0,
         // Reader's page has both.
-        totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT),
+        totals: reading ? 0 : lineCountsPx({ added: addLabel, removed: delLabel }, TEXT),
         count: reading ? 0 : figuresPx(countLabel, TEXT),
         view: layout.options ? viewPx : 0,
         viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
@@ -6148,10 +6118,8 @@ export default class Changes extends View {
               h_flex()
                 .id("changes-totals")
                 .flex_none()
-                .gap(8)
                 .when(quiet, (e) => e.opacity(0))
-                .child(div().flex_none().text_color(t.added_words).child(figures(addLabel, TEXT)))
-                .child(div().flex_none().text_color(t.removed).child(figures(delLabel, TEXT))),
+                .child(lineCounts(t, { added: addLabel, removed: delLabel }, TEXT)),
             ),
           )
           .when(Boolean(plan), (e) => e.child(plan))
@@ -6215,8 +6183,7 @@ export default class Changes extends View {
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading,
-      names = target && !columned && textPx(sendsTo, TEXT) + iconPx(programAt(target.address)) <= SEND_MOST,
-      slots = this.countSlots(shown);
+      names = target && !columned && textPx(sendsTo, TEXT) + iconPx(programAt(target.address)) <= SEND_MOST;
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
     const got = this.sentTo,
       whoGot = got ? [goingTo("comments-sent", got.label, got.address)] : [],
@@ -6516,7 +6483,7 @@ export default class Changes extends View {
         )
         .when(shown.length > 0, (e) =>
           e
-            .map(this.filePreviews(t, shown, slots))
+            .map(this.filePreviews(t, shown))
             // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
             .child(
               div()
@@ -6530,7 +6497,7 @@ export default class Changes extends View {
                     shown.length,
                     ROW,
                     (i) => shown[i].path,
-                    (range) => shown.slice(range.start, range.end).map((f) => this.fileRow(f, t, slots)),
+                    (range) => shown.slice(range.start, range.end).map((f) => this.fileRow(f, t)),
                   )
                     .size_full()
                     .p(6)
@@ -6562,7 +6529,7 @@ export default class Changes extends View {
               real: come
                 ? shown.slice(0, ROWS).map((f) => ({
                     name: drawnPx(basename(f.path), TEXT),
-                    end: (f.add > 0 || f.del > 0) && slots.add + (slots.del > 0 ? slots.del + 8 : 0),
+                    end: lineCountsPx(rowCounts(f), TEXT),
                   }))
                 : [],
               gap: 8,

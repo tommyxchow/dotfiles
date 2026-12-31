@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { basename } from "./shared/sessions.js";
 import { switchPx, switcher, hung, textButton } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, typeSize, textStyle, LINE_TALL, stepsBack } from "./shared/look.js";
@@ -26,28 +26,14 @@ export const modePx = () => switchPx(MODES.map(({ label }) => label));
 export const modeSwitch = (reader, t) =>
   switcher("focus", MODES, reader.view.all ? "all" : "focus", t, (id, cx) => reader.showAll(id === "all", cx));
 
-const totals = (t, { add, del }) =>
-  h_flex()
-    .flex_none()
-    .gap(8)
-    .when(add > 0, (e) =>
-      e.child(
-        div()
-          .text_color(t.added_words)
-          .child(figures(`+${thousands(add)}`, TEXT)),
-      ),
-    )
-    .when(del > 0, (e) =>
-      e.child(
-        div()
-          .text_color(t.removed)
-          .child(figures(`−${thousands(del)}`, TEXT)),
-      ),
-    );
-const totalsPx = ({ add, del }) =>
-  [add && `+${thousands(add)}`, del && `−${thousands(del)}`]
-    .filter(Boolean)
-    .reduce((px, said) => px + 8 + figuresPx(said, TEXT), 0);
+// How far in from the column's edge a file's bar has its words, at both ends, and the lists over it their counts, so all of them end on one line.
+export const BAND_IN = 12;
+const signed = ({ add, del }) => ({
+  added: add > 0 ? `+${thousands(add)}` : "",
+  removed: del > 0 ? `−${thousands(del)}` : "",
+});
+export const totals = (t, lines) => lineCounts(t, signed(lines), TEXT).text_size(TEXT);
+export const totalsPx = (lines) => lineCountsPx(signed(lines), TEXT);
 
 const sumOfRest = (groups) => (groups ?? []).reduce((all, { files }) => all + files.length, 0);
 // A why starts with a capital like every line here, but not when its first word could be a name in the code.
@@ -228,7 +214,7 @@ export function stacksUp(rows, names, column) {
     ({ kind, file, why }) =>
       kind === "frow" &&
       why &&
-      textPx(names.get(file.path) ?? "", TEXT) + textPx(why, TEXT) + totalsPx(file) + 40 > column,
+      textPx(names.get(file.path) ?? "", TEXT) + textPx(why, TEXT) + totalsPx(file) + BAND_IN + 40 > column,
   );
 }
 function row(reader, { key, file, why: said, isQuiet, stacked }, theme, column) {
@@ -238,7 +224,7 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, theme, column) 
     name = reader.names.get(file.path) ?? basename(file.path),
     path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path,
     tucked = Boolean(stacked && why),
-    room = column - totalsPx(file) - (file.viewed ? 24 : 0) - (why && !tucked ? 12 + textPx(why, TEXT) : 0);
+    room = column - totalsPx(file) - BAND_IN - (file.viewed ? 24 : 0) - (why && !tucked ? 12 + textPx(why, TEXT) : 0);
   const viewed = () => svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.muted);
   return div()
     .w(column)
@@ -279,7 +265,7 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, theme, column) 
                 .child(tucked ? "" : why || ""),
             )
             .when(Boolean(file.viewed), (e) => e.child(viewed()))
-            .child(totals(t, { add: file.add ?? 0, del: file.del ?? 0 })),
+            .child(totals(t, file).mr(BAND_IN)),
         )
         .when(tucked, (e) => e.child(div().text_size(TEXT).line_height(LINE_TALL).text_color(t.muted).child(why))),
     );

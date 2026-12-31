@@ -255,6 +255,17 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   assert.match(text(find(page, "summary-source")), /^From 2 commit messages, and 1 file also has uncommitted changes$/);
   assert.match(text(page), /Save at once\d+:\d\d[ap]mSay to install twice/);
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
+  // Each pair is the last thing in its row, with one gap in it and no column's width, and ends as far in as those in the files' bars.
+  const pairs = findAll(find(page, "file-lines"), (n) => style(n, "mr") === 12),
+    bar = findAll(page, (n) => style(n, "px") === 12 && /^Mguide\.md/.test(text(n)))[0];
+  assert.deepEqual(pairs.map(text), ["+5−3", "+1−1", "+3", "−1", "+1−1"]);
+  for (const pair of pairs)
+    assert.ok(findAll(pair, (n) => style(n, "w") || style(n, "min_w")).length === 0 && style(pair, "gap") === 5);
+  assert.match(text(bar), /Viewed\+1−1$/);
+  const rooms = findAll(page, (n) => style(n, "px") === 12 && /Viewed/.test(text(n))).map((n) =>
+    style(findAll(n, (el) => style(el, "min_w") > 0 && /^[+−]/.test(text(el)))[0], "min_w"),
+  );
+  assert.ok(rooms.length > 1 && new Set(rooms).size === 1, "so Viewed is at one spot in each");
 });
 
 // Another copy of the panel over the same folder, as after an update, which brings new code.
@@ -1475,6 +1486,19 @@ test("one commit by its name is what that one changed, with its own words, and a
 
   const none = await open({ spaces: SPACES, shared: pressed("commit", { commit: "--output=x" }) });
   assert.equal(none.panel.options.compare, "branch", "and nothing but a commit's name");
+});
+
+test("in a narrow panel every file's bar has its counts and its box at one spot, and none the word Viewed", async () => {
+  const { draw } = await open({ width: 380 }),
+    bars = findAll(
+      draw(),
+      (n) => style(n, "px") === 12 && findAll(n, (el) => /^list-/.test(el.elementId ?? "")).length,
+    );
+  assert.ok(bars.length > 1);
+  for (const bar of bars) {
+    assert.doesNotMatch(text(bar), /Viewed/);
+    assert.match(text(bar), /[+−]\d+$/);
+  }
 });
 
 test("each commit has Viewed ticks of its own, and ones from when all shared a list go to the commit they fit", async () => {
