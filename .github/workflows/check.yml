@@ -38,20 +38,19 @@ jobs:
         if: ${{ !cancelled() }}
 
   test:
-    name: ${{ matrix.tests }} (windows)
+    name: part ${{ matrix.part }}/8 (windows)
     strategy:
       # Let the others finish, so one push shows every failure.
       fail-fast: false
-      # In parts, since GitHub shows what failed in a job only once that job ends. Each starts with its share of the
-      # suites that cover the push. Four of each, since the Node tests take 5,400 seconds five at a time and the
-      # suites 2,700 two at a time (2026-12-31), so all eight end together but for how fast their machines are, and
-      # that differs by 1.7 times. Eight parts plus the code check leave two of GitHub's 20 runners free during
-      # two pushes.
+      # In parts, since GitHub shows what failed in a job only once that job ends. Each has an eighth of the suites and
+      # an eighth of the Node tests, so they take about as long as each other but for how fast their machines are, and
+      # that differs by 1.7 times. With parts for one kind only, those of one kind always came last (2026-12-31).
+      # Eight parts plus the code check leave two of GitHub's 20 runners free during two pushes.
       matrix:
-        tests: [node 1/4, node 2/4, node 3/4, node 4/4, shell 1/4, shell 2/4, shell 3/4, shell 4/4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: windows-latest
     # The tests' own limit comes first: a step that runs out of time fails the run, and a job that does only cancels it.
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         # Git Bash, the shell every machine runs these suites in.
@@ -100,7 +99,13 @@ jobs:
           jq=$(type -P jq)
           echo "Git Bash found $jq"
           [[ $jq -ef "$ChocolateyInstall/lib/jq/tools/jq.exe" ]] || { echo "::error::Expected the direct jq.exe"; exit 1; }
-          .github/run-tests.sh ${{ matrix.tests }}
+          .github/run-tests.sh shell ${{ matrix.part }}/8
         timeout-minutes: 14
         env:
           BEFORE: ${{ github.event.before }}
+
+      # Counted from the last part, so the slowest of these isn't on the machine with the slowest suite. After a red suite
+      # too, so one run shows every failure.
+      - run: .github/run-tests.sh node $((9 - ${{ matrix.part }}))/8
+        if: ${{ !cancelled() }}
+        timeout-minutes: 14
