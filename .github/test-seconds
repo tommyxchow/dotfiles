@@ -97,7 +97,7 @@
 20 herdr-app/test/last-key-cut.test.mjs
 20 herdr-app/test/last-key-doc.test.mjs
 18 .claude/statusline-command.test.sh
-18 herdr-app/mods/tc-docs/home-hq.test.mjs
+18 herdr-app/mods/tc-docs/home-agents.test.mjs
 18 herdr-app/test/board-in-window.test.mjs
 18 opencode/tc-context.test.mjs
 18 herdr-app/test/last-key-gone.test.mjs

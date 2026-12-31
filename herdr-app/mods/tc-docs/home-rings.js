@@ -19,7 +19,7 @@ const FOLDS_MS = 80, // How often it looks again while rows fold.
   HELD_MS = 2000; // A press let go of elsewhere is over by then.
 const highOf = ({ height }) => height / (settings().zoom ?? 1);
 
-// The light on a pond (home-hq.js): a wheel seen through a slot, as the glints of the hills' water are (tc-side/hills-alive.js), and so it's drawn like the rings.
+// The light on a pond (home-agents.js): a wheel seen through a slot, as the glints of the hills' water are (tc-side/hills-alive.js), and so it's drawn like the rings.
 const GLINT = { wide: 6, tall: 2, wheel: 48, far: 16, ms: 17_000, more: 2300 };
 const glint = (t, i) =>
   div()

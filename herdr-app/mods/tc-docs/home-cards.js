@@ -3,7 +3,7 @@
 // Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
 // the agent saved of its work, when it has one (home-pictures.js).
 // Resting on one opens the sidebar's own card with the rest (home-opened.js). They're the Agents page's: Home has each agent once, on the
-// line of the five steps (home-hq.js).
+// line of the five steps (home-agents.js).
 
 import { div } from "gpui-kit";
 import { settings } from "herdr";
@@ -24,7 +24,7 @@ import { reaches } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
 import { cloudAgents, cloudDoing, homeOf, inCloud, restSays } from "./home-cloud.js";
-import { hqCard } from "./home-hq.js";
+import { hqCard } from "./home-agents.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { LOADED } from "./home-rings.js";
 import {

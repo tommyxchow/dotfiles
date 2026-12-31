@@ -22,7 +22,7 @@ import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { cloudAgents, homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
-import { bareLand, hasWords, stepOf } from "./home-hq.js";
+import { bareLand, hasWords, stepOf } from "./home-agents.js";
 import { landedOf } from "./asked-landed.js";
 import { ideas } from "./home-ideas.js";
 import { dayLine, today } from "./home-numbers.js";

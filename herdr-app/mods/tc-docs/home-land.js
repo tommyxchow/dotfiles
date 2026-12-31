@@ -1,4 +1,4 @@
-// The land the agents stand in on Home (home-hq.js): one landscape with the light, the colors and the blocks of the sidebar's hills, and no box around it. Each
+// The land the agents stand in on Home (home-agents.js): one landscape with the light, the colors and the blocks of the sidebar's hills, and no box around it. Each
 // row of steps is a ridge of its own with the names on the ground under it, and what's far off, the sky, the firs and the water, is behind the first. It comes
 // out of the page at its top and its sides and goes back into it at its foot. Between the agents is what each step is known by: a plan on a board, a house's
 // frame, a lookout, a gate, crates and a boat on the water. All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, so

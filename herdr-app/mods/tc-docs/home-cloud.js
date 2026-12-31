@@ -1,4 +1,4 @@
-// The sessions that run in the cloud, as agents on Home's steps (home-hq.js): each once, as its own animal, on the step it said it's at, with the cloud the
+// The sessions that run in the cloud, as agents on Home's steps (home-agents.js): each once, as its own animal, on the step it said it's at, with the cloud the
 // sidebar has for them after its name. All of it is what the sidebar told already (WORK in shared/home-data.js), so Home asks nobody.
 // One that never said its step isn't put on one: it's counted beside the heading, or, when it needs you, stands with the others that have none.
 

@@ -60,7 +60,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | Today on Home, the day by its hours and its numbers | `tc-docs/home-numbers.js`, `tc-docs/home-day.js` | `home.md`, "What's on them" |
 | Your requests, Finished, the list and the board | `tc-docs/home-asked.js`, `tc-docs/asked-one.js`, `tc-docs/asked-landed.js`, `tc-docs/board-view.js` | `home.md`, "What's on them"; `board.md` |
 | Went wrong, To review, Where things stand and the commit squares on Home | `tc-docs/home-wrong.js`, `tc-docs/home-reviews.js`, `tc-docs/home-repos.js`, `tc-docs/home-side.js` | `home.md`, "What's on them" |
-| The agents on Home, the Agents page as steps, cards or a table | `tc-docs/home-hq.js`, `tc-docs/home-steps.js`, `tc-docs/home-cards.js`, `tc-docs/home-table.js` | `home.md`, "What's on them" |
+| The agents on Home, the Agents page as steps, cards or a table | `tc-docs/home-agents.js`, `tc-docs/home-steps.js`, `tc-docs/home-cards.js`, `tc-docs/home-table.js` | `home.md`, "What's on them" |
 | Which section is on Home, and its sizes | `SECTIONS` in `tc-docs/home-page.js`, `tc-docs/home-style.js` | `home.md`, "What's on them" |
 | The row over a page, the open docs | `shared/page-bar.js`, `tc-docs/tidy-tabs.js` | `pages.md`, "The five pages"; `docs.md`, "The reader and its list" |
 | A doc, its comments, its pictures | `tc-docs/docs.js`, `shared/page.js`, `tc-docs/comments.js` | `docs.md` |

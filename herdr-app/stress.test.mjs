@@ -383,7 +383,7 @@ test("only the screens a change draws are timed, and none for a test or a script
   const names = (...files) => sweepsFor(files).map(({ name }) => name);
   assert.deepEqual(names("stress.mjs", "mods/tc-docs/panel.test.mjs", "mods/tc-side/badge.mjs"), []);
   assert.deepEqual(names("mods/tc-files/main.js"), ["Over Files"]);
-  assert.deepEqual(names("mods/tc-docs/home-hq.js"), [
+  assert.deepEqual(names("mods/tc-docs/home-agents.js"), [
     "Over Home",
     "Over many requests on Home",
     "Over your requests as a board",

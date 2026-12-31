@@ -8,7 +8,7 @@
 //                            the way into the page's own color.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
 //
-// All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-hq.js).
+// All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-agents.js).
 
 import { HOURS, SEASONS } from "./mods/tc-side/hills-bay.js";
 import { BEACONS, ISLAND, LIGHTS as LIT, WALLS, cityOf, cityTop, lightsOnWater } from "./mods/tc-side/hills-city.js";

@@ -345,7 +345,7 @@ export class HomeSkeleton {
     this.kept = { ...this.kept, [name]: { ...this.kept[name], px } };
     this.changed = true;
   }
-  // How the agents' land lies (home-hq.js), and how it did.
+  // How the agents' land lies (home-agents.js), and how it did.
   keepLand(land) {
     if (JSON.stringify(this.kept.land) === JSON.stringify(land)) return;
     this.kept = { ...this.kept, land };
