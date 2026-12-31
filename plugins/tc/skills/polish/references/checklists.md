@@ -74,6 +74,7 @@ A clean result is valid, so don't manufacture findings to fill the table.
 12. **Guards for impossible cases**: null checks on non-nullable values, a try/catch that only rethrows or swallows, and "just in case" fallbacks. Delete them and trust the types.
 13. **Pass-through wrapper**: a function whose body is one call to another with the same arguments. Call the callee directly.
 14. **Placeholder names**: `data`, `result`, `temp`, `item2`, `processData`, or a new `utils`/`helpers` file. Name it for what it is, or move it beside its one caller.
+    **Stale names** count too: one that says what the thing used to be or do, often with a comment that explains it. Rename it with its file, comments, tests and docs, and say what saved data or outside code still reads the old one. In a repo that isn't the user's alone, only where the task touches.
 15. **Needlessly dense or clever code**: a chained one-liner, nested ternary, or bitwise trick where a plain few lines with named steps would read at a glance; single-letter or abbreviated names outside a tiny loop; code compressed to save lines rather than to say something. The goal is code a reviewer can read when seeing only this hunk, so expand it. Length added this way is not a finding.
 
 ---

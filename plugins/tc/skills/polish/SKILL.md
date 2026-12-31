@@ -42,7 +42,7 @@ Build the pool, the set of files this run covers, by following [references/scope
 - **No Prettier and no ESLint:** formatting, import order, and class order stay **out of scope**. Add at most one summary note suggesting a formatter and a linter, and don't hand-fix style.
 - **Outside React/TS** (Dart/Flutter, etc.): skip the React-specific taste (Compiler, `useMemo`, JSX nesting, `import type`). Still run the reuse, dead-code, and altitude checks. Don't invent dartfmt.
 
-**Size gate.** With `quick`, whether it comes from the user or is handed down by `pass`, run inline whatever the size, with no fan-out to subagents, and make removal-shaped cleanups only (dead code, unused params, redundant state, needless guards). Don't extract, move, or split. Without `quick`, size the pool:
+**Size gate.** With `quick`, whether it comes from the user or is handed down by `pass`, run inline whatever the size, with no fan-out to subagents, and make removal-shaped cleanups only (dead code, unused params, redundant state, needless guards), plus the rename of a name this change made untrue. Don't extract, move, or split. Without `quick`, size the pool:
 
 - A trivial pool (≈1 file, few lines) skips fan-out and runs the checklists inline. It still runs Phase 0.5 if tools exist.
 - A small pool (≈2-5 files) gets one combined inline review covering all four checklist sections, because one read can hold the pool and four subagents would be wasted on it.
@@ -75,7 +75,7 @@ Give each subagent the post-0.5 scope and the **absolute path** to this skill's 
 | Lens | Owns |
 |---|---|
 | **Reuse** | re-implements an existing helper/util, including a semantic duplicate spelled differently |
-| **Quality** | redundant state, copy-paste, dead code, needless guards, nesting, placeholder names, type escapes, convention drift, needlessly dense or clever code |
+| **Quality** | redundant state, copy-paste, dead code, needless guards, nesting, placeholder and stale names, type escapes, convention drift, needlessly dense or clever code |
 | **Efficiency** | wasted work, missed concurrency, hot-path bloat, no-op updates, leaks |
 | **Altitude** | bandaids, symptom-vs-cause, wrong layer, grab-bag files |
 
@@ -86,7 +86,7 @@ Give each subagent the post-0.5 scope and the **absolute path** to this skill's 
 3. Apply only findings with **high/med severity at high confidence**.
 4. Follow the shape hierarchy. Removal-shaped cleanups (dead code, unused params, redundant state) are the safest and go first. Extract/move/split-shaped findings need a clearly named seam and a payoff now. When in doubt, drop the restructuring and keep the deletion.
 5. Drop any remaining Prettier/ESLint-shaped findings.
-6. A rename of something a caller or user sees, or a reshape of an API, is a taste call as `pass` defines it in its Taste calls section. Leave it as written and list it at the end of the summary in pass's "Your call" shape, never as a Next-block choice. Internal names, placeholders included, are still yours to rename.
+6. A rename of something a caller or user sees, or a reshape of an API, is a taste call as `pass` defines it in its Taste calls section. Leave it as written and list it at the end of the summary in pass's "Your call" shape, never as a Next-block choice. Internal names, placeholders and stale ones included, are still yours to rename.
 
 ## Phase 3 — Apply and verify
 

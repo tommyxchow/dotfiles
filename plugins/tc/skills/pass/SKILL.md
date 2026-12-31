@@ -45,7 +45,7 @@ A taste call is a change that swaps one reasonable choice for another, where not
 - **User-facing copy**: the wording and tone of UI text, errors, emails, notifications, and CLI output.
 - **An API's shape**: a signature, its params, a return shape, an error model, an endpoint, or a component's props.
 
-Some changes look like taste and aren't, so they're still fixed: anything with a concrete failure scenario, even in copy (a typo, a wrong count, copy that contradicts what the code does, an error that doesn't say what went wrong, a missing error message); anything the repo already decides, through lint, an existing naming pattern, or a `REVIEW.md` rule; and an internal name, placeholder or not, which `polish` renames on its own. A name this same change introduces, whose every caller is in this change too, counts as internal even when it is exported, since nothing outside the diff sees it yet.
+Some changes look like taste and aren't, so they're still fixed: anything with a concrete failure scenario, even in copy (a typo, a wrong count, copy that contradicts what the code does, an error that doesn't say what went wrong, a missing error message); anything the repo already decides, through lint, an existing naming pattern, or a `REVIEW.md` rule; and an internal name, whether a placeholder or one that stopped being true, which `polish` renames on its own. A name this same change introduces, whose every caller is in this change too, counts as internal even when it is exported, since nothing outside the diff sees it yet.
 
 Taste calls reach a pass from review's "Your call" tail, from polish's summary, and from step 1's findings. The code as written stands, and the slice still commits.
 ## Report
