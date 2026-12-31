@@ -9,10 +9,13 @@ If I named one kind of work or one model, check only the rows it could change.
 ## 1. Our own numbers first
 
 - `token-spend 14` has the share and cost by model and by helper. It can take over a minute, so start it in the background first.
-- `~/.local/state/hq/model-jobs.jsonl` and the retros in `~/docs/retro/` say what was redone, and which model's work came back with a fault. Say so when the first has no recent lines. A row that keeps falling short is the best reason to change it.
+- `~/.local/state/hq/model-jobs.jsonl` has a line for each worker HQ ended, written as it ends: the goal, model, effort, minutes, list-price dollars, what each review found, every model it ran on when that changed, and in `after` what it was told once it had closed. Run `token-spend jobs since <the newest line's date>` first, which adds the ones HQ didn't end itself and catches up any that went on, and say so when there are still no recent lines. Sort the jobs into the table's rows by their goal, and read `after` for which were sent back and which just got more work. Two jobs on one `branch` are often a redo. It has no OpenCode jobs after December 27, 2026.
+- The retros in `~/docs/retro/` say which model's work came back with a fault later. A row that keeps falling short is the best reason to change it.
 - `docs/decisions.md` says why each row is what it is, and on which day a trial is judged.
 
 Under eight jobs of a kind is too few to judge by. Say the count instead.
+
+**When a new model is out and a row is close, offer to replay our own jobs on it.** Take about eight finished ones of that kind, start each from the commit before its fix, and judge it by the tests that fix added. It's the one test nobody else can run for us. Say what it would cost first, from those jobs' `dollars` times the two models' prices, and wait for my yes. At December 2026's averages eight jobs came to about $50 on Sonnet at `medium` and $95 on Opus at `medium`.
 
 ## 2. What the vendor says
 

@@ -10,6 +10,7 @@
 //   token-spend live …   what the sessions open in Herdr used, for their cards (live-spend.mjs)
 //   token-spend analytics  works out what the Analytics page shows, for that page (analytics.mjs)
 //   token-spend runs [days] [YYYY-MM-DD]  repeated steps and reviews, ending that local day (default: 7 through now)
+//   token-spend jobs …   writes down what HQ's finished workers were, cost and came to (model-jobs.mjs)
 //
 // Each API response is counted once by its message id, even when a resumed
 // session's transcript repeats it. Dollars are API list prices; on a
@@ -348,6 +349,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   // Not awaited here: that file imports this one, which would then wait for itself.
   if (what === "live") import("./live-spend.mjs").then((it) => it.main(rest));
   else if (what === "analytics") import("./analytics.mjs").then((it) => it.main(rest));
+  else if (what === "jobs") import("./model-jobs.mjs").then(async (it) => (process.exitCode = await it.main(rest)));
   else if (what === "runs") import("./tool-runs.mjs").then((it) => (process.exitCode = it.main(rest)));
   else process.exitCode = main(process.argv.slice(2));
 }

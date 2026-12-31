@@ -836,10 +836,11 @@ forget_table() {
 # or two when tried. The startup hook runs --apply under a 60-second limit, so
 # a stuck session can't hold it for quit.sh's own 15.
 quit_seconds=5
+chats="" # The Claude Code chats it ended.
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local fresh now others jobs pid began extra="" stopping="" t child busy archive how plan asks_stand ended="" swept=""
+  local fresh now others jobs pid began extra="" stopping="" t child busy archive how plan chat asks_stand ended="" swept=""
   # The listing's PR lookups take seconds, so everything the end depends on is
   # read again here, together, before anything stops. hc ls first, so a worker
   # that moved keeps its news for hq's wait.
@@ -873,9 +874,10 @@ end_worker() {
   fi
   # Once more from hc get, which can't take news now, since the sweep below
   # adds a second or so before hc kill.
-  IFS=$tab read -r now jobs pid began plan <<<"$(hc get "$address" --json | jq -r '
+  IFS=$tab read -r now jobs pid began chat plan <<<"$(hc get "$address" --json | jq -r '
     ["\(.status.state // "") \(.turn)", ([(.records // {})[] | select(.state == "working")] | length | tostring),
-     (.pid // "-" | tostring), (.created_ms // "-" | tostring), .labels["tc.plan"] // ""] | join("\t")' 2>/dev/null)"
+     (.pid // "-" | tostring), (.created_ms // "-" | tostring), (.labels["tc.session"] // "" | if . == "" then "-" else . end),
+     .labels["tc.plan"] // ""] | join("\t")' 2>/dev/null)"
   plan=${plan%$cr} pid=${pid#-} began=${began#-}
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
@@ -934,6 +936,7 @@ end_worker() {
     indented "$swept"
     return
   fi
+  [ "$agent" != claude-code ] || [ "$chat" = - ] || chats="$chats $chat"
   judge_asks
   archive="$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S).md"
   { [ -d "$state/closes-archive" ] || mkdir -p "$state/closes-archive"; } && mv -f "$close" "$archive"
@@ -1232,6 +1235,8 @@ done 3<<EOF
 $workers
 EOF
 [ -n "$apply" ] && mv -f "$kept.$$" "$kept"
+# What each ended one ran on, cost and came to, for the model table. Beside the rest, since a long chat takes seconds to read.
+[ -z "$chats" ] || ! command -v token-spend >/dev/null || (token-spend jobs add $chats </dev/null >/dev/null 2>&1 &)
 
 # What workers started outside hc and left running, across every worktree
 # and the temp folder. It only lists; --apply stopped an ended worker's own.

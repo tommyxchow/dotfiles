@@ -184,11 +184,12 @@ mv "$stub/ls.all" "$stub/ls.json"
 # another worker's report in it and one with a file in its place. The reporter
 # worker's label writes the home folder as ~, and its ticket has a doc. The moot
 # worker's leaves ~/docs, and its branch is no ticket.
-jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan}
+jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan, "tc.session": "ses-open"}
   | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}
-  | (.terminals[] | select(.address == "t10")).labels = {"tc.plan": "~/docs/ABC-8/plan.md"}
+  | (.terminals[] | select(.address == "t10")).labels = {"tc.plan": "~/docs/ABC-8/plan.md", "tc.session": "chat-clean"}
   | (.terminals[] | select(.address == "t91")).labels = {"tc.plan": "~/docs/ABC-7/plan.md"}
-  | (.terminals[] | select(.address == "t41")).labels = {"tc.plan": "~/docs/ABC-41/plan.md"}
+  | (.terminals[] | select(.address == "t41")).labels = {"tc.plan": "~/docs/ABC-41/plan.md", "tc.session": "chat-paused"}
+  | (.terminals[] | select(.name == "junk")).labels = {"tc.session": "chat-junk"}
   | (.terminals[] | select(.address == "t77")).labels = {"tc.plan": "~/docs/../other/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
   mv "$stub/ls.new" "$stub/ls.json"
 mkdir -p "$HOME/docs/ABC-9" "$HOME/docs/ABC-10" && echo "in the way" >"$HOME/docs/ABC-7"
@@ -211,6 +212,8 @@ echo t91 >"$stub/stuck"
 mkdir -p "$HOME/.claude/sessions" "$HOME/.claude2/sessions"
 echo '{"sessionId":"aa-10","bridgeSessionId":"session_1"}' >"$HOME/.claude/sessions/1010.json"
 echo '{"sessionId":"aa-91","bridgeSessionId":"session_2"}' >"$HOME/.claude2/sessions/1091.json"
+printf '#!/bin/bash\necho "$*" >"%s/jobs.new" && mv "%s/jobs.new" "%s/jobs"\n' "$stub" "$stub" "$stub" >"$stub/bin/token-spend"
+chmod +x "$stub/bin/token-spend"
 apply
 
 expect end   clean      "a pushed worker whose PR merged can end"
@@ -290,6 +293,10 @@ echo "mine" | cmp -s - "$HOME/report-moot.md" && [ ! -e "$docs/moot" ] ||
 [ -e "$docs/ABC-41" ] && { echo "FAIL  --apply files no report for a paused worker"; failed=1; }
 printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report couldn't be saved" && ls "$state/closes-archive" | grep -q '^turn-ok-' ||
   { echo "FAIL  --apply keeps the close and says so when the report can't be filed"; failed=1; }
+# What each ended Claude Code worker cost goes in the model table's log. That runs beside the rest.
+for _ in {1..100}; do [ ! -e "$stub/jobs" ] || break; sleep 0.1; done
+[ "$(cat "$stub/jobs" 2>/dev/null)" = "jobs add chat-clean chat-paused" ] ||
+  { echo "FAIL  --apply logs the chats it ended and no other, got: $(cat "$stub/jobs" 2>&1)"; failed=1; }
 [ -f "$state/closes/seen/junk.md" ] || { echo "FAIL  a skipped worker keeps its close"; failed=1; }
 
 finish
