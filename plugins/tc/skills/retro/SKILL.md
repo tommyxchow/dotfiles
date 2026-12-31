@@ -161,7 +161,7 @@ One line each: the note, what is true now, and the commit, close, or message tha
 
 ### Dictation
 
-One line each: the word as heard and as meant, and whether it was added. Never a whole dictation. Then the day's tip in a few words, or that there was none.
+One line each: the word as heard and as meant, and whether it was added. Never a whole dictation. Then the day's tip and word in a few words, or that there was none.
 
 ### This retro
 
@@ -208,7 +208,9 @@ A quiet day takes one or two sentences and no highlights.
 
 Today's last part, "For you", is the one place for a day's advice to the user. Give it the one thing that would help most, or nothing on a day without a good one: a sentence they typed or dictated that was misread or took a guess, a word dictation got wrong on two or more days, a habit that cost time, something to try, or anything else as useful.
 
-It's three short lines: the moment, what to do instead, and why it helps, like: *You ended a question with "no", and it was taken as a no. End it with "right?", so nobody has to guess.* Never a grade, a count, a list, anything private from work, or a tip the docs of the last two weeks have. Write it with `activity today -`.
+It's three short lines: the moment, what to do instead, and why it helps, like: *You ended a question with "no", and it was taken as a no. End it with "right?", so nobody has to guess.* Never a grade, a count, a list, anything private from work, or a tip the docs of the last two weeks have.
+
+When the day brought up a word worth knowing, everyday English or engineering, add it as one more line: the word, what it means, and a sentence using it, like *Idempotent: doing it twice changes nothing more. "Keep the install idempotent."* It can stand with no tip. Look the meaning up when unsure. `git -C ~/docs log -i -S'<word>' --oneline -- today` prints nothing for one Today hasn't had. Write both with `activity today -`.
 
 ## Close
 
@@ -224,7 +226,7 @@ Say six things, each resting on dates and commits:
 - **Which fixes held**, so nobody loosens them by accident.
 - **Which rules nobody needs now**: no retro in the stretch shows one helping, or the mistake behind it stopped for another reason. A rule that works also goes quiet, so name what makes you think it's safe to cut.
 - **What the user's taste has settled on**: preferences that held across several retros, and any that later ones reversed.
-- **What was worth learning**: at most five of the lessons `better.mjs lessons` prints, one line each with a link. Name the one most worth ten minutes with `learn`. It isn't a pick.
+- **What was worth learning**: at most five of the lessons `better.mjs lessons` prints, one line each with a link. Name the one most worth ten minutes with `learn`. It isn't a pick, unless two or more docs carry the same lesson and nothing in the setup covers it: then it's a pick, with links to them.
 - **What the user uses in Herdr**, on a computer where `node <the dotfiles checkout>/herdr-app/used.mjs` prints a list. Turn it into short suggestions: what's used most gets faster first, what nobody touched is dropped or made easier to find, and what's left right away may not give what they came for. Look at each part before suggesting anything, since the counts miss a glance, a keyboard shortcut and typing or scrolling in a session, and a rare thing can still matter. Name the parts and leave the numbers out, because they stay on this computer and `~/docs` is copied to GitHub. Taking something away is an `ask`. Then name one useful thing they haven't used that fits what they're doing now, with what to type, for HQ to put in "For you" on a day without a tip.
 
 **Then see who leads at 3D.** Have a `lookup` helper open the boards under "3D and games" in dotfiles' `docs/models.md` and compare them with the leaders written there. Only when a leader changed, by more than the error range, or a new model came out on a plan the user has, add a pick, marked `ask`, that says which row of the model table it would change and what the boards show. Otherwise leave it out.
