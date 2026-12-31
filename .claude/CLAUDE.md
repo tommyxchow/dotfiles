@@ -144,7 +144,7 @@ Fit the repo, even where it differs from this file.
 - Use named exports unless the framework requires a default export. Name new JS/TS files in kebab-case, including components.
 - Everything I build for my own setup (scripts, hooks, skills, mods) works on macOS and Windows; say in the close what was only tried on one.
 - Keep security on the server. Never interpolate untrusted input into a shell command, query, filesystem path, or outbound URL, never put secrets in `PUBLIC` env vars or the client, and never log secrets, tokens, or PII. A name someone else chose, like a branch, file, or title, goes into a command in single quotes, or through a file when it has a quote in it. Never read, source, or print an env file that holds production credentials, or run the app locally in a mode that loads it, like a production build.
-- Before writing a migration, query, or mutation, read `~/.claude/references/data.md`, and before building a model call's tool, prompt, or eval, `~/.claude/references/llm-features.md`.
+- Before writing a migration, query, or mutation, read `~/.claude/references/data.md`, before building a model call's tool, prompt, or eval, `~/.claude/references/llm-features.md`, and before 3D or game work, `~/.claude/references/3d.md`.
 - Next.js (App Router): enforce authentication and authorization for protected operations inside Server Actions and route handlers, not only in a layout, page, or proxy. Intentionally public endpoints enforce their intended access policy. Database access lives in a `server-only` data access layer. Keep `"use client"` boundaries low in the tree.
 
 ## UI
