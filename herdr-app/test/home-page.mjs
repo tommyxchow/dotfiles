@@ -613,7 +613,7 @@ test("an hour of the day opens a card of what it had, and a press goes to that p
 
 test("Today pairs both hourly counts, including zero, with the colors of the chart and totals", async () => {
   host.reset({}); // With no doc of the day before it.
-  const { today } = await loadMod("tc-docs/home-numbers.js"),
+  const { today } = await loadMod("tc-docs/home-today.js"),
     { hue } = await loadMod("../shared/charts.js"),
     noon = new Date(2026, 11, 24, 12).getTime(),
     t = dress(theme()),
@@ -684,7 +684,7 @@ test("the first shipment waits for the pointer to leave before expanding Today",
 
 test("with one project picked, no number is another one than the page it opens shows", async () => {
   const noon = new Date(2026, 11, 24, 12).getTime(),
-    { numbersIn } = await loadMod("tc-docs/home-numbers.js"),
+    { numbersIn } = await loadMod("tc-docs/home-today.js"),
     { ONLY, PROJECTS } = await loadMod("../shared/projects.js"),
     log = { entries: [tookIn(42, noon - 1)], decisions: [] },
     ids = () => numbersIn(log, noon).map(({ id }) => id);

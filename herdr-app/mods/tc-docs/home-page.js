@@ -25,7 +25,7 @@ import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agen
 import { bareLand, hasWords, stepOf } from "./home-agents.js";
 import { landedOf } from "./asked-landed.js";
 import { ideas } from "./home-ideas.js";
-import { dayLine, today } from "./home-numbers.js";
+import { dayLine, today } from "./home-today.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";

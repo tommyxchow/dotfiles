@@ -163,7 +163,7 @@ export function gridOf(room, weeks) {
     left = (week) => from + week * pitch - (week < weeks - 1 ? NOW_GAP : 0);
   return { wide, pitch, size, round: size > 14 ? 4 : 3, tall: 7 * pitch - SQUARE_GAP, left, months: wide - NOW };
 }
-// The day drawn over Home's side column (home-numbers.js), as tall on every day: `half` for what's over its line and as much for what's under it, then the
+// The day drawn over Home's side column (home-today.js), as tall on every day: `half` for what's over its line and as much for what's under it, then the
 // names of the hours, and the numbers of the day, each a large one over two lines of words.
 const HALF = 54;
 export const DAY = {

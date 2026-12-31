@@ -60,7 +60,7 @@ import { groundUnder } from "./side/hills-strip.js";
 import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";
-import { today } from "./docs/home-numbers.js";
+import { today } from "./docs/home-today.js";
 import { shadesOf } from "./docs/home-grid.js";
 import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
