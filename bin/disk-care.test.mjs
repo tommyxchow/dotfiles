@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { daysIn, lastCount } from "../herdr-app/mods/tc-side/disk-days.mjs";
+import { applyLimits, count, countJob, limitsOf, over, sizeOf } from "./disk-care.mjs";
+
+const DAY = 864e5,
+  GB = 2 ** 30,
+  NOW = Date.parse("2027-06-01T12:00:00Z");
+const write = (file, text = "x", daysAgo = 0) => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  const at = new Date(NOW - daysAgo * DAY);
+  utimesSync(file, at, at);
+  return file;
+};
+const old = (dir, daysAgo) => {
+  const at = new Date(NOW - daysAgo * DAY);
+  utimesSync(dir, at, at);
+};
+const place = () => {
+  const home = tempFolder("disk-care-"),
+    temp = join(home, "temp");
+  mkdirSync(temp);
+  return { home, temp, state: join(home, ".local/state") };
+};
+const day = (at, kinds, more = {}) => ({ at, free: 500 * GB, total: 1000 * GB, kinds, cut: [], ...more });
+const saved = (home, days) =>
+  write(join(home, ".local/state/disk-care/days.jsonl"), `${days.map((one) => JSON.stringify(one)).join("\n")}\n`);
+
+test("a file with two names counts once, and nothing behind a link counts", async () => {
+  const { home } = place(),
+    file = write(join(home, "a/one.bin"), "x".repeat(1000));
+  linkSync(file, join(home, "a/again.bin"));
+  write(join(home, "elsewhere/big.bin"), "x".repeat(5000));
+  symlinkSync(join(home, "elsewhere"), join(home, "a/out"), "junction");
+  write(join(home, "a/not/this.bin"), "x".repeat(300));
+  assert.deepEqual(await sizeOf([join(home, "a"), join(home, "none")], { but: [join(home, "a/not")] }), {
+    bytes: 1000,
+    files: 1,
+    cut: false,
+  });
+});
+
+test("what's past its limit goes, and what changed since, is named otherwise or was there before stays", () => {
+  const { home, temp, state } = place(),
+    tries = join(state, "herdr-core"),
+    make = (name, daysAgo, inside = daysAgo) => {
+      write(join(tries, name, "log"), "x", inside);
+      old(join(tries, name), daysAgo);
+    };
+  make("try-1-1", 8);
+  make("try-2-2", 6);
+  make("try-3-3", 8, 1); // Its window still writes.
+  make("mine", 100);
+  make("try-4-4", 300);
+  const dropped = applyLimits(limitsOf(home, temp), { now: NOW, since: NOW - 200 * DAY });
+  assert.deepEqual(readdirSync(tries).sort(), ["mine", "try-2-2", "try-3-3", "try-4-4"]);
+  assert.deepEqual(dropped, { "herdr-core": 1 });
+});
+
+test("a full log is set aside whole, and at most one old one is kept", () => {
+  const { home } = place(),
+    log = join(home, "windows.log"),
+    drop = (since) => applyLimits([{ at: log, mb: 1 }], { now: NOW, since });
+  write(log, "a".repeat(2 ** 20 - 1));
+  assert.deepEqual(drop(0), {});
+  write(log, "b".repeat(2 ** 20));
+  assert.deepEqual(drop(0), { "windows.log": 1 });
+  assert.equal(readFileSync(`${log}.old`, "utf8")[0], "b");
+  write(log, "c".repeat(2 ** 20), 5);
+  // What was written before the limits waits for a yes, and an old log can hold some of it whatever its own time says.
+  assert.deepEqual(drop(NOW - 100 * DAY), {});
+  assert.deepEqual(drop(0), { "windows.log": 1 });
+  assert.deepEqual(
+    [readFileSync(`${log}.old`, "utf8")[0], readdirSync(home).sort()],
+    ["c", ["temp", "windows.log.old"]],
+  );
+});
+
+test("one old picture keeps a set that something new was put in, and a store that's a link is left alone", () => {
+  const { home } = place(),
+    sets = join(home, "photos"),
+    limits = [{ at: sets, days: 30 }],
+    drop = () => applyLimits(limits, { now: NOW, since: NOW - 100 * DAY });
+  write(join(sets, "shop/before.png"), "x", 120);
+  write(join(sets, "shop/after.png"), "x", 40);
+  old(join(sets, "shop"), 40);
+  assert.deepEqual(drop(), {});
+  write(join(home, "elsewhere/mine/a.txt"), "x", 50);
+  old(join(home, "elsewhere/mine"), 50);
+  symlinkSync(join(home, "elsewhere"), join(home, "linked"), "junction");
+  assert.deepEqual(applyLimits([{ at: join(home, "linked"), days: 30 }], { now: NOW, since: 0 }), {});
+  assert.deepEqual(readdirSync(join(home, "elsewhere")), ["mine"]);
+});
+
+test(
+  "one in use stays whole, and one a stopped run had begun with goes",
+  { skip: process.platform !== "win32" && "only Windows holds a folder a program is in" },
+  async () => {
+    const { home } = place(),
+      cores = join(home, "cores"),
+      one = join(cores, "try-1-1");
+    write(join(one, "a/log"), "x", 9);
+    write(join(one, "b"), "x", 9);
+    write(join(cores, ".gone-try-2-2/log"));
+    write(join(cores, ".gone-theirs/log"));
+    for (const dir of [join(one, "a"), one]) old(dir, 9);
+    const child = spawn(process.execPath, ["-e", "console.log('up'); setInterval(() => {}, 1e3)"], {
+      cwd: join(one, "a"),
+    });
+    await once(child.stdout, "data");
+    const drop = () => applyLimits([{ at: cores, only: /^try-/, days: 7 }], { now: NOW, since: 0 });
+    try {
+      assert.deepEqual(drop(), { cores: 1 });
+      assert.deepEqual(
+        [readdirSync(cores), readdirSync(one).sort()],
+        [
+          [".gone-theirs", "try-1-1"],
+          ["a", "b"],
+        ],
+      );
+    } finally {
+      child.kill();
+      await once(child, "exit");
+    }
+    assert.deepEqual([drop(), readdirSync(cores)], [{ cores: 1 }, [".gone-theirs"]]);
+  },
+);
+
+test("a count has every kind apart, and Temp without the sessions' scratch", async () => {
+  const { home, temp } = place();
+  write(join(temp, "claude/s/1/scratchpad/a"), "x".repeat(700));
+  write(join(temp, "left/b"), "x".repeat(50));
+  write(join(home, ".herdr/worktrees/app/one/c"), "x".repeat(20));
+  write(join(home, "docs/d.md"), "x".repeat(9));
+  const now = await count({ home, temp, now: NOW });
+  assert.deepEqual(
+    { ...now.kinds, state: 0, packages: 0 },
+    { scratch: 700, temp: 50, folders: 20, chats: 0, state: 0, docs: 9, packages: 0 },
+  );
+  assert.ok(now.free > 0 && now.total > now.free);
+  assert.equal(daysIn(home).length, 1);
+});
+
+test("counting again and again keeps one small file", async () => {
+  const { home, temp, state } = place();
+  saved(
+    home,
+    Array.from({ length: 450 }, (_, i) => day(NOW - (450 - i) * DAY, { docs: i })),
+  );
+  for (let i = 0; i < 3; i++) await count({ home, temp, now: NOW + i });
+  assert.equal(daysIn(home).length, 400);
+  assert.deepEqual(readdirSync(join(state, "disk-care")).sort(), ["days.jsonl", "days.jsonl.lock"]);
+});
+
+test("the change is since a week before, and nothing is said of one without a week or that was cut off", () => {
+  const { home } = place();
+  assert.equal(lastCount(home), null);
+  saved(home, [day(NOW - 3 * DAY, { docs: 5 }), day(NOW, { docs: 9 })]);
+  assert.equal(lastCount(home).week, null);
+  saved(home, [
+    day(NOW - 9 * DAY, { docs: 1 }),
+    day(NOW - 8 * DAY, { docs: 2, scratch: 10 }),
+    day(NOW - 7 * DAY, { docs: 0 }, { cut: ["docs"] }),
+    day(NOW, { docs: 9, scratch: 4 }),
+  ]);
+  const { all, week, weeks } = lastCount(home);
+  assert.deepEqual([all, week, weeks], [13, 1, { docs: 7, scratch: -6 }]);
+  saved(home, [day(NOW - 8 * DAY, { docs: 2 }), day(NOW, { docs: 1 }, { cut: ["docs"] })]);
+  assert.equal(lastCount(home).week, null);
+  // A line a full disk cut off is passed over.
+  writeFileSync(join(home, ".local/state/disk-care/days.jsonl"), `${JSON.stringify(day(NOW, { docs: 3 }))}\n{"at":`);
+  assert.equal(lastCount(home).all, 3);
+});
+
+test("HQ hears of a kind past its size and of a disk that's nearly full, once for each step", () => {
+  const { home, temp } = place(),
+    names = () => over({ home, temp }).map(([name]) => name);
+  saved(home, [day(NOW, { docs: 4 * GB })]);
+  assert.deepEqual(names(), []);
+  saved(home, [day(NOW, { docs: 6 * GB, scratch: 184 * GB }, { free: 20 * GB })]);
+  assert.deepEqual(names(), ["disk free low", "disk scratch 3", "disk docs 1"]);
+  assert.match(over({ home, temp })[1][1], /Scratch of sessions takes 184 GB, past the 60 GB/);
+  saved(home, [day(NOW, {}, { free: 14 * GB })]);
+  assert.deepEqual(names(), ["disk free full"]);
+});
+
+test("the daily job is due a day after it was set up, and a day after a count that failed", async () => {
+  const { home } = place();
+  let ran = 0;
+  const job = countJob({
+    home,
+    work: async () => {
+      ran++;
+      throw new Error("full");
+    },
+  });
+  assert.equal(job.due(), Infinity);
+  const due = join(home, ".local/state/disk-care/due");
+  assert.ok(Number(readFileSync(due, "utf8")) > Date.now());
+  writeFileSync(due, "5");
+  assert.equal(job.due(), 5);
+  await assert.rejects(job.run());
+  assert.equal(ran, 1);
+  assert.ok(job.due() > Date.now() + 0.9 * DAY);
+});
+
+test("a history that can't be read isn't begun again", async () => {
+  const { home, temp, state } = place();
+  mkdirSync(join(state, "disk-care/days.jsonl"), { recursive: true });
+  await assert.rejects(count({ home, temp, now: NOW }));
+});

@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { sendJob } from "./docs-backup.mjs";
+import { countJob } from "./disk-care.mjs";
 import { packJob } from "./docs-pictures.mjs";
 import { titleIn, transcriptTail } from "./transcript.mjs";
 import { isDue, runWhenAway } from "./when-away.mjs";
@@ -566,6 +567,7 @@ const JOBS = [
       return promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), "trim"], { windowsHide: true });
     },
   },
+  countJob(), // Last, since the others change what it counts.
 ];
 function startDaily() {
   if (!isDue(JOBS, { waiting: WAITING })) return;

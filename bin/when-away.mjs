@@ -1,5 +1,5 @@
 // when-away: runs the docs' daily jobs while nobody is at the computer, one after the other: packing pictures (docs-pictures.mjs),
-// the send to GitHub (docs-backup.mjs) and dropping old pictures (docs-history.mjs). They slowed the computer while I worked
+// the send to GitHub (docs-backup.mjs), dropping old pictures (docs-history.mjs) and counting what's on the disk (disk-care.mjs). They slowed the computer while I worked
 // (my ask, 2026-12-25).
 //
 // Away is ten minutes with no key and no pointer, or HQ's autopilot. A job two days late runs anyway. docs-history's hook starts one waiter

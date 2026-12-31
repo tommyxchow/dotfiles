@@ -44,6 +44,9 @@ look_red() {
   return "$missed"
 }
 
+# What our own setup takes on the disk, once a kind is past its size, and a disk that's nearly full. It reads the last daily count.
+look_disk() { ! command -v disk-care >/dev/null || disk-care over 2>/dev/null; }
+
 # who: the names of the sessions open here and in the cloud, and the branches they're on, one a line.
 who() {
   local cwd name
@@ -234,7 +237,7 @@ loose() {
   set -m
   (
     who >"$at/who.new" && tr -d '\r' <"$at/who.new" >"$at/who" && : >"$at/who.ok"
-    for one in branches requests unread; do { "look_$one" >"$at/$one.out" && : >"$at/$one.ok"; } & done
+    for one in branches requests unread disk; do { "look_$one" >"$at/$one.out" && : >"$at/$one.ok"; } & done
     wait
   ) &
   pids="$!"
@@ -248,12 +251,12 @@ loose() {
     done
   done
   wait
-  for one in red branches requests unread; do tr -d '\r' <"$at/$one.out"; done 2>/dev/null >"$at/all"
+  for one in red branches requests unread disk; do tr -d '\r' <"$at/$one.out"; done 2>/dev/null >"$at/all"
   [ -n "$to" ] || { cut -f2- "$at/all" | grep .; return; }
   [ -f "$told" ] || : >"$told"
   awk -F '\t' 'FILENAME == ARGV[1] { told[$0] = 1; next } !($1 in told) && $2 != "" { sub(/^[^\t]*\t/, ""); print }' "$told" "$at/all" >"$at/new"
   # What a look that failed had told stays told.
-  for one in red branches requests unread; do
+  for one in red branches requests unread disk; do
     [ -e "$at/$one.ok" ] || case "$one" in branches) grep '^branch ' "$told" ;; requests) grep '^request ' "$told" ;; *) grep "^$one " "$told" ;; esac
   done >"$at/told"
   cut -f1 "$at/all" >>"$at/told"

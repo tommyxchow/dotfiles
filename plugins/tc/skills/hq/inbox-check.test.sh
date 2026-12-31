@@ -255,6 +255,8 @@ esac
 EOF2
 printf '#!/usr/bin/env bash\ncat "$STUB/terminals"\n' >"$stub/bin/hc"
 printf '#!/usr/bin/env bash\ncase "$1" in list) cat "$STUB/cloud" ;; unread) cat "$STUB/unread" ;; esac\n' >"$stub/bin/cloud-sessions"
+printf '#!/usr/bin/env bash\n[ "$1" = over ] && cat "$STUB/disk"\n' >"$stub/bin/disk-care"
+printf 'disk scratch 3\tdisk: Scratch of sessions takes 184 GB\n' >"$stub/disk"
 chmod +x "$stub/bin"/*
 loose() { HOME="$home" HERDR_APP_HOME="" HC_TERMINAL_ID=t1 PATH="$stub/bin:$PATH" bash "$here/inbox-check.sh" loose "$@"; }
 
@@ -326,6 +328,7 @@ echo done >"$hq/closes/old.md" && echo done >"$hq/closes/nav.md" && echo done >"
 touch -t 202001010000 "$hq/closes/old.md" "$hq/closes/nav.md"
 
 out=$(loose)
+has "disk: Scratch of sessions takes 184 GB" "what our own setup piles up is named"
 has "Home: request 45 from Ideas" "Start with no HQ waits for pickup"
 lacks "Home: request 11 " "the board already names the request"
 lacks "Home: request 46 " "a live worker has the request"
@@ -399,6 +402,7 @@ has "me/in-open" "what only an open pull request held is named once that's close
 
 # On a computer with no HQ, no log and nothing of Herdr's.
 printf '#!/usr/bin/env bash\nexit 1\n' | tee "$stub/bin/hc" >"$stub/bin/gh"
+: >"$stub/disk"
 home="$tmp/nothing"
 mkdir -p "$home"
 out=$(loose) && [ -z "$out" ] || { echo "FAIL  with nothing there it says nothing, got: $out"; failed=1; }

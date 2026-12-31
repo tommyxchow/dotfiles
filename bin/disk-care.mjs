@@ -1,0 +1,296 @@
+#!/usr/bin/env node
+// disk-care: what our own setup takes on this disk, by kind, and the limits that keep it from growing for good.
+//
+//   disk-care          the last count: each kind, how it changed in a week, and which are past their size
+//   disk-care count    counts now, which takes minutes, and drops what's past its limit
+//   disk-care over     what HQ hears of, "<its name><tab><words>" (inbox-check.sh asks once an hour)
+//
+// docs-history's daily run does the count while nobody is at the computer, so nothing of this runs by itself. A line a day goes in
+// ~/.local/state/disk-care/days.jsonl, and the Machine card shows the last one.
+//
+// To add a store of ours, give it a line in limitsOf, with what set the number. A new kind goes in kindsOf. Nothing here follows a link.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { daysFile, daysIn, lastCount } from "../herdr-app/mods/tc-side/disk-days.mjs";
+import { LOW, roomOf } from "../herdr-app/mods/tc-side/disk-room.js";
+import { hold, replaceFile } from "./replace-file.mjs";
+
+const DAY = 864e5,
+  GB = 2 ** 30;
+// A count that takes longer is cut off and says so. The whole of it took about 6 minutes here with 2 million files.
+const MOST_MS = 15 * 60_000;
+// A year of days, about 80 KB.
+const LINES = 400;
+// Tommy said on December 30 that nothing but finished work folders is deleted before a yes, so a limit counts only for what was
+// written after it went live. Once what's older has its yes, this line and its use go.
+const SINCE = Date.parse("2026-12-31T00:00:00-08:00");
+const places = (home, temp) => {
+  const at = (...parts) => path.join(home, ...parts),
+    local = at("AppData/Local"),
+    scratch = [path.join(temp, "claude"), path.join(temp, "opencode"), `/private/tmp/claude-${process.getuid?.()}`];
+  return { at, local, scratch, state: at(".local/state") };
+};
+
+// What's counted, each with its size in GB past which HQ hears of it. All are guesses, about twice what a week of work leaves once
+// old things go, but for packages, which is what they took on December 30.
+export function kindsOf(home, temp) {
+  const { at, local, scratch, state } = places(home, temp);
+  return [
+    { id: "scratch", name: "Scratch of sessions", most: 60, at: scratch },
+    { id: "temp", name: "The rest of Temp", most: 20, at: [temp], but: scratch },
+    { id: "folders", name: "Work folders", most: 120, at: [at(".herdr/worktrees"), at(".herdr/held")] },
+    {
+      id: "chats",
+      name: "Chats",
+      most: 45,
+      at: [at(".claude/projects"), at(".claude2/projects"), at(".codex/sessions"), at(".local/share/opencode")],
+    },
+    { id: "state", name: "What Herdr and HQ keep", most: 25, at: [state] },
+    { id: "docs", name: "Docs", most: 5, at: [at("docs")] },
+    {
+      id: "packages",
+      name: "Packages",
+      most: 25,
+      at: [
+        ...["pnpm", "pnpm-cache", "Pub/Cache", "ms-playwright", "uv"].map((name) => path.join(local, name)),
+        ...[".bun/install/cache", ".gradle", ".pub-cache", ".cache/uv", ".cache/ms-playwright"].map((name) => at(name)),
+        ...["pnpm", "Caches/pnpm", "Caches/ms-playwright"].map((name) => at("Library", name)),
+      ],
+    },
+  ];
+}
+
+// What our setup writes that nothing else ends. `days` is since anything in it last changed. A log that reaches `mb` is set aside whole as
+// <name>.old, in place of the one before, so there are never more than two and no line is lost while a program adds one.
+// 90 days is what Activity keeps, and what Analytics and a retro can look back at.
+// hq/model-jobs.jsonl isn't here: Analytics reads all of it, and it grows by some 10 KB a day.
+export function limitsOf(home, temp) {
+  const { local, state: kept } = places(home, temp),
+    state = (name) => path.join(kept, name),
+    core = { only: /^try-\d+-\d+$/, days: 7 };
+  return [
+    // A private window's own core. One that's still open writes in its folder.
+    { at: state("herdr-core"), ...core },
+    { at: path.join(local, "herdr-core"), ...core },
+    // The before of a screen, looked at while a task runs. Tasks here take days, not weeks.
+    { at: state("herdr-photos"), days: 30 },
+    { at: path.join(temp, "herdr-labels"), days: 30 },
+    { at: state("cloud-sessions/noted"), only: /\.json$/, days: 90 },
+    { at: state("herdr-used"), only: /^\d{4}-\d\d-\d\d\.json$/, days: 90 },
+    { at: state("tldr/reports"), only: /\.json$/, days: 90 },
+    { at: state("hq/closes/seen"), days: 90 },
+    { at: state("hq/closes-archive"), days: 90 },
+    // The pictures picture.mjs makes to look at. Not mktemp's tmp.*, since any program's script can have made those.
+    { at: temp, only: /^check-[0-9a-f]{8}-.*\.png$/, days: 7 },
+    // Read for what went wrong lately, and the retro counts a day's lines in the second. The first grows by 40 KB a day, the others by less.
+    { at: state("herdr-windows/log.jsonl"), mb: 1 },
+    { at: state("herdr-leftovers.jsonl"), mb: 1 },
+    { at: state("hq/unlist.log"), mb: 1 },
+    { at: state("hq/restart.log"), mb: 1 },
+  ];
+}
+
+const lstat = (at, options) => {
+  try {
+    return fs.lstatSync(at, options);
+  } catch {
+    return null; // Gone while this ran, or not ours to read.
+  }
+};
+const listed = (at) => {
+  try {
+    return fs.readdirSync(at, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+};
+
+// The bytes under these places. A file with several names (a package linked into many projects) counts once.
+export async function sizeOf(tops, { but = [], until = Infinity, seen = new Set() } = {}) {
+  const left = tops.filter((at) => lstat(at)?.isDirectory()),
+    skip = new Set(but.map((at) => path.resolve(at)));
+  let bytes = 0,
+    files = 0;
+  while (left.length) {
+    if (Date.now() > until) return { bytes, files, cut: true };
+    const at = left.pop();
+    for (const one of listed(at)) {
+      const its = path.join(at, one.name);
+      if (one.isSymbolicLink() || skip.has(its)) continue;
+      if (one.isDirectory()) {
+        left.push(its);
+        continue;
+      }
+      const stat = lstat(its, { bigint: true });
+      if (!stat) continue;
+      if (stat.nlink > 1n) {
+        const id = `${stat.dev}:${stat.ino}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      bytes += Number(stat.size);
+      files++;
+    }
+  }
+  return { bytes, files, cut: false };
+}
+
+// When the oldest file in it was written, and when anything in it last changed.
+function timesOf(at) {
+  const left = [at],
+    times = { first: Infinity, last: 0 };
+  while (left.length) {
+    const its = left.pop(),
+      stat = lstat(its);
+    if (!stat) continue;
+    times.last = Math.max(times.last, stat.mtimeMs);
+    if (stat.isDirectory()) left.push(...listed(its).map(({ name }) => path.join(its, name)));
+    else times.first = Math.min(times.first, stat.mtimeMs);
+  }
+  return times;
+}
+
+// Drops what's past its limit, and gives how many of each went.
+const GONE = ".gone-";
+export function applyLimits(limits, { now = Date.now(), since = SINCE } = {}) {
+  const dropped = {},
+    drop = (at, its) => {
+      const aside = path.join(at, `${GONE}${path.basename(its)}`);
+      // Windows won't rename a folder something is open in, so one in use stays whole.
+      if (its !== aside) fs.renameSync(its, aside);
+      fs.rmSync(aside, { recursive: true, force: true });
+      dropped[path.basename(at)] = (dropped[path.basename(at)] ?? 0) + 1;
+    };
+  for (const { at, only, days, mb } of limits) {
+    const its = lstat(at);
+    try {
+      if (mb && its?.isFile() && its.size >= mb * 2 ** 20) {
+        const old = `${at}.old`;
+        if (since && lstat(old)) continue; // Its time is its last line's, so it can hold lines from before.
+        replaceFile(at, old);
+        dropped[path.basename(at)] = 1;
+      }
+    } catch {
+      /* A program has it open: the next day tries again. */
+    }
+    // A store that is itself a link leads to a place that may not be ours.
+    if (!days || !its?.isDirectory()) continue;
+    for (const { name } of listed(at)) {
+      const one = path.join(at, name),
+        begun = name.startsWith(GONE);
+      if (only && !only.test(begun ? name.slice(GONE.length) : name)) continue;
+      const { first, last } = begun ? {} : timesOf(one);
+      if (!begun && (Math.min(first, last) < since || now - last < days * DAY)) continue;
+      try {
+        drop(at, one);
+      } catch {
+        /* In use: the next day tries again. */
+      }
+    }
+  }
+  return dropped;
+}
+
+export async function count({ home = os.homedir(), temp = os.tmpdir(), now = Date.now(), since } = {}) {
+  const file = daysFile(home);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const free = hold(`${file}.lock`);
+  if (!free) throw new Error("another count is running");
+  try {
+    const dropped = applyLimits(limitsOf(home, temp), { now, since });
+    const until = Date.now() + MOST_MS,
+      seen = new Set(),
+      kinds = {},
+      cut = [];
+    for (const kind of kindsOf(home, temp)) {
+      const size = await sizeOf(kind.at, { but: kind.but, until, seen });
+      kinds[kind.id] = size.bytes;
+      if (size.cut) cut.push(kind.id);
+    }
+    const disk = fs.statfsSync(home),
+      day = { at: now, free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize, kinds, cut, dropped };
+    const days = [...daysIn(home), day].slice(-LINES);
+    fs.writeFileSync(`${file}.next`, `${days.map((one) => JSON.stringify(one)).join("\n")}\n`);
+    replaceFile(`${file}.next`, file);
+    return day;
+  } finally {
+    free();
+  }
+}
+
+const gb = (bytes) => `${(bytes / GB).toFixed(Math.abs(bytes) < 10 * GB ? 1 : 0)} GB`;
+const grew = (bytes) => (bytes === null ? "" : `, ${bytes < 0 ? "down" : "up"} ${gb(Math.abs(bytes))} in a week`);
+
+// A name for each that changes only when it's worth hearing again: at each further time over its size.
+export function over({ home = os.homedir(), temp = os.tmpdir() } = {}) {
+  const last = lastCount(home);
+  if (!last) return [];
+  const found = kindsOf(home, temp)
+    .filter(({ id, most }) => last.kinds[id] > most * GB)
+    .map(({ id, name, most }) => [
+      `disk ${id} ${Math.floor(last.kinds[id] / (most * GB))}`,
+      `disk: ${name} takes ${gb(last.kinds[id])}${grew(last.weeks[id])}, past the ${most} GB it should stay under. The kinds and what clears each: bin/disk-care.mjs`,
+    ]);
+  if (roomOf(last.free))
+    found.unshift([
+      `disk free ${roomOf(last.free)}`,
+      `disk: only ${gb(last.free)} is free, and under ${LOW / GB} builds and Git start to fail`,
+    ]);
+  return found;
+}
+
+// For docs-history's daily run (when-away.mjs), which waits until nobody is at the computer.
+export function countJob({ home = os.homedir(), work } = {}) {
+  const due = path.join(home, ".local/state/disk-care/due"),
+    next = (after) => fs.writeFileSync(due, String(Date.now() + after));
+  return {
+    due() {
+      if (fs.existsSync(due)) return Number(fs.readFileSync(due, "utf8")) || 0;
+      fs.mkdirSync(path.dirname(due), { recursive: true });
+      next(DAY); // As the other jobs do, so a computer that's just set up is left alone.
+      return Infinity;
+    },
+    async run() {
+      next(DAY); // First, so one that fails waits for tomorrow too.
+      await (
+        work ??
+        (() => promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), "count"], { windowsHide: true }))
+      )();
+    },
+  };
+}
+
+async function main([command, ...rest]) {
+  if (rest.length || ![undefined, "count", "over"].includes(command)) {
+    console.error("usage: disk-care [count | over]");
+    return 2;
+  }
+  if (command === "over") {
+    for (const line of over()) console.log(line.join("\t"));
+    return 0;
+  }
+  if (command === "count") await count();
+  const last = lastCount();
+  if (!last) {
+    console.log(
+      "Nothing is counted yet. The first count comes when nobody is at the computer, or now with: disk-care count",
+    );
+    return 0;
+  }
+  console.log(
+    `${gb(last.all)} is ours${grew(last.week)}, and ${gb(last.free)} of ${gb(last.total)} is free, ${new Date(last.at).toLocaleString()}`,
+  );
+  for (const { id, name, most } of kindsOf(os.homedir(), os.tmpdir()))
+    console.log(
+      `- ${name}: ${gb(last.kinds[id] ?? 0)}${grew(last.weeks[id] ?? null)}${last.kinds[id] > most * GB ? `, past its ${most} GB` : ""}${last.cut?.includes(id) ? ", and the count was cut off" : ""}`,
+    );
+  const gone = Object.entries(last.dropped ?? {});
+  if (gone.length) console.log(`Dropped past their limit: ${gone.map(([name, n]) => `${n} of ${name}`).join(", ")}`);
+  return 0;
+}
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)))
+  process.exitCode = await main(process.argv.slice(2));
