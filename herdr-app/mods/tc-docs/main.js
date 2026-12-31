@@ -1806,8 +1806,11 @@ export default class Docs extends View {
     if (!typed || !keeps.mine(typed) || typed.to) return;
     const { box, held } = typed.was,
       page = keyNow(typed.was.page), // Its doc can have gone to another folder since.
-      overdue = keeps.overdue(typed);
-    if (!this.docs) {
+      overdue = keeps.overdue(typed),
+      words =
+        box === "request" ? this.home.notes : box !== "own" ? null : page === HOME ? this.home.typing : this.writing;
+    // These boxes need none of the docs, and with docs that couldn't be read what's typed there would be let go.
+    if (!this.docs && !words) {
       if (overdue) {
         keeps.give(typed);
         cx.notify();
@@ -1827,13 +1830,12 @@ export default class Docs extends View {
     if (there && held && held.hash === doc?.hash) this.held = held; // The box stays where it was in the view.
     if (box === "note" && doc) this.answers.typeOn(doc, typed);
     else if (box === "comment" && doc) this.comments.typeOn(doc, typed);
-    else if (box === "own" && there) {
+    else if (words) {
       // Its card opens first, and the box is there from the draw after.
-      if (page === HOME) this.home.asks.open = this.home.typing.found(typed.was)?.id ?? this.home.asks.open;
-      if (!(page === HOME ? this.home.typing : this.writing).typeOn(typed, overdue, cx)) return cx.notify();
-    } else if (box === "request" && there && page === HOME) {
-      this.home.list.turn(typed.was.request, true); // As for a question's card.
-      if (!this.home.notes.typeOn(typed, overdue, cx)) return cx.notify();
+      if (there && box === "request") this.home.list.turn(typed.was.request, true);
+      else if (there && page === HOME)
+        this.home.asks.open = this.home.typing.found(typed.was)?.id ?? this.home.asks.open;
+      if (!words.typeOn(typed, overdue || !there, cx)) return cx.notify(); // You went to another page meanwhile, so they're kept right away.
     } else if (box === "doc" && doc && there) {
       this.search.open = true;
       keeps.give(typed, this.search.input, (words) => {

@@ -67,6 +67,26 @@ for (const [place, key] of [
       await restarts(it);
       assert.ok(isSomewhere(page, "w1"));
     }));
+// As Docs starts over, with docs that can't be read, as here none ever are, or with you on another page by the time it has.
+for (const place of ["request 1", "question 10"])
+  for (const isElsewhere of [false, true])
+    test(`words typed on Home for ${place} as Docs starts over are kept, ${isElsewhere ? "though you go to another page" : "with no docs to read"}`, () =>
+      inWindow(async (it, page) => {
+        const { docs } = page.by;
+        await opens(it, page, place, "docs");
+        await it.type("w1");
+        await it.pass(1500);
+        await it.starts();
+        await it.pass(20);
+        assert.ok(await it.type("w2"));
+        if (isElsewhere) {
+          docs.view.show("activity", docs.cx, true);
+          it.keyboard.box.blur();
+        }
+        await it.pass(12_000);
+        await restarts(it);
+        assert.ok(isSomewhere(page, "w2"));
+      }));
 // With two windows both sidebars start alike, and both go on with what you were typing. The obvious fix, that only one of them has it, loses words
 // where that one is hidden or closes, so the cases below go together. Tried on 12/26 and taken out again.
 const TWO_START_ALIKE = "both windows go on with the words you were typing as the sidebar starts over";
