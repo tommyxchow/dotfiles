@@ -207,6 +207,18 @@ test("an OpenCode worker calls for no OpenAI sign-in unless builders.md names it
   writeFileSync(own, "The OpenAI plan is over. Sonnet is on trial.");
   await look(80);
   assert.deepEqual(await look(85), []);
+  // A row counts through its last day, and no longer.
+  const row = (days) =>
+    writeFileSync(
+      own,
+      `| Tests | Astra from \`openai\` | ${new Date(now + days * 86400000).toLocaleDateString("sv")} |\n`,
+    );
+  row(-1);
+  await look(150);
+  assert.deepEqual(await look(155), []);
+  row(1);
+  await look(220);
+  assert.match((await look(225)).join(" "), /OpenAI/);
 });
 
 test("a failed MCP list cannot clear a confirmed connection warning", async (t) => {

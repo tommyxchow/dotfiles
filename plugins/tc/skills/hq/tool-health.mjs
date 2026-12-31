@@ -183,11 +183,15 @@ export async function check(state, ask = run, now = Date.now(), start = false) {
     const terminals = await ask("hc", "ls", "--json")
       .then(JSON.parse)
       .catch(() => null);
-    // Only a computer whose own builders.md gives work to the provider `openai` needs that sign-in.
-    const builders = join(state, "builders.md");
+    // Only a computer whose own builders.md gives work to the provider `openai` needs that sign-in, and a row there ends
+    // with the last day it counts.
+    const builders = join(state, "builders.md"),
+      today = new Date(now).toLocaleDateString("sv");
     const astra =
       existsSync(builders) &&
-      /\bopenai\b/.test(readFileSync(builders, "utf8")) &&
+      readFileSync(builders, "utf8")
+        .split("\n")
+        .some((line) => /\bopenai\b/.test(line) && !(/(\d{4}-\d\d-\d\d)\s*\|\s*$/.exec(line)?.[1] < today)) &&
       (terminals?.terminals?.some(
         (t) => t.parent === process.env.HC_TERMINAL_ID && t.agent === "opencode" && (t.state ?? "live") === "live",
       ) ??
