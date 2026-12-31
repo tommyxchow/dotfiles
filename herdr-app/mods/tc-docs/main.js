@@ -1097,6 +1097,7 @@ export default class Docs extends View {
       this.contents = false;
       this.contentsScroll = ScrollHandle.new();
       this.outlineScroll = ScrollHandle.new();
+      this.startsOver = 0; // How often a doc was picked, since its list then starts over.
       this.listAway = null;
       this.laidOut = null;
       this.glide = new Glide();
@@ -2583,6 +2584,7 @@ export default class Docs extends View {
     this.clips.leave();
     if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
+    this.startsOver++;
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
     if (doc && to !== this.active) this.spread.delete(key);
     if (to !== this.active) this.picked = null; // On the one that's up, what's selected stays selected.
@@ -9717,23 +9719,28 @@ export default class Docs extends View {
   }
 
   // With no `onPick` they are only words, for a list on its way out.
+  // Which heading shows those under it: the one of the section you're in, unless you opened or closed one there.
+  opensUnder(doc, section) {
+    const was = this.unrolled;
+    return was?.key === doc.key && was.hash === doc.hash && was.section === section ? was.open : section;
+  }
   sectionLinks(t, doc, onPick, { section, sub: reading } = this.drawnSection) {
     // The sub-headings of the section being read open under it as the ones before fold away.
     const was = this.unrolled,
       name = (at) => `under-${doc.key}|${at}`,
       same = was?.key === doc.key && was.hash === doc.hash,
-      open = same && was.section === section ? was.open : section,
+      open = this.opensUnder(doc, section),
       show = (next, cx) => {
-        const old = this.unrolled.open;
+        const old = this.unrolled ? this.unrolled.open : section; // None since the doc was picked again, which leaves what's drawn.
         if (old !== next) {
-          if (old >= 0) this.motion.fold(name(old), false, cx);
-          if (next >= 0) this.motion.fold(name(next), true, cx);
+          if (old >= 0) t.motion.fold(name(old), false, cx);
+          if (next >= 0) t.motion.fold(name(next), true, cx);
         }
         this.unrolled = { key: doc.key, hash: doc.hash, section, open: next };
       };
     if (!same) this.unrolled = { key: doc.key, hash: doc.hash, section, open };
     else show(open, t.motion.cx);
-    const rows = outlineOf(doc.blocks, (at) => at === open || this.motion.folds.has(name(at)), {
+    const rows = outlineOf(doc.blocks, (at) => at === open || t.motion.folds.has(name(at)), {
       changed: (i) => Boolean(this.tinted[i]),
       questions: this.answers.standings(doc),
       over: doc.top?.at,
@@ -9847,7 +9854,7 @@ export default class Docs extends View {
           .flatMap((head, i) => [
             row(head).when(i > 0, (e) => e.mt(2)),
             ...(under.has(head.at)
-              ? this.motion.folded(name(head.at), head.at === open, () => under.get(head.at).map(row), 2)
+              ? t.motion.folded(name(head.at), head.at === open, () => under.get(head.at).map(row), 2)
               : []),
           ]),
       ),
@@ -9855,14 +9862,29 @@ export default class Docs extends View {
   }
 
   // It fades as something wide needs its room or the pane gets too narrow for it. It's behind the page, so what is wide
-  // passes over it while it goes. `shows` is whether it can be pressed.
+  // passes over it while it goes. `shows` is whether it can be pressed. It's in a view of its own: the page draws at each step of a scroll,
+  // and drawing this too took 7ms of the 19 that took (2026-12-31), though it says the same until you're in another section.
   outline(t, doc, left, shows) {
+    const at = this.listAs,
+      changes = [...this.tinted.keys()].filter((i) => this.tinted[i]),
+      look = JSON.stringify([
+        ...[doc.hash, shows, at, this.top(), uiFont(), this.opensUnder(doc, at.section), this.startsOver],
+        ...[changes, changes.filter((i) => this.isWet(i)), this.standings],
+      ]);
+    return this.pairs.views.part(
+      t,
+      `outline-${doc.key}`,
+      (t) => this.outlineIn(t, doc, shows, at),
+      v_flex().absolute().top(0).bottom(0).left(left).w(OUTLINE),
+      { look },
+    );
+  }
+  outlineIn(t, doc, shows, at) {
+    // A press there goes on in the page.
+    const goes = (i) => this.pairs.onPage((cx) => this.jump(doc, i, cx));
     return v_flex()
-      .absolute()
-      .top(0)
-      .bottom(0)
-      .left(left)
-      .w(OUTLINE)
+      .relative()
+      .size_full()
       .child(
         v_flex()
           .id("outline")
@@ -9881,7 +9903,7 @@ export default class Docs extends View {
               .child(
                 div().pb(6).px(16).text_size(typeSize.ui).map(textStyle.group).text_color(t.dim).child("On this page"),
               )
-              .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null, this.listAs)),
+              .children(this.sectionLinks(t, doc, shows ? goes : null, at)),
           ),
       )
       .children(scrollBar(t, "outline", this.outlineScroll));

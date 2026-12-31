@@ -1580,10 +1580,74 @@ test("only sections with children have a chevron, and opening one leaves the rea
     runs(waits, draw, cx);
     assert.ok(!find(draw(), `to-${child}`));
     click(find(draw(), `to-${head}`), cx);
+    await new Promise(setImmediate); // Beside the text it's in a view of its own, and the page does what a press there asks.
     assert.equal(docs.jumpedTo, head);
     assert.ok(!docs.contents);
     if (width > 600) assert.ok(find(draw(), `to-${child}`));
   }
+});
+
+// Its view keeps the presses of its last draw, and picking the doc that's up already changed nothing it's drawn by, so each press threw.
+test("a section and an arrow beside a doc still work once the doc that's up is picked again", async () => {
+  const { docs, draw, cx } = await open(
+    { "one.md": "# One\n\n## Start\n\nHello\n\n## Middle\n\n### Detail\n\nMore\n\n## Last\n\nEnd" },
+    { width: 1700 },
+  );
+  click(find(draw(), `doc-${key("one.md")}`), cx);
+  const middle = docs.doc().blocks.findIndex((b) => b.text === "Middle"),
+    look = () => docs.pairs.views.now.get(`outline-${docs.doc().key}`).look;
+  let page = draw();
+  const was = look();
+  docs.show(docs.active, cx);
+  click(find(page, `expand-${middle}`), cx);
+  assert.equal(docs.unrolled.open, middle);
+  docs.show(docs.active, cx);
+  click(find(page, `to-${middle}`), cx);
+  await new Promise(setImmediate);
+  assert.equal(docs.jumpedTo, middle);
+  docs.show(docs.active, cx);
+  page = draw();
+  assert.notEqual(look(), was, "its headings are as they were at first, so it's drawn again");
+});
+
+// The page draws at each step of a scroll, and the list beside it took 7ms of the 19 (2026-12-31).
+test("the list beside a doc is drawn again for another section, a change or an answer, and not for a step of a scroll", async () => {
+  const { docs, draw, cx } = await open(
+    {
+      "one.md":
+        "# One\n\nVerdict: needs you, 1a.\n\n## Start\n\n**1. Which one?**\n\n- **a) Left** (my pick)\n- **b) Right**\n\n## Middle\n\n### Detail\n\nMore\n\n## Last\n\nEnd",
+    },
+    { width: 1700 },
+  );
+  click(find(draw(), `doc-${key("one.md")}`), cx);
+  const at = (text) => docs.doc().blocks.findIndex((b) => b.text?.startsWith(text)),
+    look = () => {
+      draw();
+      return docs.pairs.views.now.get(`outline-${docs.doc().key}`).look;
+    };
+  const is = (jumpedTo) => {
+    docs.jumpedTo = jumpedTo;
+    return look();
+  };
+  const first = is(at("Start"));
+  assert.equal(is(at("Start") + 1), first, "a step on in the same section");
+  assert.notEqual(is(at("Middle")), first);
+  assert.notEqual(is(at("Detail")), is(at("Middle")), "a heading under it");
+  assert.equal(is(at("Start")), first);
+  const { tinted } = docs;
+  docs.tintedIn = () => docs.doc().blocks.map((_, i) => (i === at("End") ? [] : undefined));
+  const changed = look();
+  assert.notEqual(changed, first, "a change");
+  docs.isWet = () => false;
+  assert.notEqual(look(), changed, "one you have seen by now");
+  docs.tintedIn = () => tinted;
+  assert.equal(look(), first);
+  click(
+    find(draw(), `pick-${at("Which one")}-a`) ??
+      findAll(draw(), (n) => /a$/.test(n.elementId ?? "") && n.handlers?.on_click)[0],
+    cx,
+  );
+  assert.notEqual(look(), first, "an answer");
 });
 
 test("a pull request's link is drawn as it's written and asks where, in a line, a table and a quote, and a row goes to GitHub", async () => {
