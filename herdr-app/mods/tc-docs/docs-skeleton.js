@@ -139,7 +139,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
         ),
     );
   };
-  const row = ({ title, says, date, chip = 0, tail = 0 }) => {
+  const row = ({ title, says, date, times = 0, stage = 0, chip = 0, kinds = chip, tail = 0 }) => {
     const two = tight && title > column - 66;
     return next(
       rowFrame(h_flex(), at)
@@ -159,19 +159,43 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
                     .min_w(0)
                     .gap(10)
                     .items_center()
-                    .child(bar(t, title, typeSize.body, 22))
-                    .when(chip > 0 && !tight, (e) => e.child(block(t, chip, 20, 6).relative().top(2))),
+                    .child(bar(t, title, typeSize.body, 22)),
                 )
-                .child(bar(t, date, typeSize.ui, 22).flex_none().pt(4)),
+                .when(chip + stage > 0 && !tight, (e) =>
+                  e.child(
+                    h_flex()
+                      .flex_none()
+                      .relative()
+                      .top(2)
+                      .gap(8)
+                      .items_center()
+                      .when(stage > 0, (el) => el.child(bar(t, stage, typeSize.small, 20)))
+                      .when(chip > 0, (el) =>
+                        el.child(
+                          h_flex()
+                            .w(kinds)
+                            .child(block(t, chip, 20, 6)),
+                        ),
+                      ),
+                  ),
+                )
+                .child(
+                  h_flex()
+                    .flex_none()
+                    .min_w(times)
+                    .justify_end()
+                    .child(bar(t, date, typeSize.ui, 22).flex_none().pt(4)),
+                ),
             )
             .when(two, (e) => e.child(bar(t, title / 3, typeSize.body, 22)))
-            .when(!short && tight && chip + tail > 0, (e) =>
+            .when(!short && tight && chip + stage + tail > 0, (e) =>
               e.child(
                 h_flex()
                   .h(22)
                   .gap(6)
                   .items_center()
                   .when(chip > 0, (e) => e.child(block(t, chip, 20, 6)))
+                  .when(stage > 0, (e) => e.child(bar(t, stage, typeSize.small, 22)))
                   .when(tail > 0, (e) => e.child(bar(t, tail, typeSize.ui, 22).flex_none().ml_auto())),
               ),
             )

@@ -232,6 +232,18 @@ export async function preparePictures(docs, room, rest) {
   ahead.at = 0;
 }
 
+// Has one picture made that a card is about to show, once at a time for each.
+const cards = (globalThis.tcDocPicturesForCards ??= new Set());
+export async function preparePicture(path, room, rest) {
+  if (cards.has(path) || all.known.get(path)?.name) return;
+  cards.add(path);
+  try {
+    await readyPictures([path], all.room || room, rest, () => {});
+  } finally {
+    cards.delete(path);
+  }
+}
+
 // How large every picture in these docs is, so even one nobody opened before has the right heights in its first draw. Those that were looked at
 // once aren't asked for again, as opening their doc does that.
 export async function learnSizes(docs, rest) {

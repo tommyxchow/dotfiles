@@ -529,3 +529,29 @@ test("two docs whose pictures are ready at about the same time are both in the l
     globalThis.tcDocPictures = was;
   }
 });
+
+test("a rest on a doc nobody opened here has its first picture made for its card, and a pointer passing by doesn't", async () => {
+  const { at } = folderOf();
+  for (const name of ["first.png", "second.png"]) writeFileSync(at(name), picture(3840, 2160, 1));
+  const { docs, cx } = await open({ body: `# Nav\n\n![One](${at("first.png")})\n\n![Two](${at("second.png")})\n` });
+  realProgram();
+  const { known, room } = globalThis.tcDocPictures;
+  Object.assign(globalThis.tcDocPictures, { known: new Map(), sized: new Set(), read: true, tidied: true, room: 900 });
+  cx.sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  try {
+    const [doc] = docs.docs,
+      over = docs.hoveringDoc("doc-nav", doc),
+      made = (name) => globalThis.tcDocPictures.known.get(at(name))?.name;
+    over(true, cx);
+    over(false, cx);
+    await cx.sleep(300);
+    assert.equal(made("first.png"), undefined);
+    over(true, cx);
+    for (const waits = patience(); !made("first.png") && waits();) await settle(5);
+    assert.ok(made("first.png"));
+    assert.equal(made("second.png"), undefined);
+    assert.equal(docs.smallPicture(cx.theme(), "doc-nav", doc, 300)?.shows, 150);
+  } finally {
+    Object.assign(globalThis.tcDocPictures, { known, room });
+  }
+});

@@ -183,6 +183,8 @@ import { animalAt, inLine, namesOf, putFirst, withAnimal, withPastAnimal } from 
 import { NAME_GAP, named as naming, programAt } from "./shared/session-line.js";
 import { unzoomed, windowRoom } from "./shared/place.js";
 import { isDoing } from "./shared/doc-updates.js";
+import { within as fitIn } from "./shared/page.js";
+import { standsAlone } from "./shared/stands-alone.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
@@ -253,6 +255,7 @@ import {
   canReady,
   isReady,
   learnSizes,
+  preparePicture,
   preparePictures,
   readyPicture,
   readyPictures,
@@ -460,7 +463,14 @@ import { withSign } from "./shared/notice.js";
 import { selectable } from "./shared/select.js";
 import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
-import { BESIDE as CARD_GAP, CardParts, HoverCards, tooLong, within } from "./shared/hover-card.js";
+import {
+  BESIDE as CARD_GAP,
+  CARD_SIDE as CARD_IN,
+  CardParts,
+  HoverCards,
+  tooLong,
+  within,
+} from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
   panelKeys,
@@ -589,6 +599,7 @@ const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
 const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
 const TAG_GAP = 8; // Between a doc's kind and its stage.
+const KIND_WIDE = Math.max(...KINDS.map(({ one }) => textPx(one, typeSize.small))) + 14; // The widest chip a kind has.
 const BETWEEN = 10, // The space before what ends a row's second line.
   NEAR_ICON = 4, // Between a picture's mark and how many, as in Reads.
   USUAL_OF = 60; // The newest docs, about what the list shows, which say what its usual project is.
@@ -834,7 +845,9 @@ const ROW_LOW = 40,
   ROWS_MS = 8; // How far into a draw of the list it still draws rows that have no view yet.
 const SEARCH = 210; // The search box beside the list's title.
 const CARD = cardWidth.wide,
-  POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
+  POINTS = 3, // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
+  PICTURE_REST = 200, // How long on a row before its picture is made, well before the card opens.
+  SMALL_PICTURE = 150; // How much of its picture's top shows.
 
 // The buttons by selected words, each its icon and words in a text button.
 // The icon before a line that says how something came out, with its gap.
@@ -1039,6 +1052,7 @@ export default class Docs extends View {
       this.images = new Counted();
       this.pictureJobs = new Map(); // By doc, the last reading of its pictures (readPictures).
       this.versions = new Updates();
+      this.newsIn = new WeakMap(); // What came in each doc since you read it (`newsOf`).
       this.updatesOpen = null; // The doc whose updates are all open, and how many of them show.
       this.updatesMost = PER;
       this.covers = null; // Which picture is over the open doc's title (`coverOf`).
@@ -6039,6 +6053,22 @@ export default class Docs extends View {
       })
       .child(unreadDot(t, read ? `${t.dim}80` : t.unread));
   }
+  // The same for a row whose card shows a doc's first picture: a rest on it has that one made where nobody opened the doc here before.
+  hoveringDoc(key, doc) {
+    const on = this.hovering(key);
+    return (over, cx) => {
+      on(over, cx);
+      const block = over && doc.blocks[this.firstPicture(doc)],
+        path = block && resolvePath(block.src, doc.path);
+      if (!path || !canReady(path)) return;
+      cx.spawn(async (cx) => {
+        await cx.sleep(PICTURE_REST);
+        if (this.over !== key) return;
+        await recallPictures(cx);
+        await preparePicture(path, this.pictureRoom(doc), (ms = 20) => cx.sleep(ms));
+      });
+    };
+  }
   hovering(key) {
     return (over, cx) => {
       if (over) this.over = key;
@@ -6610,15 +6640,20 @@ export default class Docs extends View {
     return this.wordsRoom() - less - (this.tight() ? 0 : this.tailPx(tail));
   }
   // What a wide row has for its title, past the time and what else sits beside it.
-  titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
-    const beside = [this.tagsPx(doc, chip), many && figuresPx(many, typeSize.ui)].filter(Boolean);
+  titleRoom(doc, facts, { less = 0, chip = true, many = 0, times = 0 } = {}) {
+    const tags = this.tagsPx(doc, chip);
     return (
       this.wordsRoom() -
       less -
       14 -
-      Math.max(TOOLS, textPx(facts, typeSize.ui)) -
-      beside.reduce((sum, px) => sum + px + 10, 0)
+      Math.max(TOOLS, times, textPx(facts, typeSize.ui)) -
+      (tags ? tags + 14 : 0) -
+      (many ? figuresPx(many, typeSize.ui) + 10 : 0)
     );
+  }
+  // How wide some rows' times are, so their kinds stand in one column before them. The list works it out once for the whole page (`timesWide`).
+  timesOf(ats, day = null) {
+    return Math.max(TOOLS, ...ats.map((at) => textPx(this.dated(at, day), typeSize.ui)));
   }
   // A row's title with what's beside it: its chip, how many docs, the time. A tight pane cuts most titles
   // at one line, so there it takes two. `taken` is what the time and a button take of the first.
@@ -6641,10 +6676,10 @@ export default class Docs extends View {
             .min_w(0)
             .gap(10)
             .items_center()
-            .child(words(first, room - taken - (tags ? tags.px + 10 : 0)))
-            .children(many ? [many] : [])
-            .children(tags && !tight ? [lowered(tags.el)] : []),
+            .child(words(first, room - taken - (tags ? tags.px + 14 : 0)))
+            .children(many ? [many] : []),
         )
+        .children(tags && !tight ? [lowered(tags.el)] : [])
         .children(right),
       ...(rest ? [h_flex().h(22).child(words(rest, room))] : []),
     ];
@@ -6769,6 +6804,7 @@ export default class Docs extends View {
             ...row,
             day: key === `day:${name}` ? name : null,
             chip: !key.startsWith("kind:"),
+            times: key.startsWith("kind:") ? 0 : this.timesWide,
           })),
         }),
       ),
@@ -6801,17 +6837,22 @@ export default class Docs extends View {
       button: { wide: labelWidth({ label }), least: ASK },
     };
   }
-  rowShape({ docs, folder = null, at = docs[0].at, asks, works, day, chip }) {
+  rowShape({ docs, folder = null, at = docs[0].at, asks, works, day, chip, times }) {
     const doc = folder ? faceOf(docs, state()) : docs[0],
       { line, sign } = aboutOf(doc),
       tail = this.tailPx({ place: this.whose(doc).place, pictures: this.picturesOf(doc, works) });
     return {
       title: drawnPx(this.titled(doc, true), typeSize.body),
       says:
-        drawnPx(asks ? gist(doc) : works ? aboutOf(doc).stands || line : line, typeSize.lead) +
-        (sign && !asks ? SIGN_PX : 0),
+        drawnPx(
+          asks ? gist(doc) : works ? aboutOf(doc).stands || line : (!folder && this.newFirst(doc)) || line,
+          typeSize.lead,
+        ) + (sign && !asks ? SIGN_PX : 0),
       date: drawnPx(this.dated(at, day), typeSize.ui),
-      chip: this.tagsPx(doc, chip, drawnPx),
+      times,
+      stage: this.stageOf(doc) ? drawnPx(this.stageOf(doc), typeSize.small) : 0,
+      chip: chip ? drawnPx(aboutOf(doc).kind.one, typeSize.small) + 14 : 0,
+      kinds: chip ? KIND_WIDE : 0,
       tail: Math.max(0, tail - BETWEEN),
     };
   }
@@ -6894,33 +6935,32 @@ export default class Docs extends View {
   }
   // A doc's kind and beside it its stage, as { el, px }, or null with neither. The stage is plain words, since a chip only ever names a kind.
   // Under a heading that names the kind, without its `chip`, the stage is there alone. Merged is over, so it's fainter than the rest. In a
-  // tight pane whose doc it is comes right after, further off, or "Building Order dates" would read as one thing.
+  // tight pane they start its line of facts. Anywhere else each kind starts at one edge, before the time, and a stage ends right before it.
   tags(/** @type {Drawn} */ t, doc, quiet = false, chip = true) {
     const stage = this.stageOf(doc);
     if (!chip && !stage) return null;
+    const tight = this.tight(),
+      its = chip ? [this.chip(t, doc, quiet)] : [],
+      says = stage
+        ? [
+            div()
+              .text_size(typeSize.small)
+              .text_color(quiet || stage === stageSays("merged") ? lookOf(t).faint : t.muted)
+              .child(stage),
+          ]
+        : [];
     const el = h_flex()
       .flex_none()
       .h(20)
       .gap(TAG_GAP)
       .items_center()
-      .children(chip ? [this.chip(t, doc, quiet)] : [])
-      .children(
-        stage
-          ? [
-              div()
-                .text_size(typeSize.small)
-                .text_color(quiet || stage === stageSays("merged") ? lookOf(t).faint : t.muted)
-                .child(stage),
-            ]
-          : [],
-      )
-      .when(Boolean(stage) && this.tight(), (e) => e.mr(8));
+      .children(tight ? [...its, ...says] : [...says, ...its.map((one) => h_flex().w(KIND_WIDE).child(one))]);
     return { el, px: this.tagsPx(doc, chip) };
   }
   tagsPx(doc, chip, px = textPx) {
     const stage = this.stageOf(doc);
     return (
-      (chip ? px(aboutOf(doc).kind.one, typeSize.small) + 14 : 0) +
+      (!chip ? 0 : this.tight() ? px(aboutOf(doc).kind.one, typeSize.small) + 14 : KIND_WIDE) +
       (stage ? px(stage, typeSize.small) : 0) +
       (chip && stage ? TAG_GAP : 0)
     );
@@ -6947,8 +6987,9 @@ export default class Docs extends View {
           : wide(title, typeSize.body) > titleRoom;
       // The row has the first words of a long line, so the card has all of it.
       const full =
-          [gist(doc), ...points, about].find((words) => words && brief(words).toLowerCase() === says.toLowerCase()) ??
-          says,
+          [gist(doc), ...(this.newsOf(doc)?.rows ?? []), ...points, about].find(
+            (words) => words && brief(words).toLowerCase() === says.toLowerCase(),
+          ) ?? says,
         isCut = this.short() || full.length > says.length || wide(says, typeSize.lead) > room,
         { app, address, session } = this.whose(doc),
         place = inProject(this.projectOf(doc), true),
@@ -6961,9 +7002,13 @@ export default class Docs extends View {
       const over = `${says} ${whole}`.toLowerCase(),
         isSaid = (words) => over.includes(brief(words).toLowerCase());
       const news = this.newsOf(doc),
+        isNews = Boolean(news) && says === this.newFirst(doc),
+        summary = isNews && !isSaid(aboutOf(doc).line) ? aboutOf(doc).line : "",
         listed = news ? news.rows : points.length > 1 ? points : [about],
         words = listed.filter((point) => point && !isSaid(point)).slice(0, POINTS),
         dotted = news || points.length > 1;
+      const picture = this.smallPicture(t, id, doc, width),
+        round = lookOf(t).corner;
       const read = readAt(doc),
         ends = [
           [this.lasts(doc), !who && place].filter(Boolean).join(", "),
@@ -7009,6 +7054,7 @@ export default class Docs extends View {
               .map(textStyle.name)
               .child(selectable(`${id}-stands`, stands)),
           whole && div().child(selectable(`${id}-whole`, whole)),
+          summary && div().child(selectable(`${id}-summary`, summary)),
           news && words.length > 0 && div().text_color(t.unread).child(news.label),
           ...words.map((point, i) =>
             h_flex()
@@ -7022,6 +7068,26 @@ export default class Docs extends View {
                   .child(selectable(`${id}-point-${i}`, dotted ? brief(point) : point)),
               ),
           ),
+          picture &&
+            div()
+              .flex_none()
+              .w(picture.wide)
+              .h(picture.shows)
+              .relative()
+              .overflow_hidden()
+              .child(image(picture.path).w(picture.wide).h(picture.high))
+              // Herdr cuts a picture off along straight lines, so the card's color is drawn over its corners.
+              .child(
+                div()
+                  .absolute()
+                  .left(-round)
+                  .top(-round)
+                  .w(picture.wide + 2 * round)
+                  .h(picture.shows + 2 * round)
+                  .rounded(2 * round)
+                  .border(round)
+                  .border_color(t.popover),
+              ),
         ],
         foot: v_flex().text_color(t.dim).children(ends),
       });
@@ -7029,6 +7095,18 @@ export default class Docs extends View {
     // A row that slid under a still pointer opens nothing: the pointer has to come to it.
     if (this.hushed) return div().id(`row-${id}`).flex_none().child(row);
     return this.cards.card(id, t, row, card, { width, beside: beside !== null });
+  }
+  // A doc's first picture for its card, as wide as the card and cut to its top `shows` pixels, since a tall one drawn whole is a strip
+  // nobody can read. As { path, wide, high, shows }, or null with none or while it's read. One that comes late is in the
+  // next card, since this one would grow under the pointer.
+  smallPicture(t, id, doc, width) {
+    const first = this.firstPicture(doc),
+      held = first < 0 ? null : this.heldImage(doc, first),
+      ready = held && !held.reading && held.path && held.size ? held : null,
+      its = forTheme(this.cards.asOpened(id, doc.key, ready), t);
+    if (!its?.path) return null;
+    const { wide, high } = fitIn(its.size, width - 2 * CARD_IN, Infinity);
+    return { path: its.path, wide, high, shows: Math.min(high, SMALL_PICTURE) };
   }
   // How wide a card beside the list can be: the widest there's room for at its right, or else at its left, over whatever is there, or null
   // in a window with room at neither, where it opens over its row. The row the pointer was on last says where the list is.
@@ -7045,21 +7123,34 @@ export default class Docs extends View {
   newsOf(doc) {
     const read = lastRead(doc);
     if (!read || statusOf(doc, state()) !== "changed") return null;
-    const { all } = this.versions.of(doc, { read }),
+    // Every draw of the list asks, and telling a doc's updates apart takes longer than a row has.
+    const { lines } = this.versions,
+      known = this.newsIn.get(doc);
+    let rows = known?.read === read && known.lines === lines ? known.rows : null;
+    if (!rows) {
+      const { all } = this.versions.make(doc, { result: "", read, isNews: false });
       rows = all.filter(({ at, words }) => at > read && !isDoing(words)).map(({ words }) => plain(words));
+      this.newsIn.set(doc, { read, lines, rows });
+    }
     return rows.length ? { label: `New since you read it ${whenIn(read).replace(/^(?=\d)/, "at ")}`, rows } : null;
   }
 
+  // The newest of those that makes sense by itself, which its row says in place of the summary you've read, or "".
+  newFirst(doc) {
+    const says = this.newsOf(doc)?.rows.find(standsAlone);
+    return says ? brief(says) : "";
+  }
+
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
-  folder(t, { folder, docs, at }, day) {
+  folder(t, { folder, docs, at }, day, times) {
     const open = this.unfolded.has(folder),
       { pad, text } = this.rowEdge(),
       id = `folder-${folder}`,
       face = faceOf(docs, state());
     return v_flex()
       .child(
-        this.rowViews.row(t, id, (t) => this.folderRow(t, { folder, docs, at, face }, day, open), {
-          look: this.lookOfRow(id, [face, ...docs], at, day, open, this.isQuiet(docs)),
+        this.rowViews.row(t, id, (t) => this.folderRow(t, { folder, docs, at, face }, day, open, times), {
+          look: this.lookOfRow(id, [face, ...docs], at, day, open, this.isQuiet(docs), times),
           tall: ROW_TALL,
         }),
       )
@@ -7072,7 +7163,7 @@ export default class Docs extends View {
               .pl(text - pad)
               .pb(10)
               .gap(2)
-              .children(docs.map((d) => this.line(t, d, { inside: true, day }))),
+              .children(docs.map((d) => this.line(t, d, { inside: true, day, times }))),
           ],
           2,
         ),
@@ -7082,7 +7173,7 @@ export default class Docs extends View {
   isQuiet(docs) {
     return !docs.some((doc) => isUnopened(doc, this.keptNow));
   }
-  folderRow(t, { folder, docs, at, face }, day, open) {
+  folderRow(t, { folder, docs, at, face }, day, open, times = 0) {
     const { pad, gap } = this.rowEdge(),
       quiet = this.isQuiet(docs),
       { line: says, sign } = aboutOf(face);
@@ -7091,7 +7182,7 @@ export default class Docs extends View {
       facts = this.dated(at, day),
       over = `folder-${folder}`;
     const row = rowFrame(lit(t, `folder-${folder}`, h_flex()), { pad, gap })
-      .on_hover(this.hovering(over))
+      .on_hover(this.hoveringDoc(over, face))
       .cursor_pointer()
       .on_click(() => this.activity.onPage((cx) => this.fold(folder, cx)))
       .child(this.gutter(t, folder, this.arrow(t, `arrow-${folder}`, open, 22), who, over))
@@ -7108,7 +7199,7 @@ export default class Docs extends View {
               many: this.facts(t)
                 .id(`many-${folder}`)
                 .child(figures(thousands(docs.length), typeSize.ui)),
-              right: [this.dateOrTools(t, face, over, this.facts(t).child(facts), { main: true })],
+              right: [this.dateOrTools(t, face, over, this.facts(t).child(facts), { main: true, times })],
             }),
           )
           .children(
@@ -7126,7 +7217,7 @@ export default class Docs extends View {
       : this.carded(t, `folder-${folder}`, face, row, says, {
           at,
           room: this.lineRoom(ends) - (sign ? SIGN_PX : 0),
-          titleRoom: this.titleRoom(face, facts, { many: docs.length }),
+          titleRoom: this.titleRoom(face, facts, { many: docs.length, times }),
         });
   }
 
@@ -7140,14 +7231,14 @@ export default class Docs extends View {
   // The end of a row: when it changed, and in its place under the pointer a button that pins the doc and one that copies its link. Their
   // tooltips open under them, over the row's own second line and not what's above it. One pinned on another page has its pin
   // until it moves to Pinned, once the pointer has left the list.
-  dateOrTools(t, doc, row, date, { main = false, moves = true } = {}) {
+  dateOrTools(t, doc, row, date, { main = false, moves = true, times = 0 } = {}) {
     const over = this.over === row || this.copies.copied === `row-${row}`,
       waits = moves && this.pins.has(doc.key) && !this.pinsUp.has(doc.key),
       tip = main ? "Copy a link to its main doc" : undefined;
     return h_flex()
       .flex_none()
       .relative()
-      .min_w(TOOLS)
+      .min_w(Math.max(TOOLS, times))
       .justify_end()
       .child(date.opacity(over || waits ? 0 : 1))
       .when(over || waits, (e) =>
@@ -7360,14 +7451,17 @@ export default class Docs extends View {
   // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
   // row, or by what kind of doc it is. Either way recent docs show and older ones are folded with their count.
   // None of those needs anyone or is unread, since such a doc leads the page however old it is.
-  /** @returns {{ key: string, name: string, many: number, first: object[], body: import("gpui-kit").NativeElement[], asks?: boolean, works?: boolean, top?: boolean, over?: unknown, kind?: object, older?: number }[]} */
-  byDays(t, docs) {
-    return byDay(byTask(docs)).map(([name, rows]) => {
+  /** @returns {{ key: string, name: string, many: number, first: { docs: any[], at?: number }[], body: import("gpui-kit").NativeElement[], asks?: boolean, works?: boolean, top?: boolean, over?: unknown, kind?: object, older?: number }[]} */
+  byDays(t, days) {
+    return days.map(([name, rows]) => {
       const key = `day:${name}`,
         docsIn = (rows) => rows.reduce((sum, row) => sum + row.docs.length, 0),
         many = docsIn(rows),
-        draw = (row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name }));
-      const [first, rest] = newest(rows, IN_DAY);
+        [first, rest] = newest(rows, IN_DAY),
+        draw = (row) =>
+          row.folder
+            ? this.folder(t, row, name, this.timesWide)
+            : this.line(t, row.docs[0], { day: name, times: this.timesWide });
       return {
         key,
         name,
@@ -7508,7 +7602,7 @@ export default class Docs extends View {
   // page's, through `onPage`, as the row's `cx` redraws the row alone.
   line(t, doc, how = {}) {
     // A hit keeps its view between letters, but its highlighted words can change on every key.
-    /** @type {{ asks?: boolean, hit?: object | null, day?: string, works?: boolean }} */
+    /** @type {{ asks?: boolean, hit?: object | null, day?: string, works?: boolean, times?: number }} */
     const { asks = false, hit = null, ...rest } = how,
       id = `doc-${doc.key}`,
       kept = this.keptNow;
@@ -7527,6 +7621,7 @@ export default class Docs extends View {
           needsYou(doc, kept),
           this.answers.asking(doc),
           this.repliedOn(doc),
+          this.newFirst(doc),
         );
     return this.rowViews.row(t, id, (t) => this.lineIn(t, doc, how), { look, tall: ROW_TALL });
   }
@@ -7555,7 +7650,7 @@ export default class Docs extends View {
   }
   // `inside` is for one under its own folder, which is indented, and `day` is the heading it's under.
   // `works` is for one an agent is still on, which says where that stands. One nobody has opened never looks read.
-  lineIn(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true, works = false } = {}) {
+  lineIn(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true, works = false, times = 0 } = {}) {
     const kept = this.keptNow,
       asking = needsYou(doc, kept),
       done = asks && !asking,
@@ -7570,14 +7665,18 @@ export default class Docs extends View {
       says =
         place ||
         this.repliedOn(doc) ||
-        (asking || asks ? gist(doc) : (works && aboutOf(doc).stands) || aboutOf(doc).line),
+        (asking || asks
+          ? gist(doc)
+          : works
+            ? aboutOf(doc).stands || aboutOf(doc).line
+            : this.newFirst(doc) || aboutOf(doc).line),
       less = inside ? text - pad : 0,
       ends = { place: inside ? "" : who.place, pictures: this.picturesOf(doc, works) },
       sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day),
       tags = this.tags(t, doc, quiet, chip);
     const row = rowFrame(lit(t, `doc-${id}`, h_flex()), { pad, gap })
-      .on_hover(this.hovering(`doc-${id}`))
+      .on_hover(this.hoveringDoc(`doc-${id}`, doc))
       .cursor_pointer()
       .on_click(() =>
         this.activity.onPage((cx) => {
@@ -7606,7 +7705,7 @@ export default class Docs extends View {
                   (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at, `doc-${id}`)).child(
                     facts,
                   ),
-                  { moves: !hit },
+                  { moves: !hit, times },
                 ),
               ],
             }),
@@ -7626,7 +7725,7 @@ export default class Docs extends View {
     return carded
       ? this.carded(t, `doc-${id}`, doc, row, says, {
           room: this.lineRoom(ends, less) - (sign ? SIGN_PX : 0),
-          titleRoom: this.titleRoom(doc, facts, { less, chip }),
+          titleRoom: this.titleRoom(doc, facts, { less, chip, times }),
         })
       : row;
   }
@@ -7845,9 +7944,22 @@ export default class Docs extends View {
         ["kind", "By kind"],
       ].map(([id, label]) => ({ id, label })),
       space = short ? 22 : 32;
-    const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })),
+    const timesOf = (docs, day) =>
+      this.timesOf(
+        docs.map(({ at }) => at),
+        day,
+      );
+    const byDays = days ? byDay(byTask(rest)) : [];
+    this.timesWide = Math.max(
+      timesOf([...pinned, ...waiting, ...working, ...reading]),
+      ...byDays.map(([name, rows]) => timesOf(rows, name)),
+    );
+    const times = this.timesWide,
+      lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks, times })),
       { all: matched, isWhole, shown: found, kinds, only } = this.foundDocs();
-    const [best, others] = newest(found, IN_DAY);
+    const [best, others] = newest(found, IN_DAY),
+      hits = this.allFound ? found : best,
+      hitTimes = timesOf(hits.map(({ doc }) => doc));
     const search = (wide) =>
       this.finder.draw(t, "find", {
         wide,
@@ -7910,7 +8022,7 @@ export default class Docs extends View {
         : null;
     // The switch sits on the heading of what it changes, so what comes first stays put. With one section under it, that one's
     // count is the whole of it, so it isn't said twice.
-    const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest),
+    const sections = days ? this.byDays(t, byDays) : this.byKinds(t, rest),
       under = (el) => v_flex().px(pad).child(el),
       titled = (name, tool = null) =>
         h_flex()
@@ -8000,8 +8112,9 @@ export default class Docs extends View {
                 v_flex()
                   .gap(2)
                   .children(
-                    (this.allFound ? found : best).map((hit) =>
+                    hits.map((hit) =>
                       this.line(t, hit.doc, {
+                        times: hitTimes,
                         asks: needsYou(hit.doc, kept) || this.marked.has(hit.doc.key),
                         hit,
                         chip: !only,
@@ -8055,7 +8168,12 @@ export default class Docs extends View {
                       .mt(-2)
                       .children(
                         pins.flatMap(({ item, open }) =>
-                          this.motion.folded(`pinned-${item.key}`, open, () => [this.line(t, item, howOf(item))], 2),
+                          this.motion.folded(
+                            `pinned-${item.key}`,
+                            open,
+                            () => [this.line(t, item, { ...howOf(item), times })],
+                            2,
+                          ),
                         ),
                       ),
                   ],
@@ -8084,7 +8202,7 @@ export default class Docs extends View {
             {
               key: "working",
               body: above("working", "In progress", working, (docs) =>
-                docs.map((d) => this.line(t, d, { works: true })),
+                docs.map((d) => this.line(t, d, { works: true, times })),
               ),
             },
           ]

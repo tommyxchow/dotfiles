@@ -3127,7 +3127,7 @@ test("a doc's row says where its work stands beside its kind, and follows it", a
     ["merged", "Merged"],
   ]) {
     host.state.shared["tc.stages"] = { [path]: stage };
-    assert.match(list(), new RegExp(`Menus2Plan${says}`));
+    assert.match(list(), new RegExp(`Menus2${says}Plan`));
   }
   click(find(draw(), "view-kind"), cx);
   assert.match(list(), /MenusMerged/, "also where the heading names the kind");
@@ -9882,4 +9882,62 @@ test("of the docs that need you only the first has the solid button", async () =
     ids.filter((id) => id.endsWith("-sunk")),
     [`${buttons[0]}-sunk`],
   );
+});
+
+test("a doc that changed since you read it says what's new first in the list, and its card the rest and its summary", async () => {
+  const doc = (live) => `# Nav\n\n## Where it stands\n\nThe menu is live${live}.\n`,
+    { docs, draw, cx } = await reread("nav.md", doc(""), doc(" on a Mac")),
+    id = key("nav.md"),
+    row = () => text(find(draw(), `says-${id}`));
+  docs.show(null, cx);
+  assert.equal(row(), "The menu is live on a Mac.", "with no history of it, its summary");
+  const from = Date.now();
+  // The last one is what it's busy with, and the first was there when you read it.
+  docs.versions.recordOf = () => ({
+    all: [
+      { at: from - 9 * 3600000, says: "The menu opens on hover" },
+      { at: from + 1000, says: "The menu has icons" },
+      { at: from + 2000, says: "Every row opens its page" },
+      { at: from + 3000, says: "Checking it on a Mac" },
+    ],
+  });
+  docs.versions.lines = new Map(); // As after a read of the history.
+  assert.equal(row(), "Every row opens its page");
+  const card = text(restOn(docs.cards, `doc-${id}`, draw, cx)).replaceAll("\u00a0", " ");
+  assert.match(card, /The menu is live on a Mac\..*New since you read it.*The menu has icons/s);
+  assert.doesNotMatch(card, /opens on hover|Checking it|Every row/, "nor what its row says");
+});
+
+test("the kinds on the page start at one edge, however long a row's time is", async () => {
+  const { docs, draw } = await open(KINDS_OF, { ...here, shared: readAll }),
+    DAY = 86400000,
+    found = (of, name) =>
+      findAll(find(draw(), "docs-list"), (n) => of.test(text(n))).flatMap((n) => style(n, name) ?? []);
+  // Today's "3:40pm", and "Mon 3:40pm" in the week's.
+  docs.docs.forEach((doc, i) => (doc.at = NOW - [0, 0, 3][i] * DAY));
+  docs.unfolded.add("day:Last 7 days");
+  assert.equal(new Set(found(/^(Plan|Research|Report)$/, "w")).size, 1);
+  const wide = docs.timesOf([NOW - 3 * DAY]);
+  assert.ok(wide > docs.timesOf([NOW]));
+  assert.deepEqual(
+    found(/^(\w{3} )?\d+:\d\d[ap]m$/, "min_w"),
+    [wide, wide],
+    "a row for the nav folder, and one for the stars",
+  );
+});
+
+test("a card shows the top of a tall picture as wide as the card, and a small one whole", async () => {
+  const { docs, draw, cx } = await open({ "nav.md": "# Nav\n\n![The menu](menu.png)\n" }, here);
+  draw();
+  const [doc] = docs.docs,
+    shown = (width, height) => {
+      docs.heldImage = () => ({ path: "/menu.png", size: { width, height } });
+      docs.cards.asOpened = (_id, _key, ready) => ready;
+      const { path, ...sizes } = docs.smallPicture(cx.theme(), `doc-${doc.key}`, doc, 300);
+      return sizes;
+    };
+  const { wide } = shown(1000, 2000);
+  assert.ok(wide > 250);
+  assert.deepEqual(shown(1000, 2000), { wide, high: wide * 2, shows: 150 });
+  assert.deepEqual(shown(80, 60), { wide: 80, high: 60, shows: 60 });
 });
