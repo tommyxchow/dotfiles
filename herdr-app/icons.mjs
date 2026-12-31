@@ -208,7 +208,6 @@ export const ICONS = {
   "panel-left": { draws: `${PANEL}M104 56V200` },
   "panel-right": { draws: `${PANEL}M152 56V200` },
   "panel-top": { draws: `${PANEL}M40 108H216` },
-  "panels-top-left": "layout",
   parentheses: "brackets-round",
   pause: "pause",
   "paper-plane": "paper-plane-tilt",

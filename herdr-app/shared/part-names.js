@@ -711,10 +711,9 @@ export const PARTS = {
 export const DOWN = {
   any: {
     "pages-button": "The menu of pages",
-    "place-button": "The menu that moves a page",
     "projects-button": "The menu of projects",
     "pile-button": "The menu of docs that wait",
-    "aa-button": "A doc's menu: find, fonts, width, marks",
+    "aa-button": "A page's menu: where pages open, and a doc's find, fonts, width and marks",
     "tab-list-button": "The menu of open docs that don't fit",
     "row-menu-button": "A doc's menu",
     "session-menu-button": "The menu of sessions",

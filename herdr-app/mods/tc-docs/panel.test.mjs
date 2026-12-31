@@ -665,7 +665,7 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
   pass(31, page);
   assert.equal(statusOf(page, name), "read");
 
-  click(find(inDocMenu(page), "read-mark"), cx);
+  click(find(inMenu(page), "read-mark"), cx);
   pass(90, page);
   assert.equal(statusOf(page, name), "unread");
   click(find(page.draw(), `tab-${key(name)}`), cx);
@@ -690,10 +690,10 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
   assert.equal(statusOf(page, name), "unread");
   pass(6, page);
   assert.equal(statusOf(page, name), "read");
-  click(find(inDocMenu(page), "read-mark"), cx);
+  click(find(inMenu(page), "read-mark"), cx);
   pass(90, page);
   assert.equal(statusOf(page, name), "unread", "marked again in the visit that read it");
-  click(find(inDocMenu(page), "read-mark"), cx);
+  click(find(inMenu(page), "read-mark"), cx);
   assert.equal(statusOf(page, name), "read", "the button goes both ways");
 });
 
@@ -1869,23 +1869,23 @@ test("where pages open puts the page beside the session, or in one tab of its ow
 const TWO = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }],
   TERM = { pane: "p1", tab: "tab1", terminal: "t1" };
 
-// The menu at the page's top right.
+// The ⋯ at the page's top right.
 const openedIn = (menu, draw) => {
+    draw(); // As the page was when the press came.
     menu.open = true;
     const tree = draw();
     menu.open = false;
     return tree;
   },
-  places = ({ row, draw }) => openedIn(row.places, draw),
-  inDocMenu = ({ row, draw }) => openedIn(row.look, draw);
+  inMenu = ({ row, draw }) => openedIn(row.look, draw);
 const moveTo = async (page, place) => {
-  const row = find(places(page), `place-${place}`);
+  const row = find(inMenu(page), `place-${place}`);
   click(row, page.cx);
   await settle();
   await settle();
 };
 
-test("the menu at the page's top right moves it, and where it went is where pages open from then on", async () => {
+test("the ⋯ at every page's top right moves it, and where it went is where pages open from then on", async () => {
   const page = await open(DOCS, {
     ...SESSION,
     panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
@@ -1894,9 +1894,9 @@ test("the menu at the page's top right moves it, and where it went is where page
   });
   for (const at of ["home", "agents", null, key("report.md")]) {
     page.docs.show(at, page.cx);
-    assert.deepEqual(
-      ["tab", "below", "beside"].map((place) => text(find(places(page), `place-${place}`))),
-      ["In its own tab", "Below", "To the right"],
+    assert.ok(
+      ["tab", "below", "above", "beside", "left"].every((place) => find(inMenu(page), `place-${place}`)),
+      `over ${at ?? "the list"}`,
     );
   }
   page.docs.show("home", page.cx);
@@ -1921,18 +1921,17 @@ test("with nothing to go next to, the menu keeps the places beside it, off, and 
   ]) {
     const page = await open(DOCS, { ...SESSION, panes, spaces: TWO, shared: { layout: "tc" } });
     page.docs.show("home", page.cx);
-    const rows = places(page),
+    const rows = inMenu(page),
       pressed = (place) => Boolean(find(rows, `place-${place}`).handlers.on_click);
     assert.deepEqual(["tab", "below", "beside"].map(pressed), [true, !why, !why]);
     assert.deepEqual(
       ["tab", "below", "beside"].map((place) => whyNot("p2", place)),
       [null, why, why],
     );
-    const ticked = ["tab", "below", "beside"].filter(
-      (place) =>
-        findAll(find(rows, `place-${place}`), (el) => el.kind === "svg" && el.arg.endsWith("/check.svg")).length,
+    const lit = ["tab", "below", "beside"].filter(
+      (place) => style(find(rows, `place-${place}-words`), "opacity") === 0,
     );
-    assert.deepEqual(ticked, ["tab"], "the setting, and never a guess at where this one is");
+    assert.deepEqual(lit, ["tab"], "the setting, and never a guess at where this one is");
   }
 });
 
@@ -4937,7 +4936,7 @@ async function finding(words, files = WORDY) {
   const opened = await open(files),
     { docs, draw, cx } = opened;
   click(find(draw(), `doc-${key("long.md")}`), cx);
-  click(find(inDocMenu(opened), "find-open"), cx);
+  click(find(inMenu(opened), "find-open"), cx);
   docs.search.input.set_value(words);
   docs.search.input.listeners.change({}, cx);
   return opened;
@@ -4948,7 +4947,7 @@ const press = (draw, keystroke, cx) =>
 
 test("Find in the menu keeps the words of a search that's already open", async () => {
   const opened = await finding("needle");
-  click(find(inDocMenu(opened), "find-open"), opened.cx);
+  click(find(inMenu(opened), "find-open"), opened.cx);
   assert.equal(opened.docs.search.open, true);
   assert.match(counted(opened.draw), /1 of/);
 });
@@ -8045,7 +8044,7 @@ test("a doc's top line is why you have it, until it changes after you read it, a
     "the card comes last in [the order](#the-order).",
     "never both, and the section it links to isn't named again",
   );
-  click(find(inDocMenu(page), "read-mark"), page.cx);
+  click(find(inMenu(page), "read-mark"), page.cx);
   page.docs.close(key("one.md"), page.cx);
   page.docs.show(key("one.md"), page.cx);
   assert.match(
@@ -8086,7 +8085,7 @@ test("what changed in a doc still comes before its summary", async () => {
 
 test("a link in a doc's top line that leads nowhere has the wavy line, as one on the page has", async () => {
   const page = await reread("one.md", topped(WHY), topped("**Why you have this:** it's in [the plan](nowhere.md)."));
-  click(find(inDocMenu(page), "read-mark"), page.cx);
+  click(find(inMenu(page), "read-mark"), page.cx);
   page.docs.close(key("one.md"), page.cx);
   page.docs.show(key("one.md"), page.cx);
   assert.match(topLine(page), /the plan/);
@@ -9052,11 +9051,11 @@ test("the menu at the end of a doc's row marks it done and not done, and a doc t
 test("marking a doc read is in the menu at the end of its row, and not on the page", async () => {
   const page = await open(DOCS, here),
     { docs, draw, cx } = page,
-    line = () => text(find(inDocMenu(page), "read-mark")).trim();
+    line = () => text(find(inMenu(page), "read-mark")).trim();
   docs.show(key("report.md"), cx);
   assert.equal(find(draw(), "read-mark"), null);
   assert.equal(line(), "Mark as read");
-  click(find(inDocMenu(page), "read-mark"), cx);
+  click(find(inMenu(page), "read-mark"), cx);
   assert.deepEqual([statusOf(page, "report.md"), line()], ["read", "Mark as unread"]);
 });
 
@@ -9064,7 +9063,7 @@ test("finding words in a doc is in that menu too, with its key", async () => {
   const page = await open(DOCS, here);
   page.docs.show(key("report.md"), page.cx);
   assert.equal(find(page.draw(), "find-open"), null);
-  assert.match(text(find(inDocMenu(page), "find-open")), /^Find in this doc\s*⌘F$/);
+  assert.match(text(find(inMenu(page), "find-open")), /^Find in this doc\s*⌘F$/);
 });
 
 test("the docs of running agents lead the list, new until you open them, and say what's new and where they stand", async () => {

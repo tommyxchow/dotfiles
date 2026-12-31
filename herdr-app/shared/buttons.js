@@ -309,8 +309,9 @@ export const hung = (link) => link.px(REACH).ml(-REACH);
 
 // A few choices of which one holds, side by side in one track, like Branch, Uncommitted and Last
 // commit. Only the picked one is filled and a pointed-at one just brightens its words, since two
-// filled ones read as two picks. Pressing the picked one does nothing, so it doesn't light up either. Each choice is { id, label } and maybe a `tip`, or an `icon` to draw
-// in place of its words where there's no room for them.
+// filled ones read as two picks. The picked one doesn't light up. Each choice is { id, label } and maybe a `tip`, or an `icon` to draw
+// in place of its words where there's no room for them. One that's `off` is dimmed and takes no press, and its `tip` says why. With `wide` they share that
+// room evenly, and `aimed` is the one the arrow keys are on.
 const CHOICE_PAD = 9,
   CHOICE_ICON = 28;
 const TRACK = 2; // Around the choices, so the whole thing is a row tall like its neighbors.
@@ -320,10 +321,10 @@ export const switchPx = (labels) => 2 * TRACK + labels.reduce((sum, label) => su
 // The picked one has a chip, and a press sends it to the next one like a real switch: it slides there as wide as that one is,
 // turns around when another is pressed on the way, and the words it passes over light up only where it is. So the words are there
 // twice, and the lit ones show through a window that moves with the chip while they stand still. A key or a command changes it at once.
-export function switcher(name, choices, picked, t, onPick) {
+export function switcher(name, choices, picked, t, onPick, { wide = 0, aimed = null } = {}) {
   const { corner, track, picked: fill } = lookOf(t),
     tall = ROW - 2 * TRACK,
-    widths = choices.map(choicePx),
+    widths = choices.map((choice) => (wide ? Math.floor((wide - 2 * TRACK) / choices.length) : choicePx(choice))),
     lefts = widths.map((_, i) => widths.slice(0, i).reduce((sum, px) => sum + px, 0)),
     at = choices.findIndex(({ id }) => id === picked),
     slides = !isStill() && Boolean(t.motion?.isPressed?.(name));
@@ -371,16 +372,21 @@ export function switcher(name, choices, picked, t, onPick) {
               .relative()
               .flex_none()
               .rounded(nested(corner, TRACK))
-              .cursor_pointer()
-              .text_color(t.muted)
-              .hover((s) => s.text_color(t.foreground))
-              // No fill of its own under a press: it would blink out just as the chip sets off.
-              .when(i !== at, (e) => e.active((s) => s.opacity(0.7)))
+              .text_color(choice.id === aimed ? t.foreground : t.muted)
+              .when(choice.id === aimed && i !== at, (e) => e.bg(t.hover))
               .map(tipOn(t, `${name}-${choice.id}`, choice.tip))
-              .on_click((_e, cx) => {
-                t.motion?.presses?.(name);
-                onPick(choice.id, cx);
-              })
+              .when(Boolean(choice.off), (e) => e.opacity(0.4))
+              .when(!choice.off, (e) =>
+                e
+                  .cursor_pointer()
+                  .hover((s) => s.text_color(t.foreground))
+                  // No fill of its own under a press: it would blink out just as the chip sets off.
+                  .when(i !== at, (el) => el.active((s) => s.opacity(0.7)))
+                  .on_click((_e, cx) => {
+                    t.motion?.presses?.(name);
+                    onPick(choice.id, cx);
+                  }),
+              )
               // It goes as the chip comes over it, or the two on top of each other look bold.
               .child(
                 words(choice, i)

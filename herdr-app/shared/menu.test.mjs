@@ -63,7 +63,6 @@ const openDocs = {
   docs: Array.from({ length: 8 }, (_, i) => ({ key: `doc-${i}`, name: `Shipping orders ${i}`, on: i === 0 })),
 };
 for (const [menu, why, before, after, room] of [
-  ["look", "the doc closes", { tools }, {}],
   [
     "pile",
     "nothing needs an answer",
@@ -94,6 +93,49 @@ for (const [menu, why, before, after, room] of [
     assert.equal(find(draw(before), `${id}-list`), null);
   });
 }
+
+test("the ⋯ goes with its doc, and an old key of it does nothing over the page that came", () => {
+  const { bar, t, cx } = header(),
+    pressed = [],
+    draw = (state) => bar.draw(t, { pane: "p", tab: "t" }, { page: "docs", ...state }, cx);
+  bar.press = (command) => pressed.push(command);
+  bar.width = 800;
+  draw({ tools });
+  bar.look.setOpen(true, cx);
+  const old = find(draw({ tools }), "aa-list").handlers.on_key_down;
+  old({ key: "down" }, cx);
+  assert.equal(find(draw({}), "aa-list"), null);
+  old({ key: "enter" }, cx);
+  assert.deepEqual(pressed, []);
+  bar.look.setOpen(true, cx);
+  assert.ok(find(draw({}), "place-tab"), "it opens there too");
+});
+
+test("the arrow keys go to where pages open and along it, past the places that are off", () => {
+  const { bar, t, cx } = header(),
+    pressed = [],
+    draw = () => bar.draw(t, { pane: "p", tab: "t" }, { page: "home" }, cx),
+    key = (name) => find(draw(), "aa-list").handlers.on_key_down({ key: name }, cx);
+  bar.press = (command) => pressed.push(command);
+  bar.width = 800;
+  for (const [panes, keys, goes] of [
+    [2, ["enter"], "tab"],
+    [2, ["right", "enter"], "below"],
+    [2, ["right", "right", "left", "left", "left", "enter"], "left"],
+    [1, ["right", "right", "enter"], "tab"],
+  ]) {
+    host.state.panes = [
+      { pane: "p", tab: "t" },
+      { pane: "k", tab: "t", terminal: "t1" },
+    ].slice(0, panes);
+    draw();
+    bar.look.setOpen(true, cx);
+    key("up");
+    keys.forEach(key);
+    assert.equal(pressed.at(-1), `move=${goes}`, `${keys} beside ${panes - 1}`);
+    assert.equal(bar.look.open, false);
+  }
+});
 
 test("an old key handler can't open the wrong plan.md after another tab closes", () => {
   const { bar, t, cx } = header(),

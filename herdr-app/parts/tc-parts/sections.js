@@ -560,6 +560,23 @@ const BUTTONS = {
           none,
         ),
       ],
+      [
+        "Sharing a width, the keys on the second and the last one off",
+        switcher(
+          "shares",
+          ["app-window", "panel-bottom", "panel-right"].map((name, i) => ({
+            id: name,
+            label: "",
+            icon: own(name),
+            tip: ["In its own tab", "Below", "This space has nothing to put it next to"][i],
+            off: i === 2,
+          })),
+          "app-window",
+          t,
+          none,
+          { wide: 234, aimed: "panel-bottom" },
+        ),
+      ],
     ]),
     part("Copy, and arrows", (t) => [
       ["Copy", copyButton(t, "copy", { on: true, done: false, click: none }, "Copy")],
@@ -766,7 +783,19 @@ const FLOATS = {
             { id: "m3", label: "Mark all read", count: "12", action: none, line: true },
             { id: "m4", label: "Only says something" },
             { id: "m5", label: "Full width", on: true, action: none },
-            { id: "m6", label: "Wrap lines", on: false, action: none },
+            { id: "m6", label: "Wrap lines", on: false, action: none, line: true },
+            {
+              id: "m7",
+              label: "Side",
+              title: "Where pages open",
+              choices: [
+                ["app-window", "In its own tab"],
+                ["panel-bottom", "Below"],
+                ["panel-right", "To the right"],
+              ].map(([id, tip]) => ({ id, label: "", icon: own(id), tip })),
+              picked: "app-window",
+              pick: none,
+            },
           ],
           { button, icon, open } = v.made;
         open.at = 1;

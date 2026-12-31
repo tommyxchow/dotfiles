@@ -19,6 +19,7 @@ import {
   raised,
   textStyle,
 } from "./look.js";
+import { switcher } from "./buttons.js";
 import { textEm } from "./lines.js";
 import { panelKeys, NO_FILL, lit, pop, NEXT } from "./motion.js";
 import { pastes } from "./paste.js";
@@ -88,6 +89,7 @@ export class Menu {
     this.id = id;
     this.open = false;
     this.at = -1; // The row the arrow keys are on; none until one is pressed.
+    this.aim = null; // Which of a row's choices they're on, where it isn't the picked one.
     this.turn = 0;
     this.up = true; // Whether it has come all the way in.
     this.held = false; // Whether it has had the keyboard since it opened.
@@ -125,9 +127,17 @@ export class Menu {
 
   // Picking a row closes the menu, except a switch, since more than one is often changed at once, and one that says it stays.
   choose(row, cx) {
+    if (row?.choices) return this.pick(row, this.aim ?? row.picked, cx);
     if (!row?.action) return;
     if (row.on === undefined && !row.stays) this.setOpen(false, cx);
     row.action(cx);
+    cx.notify();
+  }
+
+  pick(row, id, cx) {
+    if (!row.choices.some((one) => one.id === id && !one.off)) return;
+    this.setOpen(false, cx);
+    row.pick(id, cx);
     cx.notify();
   }
 
@@ -146,7 +156,14 @@ export class Menu {
             : rows.length - 1
           : (this.at + (e.key === "down" ? 1 : rows.length - 1)) % rows.length;
       this.rowId = rows[this.at].id;
+      this.aim = null;
       this.scroll.scroll_to_item(this.at);
+    } else if (rows[this.at]?.choices && (e.key === "left" || e.key === "right")) {
+      const { choices, picked } = rows[this.at],
+        open = choices.filter((one) => !one.off),
+        from = open.findIndex((one) => one.id === (this.aim ?? picked)),
+        next = e.key === "right" ? from + 1 : Math.max(from, 0) - 1;
+      this.aim = open.at(next % open.length)?.id ?? null;
     } else if (e.key === "enter" && this.at >= 0) this.choose(rows[this.at], cx);
     else if (e.key === "escape") this.setOpen(false, cx);
     cx.notify();
@@ -156,11 +173,13 @@ export class Menu {
   // of: `lead` (drawn in a 14px slot before every label of its group), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
+  // A row of a few choices that a picture says each, as a switch, has `choices` and `picked` as `switcher` has them, and `pick` in place of `action`.
   // One that isn't a list, like a month to pick a day from, has no rows and says what it `draws` in the same box, and how `tall` that is.
   /**
    * @typedef {{ id: string, label: unknown, action?: (cx) => void, lead?: unknown, note?: string, mark?: unknown,
    *   count?: number, checked?: boolean, on?: boolean, stays?: boolean, title?: string | null, line?: boolean,
-   *   tip?: unknown, under?: string, end?: unknown, here?: boolean }} MenuRow
+   *   tip?: unknown, under?: string, end?: unknown, here?: boolean, choices?: { id: string, label: string, icon?: string, tip?: unknown, off?: boolean }[],
+   *   picked?: string, pick?: (id: string, cx) => void }} MenuRow
    * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null,
    *   draws?: (() => unknown) | null, tall?: number }} MenuLook
    */
@@ -267,98 +286,116 @@ export class Menu {
                     .when(Boolean(row.title), (e) =>
                       e.child(div().px(8).pt(4).pb(2).text_color(faint).child(row.title)),
                     )
-                    .child(
-                      (row.action
-                        ? lit(t, row.id, h_flex(), { radius: corner, color: i === this.at ? NO_FILL : t.hover })
-                        : h_flex().id(row.id)
-                      )
-                        .when(!row.under, (e) => e.h(ROW).items_center())
-                        .when(Boolean(row.under), (e) => e.py(4).items_start())
-                        .px(8)
-                        .gap(8)
-                        .rounded(corner)
-                        .when(i === this.at || Boolean(row.here), (e) => e.bg(t.selected))
-                        .when(Boolean(row.action), (e) => e.cursor_pointer().on_click((_e, cx) => this.choose(row, cx)))
-                        .when(!row.action, (e) => e.text_color(faint))
-                        .when(Boolean(row.tip), (e) => e.map(tipOn(t, row.id, row.tip)))
-                        .when(led.has(row), (e) =>
-                          e.child(
-                            h_flex()
-                              .w(14)
-                              .when(Boolean(row.under), (slot) => slot.h(LINE_HIGH))
-                              .flex_none()
-                              .items_center()
-                              .justify_center()
-                              .when(Boolean(row.lead), (slot) => slot.child(row.lead)),
+                    .when(Boolean(row.choices), (e) =>
+                      e.child(
+                        h_flex()
+                          .id(row.id)
+                          .h(ROW)
+                          .px(8)
+                          .child(
+                            switcher(row.id, row.choices, row.picked, t, (id, cx) => this.pick(row, id, cx), {
+                              wide: width - 2 * (1 + FLOAT_PAD + 8),
+                              aimed: i === this.at ? (this.aim ?? row.picked) : null,
+                            }),
                           ),
+                      ),
+                    )
+                    .when(!row.choices, (e) =>
+                      e.child(
+                        (row.action
+                          ? lit(t, row.id, h_flex(), { radius: corner, color: i === this.at ? NO_FILL : t.hover })
+                          : h_flex().id(row.id)
                         )
-                        .child(
-                          ((label) =>
-                            row.under
-                              ? v_flex()
-                                  .flex_1()
-                                  .min_w(0)
-                                  .child(label)
-                                  .child(h_flex().min_w(0).text_color(t.muted).child(row.under))
-                              : label.flex_1())(
-                            h_flex()
-                              .min_w(0)
-                              .gap(8)
-                              // A long label pushes its note out altogether, so then one tooltip has both.
-                              .when(tells(row) && both(row), (e) =>
-                                e.map(
-                                  tipOn(
-                                    t,
-                                    `${row.id}-label`,
-                                    { title: row.label, under: row.note },
-                                    { cut: TEXT, px: (textEm(row.label) + textEm(row.note)) * TEXT * DRAWN + 8 },
+                          .when(!row.under, (e) => e.h(ROW).items_center())
+                          .when(Boolean(row.under), (e) => e.py(4).items_start())
+                          .px(8)
+                          .gap(8)
+                          .rounded(corner)
+                          .when(i === this.at || Boolean(row.here), (e) => e.bg(t.selected))
+                          .when(Boolean(row.action), (e) =>
+                            e.cursor_pointer().on_click((_e, cx) => this.choose(row, cx)),
+                          )
+                          .when(!row.action, (e) => e.text_color(faint))
+                          .when(Boolean(row.tip), (e) => e.map(tipOn(t, row.id, row.tip)))
+                          .when(led.has(row), (e) =>
+                            e.child(
+                              h_flex()
+                                .w(14)
+                                .when(Boolean(row.under), (slot) => slot.h(LINE_HIGH))
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .when(Boolean(row.lead), (slot) => slot.child(row.lead)),
+                            ),
+                          )
+                          .child(
+                            ((label) =>
+                              row.under
+                                ? v_flex()
+                                    .flex_1()
+                                    .min_w(0)
+                                    .child(label)
+                                    .child(h_flex().min_w(0).text_color(t.muted).child(row.under))
+                                : label.flex_1())(
+                              h_flex()
+                                .min_w(0)
+                                .gap(8)
+                                // A long label pushes its note out altogether, so then one tooltip has both.
+                                .when(tells(row) && both(row), (e) =>
+                                  e.map(
+                                    tipOn(
+                                      t,
+                                      `${row.id}-label`,
+                                      { title: row.label, under: row.note },
+                                      { cut: TEXT, px: (textEm(row.label) + textEm(row.note)) * TEXT * DRAWN + 8 },
+                                    ),
                                   ),
-                                ),
-                              )
-                              .child(
-                                div()
-                                  .min_w(0)
-                                  .truncate()
-                                  .child(row.label)
-                                  .when(tells(row) && !both(row), (e) =>
-                                    e.map(tipOn(t, `${row.id}-label`, row.label, { cut: TEXT })),
-                                  ),
-                              )
-                              .when(Boolean(row.note), (e) =>
-                                e.child(
+                                )
+                                .child(
                                   div()
                                     .min_w(0)
-                                    .flex_shrink(1000)
                                     .truncate()
-                                    .text_ellipsis_middle()
-                                    .text_color(faint)
-                                    .child(row.note),
+                                    .child(row.label)
+                                    .when(tells(row) && !both(row), (e) =>
+                                      e.map(tipOn(t, `${row.id}-label`, row.label, { cut: TEXT })),
+                                    ),
+                                )
+                                .when(Boolean(row.note), (e) =>
+                                  e.child(
+                                    div()
+                                      .min_w(0)
+                                      .flex_shrink(1000)
+                                      .truncate()
+                                      .text_ellipsis_middle()
+                                      .text_color(faint)
+                                      .child(row.note),
+                                  ),
+                                )
+                                .when(Boolean(row.end), (e) =>
+                                  e.child(div().flex_none().ml_auto().text_color(t.muted).child(row.end)),
                                 ),
-                              )
-                              .when(Boolean(row.end), (e) =>
-                                e.child(div().flex_none().ml_auto().text_color(t.muted).child(row.end)),
-                              ),
+                            ),
+                          )
+                          .when(Boolean(row.count), (e) =>
+                            e.child(div().flex_none().text_color(t.unread).child(row.count)),
+                          )
+                          .when(Boolean(row.mark), (e) =>
+                            e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)),
+                          )
+                          .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
+                          // Only where there's a check, so a count ends where the switches do. A menu that stays open as you pick keeps the room, or a cut
+                          // name would be cut elsewhere under the pointer.
+                          .when(Boolean(row.checked) || (row.stays && row.checked === false), (e) =>
+                            e.child(
+                              div()
+                                .w(ICON)
+                                .flex_none()
+                                .when(Boolean(row.checked), (slot) =>
+                                  slot.child(svg("mods/tc-docs/check.svg").size(ICON)),
+                                ),
+                            ),
                           ),
-                        )
-                        .when(Boolean(row.count), (e) =>
-                          e.child(div().flex_none().text_color(t.unread).child(row.count)),
-                        )
-                        .when(Boolean(row.mark), (e) =>
-                          e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)),
-                        )
-                        .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
-                        // Only where there's a check, so a count ends where the switches do. A menu that stays open as you pick keeps the room, or a cut
-                        // name would be cut elsewhere under the pointer.
-                        .when(Boolean(row.checked) || (row.stays && row.checked === false), (e) =>
-                          e.child(
-                            div()
-                              .w(ICON)
-                              .flex_none()
-                              .when(Boolean(row.checked), (slot) =>
-                                slot.child(svg("mods/tc-docs/check.svg").size(ICON)),
-                              ),
-                          ),
-                        ),
+                      ),
                     )
                     .when(Boolean(row.line), (e) => e.child(div().mx(8).my(5).h(1).bg(line))),
                 ),

@@ -79,7 +79,7 @@ export const SCENES = {
     ]),
   ),
   "docs-none": ["docs", "tc-docs.search=zebra"],
-  "menu-place": ["docs", "", opened("place")],
+  "menu-place": ["docs", "", opened("aa")],
   doc: ["doc"],
   "card-tab": ["doc", "", over(`tab-${KEY}`)],
   "doc-find": ["doc", "tc-docs.find=nav"],

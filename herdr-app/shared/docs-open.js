@@ -48,7 +48,7 @@ export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 // "this doc" means. Herdr keeps its shared state in shared.json, which any program can read.
 export const HERE = "tc.docs.here";
 
-// Where a page can go, as the menu at its top right and a right click on its button name them. The one picked in that menu is where
+// Where a page can go, as the ⋯ menu at its top right and a right click on its button name them. The one picked in that menu is where
 // they open from then on.
 export const PLACES = {
   tab: ["app-window", "In its own tab"],
@@ -161,8 +161,6 @@ export function notePlaceOf(pane, picks) {
   noteAt(pane, { place, beside: other.pane });
   if (picks && other.mod !== MOD && was?.beside === other.pane) setUsual(place);
 }
-// Whether its tab has other panes too many for one picture of where it is to be true: each side was one of some other pane.
-export const amongMany = (pane) => within(tabOf(pane)).length > 2;
 // Why it can't go to `place` now, or null where it can.
 export const whyNot = (pane, place) =>
   place === "tab" || neighbour(pane) ? null : "This space has nothing to put it next to";

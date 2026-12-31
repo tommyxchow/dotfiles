@@ -608,6 +608,7 @@ export const CONTROLS = {
   "mods/tc-files/main.js foldArrow `folder-arrow-${row.path}`": "files-folder",
   'mods/tc-files/main.js switcher "as"': "files-as",
   "shared/page.js switcher `draft-${id}`": ALIKE,
+  "shared/menu.js switcher row.id": "a press closes its menu, and the page goes where it says",
   'mods/tc-files/main.js switcher "view"': "files-as",
   'mods/tc-menu/main.js foldArrow "colors-arrow"': "the settings are a window of their own: motion.js folds it",
   "mods/tc-side/agents.js foldArrow `helper-arrow-${a.address}`":

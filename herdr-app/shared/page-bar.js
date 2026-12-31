@@ -10,7 +10,7 @@ import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, onHeading } from "./changed.js";
 import { cornerDot } from "./news-dot.js";
-import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
+import { PLACES, closeHalf, onHalf, usual, whyNot } from "./docs-open.js";
 import { TODAY } from "./docs-page.js";
 import { fieldDoor } from "./field.js";
 import { figures, figuresPx } from "./figures.js";
@@ -97,7 +97,7 @@ export const keepsKeys = (command) => command !== "find" && command !== "wide" &
 const PAGE_PARTS = { agents: "agents-page" };
 const ALL = "All",
   PROJECT = 160; // The most of a project's name the header has.
-// How far the end of the button for a doc's sections is from the row's, so their list opens under it: where the page is and the doc's menu are after it.
+// How far the end of the button for a doc's sections is from the row's, so their list opens under it: the menu is after it.
 const HALF = TOOL + APART; // The × of a half.
 /** @type {Transition} */
 const NUDGE = { duration: 60, easing: "ease-out" };
@@ -108,7 +108,7 @@ const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
   END +
   (zoomed ? TOOL : 0) +
-  2 * TOOL +
+  TOOL +
   (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) +
   (half ? HALF : 0);
 
@@ -136,7 +136,7 @@ export const rowKey = (pane) =>
     panes().find((one) => one.pane === pane),
     theme(),
     settings().zoom,
-    [usual(), whyNot(pane, "beside"), placeOf(pane)],
+    [usual(), whyNot(pane, "beside")],
     [lanes(), only()],
     PAGES.map(({ id }) => changeKey(PAGE_PARTS[id] ?? id)),
   ]);
@@ -158,9 +158,9 @@ export class PageBar {
     this.motion = new Motion();
     this.watching = null; // The timer that looks after it.
     this.pages = new Menu("pages", cx);
-    this.places = new Menu("place", cx);
     this.projects = new Menu("projects", cx);
-    this.look = new Menu("aa", cx);
+    this.look = new Menu("aa", cx); // The ⋯, by the name it had when it held a doc's look alone.
+    this.ofDoc = false; // Whether it was last drawn over a doc.
     this.list = new Menu("tab-list", cx);
     this.pile = new Menu("pile", cx);
     this.strip = new TabStrip(cx);
@@ -215,11 +215,10 @@ export class PageBar {
     this.watching ??= cx.timer.every(200, (cx) => {
       this.settlePin(cx);
       this.drag.look(LATE_MS, cx);
-      for (const one of [this.pages, this.places, this.projects, this.look, this.list, this.pile, this.asks])
-        one.closeIfLeft(cx);
+      for (const one of [this.pages, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx);
     });
     const page = pageOf(bar.page),
-      { back, toList, forward, docs = [], tools: doc, pile, split } = bar,
+      { back, toList, forward, docs = [], tools: doc, pile } = bar,
       open = page.id === "docs" ? this.left(docs, bar.reading, cx) : [];
     // The × of a half takes its own room.
     const half = onHalf(tab),
@@ -240,14 +239,16 @@ export class PageBar {
     const hasProjects = isMany() && !doc && page.id !== "analytics";
     // A menu that loses its button gets no new list to retire the previous keyboard handler.
     if (this.projects.open && !hasProjects) this.projects.setOpen(false, cx);
-    if (this.look.open && !doc) this.look.setOpen(false, cx);
+    // What's in it is another list by then.
+    if (this.look.open && this.ofDoc && !doc) this.look.setOpen(false, cx);
+    this.ofDoc = Boolean(doc);
     if (this.pile.open && !(pile && doc)) this.pile.setOpen(false, cx);
     if (this.list.open && !tabs) this.list.setOpen(false, cx);
     // The least room the tools take is that of every one some open doc has, so going from one to another moves no tab.
     const least =
       !tabs || width < TIGHT || open.length < 2
         ? 0
-        : 3 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+        : 2 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
     const start = [
         tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
         // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
@@ -277,11 +278,10 @@ export class PageBar {
         .when(doc?.contents != null && !doc.beside, (e) =>
           e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
         )
-        .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
         // Next has nothing after it that comes and goes, so it's under the pointer again on the next doc, whatever tools that one has.
         .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar))))
         // Every page has this one, so it's in the corner on each and never moves from one to another.
-        .child(this.place(t, split ?? "beside"));
+        .child(this.more(t, doc));
     const row = h_flex()
       .flex_1()
       .min_w(0)
@@ -1064,9 +1064,42 @@ export class PageBar {
     );
   }
 
-  // What's wanted now and then in a doc: finding words in it, how it looks, and the marks it otherwise gives itself. Each font's name is in that
-  // font, and picking one or the width leaves it open, so one press after another compares them on the doc under it. Its button was "Aa", which read as the font alone.
-  more(t, { font: family, wide, read = null, done }) {
+  // What's wanted now and then, over every page: where pages open, and over a doc what that doc has of its own before it.
+  more(t, doc) {
+    return this.look.render(
+      t,
+      svg(`${OWN}/ellipsis.svg`).size(ICON),
+      [...(doc ? this.ofDocRows(t, doc) : []), ...(this.look.open ? [this.place()] : [])],
+      {
+        width: 260,
+        tip: doc ? "Find, font and more" : "Where pages open",
+        align: "right",
+        icon: true,
+      },
+    );
+  }
+  // Where the page can be: the picked one is where pages open from now on, which a drag of a pane picks too (`notePlaceOf`). One that can't
+  // work is off, and says why. Only while it's open: each asks Herdr for every pane, which was most of what a draw of this row took.
+  place() {
+    const off = whyNot(this.pane, "beside"); // The same for each side.
+    return {
+      id: "place",
+      title: "Where pages open",
+      label: "Where pages open",
+      choices: Object.entries(PLACES).map(([id, [name, label]]) => ({
+        id,
+        label,
+        icon: `${OWN}/${name}.svg`,
+        tip: id === "tab" ? label : (off ?? label),
+        off: id !== "tab" && Boolean(off),
+      })),
+      picked: usual(),
+      pick: (id) => this.press(`move=${id}`),
+    };
+  }
+  // Finding words in a doc, how it looks, and the marks it otherwise gives itself. Each font's name is in that font, and picking one or the
+  // width leaves the menu open, so one press after another compares them on the doc under it.
+  ofDocRows(t, { font: family, wide, read = null, done }) {
     const find = {
       id: "find-open",
       label: "Find in this doc",
@@ -1093,6 +1126,7 @@ export class PageBar {
     const width = {
       id: "full-width",
       label: "Full width",
+      line: true,
       ...(wide == null
         ? { end: div().text_color(lookOf(t).faint).child("Needs a wider pane") }
         : { on: wide, action: () => this.press("wide") }),
@@ -1111,46 +1145,7 @@ export class PageBar {
         action: () => this.press("done"),
       },
     ].filter(Boolean);
-    return this.look.render(
-      t,
-      svg(`${OWN}/ellipsis.svg`).size(ICON),
-      // What's done to the doc comes before how it looks, which is rarely changed.
-      [{ ...find, line: !mark.length }, ...mark, ...fonts, width],
-      {
-        width: 260,
-        tip: "Find, font and more",
-        align: "right",
-        icon: true,
-      },
-    );
-  }
-  // Where the page is, and the other places it could be, over a doc too. One that can't work is off, and says why. The tick is on where pages open
-  // from now on, as its heading says, which a drag of a pane picks too (`notePlaceOf`). The button's icon is where this one is now.
-  place(t, split) {
-    const at = placeOf(this.pane) ?? split,
-      glyph = (name) => svg(`${OWN}/${name}.svg`).size(ICON);
-    // Only while it's open: each asks Herdr for every pane, which was most of what a draw of this row took.
-    const rows = () => {
-      const off = whyNot(this.pane, "beside"); // The same for each side.
-      return Object.entries(PLACES).map(([place, [name, label]], i) => ({
-        id: `place-${place}`,
-        label,
-        lead: glyph(name),
-        checked: place === usual(),
-        title: i === 0 ? "Where pages open" : null,
-        ...(off && place !== "tab" ? { tip: off } : { action: () => this.press(`move=${place}`) }),
-      }));
-    };
-    return this.places.render(
-      t,
-      glyph(amongMany(this.pane) ? "panels-top-left" : PLACES[at][0]),
-      this.places.open ? rows() : [],
-      {
-        width: 210,
-        tip: "Where pages open",
-        align: "right",
-        icon: true,
-      },
-    );
+    // What's done to the doc comes before how it looks, which is rarely changed.
+    return [{ ...find, line: !mark.length }, ...mark, ...fonts, width];
   }
 }
