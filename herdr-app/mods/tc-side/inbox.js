@@ -18,6 +18,8 @@ import { Answering, boardKeyOf, briefly, holdsUp, idOf, isAskedOn, wordsFor } fr
 import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
+import { SlowFiles } from "./shared/slow-files.js";
+import { atMost } from "./shared/at-most.js";
 import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, letGo, opens } from "./own-words.js";
 import { SECTION_ICONS } from "./section-icons.js";
@@ -294,10 +296,6 @@ const HEAD_PAST = 8 - (ROW - SEND_PX) / 2; // How far past the words' end a head
 // A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one
 // is a little less tall, ends where they do, and has SEND_GAP under it.
 const UNDER = 4,
-  STUCK_NAP_MS = 250, // Six of them are far more than any file on this computer takes.
-  STUCK_NAPS = 6,
-  STUCK_MS = 10 * 60_000,
-  NOT_STUCK = { path: null, tries: 0, till: 0 },
   ROW_SEND_PX = 20,
   ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
 export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
@@ -502,7 +500,7 @@ export class Inbox {
       const hq = hqTerminal();
       return hq ? { address: hq.address, name: nameOf(hq) } : null;
     };
-    this.stuck = NOT_STUCK; // Since a doc didn't open: how often in a row, and till when none is asked after (`onDocsPage`).
+    this.slow = new SlowFiles(); // The docs that didn't open, and when each may be tried again.
     this.copied = null; // The words just copied off a row whose question is gone, for the check on its button.
     // All it knew before an update, so nothing under it moves while the board and the log are read again.
     if (
@@ -656,9 +654,14 @@ export class Inbox {
         const today = all
           .filter(({ at }) => Date.now() - at < DAY_MS)
           .map((one) => ({ ...one, by: one.who || one.by }));
-        for (const one of new Set([...lately, ...today]))
-          if (one.doc && !(await this.onDocsPage(slash(one.doc), cx)))
-            Object.assign(one, { gone: slash(one.doc), doc: null });
+        // All at once, so many that don't open cost one wait and not one each.
+        const look = this.docReads(cx);
+        await Promise.all(
+          [...new Set([...lately, ...today])].map(async (one) => {
+            if (one.doc && !(await this.onDocsPage(slash(one.doc), look)))
+              Object.assign(one, { gone: slash(one.doc), doc: null });
+          }),
+        );
         const news = job("the Inbox's asks", () => {
           const asks = every.filter(({ stands }) => stands === "needs-you"),
             // One sent back is in no row, and can be all that's new.
@@ -762,7 +765,12 @@ export class Inbox {
     if (stale()) return;
     if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
     // A question opens its doc only when the Docs page has it.
-    for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc, cx))) q.doc = null;
+    const look = this.docReads(cx);
+    await Promise.all(
+      questions.map(async (q) => {
+        if (q.doc && !(await this.onDocsPage(q.doc, look))) q.doc = null;
+      }),
+    );
     if (stale()) return;
     const before = this.fact;
     if (JSON.stringify(tools) !== JSON.stringify(this.tools)) {
@@ -902,30 +910,20 @@ export class Inbox {
     );
   }
 
-  // Whether the Docs page has a doc. macOS can leave an open in a synced folder waiting for good, and with it all that comes after. So one with
-  // no answer for a while counts as there, and no doc is asked after for ten minutes, since the next can hang as well. That's twice as long after
-  // each try that fails too, since a read that never ends keeps its place in Herdr.
-  async onDocsPage(path, cx) {
+  // Whether the Docs page has a doc. One that doesn't open counts as there (shared/slow-files.js). Those asked for together are one
+  // `look`, which reads each file once and gives them all up after one wait.
+  docReads(cx) {
+    const load = this.slow.load((ms) => cx.sleep(ms)),
+      each = atMost(),
+      asked = new Map();
+    return (path) => {
+      if (!asked.has(path)) asked.set(path, load.wait(load.ask(path, each)));
+      return asked.get(path);
+    };
+  }
+  async onDocsPage(path, look) {
     if (taskOf(path, userHome()) === null) return false;
-    if (Date.now() < this.stuck.till) return true;
-    let isThere = null;
-    const read = (async () => (await readTextFile(path)) != null)()
-      .catch(() => false)
-      .then((is) => (isThere = is));
-    // By its pauses and not the clock, or a window that stood still would give up one that's in already.
-    for (let i = 0; i < STUCK_NAPS && isThere === null; i++) await Promise.race([read, cx.sleep(STUCK_NAP_MS)]);
-    if (isThere !== null) {
-      if (this.stuck.path === path) this.stuck = NOT_STUCK; // Another that opens says nothing of the one that didn't.
-      return isThere;
-    }
-    if (Date.now() < this.stuck.till) return true; // Another that asked meanwhile said so.
-    const tries = this.stuck.tries + 1,
-      stuck = (this.stuck = { path, tries, till: Date.now() + STUCK_MS * 2 ** (tries - 1) });
-    console.log(`${path}: no answer, so no doc is asked after for a while`);
-    void read.then(() => {
-      if (this.stuck === stuck) this.stuck = NOT_STUCK;
-    });
-    return true;
+    return (await look(path).catch(() => null)) != null;
   }
 
   // Watching starts again before each load, so a save during one isn't missed.
@@ -1134,7 +1132,7 @@ export class Inbox {
     if (asked) return this.openAsk(asked, cx);
     this.leave(cx, () =>
       cx.spawn(async (cx) =>
-        one.doc && (await this.onDocsPage(slash(one.doc), cx))
+        one.doc && (await this.onDocsPage(slash(one.doc), this.docReads(cx)))
           ? openDoc(slash(one.doc), one)
           : run(`tc-docs.activity=decided/${one.entry}`),
       ),

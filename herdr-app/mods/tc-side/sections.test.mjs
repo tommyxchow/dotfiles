@@ -5481,23 +5481,26 @@ test("what HQ holds is known only together with its questions, never while their
   assert.ok(inbox.held);
 });
 
-test("one doc that never opens holds up neither HQ's questions nor what was decided, and no other is asked for meanwhile", async (t) => {
-  const stuck = "/fake/home/docs/stuck/plan.md",
+test("docs that never open hold up neither HQ's questions nor what was decided, and only those are let be", async (t) => {
+  const stuck = ["/fake/home/docs/stuck/plan.md", "/fake/home/docs/other/plan.md"],
     reads = [],
     { sections, cx } = await open({ files: { [BOARD]: "## Needs you\n" } }),
     { readTextFile } = host.state;
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   host.state.readTextFile = async (path) => {
     if (path === BOARD)
-      return `## Needs you\n- 9. fonts: which font? In ~/docs/stuck/plan.md.\n- 10. menu: which look? In ~/.claude/plans/picks.md.\n`;
-    if (!path.endsWith(".md")) return readTextFile(path);
+      return `## Needs you\n- 9. fonts: which font? In ~/docs/stuck/plan.md.\n- 10. menu: which look? In ~/docs/other/plan.md.\n- 11. tabs: which side? In ~/.claude/plans/picks.md.\n- 12. tabs: what color? In ~/docs/stuck/plan.md.\n`;
+    if (path === PICKS) return (reads.push(path), "# Picks");
+    if (!stuck.includes(path)) return readTextFile(path);
     reads.push(path);
     return new Promise(() => {});
   };
+  let waited = 0;
   const its = {
     ...cx,
     sleep: async (ms) => {
       await new Promise(setImmediate);
+      waited += ms;
       t.mock.timers.tick(ms);
     },
   };
@@ -5505,39 +5508,19 @@ test("one doc that never opens holds up neither HQ's questions nor what was deci
   assert.deepEqual(
     sections.inbox.questions.map(({ number, doc }) => [number, doc]),
     [
-      ["9", stuck],
-      ["10", PICKS],
+      ["9", stuck[0]],
+      ["10", stuck[1]],
+      ["11", PICKS],
+      ["12", stuck[0]],
     ],
   );
-  assert.deepEqual(reads, [stuck]);
+  assert.ok(waited < 2500, `both were waited for at once, not ${waited}ms`);
+  const asked = (path) => reads.filter((one) => one === path).length;
   await sections.inbox.load(its);
-  assert.deepEqual(reads, [stuck], "nor at the next look");
+  assert.deepEqual([...stuck, PICKS].map(asked), [1, 1, 2], "one that opens is still asked after");
   t.mock.timers.tick(10 * 60_000);
   await sections.inbox.load(its);
-  assert.deepEqual(reads, [stuck, stuck], "and that one alone again after ten minutes");
-  // One that opens before it doesn't start the count again, so the next wait is twice as long still.
-  t.mock.timers.tick(20 * 60_000);
-  const hangs = host.state.readTextFile;
-  host.state.readTextFile = async (path) =>
-    path === BOARD
-      ? "## Needs you\n- 10. menu: which look? In ~/.claude/plans/picks.md.\n- 9. fonts: which font? In ~/docs/stuck/plan.md.\n"
-      : path === PICKS
-        ? "# Picks"
-        : hangs(path);
-  for (const [minutes, times] of [
-    [0, 3],
-    [39, 3],
-    [1, 4],
-  ]) {
-    t.mock.timers.tick(minutes * 60_000);
-    await sections.inbox.load(its);
-    assert.equal(reads.length, times, `${minutes} minutes later`);
-  }
-  // Two that ask at once, as at a start, are one try.
-  t.mock.timers.tick(24 * 60 * 60_000);
-  const { tries } = sections.inbox.stuck;
-  await Promise.all([sections.inbox.onDocsPage(stuck, its), sections.inbox.onDocsPage(stuck, its)]);
-  assert.equal(sections.inbox.stuck.tries, tries + 1);
+  assert.deepEqual(stuck.map(asked), [2, 2], "and they are again after ten minutes");
 });
 
 test("a board that can't be read for a moment keeps its questions, and is read again soon", async () => {
