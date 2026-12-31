@@ -72,8 +72,8 @@ limited() {
   code=$?
   ends_all "$suite" # What it left running, also when it passed.
   [ ! -e "$hung" ] || code=124
-  ends_all "$timer"
-  wait "$timer" 2>/dev/null
+  # bash 3.2 says that it was killed at whatever command comes next, so those in ends_all are quiet too.
+  { ends_all "$timer"; wait "$timer"; } 2>/dev/null
   trap - INT TERM HUP
   return "$code"
 }
