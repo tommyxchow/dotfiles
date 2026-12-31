@@ -251,6 +251,51 @@ test("work shows on its own agent's row, as the five steps and what went wrong, 
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
 });
 
+test("the number of an agent's pull request or ticket ends the line under its name, however long that is, and a press opens it", async () => {
+  const pr = (branch, number) => ({
+      number,
+      title: `Work on ${branch}`,
+      branch,
+      review: "open",
+      ci: "passed",
+      url: `https://github.com/me/app/pull/${number}`,
+      at: Date.now(),
+    }),
+    goal = "The list of everything keeps its place when you go back to it after a while",
+    names = ["nav", "abc-12", "menu", "round-4", "both"],
+    { row, side, cx } = await sidebar({
+      width: 240,
+      workers: names.map((name) => worker(name, { labels: { "tc.goal": goal }, status: "working" })),
+      folders: { menu: { branch: "me/ABC-7-menu" }, both: { branch: "ABC-8", added: "+9" } },
+      prs: [pr("nav", 412), pr("ABC-8", 7)],
+      shared: { "tc.tickets": { "ABC-12": "https://tracker.example/ABC-12" } },
+    }),
+    opened = [];
+  side.render(cx);
+  cx.open_url = (url) => opened.push(url);
+  assert.deepEqual(
+    names.map((name) => text(row(`number-${name}`) ?? "")),
+    ["#412", "ABC-12", "ABC-7", "", "#7"],
+  );
+  assert.equal(text(row("says-nav")), goal, "the number is no part of the words");
+  assert.equal(text(kids(row("status-both")).at(-1)), "#7", "after its lines");
+  const { folders } = side.sections.work.pipeline;
+  const numberOf = (k) => side.sections.work.numberOf(worker("nav", k))?.says;
+  assert.ok(folders["/code/menu"]);
+  assert.equal(numberOf({ address: "box/y", name: "y", cwd: "/code/menu" }), undefined, "a folder of another computer");
+  for (const [name, says] of [
+    ["Fix the UTF-8 export", undefined],
+    ["Fix abc-12 now", "ABC-12"],
+  ])
+    assert.equal(numberOf({ address: "z", name, title: name, labels: { "tc.agent": name }, cwd: "/code/z" }), says);
+  let stopped = 0;
+  cx.stop_propagation = () => stopped++;
+  for (const name of ["nav", "abc-12"]) row(`number-${name}`).handlers.on_click({}, cx);
+  assert.deepEqual(opened, ["https://github.com/me/app/pull/412", "https://tracker.example/ABC-12"]);
+  assert.equal(stopped, 2, "and not the session as well");
+  assert.equal(row("number-menu").handlers?.on_click, undefined, "a ticket whose page nobody knows is only words");
+});
+
 test("work in a checkout two agents share is neither's, and has a row that goes by what it is, whose card names both but not HQ", async () => {
   const { row, restOn, side, cx } = await sidebar({
     terminals: [{ ...hq, cwd: "/code/nav" }, worker("nav"), worker("menu", { cwd: "/code/nav" })],
@@ -487,7 +532,7 @@ test("a handed-off PR keeps the failed check on the last step in grey", async ()
     prs: [{ ...PR("nav", "open"), ci: "failed", run }],
     shared: { "tc.failures": { [run]: { state: "gone", at: Date.now(), to: { address: "closed", name: "HQ" } } } },
   });
-  assert.equal(text(row("status-nav")), "Given to HQ, which has closed");
+  assert.equal(text(row("says-nav")), "Given to HQ, which has closed");
   assert.equal(slots("nav")[4], theme().muted);
   const agent = side.agents.forHome().find(({ address }) => address === "nav");
   assert.equal(agent.work.find(({ says }) => says === "CI failed").hue, "muted");
@@ -697,7 +742,7 @@ test("an agent at rest whose fixes are in waits on the re-review, and one with c
     const { row, markOf } = await sidebar({ workers: [worker("nav")], prs: [PR("nav", review)] });
     return [
       markOf("nav")[0],
-      text(row("status-nav")).replace(/^#\d+ /, ""),
+      text(row("status-nav")),
       ["working", "waiting", "wrong"]
         .map((state) => row(`agent-section-status-${state}`))
         .filter(Boolean)
@@ -705,8 +750,13 @@ test("an agent at rest whose fixes are in waits on the re-review, and one with c
         .join(),
     ];
   };
-  assert.deepEqual(await look("rereview"), ["circle-dots.svg", "waiting on re-review", "Waiting1"]);
-  assert.deepEqual(await look("changes"), ["x-bold.svg", "changes requested", "Went wrong1"]);
+  assert.deepEqual(await look("rereview"), ["circle-dots.svg", "Waiting on re-review#41", "Waiting1"]);
+  assert.deepEqual(await look("changes"), ["x-bold.svg", "Changes requested#41", "Went wrong1"]);
+  const own = await sidebar({
+    workers: [worker("nav", { status: "working", report: { msg: "#41 is ready to read" } })],
+    prs: [PR("nav", "open")],
+  });
+  assert.equal(text(own.row("says-nav")), "#41 is ready to read", "its own words stay whole");
   const { side, row } = await sidebar({ workers: [worker("nav")], prs: [PR("gone", "rereview")] });
   row("agent-nav");
   assert.deepEqual(

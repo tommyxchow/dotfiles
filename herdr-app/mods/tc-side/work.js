@@ -24,6 +24,7 @@ import { laterThan } from "./shared/home-data.js";
 import { isShipped } from "./shared/steps-view.js";
 import { StepTimes } from "./step-times.js";
 import { stepState } from "./shared/work-states.js";
+import { TICKETS, ticketIn } from "./shared/tickets.js";
 import { changeOf, showsCode } from "./shared/work-rows.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
@@ -467,6 +468,17 @@ export class Work {
   // The one doc it's written up in, for its card, or null.
   docOf({ plan }) {
     return plan ? { path: plan.path, title: plan.title, says: plan.says ?? "", at: plan.at ?? null } : null;
+  }
+
+  // The number its work goes by, as { says, url }, or null: its pull request's, else its ticket's by its branch, its doc's folder or its name.
+  numberOf(k) {
+    if (!k || isHq(k)) return null;
+    const { row, plan } = this.of(k),
+      pull = [row, ...(row?.also ?? [])].find((one) => one?.number);
+    if (pull) return { says: `#${pull.number}`, url: pull.url };
+    // Those folders are this computer's, and a session elsewhere can have one by the same path.
+    const branch = k.address?.includes("/") ? null : this.pipeline.folders?.[k.cwd]?.branch;
+    return ticketIn([branch, plan?.path?.split("/").at(-2)], nameOf(k), toldKept(TICKETS) ?? {});
   }
 
   // What it's for, by its label, else its plan's title, else its change's.

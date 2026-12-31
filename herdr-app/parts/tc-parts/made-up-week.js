@@ -152,6 +152,51 @@ export function manyPrs() {
   }));
   return { folders, repos: { "github.com/example/shop": { ...repos["github.com/example/shop"], pushes: [], prs } } };
 }
+// Agents whose work has a number: a pull request with uncommitted lines before it, one that failed, one that needs you, a ticket the board
+// knows, and one it doesn't, each with a goal longer than its row.
+export function numbered() {
+  const { folders, repos } = pipeline(),
+    all = sessions(),
+    [one] = all.filter(({ name }) => name === "invoice-export"),
+    goal = "Every invoice exports, also one with no email, and says which ones it left out",
+    agent = (name, address, more = {}) => ({
+      ...{ ...one, name, address, cwd: `${AT}/${name}`, said: null, report: null, ...more },
+      labels: { ...one.labels, "tc.agent": name, "tc.goal": goal },
+    }),
+    pull = (number, branch, more) => ({
+      ...repos["github.com/example/shop"].prs[0],
+      ...{ number, branch, title: "feat(orders): show who placed an order", ci: "passed", ...more },
+      url: `https://github.com/example/shop/pull/${number}`,
+    });
+  return {
+    set: [
+      ...all.filter(({ labels }) => labels["tc.agent"] === "hq"),
+      agent("invoice-export", "n1"),
+      agent("order-owner", "n2", { status: "idle" }),
+      agent("nav-flicker", "n3", { status: "blocked" }),
+      agent("abc-1042", "n4"),
+      agent("tax-table", "n5"),
+    ],
+    work: {
+      folders: {
+        ...folders,
+        [`${AT}/order-owner`]: checkout("shop", "order-owner", "order-owner"),
+        [`${AT}/tax-table`]: checkout("shop", "tax-table", "ada/ABC-977-tax"),
+      },
+      repos: {
+        "github.com/example/shop": {
+          ...{ pushes: [], merged: [] },
+          prs: [
+            pull(12345, "invoice-export"),
+            pull(231, "order-owner", { review: "changes" }),
+            pull(228, "nav-flicker"),
+          ],
+        },
+      },
+    },
+    shared: { "tc.tickets": { "ABC-1042": "https://tickets.example.com/ABC-1042" } },
+  };
+}
 // Rows for each section under the agents, with the ones that could have only their heading's icon: a session of another system's, a pull request
 // that doesn't say its kind, commits to push, and a push that failed. `set` has a second session in one folder, so its commits are nobody's.
 export function everySection() {

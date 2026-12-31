@@ -17,6 +17,8 @@ import { clock, dayAt, daysAgo } from "./shared/format.js";
 import { isMissing } from "./shared/open-file.js";
 import { helper, readFile } from "./shared/where.js";
 import { MARKS } from "./board-view.js";
+import { tellOrWrite } from "./shared/tell.js";
+import { TICKETS, ticketLinks } from "./shared/tickets.js";
 
 const FILE = ".config/tc/board.json",
   VERSION = 1, // Of what's kept. Another shape of it isn't read.
@@ -183,6 +185,8 @@ async function read(path) {
     return (await isMissing(path)) ? null : undefined;
   }
 }
+// Where each ticket's page is, for the agents' rows in the sidebar.
+const tellTickets = (cards) => tellOrWrite(TICKETS, ticketLinks(cards), (all) => all);
 const keptName = () => {
   try {
     const it = localStorage.getItem(NAMED);
@@ -236,6 +240,7 @@ export class OtherBoard {
         this.failed = false;
         this.reason = this.seen = null;
         this.said = this.kept();
+        tellTickets(this.said?.cards ?? []); // Or the last command's pages would stay on the rows until this one has run.
         if (named) localStorage.setItem(NAMED, JSON.stringify(named));
         else for (const key of [NAMED, KEPT, NEXT]) localStorage.removeItem(key);
         cx.notify();
@@ -313,6 +318,7 @@ export class OtherBoard {
     if (said) {
       this.said = { v: VERSION, of, at: now, ...said };
       localStorage.setItem(KEPT, JSON.stringify(this.said));
+      tellTickets(said.cards);
     }
     this.reason = said ? null : words(why.trim().split(/[\r\n]/, 1)[0], 300);
     this.failed = !said;

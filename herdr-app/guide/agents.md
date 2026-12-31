@@ -45,6 +45,9 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   The agents list in the sidebar leaves the character out, since you seldom need it at a glance: its drawing is in the row, and the card has its name.
 - **The line under a name in the sidebar says what the agent is doing** (Tommy, 12/27): its own latest line, else the goal it was started with (`tc.goal`),
   else where it runs. Its branch mostly said the name again, so only the card has that, and its uncommitted lines are at the line's right end, under its steps.
+  Last there, small and dim, is the number of its pull request, or else of its ticket (Tommy, 12/29, 530a), and a press opens it. It's never part of
+  the name, and a long goal is cut before it is. A ticket's number is read from its branch, its doc's folder or its name (`shared/tickets.js`). Its
+  page is known from the board's second list ([Another list on the board](board.md)), and without that the number is only words.
 - **A name in the sidebar has one brightness, and is red only while it needs you or went wrong**, and an idle one in the cloud is quieter, since that says at a glance what isn't at work: `nameWords` in `tc-side/parts.js` draws it, in the theme's stronger red for words, for
   a session, one in the cloud and a piece of work. An agent whose question is open in the Inbox counts too, while it works on. What it says beside the name still tells the two apart.
   The one that's open, a space too, has only its fill to say so. The Inbox's own rows are never red, since each of them needs you, nor are Activity's, which are over. Working, finished

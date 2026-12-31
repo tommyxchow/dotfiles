@@ -29,6 +29,7 @@ import {
   manyPrs,
   newAsks,
   nothingWaits,
+  numbered,
   recapped,
   withReport,
   sessions,
@@ -177,6 +178,10 @@ const SIDEBAR = {
         },
         shows: "commits in", // Under Unpushed, over Activity.
       }),
+    ]),
+    part("Lists, with the number of each one's pull request or ticket", [
+      lists("As wide as it starts", [430, 1000], { world: () => ({ ...nothingWaits(), ...numbered(), ...side(430) }) }),
+      lists("As narrow as it goes", [268, 1000], { world: () => ({ ...nothingWaits(), ...numbered(), ...side(268) }) }),
     ]),
     part("Lists, with many pull requests", [
       lists("24 of them, over Activity", [430, 1000], {

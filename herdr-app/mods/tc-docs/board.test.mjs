@@ -2265,7 +2265,9 @@ test("two Homes run it once between them and both show what it said", async () =
     home,
     exec: async () => ({
       code: 0,
-      stdout: JSON.stringify({ cards: [{ title: `Run ${++runs}`, state: "a" }] }),
+      stdout: JSON.stringify({
+        cards: [{ title: `Run ${++runs}`, state: "a", number: "abc-1", link: "https://t.example/1" }],
+      }),
       stderr: "",
     }),
   });
@@ -2287,6 +2289,17 @@ test("two Homes run it once between them and both show what it said", async () =
     pages.map((page) => page.source().cards[0].title),
     [`Run ${runs}`, `Run ${runs}`],
   );
+  const { toldKept } = await loadMod("../shared/tell.js");
+  assert.deepEqual(toldKept("tc.tickets"), { "ABC-1": "https://t.example/1" }, "for the agents' rows in the sidebar");
+  // Another command that doesn't run leaves none of the last one's pages there.
+  writeFileSync(`${home}/.config/tc/board.json`, JSON.stringify({ ...NAMED, command: ["node", "/other.mjs"] }));
+  host.state.exec = async () => ({ code: 1, stdout: "", stderr: "No." });
+  await later(26 * 60_000, async () => {
+    pages[0].tick(cx);
+    do await rest();
+    while (pages[0].looking);
+  });
+  assert.deepEqual(toldKept("tc.tickets"), {});
 });
 
 test("a file that can't be read says what it needs, and runs nothing", async () => {

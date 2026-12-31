@@ -76,6 +76,7 @@ export const PARTS = {
     "rail-*": "A section on the folded sidebar",
     "agent-section-*": "Fold a group of agents",
     "agent-*": "An agent's row",
+    "number-*": "An agent's row: open its pull request or ticket",
     "helper-fold-*": "Fold an agent's helpers",
     "helper-*": "A helper's row",
     "pin-*": "Pin an agent",

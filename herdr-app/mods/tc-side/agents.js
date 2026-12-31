@@ -14,6 +14,7 @@
 //   runs (a named tab, or the space when no space header is above); and failing those, what runs it, like "Opus 5.6 · medium · Claude Code".
 //   One that waits on you says nothing of what it asks, since the Inbox and its card do.
 //   A paneless worker's uncommitted lines are at its right end, since it has no space row of its own, and its branch is on its card.
+//   After those is the number of its pull request, or else of its ticket (shared/tickets.js), small and dim, and a press opens it.
 //   One at work that gets nowhere says "Quiet 22m" there first (progress.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
 //   grouped by state like the rest (Herdr nests them under it). Its row is like any other, with what shipped today where
@@ -99,7 +100,10 @@ import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, LINE_HIGH, ROW, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
+import { capital } from "./shared/decision.js";
 import { openChange } from "./shared/open-changes.js";
+import { openPull } from "./shared/open-pull.js";
+import { openPage } from "./shared/outward.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
@@ -287,6 +291,9 @@ const GAP = 8,
 const STEPS_FROM_PX = 190;
 // On a narrow sidebar what went wrong is said whole before anything is drawn beside it.
 const BESIDE_PX = 230;
+// The number of its pull request or ticket there: a step under the words, and as wide as ten letters and digits at most.
+const NUMBER_TEXT = TEXT - 1,
+  NUMBER_MOST_PX = 80;
 // From this much how many shipped is there at all, beside "Stay a minute."
 const SHIPPED_FROM_PX = 184;
 // Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
@@ -760,8 +767,15 @@ export class AgentList {
   }
 
   // The same in a list. What one that needs you asks is in the Inbox and on its card, so its row has the red mark and its step alone.
+  // Nor does it say the number that ends its line again: "#41 changes requested" is "Changes requested" there.
   rowSays(k, status) {
-    return status === "blocked" ? null : this.says(k, status);
+    if (status === "blocked") return null;
+    const says = this.says(k, status),
+      number = this.work?.numberOf?.(k)?.says,
+      row = number && this.work.of(k).row; // What it said itself stays as it is.
+    return row && says === wordsOf(row) && says.startsWith(`${number} `)
+      ? capital(says.slice(number.length + 1))
+      : says;
   }
 
   // How it stands, at the end of its name's line: its five steps, with its state as the mark of the one it's at, or that mark alone (rowEnd).
@@ -885,8 +899,10 @@ export class AgentList {
           })
           .children(counts),
       };
+    const number = this.numberOf(t, k),
+      endPx = (end ? end.px + GAP : 0) + (number ? number.px + GAP : 0);
     where = [machine, where].filter(Boolean).join(" · ");
-    const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT),
+    const can = leave && leaveWords(leave, room - endPx, TEXT),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
       quiet = this.quiet(k, status), // One that gets nowhere says that first, brighter than what it's doing.
       news = [left, this.rowSays(k, status)].filter(Boolean),
@@ -900,8 +916,8 @@ export class AgentList {
       // The program alone belongs on the card. Show it here only with a model or effort.
       model = !says && !where && status !== "blocked" && (k?.labels?.model || k?.labels?.effort) ? modelLine(k) : null;
     const beside =
-      end && (room >= BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - end.px - GAP) ? end.el : null;
-    if (!quiet && !says && !model && !where && !beside) return null;
+      end && (room >= BESIDE_PX || !isWrong || !says || textPx(says, TEXT) <= room - endPx) ? end.el : null;
+    if (!quiet && !says && !model && !where && !beside && !number) return null;
     const words = says || where || model;
     return h_flex()
       .id(`status-${id}`)
@@ -940,7 +956,39 @@ export class AgentList {
                 ].filter(Boolean),
           ),
       )
-      .when(Boolean(beside), (el) => el.child(beside));
+      .when(Boolean(beside), (el) => el.child(beside))
+      .when(Boolean(number), (el) => el.child(number.el));
+  }
+
+  // The number its pull request or ticket goes by, as { el, px }, or null. It's last on the line, where neither the words nor the
+  // lines before it move it as they change, and dim, since you look for it only when you need it. A press opens it.
+  numberOf(t, k) {
+    const it = this.work?.numberOf?.(k);
+    if (!it) return null;
+    const id = `number-${k.address}`,
+      px = Math.min(Math.ceil(textPx(it.says, NUMBER_TEXT)), NUMBER_MOST_PX),
+      words = div()
+        .id(id)
+        .flex_none()
+        .max_w(NUMBER_MOST_PX)
+        .truncate()
+        .text_size(NUMBER_TEXT)
+        .text_color(lookOf(t).faint)
+        .child(it.says);
+    if (!it.url) return { px, el: words };
+    return {
+      px,
+      el: words
+        .map(lightsWords(t, id, { x: 2, inside: true }))
+        .hover((s) => s.text_color(t.foreground))
+        .on_click((_e, cx) => {
+          cx.stop_propagation(); // The rest of the row goes to the session.
+          this.cards.goes(cx);
+          if (!openPull(it.url, { target: k.address })) openPage(it.url, cx);
+          asksFor("an agent's pull request or ticket, opened", cx);
+        })
+        .accessibility_label(`Open ${it.says}`), // No tooltip: the row's card is up by then.
+    };
   }
 
   // A right click on an agent's row: its session, and its doc.
@@ -1258,7 +1306,7 @@ export class AgentList {
           status,
           ...this.looksOf(k, status),
           yours: this.waitsOnYou(k, status),
-          line: this.rowSays(k, status) ?? null,
+          line: status === "blocked" ? null : (this.says(k, status) ?? null), // There no number is beside it.
           asks: status === "blocked" ? this.says(k, status) : null,
           making: k && this.work ? leadOf({ task: this.work.task(this.work.of(k)), name }) : null,
         };
@@ -1370,6 +1418,7 @@ export class AgentList {
       ],
       [state, steps, now, this.quiet(k, state), state !== "working" && asleep(this.looksOf(k, a.status))],
       [k?.parent && this.git[k.cwd], this.rowSays(k, a.status), goalOf(k), modelLine(k), this.needsYou(k, a.status)],
+      this.work?.numberOf?.(k),
       a.status === "idle" && this.unfinished(k),
     ]);
   }
