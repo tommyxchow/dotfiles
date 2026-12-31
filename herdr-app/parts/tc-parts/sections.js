@@ -2132,7 +2132,7 @@ const WORKERS = {
             cpu: 88,
             network: { down: 118_000_000, up: 910_000 },
             ram: { used: 29.4 * 2 ** 30, total: 32 * 2 ** 30 },
-            disk: { free: 88 * 2 ** 30, total: 1862 * 2 ** 30 },
+            disk: { free: 21 * 2 ** 30, total: 1862 * 2 ** 30, ours: 1024 * 2 ** 30, week: -108 * 2 ** 30 },
             own: { cpu: 41, of: [LONG, "node", "powershell"].map((name) => ({ name, cpu: 9 })) },
             programs: [
               { name: "Taskbar and File Explorer", file: "explorer", cpu: 22 },

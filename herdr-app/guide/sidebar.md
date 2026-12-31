@@ -78,6 +78,8 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   and a program keeps its place until one at least twice as busy needs it. What goes up and down by the second, CPU and the network, is a graph of the last minute, and what fills up is a bar.
   The graphs are only of readings taken anyway, kept in memory: CPU's has the rings' ones from before the card opened, and the network's starts with it. Each goes up to its own most, which is said under it.
   Beside each part is which one it is, "Ryzen 7 7800X3D". `parts.mjs` finds that out once a day as the card opens, never in a reading, and one it can't find says nothing.
+  **The disk warns by the room that's left**, amber under 30 GB and red under 15 (`disk-room.js`), since 90% of a big disk still leaves weeks. Under it is what the agents' files take
+  and how that changed in a week, from the last daily count (`disk-days.mjs`, written by `disk-care`). A computer with no count yet has no such line.
   Under CPU, your sessions are one line, with all that Herdr's core started, and count in no other. The rest go by a plain name: `program-names.mjs` has the list to add to, and one that
   isn't in it is called what it says it is, asked for in the reading after it first showed up. "Commands that just ended" is the CPU's time that no program still running explains, which on a PC full of tests is
   often the most of all: a burst of `git` takes it from 20% to 41%.

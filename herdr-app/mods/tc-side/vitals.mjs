@@ -2,12 +2,14 @@
 // couple of seconds while the card is up and never while it isn't:
 //
 //   node vitals.mjs   { from, at, cpu, own: { cpu, of }, programs: [{ name, file, cpu }], most: [{ name, file, bytes }],
-//                       ram: { used, total }, disk: { free, total }, network: { down, up },
+//                       ram: { used, total }, disk: { free, total, ours, week }, network: { down, up },
 //                       gpu: { used, memory: { used, total }, heat, watts } }
 //   node vitals.mjs quick   the same with only what's there at once: ram, disk and gpu. The rest takes a list of every program.
 //
 // `own` is what your sessions use, with all they started, and `of` which programs that is. `programs` and `most`, the ones that hold the
 // most memory, are only what's left, so nothing counts twice. Each has a plain name (program-names.mjs) beside its file's.
+//
+// `ours` is what our own setup took at its last daily count, and `week` how much more that is than a week before (disk-days.mjs).
 //
 // Shares are in percent of the whole computer, sizes in bytes, speeds in bytes a second, heat in Celsius. What a computer can't
 // say is null, and the card leaves it out. The system only counts up, so a share or a speed is the difference from the reading
@@ -22,6 +24,7 @@ import { cpus, homedir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { lastCount } from "./disk-days.mjs";
 import { busyFrom, counted, memoryNow } from "./machine.mjs";
 import { isKnown, isTool, plainName } from "./program-names.mjs";
 import { replaceFile } from "./replace-file.mjs";
@@ -286,7 +289,11 @@ async function gpuNow() {
 function diskNow() {
   try {
     const { bsize, blocks, bavail } = statfsSync(homedir());
-    return { free: bavail * bsize, total: blocks * bsize };
+    let count = null;
+    try {
+      count = lastCount();
+    } catch {}
+    return { free: bavail * bsize, total: blocks * bsize, ...(count && { ours: count.all, week: count.week }) };
   } catch {
     return null;
   }

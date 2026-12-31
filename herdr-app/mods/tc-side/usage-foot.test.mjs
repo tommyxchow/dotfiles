@@ -1239,6 +1239,34 @@ test("a part has one color in its ring, icon and bar or graph, no two the same, 
   assert.ok(high.painted.filter((fill) => fill === t.nearly_full).length > 1);
 });
 
+test("the disk warns by the room that's left and not by its share, and says what the agents' files take", async () => {
+  const { dress } = await loadMod("../shared/look.js"),
+    t = dress(theme());
+  const disk = async (free, more) => {
+    const it = await foot({ vitals: { disk: { free: free * GB, total: 1862 * GB, ...more } } });
+    const words = text(await it.card()),
+      beside = findAll(
+        it.at("ring-computer-inside"),
+        (el) => style(el, "text_color") && /^\d+ GB free$/.test(text(el)),
+      ).at(-1);
+    return { words, fill: style(it.at("usage-fill-disk"), "bg"), free: style(beside, "text_color") };
+  };
+  const roomy = await disk(128, { ours: 470 * GB, week: 12 * GB });
+  assert.match(roomy.words, /Disk128 GB free93%Agents' files470 GBPast week\+12 GB/);
+  assert.ok(![t.nearly_full, t.error].includes(roomy.fill));
+  const looks = async (free) => {
+    const { fill, free: words } = await disk(free);
+    return [fill, words];
+  };
+  assert.equal(roomy.free, t.dim);
+  assert.deepEqual(await looks(29), [t.nearly_full, t.nearly_full_words]);
+  assert.deepEqual(await looks(14), [t.error, t.error_words]);
+  assert.match((await disk(521, { ours: 200 * GB, week: -31 * GB })).words, /Agents' files200 GBPast week−31 GB/);
+  // Before there's a week to compare with, and on a computer nothing was counted on.
+  assert.match((await disk(521, { ours: 200 * GB, week: null })).words, /Agents' files200 GB(?!Past week)/);
+  assert.doesNotMatch((await disk(521)).words, /Agents|null|undefined/);
+});
+
 test("a last reading without its RAM or its list of programs leaves neither out nor says undefined", async () => {
   const last = JSON.stringify({ at: Date.now() - 120_000, ...VITALS, ram: null, most: null }),
     { at, cx, card } = await foot({ vitals: {}, localStorage: { "vitals-2": last } });

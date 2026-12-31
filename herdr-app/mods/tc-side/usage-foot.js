@@ -19,6 +19,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, home, readTextFile, window } from "herdr";
 import { shared, terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
+import { roomOf } from "./disk-room.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
@@ -66,9 +67,10 @@ export const METERS = [
   { id: "cpu", icon: "mods/tc-side/chip.svg", name: "CPU", high: HIGH.cpu, color: ["ansi4", "ansi6", 0.4] },
   { id: "memory", icon: "mods/tc-side/memory.svg", name: "RAM", high: HIGH.memory, color: ["ansi4", "ansi5", 0.5] },
 ];
-// The rest only the card has. A graphics card or a network at full use is only doing its job, so neither turns amber.
+// The rest only the card has. A graphics card or a network at full use is only doing its job, so neither turns amber. A disk does by how
+// much room is left (disk-room.js), and red once there's hardly any.
 const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infinity, color: ["ansi6"] },
-  DISK = { id: "disk", icon: "mods/tc-side/disk.svg", name: "Disk", high: 90, color: ["ansi2", "ansi6", 0.4] },
+  DISK = { id: "disk", icon: "mods/tc-side/disk.svg", name: "Disk", high: Infinity, color: ["ansi2", "ansi6", 0.4] },
   DOWN = {
     id: "down",
     icon: "mods/tc-docs/arrow-down.svg",
@@ -666,11 +668,25 @@ export class Usage {
         (d) => `${gigabytes(d.free)} GB`,
         filled,
       ),
+      // Not counted yet, or not on this computer, is no line at all.
+      ours:
+        it && !it.disk?.ours
+          ? null
+          : part(
+              "ours",
+              "first",
+              it,
+              this.older(now, DISK_MS),
+              (r) => r.disk?.ours && r.disk,
+              (d) => d,
+            ),
     };
     const all = Object.values(parts).filter(Boolean),
       waits = (on) => all.some((one) => one.on === on);
+    const disk = (it ?? last)?.disk;
     return {
       ...parts,
+      room: disk ? roomOf(disk.free) : null,
       graphs: this.graphs(now),
       names: this.parts,
       waits: { first: waits("first"), rates: waits("rates") },
@@ -705,7 +721,7 @@ export class Usage {
     };
   }
   // CPU with its graph and who uses it, then the network's two, then what fills up, two by two.
-  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, graphs, names, waits }) {
+  computer(t, { cpu, programs, network, ram, most, swap, gpu, heat, disk, ours, room, graphs, names, waits }) {
     const cx = t.motion?.cx,
       on = { first: this.first, rates: this.rates, sessions: this.heavy.wait };
     if (cx) for (const name of ["first", "rates"]) on[name].look(!waits[name], cx);
@@ -753,7 +769,16 @@ export class Usage {
         [...(most ? [this.most(t, most, over)] : []), pair("Swap", words("swap", swap, 76, true))],
       ],
       [GPU, gpu, "Memory", heat ? [this.heat(heat, over)] : []],
-      [DISK, disk, "Free", []],
+      [
+        room ? { ...DISK, high: 0, over: LOW_LOOKS[room].bar(t), overWords: LOW_LOOKS[room].words(t) } : DISK,
+        disk,
+        "Free",
+        !ours
+          ? []
+          : ours.says && ours.says !== NONE
+            ? oursLines(ours.says).map(([word, says], i) => pair(word, words(`ours-${i}`, { ...ours, says }, 60, true)))
+            : [pair("Agents' files", words("ours-0", ours, 60, true))],
+      ],
     ].filter(([, part]) => part);
     const fill = ([one, part, label, more], whole) => {
       // One with a row to itself says it beside its name.
@@ -774,7 +799,12 @@ export class Usage {
                 .children(
                   name ? [cutLine(t, `usage-name-${one.id}`, `${name},`, besideRoom(one, CARD_ROOM) - freePx())] : [],
                 )
-                .child(words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`)),
+                // Little room is what the bar warns of, so its words are in that color too.
+                .child(
+                  div()
+                    .text_color(one.overWords && !part.old ? one.overWords : t.dim)
+                    .child(words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`)),
+                ),
               lines: more,
             }
           : {
@@ -975,6 +1005,10 @@ const saysMore = ({ name, file }) =>
   !file.toLowerCase().startsWith(name.toLowerCase().split(" ")[0]);
 const NAME_GAP = 8;
 const percent = ({ used, total }) => (100 * used) / total;
+const LOW_LOOKS = {
+  low: { bar: (t) => t.nearly_full, words: (t) => t.nearly_full_words },
+  full: { bar: (t) => t.error, words: (t) => t.error_words },
+};
 const filled = ({ free, total }) => Math.floor(percent({ used: total - free, total }));
 const heatOf = ({ gpu }) => {
   const heat = (gpu?.heat ?? null) === null ? null : `${Math.round(gpu.heat)}°C`,
@@ -1029,6 +1063,12 @@ function graph(t, one, all, { width, tall, top }) {
     .children([...Map.groupBy(drawn, colorAt)].map(([fill, its]) => boxes(its, fill)));
 }
 
+// What our own setup takes of the disk, and how that changed in a week once there is a week to compare with.
+const oursLines = ({ ours, week }) => [
+  ["Agents' files", `${gigabytes(ours)} GB`],
+  ...((week ?? null) === null ? [] : [["Past week", `${week < 0 ? "−" : "+"}${gigabytes(Math.abs(week))} GB`]]),
+];
+
 // What's left for which part it is, between its word and a full number, and what a disk's free room takes of that.
 const freePx = () => APART_BY / 2 + figuresPx("8888 GB", TEXT) + textPx(" free", TEXT);
 const besideRoom = ({ name }, width) => width - 12 - 6 - textPx(name, TEXT) - 8 - 6 - figuresPx("100%", TEXT);
@@ -1057,11 +1097,11 @@ const named = (t, one, { beside = null, number }) =>
 const title = (t, words) => div().text_color(t.dim).child(words);
 const asItIs = (el) => el;
 // How much of it is used. `around` goes around the number.
-function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs) {
+function percentOf(t, { id, high, overWords = t.nearly_full_words }, { used, old = false, says }, around = asItIs) {
   return div()
     .id(`usage-bar-${id}-number`)
     .map(textStyle.label)
-    .text_color(!old && used >= high ? t.nearly_full_words : old ? t.dim : t.foreground)
+    .text_color(!old && used >= high ? overWords : old ? t.dim : t.foreground)
     .child(
       around(
         h_flex()
@@ -1098,7 +1138,7 @@ function bar(
             .w(used > 0 ? Math.max(4, Math.round((width * Math.min(used, 100)) / 100)) : 0)
             .id(`usage-fill-${one.id}`)
             .rounded(2)
-            .bg(over ? t.nearly_full : old ? t.dim : colorOf(t, one))
+            .bg(over ? (one.over ?? t.nearly_full) : old ? t.dim : colorOf(t, one))
             .when(!isStill(), (el) => el.transition("width", DRIFT)),
         ),
     )

@@ -26,7 +26,7 @@ export const VITALS = {
   ],
   most: [{ name: "Google Chrome", bytes: 3.2 * GB }],
   ram: { used: 20 * GB, total: 32 * GB },
-  disk: { free: 521 * GB, total: 1862 * GB },
+  disk: { free: 521 * GB, total: 1862 * GB, ours: 186 * GB, week: 12 * GB },
   network: { down: 1_240_000, up: 40_000 },
   gpu: { used: 9, memory: { used: 6.4 * GB, total: 32 * GB }, heat: 39.4, watts: 56.2 },
 };
