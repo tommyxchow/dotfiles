@@ -336,19 +336,24 @@ test("two sessions on one branch are its one pull request", () => {
 });
 
 test("HQ is asked once for words on what went live and has none that make sense, with the command for each", () => {
-  const told = day([
-      ...Array.from({ length: 8 }, (_, i) => shipped(`s${i}`, `Part ${i} of the cart`, { by: `s${i}` })),
+  const eight = Array.from({ length: 8 }, (_, i) => shipped(`s${i}`, `Part ${i} of the cart`, { by: `s${i}` })),
+    told = day([
+      ...eight,
       ask(7, "live", "Coupons", "In your rules since 9:25am"),
       close("z", "Both fixes are committed locally"),
     ]),
-    says = behindSays(told, null, () => "9am").join("\n");
+    offer = behindSays(told, null, () => "9am"),
+    says = offer.says.join("\n");
   assert.match(says, /^Today has 9 things and no words of yours yet/);
-  assert.match(says, /--id s\d --at same/);
+  for (const text of [behindSays(day(eight), null, () => "9am").says.join("\n"), says])
+    for (let i = 0; i < 8; i++) assert.ok(text.includes(`--id s${i} --at same`), `missing command for s${i}`);
   assert.match(says, /activity ask 7 live/);
   assert.doesNotMatch(says, /--id z /);
-  assert.deepEqual(
-    behindSays(told, { at: 0, known: knownIn(told) }, () => "9am"),
-    [],
+  assert.equal(offer.offered.length, 9);
+  const known = knownIn(told, new Set(offer.offered));
+  assert.equal(
+    behindSays(told, { at: 0, known }, () => "9am"),
+    null,
   );
 });
 

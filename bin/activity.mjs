@@ -2150,9 +2150,18 @@ function today(args, now = Date.now()) {
     return console.log(slashed(writeDay(HISTORY(), its, stateDir("today"), path.dirname(todayFile()), recap)));
   }
   if (values.behind) {
-    const says = behindSays(factsNow(now).day, toldAt(theDay(now)), clock);
-    if (!says.length) return NOTHING;
-    return console.log(says.join("\n"));
+    const day = theDay(now),
+      offer = behindSays(factsNow(now).day, toldAt(day), clock);
+    if (!offer) return NOTHING;
+    console.log(offer.says.join("\n"));
+    if (!isTrial() && offer.offered.length) {
+      const file = OFFERED(),
+        ids = [...new Set([...offeredAt(day), ...offer.offered])];
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify({ day, ids }));
+      replaceFile(`${file}.${process.pid}`, file);
+    }
+    return;
   }
   if (isTrial()) return;
   if (!words) {
@@ -2178,12 +2187,18 @@ function today(args, now = Date.now()) {
 }
 // What was on Today as HQ last summed it up, so it's asked for new words by what happened since.
 const TOLD_AT = () => stateDir("today", "told.json");
+// A look can come well before a save. Only the commands printed that day count, even across several saves.
+const OFFERED = () => stateDir("today", "offered.json");
+function offeredAt(day) {
+  const offer = ifThere(() => JSON.parse(fs.readFileSync(OFFERED(), "utf8")), null);
+  return offer?.day === day ? offer.ids : [];
+}
 function toldAt(day) {
   const told = ifThere(() => JSON.parse(fs.readFileSync(TOLD_AT(), "utf8")), null);
   return told?.day === day ? told : null;
 }
 function keepTold(now) {
-  const known = knownIn(factsNow(now).day);
+  const known = knownIn(factsNow(now).day, new Set(offeredAt(theDay(now))));
   fs.mkdirSync(path.dirname(TOLD_AT()), { recursive: true });
   fs.writeFileSync(TOLD_AT(), JSON.stringify({ day: theDay(now), at: now, known }));
 }

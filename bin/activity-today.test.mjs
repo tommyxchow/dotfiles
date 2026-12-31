@@ -39,6 +39,33 @@ test("each new line of the log goes into Today, and HQ's words in it stay", () =
   assert.doesNotMatch(text, /Being worked on/);
 });
 
+for (const before of [7, 8])
+  test(`saving Today after an offer of ${before} candidates keeps unseen items for the next offer`, () => {
+    const home = docsHome(),
+      behind = () => cli(["today", "--behind"], { home }),
+      ship = (i) => {
+        const id = `s${i}`,
+          result = cli(["add", "shipped", `Part ${i} of the cart`, "--by", id, "--id", id], { home });
+        assert.equal(result.status, 0, result.stderr);
+      };
+    for (let i = 0; i < before; i++) ship(i);
+    const first = behind();
+    assert.equal(first.status, before === 7 ? 1 : 0, first.stderr);
+    if (before === 8) assert.match(first.stdout, /--id s7 --at same/);
+    if (before === 8) ship(8); // This one arrived after the offer.
+    const saved = cli(["today", "-"], { home, input: "- Invoices add up.\n" });
+    assert.equal(saved.status, 0, saved.stderr);
+    if (before === 7) ship(7);
+    else for (let i = 9; i < 16; i++) ship(i);
+    const next = behind();
+    assert.equal(next.status, 0, next.stderr);
+    for (let i = 0; i < 8; i++) {
+      const id = before === 7 ? i : i + 8;
+      assert.ok(next.stdout.includes(`--id s${id} --at same`), next.stdout);
+    }
+    if (before === 8) assert.doesNotMatch(next.stdout, /--id s[0-7] /);
+  });
+
 test("the first line of Today is the day's in Activity too, and one said again holds again", () => {
   const home = docsHome(),
     summaries = () =>

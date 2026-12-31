@@ -559,7 +559,7 @@ export function dayText({ groups, more }, { literal, address }) {
 
 const NEW_MAIN = 5, // As many big things as this since HQ last wrote the day's own words, or as many of any size,
   NEW_ALL = 8; // and they no longer sum it up. By what happened, so a quiet afternoon asks for nothing.
-// What HQ is told once its words are behind the day, as lines, or none while they still hold. `told` is what was there as it wrote them,
+// What HQ is told once its words are behind the day, or null while they still hold. `told` is what was there as it wrote them,
 // { at, known: [id] }, or null for a day with none yet.
 export function behindSays(day, told, clock) {
   const known = new Set(told?.known ?? []),
@@ -568,8 +568,8 @@ export function behindSays(day, told, clock) {
     unsaid = day.unsaid.filter(isNew), // Shown to HQ once, since what it left alone the last time isn't worth a line.
     fresh = [...lines.filter(isNew), ...unsaid],
     big = fresh.filter(({ main }) => main);
-  if (big.length < NEW_MAIN && fresh.length < NEW_ALL) return [];
-  return [
+  if (big.length < NEW_MAIN && fresh.length < NEW_ALL) return null;
+  const says = [
     told
       ? `${fresh.length} new on Today since your words of ${clock(told.at)}`
       : `Today has ${lines.length + unsaid.length} things and no words of yours yet`,
@@ -579,15 +579,17 @@ export function behindSays(day, told, clock) {
           `Today leaves these out, with no words that make sense alone. Say the ones worth it in one whole sentence on what's different now, each with its command:`,
         ]
       : []),
-    ...unsaid.slice(0, NEW_MAIN).map(({ id, title }) => `- ${title}: ${rewordWith(id)}`),
+    ...unsaid.map(({ id, title }) => `- ${title}: ${rewordWith(id)}`),
   ];
+  return { says, offered: unsaid.map(({ id }) => id) };
 }
 export const rewordWith = (id) =>
   askNumber(id)
     ? `activity ask ${askNumber(id)} live "<words>"`
     : `activity add shipped "<words>" --id ${id} --at same`;
 // Every id HQ was shown, for `known`.
-export const knownIn = ({ groups, unsaid }) => [...groups.flatMap(({ lines }) => lines), ...unsaid].map(({ id }) => id);
+export const knownIn = ({ groups, unsaid }, offered) =>
+  [...groups.flatMap(({ lines }) => lines), ...unsaid.filter(({ id }) => offered.has(id))].map(({ id }) => id);
 
 // The lines of a day that aren't in another telling of it.
 export function newIn(day, was) {
