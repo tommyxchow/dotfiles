@@ -250,6 +250,11 @@ test("a test file the push changes also runs on Windows, and its failure fails i
   const fine = await go();
   assert.equal(fine.code, 0, fine.out);
   assert.match(fine.out, /2 shell suites and 40 Node test files cover/, "what Windows ran again isn't counted twice");
+  git(mine, "push", "-q", "origin", "HEAD:main");
+  mkdirSync(join(mine, "app/test"), { recursive: true });
+  commit(mine, "app/test/hands.mjs");
+  assert.equal((await go()).code, 0);
+  assert.equal(seen.runs.at(-1).touched, true, "and so does a helper of tests");
 });
 
 test("a failing test fails it, with what its part said and no other", async (t) => {

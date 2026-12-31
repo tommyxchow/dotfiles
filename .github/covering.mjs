@@ -1,4 +1,5 @@
-// Prints the Node tests that cover the changed files named on stdin, one path a line, the surest first.
+// Prints the Node tests that cover the changed files named on stdin, one path a line, the surest first. With --steps, each has how
+// many files it goes through before it, where 1 is a test that names the file itself.
 // A test covers what it names in quotes, like an import or a script it starts, and what that names in turn. A comment links
 // nothing. Nor does the statement right under a comment that starts "Only names, no links", like a table of labels.
 import { execFileSync } from "node:child_process";
@@ -96,4 +97,5 @@ const found = files
   .filter((file) => file.endsWith(".test.mjs"))
   .map((file) => [away(file, changed), file])
   .filter(([steps]) => steps < Infinity);
-for (const [, file] of found.sort(([a], [b]) => a - b)) console.log(file);
+for (const [steps, file] of found.sort(([a], [b]) => a - b))
+  console.log(process.argv[2] === "--steps" ? `${steps} ${file}` : file);

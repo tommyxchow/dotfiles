@@ -18,7 +18,7 @@ on:
         description: Also test the Claude hooks on Windows
         type: boolean
       touched:
-        description: Also run the test files the push changes on Windows
+        description: Also run the test files the push changes on Windows, and a few that use a test helper it changes
         type: boolean
 
 permissions:
@@ -75,7 +75,8 @@ jobs:
           WHAT: ${{ (matrix.part == 'hooks' || matrix.part == 'touched') && matrix.part || inputs.what }}
           BEFORE: ${{ inputs.base }}
           PART: ${{ (matrix.part == 'hooks' || matrix.part == 'touched') && '1/1' || matrix.part }}
-          SUITE_LIMIT: 150 # So a suite that hangs is named within those four minutes. The slowest takes under 100 here.
+          # So a suite that hangs is named within those four minutes. The slowest takes under 100 on Linux, and up to 150 on Windows.
+          SUITE_LIMIT: ${{ matrix.part == 'touched' && 190 || 150 }}
           AT_ONCE: ${{ (matrix.part == 'hooks' || matrix.part == 'touched') && 2 || 4 }}
 
       - name: every test passed

@@ -342,22 +342,42 @@ touch -t 202601010000 "$tmp/temp/$at"
 out=$(in_temp); [ -z "$(ls "$tmp/temp")" ] || fail "and a later run clears it: $(ls "$tmp/temp")"
 rm leaves.test.sh
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
-# touched: the changed test files themselves, committed or not, and neither the hooks' nor one over a minute.
+# touched: the changed test files themselves, committed or not, and neither the hooks' nor what's too slow.
 git add -A . && git commit -qm all && git update-ref refs/remotes/origin/main HEAD
 out=$(bash "$run" touched) && grep -qx 'no changed test file to run' <<<"$out" || fail "with no test changed, touched passes and runs nothing"
 echo more >>a/one.sh; echo 'echo more' >>a/two.test.sh; echo 'echo slow' >>five.test.sh
 printf 'import test from "node:test";\ntest("new one", () => {});\n' >a/new.test.mjs
 mkdir -p .claude/hooks; echo 'exit 1' >.claude/hooks/new.test.sh
 printf 'import test from "node:test";\ntest("long", () => { console.log("ran long"); });\n' >a/long.test.mjs
-printf '61 9 five.test.sh\n61 9 a/long.test.mjs\n' >"$tmp/seconds"
+printf '151 9 five.test.sh\n151 9 a/long.test.mjs\n150 9 a/two.test.sh\n' >"$tmp/seconds"
 out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched) || fail "changed tests that pass, pass"
 [ "$(ran)" = a/two.test.sh ] || fail "touched runs the changed suites only, not what covers a changed script, a slow one or a hook's"
 grep -qx '1 shell suites and 1 Node test files this push changes ran, and all passed.' <<<"$out" || fail "and says so"
+grep -qx 'five.test.sh' <<<"$out" || fail "and names what it leaves to the full run"
+# With another that fits by itself, but not beside it, the quicker one goes.
+printf '151 9 five.test.sh\n151 9 a/long.test.mjs\n150 9 a/two.test.sh\n100 9 six.test.sh\n' >"$tmp/seconds"; echo 'echo more' >>six.test.sh
+out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched); [ "$(ran)" = six.test.sh ] || fail "together they fit in the time GitHub gets"
+git checkout -q six.test.sh
 echo 'exit 1' >>a/two.test.sh
 TEST_SECONDS="$tmp/seconds" bash "$run" touched >/dev/null && fail "a red changed suite fails it"
 git checkout -q a/two.test.sh; echo 'throw new Error("broke");' >>a/new.test.mjs
 TEST_SECONDS="$tmp/seconds" bash "$run" touched >/dev/null && fail "and a red changed Node test"
 rm -r .claude/hooks a/new.test.mjs a/long.test.mjs; git checkout -q a five.test.sh
+# A changed helper has the three quickest of the tests that name it run, and not one that only reaches it through another.
+mkdir -p b/test; echo '# old' >b/test/help.mjs; echo 'import "./help.mjs";' >b/test/over.mjs; echo '# old' >b/x.fixture.sh
+for each in 1 2 3 4; do printf 'import test from "node:test"; import "./test/help.mjs";\ntest("t%s", () => {});\n' "$each" >"b/t$each.test.mjs"; done
+printf 'import test from "node:test"; import "./test/over.mjs";\ntest("far", () => {});\n' >b/far.test.mjs
+echo '. x.fixture.sh' >b/uses.test.sh; echo 'true' >b/x.fixture.sh; printf '' >b/test/help.mjs
+git add -A . && git commit -qm helpers && git update-ref refs/remotes/origin/main HEAD
+printf '1 1 b/far.test.mjs\n9 1 b/t2.test.mjs\n' >"$tmp/seconds"; echo '// new' >>b/test/help.mjs
+cat >"$tmp/names.cjs" <<'EOF'
+if (/b.\w+\.test\.mjs$/.test(process.argv[1])) require("node:fs").appendFileSync(process.env.NAMES, require("node:path").basename(process.argv[1]) + "\n");
+EOF
+out=$(NAMES="$tmp/names" NODE_OPTIONS="--require=$(cygpath -m "$tmp/names.cjs" 2>/dev/null || echo "$tmp/names.cjs")" TEST_SECONDS="$tmp/seconds" bash "$run" touched) || fail "a changed helper's tests pass"
+[ "$(sort -u "$tmp/names" | tr '\n' ' ')" = "t1.test.mjs t3.test.mjs t4.test.mjs " ] || fail "the three quickest that name it ran, not $(sort -u "$tmp/names" | tr '\n' ' ')"
+git checkout -q b; echo 'exit 1' >>b/x.fixture.sh
+out=$(cd b && TEST_SECONDS="$tmp/seconds" bash "$run" touched); [ "$(ran)" = b/uses.test.sh ] || fail "and a suite that names a changed helper"
+git checkout -q b
 
 wait "$files" || failed=1
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"

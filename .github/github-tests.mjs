@@ -125,8 +125,9 @@ export async function githubTests(
     const [pushed, hooks, tests] = await Promise.all([
       git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch((error) => error),
       what === "changed" && git("diff", "--name-only", "--no-renames", base.trim(), sha, "--", ".claude/hooks/"),
-      // Which run on Windows too. Not the hooks', which all do when one changes.
-      what === "changed" && names("*.test.sh", "*.test.mjs", ":!.claude/hooks"),
+      // Which run on Windows too, or have a few that use them run there. Not the hooks', which all do when one changes.
+      what === "changed" &&
+        names("*.test.sh", "*.test.mjs", "*/test/*.mjs", "*.fixture.mjs", "*.fixture.sh", ":!.claude/hooks"),
     ]);
     // Git keeps track of a branch it pushed, whatever that setting says.
     await git("update-ref", "-d", `refs/remotes/origin/${branch}`).catch(() => {});

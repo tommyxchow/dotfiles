@@ -4,8 +4,9 @@
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
 #   run-tests.sh hooks         all Claude hook tests, both shell and Node
-#   run-tests.sh touched       the test files that differ from origin/main, outside the hooks and short ones only. A push's runs
-#                              them on Windows, since a test a push changes is what breaks there most (2026-12-31)
+#   run-tests.sh touched       the test files that differ from origin/main, outside the hooks, and three quick ones for each
+#                              helper of theirs that does. A push's runs them on Windows, since a test a push changes is what
+#                              breaks there most (2026-12-31). What's too slow for that is left to the full run
 #   run-tests.sh changed [i/n] only what covers the difference from origin/main, of both, or one part of it, and in the first
 #                              part whether every file is formatted and whether the linter or the type check finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
@@ -141,15 +142,30 @@ if [ "$1" = hooks ]; then
   nodes "$out/node.tap" --test-reporter="$([ -n "$CI" ] && echo spec || echo dot)" --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ "$1" = touched ]; then
+  helpers=('*/test/*.mjs' '*.fixture.mjs' '*.fixture.sh' ':!*.test.*' ':!.claude/hooks')
   base=$(counted_from) || { echo "::error::nothing to count what changed from"; exit 1; }
   # Not the hooks', which all run on Windows as it is.
   touched=$({ git diff --name-only --no-renames --diff-filter=d "$base" -- '*.test.sh' '*.test.mjs' ':!.claude/hooks'
     git ls-files -o --exclude-standard -- '*.test.sh' '*.test.mjs' ':!.claude/hooks'; })
-  # One that takes over a minute is left to the full run, so this stays short.
-  long=$(SECONDS_IN=$out/seconds TOUCHED=$touched awk '
-    BEGIN { split(ENVIRON["TOUCHED"], all, "\n"); for (i in all) here[all[i]] = 1
-      while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); if (its[1] > 60 && here[its[2]]) print its[2] } }')
-  [ -z "$long" ] || { echo "over a minute, so left to the full run:"; echo "$long"; touched=$(grep -vxF "$long" <<<"$touched"); }
+  # Prints `<steps> <seconds> <file>` for each on stdin that takes at most 150 seconds, the quickest first.
+  quick() { SECONDS_IN=$out/seconds awk '
+    BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
+    { file = $NF; s = file in takes ? takes[file] : 2 }
+    NF && s <= 150 { print (NF > 1 ? $1 : 0), s, file }' | sort -k1,1n -k2,2n -k3; }
+  all_touched=$touched
+  # A helper is what only tests use. github-tests.mjs names the same files. Of the tests that use it most directly, the three quickest.
+  while IFS= read -r helper; do
+    [ -n "$helper" ] || continue
+    touched=$({ echo "$touched"
+      { node "$here/covering.mjs" --steps <<<"$helper"; git grep -lwF -e "${helper##*/}" -- '*.test.sh' | sed 's/^/1 /'; } |
+        quick | head -n 3 | awk '{ print $3 }'; } | grep . | sort -u)
+  done < <(git diff --name-only --no-renames --diff-filter=d "$base" -- "${helpers[@]}"
+    git ls-files -o --exclude-standard -- "${helpers[@]}")
+  # github-tests.mjs waits four minutes for the whole run, and two suites or four Node files go at once. So the quickest go first,
+  # as many as fit, and the rest is left to the full run after the push.
+  touched=$(quick <<<"$touched" | awk '(sum += /\.mjs$/ ? $2 / 2 : $2) <= 240 { print $3 }')
+  long=$(grep -vxF "$touched" <<<"$all_touched")
+  [ -z "$long" ] || { echo "too slow for here, so left to the full run:"; echo "$long"; }
   [ -n "$touched" ] || { echo "no changed test file to run"; exit 0; }
   tests=$(grep '\.mjs$' <<<"$touched")
   [ -z "$tests" ] || { tests=$(timed <<<"$tests" | awk '{ print $3 }'); nodes "$out/node.tap" --test-concurrency=4 \
