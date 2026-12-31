@@ -15,6 +15,12 @@ const MIN = 60_000,
     "# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\nFirst part.\n\nSecond part.\n\n![Pic](one.png)\n\nLast part.\n";
 const claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
 
+// Which words of a comment are gone once it says something else. One it still says can be lost later, so that one stays in the books.
+export const replacedIn = (was, now) => {
+  const stays = new Set(Words.in(now));
+  return [...Words.in(was)].filter((word) => !stays.has(word));
+};
+
 // Many Sends of comments that are written at once and never edited, with pages that close partway and waits as long as it takes to notice.
 export const sendsOnly = (it) => begins(it, { isSends: true });
 // `stops` is how often Herdr stops a panel right before or after it saves something, and `calm` is what it is there (your-words.mjs).
@@ -277,6 +283,16 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
   const restored = (text) => {
     for (const word of Words.in(text)) dropped.delete(word);
   };
+  // Saved comments whose box you emptied, { id: what it said }. Other words typed there take the place of those once they're saved.
+  const emptied = new Map(),
+    replaces = () => {
+      for (const [id, was] of emptied) {
+        const now = kept().list.find((c) => c.id === id);
+        if (!now || now.text === was) continue;
+        drops(replacedIn(was, now.text).join(" "), "replaced");
+        emptied.delete(id);
+      }
+    };
   // An Undo is there until its page goes on or is loaded again.
   const undoEnds = (page) => {
     for (const { comment, record } of comments(page).removed) {
@@ -452,6 +468,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       if (newer) return false; // A stale box can't erase what another page typed since.
       drops(box.text, "erased");
       if (original) restored(original.text);
+      if (original) emptied.set(box.id, original.text);
       const input = comments(page).input;
       input.set_value("");
       it.tells(input, "change", page);
@@ -482,6 +499,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
         said = await presses(part);
       if (said && original) {
         drops(text, "cancelled");
+        if (!newer) emptied.delete(id); // It says what it did before, and what's typed there later is another edit.
         const saved = kept().list.find((c) => c.id === id),
           undo = kept().removed.some(({ comment }) => comment.id === id && comment.text === original.text),
           stillEditing = newer && kept().drafts.some((c) => c.id === id && c.text === newer.text);
@@ -746,6 +764,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
     wrong: () => {
       const all = kept(),
         out = [...wrong];
+      replaces();
       // While Docs is loaded again a word can be only in the copy before for a moment.
       for (const word of words.all.keys())
         if (dropped.has(word) || heldIn(all, word).length) missing.delete(word);
@@ -795,6 +814,7 @@ export async function begins(it, { isSends = false, calm = false, stops = Number
       const all = got.flatMap(({ text }) => partsOf(text)).join("\n"),
         undone = pages.flatMap((page) => comments(page).removed),
         out = [...wrong];
+      replaces();
       for (const word of words.all.keys())
         if (!dropped.has(word) && !Words.in(all).includes(word) && !heldIn(undone, word).length)
           out.push(`${word} never arrived, and nothing says so`);
