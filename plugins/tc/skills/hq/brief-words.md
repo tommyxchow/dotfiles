@@ -50,7 +50,7 @@ Watch CI after a push with `push-watch --expect <full-commit-hash> <branch> 480`
 
 ## claude-ci
 
-Watch the CI run in the background and don't wait on it: a red run comes back to you while you are still running, and it is yours to fix forward or revert.
+Watch CI with `push-watch` in the background, never waiting on it: a red run comes back while you still run, yours to fix forward or revert.
 
 Push each small fix as soon as it's checked, or a few that touch the same spot together, and small fixes that need a review before the push share one push. Send your close after the push lands and the install runs.
 
