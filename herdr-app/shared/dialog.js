@@ -36,7 +36,7 @@ export function openDialog(given) {
   const { left, right } = around();
   last.id = openOverlay({ mod: "tc-ask", kind: "dialog", frame: "none", width: left + WIDE + right, props: given });
 }
-export const shut = () => closeOverlay(props().overlay);
+export const shut = () => void closeOverlay(props().overlay);
 
 // What the keyboard is on has a ring around it, whatever opened the box, since that's what Enter presses.
 const GAP = 2,
@@ -61,12 +61,28 @@ export const ringed = (t, on, el, corner = lookOf(t).corner) =>
     .child(el);
 
 // Where Tab goes from `on`, or back with Shift, around the end.
+// The kit takes Tab before any key handler hears of it, and moves the keyboard to something behind the box, where Esc and Enter do nothing
+// here. Bound to the box it comes here instead. `bindTab` is called once, as the box opens.
+const BOX = "TcDialog",
+  TABS = { tab: "tc-dialog-next", "shift-tab": "tc-dialog-back" };
+export const bindTab = (cx) =>
+  cx.bind_keys(
+    Object.entries(TABS).flatMap(([keystroke, action]) =>
+      [BOX, `${BOX} > Input`].map((context) => ({ keystroke, action, context })),
+    ),
+  );
 export const nextStop = (stops, on, step) => stops[(stops.indexOf(on) + step + stops.length) % stops.length];
 
 // `shown` is false for its first draw, so it can fade in. `keys` is told of each key, and answers whether it was for it. A press on
 // the box itself takes the keyboard, and `pressed` can put it back where it was.
-export function dialog(t, { title, shown, handle, keys, pressed = null, body = [], buttons }) {
-  const { box, rim } = lookOf(t);
+// `under` is for one that opened under what was pressed: { shade, pad }, the room round it that openMenu found. `leave` is what Esc and a
+// dictation do, and `beside` a press beside it.
+export function dialog(
+  t,
+  { title, shown, handle, keys, pressed = null, body = [], buttons, under = null, leave = shut, beside = leave },
+) {
+  const { box, rim } = lookOf(t),
+    pad = under?.pad ?? PAD;
   return pop(div(), shown)
     .id("dialog")
     .w_full()
@@ -74,12 +90,23 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
       shaded(
         v_flex()
           .id("dialog-box")
-          .map(tipRoom(t, "dialog-box", PAD))
+          .map(tipRoom(t, "dialog-box", pad))
           .role("dialog")
           .accessibility_label(title)
           .track_focus(handle)
+          .key_context(BOX)
+          .map((el) =>
+            Object.entries(TABS).reduce(
+              (el, [keystroke, action]) =>
+                el.on_action(action, (_e, cx) => {
+                  keys({ key: "tab", modifiers: { shift: keystroke !== "tab" } }, cx);
+                  cx.notify();
+                }),
+              el,
+            ),
+          )
           .w_full()
-          .p(PAD)
+          .p(pad)
           .rounded(box)
           .border_1()
           .border_color(rim)
@@ -93,8 +120,8 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
           .map(
             panelKeys(t, (e, cx) => {
               // A dictation is for the chat, and answers nothing here. In a box to type in, that one takes it first.
-              if (pastes(e, cx)) return shut();
-              if (e.key === "escape") shut();
+              if (pastes(e, cx)) return leave();
+              if (e.key === "escape") leave();
               else if (!keys(e, cx)) return;
               cx.stop_propagation();
               cx.notify();
@@ -102,10 +129,10 @@ export function dialog(t, { title, shown, handle, keys, pressed = null, body = [
           )
           .child(div().text_size(typeSize.summary).line_height("21px").map(textStyle.title).child(pretty(title)))
           .children(body)
-          .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)),
-        shut,
+          .child(h_flex().mt(pad).gap(12).justify_end().children(buttons)),
+        beside,
         null,
-        around(),
+        under?.shade ?? around(),
       ),
     );
 }

@@ -112,10 +112,21 @@ const lookAt = async (address) => {
   }
 };
 // What's written in an editor there is a draft like any other, except to Send both now.
-export const boxOf = async (address) => {
-  const box = await lookAt(address);
-  return box === "editor" ? "draft" : box;
-};
+const asDraft = (box) => (box === "editor" ? "draft" : box);
+export const boxOf = async (address) => asDraft(await lookAt(address));
+// The same of several, read side by side in one go, as { address: box }.
+export async function boxesOf(addresses) {
+  const none = new Map(addresses.map((address) => [address, "unknown"]));
+  try {
+    const { code, stdout } = await helper("tc-side/finish.mjs", ["box", ...addresses], { timeout: LOOK_MS });
+    const said = stdout.trim().split(/\r?\n/);
+    return code === 0 && said.length === addresses.length
+      ? new Map(addresses.map((one, i) => [one, asDraft(said[i])]))
+      : none;
+  } catch {
+    return none;
+  }
+}
 const sessionAt = (address) => terminals().find((k) => k.address === address);
 const hasAgent = (address) => {
   const session = sessionAt(address);

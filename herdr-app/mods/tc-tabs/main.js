@@ -5,7 +5,7 @@
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - A tab that isn't open can be dragged down off the row, onto a side of a pane, and goes on there beside it (shared/beside.js).
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js).
-// - The × closes a tab with a session in it on a second press, and says what that would lose (shared/close-twice.js).
+// - The × of a tab with a session in it asks just under itself, and says what closing it would lose (shared/close-check.js).
 // - HQ's tab has no ×, and stays until its right-click menu closes it.
 // - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
 //   come here too (set-keys.mjs), so they ask as well.
@@ -69,7 +69,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { countPx, folderPath, liveTerminals, markedPicture, tabCount, tabFace, whereIn, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { takeOver } from "./shared/carry-on.js";
-import { CloseTwice } from "./shared/close-twice.js";
+import { ASKING, CloseAsk, asksAbout } from "./shared/close-check.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
@@ -193,6 +193,7 @@ const openTabs = (n) => count(n, "open tab");
 
 // How large a tab's × is, and how far from its end, which is as far as from its top.
 const CROSS = 22,
+  BELOW = 4, // From the × to the edge of the row, which its question clears.
   CROSS_AT = (ROW - CROSS) / 2 + 1;
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
@@ -225,7 +226,7 @@ export default class Tabs extends View {
     }
     // Or as the one over the window that shows a tab off the row.
     if (props()?.offRow) {
-      Object.assign(this, { closer: new CloseTwice(), strip: new TabStrip(), drag: { isOn: true, isUp: true } });
+      Object.assign(this, { closer: new CloseAsk(), strip: new TabStrip(), drag: { isOn: true, isUp: true } });
       this.menu = new OffRow(
         (t, look, id) => this.ghost(t, look, id),
         (id) => this.faceOf(id),
@@ -237,7 +238,7 @@ export default class Tabs extends View {
     this.last = null; // The tab the last press was on.
     this.twice = false; // Whether the last press on a × is the second of two on its tab.
     this.middle = null; // The tab the middle button went down on.
-    this.closer = new CloseTwice();
+    this.closer = new CloseAsk();
     this.cards = new HoverCards();
     this.strip = new TabStrip();
     this.drag = new TabDrag(this.strip, {
@@ -310,7 +311,7 @@ export default class Tabs extends View {
       this.drag.emptied(cx, !offRow());
       cx.notify();
     });
-    hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS, LIGHT], (cx) => cx.notify());
+    hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS, LIGHT, ASKING], (cx) => cx.notify());
     hear(this, cx, [TAB_AGENTS, SPENT], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);
@@ -525,7 +526,8 @@ export default class Tabs extends View {
   // The × under the pointer, at the tab's end.
   ending(t, tab, { open, sheet }, ink, shown) {
     const { faint } = lookOf(t),
-      armed = this.closer.words("tab", tab.id);
+      looks = this.closer.isLooking(tab.id),
+      isOn = looks || asksAbout(tab.id);
     return div()
       .id(`ending-${tab.id}`)
       .absolute()
@@ -540,15 +542,15 @@ export default class Tabs extends View {
           .items_center()
           .justify_center()
           .cursor_pointer()
-          .accessibility_label(armed ?? "Close tab")
+          .accessibility_label("Close tab")
           .map(
             tipOn(
               t,
               `close-${tab.id}`,
-              this.drag.isOn ? null : (armed ?? { title: "Close tab", keys: keysFor("tab.close") }),
+              this.drag.isOn ? null : looks ? "Checking…" : { title: "Close tab", keys: keysFor("tab.close") },
             ),
           )
-          .when(Boolean(armed), (el) => el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected))
+          .when(isOn, (el) => el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected))
           // The second press of two on a mark, which opened the tab and brought the × up under the pointer, closes nothing. The
           // first can have taken the mark away, so it goes by what that one was on.
           .map((el) =>
@@ -562,8 +564,15 @@ export default class Tabs extends View {
                 if (twice) this.last = tab.id;
               },
               (_e, cx) => {
-                if (!this.twice && this.closer.close("tab", tab.id, cx))
-                  this.motion.tips?.now(`close-${tab.id}`, this.under, cx);
+                if (this.twice) return;
+                // Clear of the row's own edge, as a tab's card is.
+                const clear = this.under && { ...this.under, height: this.under.height + BELOW };
+                this.closer.press("tab", tab.id, clear, cx, (cx) => {
+                  this.cards.hide(cx); // It would lie over the question.
+                  this.motion.over.clear(); // As in `hang`.
+                  this.motion.tips?.forget(`close-${tab.id}`);
+                });
+                if (this.closer.isLooking(tab.id)) this.motion.tips?.now(`close-${tab.id}`, this.under, cx);
                 cx.notify();
               },
             ),
@@ -572,18 +581,15 @@ export default class Tabs extends View {
             svg("mods/tc-docs/x.svg")
               .size(12)
               .text_color(
-                // Red can be lost on a program's own background, so there it's that program's ink.
-                armed && !(open && sheet)
-                  ? t.error_words
-                  : armed || this.motion.has(`close-${tab.id}`)
-                    ? open
-                      ? ink
-                      : t.foreground
-                    : open && sheet
-                      ? mix(sheet.color, sheet.ink, 0.78)
-                      : open
-                        ? faint
-                        : t.dim,
+                isOn || this.motion.has(`close-${tab.id}`)
+                  ? open
+                    ? ink
+                    : t.foreground
+                  : open && sheet
+                    ? mix(sheet.color, sheet.ink, 0.78)
+                    : open
+                      ? faint
+                      : t.dim,
               ),
           ),
       );
@@ -596,7 +602,7 @@ export default class Tabs extends View {
       most = wide - left - end,
       size = this.strip.labels.size(tab.id, face.name),
       { least, cross } = face.hq ? { least: most, cross: false } : besideCross(face.name, most, end, open, size),
-      over = this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
+      over = asksAbout(tab.id) || this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
       shown = !lifted && this.strip.cross.show(tab.id, over, cross && !this.drag.isOn);
     return {
       pad,
@@ -637,7 +643,8 @@ export default class Tabs extends View {
             : needs
               ? needsTint(t)
               : rest,
-      lights_up = !open && !lifted && this.motion.has(`tab-${tab.id}`),
+      asked = !open && !lifted && asksAbout(tab.id),
+      lights_up = asked || (!open && !lifted && this.motion.has(`tab-${tab.id}`)),
       // What shows through around a mark on its picture.
       ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, free ? capSeen(t) : t.chrome);
     const pic = markedPicture(t, face, ink, ground, !lifted && this.drag.isUp),
@@ -666,6 +673,7 @@ export default class Tabs extends View {
           el.child(div().absolute().inset_0().rounded(round).border_1().border_color(t.border)),
         )
         .when(!open && !lifted && !free, (el) => el.bg(fill))
+        .when(asked, (el) => el.bg(over).text_color(t.foreground))
         // The open one stays as it is under the pointer, which only brings its × up.
         .when(!lifted && !this.drag.isOn, (el) =>
           el
@@ -850,7 +858,7 @@ export default class Tabs extends View {
         face = faces.get(tab.id),
         id = tab.id;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
-      const onClose = this.closer.on(id) || this.motion.has(`close-${id}`), // Its × says what it does.
+      const onClose = this.closer.isLooking(id) || this.motion.has(`close-${id}`), // Its × says what it does.
         says =
           drag || onClose || face.about
             ? null

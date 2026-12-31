@@ -1,4 +1,4 @@
-// Whether closing a session would lose anything, for each × that ends one (close-twice.js), the usage card and "Close finished"
+// Whether closing a session would lose anything, for each × that ends one (close-check.js), the usage card and "Close finished"
 // (tc-side). finish.mjs in tc-side does the judging, since a panel can't read files or Git, and a session is only looked into once
 // nothing that's plain from here says no. At rest is never enough: one can still have work nobody has.
 

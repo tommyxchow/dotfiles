@@ -690,17 +690,19 @@ const appOf = ({ status, argv, foreground }) =>
   })
     ? "hidden"
     : "");
-// What's in a session's box now, for the panels. OpenCode's is told from the first picture, once all of it is in.
-export async function boxAt(address) {
-  let app = null;
-  const asked = get(address).then(
-      (k) => (app = appOf(k)),
-      () => null,
-    ),
-    paint = await io.paintOf(address, (paint) =>
-      app === "opencode" ? firstOf(paint) !== null : app !== null && ["empty", "draft"].includes(boxOf(paint, app)),
-    );
-  return (await asked) === null ? "unknown" : boxOf(paint, app);
+// What's in each session's box now, for the panels. The look comes last and takes each at once, since what's typed after it is never
+// seen. OpenCode's is told from the first picture, once all of it is in.
+export async function boxesAt(addresses) {
+  const apps = await Promise.all(addresses.map((address) => get(address).then(appOf, () => null)));
+  return Promise.all(
+    addresses.map(async (address, i) => {
+      const app = apps[i];
+      if (app === null) return "unknown";
+      const isTold = (paint) =>
+        app === "opencode" ? firstOf(paint) !== null : ["empty", "draft"].includes(boxOf(paint, app));
+      return boxOf(await io.paintOf(address, isTold), app);
+    }),
+  );
 }
 const resting = (k, turn) =>
   k.state === "live" &&
@@ -866,7 +868,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     const typed = typedOf(readFileSync(0, "utf8"), process.argv[3]);
     if (typed === null) process.exitCode = 1;
     else console.log(typed);
-  } else if (process.argv[2] === "box") process.stdout.write(await boxAt(process.argv[3]));
+  } else if (process.argv[2] === "box") process.stdout.write((await boxesAt(process.argv.slice(3))).join("\n"));
   else if (process.argv[2] === "arrived")
     process.stdout.write(await arrived(process.argv[3], Number(process.argv[4]), process.argv[5]));
   else if (process.argv[2] === "arrived-file")

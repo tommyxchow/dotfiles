@@ -16,7 +16,7 @@ import { join } from "node:path";
 import {
   arrived,
   asks,
-  boxAt,
+  boxesAt,
   boxOf,
   goesToo,
   io,
@@ -447,7 +447,7 @@ test("the panels read a box by the agent that's there, also with another program
       const half = paint.slice(0, paint.indexOf("\x1b[?1049h") + 1 || paint.length / 2);
       return enough(half) ? half : paint;
     };
-    return boxAt("t2");
+    return boxesAt(["t2"]).then(([box]) => box);
   };
   const claude = ["─".repeat(60), "❯\xa0", "─".repeat(60)].join("\r\n");
   assert.equal(await box({ status: { app: "opencode" } }, SCREENS.mini["working draft"]), "draft");
@@ -465,6 +465,23 @@ test("the panels read a box by the agent that's there, also with another program
   }
   assert.equal(await box({ status: null, argv: ["node", "serve.mjs", "C:/work/opencode"] }, claude), "empty");
   assert.equal(await box(undefined, claude), "unknown", "hc didn't say what runs there");
+});
+
+// A close and a send go by this look, and nothing sees what's typed after it. Herdr took 3 seconds once to say what runs there.
+test("no box is looked at before Herdr has said which agent each one is", async (t) => {
+  const { run, paintOf } = io;
+  t.after(() => Object.assign(io, { run, paintOf }));
+  const typed = { t2: "", t3: "" },
+    says = [];
+  io.run = (_, [, address]) =>
+    new Promise((resolve) => says.push(() => resolve(JSON.stringify({ address, status: { app: "claude-code" } }))));
+  io.paintOf = async (address) => ["─".repeat(60), `❯\xa0${typed[address]}`, "─".repeat(60)].join("\r\n");
+  const boxes = boxesAt(["t2", "t3"]);
+  says[0]();
+  await new Promise(setImmediate);
+  typed.t2 = "one more thing";
+  says[1]();
+  assert.deepEqual(await boxes, ["draft", "empty"]);
 });
 
 test("quit.sh gets the words in an OpenCode box, and a failure where they can't be told", () => {

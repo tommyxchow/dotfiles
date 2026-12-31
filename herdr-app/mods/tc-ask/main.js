@@ -11,8 +11,9 @@ import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { checking, openOverlay, props, run, theme } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
 import { solidButton, textButton } from "./shared/buttons.js";
-import { closing } from "./shared/close-tab.js";
-import { INSIDE, dialog, nextStop, ringed, shut } from "./shared/dialog.js";
+import { CloseCheck, UNDER, actionOf, asking } from "./shared/close-check.js";
+import { closing, stillSends } from "./shared/close-tab.js";
+import { bindTab, INSIDE, dialog, nextStop, ringed, shut } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
 import { ICON, ROW, dress, lookOf } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -27,7 +28,8 @@ const MOST = 5.5;
 // it gives it back to the terminal behind as it closes, so a question takes it on its first draw too, or Enter and Escape would go to an agent.
 const FOCUS_AGAIN = 600;
 // Before this a press on Enter is the second half of a double one, in the menu that opened it, and answers nothing.
-const SLIP_MS = 300;
+const SLIP_MS = 300,
+  SLOW_MS = 500; // How long the last look at what's typed can take before the button shows it waits.
 // One still held down from what opened the box isn't an answer to it.
 const PRESSES = new Set(["enter", "space"]);
 const STEPS = { tab: 1, right: 1, down: 1, left: -1, up: -1 };
@@ -37,6 +39,7 @@ export default class Ask extends View {
     this.motion = new Motion();
     this.shown = false;
     this.handle = cx.focus_handle();
+    bindTab(cx);
     this.at = Date.now();
     this.scroll = ScrollHandle.new();
     const given = props() ?? {};
@@ -45,6 +48,8 @@ export default class Ask extends View {
       this.moved = false;
       this.agents = new Map();
       this.handle.focus();
+      this.kept = false; // Whether it stayed open after a press on Close.
+      if (given.close !== "worktree") this.look(given, cx);
     } else {
       this.on = "input";
       this.input = InputState.new({ value: given.name ?? "", placeholder: given.placeholder ?? "New name" });
@@ -57,6 +62,7 @@ export default class Ask extends View {
       this.input.focus();
     }
     if (checking()) return;
+    if (given.under) asking(given.id, this);
     cx.timer.after(NEXT, (cx) => {
       this.shown = true;
       if (!this.input) this.back();
@@ -65,12 +71,56 @@ export default class Ask extends View {
     cx.timer.after(FOCUS_AGAIN, () => this.back());
   }
 
+  // What closing it would lose. One in the middle of the window says already what works there, so it only looks for words typed there.
+  look({ close, id, found, under }, cx) {
+    this.check = new CloseCheck(close, id, found);
+    if (checking() || (under && found?.said.length) || !this.check.sessions().length) return;
+    cx.spawn(async (cx) => {
+      await (under ? this.check.look(cx) : this.check.read());
+      cx.notify();
+    });
+  }
+  // Reads what's typed there as the last thing before it closes. Where anything isn't as it was drawn, it stays open and says so.
+  ends(act, drawn, cx) {
+    const { close, id } = props(),
+      shown = this.drawn,
+      answer = (cx) => {
+        if (this.over) return;
+        if (drawn() === shown) return this.once(() => stillSends(closing(close, id)) || act());
+        this.closing = null;
+        this.kept = true;
+        this.on = "cancel";
+        this.at = Date.now();
+        cx.notify();
+      };
+    if (this.closing || Date.now() - this.at < SLIP_MS) return;
+    if (!this.check?.hasBoxes()) return answer(cx);
+    this.closing = {};
+    cx.timer.after(SLOW_MS, (cx) => {
+      if (this.closing) this.closing.isSlow = true;
+      cx.notify();
+    });
+    cx.spawn(async (cx) => {
+      await this.check.read();
+      answer(cx);
+    });
+  }
+
   back() {
     if (this.over) return;
     if (!this.input) this.handle.focus();
     else if (this.on === "input") this.input.focus();
   }
 
+  // Herdr calls this as it goes, also for its own Escape, which never comes by here. Whoever left while it read what's typed there doesn't
+  // want the session closed.
+  close() {
+    this.over = true;
+    asking(null, this);
+  }
+  leave = () => {
+    this.once(() => {});
+  };
   // One press is one answer, however many come before the box is gone.
   once(go) {
     if (this.over) return;
@@ -102,30 +152,55 @@ export default class Ask extends View {
     return given.close ? this.question(t, given, cx) : this.naming(t, given);
   }
 
-  question(t, { close, id }, cx) {
+  question(t, { close, id, under, shade }, cx) {
     const it = closing(close, id);
     // It closed by itself, or by another key.
     if (!it) {
       if (!this.over) {
         this.over = true;
-        cx.timer.after(0, shut);
+        cx.timer.after(0, () => {
+          shut();
+        });
       }
       return div();
     }
     for (const one of it.agents) this.agents.set(one.pane, one);
     const busy = it.agents.length > 0 || it.hq,
-      rows = [...this.agents.values()]
-        .filter(({ pane }) => it.panes.includes(pane))
-        .map((one) => ({ ...one, done: !it.agents.some(({ pane }) => pane === one.pane) })),
-      go = () =>
-        this.once(() => (it.command.overlay ? openOverlay(it.command.overlay) : run(it.command.name, it.command.args)));
+      // Under a × there is no list: the title and the line below it say which one it is.
+      rows = under
+        ? []
+        : [...this.agents.values()]
+            .filter(({ pane }) => it.panes.includes(pane))
+            .map((one) => ({ ...one, done: !it.agents.some(({ pane }) => pane === one.pane) })),
+      act = () => (it.command.overlay ? openOverlay(it.command.overlay) : run(it.command.name, it.command.args)),
+      // All that's said here and all it goes by. An answer is to this and to nothing that came since.
+      drawn = () => {
+        const { title, says, action, command } = closing(close, id) ?? {};
+        return JSON.stringify([title, says, action, command, this.check?.state()]);
+      },
+      go = (cx) => this.ends(act, drawn, cx),
+      lines =
+        under && !busy
+          ? [...this.check.lines(), ...(it.also ? [{ says: it.also }] : [])]
+          : [{ says: it.says, bad: Boolean(under) }],
+      // The question can lie right over what it asked.
+      quote = under && it.agents.length === 1 && it.agents[0].state === "blocked" ? it.agents[0].says : null,
+      unsent = under && !busy ? [] : (this.check?.unsent() ?? []);
+    this.drawn = drawn();
+    if (quote) lines.push({ says: `“${quote}”`, isQuote: true });
+    lines.push(...unsent);
+    if (this.kept) {
+      const why = unsent[0] ?? lines.find(({ bad }) => bad) ?? lines.find(({ unsure }) => unsure);
+      if (why) why.says = `Kept open. ${why.says}`;
+      else lines.unshift({ says: "Kept open, since it changed just now.", bad: true });
+    }
     const stops = [...rows.map(({ pane }) => pane), "cancel", "close"];
     // Enter closes it, except where that ends work, also work that starts while it's open. It never goes back to closing by
     // itself, or an Enter meant for Cancel would close it, and once you've moved the ring it stays where you put it.
-    if (!stops.includes(this.on)) this.on = busy || this.on ? "cancel" : "close";
+    if (!stops.includes(this.on)) this.on = busy || under || this.on ? "cancel" : "close";
     else if (busy && !this.moved) this.on = "cancel";
     const press = {
-      cancel: shut,
+      cancel: this.leave,
       close: go,
       ...Object.fromEntries(rows.map((one) => [one.pane, () => this.visit(one)])),
     };
@@ -133,20 +208,43 @@ export default class Ask extends View {
       title: it.title,
       shown: this.shown,
       handle: this.handle,
-      keys: (e) => {
+      ...(under && {
+        under: { shade, pad: UNDER.pad },
+        // The second half of a double click on the × lands beside it.
+        beside: () => Date.now() - this.at >= SLIP_MS && this.leave(),
+      }),
+      leave: this.leave,
+      keys: (e, cx) => {
         if (PRESSES.has(e.key)) {
-          if (!e.is_held && Date.now() - this.at >= SLIP_MS) press[this.on]();
+          if (!e.is_held && Date.now() - this.at >= SLIP_MS) press[this.on](cx);
         } else if (STEPS[e.key]) this.move(stops, e.key === "tab" && e.modifiers?.shift ? -1 : STEPS[e.key]);
         else return false;
         return true;
       },
       body: [
-        div().mt(6).text_color(t.muted).child(pretty(it.says)),
+        ...lines.map(({ says, bad, isQuote }, i) =>
+          div()
+            .mt(i ? 0 : under ? 4 : 6)
+            .text_color(bad ? t.error_words : t.muted)
+            .when(Boolean(isQuote), (el) => el.truncate())
+            .child(pretty(says)),
+        ),
         ...(rows.length ? [this.list(t, rows, it.name)] : []),
       ],
       buttons: [
-        ringed(t, this.on === "cancel", textButton("ask-cancel", "Cancel", t, shut)),
-        ringed(t, this.on === "close", solidButton("ask-close", it.action, t, go, false, busy)),
+        ringed(t, this.on === "cancel", textButton("ask-cancel", "Cancel", t, this.leave)),
+        ringed(
+          t,
+          this.on === "close",
+          solidButton(
+            "ask-close",
+            under ? actionOf(it) : it.action,
+            t,
+            go,
+            Boolean(this.closing?.isSlow),
+            busy || lines.some(({ bad }) => bad),
+          ),
+        ),
       ],
     });
   }

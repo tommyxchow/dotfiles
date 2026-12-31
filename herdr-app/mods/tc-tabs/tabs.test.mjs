@@ -737,6 +737,7 @@ test("two quick presses on a mark open its tab and don't close it, even when the
         el.on_click({}, r.cx);
       };
     host.state.panes[1].status = after ?? "done";
+    host.state.terminals = host.state.panes.map(({ terminal }) => ({ address: terminal, state: "live", turn: 1 }));
     r.row.motion.hovering("tab-two")(true, r.cx);
     r.press("two", 150);
     t.mock.timers.tick(200);
@@ -747,11 +748,7 @@ test("two quick presses on a mark open its tab and don't close it, even when the
     const asked = () => r.ran("openOverlay").map((spec) => spec.props);
     assert.deepEqual([r.ran("tab.close"), asked()], [[], []], String(after));
     shut("two", 1);
-    assert.deepEqual(
-      [r.ran("tab.close"), asked(), r.row.closer.on("two")],
-      after ? [[], [{ close: "tab", id: "two" }], false] : [[], [], true],
-      "and a press of its own is the first of two, or asks where an agent waits on you",
-    );
+    assert.deepEqual([r.ran("tab.close"), asked().map(({ close, id }) => [close, id])], [[], [["tab", "two"]]]);
   }
 });
 
@@ -862,63 +859,65 @@ test("leaving a tab resets the 200ms even when the pointer returns to the very s
   const cross = hover(true);
   cross["on_mouse_down left"](r.at(150), r.cx);
   cross.on_click({}, r.cx);
-  assert.equal(r.row.closer.on("two"), false);
+  assert.deepEqual([r.ran("tab.close"), r.ran("openOverlay")], [[], []]);
 });
 
-test("a session waiting for a second press still gives its name back when the pointer leaves", async (t) => {
+test("while the × looks whether there's anything to lose it says so, and its tab still gives its name back", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const name = "Check stock before checkout",
     r = await open({ names: [name, "two"], active: name });
+  const program = { name: "Claude Code", key: "claude", agent: true };
+  for (const pane of host.state.panes) Object.assign(pane, { status: "idle", program });
+  // One never asked anything can be empty.
+  host.state.terminals = host.state.panes.map((pane) => ({ address: pane.terminal, state: "live", turn: 0, program }));
   const hover = r.row.motion.hovering(`tab-${name}`);
   hover(true, r.cx);
-  const press = find(r.tab(name), `close-${name}`).handlers;
+  r.draw();
   t.mock.timers.tick(200);
+  const slots = () => findAll(r.draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")).map((n) => style(n, "left")),
+    at = slots();
+  const press = find(r.tab(name), `close-${name}`).handlers;
   press["on_mouse_down left"](r.at(150), r.cx);
   press.on_click({}, r.cx);
-  assert.equal(r.row.closer.on(name), true);
+  const tip = () => findAll(find(r.tab(name), `close-${name}`).tipLayer, (n) => n.kind === "popup").map(text);
+  assert.deepEqual([tip(), r.ran("openOverlay"), r.ran("tab.close")], [["Checking…"], [], []]);
+  assert.deepEqual(slots(), at, "and nothing in the row moves");
   hover(false, r.cx);
   assert.equal(nameSeen(r.tab(name)), name);
-  t.mock.timers.tick(500);
-  hover(true, r.cx);
-  const again = find(r.tab(name), `close-${name}`).handlers;
-  again["on_mouse_down left"](r.at(150), r.cx);
-  again.on_click({}, r.cx);
-  assert.deepEqual(r.ran("tab.close"), []);
 });
 
-test("the × of a tab with a session closes it on the second press, and nothing in the row moves for the first", async (t) => {
-  let now = Date.now();
-  t.mock.method(Date, "now", () => now);
+test("the × of a tab with a session asks right under itself, once, and nothing in the row moves for it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await open(),
     slots = () => findAll(r.draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")).map((n) => style(n, "left")),
-    names = () => NAMES.map((id) => text(r.tab(id))),
-    label = () => style(find(r.tab("one"), "close-one"), "accessibility_label"),
-    press = () => {
-      const el = find(r.tab("one"), "close-one").handlers;
-      el["on_mouse_down left"]({ ...r.at(150), bounds: { x: 140, y: 17, width: 22, height: 22 } }, r.cx);
-      el.on_click({}, r.cx);
-    },
-    color = () => style(findAll(find(r.tab("one"), "close-one"), (n) => n.kind === "svg")[0], "text_color"),
-    tip = () =>
-      findAll(find(r.tab("one"), "close-one").tipLayer, (n) => n.kind === "popup")
-        .map(text)
-        .join();
+    names = () => NAMES.map((id) => text(r.tab(id)));
   for (const pane of host.state.panes) pane.status = "done";
+  host.state.terminals = host.state.panes.map(({ terminal }) => ({ address: terminal, state: "live", turn: 1 }));
   r.row.motion.hovering("tab-one")(true, r.cx);
-  const plain = color();
-  now += 200;
-  assert.equal(tip(), "");
-  const [at, said] = [slots(), names()];
-  assert.equal(label(), "Close tab");
-  press();
-  assert.match(label(), /Close anyway\?$/);
+  r.draw();
+  t.mock.timers.tick(200);
+  const [at, said] = [slots(), names()],
+    el = find(r.tab("one"), "close-one").handlers;
+  const hidden = t.mock.method(r.row.cards, "hide");
+  el["on_mouse_down left"]({ ...r.at(150), bounds: { x: 140, y: 17, width: 22, height: 22 } }, r.cx);
+  el.on_click({}, r.cx);
   assert.deepEqual([slots(), names(), r.ran("tab.close")], [at, said, []]);
-  assert.equal(style(find(r.tab("one"), "ending-one"), "opacity"), 1, "it stays in sight");
-  assert.notEqual(color(), plain);
-  assert.match(tip(), /Close anyway\?$/, "and its tooltip is up at once");
-  now += 1000;
-  press();
-  assert.deepEqual(r.ran("tab.close"), [{ id: "one" }]);
+  const [spec, ...more] = r.ran("openOverlay");
+  assert.deepEqual([spec.mod, spec.kind, more], ["tc-ask", "popup", []]);
+  assert.deepEqual([spec.props.close, spec.props.id, spec.props.under], ["tab", "one", true]);
+  assert.equal(spec.at.y + spec.props.shade.top, 17 + 22 + 8, "clear of the row's own edge");
+  assert.equal(hidden.mock.callCount(), 1, "the tab's card would lie over it and take the press on Close");
+  // The question says when it's up and when it goes, whichever way that is.
+  const { asking } = await loadMod("../shared/close-check.js"),
+    crosses = () => ["one", "two"].map((id) => style(find(r.tab(id), `ending-${id}`), "opacity"));
+  asking("one");
+  assert.deepEqual(
+    [crosses(), slots(), names()],
+    [[1, 0], at, said],
+    "the tab it's about stays lit, and only that one",
+  );
+  asking(null);
+  assert.deepEqual(crosses(), [0, 0]);
 });
 
 test("the count and + stand level with the tabs, also where these make room for the bar under them", async () => {

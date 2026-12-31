@@ -162,7 +162,11 @@ export const exec = (command, args, ...more) =>
     : command === "hc"
       ? host.state.hc(args, ...more)
       : command === "node" && args[1] === "box"
-        ? Promise.resolve({ code: 0, stdout: host.state.boxes?.(args[2]) ?? "none", stderr: "" })
+        ? Promise.all(args.slice(2).map((address) => host.state.boxes?.(address) ?? "none")).then((said) => ({
+            code: 0,
+            stdout: said.join("\n"),
+            stderr: "",
+          }))
         : command === "node" && args[1] === "arrived"
           ? Promise.resolve({ code: 0, stdout: host.state.arrived?.(...args.slice(2)) ?? "unknown", stderr: "" })
           : host.state.exec(command, args, ...more);

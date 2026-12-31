@@ -1,5 +1,5 @@
 // The sessions that hold the most memory, in the card at the sidebar's foot (usage-foot.js), each with what closing it would
-// lose, and a × that ends it on a second press. Both are found out only as the card opens.
+// lose, and a × that asks before it ends it. Both are found out only as the card opens.
 //
 // A session at rest can still have work nobody has, so "Finished" is what finish.mjs says of one, which looks at its report, its
 // Git and what it left running, and never its status alone. What can't be told says that, and doesn't look safe.
@@ -12,8 +12,7 @@ import { openFinished } from "./finished.js";
 import { LINE_PX, goTo, line } from "./parts.js";
 import { appIcon } from "./shared/app-icon.js";
 import { iconButton, shortButton } from "./shared/buttons.js";
-import { closeSession, sessionAsks } from "./shared/close-tab.js";
-import { Twice, againWords } from "./shared/close-twice.js";
+import { CloseAsk } from "./shared/close-check.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { drawnPx } from "./shared/lines.js";
@@ -93,7 +92,7 @@ export class HeavySessions {
     this.held = null;
     this.pids = new Map();
     this.said = new Map();
-    this.twice = new Twice();
+    this.closer = new CloseAsk();
     this.wait = new Wait();
     this.seen = new Map(); // By address, the wait for how it stands.
     this.at = 0; // When the card opened.
@@ -114,7 +113,7 @@ export class HeavySessions {
 
   // As the card opens. An old "Finished" would be closed on, so that's never shown again.
   opened(cx, now) {
-    this.twice.armed = null;
+    this.closer.quiet = null;
     this.at = now;
     this.order = null;
     if (this.held && now - this.held.at > LAST_MS) this.held = null;
@@ -211,14 +210,9 @@ export class HeavySessions {
 
   // ---- closing one
 
-  // As every × that ends a session (close-twice.js). Where it comes to a question, the card is out of its way.
-  press(address, cx, now = Date.now()) {
-    const asks = sessionAsks(address);
-    if (asks === "now" || this.twice.press(address, cx, now) === "second") {
-      this.twice.armed = null;
-      if (asks) this.cards.hide(cx);
-      closeSession(address, asks !== "now");
-    }
+  // As every × that ends a session (close-check.js). Where it comes to a question, the card is out of its way.
+  press(address, cx) {
+    this.closer.press("session", address, this.ends, cx, (cx) => this.cards.hide(cx));
     cx.notify();
   }
 
@@ -342,17 +336,16 @@ export class HeavySessions {
   // `k` is the session as it is now, or undefined once it has closed.
   row(t, { address, bytes, name, program }, k, all, now) {
     const id = `usage-${address}`,
-      armed = Boolean(k) && this.twice.on(address),
       { why, note } = k ? this.stands(k, all) : {},
       done = Boolean(k) && !why,
       // Nothing looks at one that took a turn since the card opened.
       unseen = why === "unseen",
-      looks = unseen && this.finding && !armed,
+      looks = unseen && this.finding,
       reason = why && (unseen && !this.finding ? "Not checked" : shortWhy({ why, note, program: k.program })),
       says = !k
         ? "Closed"
-        : armed
-          ? againWords({ why, note, program: k.program }, this.finding)
+        : this.closer.isLooking(address)
+          ? "Checking…"
           : why
             ? reason
             : isShell(k)
@@ -360,78 +353,73 @@ export class HeavySessions {
               : `Finished${k.status_ms ? ` ${duration(now - k.status_ms)} ago` : ""}`;
     const row = h_flex().id(id).h(ROW).pl(8).pr(2).gap(8).items_center().rounded(lookOf(t).corner);
     return (
-      (
-        k
-          ? row
-              .cursor_pointer()
-              .map(lights(t, id))
-              .on_click((_e, cx) => {
-                this.cards.hide(cx);
-                goTo(address);
-              })
-          : row.text_color(t.dim)
+      k
+        ? row
+            .cursor_pointer()
+            .map(lights(t, id))
+            .on_click((_e, cx) => {
+              this.cards.hide(cx);
+              goTo(address);
+            })
+        : row.text_color(t.dim)
+    )
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(4)
+          .children(
+            [appIcon(dressedAs(program, address), ICON, t)].filter(Boolean).map((icon) =>
+              div()
+                .flex_none()
+                .when(!k, (el) => el.opacity(0.65))
+                .child(icon),
+            ),
+          )
+          .child(line(called(k ? nameOf(k) : name, address)).min_w(0)),
       )
-        .child(
-          h_flex()
-            .flex_1()
-            .min_w(0)
-            .gap(4)
-            .children(
-              [appIcon(dressedAs(program, address), ICON, t)].filter(Boolean).map((icon) =>
-                div()
-                  .flex_none()
-                  .when(!k, (el) => el.opacity(0.65))
-                  .child(icon),
-              ),
+      .child(
+        h_flex()
+          .id(`${id}-stands`)
+          .flex_none()
+          .h(LINE_PX)
+          .line_height(`${LINE_PX}px`)
+          .gap(4)
+          .items_center()
+          .text_color(done ? t.finished_words : t.dim)
+          .when(done, (el) => el.child(svg(CHECK).size(12).flex_none().text_color(t.finished)))
+          .child(this.standing(t, address, looks, looks ? div().w(STANDS).child("\u00a0") : says)),
+      )
+      .child(
+        h_flex()
+          .id(`${id}-held`)
+          .flex_none()
+          .min_w(sizePx())
+          .justify_end()
+          .h(LINE_PX)
+          .line_height(`${LINE_PX}px`)
+          .when(!k, (el) => el.opacity(0))
+          .when(this.isOld, (el) => el.text_color(t.dim))
+          .child(figures(sized(bytes), TEXT)),
+      )
+      .child(
+        k && !isHq(k) // HQ stays (close-tab.js), and has the room of a ×.
+          ? iconButton(
+              `${id}-close`,
+              ENDS,
+              true,
+              t,
+              (cx) => {
+                cx.stop_propagation?.();
+                this.press(address, cx);
+              },
+              "Close this session",
             )
-            .child(line(called(k ? nameOf(k) : name, address)).min_w(0)),
-        )
-        .child(
-          h_flex()
-            .id(`${id}-stands`)
-            .flex_none()
-            .h(LINE_PX)
-            .line_height(`${LINE_PX}px`)
-            .gap(4)
-            .items_center()
-            .text_color(armed ? t.error_words : done ? t.finished_words : t.dim)
-            .when(done && !armed, (el) => el.child(svg(CHECK).size(12).flex_none().text_color(t.finished)))
-            .child(this.standing(t, address, looks, looks ? div().w(STANDS).child("\u00a0") : says)),
-        )
-        // The question takes the size's room, so the name it's about isn't cut to make it.
-        .children(
-          armed
-            ? []
-            : [
-                h_flex()
-                  .id(`${id}-held`)
-                  .flex_none()
-                  .min_w(sizePx())
-                  .justify_end()
-                  .h(LINE_PX)
-                  .line_height(`${LINE_PX}px`)
-                  .when(!k, (el) => el.opacity(0))
-                  .when(this.isOld, (el) => el.text_color(t.dim))
-                  .child(figures(sized(bytes), TEXT)),
-              ],
-        )
-        .child(
-          k && !isHq(k) // HQ stays (close-tab.js), and has the room of a ×.
-            ? iconButton(
-                `${id}-close`,
-                ENDS,
-                true,
-                t,
-                (cx) => {
-                  cx.stop_propagation?.();
-                  this.press(address, cx);
-                },
-                "Close this session",
-              )
-                .text_color(armed ? t.error_words : done ? t.muted : t.dim)
-                .when(armed, (el) => el.bg(t.selected).hover((s) => s.text_color(t.error_words)))
-            : div().size(ROW).flex_none(),
-        )
-    );
+              .text_color(done ? t.muted : t.dim)
+              .on_mouse_down("left", (e) => {
+                this.ends = e.bounds;
+              })
+          : div().size(ROW).flex_none(),
+      );
   }
 }

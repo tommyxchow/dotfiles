@@ -175,6 +175,7 @@ import { tell, tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
 import { BAR_ROOM, scrollBar, sideThumb, withBar } from "./shared/scroll-bar.js";
+import { UNDER } from "./shared/close-check.js";
 import { SHADE } from "./shared/open-menu.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { PIN, trade } from "./shared/row-end.js";
@@ -949,6 +950,26 @@ const FLOATS = {
                 buttons: [
                   ringed(t, true, textButton("ask-cancel", "Cancel", t, none)),
                   ringed(t, false, solidButton("ask-close", "Close", t, none, false, true)),
+                ],
+              }),
+            ),
+        ],
+        [
+          "Under a ×, with a long name",
+          div()
+            .relative()
+            .w(UNDER.width + SHADE.left + SHADE.right)
+            .child(
+              dialog(t, {
+                title: "Close tab “Check that the stock is right before checkout”?",
+                shown: true,
+                handle: v.made,
+                keys: () => false,
+                under: { shade: SHADE, pad: UNDER.pad },
+                body: [div().mt(4).text_color(t.error_words).child("Commits not pushed.")],
+                buttons: [
+                  ringed(t, true, textButton("ask-under-cancel", "Cancel", t, none)),
+                  ringed(t, false, solidButton("ask-under-close", "Close", t, none)),
                 ],
               }),
             ),

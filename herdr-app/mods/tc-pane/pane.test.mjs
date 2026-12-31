@@ -49,15 +49,11 @@ test("the pane shows a named session even before it has a title, unless the pane
   assert.match(text(pane.render()), /custom/);
 });
 
-test("the × over a terminal asks first while its session works, and closes it on a second press when it's at rest", async (t) => {
-  let now = Date.now();
-  t.mock.method(Date, "now", () => now);
-  for (const [status, want] of [
-    ["working", "openOverlay"],
-    ["done", "pane.close"],
-  ]) {
+test("the × over a terminal asks right under itself, at work and at rest", async () => {
+  for (const status of ["working", "done"]) {
     host.reset({
       props: { pane: "p" },
+      terminals: [{ address: "k", state: "live", turn: 1, status }],
       panes: [
         { pane: "p", tab: "t", terminal: "k", cwd: "/code", status },
         { pane: "q", tab: "t", terminal: "j" },
@@ -68,19 +64,16 @@ test("the × over a terminal asks first while its session works, and closes it o
     pane.init(null, cx());
     pane.hovered = true;
     assert.ok(find(pane.render(), "pane-head-p").tipRoom, "its buttons' tooltips keep to its own pane");
-    const button = () => find(pane.render(), "ph-x-p"),
-      press = () => {
-        now += 1000;
-        button().handlers["on_mouse_down left"]({ bounds: { x: 300, y: 40, width: 22, height: 22 } }, cx());
-        button().handlers.on_click({}, { ...cx(), stop_propagation() {} });
-        return host.ran.map(([what]) => what);
-      };
-    assert.deepEqual(press(), status === "done" ? [] : [want]);
-    if (status !== "done") continue;
-    assert.match(style(button(), "accessibility_label"), /Close anyway\?$/);
-    assert.equal(style(button(), "text_color"), pane.dressed.error_words);
-    assert.match(tipOf(button()), /Close anyway\?$/, "its tooltip is up at once");
-    assert.deepEqual(press(), [want]);
+    const { handlers } = find(pane.render(), "ph-x-p");
+    handlers["on_mouse_down left"]({ bounds: { x: 300, y: 40, width: 22, height: 22 } }, cx());
+    handlers.on_click({}, { ...cx(), stop_propagation() {} });
+    assert.equal(host.ran.length, 1);
+    const [[what, spec]] = host.ran;
+    assert.deepEqual(
+      [what, spec.mod, spec.props.close, spec.props.id, spec.props.under],
+      ["openOverlay", "tc-ask", "pane", "p", true],
+    );
+    assert.equal(spec.at.y + spec.props.shade.top, 40 + 22 + 4);
   }
 });
 

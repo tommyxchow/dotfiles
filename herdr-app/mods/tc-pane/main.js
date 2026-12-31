@@ -2,8 +2,7 @@
 // dotfiles repo). The strip over each terminal in the `tc` layout. Changes here:
 // - It's only over the panes of a split (make-layout.mjs). A session alone in its tab has the tab, which says the same (tc-tabs).
 // - Over Home, Agents, Docs and Activity it's the page's own row (shared/page-bar.js), so a page has one and not two.
-// - Its × asks first when the session in it is still working or waits on you, and else closes on a second press, with what that would
-//   lose in its tooltip (shared/close-twice.js). Herdr's ends it at once.
+// - Its × asks just under itself, and says what closing would lose (shared/close-check.js). Herdr's ends it at once.
 // - Its colors are asked for by what they're for (ROLES in shared/look.js), like the rest of our mods.
 // - How its session is doing has the mark it has everywhere else (shared/work-states.js), a check once it finished and a
 //   red dot while it needs you, with the words in the strip's own color and size. Herdr's are a blue dot and a red chip.
@@ -16,7 +15,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, props, run, theme } from "herdr";
 import { panes } from "./shared/one-read.js";
-import { CloseTwice } from "./shared/close-twice.js";
+import { CloseAsk } from "./shared/close-check.js";
 import { codeWords } from "./shared/code-font.js";
 import { stripAt, stripSays, stripUp } from "./shared/edges.js";
 import { cut } from "./shared/page-edge.js";
@@ -83,22 +82,21 @@ function programInk(theme, background) {
 export default class Pane extends View {
   init(_e, cx) {
     this.hovered = false;
-    this.closer = new CloseTwice();
+    this.closer = new CloseAsk();
     this.bar = new PageBar(cx, copyChange);
     if (!checking()) hear(this, cx, [BAR, SHOWS], (cx) => cx.notify());
   }
 
   /** @param {(command: string | null, args, cx) => void} act */
-  button(t, id, icon, says, command, args, act = run, color = t.dim) {
+  button(t, id, icon, says, command, args, act = run) {
     return div()
       .id(id)
       .accessibility_label(says)
       .relative()
       .p(3)
       .rounded(shortCorner(t, 20))
-      .text_color(color)
-      .when(color !== t.dim, (el) => el.bg(t.hover))
-      .hover((s) => s.bg(t.hover).text_color(color === t.dim ? t.foreground : color))
+      .text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .active((s) => s.bg(t.pressed))
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -108,23 +106,28 @@ export default class Pane extends View {
       .map(tipOn(this.dressed, id, { title: says, keys: keysFor(command, args?.direction) })); // In the theme's colors, whatever a program draws under the strip.
   }
 
-  // After its first press it says so in red, or as strongly as the colors a program paints under it let it.
-  closing(t, pane, painted) {
+  closing(t, pane) {
     const id = `ph-x-${pane}`,
-      armed = this.closer.words("pane", pane),
+      looks = this.closer.isLooking(pane),
       press = (_command, _args, cx) => {
-        if (this.closer.close("pane", pane, cx)) this.bar.motion.tips?.now(id, this.under, cx);
+        const { over, tips } = this.bar.motion;
+        // Herdr never says the pointer left what the question covers, so it would stay lit after.
+        this.closer.press("pane", pane, this.under, cx, () => {
+          this.hovered = false;
+          over.clear();
+          tips?.forget(id);
+        });
+        if (this.closer.isLooking(pane)) tips?.now(id, this.under, cx);
         cx.notify();
       };
     return this.button(
       t,
       id,
       "x",
-      armed ?? "Close pane",
-      armed ? null : "pane.close",
+      looks ? "Checking…" : "Close pane",
+      looks ? null : "pane.close",
       null,
       press,
-      !armed ? t.dim : painted ? t.foreground : t.error_words,
     ).on_mouse_down("left", ({ bounds }) => {
       this.under = bounds;
     });
@@ -283,7 +286,7 @@ export default class Pane extends View {
                   { pane },
                 ),
               )
-              .children(isHq(terminal) ? [] : [this.closing(t, pane, Boolean(background))]), // HQ stays (shared/close-tab.js).
+              .children(isHq(terminal) ? [] : [this.closing(t, pane)]), // HQ stays (shared/close-tab.js).
         )
     );
   }

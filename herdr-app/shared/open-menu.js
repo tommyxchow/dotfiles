@@ -45,7 +45,7 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
     };
     corner = { x: (x - shade.left) * zoom, y: (y - shade.top) * zoom };
   }
-  openOverlay({
+  return openOverlay({
     mod,
     kind: "popup",
     frame: "none",

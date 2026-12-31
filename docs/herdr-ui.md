@@ -71,7 +71,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | Changes, Files, code | `tc-changes/reader-view.js`, `tc-files/code-view.js` | `changes.md` |
 | The report on a pull request | `tc-changes/report-view.js`, `tc-changes/report-map.js` | `changes.md`, "The report on a pull request" |
 | The tabs along the top, the ⋯ and + there | `tc-tabs/main.js`, `shared/tab.js` | `tabs.md`, "The row of tabs" |
-| The row over a terminal, its × | `tc-pane/main.js`, `shared/close-twice.js` | `tabs.md`, "Closing and renaming" |
+| The row over a terminal, its × | `tc-pane/main.js`, `shared/close-check.js` | `tabs.md`, "Closing and renaming" |
 | A notice, the search | `tc-tabs/strip-notice.js`, `tc-search/main.js` | `tabs.md`, "Notices and search" |
 | A tooltip | `tipOn` in `shared/tip.js`, beside the control | `cards.md`, "Tooltips" |
 | The card that opens when you point at something | `shared/hover-card.js`, `shared/agent-card.js` | `cards.md`, "Hover cards" |

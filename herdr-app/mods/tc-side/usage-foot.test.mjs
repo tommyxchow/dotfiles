@@ -11,6 +11,7 @@ const session = (address, more = {}) => ({
   program: claude,
   cwd: "/code",
   labels: {},
+  turn: 1,
   status_ms: Date.now() - 3 * 3_600_000,
   ...more,
 });
@@ -725,7 +726,7 @@ test("two or more that are done close together, through the sidebar's own Close 
   assert.equal(one.at("heavy-close-all"), null);
 });
 
-test("the × ends a session at rest only on a second press, and asks where that ends work", async (test) => {
+test("the × asks right under itself, takes the card out of the way for it, and a closed one keeps its row", async (test) => {
   const hq = { name: "Claude Code", key: "claude", agent: true },
     sessions = [
       session("t1", { status: "working" }),
@@ -746,25 +747,23 @@ test("the × ends a session at rest only on a second press, and asks where that 
     ],
     held: { 1: 5e8, 2: 4e8, 3: 3e8, 4: 2e8 },
   });
-  let now = Date.now();
-  test.mock.method(Date, "now", () => now);
-  const press = (id, after = 500) => {
-    now += after;
+  const press = async (id) => {
     host.ran = [];
-    at(`usage-${id}-close`).handlers.on_click({}, cx);
-    return host.ran.map(([what, args]) => (what === "openOverlay" ? args.props : [what, args]));
+    await card();
+    const { handlers } = at(`usage-${id}-close`);
+    handlers["on_mouse_down left"]({ bounds: { x: 300, y: 600, width: 20, height: 20 } }, cx);
+    handlers.on_click({}, cx);
+    const [[what, spec], ...more] = host.ran;
+    assert.deepEqual([what, spec.mod, spec.props.under, more], ["openOverlay", "tc-ask", true, []]);
+    assert.equal(at("ring-computer-inside"), null, "the card is gone");
+    return [spec.props.close, spec.props.id];
   };
   await card();
   assert.ok(at("usage-t4"));
   assert.equal(at("usage-t4-close"), null, "HQ stays");
-  assert.deepEqual(press("t2"), []);
-  assert.match(text(at("usage-t2")), /Press again to close/);
-  assert.deepEqual(press("t2", 100), [], "a double click is one slip");
-  assert.deepEqual(press("t3"), [], "another's × starts over");
-  assert.deepEqual(press("t2"), []);
-  assert.deepEqual(press("t2"), [["pane.close", { pane: "p1" }]]);
-  press("t3");
-  assert.deepEqual(press("t3"), [["terminal.kill", { terminal: "t3" }]], "one with no tab too");
+  for (const id of ["t1", "t2", "t3"])
+    assert.deepEqual(await press(id), id === "t2" ? ["pane", "p1"] : ["session", id]);
+  await card();
   // Its row stays while the card is up, so the next press hits what it was aimed at.
   host.state.terminals = host.state.terminals.filter((k) => k.address !== "t2");
   assert.deepEqual(
@@ -772,48 +771,6 @@ test("the × ends a session at rest only on a second press, and asks where that 
     ["t1Workin", "t2Closed", "t3Finish", "t4With H"],
   );
   assert.equal(at("usage-t2-close"), null);
-  assert.deepEqual(press("t1"), [{ close: "session", id: "t1" }]);
-});
-
-test("a first press says again what closing would lose, and never ends a shell that's alone in its space", async (test) => {
-  let now = Date.now();
-  test.mock.method(Date, "now", () => now);
-  const { card, at, cx } = await foot({
-    sessions: [
-      session("t1"),
-      session("t2", { program: { name: "PowerShell", key: "pwsh", shell: true }, status: undefined }),
-    ],
-    stands: { t1: { why: "unpushed" }, t2: { why: "unsure" } },
-    spaces: [
-      {
-        id: "s",
-        name: "app",
-        active: true,
-        tabs: [
-          { id: "x", name: "1" },
-          { id: "w", name: "2" },
-        ],
-      },
-      { id: "r", name: "one", tabs: [{ id: "y", name: "1" }] },
-    ],
-    panes: [
-      { pane: "p1", tab: "x", terminal: "t1" },
-      { pane: "p2", tab: "y", terminal: "t2", program: { name: "PowerShell", key: "pwsh", shell: true } },
-    ],
-    held: { 1: 5e8, 2: 4e8 },
-  });
-  const press = (id) => {
-    now += 500;
-    host.ran = [];
-    at(`usage-${id}-close`).handlers.on_click({}, cx);
-    return host.ran;
-  };
-  await card();
-  assert.deepEqual(press("t1"), []);
-  assert.match(text(at("usage-t1")), /Not pushed\. Close anyway\?$/);
-  assert.deepEqual(press("t2"), []);
-  assert.match(text(at("usage-t2")), /Can't tell\. Close anyway\?$/);
-  assert.match(JSON.stringify(press("t2")), /look=tab y/);
 });
 
 test("the card says what the whole computer is doing, two bars a row, and leaves out what it can't say", async () => {

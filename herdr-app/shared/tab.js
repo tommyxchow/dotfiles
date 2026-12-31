@@ -76,9 +76,8 @@ export function stripName({ name, program, title, terminal }, k) {
 
 // Each terminal by its address, with `told`, its agent's status as the sidebar has it. The one a terminal reports itself
 // stays "done" after you've looked, and only this one goes back to rest.
-export function liveTerminals() {
-  const all = terminals(),
-    told = new Map(agentsNow(all).map((agent) => [agent.address, agent.status]));
+export function liveTerminals(all = terminals()) {
+  const told = new Map(agentsNow(all).map((agent) => [agent.address, agent.status]));
   // Over the terminal and not a copy, since a copy reads all of it, and then whoever draws it is woken by all of it (lists.js).
   return new Map(all.map((k) => [k.address, Object.assign(Object.create(k), { told: told.get(k.address) })]));
 }

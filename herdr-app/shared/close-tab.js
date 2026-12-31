@@ -34,7 +34,7 @@ export const short = (name) => {
 
 const STATE = { working: "working", blocked: "blocked", error: "blocked" };
 // One at its usage limit stopped partway, so closing it ends work too. It says that and not that it needs you.
-// One at rest that asked you something needs you too, as its tab says, unless a × has just `warned` of it (close-twice.js).
+// One at rest that asked you something needs you too, as its tab says, unless the question under a × has just `warned` of it (close-check.js).
 const stateOf = (k, status, warned) =>
   isLimited(k)
     ? "waiting"
@@ -52,7 +52,7 @@ const agentIn = (pane, k, state) => {
 
 const isLive = (k) => (k.state ?? "live") === "live";
 
-// What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
+// What closing it would come to, as { title, says, also, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
 // each one it would end in the middle of something, at work or waiting on you, and any of those makes it ask.
 export function closing(what, id, warned = false) {
   if (what === "worktree") {
@@ -110,10 +110,12 @@ export function closing(what, id, warned = false) {
           ? "This ends its terminal."
           : "Nothing is running in it."
       : `This ends ${count(ends, "terminal")}${said.length > 1 ? `. ${said[0][0].toUpperCase()}${said.slice(0, -1).join(", ").slice(1)}` : ""}${said.length ? `, and ${said.at(-1)}` : ""}.`;
+  const also = last ? `It's the last tab in ${short(space.name)}, so the space closes too.` : null;
   return {
     title: hq && what !== "space" ? "Close HQ?" : `Close ${what} “${short(name)}”?`,
     name,
-    says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses,
+    says: also ? `${loses} ${also}` : loses,
+    also,
     action: `Close ${hq && what !== "space" ? "HQ" : what}${last ? " and space" : ""}`,
     asks: agents.length > 0 || last || what === "space" || hq,
     hq, // Whether it would end the live HQ.
@@ -139,11 +141,13 @@ function closingSession(address, warned) {
   const bare = { pane: address, terminal: address, program: k.program },
     state = stateOf(k, k.told ?? k.status, warned),
     others = terminals().some((one) => one.parent === address && isLive(one)),
-    name = paneName(bare, k);
+    name = paneName(bare, k),
+    also = others ? "Anything it started may end too." : null;
   return {
     title: `Close session “${short(name)}”?`,
     name,
-    says: `${state ? `It ${{ working: "is still working", waiting: "is at its usage limit" }[state] ?? "needs you"}, and this ends it.` : "This ends it."}${others ? " Anything it started may end too." : ""}`,
+    says: `${state ? `It ${{ working: "is still working", waiting: "is at its usage limit" }[state] ?? "needs you"}, and this ends it.` : "This ends it."}${also ? ` ${also}` : ""}`,
+    also,
     action: "Close session",
     asks: Boolean(state) || others || isHq(k),
     hq: isHq(k),
@@ -160,6 +164,15 @@ const SENDERS = [
   { mod: MOD, name: "Docs", sending: pageSending },
   { mod: "tc-changes", name: "Changes", sending: changesSending },
 ];
+
+// Whether something in it is still sending, which it then says.
+export function stillSends(it) {
+  const busy = SENDERS.find(
+    ({ mod, sending }) => sending() && panes().some((one) => one.mod === mod && it?.panes.includes(one.pane)),
+  );
+  if (busy) notify({ title: `${busy.name} is still sending`, body: "Close it once that's done.", level: "info" });
+  return Boolean(busy);
+}
 
 // The terminals a space would lose, when all that's plain from here says they're shells with nobody in them, else null.
 const PAGES = new Set([MOD, ...PANELS.map(({ mod }) => mod)]);
@@ -180,6 +193,12 @@ function shellsIn({ space, panes: ids }) {
   )
     ? null
     : [...here];
+}
+// What closing this comes to, as [what, id]: a session in a pane closes as that does, and a pane alone in its tab takes the tab along.
+export function closesAs(what, id) {
+  const pane = what !== "tab" && panes().find((one) => one[what === "session" ? "terminal" : what] === id);
+  if (!pane || goesBack(pane.pane)) return [what, id];
+  return aloneIn(pane) ? ["tab", pane.tab] : ["pane", pane.pane];
 }
 // A session by its own address. One in a pane closes as its × there does.
 export function closeSession(address, warned) {
@@ -237,15 +256,7 @@ const close = (what, id, { looked = null, warned = false, menu = false } = {}) =
   const it = closing(what, id, warned);
   if (!it && (looked || what === "session")) return;
   if (it?.hq && !menu) return hqStays();
-  const busy =
-    it &&
-    SENDERS.find(
-      ({ mod, sending }) => sending() && panes().some((one) => one.mod === mod && it.panes.includes(one.pane)),
-    );
-  if (busy) {
-    notify({ title: `${busy.name} is still sending`, body: "Close it once that's done.", level: "info" });
-    return;
-  }
+  if (stillSends(it)) return;
   const shells = it?.whole && !it.agents.length ? shellsIn(it) : null;
   if (shells && !looked) handOver(what, id);
   else if (shells && looked.idle && looked.shells === shells.join()) run(it.command.name, it.command.args);

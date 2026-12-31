@@ -25,8 +25,10 @@ async function open(props, at = [], since = 1000) {
   const { default: Ask } = await loadMod("tc-ask/main.js"),
     ask = new Ask(),
     after = [],
-    took = [];
+    took = [],
+    bound = [];
   const cx = {
+    bind_keys: (some) => bound.push(...some),
     focus_handle: () => ({
       focus() {
         InputState.focused = null;
@@ -55,8 +57,11 @@ async function open(props, at = [], since = 1000) {
     focus: () => (InputState.focused = null),
     keys: (...keys) => {
       for (const key of keys) {
-        const shift = key.startsWith("shift-");
-        find(draw(), "dialog-box").handlers.on_key_down({ key: shift ? key.slice(6) : key, modifiers: { shift } }, cx);
+        const { handlers } = find(draw(), "dialog-box");
+        // The kit keeps Tab for itself and moves the keyboard behind the box, so only a bound one ever gets here.
+        if (key.endsWith("tab"))
+          handlers[`on_action ${bound.find(({ keystroke }) => keystroke === key)?.action}`]?.({}, cx);
+        else handlers.on_key_down({ key }, cx);
       }
       return ask.on;
     },
