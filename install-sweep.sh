@@ -26,7 +26,7 @@ sweep_managed() {
   sweep "$HOME"/.claude/* "$HOME"/.claude/skills/* "$HOME"/.claude/agents/* \
     "$HOME"/.claude/hooks/* "$HOME"/.local/bin/* "$HOME"/.agents/skills/* \
     "$HOME"/.config/opencode/* "$HOME"/.config/opencode/skills/* "$HOME"/.config/opencode/commands/* \
-    "$HOME"/.config/opencode/themes/* \
+    "$HOME"/.config/opencode/themes/* "$HOME"/.config/opencode/plugins/* \
     "$HOME"/.codex/* "$HERDR_APP_DIR"/mods/*/*
 }
 

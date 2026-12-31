@@ -90,8 +90,8 @@ for case in "typing|: words wait unsent in the input of t922" "typing-child|: wo
   printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "${case#*|}" || { echo "FAIL  --apply says unsent words kept ${case%%|*} open"; failed=1; }
 done
 grep -q "^t922$(printf '\t')3$(printf '\t')0$(printf '\t')0$(printf '\t')words wait unsent" "$state/kept" || { echo "FAIL  and notes it for wait-guard.sh"; failed=1; }
-# By hand, words still keep a session, and a menu doesn't.
+# By hand, words still keep a session, and a menu keeps only OpenCode's, since it hides what was typed under it.
 quit() { bash "$(dirname "$script")/quit.sh" "$@"; }
-[ "$(quit t922 1)$(quit t930 1)" = typedtyped ] && [ "$(quit t927 1)$(quit t931 1)" = killedkilled ] && ! grep -qE "^(kill|keys) t9(22|30)" "$stub/log" ||
-  { echo "FAIL  quit.sh by hand leaves unsent words, and ends one with a menu open"; failed=1; }
+[ "$(quit t922 1)$(quit t930 1)" = typedtyped ] && [ "$(quit t927 1)$(quit t931 1)" = killedtyped ] && ! grep -qE "^(kill|keys) t9(22|30|31)" "$stub/log" ||
+  { echo "FAIL  quit.sh by hand leaves unsent words, and ends only a Claude Code one with a menu open"; failed=1; }
 finish

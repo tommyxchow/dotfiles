@@ -15,7 +15,7 @@ DOTFILES="$tmp/dotfiles"
 HERDR_APP_DIR="$HOME/.config/herdr-app"
 . "$here/install-sweep.sh"
 
-mkdir -p "$DOTFILES/.claude/hooks" "$DOTFILES/bin" "$tmp/elsewhere" \
+mkdir -p "$DOTFILES/.claude/hooks" "$DOTFILES/bin" "$tmp/elsewhere" "$HOME/.config/opencode/plugins" \
   "$HOME/.claude/hooks" "$HOME/.claude/skills" "$HOME/.claude/agents" "$HOME/.local/bin"
 printf 'x\n' > "$DOTFILES/.claude/hooks/push-guard.sh"
 printf 'x\n' > "$DOTFILES/bin/wait-for"
@@ -29,6 +29,8 @@ plant "$HOME/.claude/hooks/old-guard.sh" "$DOTFILES/.claude/hooks/old-guard.sh"
 plant "$HOME/.local/bin/old-tool"         "$DOTFILES/bin/old-tool"
 plant "$HOME/.claude/skills/gone"         "$DOTFILES/plugins/tc/skills/gone"
 plant "$HOME/.claude/agents/old.md"       "$DOTFILES/.claude/agents/old.md"
+plant "$HOME/.config/opencode/plugins/old.js" "$DOTFILES/opencode/old/server.js"
+plant "$HOME/.config/opencode/plugins/local.js" "$tmp/elsewhere/local.js"
 # Left by a dotfiles checkout that was deleted.
 plant "$HOME/.local/bin/stale"            "$tmp/old-dotfiles/bin/stale"
 # Another checkout whose name starts the same, like a work fork beside this one.
@@ -59,6 +61,8 @@ expect_pruned "$HOME/.claude/hooks/old-guard.sh" "a hook removed from the repo i
 expect_pruned "$HOME/.local/bin/old-tool"         "a bin helper removed from the repo is pruned"
 expect_pruned "$HOME/.claude/skills/gone"         "a skill removed from the repo is pruned"
 expect_pruned "$HOME/.claude/agents/old.md"       "an agent removed from the repo is pruned"
+expect_pruned "$HOME/.config/opencode/plugins/old.js" "an OpenCode plugin removed from the repo is pruned"
+expect_kept   "$HOME/.config/opencode/plugins/local.js" "a local OpenCode plugin stays"
 expect_pruned "$HOME/.local/bin/stale"            "a link into a deleted dotfiles checkout is pruned"
 expect_kept   "$HOME/.claude/hooks/push-guard.sh" "a hook this run linked stays"
 expect_kept   "$HOME/.local/bin/wait-for"         "a helper this run linked stays"

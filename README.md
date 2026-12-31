@@ -75,7 +75,8 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer-quick` and `reviewer-deep` are the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/themes/flexoki-neutral.json` | `~/.config/opencode/themes/flexoki-neutral.json` (the theme `cli.json` picks: Herdr's Flexoki surfaces with Flexoki's own hue scales, so OpenCode 2 matches the Herdr window in light and dark) |
-| `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
+| `opencode/tc-context` | `~/.config/opencode/tc-context` (OpenCode's full window and shared turn handling) |
+| `opencode/tc-mini/server.js` | `~/.config/opencode/plugins/tc-mini.js` (server events for Mini in Herdr) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline, or with `--job` on something they started; the installer warns when that folder is not on PATH) |
 | `bin/push-watch` | `~/.local/bin/push-watch` (`push-watch --expect <full-commit-hash> [branch]` refuses a different `HEAD` before contacting origin. Save the hash before changing checkouts. Without `--expect` it pushes the current `HEAD`. The branch defaults to the current one. It waits for that commit's GitHub Actions runs and any check another app posts on it, like a deploy, prints each result, and ends on one verdict line, `GREEN`, `RED`, `NO CI`, `NOT PUSHED`, or `NO RESULT`; run again to pick the watch back up; tests: `bin/push-watch*.test.sh`) |
 | `bin/token-spend.mjs` | `~/.local/bin/token-spend` (`token-spend` for today or `token-spend 7` for a week: tokens by type and list-price dollars from Claude Code transcripts, by day, model, and session, or only the total with `--json`; `token-spend analytics` works out what the Analytics page in Herdr shows; `token-spend jobs since 2026-12-28` writes down what HQ's workers ran on, cost and came to, for the model table; tests: `node --test bin/token-spend.test.mjs bin/model-jobs.test.mjs`) |
@@ -262,10 +263,17 @@ in `plugins/tc/skills/hq/`. `stdin.test.mjs` feeds each guard from node to
 check it blocks or asks. A guard with a long `jq` program keeps it in a
 `.jq` file beside it, with the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
 Claude Code's status by itself. OpenCode 2 runs none of these; there,
-`opencode/tc-context` sets the desktop app's context labels, saves an
-OpenCode worker's last reply for `hq`, and, in or out of the desktop app, runs
-`docs-history` at each turn's end and gives a finished task's last reply to the
-activity log.
+`opencode/tc-context` sets the desktop app's context labels, saves a worker's
+last reply for `hq`, runs `docs-history` at each turn's end and gives a finished
+task's last reply to the activity log. Mini skips terminal plugins, so `tc-mini`
+matches server events to local Mini terminals in Herdr. Each worker gets its
+own reply. If a full window shows the same session, it handles docs and
+activity. Only the full window logs typed answers.
+
+Mini 2.7.0 reports its session id in an OSC 7501 record while busy. That
+timing and its input box layout can change. If the plugin can't match a
+record or a `-s` launch, it silently skips the turn. If `quit.sh` can't
+confirm an empty prompt, the worker stays open.
 
 ### OpenCode 2
 
@@ -290,7 +298,7 @@ themselves, copying over by hand the env files the app needs for local dev. Depe
 installed on first need.
 
 The status line publishes model, effort, and context as terminal labels, and for
-OpenCode 2 the `opencode/tc-context` plugin publishes the same labels after
+OpenCode 2 the Mini and full window plugins publish the same labels after
 each turn. Its agent card keeps the full-window percentage and estimates
 tokens left before an automatic summary from the model's input limit and
 the project's buffer. A large tool result can bring the summary forward.

@@ -120,9 +120,9 @@ The model never sees its own statusline, so this is how an `hq` session reads
 a worker's context and effort, with `hc get <terminal> --json`. The sidebar's
 agents list shows the context next to each agent, and the model and effort on
 a row with nothing else to say. Labels have no TTL and end
-with the terminal. For OpenCode 2, which has no statusline hook, the
-`opencode/tc-context` plugin writes the same labels after each turn, except
-`usage` and `limits`, since OpenCode has no rate-limit data to publish. Its context keeps the
+with the terminal. For OpenCode 2, `tc-mini` in Mini and `tc-context` in the
+full window write the same labels after each turn, except `usage` and `limits`.
+OpenCode's usage limits API covers Go and Console budgets only. Its context keeps the
 model's window, like `30% 120K/400K`.
 
 Context goes out under one of two names. It is `ctxhigh` once a session reaches

@@ -607,17 +607,18 @@ const both = async (
     chats = null,
     lookTakes = 0,
     sendTakes = 0,
+    box = "draft",
+    agent = "claude",
   } = {},
 ) => {
   const did = [],
     { now: real } = Date;
   let now = 1_798_000_000_000,
-    box = "draft",
     over = false;
   Date.now = () => now;
   globalThis.tcSendWaits.clear();
   host.reset({
-    terminals: [{ address: "t1", status, turn: 3 }],
+    terminals: [{ address: "t1", status, turn: 3, program: { key: agent, agent: true } }],
     hc: async (args, how) => {
       if (offPath && how && args[0] === "send") throw new Error("no such program");
       did.push(args[0] === "send" ? args[2] : args.slice(2).join(" "));
@@ -644,6 +645,7 @@ const both = async (
     },
     boxes: () => {
       const waits = look();
+      if (typeof waits === "string") return waits;
       return waits ? waits.then(() => box) : box;
     },
     arrived: (_address, _since, words) => arrived(words, did),
@@ -721,6 +723,28 @@ test("one for another chat never counts as sent, however long the look at who's 
   assert.ok(![...did, ...later].includes("10b is done"), "nobody got it");
   assert.ok([...did, ...later].includes("10b failed: the chat it was for isn't in that terminal any more"));
   assert.equal([...did, ...later].filter((what) => what === "11a").length, 1);
+});
+test("a message waits while your draft is open in an editor, and Send both now types nothing into that", async () => {
+  const { did, why, later } = await both([{ words: "10b" }], { box: "editor", agent: "opencode" });
+  assert.deepEqual(did, []);
+  assert.match(why, /^Couldn't send both: your draft is open in an editor there\. Close that first/);
+  assert.deepEqual(
+    later.filter((what) => what.startsWith("10b")),
+    ["10b", "10b is done"],
+    "and it goes once the box is empty",
+  );
+});
+test("Send both now looks again after a look that failed, and types nothing where none works", async () => {
+  // The first look is the waiting message's own.
+  const after = (...looks) => {
+    let n = 0;
+    return () => looks[n++] ?? looks.at(-1);
+  };
+  const blind = await both([{ words: "10b" }], { look: after("draft", "unknown"), agent: "opencode" });
+  assert.deepEqual(blind.did, []);
+  assert.match(blind.why, /^Couldn't send both: Herdr couldn't see what's open there\. Press it again/);
+  const again = await both([{ words: "10b" }], { look: after("draft", "unknown", "draft"), agent: "opencode" });
+  assert.deepEqual(again.did, [...KEYS, "10b", "10b is done"]);
 });
 test("a look the computer slept through ends the press, and what waited still goes once", async () => {
   const { did, why, later } = await both([{ words: "10b" }], { lookTakes: 130_000 });

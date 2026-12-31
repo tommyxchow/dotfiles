@@ -101,7 +101,7 @@ const WRITTEN_MS = 5000; // A session writes down what it got a moment after its
 // For what goes on once the card or the row it began in has closed, which ends the rest without a word (2026-12-25). It's no view's, and
 // still ends with its page or a reload.
 export const outlives = (cx, work) => cx.spawn(work, { owner: null });
-export const boxOf = async (address) => {
+const lookAt = async (address) => {
   try {
     const { code, stdout } = await helper("tc-side/finish.mjs", ["box", address], {
       timeout: LOOK_MS,
@@ -110,6 +110,11 @@ export const boxOf = async (address) => {
   } catch {
     return "unknown";
   }
+};
+// What's written in an editor there is a draft like any other, except to Send both now.
+export const boxOf = async (address) => {
+  const box = await lookAt(address);
+  return box === "editor" ? "draft" : box;
 };
 const sessionAt = (address) => terminals().find((k) => k.address === address);
 const hasAgent = (address) => {
@@ -249,6 +254,8 @@ const BLOCKED = "it's waiting on a prompt. Answer it there first",
   LOOKED_UP = "Herdr was updated while it waited, and is looking up whether it arrived. It goes by itself",
   MAY_HAVE = "it may have arrived already. Look there before you send it again",
   SLEPT = "it took too long. Press it again",
+  EDITING = "your draft is open in an editor there. Close that first",
+  UNSEEN = "Herdr couldn't see what's open there. Press it again",
   LINE_LEFT = "Your draft has a blank line at its end now";
 
 // What waits here for a draft to go, in the order it was sent: each { address, chat, words, fresh, more, seen, by, back }. The Inbox, Docs and Changes
@@ -332,6 +339,14 @@ export async function sendBoth(address, since, cx) {
       one.back = more.back;
       behind.set(one, more.words);
     }
+    // Only OpenCode's editor can be told, and Herdr calls it idle meanwhile.
+    if (sessionAt(address)?.program?.key === "opencode") {
+      let box = "unknown";
+      for (let left = 3; left && box === "unknown"; left--) box = await lookAt(address);
+      if (box === "editor") throw new Error(EDITING);
+      if (box === "unknown") throw new Error(UNSEEN);
+    }
+    goesOn();
     typed = { way: await endDraft(address), at: Date.now() };
     const wordsNow = async () => {
       await settle();

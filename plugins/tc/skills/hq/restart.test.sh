@@ -52,6 +52,9 @@ esac
 case "$1" in
   get)
     [ ! -f "$FAKE/blink" ] || { rm "$FAKE/blink"; exit 1; }
+    [ ! -f "$FAKE/down" ] || exit 1
+    [ ! -f "$FAKE/gone" ] || { echo '{"error":{"kind":"not_found","message":"no terminal \"t1\""}}' >&2; exit 3; }
+    [ ! -f "$FAKE/editor" ] || { echo '{"pid": 20, "argv": '"$(<"$FAKE/editor")"', "state": "live", "turn": 3, "foreground": {"pid": 31, "argv": ["vim"]}, "status": null}'; exit 0; }
     printf '{"pid": %s, "argv": ["pwsh.exe"], "state": "live", "turn": %s, "labels": {"tc.agent": "%s", "effort": "%s", "model": "%s"}, "foreground": {"pid": %s, "argv": %s}, "status": {"state": "%s", "app": "%s"}}\n' \
       "$(<"$FAKE/shell")" "$(<"$FAKE/turn")" "$(<"$FAKE/label")" "$(<"$FAKE/effort")" "$(<"$FAKE/model")" "$(<"$FAKE/pid")" "$(<"$FAKE/argv")" "$(<"$FAKE/state")" "$(<"$FAKE/app")" ;;
   keys)
@@ -70,6 +73,7 @@ fake "$tmp/bin/node" <<'EOF'
 case "$1" in *run-as.mjs) echo "run-as $CLAUDE_CONFIG_DIR $*" >>"$FAKE/log"; echo '{"address": "t2"}'; exit 0 ;; esac
 # No input shows while Claude Code asks something.
 if [ -f "$FAKE/asks" ] && grep -q '^keys t1 enter' "$FAKE/log"; then grep -q '^keys t1 escape' "$FAKE/log"; exit; fi
+[ ! -f "$FAKE/unreadable" ] || exit 1
 [ ! -f "$FAKE/typed" ] || { cat "$FAKE/typed"; exit 0; }
 grep -q '^keys t[12] / e x i t' "$FAKE/log" && printf /exit
 # A /rename shows until enter sends it.
@@ -393,6 +397,37 @@ sleep() {
 }
 export -f sleep
 
+# OpenCode never gets /exit from quit.sh, so even those words belong to its user.
+fresh; echo opencode >"$tmp/app"; echo /exit >"$tmp/typed"
+[ "$(bash "$tmp/hq/quit.sh" --unless-moved 3 t1)" = typed ] && ! grep -q '^kill' "$tmp/log" ||
+  fail "an unsent OpenCode /exit stays in the box"
+fresh; echo opencode >"$tmp/app"; : >"$tmp/unreadable"
+[ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log" ||
+  fail "an unreadable OpenCode box stays open"
+rm "$tmp/unreadable"
+# Herdr can name no agent while an editor OpenCode opened is in front, with an empty prompt left behind it.
+for argv in '["C:\\bin\\opencode.exe", "mini"]' '["C:\\Git\\env.exe", "OPENCODE_CLI_CONFIG_CONTENT={}", "opencode", "mini"]' '["/bin/opencode"]' '["opencode", "web"]'; do
+  echo "$argv" >"$tmp/editor"
+  { [ "$(bash "$tmp/hq/quit.sh" --look t1)" = typed ] && [ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log"; } ||
+    fail "OpenCode with its editor in front stays open: $argv"
+done
+# These have no box.
+for argv in '["opencode", "serve"]' '["node", "serve.mjs", "/work/opencode"]'; do
+  echo "$argv" >"$tmp/editor"
+  bash "$tmp/hq/quit.sh" --look t1 >/dev/null || fail "a program without a box can be ended: $argv"
+done
+rm "$tmp/editor"
+# When hc fails, nothing says whether words wait there. One failure is asked again.
+: >"$tmp/down"
+{ [ "$(bash "$tmp/hq/quit.sh" --look t1)" = typed ] && [ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log"; } ||
+  fail "a session hc can't look at stays open"
+rm "$tmp/down"; : >"$tmp/gone"
+bash "$tmp/hq/quit.sh" --look t1 >/dev/null || fail "a terminal that's gone has no words"
+rm "$tmp/gone"; : >"$tmp/unreadable"; : >"$tmp/blink"
+{ [ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log"; } || fail "one failed look isn't taken for an empty tab"
+rm "$tmp/unreadable"; echo pwsh >"$tmp/app"; : >"$tmp/blink"
+bash "$tmp/hq/quit.sh" --look t1 >/dev/null || fail "one failed look is asked again"
+
 # While OpenCode stays open, the helper never touches its input.
 fresh; echo opencode >"$tmp/app"; now opencode "opencode mini -s ses_New1" ses_New1
 [ "$code" = 1 ] && ! grep -qE '^(send|keys|kill|opencode)' "$tmp/log" && grep -q "^activity add wrong HQ didn't restart --more OpenCode didn't return to its shell" "$tmp/log" ||
@@ -419,6 +454,9 @@ jq=$(dirname "$(command -v jq)"); [ -x "$jq/claude" ] || [ -x "$jq/claude.exe" ]
 fresh; echo opencode >"$tmp/app"; said=$(PATH="$tmp/no-claude:/usr/bin:/bin:$jq" OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" --why asked 2>&1)
 grep -q -- '^run .*opencode mini -s ses_New1' "$tmp/log" || fail "an OpenCode HQ restarts on a computer without Claude Code: $said"
 fresh; echo opencode >"$tmp/app"; : >"$tmp/close-by-hand"; now opencode "opencode mini -s ses_New1" ses_New1
+awk '/^label t1 tc.session= model= effort= ctx= ctxhigh=$/ { cleared=1 }
+     /^send t1 opencode mini / { exit !cleared }' "$tmp/log" ||
+  fail "OpenCode clears the old session and context before launching Mini"
 [ "$code" = 0 ] && ! grep -q '^keys' "$tmp/log" && grep -qx 'send t1 opencode mini -s ses_New1' "$tmp/log" &&
   grep -q 'session.prompt --param sessionID=ses_New1' "$tmp/log" ||
   fail "the new Mini starts after the shell returns, even if a look fails along the way: $code $(cat "$tmp/log")"

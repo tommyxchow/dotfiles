@@ -86,7 +86,10 @@ jq -n --arg c "$tmp/wt/late" '[{address: "t8940", name: "late-next", cwd: $c, ag
   {address: "t904", name: "late-start", cwd: ($c + "-new"), agent: "opencode", status: null, turn: 0, parent: "t1"}]' >"$stub/arrived.json"
 worktree starter;   worker t905 starter   "$tmp/wt/starter"   claude-code done
 old_close starter "Done. Pushed."
-terminals=$(jq -c --arg c "$tmp/main" '. + [{address: "t906", name: "opening", cwd: $c, agent: "opencode", status: null, turn: 0, parent: "t905"}]' <<<"$terminals")
+worktree oc-starter; worker t907 oc-starter "$tmp/wt/oc-starter" claude-code done
+old_close oc-starter "Done. Pushed."
+terminals=$(jq -c --arg c "$tmp/main" '. + [{address: "t906", name: "opening", cwd: $c, agent: "claude-code", status: null, turn: 0, parent: "t905"},
+  {address: "t908", name: "oc-opening", cwd: $c, agent: "opencode", status: null, turn: 0, parent: "t907"}]' <<<"$terminals")
 worktree parent;    worker t896 parent    "$tmp/wt/parent"    claude-code done
 old_close parent "Done. Pushed."
 terminals=$(jq -c --arg c "$tmp/main" '. + [
@@ -112,7 +115,7 @@ close ownerless-b "Done."
 touch "$tmp/wt/ownerless/half-done.txt"
 
 gone="$gone t33 t36 t37 t88"
-kept="$kept t903 t904 t905 t906 t892 t894 t895 t8940 t896 t897 t898 t21 t22 t66 t67 t70 t71 t72 t73 t74 t75 t76 t81 t82
+kept="$kept t903 t904 t905 t906 t907 t908 t892 t894 t895 t8940 t896 t897 t898 t21 t22 t66 t67 t70 t71 t72 t73 t74 t75 t76 t81 t82
   t84 t86 t87 t89 t330 t880 t890 t891"
 
 # Processes started outside hc: the test run the resumer worker's new turn
@@ -172,6 +175,7 @@ for case in "resumer|took a new turn" "late|another agent started" "late-new|ano
   printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "not ended: .*${case#*|}" ||
     { echo "FAIL  --apply says why it left ${case%%|*} open"; failed=1; }
 done
+printf '%s\n' "$out" | grep -q "^keep  oc-starter (t907): words wait unsent in the input of t908, or it can't be read$" || { echo "FAIL  an OpenCode that's still opening keeps the worker that started it"; failed=1; }
 grep -q "^t73${tab}3${tab}0${tab}0${tab}its close asks you something$" "$state/kept" || { echo "FAIL  --apply writes why it kept a worker"; failed=1; }
 grep -qE "^ended (joined|late) " "$stub/asks" 2>/dev/null && { echo "FAIL  --apply leaves the asks of one whose work waits, or that it left open"; failed=1; }
 

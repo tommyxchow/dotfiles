@@ -384,7 +384,7 @@ function records(t, steps, ...args) {
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   for (const dir of [bin, programs, path.join(home, ".local", "state", "hq")]) fs.mkdirSync(dir, { recursive: true });
   const closes = path.join(home, ".local/state/hq/closes"),
-    { seen, ...there } = typeof args[0] === "object" ? args.shift() : {};
+    { seen, terminals, ...there } = typeof args[0] === "object" ? args.shift() : {};
   for (const [file, text] of Object.entries(there)) {
     fs.mkdirSync(path.dirname(path.join(closes, file)), { recursive: true });
     fs.writeFileSync(path.join(closes, file), text);
@@ -392,14 +392,20 @@ function records(t, steps, ...args) {
   for (const name of ["activity", "docs-history"])
     fs.writeFileSync(
       path.join(bin, name),
-      `const fs = require("node:fs"); const { session_id, cwd } = JSON.parse(fs.readFileSync(0, "utf8")); fs.appendFileSync(${JSON.stringify(`${name}.txt`)}, session_id + " in " + cwd + "\\n");`,
+      `const fs = require("node:fs"); const { session_id, cwd } = JSON.parse(fs.readFileSync(0, "utf8"));
+       fs.appendFileSync(${JSON.stringify(`${name}.txt`)}, session_id + " in " + cwd + "\\n");
+       fs.appendFileSync("speakers.txt", [process.argv[2], process.env.HC_TERMINAL_ID, process.env.HC_SESSION || "default"].join(" ") + "\\n");`,
     );
   // Node stands in for OpenCode's own program too, and runs the file named for what it's asked.
   fs.writeFileSync(
     path.join(home, "api"),
     `
-    const id = process.argv.find((arg) => arg.startsWith("sessionID=")).slice(10), list = process.argv[2] === "session.message.list";
-    const reply = process.argv.includes("type=assistant") ? [{ type: "assistant", content: [{ type: "text", text: id === "note" ? "CI passed." : id + " is done.\\n\\nChecks: ran." }] }] : [];
+    const id = process.argv.find((arg) => arg.startsWith("sessionID="))?.slice(10), list = process.argv[2] === "session.message.list";
+    if (process.argv[2] === "model.list") { console.log(JSON.stringify({ data: [{providerID:"test", id:"example", limit:{context:1000000}}] })); process.exit(0); }
+    if (process.argv[2] === "config.get") { console.log(JSON.stringify([{ type:"document", info:{ compaction:{ buffer:"20%" } } }])); process.exit(0); }
+    const reply = process.argv.includes("type=assistant") ? [{ type: "assistant", content: [{ type: "text", text: id === "note" ? "CI passed." : id + " is done.\\n\\nChecks: ran." }] }] :
+      ${Boolean(terminals)} && process.argv.includes("type=user") ? [{ id:"m1", text:"2a", time:{created:Date.now()} }] :
+      process.argv.includes("limit=2") ? [{ type:"assistant", model:{providerID:"test",id:"example",variant:"high"}, tokens:{input:300000,cache:{read:200000}} }] : [];
     console.log(JSON.stringify({ data: list ? reply : { title: id, location: { directory: "/moved/" + id }, parentID: id === "sub" ? "a" : undefined } }));`,
   );
   const named = JSON.stringify({ name: "nav" });
@@ -409,7 +415,7 @@ function records(t, steps, ...args) {
     HOME: home,
     USERPROFILE: home,
     HC_TERMINAL_ID: "t1",
-    HC_SESSION: "",
+    HC_SESSION: terminals ? "try-launcher" : "",
     PATH: standInHc(programs, named),
   };
   const drive = `
@@ -419,14 +425,52 @@ function records(t, steps, ...args) {
     const stop = plugin.setup({ ui: { router: { current: () => (shown ? { type: "session", sessionID: shown } : { type: "home" }) } }, data: { listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, session: { get: (id) => (shown ? { id, parentID: id === "sub" ? "a" : undefined } : undefined) } } }); // It knows none until one is on screen.
     for (const [on, how, sessionID, more] of ${JSON.stringify(steps)}) { shown = on; for (const fn of listeners) fn({ details: { type: "session." + how, data: { sessionID, ...more } } }); }
     stop();`;
+  const mini = `
+    const { default: child } = await import("node:child_process");
+    const { syncBuiltinESMExports } = await import("node:module");
+    const fs = await import("node:fs");
+    const real = child.execFile;
+    let terminals;
+    child.execFile = (cmd, args, options, done) => {
+      if (cmd !== "hc") return real(cmd, args, options, done);
+      const env = options.env ?? process.env;
+      if (env.HC_SESSION || (args[0] !== "connect" && env.HC_TERMINAL_ID !== args[1]))
+        fs.appendFileSync("speakers.txt", "wrong hc: " + args[0] + "\\n");
+      if (args[0] === "connect") return { stdin: { on() {}, end(request) {
+        if (JSON.parse(request).method !== "terminal.list") throw Error("expected terminal.list");
+        done(null, JSON.stringify({ result: { terminals } }));
+      } } };
+      if (args[0] === "label") fs.appendFileSync("labels.txt", args.slice(1).join(" ") + "\\n");
+      done(null, JSON.stringify(terminals.find(t => t.address === args[1])));
+    };
+    syncBuiltinESMExports();
+    const { default: plugin } = await import(process.argv[1]);
+    const snapshots = ${JSON.stringify(terminals)};
+    const event = { async *subscribe({ types }) {
+      for (const [at, how, sessionID, more, created = Date.now()] of ${JSON.stringify(steps)}) {
+        terminals = snapshots[at];
+        const type = "session." + how;
+        if (types.includes(type)) yield { type, created, data: { sessionID, ...more } };
+      }
+    }};
+    const location = { directory: "/moved/a" };
+    const session = { get: async ({ sessionID }) => ({ id: sessionID, location: sessionID === "other" ? { directory: "/else" } : sessionID === "copy" ? { ...location, workspaceID: "w2" } : location, parentID: sessionID === "sub" ? "a" : undefined }) };
+    const stop = plugin.setup({ location, event, session });
+    process.once("beforeExit", stop);`;
   const result = spawnSync(
     process.execPath,
-    ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href, ...args],
+    [
+      "--input-type=module",
+      "--eval",
+      terminals ? mini : drive,
+      new URL(terminals ? "./tc-mini/server.js" : "./tc-context/tui.js", import.meta.url).href,
+      ...args,
+    ],
     { cwd: home, env, encoding: "utf8", timeout: 60_000 },
   );
   assert.equal(result.status, 0, result.stderr);
   if (seen)
-    for (const file of ["nav.md", "reports/nav-t1.md"])
+    for (const file of ["nav.md", "second.md", "reports/nav-t1.md", "reports/nav-t2.md"])
       if (fs.existsSync(path.join(closes, file))) seen[file] = fs.readFileSync(path.join(closes, file), "utf8");
   const archive = path.join(closes, "../closes-archive");
   if (seen && fs.existsSync(archive))
@@ -437,6 +481,10 @@ function records(t, steps, ...args) {
     fs.existsSync(path.join(home, file))
       ? fs.readFileSync(path.join(home, file), "utf8").split("\n").filter(Boolean)
       : [];
+  if (terminals) {
+    seen.labels = lines("labels.txt");
+    seen.speakers = lines("speakers.txt").sort();
+  }
   return {
     docs: lines("docs-history.txt").sort(),
     log: lines("activity.txt").sort(),
@@ -444,6 +492,280 @@ function records(t, steps, ...args) {
   };
 }
 const [started, succeeded, text] = ["execution.started", "execution.succeeded", "text.delta"];
+
+test("a Mini worker leaves HQ its reply even when its first turn started before the window opened", (t) => {
+  const seen = {};
+  const worker = {
+    address: "t2",
+    name: "nav",
+    state: "live",
+    status: { app: "opencode" },
+    foreground: {
+      argv: [
+        "C:/Git/usr/bin/env.EXE",
+        'OPENCODE_CLI_CONFIG_CONTENT={"mini":{"tools":"show"}}',
+        "opencode",
+        "mini",
+        "-s",
+        "a",
+      ],
+    },
+  };
+  const result = records(
+    t,
+    [
+      [0, started, "a"],
+      [1, succeeded, "a"],
+    ],
+    { seen, terminals: [[], [worker]] },
+  );
+  assert.equal(seen["nav.md"], "a is done.\n\nChecks: ran.");
+  assert.equal(seen["reports/nav-t2.md"], seen["nav.md"]);
+  assert.deepEqual(result.docs, ["a in /moved/a"]);
+  assert.deepEqual(result.log, ["a in /moved/a"]);
+});
+
+const miniWorker = {
+  address: "t2",
+  name: "nav",
+  state: "live",
+  status: { app: "opencode" },
+  foreground: { argv: ["opencode", "mini"] },
+};
+const working = (id) => ({ ...miniWorker, records: { [id]: { app: "opencode", state: "working" } } });
+
+test("Mini attributes docs and activity to the worker, never replays answers or inherits the server's private core", (t) => {
+  const seen = {};
+  records(
+    t,
+    [
+      [0, started, "a"],
+      [0, succeeded, "a"],
+    ],
+    { seen, terminals: [[{ ...working("a"), name: undefined, address: "t3" }, working("a")]] },
+  );
+  assert.deepEqual(seen.speakers, ["close t2 default", "hook t2 default"], "not to an unnamed window beside it");
+  assert.equal(seen["nav.md"], "a is done.\n\nChecks: ran.");
+});
+
+test("Mini ignores turns from before the server or the matching terminal started", (t) => {
+  const seen = {};
+  const old = { ...working("a"), created_ms: 0 };
+  const newer = { ...working("a"), created_ms: Date.now() + 60_000 };
+  const result = records(
+    t,
+    [
+      [0, started, "a", {}, 1],
+      [0, succeeded, "a", {}, 2],
+      [1, succeeded, "a"],
+    ],
+    {
+      seen,
+      terminals: [[old], [newer]],
+    },
+  );
+  assert.deepEqual(result, { docs: [], log: [], close: undefined });
+  assert.deepEqual(seen.labels, []);
+});
+
+test("Mini without -s publishes the active id for Docs and keeps the model and context when the id disappears at idle", (t) => {
+  const seen = {};
+  records(
+    t,
+    [
+      [0, started, "a"],
+      [1, succeeded, "a"],
+    ],
+    { seen, terminals: [[working("a")], [miniWorker]] },
+  );
+  assert.match(seen.labels[0] ?? "", /^t2 tc\.session=a\b/);
+  assert.equal(seen.labels.at(-1), "t2 tc.session=a model=example effort=high ctxhigh=50% 500K/1M ctx= ctxleft=300K");
+  assert.equal(seen["nav.md"], "a is done.\n\nChecks: ran.");
+});
+
+test("a new Mini session clears the previous model and context only on the tab that changed", (t) => {
+  const seen = {};
+  const changed = { ...working("a"), labels: { "tc.session": "b", model: "old", ctx: "30%" } };
+  const same = { ...working("a"), address: "t3", labels: { "tc.session": "a", model: "current" } };
+  records(t, [[0, started, "a"]], { seen, terminals: [[changed, same]] });
+  assert.deepEqual(seen.labels.sort(), ["t2 tc.session=a model= effort= ctx= ctxhigh= ctxleft=", "t3 tc.session=a"]);
+});
+
+test("a full window watching a Mini worker handles docs and activity while the worker still gets its close", (t) => {
+  const seen = {};
+  const mini = { ...miniWorker, foreground: { argv: ["opencode", "mini", "-s", "a"] } };
+  const full = {
+    ...miniWorker,
+    name: undefined,
+    address: "t3",
+    foreground: { argv: ["opencode"] },
+    labels: { "tc.session": "a" },
+  };
+  const result = records(
+    t,
+    [
+      [0, started, "a"],
+      [0, succeeded, "a"],
+    ],
+    { seen, terminals: [[mini, full]] },
+  );
+  assert.deepEqual(result, { docs: [], log: [], close: "a is done." });
+  assert.equal(seen["nav.md"], "a is done.\n\nChecks: ran.");
+  assert.match(seen.labels.at(-1), /^t2 tc\.session=a model=example /);
+});
+
+test("a full window that was closed before the turn ended leaves its docs and activity to the worker", (t) => {
+  const mini = working("a"),
+    full = {
+      ...miniWorker,
+      name: undefined,
+      address: "t3",
+      foreground: { argv: ["opencode"] },
+      labels: { "tc.session": "a" },
+    };
+  const shell = { ...full, status: null, foreground: { argv: ["pwsh.exe"] } };
+  for (const after of [[mini], [mini, shell], [mini, { ...full, state: "finished" }]]) {
+    const seen = {};
+    const result = records(
+      t,
+      [
+        [0, started, "a"],
+        [1, succeeded, "a"],
+      ],
+      { seen, terminals: [[mini, full], after] },
+    );
+    assert.deepEqual(result, { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." });
+  }
+});
+
+test("a turn Herdr first hears of at its first step is still recorded once its Mini rests", (t) => {
+  const seen = {};
+  const result = records(
+    t,
+    [
+      [0, started, "a"],
+      [1, "step.started", "a"],
+      [0, succeeded, "a"],
+    ],
+    { seen, terminals: [[miniWorker], [working("a")]] },
+  );
+  assert.equal(result.close, "a is done.");
+  assert.deepEqual(seen.speakers, ["close t2 default", "hook t2 default"]);
+});
+
+test("a Mini that left a session gets nothing of its later turns, and a turn's steps don't ask Herdr again", (t) => {
+  const seen = {};
+  records(
+    t,
+    [
+      [0, started, "a"],
+      [1, "step.started", "a"],
+      [1, "step.started", "a"],
+      [1, succeeded, "a"],
+      [2, started, "a"],
+      [2, succeeded, "a"],
+    ],
+    { seen, terminals: [[working("a")], [working("a")], [working("b")]] },
+  );
+  assert.deepEqual(
+    seen.labels.map((line) => line.split(" ").slice(0, 2).join(" ")),
+    ["t2 tc.session=a", "t2 tc.session=a"],
+  );
+  assert.deepEqual(seen.speakers, ["close t2 default", "hook t2 default"]);
+});
+
+test("a Mini that moved on before the turn ended gets its close, and keeps the labels of what's there now", (t) => {
+  const labels = { "tc.session": "b" };
+  for (const now of [
+    { ...working("b"), labels },
+    { ...working("b"), labels: { "tc.session": "a" } }, // Its own label is a moment behind.
+    { ...miniWorker, labels },
+    { ...miniWorker, status: { app: "claude-code" }, labels: { "tc.session": "a" } },
+  ]) {
+    const seen = {};
+    records(
+      t,
+      [
+        [0, started, "a"],
+        [1, succeeded, "a"],
+      ],
+      { seen, terminals: [[working("a")], [now]] },
+    );
+    assert.equal(seen["nav.md"], "a is done.\n\nChecks: ran.");
+    assert.deepEqual(
+      seen.labels.map((line) => line.split(" ").slice(0, 2).join(" ")),
+      ["t2 tc.session=a"],
+      "only as its turn began",
+    );
+  }
+});
+
+test("all Mini windows keep their closes and labels when another program comes to the front", (t) => {
+  const seen = {};
+  const second = { ...working("a"), name: "second", address: "t3" };
+  const obscured = { ...miniWorker, foreground: { argv: ["less"] }, status: null };
+  records(
+    t,
+    [
+      [0, started, "a"],
+      [1, succeeded, "a"],
+    ],
+    {
+      seen,
+      terminals: [
+        [working("a"), second],
+        [obscured, second],
+      ],
+    },
+  );
+  assert.equal(seen["nav.md"], "a is done.\n\nChecks: ran.");
+  assert.equal(seen["second.md"], seen["nav.md"]);
+  assert.deepEqual(
+    seen.labels
+      .filter((line) => line.includes("model=example"))
+      .map((line) => line.split(" ")[0])
+      .sort(),
+    ["t2", "t3"],
+  );
+  assert.deepEqual(seen.speakers, ["close t2 default", "hook t2 default"]);
+});
+
+test("an id first reported after the turn starts still gets its own stop notice", (t) => {
+  const seen = {};
+  records(
+    t,
+    [
+      [0, started, "a"],
+      [1, "step.started", "a"],
+      [2, "execution.interrupted", "a", { reason: "user" }],
+    ],
+    {
+      seen,
+      terminals: [[miniWorker], [working("a")], [miniWorker]],
+    },
+  );
+  assert.equal(seen["nav.md"], "Turn interrupted (user, stop), with no close.");
+});
+
+test("Mini ignores another location's or workspace's event, subagents, remote or finished terminals and stale launch ids", (t) => {
+  const seen = {};
+  const views = [
+    [working("other")],
+    [working("sub")],
+    [working("copy")],
+    [{ ...working("a"), address: "other/t2" }],
+    [{ ...working("a"), state: "finished" }],
+    [{ ...working("b"), foreground: { argv: ["opencode", "mini", "-s", "a"] } }],
+    [{ ...miniWorker, labels: { "tc.session": "b" }, foreground: { argv: ["opencode", "mini", "-s", "a"] } }],
+  ];
+  const result = records(
+    t,
+    views.map((_, i) => [i, succeeded, ["other", "sub", "copy"][i] ?? "a"]),
+    { seen, terminals: views },
+  );
+  assert.deepEqual(result, { docs: [], log: [], close: undefined });
+  assert.deepEqual(seen.labels, []);
+});
 
 test("a turn that ends after you switched to another session is recorded like one on screen, in its session's folder", (t) => {
   assert.deepEqual(

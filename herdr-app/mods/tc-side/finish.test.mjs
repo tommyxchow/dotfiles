@@ -1,11 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   arrived,
   asks,
+  boxAt,
   boxOf,
   goesToo,
   io,
@@ -313,32 +324,159 @@ const github =
     found;
 const none = async () => null;
 
-test("a session's box is empty, has a draft, or can't be read, in Claude Code and in OpenCode", () => {
-  // As `hc attach --observe` paints OpenCode's, on a wide window with its own panel to the right.
-  const openCode = (...lines) =>
-    [
-      "  \x1b[34m┃\x1b[0m  what I asked before",
-      "",
-      ...["", ...lines, "", "Build · Hy4.1 flash OpenRouter"].map(
-        (words) => `    \x1b[34m┃\x1b[0m  ${words.padEnd(38)} Context 12%`,
-      ),
-      `    ╹${"▀".repeat(40)}`,
-      "    ~/shop   ctrl+p commands",
-    ].join("\r\n");
+test("a session's box is empty, has a draft, or can't be read", () => {
   const claude = (words) => ["─".repeat(60), words, "─".repeat(60), "  Opus 5.6"].join("\r\n");
   assert.deepEqual(
     [
       claude("❯\xa0"),
       claude('❯\xa0\x1b[2mTry "edit a file"\x1b[0m'),
       claude("❯\xa0half a tho"),
-      openCode(""),
-      openCode('Ask anything… "Fix a TODO in the codebase"'),
-      openCode("half a tho"),
       "Trust this folder?\r\n ❯ No, exit",
       "",
-    ].map(boxOf),
-    ["empty", "empty", "draft", "empty", "empty", "draft", "none", "unknown"],
+    ].map((paint) => boxOf(paint, "claude-code")),
+    ["empty", "empty", "draft", "none", "unknown"],
   );
+});
+
+// What `hc attach --observe` painted of OpenCode 2.7.0 on Windows, at 90 by 24. All but the fresh ones have a Claude Code box in
+// the conversation, and a working one's spinner paints on after the picture.
+const SCREENS = JSON.parse(readFileSync(new URL("../../test/opencode-screens.json", import.meta.url), "utf8"));
+
+test("an OpenCode box is empty only when its own prompt shows with nothing in it", () => {
+  const boxes = (screens) =>
+    Object.fromEntries(Object.entries(screens).map(([name, paint]) => [name, boxOf(paint, "opencode")]));
+  assert.deepEqual(boxes(SCREENS.mini), {
+    fresh: "empty",
+    "typed placeholder": "draft",
+    idle: "empty",
+    popup: "draft",
+    "two lines": "draft",
+    "blank lines": "none", // Its text can be above them, scrolled out of the box.
+    shell: "draft",
+    "menu over a draft": "none",
+    working: "empty",
+    "working draft": "draft",
+    "question over a draft": "none",
+    "from a shell": "empty",
+    "draft from a shell": "draft",
+    // Herdr still says OpenCode is idle there, with an empty prompt left behind the editor. A message would go into vim.
+    "vim in front": "editor",
+    "editor in its own window": "editor",
+    cleared: "empty",
+    "cleared, draft": "draft",
+    "longer draft, three rows high": "none", // Only its last line shows, which is blank.
+  });
+  assert.deepEqual(boxes(SCREENS.full), {
+    fresh: "empty",
+    idle: "empty",
+    "blank lines": "none",
+    "menu over a draft": "draft", // It still shows beside the menu.
+    "working draft": "draft",
+    "question over a draft": "none",
+    "from a shell": "empty",
+    "draft from a shell": "draft",
+    // Herdr still says OpenCode is idle there, with an empty prompt left behind the editor. A message would go into vim.
+    "vim in front": "editor",
+    "editor in its own window": "editor",
+  });
+});
+
+// A picture's rows from `first` on, as so low a window has them.
+const low = (paint, first, above) => {
+  const [, opening, screen] = paint.match(/^([^]*\x1b\[H)([^]*)$/);
+  return (
+    opening +
+    screen
+      .split("\r\n")
+      .slice(first)
+      .map((row, i) => (i ? row : (above ?? row)))
+      .join("\r\n")
+      .replace(/\x1b\[(\d+);(\d+)H/, (_, row, column) => `\x1b[${row - first};${column}H`)
+  );
+};
+
+test("no OpenCode screen with words on it ever reads as empty, however low the window", () => {
+  const { "two lines": two, ...rest } = SCREENS.mini,
+    // The second line is blank so far, with the cursor at its start.
+    screens = {
+      ...rest,
+      "two lines": two,
+      "a line and a blank one": two.replace(/two( *)/, "   $1").replace(/;6H/, ";3H"),
+    };
+  let looks = 0;
+  for (const [kind, all] of Object.entries({ mini: screens, full: SCREENS.full }))
+    for (const [name, whole] of Object.entries(all)) {
+      if (!/draft|placeholder|popup|line|^shell$|front|own window/.test(name)) continue;
+      const end = whole.indexOf("\x1b]7501;"),
+        paint = whole.slice(0, end + 8),
+        [, row] = [...paint.matchAll(/\x1b\[(\d+);\d+H/g)].at(-1);
+      for (let first = 0; first < row; first++, looks++)
+        assert.notEqual(boxOf(low(paint, first), "opencode"), "empty", `${kind}, ${name}, from row ${first}`);
+    }
+  assert.ok(looks > 150, `${looks} looks`);
+});
+
+test("an OpenCode screen that's cut off, or not as we know it, can't be told", () => {
+  const { idle, fresh } = SCREENS.mini,
+    is = (paint) => assert.equal(boxOf(paint, "opencode"), "none");
+  is(idle.replace(/\x1b\[\d+;\d+H[^]*$/, "")); // Before the cursor's place has come.
+  is(idle.replace(/\x1b\[17;3H/, "\x1b[17;4H")); // A space was typed.
+  is(idle.replaceAll("┃", "|"));
+  is(SCREENS.full.idle.replace("╹", " "));
+  is(idle.replace("\x1b]7501;", "")); // The picture isn't all there.
+  is(idle.replace("\x1b]7501;", "\x1b[?25l$&")); // Halfway through a draw, with the cursor hidden.
+  is(low(fresh, 3));
+  is(low(fresh, 2, "said before"));
+  assert.equal(boxOf(low(fresh, 2), "opencode"), "empty", "that's Mini at the top of its window");
+  const { fresh: full, "menu over a draft": menu } = SCREENS.full;
+  // A menu over an empty box, or over its lower rows.
+  is(full.replace("\x1b[14;12H", "\x1b[3;12H"));
+  is(menu.replace(/┃(?=[^┃]*╹)/, " "));
+  // A program that turns 2031 on later says nothing of the first picture.
+  assert.equal(boxOf(SCREENS.mini["editor in its own window"] + "\x1b[?2031h", "opencode"), "editor");
+});
+
+test("the panels read a box by the agent that's there, also with another program in front of it", async (t) => {
+  const { run, paintOf } = io;
+  t.after(() => Object.assign(io, { run, paintOf }));
+  const box = (k, paint) => {
+    io.run = async () => JSON.stringify(k);
+    // As it comes, in two parts.
+    io.paintOf = async (_, enough) => {
+      await new Promise(setImmediate);
+      const half = paint.slice(0, paint.indexOf("\x1b[?1049h") + 1 || paint.length / 2);
+      return enough(half) ? half : paint;
+    };
+    return boxAt("t2");
+  };
+  const claude = ["─".repeat(60), "❯\xa0", "─".repeat(60)].join("\r\n");
+  assert.equal(await box({ status: { app: "opencode" } }, SCREENS.mini["working draft"]), "draft");
+  assert.equal(await box({ status: { app: "claude-code" } }, claude), "empty");
+  assert.equal(await box({ status: { app: "opencode" } }, SCREENS.full["draft from a shell"]), "draft");
+  assert.equal(await box({ status: { app: "opencode" } }, SCREENS.full["from a shell"]), "empty");
+  // Herdr can name no agent, and then no box is called empty.
+  const { idle, "working draft": draft } = SCREENS.mini;
+  for (const argv of [
+    ["C:\\bin\\opencode.exe", "mini"],
+    ["C:\\Git\\env.exe", "OPENCODE_CLI_CONFIG_CONTENT={}", "opencode", "mini"],
+  ]) {
+    assert.equal(await box({ status: null, argv }, idle), "none");
+    assert.equal(await box({ status: null, argv }, draft), "draft");
+  }
+  assert.equal(await box({ status: null, argv: ["node", "serve.mjs", "C:/work/opencode"] }, claude), "empty");
+  assert.equal(await box(undefined, claude), "unknown", "hc didn't say what runs there");
+});
+
+test("quit.sh gets the words in an OpenCode box, and a failure where they can't be told", () => {
+  const typed = (name, app = "opencode") =>
+    spawnSync(process.execPath, [join(import.meta.dirname, "finish.mjs"), "typed", app], {
+      input: SCREENS.mini[name],
+      encoding: "utf8",
+    });
+  assert.equal(typed("two lines").stdout.trimEnd(), "one\ntwo");
+  assert.deepEqual([typed("idle").status, typed("idle").stdout.trim()], [0, ""]);
+  assert.equal(typed("menu over a draft").status, 1);
+  assert.equal(typed("vim in front").status, 1);
 });
 
 test("work is finished once it's on the default branch, and not with a change or a commit left behind", async () => {

@@ -24,6 +24,8 @@
 # out with /exit, or be lost to hc kill, so a session with any is left open: this
 # prints "typed" and exits 3. --look only says so, also when it can't read the
 # input, and exits 0 when nothing waits there or the terminal runs something else.
+# An OpenCode session whose input can't be read is left open as "typed" however
+# this is run, since its menus and questions hide what was typed under them.
 #
 # --to-shell is for restart.sh: the session quits and the shell it was started
 # from stays, so nothing is ever killed. It prints "exited" once the session is
@@ -168,10 +170,23 @@ deadline=${2:-15}
 
 # Reads the terminal once into $app and $state, empty when it can't be. With
 # --unless-moved it stops the script when the agent moved or can't be read.
+# Herdr can name no agent for a live OpenCode, like while an editor it opened is
+# in front, and a draft can be behind that. Its app is then "hidden".
 read_it() {
-  local live now
-  read -r state live now app <<<"$(hc get "$address" --json 2>/dev/null |
-    jq -r '[.status.state, .state, .turn, .status.app] | map(. // "-") | join(" ")' 2>/dev/null)"
+  local live now json again
+  for again in 1 0; do
+    json=$(hc get "$address" --json 2>/dev/null) && break
+    # One that's gone has nothing to lose. Any other failure says nothing about its words.
+    case "$(hc get "$address" --json 2>&1)" in *'"not_found"'*) break ;; esac
+    [ -z "$turn" ] || break
+    [ "$again" = 1 ] || leave_typed
+    sleep 0.3
+  done
+  read -r state live now app <<<"$(printf '%s' "$json" |
+    jq -r '[.status.state, .state, .turn, (.status.app // if (.state // "live") == "live" and
+      ([.argv, .foreground.argv | arrays | map(strings | select(test("(^|[\\\\/])env([.]exe)?$|^[A-Za-z0-9_]+="; "i") | not))] |
+        any((.[0] // "" | test("(^|[\\\\/])opencode([.]exe)?$"; "i")) and (.[1] | IN("serve", "run", "api") | not))) then "hidden" else null end)
+      ] | map(. // "-") | join(" ")' 2>/dev/null)"
   app=${app%$cr} app=${app#-} state=${state#-}
   [ -n "$turn" ] || return 0
   # It may have quit since the last look, and a terminal that has shows no status.
@@ -184,13 +199,14 @@ read_it() {
 # Its turn, and whether it's at work on one.
 turn_now() { hc get "$address" --json 2>/dev/null | jq -r '"\(.turn) \(.status.state | if . == "idle" or . == "done" then "rests" else . end)"' 2>/dev/null | tr -d '\r'; }
 
-has_input() { [ "$app" = claude-code ] || [ "$app" = opencode ]; }
+has_input() { case "$app" in claude-code | opencode | hidden) ;; *) return 1 ;; esac; }
 
 # Reads the words waiting in such a session's input into $words, as the
 # sidebar does. Fails when no input shows.
 read_words() {
   local paint watch size part last="" status=1 LC_ALL=C
   words=""
+  [ "$app" != hidden ] || return 1
   paint=$(mktemp) || return 1
   hc attach --observe "$address" >"$paint" 2>/dev/null </dev/null &
   watch=$!
@@ -206,7 +222,7 @@ read_words() {
     # A zero byte would end a read early.
     while IFS= read -r -d '' part || [ -n "$part" ]; do size=$((size + ${#part} + 1)); done <"$paint"
     if [ "$size" -gt 0 ]; then
-      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed <"$paint" 2>/dev/null)
+      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed "$app" <"$paint" 2>/dev/null)
       status=$?
       [ "$status" != 0 ] && [ "$size" != "$last" ] || break
     fi
@@ -225,8 +241,12 @@ leave_typed() {
 
 kill_it() {
   [ -z "$pid" ] || { echo stayed; exit 3; }
-  # A leftover /exit is this script's own.
-  ! has_input || ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
+  if [ "$app" = opencode ] || [ "$app" = hidden ]; then
+    read_words && [ -z "$words" ] || leave_typed
+  elif [ "$app" = claude-code ]; then
+    # Only Claude Code gets /exit from this script.
+    ! read_words || [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
+  fi
   local id="" current
   if [ "$app" = claude-code ] && [ -z "$QUIT_NO_UNLIST" ]; then
     current=$(pid_now)
@@ -254,7 +274,6 @@ if [ -n "$look" ]; then
 fi
 # Typed into a session mid-turn, /exit would wait in its queue or reach the
 # turn as a message, so only an idle or done one gets it.
-[ "$app" != opencode ] || [ -z "$turn" ] || read_words || leave_typed
 [ "$app" = claude-code ] || kill_it
 [ "$state" = idle ] || [ "$state" = done ] || kill_it
 

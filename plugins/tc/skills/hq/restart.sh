@@ -155,6 +155,8 @@ if [ "$1" = --now ]; then
     read -r now ran <<<"$(field "$address" 'select(.foreground.pid != null and .turn != null) | "\(.foreground.pid) \(.turn)"')"
     [ "$now" = "$shell" ] || fail "the shell and its turn couldn't be verified, so nothing was typed"
     [ "$ran" -le $((turn + 1)) ] || fail "$stale"
+    hc label "$address" tc.session= model= effort= ctx= ctxhigh= >/dev/null 2>&1 ||
+      fail "the old OpenCode session labels couldn't be cleared, so nothing was typed"
   elif [ -z "$old" ]; then
     # /exit itself is no turn and no message. Its conversation has what came in, so that one goes on.
     ! late "$address" || fail "$stale, and HQ has closed. Type claude --resume in its tab, or claude2 --resume on the second account, and pick the last one"

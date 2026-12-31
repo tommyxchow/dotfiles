@@ -104,7 +104,7 @@ case "$1" in
     rule=──────────────────────────────
     read_all "$STUB/box-$3"
     if [ -f "$STUB/menu-$3" ]; then echo "Pick a model"
-    elif [ -f "$STUB/opencode-$3" ]; then printf '  ┃  \n  ┃  %s\n  ┃  \n  ┃  Build · a model\n  ╹%s\n' "${REPLY:-Ask anything… \"Fix a TODO\"}" "${rule//─/▀}"
+    elif [ -f "$STUB/opencode-$3" ]; then printf '\033[?2031hOpenCode\r\n  ┃\r\n  ┃  %s\r\n  ┃\r\n  ┃  Build · a model\r\n  ╹%s\r\n\033[3;6H\033]7501;state=idle\033\\' "$REPLY" "${rule//─/▀}"
     else printf '%s\n❯ %s\n%s\n' "$rule" "$REPLY" "$rule"; fi
     : >"$STUB/painted-$$"
     exec sleep 30 ;;

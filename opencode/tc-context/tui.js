@@ -20,16 +20,22 @@ import { join } from "node:path";
 const CTX_HIGH_PCT = 50;
 const CTX_HIGH_MIN_WINDOW = 1_000_000;
 
-function run(command, args) {
-  return new Promise((resolve) =>
-    execFile(command, args, { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) =>
-      resolve(error ? null : stdout),
-    ),
-  );
+export function run(command, args, { input, env = process.env } = {}) {
+  return new Promise((resolve) => {
+    const child = execFile(
+      command,
+      args,
+      { env, windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout) => resolve(error ? null : stdout),
+    );
+    if (input) {
+      child.stdin.on("error", () => {});
+      child.stdin.end(input);
+    }
+  });
 }
 
-// The TUI process is the opencode binary itself, so this reaches the same
-// server without depending on PATH.
+// Both plugin hosts run in the opencode binary. Use its API without relying on PATH.
 async function reply(...args) {
   const stdout = await run(process.execPath, ["api", ...args]);
   if (!stdout) return null;
@@ -60,12 +66,15 @@ async function modelLimits(model, directory) {
 }
 
 const EMPTY_CONTEXT = ["ctx=", "ctxhigh=", "ctxleft="];
-const CLEARED = ["model=", "effort=", ...EMPTY_CONTEXT];
+export const CLEARED = ["model=", "effort=", ...EMPTY_CONTEXT];
 
 // OpenCode's calculateCeiling in packages/core/src/session/compaction.ts.
 // The next request can include new tool results, so this is an estimate.
-async function summaryAt({ input, context }, client, location) {
-  const entries = await client.config.get({ location }, { signal: AbortSignal.timeout(2000) });
+async function summaryAt({ input, context }, location, client) {
+  // A server plugin has no client of its own.
+  const entries = client
+    ? await client.config.get({ location }, { signal: AbortSignal.timeout(2000) })
+    : await reply("config.get", "--param", `location[directory]=${location.directory}`);
   const settings = {};
   for (const entry of entries) {
     if (entry.type === "document") Object.assign(settings, entry.info.compaction);
@@ -81,7 +90,7 @@ async function summaryAt({ input, context }, client, location) {
 }
 
 // Null keeps the last successful read of this session.
-async function labelsFor(sessionID, client, location) {
+export async function labelsFor(sessionID, location, client) {
   // The newest two entries are a finished turn's idle record and its last
   // reply, whose token counts are the prompt's size. Anything more pulls in
   // whole tool outputs.
@@ -107,7 +116,7 @@ async function labelsFor(sessionID, client, location) {
   const used = input + output + reasoning + (cache.read ?? 0) + (cache.write ?? 0);
   if (!limits || !used) return [model, effort, ...EMPTY_CONTEXT];
   const window = limits.context;
-  const ceiling = await summaryAt(limits, client, location).catch(() => null);
+  const ceiling = await summaryAt(limits, location, client).catch(() => null);
   const room = ceiling ? Math.max(0, ceiling - used) : null;
   const left = room === null ? "" : room > 0 && room < 1000 ? "<1K" : tok(room);
   const pct = Math.min(100, Math.floor((used * 100) / window));
@@ -125,9 +134,9 @@ const CLOSE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 // The terminal's hc name, which a worker hq started carries, else the
 // tc.agent label hq gives a session it picked up.
-async function closeName(terminal) {
+async function closeName(terminal, env) {
   try {
-    const t = JSON.parse(await run("hc", ["get", terminal, "--json"]));
+    const t = JSON.parse(await run("hc", ["get", terminal, "--json"], { env }));
     return [t.name, t.labels?.["tc.agent"]].find((n) => n);
   } catch {
     return undefined;
@@ -160,13 +169,12 @@ const folderOf = (session) => session?.location?.directory ?? process.cwd();
 // The end of a turn as Claude Code's hook tells it, so `activity close` has one
 // shape to read. Commands the session runs see the same id, in
 // OPENCODE_SESSION_ID, which is how a push finds its closing message.
-async function logClose(sessionID, text) {
+function logClose(sessionID, text, session, env) {
   if (!/Checks[^\n]*:/.test(text)) return;
-  const session = await server("session.get", "--param", `sessionID=${sessionID}`);
   const child = execFile(
     "node",
     [join(homedir(), ".local", "bin", "activity"), "close"],
-    { windowsHide: true, timeout: 20_000 },
+    { env, windowsHide: true, timeout: 20_000 },
     () => {},
   );
   child.stdin?.on("error", () => {}); // No node, or no log on this machine.
@@ -253,15 +261,16 @@ function noticeOf({ type, data }) {
   }[data.reason];
 }
 
-async function saveClose(terminal, sessionID, text) {
+async function saveClose(env, sessionID, text) {
+  const terminal = env.HC_TERMINAL_ID;
   // A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
-  if (process.env.HC_SESSION?.startsWith("try-")) return;
+  if (!terminal || env.HC_SESSION?.startsWith("try-")) return;
   try {
     await stat(HQ_STATE);
   } catch {
     return;
   }
-  const name = await closeName(terminal);
+  const name = await closeName(terminal, env);
   if (!name || !CLOSE_NAME.test(name) || name === "hq") return; // hq reads closes, never writes its own
   // A session started only to try something is named test-<what it tries>,
   // and its last message is nobody's close.
@@ -304,12 +313,11 @@ async function keepRead(name) {
 
 // docs-history prints nothing and never fails the turn; with no node, or before
 // the installer ran, there is simply no save.
-async function saveDocs(sessionID) {
-  const session = await server("session.get", "--param", `sessionID=${sessionID}`);
+function saveDocs(sessionID, session, env) {
   const child = execFile(
     "node",
     [join(homedir(), ".local", "bin", "docs-history"), "hook"],
-    { windowsHide: true },
+    { env, windowsHide: true },
     () => {},
   );
   child.stdin.on("error", () => {}); // node is missing, so nothing reads this.
@@ -319,9 +327,24 @@ async function saveDocs(sessionID) {
 }
 
 // The session `-s` names, which its server can be working on before this window shows it.
-function askedFor(argv) {
+export function askedFor(argv) {
   const at = argv.findIndex((arg) => /^(-s|--session)(=|$)/.test(arg));
   return at < 0 ? undefined : (argv[at].split("=")[1] ?? argv[at + 1]);
+}
+
+const settled = ["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"];
+export const turnEvents = ["session.execution.started", ...settled];
+
+export async function finishTurn(event, current, { targets = [process.env], saveHistory = true } = {}) {
+  const { sessionID } = event.data;
+  const session = current?.location ? current : await server("session.get", "--param", `sessionID=${sessionID}`);
+  if (saveHistory) saveDocs(sessionID, session, targets[0]);
+  if (current?.parentID || session?.parentID) return;
+  const success = event.type === "session.execution.succeeded";
+  const text = success ? await lastReply(sessionID) : noticeOf(event);
+  if (!text) return;
+  if (success && saveHistory) logClose(sessionID, text, session, targets[0]);
+  await Promise.allSettled(targets.map((env) => saveClose(env, sessionID, text)));
 }
 
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
@@ -332,24 +355,12 @@ function setup(api) {
     const route = api.ui.router.current();
     return route.type === "session" ? route.sessionID : undefined;
   };
-  const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   // The server tells of every window's sessions. This window's are any that began a turn on screen, and the one
-  // it was started for, as with `-s`, since HQ starts a worker's first turn before its window opens. It shows
+  // it was started for, as with `-s`, since a turn can begin before its window opens. It shows
   // that one a moment after this runs, and with `-c` only that says which it is. They stay its own when another
   // is on screen, where a subagent that ends can wake one for one more turn. A subagent's reply is no close.
   const own = new Set([askedFor(process.argv)].filter(Boolean)),
     startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
-  const ended = async (sessionID, notice) => {
-    // Before one is on screen, only the server knows whose subagent it is.
-    if (
-      !api.data.session.get(sessionID) &&
-      (await server("session.get", "--param", `sessionID=${sessionID}`))?.parentID
-    )
-      return;
-    const text = notice ?? (await lastReply(sessionID));
-    if (!notice) logClose(sessionID, text);
-    if (terminal) await saveClose(terminal, sessionID, text);
-  };
   const stopSaving = api.data.listen(({ details: event }) => {
     const sessionID = event.data?.sessionID,
       shown = routeSession(),
@@ -362,15 +373,9 @@ function setup(api) {
       own.add(shown);
     if (!sessionID || (sessionID !== shown && !own.has(sessionID))) return;
     // One can be opened on screen, where what it says is still for its session and not for you.
-    const isSubagent = Boolean(api.data.session.get(sessionID)?.parentID);
-    if (terminal && started && !isSubagent) logSaid(sessionID);
-    if (!settled.has(event.type)) return;
-    saveDocs(sessionID).catch(() => {});
-    // Only a turn that finished leaves a close; an interrupted or failed one
-    // may end mid-sentence.
-    const notice = event.type === "session.execution.succeeded" ? undefined : noticeOf(event);
-    if ((notice || event.type === "session.execution.succeeded") && !isSubagent)
-      ended(sessionID, notice).catch(() => {});
+    const session = api.data.session.get(sessionID);
+    if (terminal && started && !session?.parentID) logSaid(sessionID);
+    if (settled.includes(event.type)) finishTurn(event, session).catch(() => {});
   });
 
   if (!terminal) return stopSaving;
@@ -390,7 +395,7 @@ function setup(api) {
         if (!session?.parentID) break;
         owner = session.parentID;
       }
-      const labels = sessionID ? await labelsFor(sessionID, api.client, location) : CLEARED;
+      const labels = sessionID ? await labelsFor(sessionID, location, api.client) : CLEARED;
       // A queued message or failed read must never carry a different session's warning over.
       const update = labels ?? (sessionID === published ? [] : CLEARED);
       if (!disposed && (await run("hc", ["label", terminal, `tc.session=${owner ?? ""}`, ...update])) !== null)
@@ -400,7 +405,7 @@ function setup(api) {
 
   // A turn ending is when the context size settles.
   const unsubscribe = api.data.listen(({ details: event }) => {
-    if (!settled.has(event.type) || event.data?.sessionID !== routeSession()) return;
+    if (!settled.includes(event.type) || event.data?.sessionID !== routeSession()) return;
     publish();
   });
   // Opening another session in this TUI changes whose numbers belong here.

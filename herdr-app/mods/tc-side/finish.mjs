@@ -62,7 +62,7 @@ const says = (folder, ...args) =>
   );
 // What a test stands in for: every call to hc and to HQ's scripts, and the look at a terminal.
 // A session takes a second or two to quit on /exit, and longer on a busy computer, hence `quitMs`.
-export const io = { run, paintOf: (address) => paintOf(address), quitMs: 12_000 };
+export const io = { run, paintOf: (...asked) => paintOf(...asked), quitMs: 12_000 };
 const APP = fileURLToPath(new URL("../..", import.meta.url)); // The home of the window that ran this, two folders above its mod.
 const lines = (text) => text.split(/\r?\n/).filter(Boolean);
 const home = () => homedir().replace(/\\/g, "/");
@@ -268,16 +268,18 @@ function within(row, edge) {
   });
 }
 
+function plain(row) {
+  return row
+    .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "")
+    .replace(/\xa0/g, " ");
+}
+
 // What `hc attach --observe` paints, with its colors. Null when no input box is on it, like under a menu. Claude Code's
 // own suggestion sits in the box too, and only being dim tells it from typed words. A shell command keeps its !, so none reads
 // as nothing typed or as our own /exit.
 export function typedIn(paint) {
-  const rows = paint.split(/\r?\n/),
-    plain = (row) =>
-      row
-        .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
-        .replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "")
-        .replace(/\xa0/g, " ");
+  const rows = paint.split(/\r?\n/);
   // Every row of what's typed is indented, so a line drawn in it isn't an edge of the box.
   const rules = rows.map((row, i) => (/^─{20,}/.test(plain(row)) ? i : -1)).filter((i) => i >= 0),
     [top, bottom] = rules.slice(-2);
@@ -295,29 +297,73 @@ export function typedIn(paint) {
     .trim();
 }
 
-// The same for OpenCode's box, which has a bar down its left side and a foot as wide as it is. Its last line names the agent and model.
-function typedInOpenCode(paint) {
-  const rows = paint.split(/\r?\n/).map((row) =>
-    row
-      .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
-      .replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "")
-      .replace(/\xa0/g, " "),
-  );
-  const end = rows.findLastIndex((row) => /╹▀{20,}/.test(row));
-  if (end < 0) return null;
-  const from = rows[end].indexOf("╹"),
-    to = from + rows[end].slice(from).match(/^╹▀+/)[0].length,
-    box = [];
-  for (let i = end - 1; i >= 0 && rows[i][from] === "┃"; i--) box.unshift(rows[i].slice(from + 1, to).trim());
-  if (box.length < 2) return null;
-  const words = box.slice(0, -1).join("\n").trim();
-  return words.startsWith("Ask anything…") ? "" : words;
+// The words in OpenCode's box, in its full window or in Mini, or null when they can't be told.
+//
+// `hc attach --observe` paints the whole screen first, a row a line, then puts the cursor in its place, and marks the end with what
+// the agent is doing. Of a program that takes the whole window, like the full one or vim, the shell's screen comes before its own.
+// The prompt is the bar the cursor is right behind. Under a menu, a dialog or a question the cursor is elsewhere, and a draft can be
+// behind those. The full window's box has the model on its last row and a foot under it, and Mini's is at the left edge.
+const PLACEHOLDER = /^Ask anything(, \/ for commands, @ for context…|… "[^"]*")$/;
+// The first picture, or null until all of it is in.
+function firstOf(paint) {
+  const end = paint.indexOf("\x1b]7501;");
+  return end < 0 ? null : paint.slice(0, end);
 }
-const anyTyped = (paint) => typedIn(paint) ?? typedInOpenCode(paint);
+// OpenCode turns 2031, news of a light or dark theme, off for as long as an editor it opened is in front.
+const hasEditor = (first) => !first.includes("\x1b[?2031h");
+function typedInOpenCode(paint) {
+  const first = firstOf(paint);
+  if (first === null) return null;
+  const screen = first
+      .split("\x1b[?1049h")
+      .at(-1)
+      .replace(/^[^]*\x1b\[H/, ""),
+    from = screen.indexOf("\r\n"),
+    cursor = from < 0 ? null : /\x1b\[(\d+);(\d+)H/.exec(screen.slice(from));
+  if (!cursor) return null;
+  const rows = screen
+    .slice(0, from + cursor.index)
+    .split("\r\n")
+    .map(plain);
+  let at = cursor[1] - 1,
+    bar = rows[at]?.search(/(?<=^ *)┃/) ?? -1;
+  const isHere = bar >= 0;
+  if (!isHere) {
+    // Words that still show beside a menu are words all the same.
+    at = rows.findLastIndex((row) => /╹▀{20}/.test(row)) - 1;
+    bar = rows[at + 1]?.indexOf("╹") ?? -1;
+    if (rows[at]?.[bar] !== "┃") return null;
+  }
+  let top = at,
+    foot = at + 1;
+  while (rows[top - 1]?.[bar] === "┃") top--;
+  while (rows[foot]?.[bar] === "┃") foot++;
+  const under = rows[foot]?.slice(bar).match(/^╹▀+/)?.[0];
+  if (!under && bar > 0) return null;
+  const box = rows
+      .slice(top, under ? foot - 1 : foot)
+      .map((row) => row.slice(bar + 1, under && bar + under.length).trim()),
+    words = box.join("\n").trim(),
+    isAtStart = isHere && cursor[2] - 1 - bar <= (under ? 3 : 2);
+  if (words && !((isAtStart || !isHere) && PLACEHOLDER.test(words.replace(/\s+/g, " ")))) return words;
+  // An empty prompt can stay behind an editor, and with the cursor hidden the box may be half drawn. Blank rows can be the end of a
+  // longer draft, whose words are scrolled out of the box. A low window shows one row of any, and leaves out the blank rows Mini has
+  // around its box, which is at the top of the window after Clear screen.
+  const isCursorHidden = first.lastIndexOf("\x1b[?25l") > first.lastIndexOf("\x1b[?25h"),
+    isLow = under ? !top : foot < 3 && Boolean(rows[0].trim() || rows[2]?.trim());
+  return isAtStart && !hasEditor(first) && !isCursorHidden && !isLow && (words || box.length <= (under ? 3 : 1))
+    ? ""
+    : null;
+}
+
+// Each has a reader of its own, since a conversation can show the other's box. Where Herdr doesn't name OpenCode, no box is empty.
+const typedOf = (paint, app) =>
+  app === "opencode" ? typedInOpenCode(paint) : app === "hidden" ? typedInOpenCode(paint) || null : typedIn(paint);
 // Whether a session's box has words in it: "empty", "draft", "none" for a screen with no such box, like under a menu, or "unknown"
-// where nothing was painted.
-export function boxOf(paint) {
-  const typed = anyTyped(paint);
+// where nothing was painted. "editor" is for one that OpenCode opened, which a message would be typed into.
+export function boxOf(paint, app) {
+  if (app === "opencode" && firstOf(paint) !== null && hasEditor(firstOf(paint))) return "editor";
+  const typed = typedOf(paint, app);
   return typed === null ? (paint.trim() ? "none" : "unknown") : typed ? "draft" : "empty";
 }
 
@@ -635,6 +681,27 @@ export async function arrived(address, since, words) {
   return whole && !close ? "no" : "unknown";
 }
 const get = async (address) => JSON.parse(await io.run("hc", ["get", address, "--json"]));
+// Which agent a terminal runs. Herdr can name none, like while an editor OpenCode opened is in front, and a draft can be behind that.
+const appOf = ({ status, argv, foreground }) =>
+  status?.app ??
+  ([argv, foreground?.argv].some((args) => {
+    const program = args?.find((arg) => !/(^|[\\/])env(\.exe)?$|^\w+=/i.test(arg));
+    return /(^|[\\/])opencode(\.exe)?$/i.test(program ?? "");
+  })
+    ? "hidden"
+    : "");
+// What's in a session's box now, for the panels. OpenCode's is told from the first picture, once all of it is in.
+export async function boxAt(address) {
+  let app = null;
+  const asked = get(address).then(
+      (k) => (app = appOf(k)),
+      () => null,
+    ),
+    paint = await io.paintOf(address, (paint) =>
+      app === "opencode" ? firstOf(paint) !== null : app !== null && ["empty", "draft"].includes(boxOf(paint, app)),
+    );
+  return (await asked) === null ? "unknown" : boxOf(paint, app);
+}
 const resting = (k, turn) =>
   k.state === "live" &&
   k.turn === turn &&
@@ -794,13 +861,12 @@ async function sendFile(terminal, path, timeout) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  // HQ's quit.sh hands over a picture it took itself, and gets the words, or a failure when no box is on it.
+  // HQ's quit.sh hands over a picture it took itself and which agent it's of, and gets the words, or a failure when they can't be told.
   if (process.argv[2] === "typed") {
-    const typed = anyTyped(readFileSync(0, "utf8"));
+    const typed = typedOf(readFileSync(0, "utf8"), process.argv[3]);
     if (typed === null) process.exitCode = 1;
     else console.log(typed);
-  } else if (process.argv[2] === "box")
-    process.stdout.write(boxOf(await paintOf(process.argv[3], (paint) => ["empty", "draft"].includes(boxOf(paint)))));
+  } else if (process.argv[2] === "box") process.stdout.write(await boxAt(process.argv[3]));
   else if (process.argv[2] === "arrived")
     process.stdout.write(await arrived(process.argv[3], Number(process.argv[4]), process.argv[5]));
   else if (process.argv[2] === "arrived-file")

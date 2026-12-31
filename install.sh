@@ -186,6 +186,7 @@ link ".claude/references"            "$HOME/.claude/references"
 link "CLAUDE.md"                     "$DOTFILES/AGENTS.md"
 link "opencode/cli.json"             "$HOME/.config/opencode/cli.json"
 link "opencode/tc-context"           "$HOME/.config/opencode/tc-context"
+link "opencode/tc-mini/server.js"    "$HOME/.config/opencode/plugins/tc-mini.js"
 link "opencode/themes/flexoki-neutral.json" "$HOME/.config/opencode/themes/flexoki-neutral.json"
 
 # Agent helpers on PATH. ~/.local/bin is on PATH by default on most Linux
