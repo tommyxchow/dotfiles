@@ -6,6 +6,7 @@ export const TOP = 250, // Words over the first section named for its subject. T
   PARTS = 7, // and the subheadings one of them holds before it's a pile again.
   RESULT = 45, // Words in the paragraph or point that opens the summary. It's to be one sentence, and a long one passes.
   POINTS = 3, // under it.
+  DATED = 2, // Notes with their day in front that a doc has at most, since a third is a log.
   STANDS = 60; // Words up to the end of the second sentence, which is all that says how the work stands.
 
 // Its opening parts, and the two at its end that are nobody's to come back to.
@@ -20,6 +21,22 @@ const OTHER = /(?:^|\/)(?:today|picks|phone|ui-board)\/[^/]*$/i;
 const LIVE = /\b(?:is|are|it's|they're|now|went|been) (?:all |both |now )?live\b|\blive (?:since|on|now|as)\b|^live\b/i,
   WAITS =
     /\b(?:not|isn't|aren't|never|nothing is|nothing's) (?:yet |been |all )?(?:live|pushed|landed|merged|on main)\b|\bunpushed\b|\b(?:waits?|waiting) (?:for|on|to) (?:the |be |its )?(?:push|pushed|land|landed|landing|merge|merged)\b/i;
+
+// A note that opens with its day, as a paragraph, an item or a heading: "**December 30, 9:27pm.**", "### 12/29" or "- Update, Dec 30:". A day in the
+// middle of a sentence is only when that was, and a table's or a heading's own, like "December 25 is a holiday", is what it's about.
+// So is one with only a number after it.
+const MONTH =
+    "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)",
+  DAY = `(?:${MONTH}\\.? \\d{1,2}(?:, \\d{4})?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|\\d{4}-\\d{2}-\\d{2})`,
+  NOTE = new RegExp(
+    `^\\s*(?:#{2,4} +|[-*+] +|\\d+[.)] +)?[*_]*(?:(?:new|now|update[ds]?|added)[,:]? (?:on )?)?${DAY}(?:,? (?:at )?(?:about )?\\d{1,2}(?::\\d{2})? ?[ap]m)?(?:(?:[*_]*[.:][*_]*|[*_]+)(?=\\s+["“‘([*_]*\\p{L})|[*_.:]*\\s*$)`,
+    "iu",
+  );
+// A verdict that asks, without the words that put it in my Inbox.
+const ASKS =
+    /\b(?:questions?|choices?|picks?|decisions?|steps?) (?:left |open |waiting )?(?:for|to|from) you\b|\b(?:waits?|waiting) (?:for|on) (?:you|your)\b|\byours to\b/i,
+  NONE =
+    /\b(?:no|nothing|without|zero) (?:[\w-]+ ){0,3}(?:questions?|choices?|picks?|decisions?|steps?|waits?|waiting|for you)\b|\bnot (?:waiting|yours)\b|\b(?:for|to|from) you (?:is|are|was|were) (?:all |now |both )?(?:settled|answered|picked|decided|done|made|built|live|in)\b/i;
 
 const wordsIn = (text) =>
   (
@@ -87,6 +104,8 @@ export function shapeOf(source, file = "") {
   if (opens >= 0 && opens < first && !/^#/.test(lines[opens])) {
     const ends = lines.findIndex((line, i) => i > opens && (!line.trim() || ITEM.test(line) || /^#/.test(line))),
       result = wordsIn(lines.slice(opens, ends < 0 ? undefined : ends).join("\n"));
+    if (NOTE.test(lines[opens]))
+      say(opens, "The result opens with a day. Docs says when, so open with what works now.");
     if (result > RESULT)
       say(
         opens,
@@ -120,6 +139,26 @@ export function shapeOf(source, file = "") {
           : `"${head.name}" holds ${parts} parts. Merge some, or split it by what someone comes back to find.`,
       );
   }
+
+  // How it got here belongs to its versions, which Docs lists under the result. One laid out by day says so in its title.
+  const past = heads.find(({ name }) => LAST.test(name))?.at ?? lines.length,
+    noted = lines.flatMap((line, i) => (i < past && NOTE.test(line) ? [i] : [])),
+    // "4/5", "3/5" and "5/5" are grades, and "12/5" is a day.
+    outOf = new Set(
+      noted.map((i) => {
+        const [, got, of] = /^\W*(\d+)\/(\d+)(?!\/?\d)/.exec(lines[i]) ?? [];
+        return Number(got) <= Number(of) ? of : "";
+      }),
+    ),
+    dated = outOf.size === 1 && /^(?:5|10)$/.test([...outOf][0]) ? [] : noted;
+  if (dated.length > DATED)
+    say(
+      dated[0],
+      `${dated.length} notes open with a day, like a log. Say how it is now and take out what a newer one replaced: Docs keeps every version, and lists what was new under the result.`,
+    );
+  const verdict = lines.findIndex((line) => /^\s*[*_]*verdict:/i.test(line));
+  if (verdict >= 0 && ASKS.test(lines[verdict]) && !NONE.test(lines[verdict]) && !/\bneeds you\b/i.test(lines[verdict]))
+    say(verdict, "The verdict asks for something. Open it with `needs you: <the one thing>`, or nobody is told.");
 
   // Live at its top and not pushed in its handoff. Which is true is for whoever wrote it, and a top that says what isn't live is fine.
   const state = [];

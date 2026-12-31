@@ -101,3 +101,54 @@ test("picture.mjs --check prints what a doc breaks, and exits 1 for it", () => {
   writeFileSync(file, doc());
   assert.deepEqual([check().status, check().stdout], [0, ""]);
 });
+
+test("notes that open with their day are a log from the third on, and a day anywhere else isn't one", () => {
+  const notes = [
+    "**December 28, 9:27pm.** The pool is new.",
+    "- **Dec 29:** The door is.",
+    "### 12/30",
+    "- Update, 2026-12-31: The roof is.",
+  ];
+  assert.deepEqual(said(doc({ rest: `## The house\n\n${notes.slice(0, 2).join("\n\n")}` })), []);
+  const [one, ...more] = said(doc({ rest: `## The house\n\n${notes.join("\n\n")}` }));
+  assert.match(one, /^13: 4 notes open with a day/);
+  assert.deepEqual(more, []);
+  const about =
+    "- December 25 is a holiday.\n- On December 26 it broke.\n- May 5 people come?\n- It went live 12/27.\n- 2026-12-23: $3; 8M\n- 2026-12-24: 12\n- 12/25: $4\n";
+  assert.deepEqual(said(doc({ rest: `## The house\n\n${about}` })), []);
+  assert.deepEqual(said(doc({ rest: `## For the next session\n\n${notes.join("\n\n")}` })), []);
+  assert.match(said(doc({ stands: "**December 30, 9:27pm.** The pool plays." }))[0], /^7: The result opens with a day/);
+});
+
+test("a verdict that asks without `needs you` is named, since it reaches nobody's Inbox", () => {
+  const verdict = (says) => said(doc().replace("good, nothing for you", says));
+  for (const asks of [
+    "good, one question for you: which font?",
+    "good, two picks for you",
+    "good: it waits for your answer",
+    "good: the fix is live, and one question for you is below",
+    "good: it is built, waiting for your pick",
+    "applied: all fixes are in, with one question for you",
+    "good: it needs a decision from you",
+  ])
+    assert.match(verdict(asks)[0], /^3: The verdict asks for something/, asks);
+  for (const fine of [
+    "applied: the two picks from you are in",
+    "good: the two choices for you are settled",
+    "good, not waiting for you",
+    "needs you: one question for you",
+    "good, nothing for you: with HQ",
+    "good, no question for you",
+    "good, with nothing left that waits for you",
+  ])
+    assert.deepEqual(verdict(fine), [], fine);
+});
+
+test("grades aren't days, and days of one month aren't grades", () => {
+  const log = ["a card came", "it moved", "it's red"].map((words) => `- 12/10: ${words}`).join("\n");
+  assert.match(said(doc({ rest: `## The fonts\n\n${log}` }))[0], /3 notes open with a day/);
+  assert.deepEqual(
+    said(doc({ rest: "## The fonts\n\n- 4/5: the first one\n- **3/5** for speed\n- 5/5: the last one" })),
+    [],
+  );
+});
