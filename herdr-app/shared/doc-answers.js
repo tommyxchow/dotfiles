@@ -319,14 +319,23 @@ export const goingSince = (doc, key) => {
     0
   );
 };
+// The docs with something going, by the copy of the answers they're from, since what `read` gives never changes. A draw asks `goingAnywhere` for
+// every comment, once for each picture on screen, and going through all docs each time took 4.7 ms a picture with 23 comments that hadn't gone
+// yet: Herdr cut every draw of that doc off (2026-12-31).
+const sendingIn = new WeakMap();
+const sending = (all) => {
+  if (!sendingIn.has(all))
+    sendingIn.set(
+      all,
+      Object.keys(all).filter((at) => all[at].goes || all[at].next),
+    );
+  return sendingIn.get(all);
+};
 // The same for one that's its own wherever it's kept, as a comment is.
-export const goingAnywhere = (key) =>
-  Math.max(
-    0,
-    ...Object.entries(read(ANSWERS) ?? {})
-      .filter(([, { goes, next }]) => goes?.[key] || next) // Few of them have either, and each draw asks this of each comment.
-      .map(([at]) => goingSince({ key: at, asIs: true }, key)),
-  );
+export const goingAnywhere = (key) => {
+  const all = read(ANSWERS);
+  return all ? Math.max(0, ...sending(all).map((at) => goingSince({ key: at, asIs: true }, key))) : 0;
+};
 // Whether a Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short. With `pane`,
 // not one known to be another page's, whose id ends in "@" and its pane.
 export const pageSending = (pane = null) =>

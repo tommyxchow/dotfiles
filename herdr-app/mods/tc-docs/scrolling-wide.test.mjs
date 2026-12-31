@@ -507,3 +507,37 @@ test("a part that was cut off once isn't given up on for that later on", async (
   cut = true;
   assert.deepEqual([go(), go(), go(), go()], [[], [], [], [12]]);
 });
+
+// Every comment asks whether it's on its way, and each picture on screen asks for every comment. While that went through the answers of every doc,
+// 23 comments had each draw of a doc of pictures cut off, for as long as they hadn't been sent (2026-12-31).
+test("a draw of pictures with many unsent comments goes through everyone's answers no more often than with none", async () => {
+  const groups = Array.from({ length: 24 }, (_, i) => `Room ${i}.\n\n${PICTURE(2 * i)}\n${PICTURE(2 * i + 1)}`),
+    page = await openWide(`# House\n\n${groups.join("\n\n")}\n`, { size: { width: 1920, height: 1080 } }),
+    { docs, cx } = page;
+  await page.measured();
+  let asked = 0;
+  const { host } = await import("../../test/fake-host.mjs"),
+    many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`~/docs/old-${i}/plan.md`, { said: {} }]));
+  host.state.shared["tc.docs.answers"] = new Proxy(many, {
+    ownKeys: (all) => {
+      asked++;
+      return Reflect.ownKeys(all);
+    },
+  });
+  const drawn = () => {
+    asked = 0;
+    page.redraw();
+    return asked;
+  };
+  const without = drawn(),
+    pictures = docs.doc().blocks.flatMap(({ kind }, i) => (kind === "image" ? [i] : []));
+  for (const at of pictures.slice(0, 23)) {
+    docs.comments.open(docs.doc(), at);
+    docs.comments.input.set_value("Warmer");
+    docs.comments.typed("Warmer");
+    docs.comments.add(docs.doc());
+  }
+  assert.equal(docs.comments.waiting(docs.doc()).length, 23);
+  drawn();
+  assert.ok(drawn() <= without, `${asked} times in one draw, and ${without} with no comments`);
+});
