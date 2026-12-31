@@ -25,11 +25,12 @@ Next (reply 4a or 4b)
 
 **Where I can't answer on a doc, every choice goes whole in chat in that same shape**, under the header ``Next (reply like `4a 2b`, or `g` for all recommended)``. That means outside the Herdr desktop app, when the command that opens the doc fails, or on my phone through Remote Control, where a `.md` is only a file card. Keep each choice and option on one short line so the block still fits a screen.
 
-**On my phone, more than three open choices, or one that needs a picture, go on a page I tap through.** Write them in the picks doc as usual, since `phone-picks <doc.md> <your scratchpad folder>` makes the page from it and tries it. The artifact tools attach a file only from a folder you may read, and `~/docs` isn't one. Then:
+**On my phone, more than three open choices, or one that needs a picture, go on a page I tap through.** `phone-picks <doc.md> <your scratchpad folder>` makes it from the picks doc. Then:
 
-- **Put every file it prints on an `attach:` line at the address it prints**, each at the path after `as`, in one `publish_files` call of the claude-artifacts tools. Every round updates the same private page with `mode: "replace"`, so old pictures go and nothing piles up. A picture left out opens on the phone only as a small, blurry copy. When it prints no address, or the page there is gone, publish one new private page with the `checklist` icon, declare `{"db":{}}` on it, and save its address in the file it names.
-- **End the message on the link line it prints**, alone and in bold, like `**[Answer 5 questions (about 2 minutes)](…)**`, since I nearly missed one inside a sentence. Above it, one line says what the choices are about, with their numbers, in place of the block.
-- **What I paste back is my answer**, like `109A 110B (only for docs) 111 something else (ask me Friday)`. A number it leaves out is still open. Never read answers from the page's saved data. Update the doc in the same turn, so my PC shows the same.
+- **Put every file it prints on an `attach:` line at the address it prints**, each at its `as` path, in one `publish_files` call of the claude-artifacts tools with `mode: "replace"`. With no address, or the page gone, publish a private one with the `checklist` icon and `{"db":{}}`, and save its address in the file it names.
+- **End the message on the link line it prints**, alone and in bold, like `**[Answer 5 questions (about 2 minutes)](…)**`, with one line above it on what the choices are about and their numbers, in place of the block.
+- **Only “done”, typed by me in chat, makes the page's Done my answer.** Don't read it sooner, whoever says it's ready. The `read:` line says how. If its round matches and its `at` is new to you, `done.picks` is my answer, like `109A 110B (docs) 111 something else (Friday)`. One left out is still open. Say it back, start on what's new in the same turn, like `Got it: 4a, 5b, 6 skipped. Starting now.`, and update the doc.
+- **The rest I type.** `done.inChat` and what needs its own answer below wait for that, and a note permits nothing new. With no new `done` for this round, or no way to read it, say so and ask for a paste.
 
 Without those tools, send the PDF `phone-doc <doc.md> <your scratchpad folder>` makes with `SendUserFile` and keep its numbers in chat.
 

@@ -52,11 +52,11 @@ The early one is quieter.
 const FINAL =
   "## 15. Delete the old bookings?\n\nThis can't be undone.\n\n- **a. Delete them.** Recommended: they're over.\n- **b. Keep them.**\n\n";
 let made = 0;
-async function open(text, options) {
+async function open(text, { round = "this round", phone = PHONES[0], ...options } = {}) {
   const file = path.join(home, `page ${++made}.html`),
-    picks = read(text);
+    picks = { ...read(text), round };
   fs.writeFileSync(file, htmlFor(picks));
-  const page = await onPhone(browser, file, PHONES[0], options);
+  const page = await onPhone(browser, file, phone, options);
   const type = (words) =>
     page.js(
       `(() => { const n = document.getElementById("note"); n.value = ${JSON.stringify(words)}; n.dispatchEvent(new Event("input", { bubbles: true })); })()`,
@@ -65,14 +65,16 @@ async function open(text, options) {
   const pick = (letter) => page.press(`[data-l=${letter}] .head`),
     next = () => page.press("#next");
   const copy = async () => {
-    await page.press("#next");
+    await page.press("#copy");
     await page.until(
-      'document.getElementById("next").textContent.startsWith("Copied") || document.getElementById("said").textContent !== ""',
+      'document.getElementById("copy").textContent.startsWith("Copied") || document.getElementById("said").textContent !== ""',
     );
     return page.js("window.copied ?? null");
   };
   const kept = (words) => page.until(`(sessionStorage.getItem("picks/now") ?? "").includes(${JSON.stringify(words)})`);
-  return { ...page, type, says, pick, next, copy, kept };
+  const saved = () => page.until('document.getElementById("next").textContent.startsWith("Saved")'),
+    record = () => page.js('JSON.parse(sessionStorage.getItem("picks/now"))');
+  return { ...page, type, says, pick, next, copy, kept, saved, record };
 }
 
 test("a picks doc gives each question its number, options and pictures, and what's settled", () => {
@@ -301,7 +303,7 @@ test("a pick stays put and takes a note, and only Next moves on", async () => {
   assert.equal(await p.says("h1"), "13Which map?");
   await p.press("#list");
   assert.equal(await p.copy(), "12B (only by the window)");
-  assert.equal(await p.says("#next"), "Copied. Paste it in the chat.");
+  assert.equal(await p.says("#copy"), "Copied");
   assert.deepEqual(p.errors, []);
 });
 
@@ -341,10 +343,9 @@ test("Copied shows only once it's true", async () => {
   await p.pick("b");
   await p.next();
   await p.next();
-  assert.equal(await p.says("#next"), "Copy my answers");
+  assert.equal(await p.says("#copy"), "Copy");
   await p.js('window.refuse = "both"; window.copied = null');
   assert.equal(await p.copy(), null);
-  assert.equal(await p.says("#next"), "Try again");
   assert.match(await p.says("#said"), /^Couldn't copy\. Press and hold/);
   assert.equal(await p.js("getSelection().toString()"), "12A 13B");
 });
@@ -371,20 +372,19 @@ test("opening it again brings back the answers, at the first one left", async ()
 test("an answer given before the saved ones arrive wins, and the others still come back", async () => {
   const [one, two] = read(TRIP).questions,
     old = { p: { [one.key]: "a", [two.key]: "a", gone: "a" }, w: { gone: "an old round" } };
-  const p = await open(TRIP, {
-    before: `window.kept = null; window.claude = { use: async (name) => name === "db" ? { doc: () => ({ get: () => new Promise((done) => { window.arrive = () => done({ exists: true, data: () => (${JSON.stringify(old)}) }); }), set: async (v) => { window.kept = v; } }) } : null }`,
-  });
+  const p = await open(TRIP, { before: LATE(old) });
   await p.until("Boolean(window.arrive)");
   await p.pick("b");
   await p.js("arrive()");
   await p.until("window.kept !== null");
-  assert.deepEqual(await p.js("window.kept"), { p: { [one.key]: "b", [two.key]: "a" }, w: {} });
+  assert.deepEqual(await p.js("({ p: kept.p, w: kept.w })"), { p: { [one.key]: "b", [two.key]: "a" }, w: {} });
   await p.press("#list");
   assert.equal(await p.says("#text"), "12B 13A");
 });
 
+// A record whose answer comes when the test says: `arrive` with more to add to that answer, and `elsewhere` for what another device saves.
 const LATE = (old) =>
-  `window.kept = null; window.claude = { use: async (name) => name === "db" ? { doc: () => ({ get: () => new Promise((done) => { window.arrive = (more) => done({ exists: true, data: () => (${JSON.stringify(old)}), ...more }); }), set: async (v) => { window.kept = v; } }) } : null }`;
+  `window.kept = null; window.claude = { use: async (name) => name === "db" ? { doc: () => ({ onSnapshot: (next, fail) => { window.arrive = (more) => next({ exists: true, data: () => (${JSON.stringify(old)}), metadata: { fromCache: false }, ...more }); window.elsewhere = (data) => next({ exists: true, data: () => data, metadata: { fromCache: false } }); window.unread = () => fail({ code: "unavailable" }); }, set: async (v) => { (window.tried ??= []).push(v); if (window.failing) throw new Error("no"); if (window.hanging) await new Promise((done, fail) => { window.landSave = done; window.refuseSave = () => fail(new Error("no")); }); window.kept = v; } }) } : null }`;
 test("saved answers that arrive after a copy take back Copied", async () => {
   const p = await open(TRIP, { before: LATE({ p: { [read(TRIP).questions[1].key]: "b" }, w: {} }) });
   await p.until("Boolean(window.arrive)");
@@ -393,7 +393,7 @@ test("saved answers that arrive after a copy take back Copied", async () => {
   assert.equal(await p.copy(), "12A");
   await p.js("arrive()");
   await p.until('document.getElementById("text").textContent === "12A 13B"');
-  assert.equal(await p.says("#next"), "Copy my answers");
+  assert.equal(await p.says("#copy"), "Copy");
 });
 
 test("a saved note that arrives while its field is in use shows there", async () => {
@@ -427,18 +427,667 @@ test("a page updated while it's open keeps its place and answers", async () => {
   assert.equal(await p.says("#text"), "12B");
 });
 
-test("saving that fails says nothing and stops nothing", async () => {
-  const p = await open(TRIP, { before: `window.failing = true;${MARKS_SAVE}` });
-  await p.pick("a");
-  await p.until("window.triedToSave");
-  assert.equal(await p.says("#said"), ""); // Before the list, which clears it.
+// The page's own limit on waiting for a save, cut short, so a test needn't sit it out.
+const SOON =
+  "const wait = setTimeout; window.setTimeout = (run, ms, ...more) => wait(run, ms === 10000 ? 60 : ms, ...more)";
+
+test("Done keeps the answers it stood for, with its round and time, and only then says Saved", async () => {
+  const p = await open(TRIP, { before: "window.hanging = true" });
   await p.press("#list");
-  assert.equal(await p.says("#said"), "");
-  assert.equal(await p.copy(), "12A");
+  assert.equal(await p.js('document.getElementById("next").disabled'), true, "nothing is picked yet");
+  await p.press('.row[data-i="0"]');
+  await p.pick("b");
+  await p.type("by the window");
+  await p.press("#list");
+  await p.next();
+  await p.until('document.getElementById("next").textContent === "Saving…"');
+  await p.js("window.hanging = false; window.land()");
+  await p.saved();
+  assert.match(await p.says("#next"), /Type “done” in the chat$/);
+  const { done } = await p.record();
+  assert.deepEqual([done.round, done.picks, "inChat" in done], ["this round", "12B (by the window)", false]);
+  assert.ok(Math.abs(Date.now() - Date.parse(done.at)) < 60_000, done.at);
   assert.deepEqual(p.errors, []);
 });
 
-test("one question copies from where it's asked", async () => {
+test("a save that fails says so with a large copy button, and Try again makes it good", async () => {
+  const p = await open(TRIP, { before: "window.failing = true" });
+  await p.pick("a");
+  await p.until('document.getElementById("said").textContent !== ""');
+  assert.match(await p.says("#said"), /^Couldn't save your answers, so don't type “done”\./);
+  assert.equal(await p.copy(), "12A");
+  await p.press("#list");
+  assert.deepEqual([await p.says("#copy"), await p.says("#next")], ["Copy my answers", "Try again"]);
+  await p.next();
+  await p.until('document.getElementById("next").textContent === "Try again"');
+  assert.match(await p.says("#said"), /^Couldn't save/);
+  assert.equal(await p.record(), null);
+  await p.js("window.failing = false");
+  await p.next();
+  await p.saved();
+  assert.deepEqual([await p.says("#said"), (await p.record()).done.picks], ["", "12A"]);
+  assert.deepEqual(p.errors, []);
+});
+
+test("a save that never answers says so, and turns to Saved if it lands after all", async () => {
+  const p = await open(TRIP, { before: `window.hanging = true;${SOON}` });
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.until('document.getElementById("said").textContent !== ""');
+  assert.match(await p.says("#said"), /^Your answers still aren't saved, so don't type “done” yet\./);
+  assert.equal(await p.copy(), "12A");
+  await p.js("window.hanging = false; window.land()");
+  await p.saved();
+  assert.deepEqual([await p.says("#said"), (await p.record()).done.picks], ["", "12A"]);
+});
+
+test("a page that can't save at all says so instead of Saved", async () => {
+  const p = await open(TRIP, { before: "window.claude = { use: async () => null }" });
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.until('document.getElementById("said").textContent !== ""');
+  assert.match(await p.says("#said"), /^Couldn't save/);
+  assert.equal(await p.js('document.getElementById("next").hidden'), true, "trying again can't help");
+});
+
+test("a tap or a word after Done takes it back, and the page says so", async () => {
+  const p = await open(TRIP);
+  await p.pick("a");
+  await p.press("#list");
+  for (const change of [() => p.pick("b"), () => p.type("early")]) {
+    await p.next();
+    await p.saved();
+    await p.press('.row[data-i="0"]');
+    await change();
+    await p.until('!JSON.parse(sessionStorage.getItem("picks/now")).done');
+    assert.match(await p.says("#said"), /press Done again/);
+    await p.press("#list");
+    assert.equal(await p.says("#next"), "Done");
+  }
+  await p.next();
+  await p.saved();
+  assert.deepEqual([await p.says("#said"), (await p.record()).done.picks], ["", "12B (early)"]);
+});
+
+test("a change that can't be saved after Done says not to type done, since the old answers still stand", async () => {
+  const p = await open(TRIP);
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.saved();
+  await p.press('.row[data-i="0"]');
+  await p.js("window.failing = true");
+  await p.pick("b");
+  await p.until('document.getElementById("said").textContent.startsWith("Couldn\'t")');
+  assert.match(await p.says("#said"), /don't type “done”/);
+  assert.equal((await p.record()).done.picks, "12A");
+  await p.pick("b");
+  assert.match(await p.says("#said"), /don't type “done”/, "also with nothing left picked");
+});
+
+test("Done from an earlier round doesn't count for this one, though its picks come back", async () => {
+  const first = await open(TRIP, { round: "round one" });
+  await first.pick("a");
+  await first.press("#list");
+  await first.next();
+  await first.saved();
+  const old = JSON.stringify(await first.record());
+  const carry = `if (!sessionStorage.getItem("picks/now")) sessionStorage.setItem("picks/now", ${JSON.stringify(old)})`;
+  const next = await open(TRIP + "\n", { round: "round two", before: carry });
+  await next.until('document.querySelector("h1").textContent.startsWith("13")');
+  await next.press("#list");
+  assert.deepEqual([await next.says("#text"), await next.says("#next"), await next.says("#said")], ["12A", "Done", ""]);
+  await next.next();
+  await next.saved();
+  assert.equal((await next.record()).done.round, "round two");
+});
+
+test("Done stays when the page is opened again, also when it's scrolled before the answers arrive", async () => {
+  const [one] = read(TRIP).questions,
+    done = { round: "this round", at: "2026-12-31T07:00:00.000Z", picks: "12A" };
+  const p = await open(TRIP, { before: LATE({ p: { [one.key]: "a" }, w: {}, done }) });
+  await p.until("Boolean(window.arrive)");
+  await p.next();
+  await p.press("#list");
+  await p.js("arrive()");
+  await p.saved();
+  assert.deepEqual(
+    [await p.js("window.kept"), await p.says("#said")],
+    [null, ""],
+    "nothing changed, so nothing is written",
+  );
+  // One whose picks are no longer the ones beside it isn't this page's Done.
+  const other = await open(TRIP, { before: LATE({ p: { [one.key]: "b" }, w: {}, done }) });
+  await other.until("Boolean(window.arrive)");
+  await other.js("arrive()");
+  await other.until('document.getElementById("said").textContent !== ""');
+  await other.press("#list");
+  assert.equal(await other.says("#next"), "Done");
+});
+
+test("a copy of the record that may be old brings back no Done and writes nothing", async () => {
+  const [one] = read(TRIP).questions,
+    done = { round: "this round", at: "2026-12-31T07:00:00.000Z", picks: "12A" };
+  const p = await open(TRIP, { before: LATE({ p: { [one.key]: "a" }, w: {}, done }) });
+  await p.until("Boolean(window.arrive)");
+  await p.next();
+  await p.js("arrive({ metadata: { fromCache: true } })");
+  await p.press("#list");
+  assert.deepEqual([await p.says("#next"), await p.js("window.kept")], ["Done", null]);
+  await p.js(`elsewhere(${JSON.stringify({ p: { [one.key]: "b" }, w: {}, done: { ...done, picks: "12B" } })})`);
+  await p.saved();
+  assert.deepEqual([await p.says("#text"), await p.js("window.kept")], ["12B", null]);
+});
+
+test("what another device saves shows here, so Saved never stands for older picks", async () => {
+  const [one] = read(TRIP).questions;
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.saved();
+  await p.js(`elsewhere(${JSON.stringify({ p: { [one.key]: "b" }, w: {} })})`);
+  assert.deepEqual([await p.says("#text"), await p.says("#next")], ["12B", "Done"]);
+});
+
+test("Done pressed again before the record arrives says one thing, not two", async () => {
+  const [one, two] = read(TRIP).questions,
+    done = { round: "this round", at: "2026-12-31T07:00:00.000Z", picks: "12A 13B" };
+  const p = await open(TRIP, { before: LATE({ p: { [one.key]: "a", [two.key]: "b" }, w: {}, done }) });
+  await p.until("Boolean(window.arrive)");
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.js("arrive()");
+  await p.saved();
+  assert.equal(await p.says("#said"), "");
+});
+
+test("a record that can't be read says not to type done, since an old one may still be there", async () => {
+  const p = await open(TRIP, { before: LATE({}) });
+  await p.until("Boolean(window.unread)");
+  await p.js("unread()");
+  await p.pick("b");
+  await p.until('document.getElementById("said").textContent !== ""');
+  assert.match(await p.says("#said"), /don't type “done”/);
+});
+
+test("answers that arrive after Done was pressed take it back, since it didn't stand for them", async () => {
+  const p = await open(TRIP, { before: LATE({ p: { [read(TRIP).questions[1].key]: "b" }, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.js("arrive()");
+  await p.until("window.kept !== null");
+  assert.equal(await p.js("window.kept.done ?? null"), null);
+  assert.match(await p.says("#said"), /press Done again/);
+});
+
+test("what can't be undone is typed in the chat, and Done leaves it out", async () => {
+  const p = await open(FINAL + TRIP);
+  assert.match(await p.says(".chat"), /Type this one in the chat: 15a, 15b/);
+  await p.pick("a");
+  // A limit in a note would be missing from what's typed, so both are for the chat.
+  assert.deepEqual([await p.says("[data-l=own]"), await p.says("#note")], [null, null]);
+  await p.next();
+  await p.pick("b");
+  await p.press("#list");
+  assert.match(await p.says('.row[data-i="0"]'), /in the chat/);
+  await p.next();
+  await p.saved();
+  assert.match(await p.says("#next"), /Type “done 15a” in the chat$/);
+  const { done } = await p.record();
+  assert.deepEqual([done.picks, done.inChat], ["12B", "15A"]);
+});
+
+// Two copies of the page as two devices that share one record, in frames of a third that has none. Each has its own way of
+// saving, and hears of changes a little later. What hangs can land after the page that sent it is gone.
+const DEVICES = `if (window.top === window) {
+  window.claude = { use: async () => null };
+  let kept = null;
+  window.devices = [0, 1].map(() => ({ mode: "lands", stuck: [], after: [], hear: () => {}, late: 1 }));
+  window.kept = () => kept;
+  window.rest = (ms) => new Promise((done) => setTimeout(done, ms));
+  window.put = (value) => { kept = JSON.parse(value); for (const d of devices) { const to = d.hear, now = kept; setTimeout(() => to(now), 1); } };
+  window.boot = (at) => { const d = devices[at]; d.hear = () => {}; document.getElementById("device" + at)?.remove();
+    const f = Object.assign(document.createElement("iframe"), { id: "device" + at, srcdoc: "<!DOCTYPE html>" + document.documentElement.outerHTML.replace(/<iframe[^]*?<\\/iframe>/g, "") }); document.body.append(f); };
+} else {
+  const d = parent.devices[Number(frameElement.id.at(-1))], wait = window.setTimeout.bind(window);
+  // The page's 10 seconds is 20 ms here, and its shorter waits 2.
+  window.setTimeout = (run, ms, ...more) => wait(run, ms === 10000 ? 20 : ms >= 300 ? 2 : ms, ...more);
+  window.claude = { use: async (name) => name === "db" ? { doc: () => ({
+    onSnapshot: (next) => { const tell = (now, waits = false) => next({ exists: now !== null, data: () => now, metadata: { fromCache: false, hasPendingWrites: waits } }); parent.setTimeout(() => { d.hear = tell; tell(parent.kept()); }, d.late); },
+    set: async (value) => {
+      const how = d.mode, once = d.once && (d.mode = "lands"), now = JSON.stringify(value), { put, rest, kept, setTimeout: later } = parent, hear = d.hear, back = () => hear(kept());
+      // As the real one does: a save shows here at once as pending, and a refused one gives way to what's kept, before or after the page hears no.
+      later(() => hear(JSON.parse(now), true));
+      if (how === "fails") { await rest(1); back(); throw new Error("no"); }
+      if (how === "fails, then goes back") { await rest(1); later(back, 1); throw new Error("no"); }
+      if (how === "refused, lands later") { d.after.push(() => put(now)); await rest(1); back(); throw new Error("no"); }
+      if (how === "hangs") return new Promise((done, fail) => d.stuck.push((lands) => { if (lands) put(now); else back(); lands ? done() : fail(new Error("no")); }));
+      if (how === "slow") await rest(6);
+      put(now);
+      if (how === "lands, says no") throw new Error("no");
+    } }) } : null };
+}`;
+
+// With one device in use, nothing but its own taps may change its answers either.
+const inAnyOrder = (devicesInUse) => async () => {
+  for (const seed of [1, 2, 3]) {
+    let n = seed * 7919;
+    const any = (list) => list[Math.floor(((n = (n * 48271) % 2147483647) / 2147483647) * list.length)],
+      steps = [],
+      alone = devicesInUse.length === 1,
+      p = await open(TRIP, { before: DEVICES });
+    let own = "";
+    await p.js("(async () => { boot(0); boot(1); await rest(60); })()");
+    // What each device shows, and what's in the record.
+    const look = () =>
+      p.js(`(() => ({ record: kept(), devices: [0, 1].map((at) => {
+        const page = document.getElementById("device" + at).contentDocument, by = (id) => page.getElementById(id);
+        if (page.querySelector("h1").textContent !== "Your answers") by("list").click();
+        return { saved: by("next").textContent.startsWith("Saved"), shown: by("text").hidden ? "" : by("text").textContent, words: by("said").textContent };
+      }) }))()`);
+    const picked = (record) =>
+      read(TRIP)
+        .questions.filter((q) => record?.p[q.key])
+        .map((q) => `${q.id}${record.p[q.key].toUpperCase()}${record.w[q.key] ? ` (${record.w[q.key]})` : ""}`)
+        .join(" ");
+    const check = async (when) => {
+      const { record, devices } = await look(),
+        told = `${when}, seed ${seed}: ${steps.join(", ")}`,
+        stands = record?.done?.picks ?? null;
+      if (alone) assert.equal(devices[0].shown, own, `an answer changed by itself, ${told}`);
+      devices.forEach(({ saved, shown, words }, at) => {
+        if (saved) assert.equal(stands, shown, `device ${at} says Saved for what isn't there, ${told}`);
+        if (stands !== null && shown !== "" && stands !== shown)
+          assert.notEqual(words, "", `device ${at} has no word of an old Done, ${told}`);
+        if (when === "later" && !/^(Couldn't|Your answers still|Still)/.test(words))
+          assert.equal(shown, picked(record), `device ${at} shows what isn't saved and doesn't say so, ${told}`);
+      });
+    };
+    for (let i = 0; i < 40; i++) {
+      const at = any(devicesInUse),
+        step = any(["pick", "pick", "pick", "note", "note", "done", "done", "done", "land", "land", "gap", "reload"]),
+        row = any([0, 1, 2]),
+        letter = any(["a", "b"]);
+      const mode = any([
+        "lands",
+        "lands",
+        "slow",
+        "fails",
+        "fails, then goes back",
+        "refused, lands later",
+        "hangs",
+        "lands, says no",
+      ]);
+      const once = any([true, false]);
+      steps.push([at, step, row, letter, mode, once ? "once" : "on"].join(" "));
+      // What it shows right at the tap, before any save has had time to go wrong.
+      const tapped = await p.js(`(async () => {
+        const d = devices[${at}], page = document.getElementById("device${at}").contentDocument, find = (what) => page.querySelector(what);
+        const list = () => { if (find("h1").textContent !== "Your answers") find("#list").click(); }, go = () => { list(); find('.row[data-i="${row}"]').click(); };
+        // How this step's saves go, and whether only the first does.
+        d.mode = "${mode}"; d.once = ${once};
+        if ("${step}" === "pick") { go(); find("[data-l=${letter}] .head").click(); }
+        if ("${step}" === "note") { go(); const n = find("#note"); if (n) { n.focus(); n.value = "note ${i}"; n.dispatchEvent(new Event("input", { bubbles: true })); } }
+        if ("${step}" === "done") { list(); find("#next").click(); }
+        if ("${step}" === "land") { for (const land of [...d.after.splice(0), ...d.stuck.splice(0)]) land(${row > 0}); }
+        if ("${step}" === "gap") d.hear(kept());
+        if ("${step}" === "reload") { d.late = ${letter === "a" ? 1 : 12}; if (${alone}) { d.after = []; d.stuck = []; } boot(${at}); }
+        const show = () => { list(); return find("#text").hidden ? "" : find("#text").textContent; }, now = ${alone && ["pick", "note"].includes(step)} ? show() : null;
+        await rest(${step === "reload" ? 40 : 10}); return now;
+      })()`);
+      await p.until(
+        'Boolean(document.getElementById("device0").contentDocument.querySelector("h1") && document.getElementById("device1").contentDocument.querySelector("h1"))',
+      );
+      if (alone && step === "reload") own = (await look()).devices[0].shown;
+      own = tapped ?? own;
+      if (any([true, false])) await check("soon");
+      await p.js("rest(30)");
+      if (any([true, false])) await check("later");
+    }
+    // Once the connection is good and each device has had one more change, both show what the record holds.
+    await p.js(
+      "(async () => { for (const d of devices) { d.mode = 'lands'; for (const land of [...d.after.splice(0), ...d.stuck.splice(0)]) land(true); } await rest(40); })()",
+    );
+    for (const at of [0, 1])
+      await p.js(
+        `(async () => { const page = document.getElementById("device${at}").contentDocument; if (page.querySelector("h1").textContent !== "Your answers") page.getElementById("list").click(); page.querySelector('.row[data-i="${at}"]').click(); page.querySelector(".opt:not(.picked) .head").click(); await rest(40); })()`,
+      );
+    const { record, devices } = await look();
+    for (const { shown } of devices)
+      assert.equal(shown, picked(record), `the end of seed ${seed}: ${steps.join(", ")}`);
+    assert.deepEqual(p.errors, []);
+    p.cdp.close();
+  }
+};
+test(
+  "two devices, bad saves and reloads in any order: Saved is true, an old Done has a warning, and nothing picked is lost",
+  inAnyOrder([0, 1]),
+);
+test("one device, bad saves and reloads in any order: its answers change only by its own taps", inAnyOrder([0]));
+
+test("a letter changed on another device shows while its note is being typed, and is still told after more typing", async () => {
+  const [one] = read(TRIP).questions,
+    p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.js('document.getElementById("note").focus()');
+  await p.type("window");
+  await p.until("window.kept?.w && Object.keys(window.kept.w).length === 1");
+  await p.js(`elsewhere(${JSON.stringify({ p: { [one.key]: "b" }, w: { [one.key]: "window" } })})`);
+  assert.equal(await p.js('document.querySelector(".opt.picked").dataset.l'), "b");
+  assert.equal(await p.js("document.activeElement.id"), "note");
+  await p.js("document.activeElement.blur()");
+  await p.until('Boolean(document.querySelector(".opt.picked #note"))');
+  await p.type("window seat");
+  await p.press("#list");
+  assert.deepEqual(
+    [await p.says("#text"), await p.says("#said")],
+    ["12B (window seat)", "Your answers changed on another device."],
+  );
+});
+
+test("a refused save that lands after a newer one is written over again, and the page keeps its picks", async () => {
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.saved();
+  await p.js("window.old = kept; elsewhere(old)");
+  await p.press('.row[data-i="0"]');
+  await p.pick("b");
+  await p.press("#list");
+  await p.next();
+  await p.saved();
+  await p.js("elsewhere(kept); window.kept = old; elsewhere(old)");
+  await p.until('kept.done?.picks === "12B"');
+  await p.saved();
+  assert.equal(await p.says("#text"), "12B");
+});
+
+test("an update that hands over its picks after the record arrived doesn't cover the record", async () => {
+  const [one] = read(TRIP).questions,
+    p = await open(TRIP, {
+      before: `${LATE({ p: { [one.key]: "b" }, w: {} })}; window.claude.hot = { snapshot: () => {}, ready: (run) => { window.handOver = run; } }; const waits = setInterval(() => { if (window.arrive) { clearInterval(waits); window.arrive(); } }, 5)`,
+    });
+  await p.js(`handOver(${JSON.stringify({ i: 0, p: { [one.key]: "a" }, w: {}, mine: [] })})`);
+  await p.press("#list");
+  assert.equal(await p.says("#text"), "12B");
+});
+
+test("a refused save that lands right behind a newer one is written over too, though only it was heard", async () => {
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive(); window.failing = true");
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.until('document.getElementById("next").textContent === "Try again"');
+  await p.js("window.old = tried.at(-1); window.failing = false");
+  await p.press('.row[data-i="0"]');
+  await p.pick("b");
+  await p.press("#list");
+  await p.next();
+  await p.saved();
+  await p.js("window.kept = old; elsewhere(old)");
+  await p.until('kept.done?.picks === "12B"');
+  await p.saved();
+  // One that's told late every time isn't chased without end.
+  await p.js("window.tried = []; elsewhere(old); elsewhere(old)");
+  await p.js("new Promise((done) => setTimeout(done, 300))");
+  assert.ok((await p.js("tried.length")) <= 1);
+});
+
+test("while a note is typed after Done, a save that fails says so above the keyboard", async () => {
+  for (const phone of PHONES.filter((x) => !x.desktop)) {
+    const p = await open(TRIP, { phone });
+    await p.pick("a");
+    await p.press("#list");
+    await p.next();
+    await p.saved();
+    await p.press('.row[data-i="0"]');
+    await p.js("window.failing = true");
+    await p.js('document.getElementById("note").focus()');
+    await p.type("only the slow one");
+    await p.until('document.getElementById("unsaved").textContent !== ""');
+    await p.js("new Promise((done) => setTimeout(done, 600))"); // The page scrolls to the note.
+    const { top, bottom, keys } = await p.js(
+      `(() => { const r = document.getElementById("unsaved").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, keys: innerHeight - ${phone.keys} }; })()`,
+    );
+    assert.ok(bottom > top && top >= 0 && bottom <= keys, `${phone.name}: ${JSON.stringify({ top, bottom, keys })}`);
+    assert.equal(await p.says("#unsaved"), "Not saved, so don't type “done” yet.");
+    // Going back into a long note shows it too, before anything is typed.
+    await p.type("a longer note that goes on and on ".repeat(6));
+    await p.js('document.getElementById("note").blur()');
+    await p.until('!document.documentElement.classList.contains("typing")');
+    await p.js(
+      'document.getElementById("main").scrollTop = 0; document.getElementById("note").focus({ preventScroll: true })',
+    );
+    await p.js("new Promise((done) => setTimeout(done, 900))");
+    const back = await p.js('document.getElementById("unsaved").getBoundingClientRect().bottom');
+    assert.ok(back <= keys, `${phone.name}: ${back} is under the keyboard at ${keys}`);
+  }
+});
+
+test("a copy that's refused after a failed save still says not to type done", async () => {
+  const p = await open(TRIP, { before: 'window.refuse = "both"; window.failing = true' });
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.until('document.getElementById("next").textContent === "Try again"');
+  await p.press("#copy");
+  await p.until('document.getElementById("said").textContent.startsWith("Couldn\'t copy")');
+  assert.match(await p.says("#said"), /Don't type “done”, since your answers aren't saved\.$/);
+});
+
+test("a page whose round is replaced while it waits to try again doesn't, and this round isn't taken over by an older one", async () => {
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive(); window.failing = true");
+  await p.pick("a");
+  await p.until("window.tried?.length === 1");
+  await p.js(`window.failing = false; elsewhere(${JSON.stringify({ round: "~ newer", p: { other: "b" }, w: {} })})`);
+  await p.js("new Promise((done) => setTimeout(done, 1000))");
+  assert.equal(await p.js("tried.length"), 1);
+
+  const q = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await q.until("Boolean(window.arrive)");
+  await q.js("arrive()");
+  await q.pick("a");
+  await q.type("window seat");
+  await q.press("#list");
+  await q.next();
+  await q.saved();
+  await q.js(
+    `window.kept = null; elsewhere(${JSON.stringify({ round: "! older", p: { other: "a" }, w: {}, done: { round: "! older", at: "x", picks: "7A" } })})`,
+  );
+  await q.until("window.kept !== null");
+  await q.saved();
+  assert.equal(await q.js("kept.done.picks"), "12A (window seat)");
+});
+
+test("an update that hands over a pick made after Done takes that Done back", async () => {
+  const [one] = read(TRIP).questions,
+    old = { p: { [one.key]: "a" }, w: {}, done: { round: "this round", at: "2026-12-31T07:00:00.000Z", picks: "12A" } };
+  const p = await open(TRIP, {
+    before: `${LATE(old)}; window.claude.hot = { snapshot: () => {}, ready: (run) => { window.handOver = run; } }; const waits = setInterval(() => { if (window.arrive) { clearInterval(waits); window.arrive(); } }, 5)`,
+  });
+  await p.js(`handOver(${JSON.stringify({ i: 0, p: { [one.key]: "b" }, w: {}, mine: [`p${one.key}`] })})`);
+  await p.until("window.kept !== null");
+  assert.equal(await p.js("kept.done ?? null"), null);
+  await p.press("#list");
+  assert.equal(await p.says("#next"), "Done");
+});
+
+test("a page from the round before never writes over this one", async () => {
+  const p = await open(TRIP, { before: `${LATE({ p: {}, w: {} })}; window.failing = true` });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.until('document.getElementById("next").textContent === "Try again"');
+  await p.js(
+    `window.failing = false; elsewhere(${JSON.stringify({ round: "~ a newer round", p: { other: "b" }, w: {} })})`,
+  );
+  assert.equal(
+    await p.says("#said"),
+    "This page has been replaced, so don't type “done”. Open it again for the newest questions.",
+  );
+  await p.js("new Promise((done) => setTimeout(done, 900))");
+  assert.equal(await p.js("window.kept"), null);
+});
+
+test("a page that can't hear the record any more asks for it again once, then saves nothing over it", async () => {
+  const p = await open(TRIP, { before: `${LATE({ p: {}, w: {} })};${SOON}` });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.js("window.arrive = null; unread()");
+  await p.pick("a");
+  await p.until("Boolean(window.arrive)");
+  assert.equal(await p.js("window.kept"), null, "it waits to hear what's there");
+  await p.js("arrive()");
+  await p.until("window.kept !== null");
+  await p.js("window.kept = null; unread()");
+  await p.press("#list");
+  await p.press('.row[data-i="0"]');
+  await p.pick("b");
+  await p.press("#list");
+  await p.until('document.getElementById("said").textContent.startsWith("Couldn")');
+  assert.equal(await p.js("window.kept"), null);
+});
+
+test("Done pressed again while an old one may stand keeps saying not to type done", async () => {
+  const p = await open(TRIP);
+  await p.pick("a");
+  await p.press("#list");
+  await p.next();
+  await p.saved();
+  await p.js("window.hanging = true");
+  await p.press('.row[data-i="0"]');
+  await p.pick("b");
+  await p.until('document.getElementById("said").textContent.startsWith("Still saving")');
+  await p.press("#list");
+  await p.next();
+  assert.match(await p.says("#said"), /^Still saving, so don't type “done” yet\./);
+  await p.js("window.hanging = false; window.land()");
+  await p.saved();
+  assert.deepEqual([await p.says("#said"), (await p.record()).done.picks], ["", "12B"]);
+});
+
+test("what another device saves while a note is being typed isn't written over", async () => {
+  const [one, two] = read(TRIP).questions;
+  const p = await open(TRIP, { before: LATE({ p: { [one.key]: "a" }, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.press("#strip button");
+  await p.js('document.getElementById("note").focus()');
+  await p.js(`elsewhere(${JSON.stringify({ p: { [one.key]: "a", [two.key]: "b" }, w: {} })})`);
+  await p.type("early");
+  await p.until("window.kept !== null");
+  assert.deepEqual(await p.js("({ p: kept.p, w: kept.w })"), {
+    p: { [one.key]: "a", [two.key]: "b" },
+    w: { [one.key]: "early" },
+  });
+});
+
+test("a newer Done from another device isn't replaced by this one's when its save is refused", async () => {
+  const [one] = read(TRIP).questions,
+    done = { round: "this round", at: "2026-12-31T07:00:00.000Z", picks: "12B" };
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.press("#list");
+  await p.js("window.hanging = true");
+  await p.next();
+  await p.js(`elsewhere(${JSON.stringify({ p: { [one.key]: "b" }, w: {}, done })})`);
+  await p.js("window.hanging = false; window.kept = null; refuseSave()");
+  await p.saved();
+  assert.deepEqual([await p.says("#text"), await p.says("#said")], ["12B", "Your answers changed on another device."]);
+  const kept = await p.js("window.kept");
+  if (kept) assert.deepEqual(kept.done, done);
+});
+
+test("what comes in while a save is out is kept, and an echo of an older save undoes nothing", async () => {
+  const [one, two] = read(TRIP).questions;
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.js("window.hanging = true");
+  await p.pick("a");
+  await p.until("Boolean(window.landSave)");
+  await p.js(`elsewhere(${JSON.stringify({ p: { [two.key]: "b" }, w: {} })})`);
+  await p.js("window.hanging = false; landSave()");
+  await p.until("tried.length === 2");
+  assert.deepEqual(await p.js("kept.p"), { [one.key]: "a", [two.key]: "b" });
+  await p.js("elsewhere(tried[0])");
+  await p.press("#list");
+  assert.equal(await p.says("#text"), "12A 13B");
+});
+
+test("a save that landed but said it didn't counts once the record shows it, and one refused late isn't sent again", async () => {
+  const p = await open(TRIP, { before: `${LATE({ p: {}, w: {} })};${SOON}` });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.until("window.kept !== null");
+  await p.press("#list");
+  await p.js("window.tried = []; window.hanging = true");
+  await p.next();
+  await p.until('document.getElementById("said").textContent.startsWith("Your answers still")');
+  await p.js("window.hanging = false; refuseSave()");
+  await p.until('document.getElementById("next").textContent === "Try again"');
+  await p.js("new Promise((done) => setTimeout(done, 900))"); // Longer than the page waits before a second try.
+  assert.equal(await p.js("tried.length"), 1);
+  await p.js("window.failing = true; elsewhere(tried[0])");
+  await p.saved();
+  assert.equal(await p.says("#said"), "");
+});
+
+test("Done pressed on another device for the same picks shows as Saved here", async () => {
+  const [one] = read(TRIP).questions;
+  const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.pick("a");
+  await p.until("window.kept !== null");
+  await p.js(
+    `elsewhere(${JSON.stringify({ p: { [one.key]: "a" }, w: {}, done: { round: "this round", at: "2026-12-31T07:00:00.000Z", picks: "12A" } })})`,
+  );
+  await p.press("#list");
+  await p.saved();
+});
+
+test("a page updated in place brings along only what it hadn't saved", async () => {
+  const [one, two] = read(TRIP).questions,
+    now = { p: { [one.key]: "b", [two.key]: "b" }, w: {} };
+  for (const [mine, shows] of [
+    [undefined, "12B 13B"],
+    [[`p${one.key}`], "12A 13B"],
+  ]) {
+    const p = await open(TRIP, {
+      before: `${LATE(now)}; window.claude.hot = { snapshot: () => {}, data: ${JSON.stringify({ i: 0, p: { [one.key]: "a" }, w: {}, mine })} }`,
+    });
+    await p.until("Boolean(window.arrive)");
+    await p.js("arrive()");
+    await p.press("#list");
+    assert.equal(await p.says("#text"), shows);
+    assert.equal(await p.js("window.kept !== null"), Boolean(mine), "it writes only what's its own");
+  }
+});
+
+test("one question is finished from where it's asked", async () => {
   const p = await open(TRIP.slice(0, TRIP.indexOf("## 13")));
   const fill = () =>
     p.js(`(async () => {
@@ -449,18 +1098,24 @@ test("one question copies from where it's asked", async () => {
   assert.equal(await p.js('document.getElementById("next").disabled'), true);
   const disabled = await fill();
   await p.pick("b");
-  assert.notEqual(await fill(), disabled, "Copy looks ready only after a pick");
+  assert.notEqual(await fill(), disabled, "Done looks ready only after a pick");
   assert.equal(await p.copy(), "12B");
+  await p.next();
+  await p.saved();
+  assert.equal((await p.record()).done.picks, "12B");
 });
 
 test("the try says when a picture doesn't open, and passes twenty questions", async () => {
-  const twenty = read(
-    Array.from(
-      { length: 20 },
-      (_, i) =>
-        `## ${i + 90}. Question ${i} with averyveryverylongunbrokenwordthathasnowheretowrapatall/in/it?\n\n- **a. Yes.** Recommended: why.\n- **b. No.**`,
-    ).join("\n\n"),
-  );
+  const twenty = {
+    round: "r",
+    ...read(
+      Array.from(
+        { length: 20 },
+        (_, i) =>
+          `## ${i + 90}. Question ${i} with averyveryverylongunbrokenwordthathasnowheretowrapatall/in/it?\n\n- **a. Yes.** Recommended: why.\n- **b. No.**`,
+      ).join("\n\n"),
+    ),
+  };
   const file = path.join(home, "try.html");
   fs.writeFileSync(file, htmlFor(twenty));
   assert.deepEqual(await tryPage(browser, file, twenty), []);
@@ -491,6 +1146,9 @@ test("a doc becomes a page, and what's printed says where it goes, before and af
   fs.writeFileSync(address, "https://example.com/page\n");
   assert.equal(
     report(made, address),
-    `attach: ${out} as index.html\ntitle: Phone picks\nupdate: https://example.com/page\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`,
+    `attach: ${out} as index.html\ntitle: Phone picks\nupdate: https://example.com/page\nread: once “done” is typed in the chat, get_artifact on that address gives the slug db_get needs for picks/now, and done.round there has to be ${made.round}\nlink: **[Answer 3 questions (about a minute)](https://example.com/page)**`,
   );
+  assert.match(fs.readFileSync(out, "utf8"), new RegExp(`"round":"${made.round}"`));
+  const again = await phonePicks(doc, { docs, folder });
+  assert.notEqual(again.round, made.round, "the same doc sent twice is two rounds");
 });

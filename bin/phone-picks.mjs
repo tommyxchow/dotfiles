@@ -15,9 +15,12 @@
 // loads when the picture is tapped. A picture above the options whose caption starts with an option's letter, like
 // "a. Floating controls", goes under that option.
 //
+// Done on the page keeps the picks in the page's own record, picks/now, under the round this prints, for a session to read
+// once "done" is typed in the chat. .claude/references/next-block.md says how.
+//
 // One private page is used for every round, under one name, so a round never shows as a page of its own. Its address is
 // the one line in ~/.local/state/hq/picks-page.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -186,7 +189,7 @@ export function linkFor(questions, url) {
   return `**[Answer ${n} question${n === 1 ? "" : "s"} (about ${long === 1 ? "a minute" : `${long} minutes`})](${url})**`;
 }
 
-export function htmlFor({ questions, settled }) {
+export function htmlFor({ questions, settled, round }) {
   // Lay out the same lines before packing the page, so it still works offline.
   const option = ({ said, ...o }) => ({
     ...o,
@@ -197,12 +200,14 @@ export function htmlFor({ questions, settled }) {
         tag: o.recommended && `<span class="rec">${RECOMMENDED}</span>`,
         reasons: said ? [`<div class="said">${said}</div>`] : [],
       },
-      (name, tag) => `${name} ${tag}`,
+      // A space that disappears where the line wraps, unlike a margin.
+      (name, tag) => `${name}\u2002${tag}`,
     ).join(""),
   });
   const data = JSON.stringify({
     questions: questions.map(({ words, options, ...q }) => ({ ...q, options: options.map(option) })),
     settled,
+    round,
     OWN,
     NOTE,
   }).replace(/</g, "\\u003c");
@@ -214,8 +219,8 @@ export function htmlFor({ questions, settled }) {
 // Runs in the page before its own script: stand-ins for the saved data, kept so a reload finds it, and for copying, which
 // would otherwise replace what this computer's clipboard holds. `refuse` is "new" or "both", for an app that won't copy.
 export const STAND_IN = `window.claude ??= { use: async (name) => name === "db" ? { doc: (at) => ({
-  get: async () => { const kept = sessionStorage.getItem(at); return { exists: kept !== null, data: () => JSON.parse(kept) }; },
-  set: async (value) => { if (window.failing) throw new Error("no"); sessionStorage.setItem(at, JSON.stringify(value)); } }) } : null };
+  onSnapshot: (next) => { setTimeout(() => { const kept = sessionStorage.getItem(at); next({ exists: kept !== null, data: () => JSON.parse(kept), metadata: { fromCache: false } }); }); },
+  set: async (value) => { if (window.hanging) await new Promise((done) => { window.land = done; }); if (window.failing) throw new Error("no"); sessionStorage.setItem(at, JSON.stringify(value)); } }) } : null };
 Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { if (window.refuse) throw new Error("no"); window.copied = text; } } });
 document.execCommand = () => { if (window.refuse === "both") return false; const e = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }); document.dispatchEvent(e); window.copied = e.clipboardData.getData("text/plain"); return true; };`;
 
@@ -323,6 +328,8 @@ export async function drawn(
   return Buffer.from(data, "base64");
 }
 
+const NEXT = 'document.getElementById("next").textContent',
+  SAID = 'document.getElementById("said").textContent';
 // Answers every question the way a thumb would, on each phone, and returns what went wrong. The first thing that does is
 // saved as a picture beside the page.
 export async function tryPage(browser, file, { questions }) {
@@ -363,6 +370,11 @@ export async function tryPage(browser, file, { questions }) {
       }
       await press(".head");
       await looks(`${q.id} once picked`);
+      // One that can't be undone takes no note.
+      if (q.alone) {
+        if (questions.length > 1) await press("#next");
+        continue;
+      }
       if (
         await js(
           'document.getElementById("note").getBoundingClientRect().bottom > document.getElementById("main").getBoundingClientRect().bottom + 1',
@@ -378,7 +390,7 @@ export async function tryPage(browser, file, { questions }) {
         const floor = phone.height - phone.top - phone.keys,
           { up, down, from } = await where();
         if (up < from - 1 || down > floor) await say(q.id, ["the keyboard covers the note"], true);
-        if (q === questions[0]) {
+        if (q === questions.find((one) => !one.alone)) {
           await js(`(async () => { const n = document.getElementById("note"), type = (words) => { n.value = words; n.dispatchEvent(new Event("input", { bubbles: true })); };
             for (let i = 1; i <= 30; i++) { type("four words at once ".repeat(i)); await new Promise(requestAnimationFrame); } })()`);
           const long = await where();
@@ -394,13 +406,28 @@ export async function tryPage(browser, file, { questions }) {
     }
     await until('!document.documentElement.classList.contains("typing")');
     await looks("the last screen");
+    const picked = (list) => list.map((q) => `${q.id}A`).join(" "),
+      check = (what, got, should) => {
+        if (got !== should) wrong.push(`${what} were ${got} instead of ${should} on ${phone.name}`);
+      };
     await press("#next");
-    await until(
-      'document.getElementById("next").textContent.startsWith("Copied") || document.getElementById("said").textContent !== ""',
-    );
-    const should = questions.map((q) => `${q.id}A`).join(" "),
-      got = await js("window.copied ?? null");
-    if (got !== should) wrong.push(`the copied answers were ${got} instead of ${should} on ${phone.name}`);
+    await until(`${NEXT}.startsWith("Saved") || /^(Couldn|Your)/.test(${SAID})`);
+    await looks("the last screen once saved");
+    const kept = await js('JSON.parse(sessionStorage.getItem("picks/now"))?.done ?? {}');
+    check("the saved answers", kept.picks, picked(questions.filter((q) => !q.alone)));
+    check("the ones left for the chat", kept.inChat ?? "", picked(questions.filter((q) => q.alone)));
+    await press("#copy");
+    await until(`document.getElementById("copy").textContent.startsWith("Copied") || ${SAID} !== ""`);
+    check("the copied answers", await js("window.copied ?? null"), picked(questions));
+    await js("window.failing = true");
+    if (questions.length > 1) await press(".row");
+    await press(".opt:not(.picked) .head");
+    await until(`${SAID}.startsWith("Couldn't")`);
+    await looks("a question when saving fails");
+    if (questions.length > 1) {
+      await press("#list");
+      await looks("the last screen when saving fails");
+    }
     wrong.push(...errors);
     cdp.close();
   }
@@ -473,6 +500,8 @@ export async function phonePicks(
     return null;
   });
   picks.warnings.push(...left);
+  // One per page made, so a Done from the page before never counts for this one.
+  picks.round = `${new Date().toISOString().slice(0, 16)} ${randomBytes(3).toString("hex")}`;
   const browser = await launchChrome(PHONES[0], chrome);
   try {
     fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -491,7 +520,7 @@ export async function phonePicks(
 }
 
 // What HQ needs to put the page up and send its link.
-export function report({ to, files = [], questions }, address = ADDRESS) {
+export function report({ to, files = [], questions, round }, address = ADDRESS) {
   let url = null;
   try {
     url = fs.readFileSync(address, "utf8").trim() || null;
@@ -501,6 +530,7 @@ export function report({ to, files = [], questions }, address = ADDRESS) {
     ...files.map(({ file, as }) => `attach: ${file} as ${as}`),
     `title: ${TITLE}`,
     url ? `update: ${url}` : `new: no page yet. Publish one with {"db":{}}, then save its address in ${address}`,
+    `read: once “done” is typed in the chat, get_artifact on that address gives the slug db_get needs for picks/now, and done.round there has to be ${round}`,
     `link: ${linkFor(questions, url ?? "<its address>")}`,
   ].join("\n");
 }

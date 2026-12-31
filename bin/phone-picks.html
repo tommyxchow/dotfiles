@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>__TITLE__</title>
-<meta name="claude:search" content="A short set of choices to answer one at a time on a phone. Tap an option, add a note under it if needed, then check every answer in one list and copy them. Quiet and card based, like a one-question survey or a decision checklist.">
+<meta name="claude:search" content="A short set of choices to answer one at a time on a phone. Tap an option, add a note under it if needed, then check every answer in one list and press Done. Quiet and card based, like a one-question survey or a decision checklist.">
 <!-- No viewport-fit=cover: the Claude iPhone app would then draw the page under its own top bar. -->
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <style>
@@ -35,6 +35,8 @@ header{padding:2px 16px 6px}
 #strip button{height:40px;display:grid;align-content:center;gap:4px}
 #strip i{display:grid;place-items:center;height:24px;border-radius:var(--corner);background:var(--edge);color:var(--dim);font:400 var(--small)/1 var(--font);transition:background-color .16s}
 #strip .done i{background:var(--main);color:var(--mainOn);font-weight:600;font-size:var(--lead)}
+/* Picked, but still to be typed in the chat. */
+#strip .typed i,.row .mark.typed{background:none;box-shadow:inset 0 0 0 1.5px var(--main);color:var(--main)}
 #strip svg{width:13px;height:13px}
 #strip button::after{content:"";height:3px;border-radius:var(--chip);background:var(--ink);opacity:0;transform:scaleX(.4);transition:opacity .16s,transform .2s var(--out)}
 #strip .here::after{opacity:1;transform:none}
@@ -58,14 +60,15 @@ pre{overflow-x:auto;background:var(--card);border-radius:var(--box);padding:12px
 .mark{display:grid;place-items:center;width:1.65rem;height:1.42rem;border-radius:var(--corner);font-weight:600;color:var(--main);transition:background-color .16s,color .16s}
 .mark svg{width:1rem;height:1rem}
 .said,.said p{color:var(--dim);font-size:var(--phone-body)}.said{margin-top:3px;transition:color .16s}.said :last-child{margin-bottom:0}
-.rec{display:inline-block;margin-left:.45em;color:var(--dim);font-size:var(--phone-summary);white-space:nowrap}
+.rec{display:inline-block;color:var(--dim);font-size:var(--phone-summary);white-space:nowrap}
 .opt:not(.own) .mark{background:var(--edge);color:var(--ink)}
 .opt.picked{background:var(--press);box-shadow:inset 0 0 0 1px var(--dim)}
 .opt.picked .mark{background:var(--ink);color:var(--page)}
 .own b{font-weight:400}
 h1+.opt{margin-top:18px}main>.pic{margin-bottom:18px}main>.pic:has(+.cap){margin-bottom:12px}
 .opt .pic{padding:0 8px 8px}.more-of{padding:0 16px 14px 14px;color:var(--dim);font-size:var(--phone-body)}.more-of>:last-child{margin-bottom:0}.more-of pre{background:var(--page);color:var(--ink)}.after{color:var(--dim);margin:18px 0 0}.row p{margin:0}
-.note{padding:0 8px 8px}
+.chat{margin:0 0 12px}.chat b{white-space:nowrap}
+.note{padding:0 8px 8px}#unsaved{display:none;margin:0;padding:6px 12px 0;color:var(--gone)}.typing #unsaved:not(:empty){display:block}
 /* 16px or more, or an iPhone zooms the page in when you tap it. Plain wrapping, so words already typed stay on their line. */
 textarea{display:block;width:100%;font:inherit;font-size:max(16px,1rem);color:inherit;background:var(--page);border:0;border-radius:var(--inset);padding:11px 12px;min-height:47px;resize:none;overflow:hidden;text-wrap-style:auto}
 textarea::placeholder{color:var(--dim);opacity:1}
@@ -85,17 +88,23 @@ textarea::placeholder{color:var(--dim);opacity:1}
 .row>svg{color:var(--dim);align-self:center;width:18px;height:18px}
 .fill{display:block;width:100%;min-height:48px;padding:10px 16px;margin:0 0 12px;color:var(--ink);font-weight:600;background:var(--card);border-radius:var(--box);transition:transform .12s var(--out)}
 details{color:var(--dim);margin-top:8px}summary{cursor:pointer;min-height:44px;padding:11px 0}details li{margin-bottom:6px}
-/* What the button copies, always on screen right above it. */
+/* What Copy copies, on the last screen right above it. */
 #text{margin:10px 16px 0;border:solid var(--card);border-width:11px 14px;background:var(--card);border-radius:var(--box);font-size:var(--phone-body);font-feature-settings:"tnum";overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;user-select:all;-webkit-user-select:all;text-wrap-style:auto}
+/* Shorter while a save has failed, since the words and buttons under it need the room. */
+#text.short{-webkit-line-clamp:2}
 #text.whole{display:block;max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
-#said{margin:0;padding:0 16px;font-size:var(--phone-body)}#said:not(:empty){padding-top:10px}
-#end{position:relative}footer{display:flex;gap:10px;padding:10px 16px var(--room)}
+#said{margin:0;padding:0 16px;font-size:var(--phone-body)}#said:not(:empty){padding-top:10px}#said.wrong{color:var(--gone)}
+#end{position:relative}footer{display:flex;flex-wrap:wrap;gap:10px;padding:10px 16px var(--room)}
 /* Says there's more below, only while there is. */
 #end::before{content:"";position:absolute;inset:-28px 0 auto;height:28px;background:linear-gradient(#0000,var(--page));opacity:0;pointer-events:none;transition:opacity .16s}
 header{position:relative;z-index:1}header::after{content:"";position:absolute;inset:auto 0 -20px;height:20px;background:linear-gradient(var(--page),#0000);opacity:0;pointer-events:none;transition:opacity .16s}.under header::after,.more #end::before{opacity:1}
 .keys footer{padding-bottom:10px}
 footer button{min-height:52px;padding:0 20px;font-weight:600;border-radius:var(--box);background:var(--card);display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s var(--out),background-color .16s,color .16s,opacity .16s}
-#next{flex:1}#next.go:enabled{background:var(--ink);color:var(--page)}
+/* Wide enough for Copied, so Done stays where it is. When a save fails it's the way out, on a line of its own. */
+#copy{min-width:calc(4.6rem + 30px);padding:0 12px}#copy.big{flex:1 0 100%;order:-1}
+#next{flex:1}#next.go:enabled,#copy.go{background:var(--ink);color:var(--page)}
+/* No longer a button: what to type stands out, in the height Done had, so nothing moves. */
+#next.saved{flex-direction:column;gap:1px;padding:4px 8px;line-height:1.2;background:none;color:var(--ink)}#next.saved b{font-size:var(--phone-body)}#next.saved b i{font-style:normal;white-space:nowrap}#next.saved span{display:flex;align-items:center;gap:5px;color:var(--dim);font-size:var(--phone-summary);font-weight:400}
 footer button:active:not(:disabled),.fill:active{transform:scale(.97)}
 button:disabled{color:var(--dim);cursor:default}
 @media(hover:hover) and (pointer:fine){.opt:not(.picked):hover,.row:hover,#list:hover,.fill:hover,footer button:not(.go):not(:disabled):hover{background:var(--press)}}
@@ -105,7 +114,7 @@ button:disabled{color:var(--dim);cursor:default}
 #app{max-width:min(760px,100vw - 2*var(--side))}
 header{display:flex;align-items:center;gap:4px 14px;padding-bottom:2px}.top{display:contents}#list{margin:0 -8px 7px auto;padding:0 8px;order:3}#where{margin-bottom:7px;color:var(--dim);font-size:var(--phone-body)}#strip{flex:1;grid-template-columns:repeat(var(--wide),minmax(0,1fr))}
 main{padding-top:6px;scroll-padding-top:8px}h1{font-size:var(--phone-heading);margin-bottom:6px}.why{margin-bottom:12px}
-footer{padding-top:6px}footer button{min-height:44px}#text{margin-top:6px;border-block-width:7px;-webkit-line-clamp:1}
+footer{padding-top:6px}footer button{min-height:44px}#copy.big{flex:1 1 0;order:0}#next.saved{flex-direction:row;gap:10px}#said:not(:empty){padding-top:6px}#text,#text.short{margin-top:6px;border-block-width:7px;-webkit-line-clamp:1}
 .typing header,.typing #end{display:none}
 }
 
@@ -122,14 +131,14 @@ dialog[open]{animation:in .2s var(--out)}@keyframes in{from{opacity:0;transform:
 <div id="app">
 <header><div class="top"><span id="where" role="status"></span><button id="list"><svg viewBox="0 0 256 256" aria-hidden="true"><!-- icon list --><path d="M76,64A12,12,0,0,1,88,52H216a12,12,0,0,1,0,24H88A12,12,0,0,1,76,64Zm140,52H88a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Zm0,64H88a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24ZM44,112a16,16,0,1,0,16,16A16,16,0,0,0,44,112Zm0-64A16,16,0,1,0,60,64,16,16,0,0,0,44,48Zm0,128a16,16,0,1,0,16,16A16,16,0,0,0,44,176Z"/></svg>Your answers</button></div><nav id="strip" aria-label="Questions"></nav></header>
 <main id="main"></main>
-<div id="end"><div id="text" hidden></div><p id="said" role="status"></p><footer><button id="back"></button><button id="next"></button></footer></div>
+<div id="end"><div id="text" hidden></div><p id="said" role="status"></p><footer><button id="back"></button><button id="copy"></button><button id="next"></button></footer></div>
 </div>
 <dialog id="big" aria-label="Picture"><p id="sharp" role="status"></p><button id="shut" aria-label="Close"><svg viewBox="0 0 256 256" aria-hidden="true"><!-- icon x --><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></svg></button><div id="pan"><img alt="" decoding="sync"></div></dialog>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 {
 // Every string in here that holds HTML was made by phone-picks.mjs from the doc. What's typed on the page only goes in as text.
-const { questions: Q, settled, OWN, NOTE } = JSON.parse(document.getElementById("data").textContent);
+const { questions: Q, settled, round, OWN, NOTE } = JSON.parse(document.getElementById("data").textContent);
 const $ = (id) => document.getElementById(id), root = document.documentElement, main = $("main"), N = Q.length;
 const still = matchMedia("(prefers-reduced-motion:reduce)"), OUT = "cubic-bezier(.23,1,.32,1)";
 const icon = (d) => `<svg viewBox="0 0 256 256" aria-hidden="true">${d}</svg>`;
@@ -139,23 +148,127 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 // `p` is the letter picked for each question, "own" for one in your own words and "" for one taken back, and `w` is what
 // was typed. Both go by the question's own words, so an answer outlives a page made again with other questions beside it.
-let S = { i: 0, p: {}, w: {} }, record = null, fromList = false, copied = false, refused = false, moved = false, came = -1;
-const note = (q) => (S.w[q.key] ?? "").replace(/\s+/g, " ").trim();
+let S = { i: 0, p: {}, w: {} }, record = null, arrived = false, fromList = false, copied = false, refused = false, moved = false, came = -1;
+// One that can't be undone takes a letter only. A limit or an answer in your own words has to be in what's typed in the chat.
+const note = (q) => (q.alone ? "" : (S.w[q.key] ?? "").replace(/\s+/g, " ").trim());
 const has = (q) => Boolean(S.p[q.key]) && (S.p[q.key] !== "own" || note(q) !== "");
 const left = () => Q.filter((q) => !has(q));
 const letter = (q) => (S.p[q.key] === "own" ? "" : S.p[q.key].toUpperCase());
+// What can't be undone is typed in the chat, so Done leaves it out.
+const typed = (q) => has(q) && Boolean(q.alone);
+const covered = () => reply((q) => has(q) && !typed(q));
+const code = (q, l = S.p[q.key]) => `${q.id}${l}`;
 // A number alone means the first option in a chat, so an answer in your own words says that it is one.
-const reply = () => Q.filter(has).map((q) => `${q.id}${letter(q) || " something else"}${note(q) ? ` (${note(q)})` : ""}`).join(" ");
+const reply = (which = has) => Q.filter(which).map((q) => `${q.id}${letter(q) || " something else"}${note(q) ? ` (${note(q)})` : ""}`).join(" ");
 
-// ---- remembering, so opening the page again loses nothing. It never says so when it can't, and nothing waits for it. ----
-let queue = Promise.resolve(), timer = 0;
-// Only this page's questions, so what an earlier round kept goes. One write at a time, or an older one could land last.
-const save = () => { const mine = (kept) => Object.fromEntries(Q.filter((q) => q.key in kept).map((q) => [q.key, kept[q.key]])); if (record) queue = queue.then(() => record.set({ p: mine(S.p), w: mine(S.w) })).catch(() => {}); };
-function changed() { moved = true; copied = refused = false; say(""); clearTimeout(timer); timer = setTimeout(save, 500); }
+// ---- remembering, so opening the page again loses nothing, and so the chat can read what Done stood for ----
+// `done` is that: its round, when it was pressed, the picks as Copy would write them, and in `inChat` the ones still to be
+// typed. Any change takes it out of the record, so a Done that's there is for the picks as they are.
+let done = null, undone = false;
+// `want` counts the saves asked for and `held` is the last one that landed. `lost` says this page has no record to save in,
+// and `trouble` is "failed", or "late" with no answer yet. `elsewhere` says another device just changed the answers.
+let want = 0, held = 0, busy = false, lost = false, trouble = "", waiting = 0, slow = false, timer = 0, elsewhere = false;
+const isSaved = () => Boolean(done) && held === want && !trouble;
+// The page shows the record with its own edits on top until they land: which field, like "p" and a question's key, and which
+// edit.
+const mine = new Map(), me = Math.random().toString(36).slice(2);
+let edits = 0, sent = 0;
+// A refused save brings the old record round again, a gap in the connection does too, and a save that was refused can still
+// land later. So only a record this page has never met is news. `heard` is what came from the record, `now` the last of it,
+// and `stands` is what the page takes to be there.
+const met = new Set(), heard = new Set();
+let now = "", stands = "", again = false;
+const name = (d) => (d?.by ? `${d.by} ${d.n}` : JSON.stringify(d ?? null));
+const wentBack = () => heard.has(stands) && now !== stands;
+const edit = (q, field, value) => { S[field][q.key] = value; mine.set(field + q.key, ++edits); };
+// About what the page's host says to wait for its data.
+const LONG = 10000;
+// Only this page's questions, so what an earlier round kept goes.
+const body = () => { const ours = (kept) => Object.fromEntries(Q.filter((q) => kept[q.key]).map((q) => [q.key, kept[q.key]])); return { round, p: ours(S.p), w: ours(S.w), ...(done && { done }) }; };
+const same = (d) => { const as = (x) => JSON.stringify([Q.map((q) => [x?.p?.[q.key] || "", x?.w?.[q.key] || ""]), x?.done?.at ?? ""]); return as(d) === as(body()); };
+const settle = (now) => { clearTimeout(waiting); waiting = 0; trouble = now; };
+const save = () => {
+  if (held === want) { slow = false; setTimeout(() => { slow = true; foot(); }, 400); }
+  want++; timer = 0;
+  if (lost) { settle(lost); return foot(); }
+  waiting ||= setTimeout(() => { waiting = 0; trouble = "late"; foot(); }, LONG);
+  write();
+};
+// One write at a time, or an older one could land last, and always of what's on the page by then. One that fails right away is
+// tried once more, but not one that took long, since another device may have saved since.
+async function write() {
+  if (busy || !record || lost || held === want) return;
+  busy = true;
+  let put = null, at = 0, last = 0;
+  for (let go = 0; go < 2 && !put; go++) {
+    if (go) await new Promise((next) => setTimeout(next, 300 + Math.random() * 500));
+    if (lost || (go && trouble === "late")) break;
+    at = want; last = edits;
+    const next = { ...body(), by: me, n: ++sent };
+    met.add(name(next));
+    try { await record.set(next); put = next; } catch {}
+  }
+  busy = false;
+  if (lost) return foot();
+  if (put) {
+    held = at; stands = name(put);
+    for (const [field, edit] of mine) if (edit <= last) mine.delete(field);
+    // What came in meanwhile is on the page, and this write may have replaced it in the record, or been replaced.
+    if (held === want && !timer && (!same(put) || wentBack())) want++;
+    if (held === want) settle("");
+  } else if (held !== want) settle("failed");
+  foot();
+  if (put ? held !== want : want > at) write();
+}
+// What the record holds, each time it's heard.
+function see(d) {
+  // A late save of a round before this one isn't news either.
+  const first = !arrived, news = first || (!met.has(name(d)) && !(d?.round < round));
+  arrived = true; now = name(d); met.add(now); heard.add(now);
+  if (d?.round > round) return gone("old");
+  if (news) take(d, !first);
+  if (now === stands) again = false;
+  if (!busy && !timer) {
+    if (d && same(d)) { mine.clear(); held = want; stands = now; settle(""); }
+    // An older save landed over what stood here, so what's on the page goes in again. When what stood here was never heard,
+    // the record may only be told late, so that's done once.
+    else if (!news && held === want && now !== stands && (heard.has(stands) || !again)) { again = !heard.has(stands); if (!done && d?.done?.round === round) undone = true; save(); }
+  }
+  foot();
+  if (news) write();
+}
+function take(d, other) {
+  const before = reply(), theirs = d?.done?.round === round ? d.done : null;
+  // A Done from another device is newer than what this page hasn't saved.
+  if (other && theirs) mine.clear();
+  if (d) for (const field of ["p", "w"]) for (const { key } of Q) if (!mine.has(field + key)) { if (d[field]?.[key]) S[field][key] = d[field][key]; else delete S[field][key]; }
+  const after = reply(), fits = (x) => x?.picks === covered() && (x.inChat ?? "") === reply(typed);
+  if (after !== before) { copied = refused = false; elsewhere = other; }
+  // Done was pressed for the answers it could see, and once it's in the record it has to stay there.
+  if (done && (!fits(done) || (held === want && theirs?.at !== done.at))) { done = null; undone = true; }
+  if (!done && theirs) { if (fits(theirs) && !timer) { done = theirs; undone = false; } else undone = true; }
+  stands = now;
+  if (!other && !moved) S.i = resume();
+  if (document.activeElement === area) {
+    const words = S.w[Q[S.i].key] ?? "";
+    if (area.value !== words) { area.value = words; grow(); }
+    mark(true); top();
+  } else if (!other || after !== before) { draw(); if (!other && !moved) main.scrollTop = 0; }
+}
+function finish() {
+  clearTimeout(timer); timer = 0;
+  const inChat = reply(typed);
+  done = { round, at: new Date().toISOString(), picks: covered(), ...(inChat && { inChat }) };
+  undone = elsewhere = false; trouble = "";
+  save(); foot();
+}
+function changed() {
+  moved = true; copied = refused = false; clearTimeout(timer); timer = 0;
+  // Taking Done back can't wait, since "done" in the chat would still count.
+  if (done) { done = null; undone = true; save(); } else timer = setTimeout(save, 500);
+}
 // The half second may never come once the page is put away.
 document.addEventListener("visibilitychange", () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; save(); } });
-// What was kept before fills in only what this page has no word on.
-const take = (d) => { S.p = { ...d?.p, ...S.p }; S.w = { ...d?.w, ...S.w }; };
 const resume = () => { const at = Q.findIndex((q) => !has(q)); return at < 0 ? N : at; };
 
 // ---- copying ----
@@ -173,16 +286,28 @@ function older(text) {
 // Asked for in the press itself, since a phone refuses it a moment later. A page inside an app can be refused either way.
 async function copy() {
   const text = reply();
-  say("");
+  // The older way selects these words, so they have to be there.
+  $("text").textContent = text; $("text").hidden = false;
   let ok = false;
   try { ok = await within(800, navigator.clipboard.writeText(text).then(() => true)); } catch {}
   ok ||= older(text);
   if (text !== reply()) return;
   copied = Boolean(ok);
-  if (ok) getSelection().removeAllRanges(); else say("Couldn't copy. Press and hold the text above, then choose Copy in the menu.");
+  if (ok) getSelection().removeAllRanges();
   refused = !ok; foot();
 }
-function say(words) { $("said").textContent = words; }
+// The one line above the buttons.
+// Whether an earlier Done may still be in the record: a save failed or isn't back yet, or the record isn't read.
+const unsafe = () => Boolean(trouble) || (held !== want && slow && (Boolean(done) || undone || !arrived));
+function said() {
+  const any = Q.some(has);
+  if (refused) return `Couldn't copy. Press and hold the text above, then choose Copy in the menu.${unsafe() ? " Don't type “done”, since your answers aren't saved." : ""}`;
+  if (trouble === "old") return "This page has been replaced, so don't type “done”. Open it again for the newest questions.";
+  if (trouble) return `${trouble === "late" ? "Your answers still aren't saved, so don't type “done” yet." : "Couldn't save your answers, so don't type “done”."}${any ? " Copy them and paste them in the chat instead." : ""}`;
+  if (unsafe()) return "Still saving, so don't type “done” yet.";
+  if (elsewhere) return `Your answers changed on another device${undone && any ? ", so check them and press Done again" : ""}.`;
+  return undone && any ? `You changed an answer after Done, so press Done again${Q[S.i] && N > 1 ? " in Your answers" : ""}.` : "";
+}
 
 // ---- drawing ----
 function top() {
@@ -193,7 +318,7 @@ function top() {
   document.querySelector(".top").hidden = N === 1;
   [...$("strip").children].forEach((b, i) => {
     const q = Q[i], done = has(q), mark = done ? letter(q) || PEN : q.id;
-    b.className = `${done ? "done" : ""} ${i === S.i ? "here" : ""}`;
+    b.className = `${done ? "done" : ""} ${typed(q) ? "typed" : ""} ${i === S.i ? "here" : ""}`;
     if (b.dataset.mark !== mark) { b.dataset.mark = mark; b.firstChild.innerHTML = mark; }
     b.setAttribute("aria-label", `Question ${i + 1}, ${done ? `answered ${letter(q) || "in your own words"}` : "not answered"}`);
     if (i === S.i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
@@ -202,34 +327,47 @@ function top() {
 // Where Next goes: on to the next one, or from the list back to it, by way of the others left when this one was.
 function ahead() { const next = fromList === "left" ? Q.findIndex((q, i) => i > S.i && !has(q)) : -1; return !fromList ? S.i + 1 : next < 0 ? N : next; }
 function foot() {
-  const back = $("back"), next = $("next"), q = Q[S.i], n = N - left().length;
-  const out = (!q || N === 1) && n > 0;
+  const back = $("back"), next = $("next"), copy = $("copy"), q = Q[S.i], n = N - left().length, last = !q || N === 1;
+  const out = (last || refused) && n > 0, words = said();
   // Written only when it changed, since writing it again would drop what's selected.
-  $("text").className = refused ? "whole" : ""; $("text").hidden = !out; if (out && $("text").textContent !== reply()) $("text").textContent = reply();
+  $("text").className = refused ? "whole" : trouble ? "short" : ""; $("text").hidden = !out; if (out && $("text").textContent !== reply()) $("text").textContent = reply();
+  if ($("said").textContent !== words) $("said").textContent = words;
+  $("said").className = refused || trouble ? "wrong" : "";
+  // The keyboard covers that line, so a short one goes under the note.
+  const short = unsafe() ? "Not saved, so don't type “done” yet." : "";
+  if (unsaved.textContent !== short) { unsaved.textContent = short; if (short) clear(); }
+  copy.hidden = !n || !(last || trouble);
+  copy.className = trouble ? "big go" : "";
+  copy.innerHTML = copied ? `${CHECK}${trouble ? "Copied. Paste it in the chat." : "Copied"}` : trouble ? "Copy my answers" : "Copy";
   let go, off = false;
-  if (q && N > 1) {
+  next.hidden = false;
+  if (!last) {
     back.hidden = Boolean(fromList); back.innerHTML = `${BACK}Back`; back.disabled = S.i === 0;
     const home = fromList && ahead() === N;
     go = has(q) || home;
-    next.textContent = home ? "Back to your answers" : !fromList && S.i === N - 1 ? "See your answers" : go ? "Next" : "Skip";
+    if (trouble) go = false;
+    next.textContent = home ? "Back to your answers" : !fromList && S.i === N - 1 ? "See your answers" : has(q) ? "Next" : "Skip";
   } else {
-    back.hidden = true; go = !refused; off = !n;
-    next.innerHTML = copied ? `${CHECK}Copied. Paste it in the chat.` : refused ? "Try again" : N > 1 ? "Copy my answers" : "Copy my answer";
+    back.hidden = true; go = !trouble; off = !n || isSaved();
+    // With no record, or a save still out, trying again can't help.
+    next.hidden = Boolean(trouble) && (lost || busy || !record);
+    next.innerHTML = isSaved() ? `<span>${CHECK}Saved</span><b>Type <i>“${["done", ...Q.filter(typed).map((x) => esc(code(x)))].join(" ")}”</i> in the chat</b>` : trouble ? "Try again" : done && slow ? "Saving…" : "Done";
   }
-  next.className = go ? "go" : ""; next.disabled = off;
+  next.className = `${go ? "go" : ""} ${last && isSaved() ? "saved" : ""}`; next.disabled = off;
 }
 // Several above the options say what each one is, since only one of them may be how it looks today.
 const named = (list) => list.map((p) => pics([p]) + (list.length > 1 && p.alt ? `<p class="cap">${esc(p.alt)}</p>` : "")).join("");
 const pics = (list = []) => list.map((p) => `<button class="pic" aria-label="Open the picture larger${p.alt ? `: ${esc(p.alt)}` : ""}"><img src="${p.src}" alt="${esc(p.alt)}"${p.full ? ` data-full="${esc(p.full)}" data-wide="${p.wide}"` : p.small ? " data-small" : ""}><span>${LARGER}</span></button>`).join("");
 function question(q) {
   const options = q.options.map((o) => `<div class="opt" data-l="${o.letter}"><button class="head"><span class="mark">${o.letter.toUpperCase()}</span><span>${o.lines}</span></button>${o.more ? `<div class="more-of">${o.more}</div>` : ""}${pics(o.pictures)}</div>`).join("");
-  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${named(q.pictures)}${options}<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>${OWN}</b></span></button></div>${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
+  const words = q.alone ? `<p class="chat">Type this one in the chat: ${q.options.map((o) => `<b>${code(q, o.letter)}</b>`).join(", ")} or your own words.</p>` : "";
+  return `<h1><span class="n">${q.id}</span>${q.title}</h1>${q.why ? `<div class="why">${q.why}</div>` : ""}${named(q.pictures)}${words}${options}${q.alone ? "" : `<div class="opt own" data-l="own"><button class="head"><span class="mark">${PEN}</span><span><b>${OWN}</b></span></button></div>`}${q.after ? `<div class="after">${q.after}</div>` : ""}${pics(q.afterPictures)}`;
 }
 function list() {
   const open = left(), easy = open.filter((q) => !q.alone && q.options.some((o) => o.recommended));
   const rows = Q.map((q, i) => {
     const mine = has(q), own = S.p[q.key] === "own", o = q.options.find((x) => x.letter === S.p[q.key]);
-    return `<button class="row" data-i="${i}"><span class="mark">${mine ? letter(q) || PEN : ""}</span><span><small>${q.id} ${q.title}</small>${mine ? `<b>${own ? esc(note(q)) : o.name || o.said}</b>` : '<b class="no">Not answered</b>'}${mine && !own && note(q) ? `<span class="w">${esc(note(q))}</span>` : ""}</span>${ON}</button>`;
+    return `<button class="row" data-i="${i}"><span class="mark ${typed(q) ? "typed" : ""}">${mine ? letter(q) || PEN : ""}</span><span><small>${q.id} ${q.title}</small>${mine ? `<b>${own ? esc(note(q)) : o.name || o.said}</b>` : '<b class="no">Not answered</b>'}${mine && !own && note(q) ? `<span class="w">${esc(note(q))}</span>` : ""}${typed(q) ? `<span class="w">You type this one in the chat</span>` : ""}</span>${ON}</button>`;
   }).join("");
   const ids = easy.map((q) => q.id), one = easy[0]?.options.find((o) => o.recommended);
   const take = ids.length === 1 ? `Take ${ids[0]}${one.letter.toUpperCase()}${one.name ? `, ${one.name}` : ""}` : ids.length < 4 ? `Take the recommended picks for ${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}` : ids.length === open.length ? `Take the recommended picks for all ${ids.length} left` : `Take the recommended picks for ${ids.length} of the ${open.length} left`;
@@ -238,24 +376,26 @@ function list() {
 }
 // What's typed for the question on screen: one field that moves under whichever option is picked.
 const field = Object.assign(document.createElement("div"), { className: "note" });
-field.innerHTML = '<textarea id="note" rows="1" enterkeyhint="done"></textarea>';
-const area = field.firstChild;
+field.innerHTML = '<textarea id="note" rows="1" enterkeyhint="done"></textarea><p id="unsaved" aria-hidden="true"></p>';
+const area = field.firstChild, unsaved = field.lastChild;
 const grow = () => { area.style.height = "auto"; area.style.height = `${area.scrollHeight}px`; };
-function mark() {
+// A note that's being typed stays where it is, since moving it would close the keyboard, and moves once it's left.
+function mark(typing = false) {
   const q = Q[S.i], l = S.p[q.key];
-  for (const o of main.querySelectorAll(".opt")) { const on = o.dataset.l === l; o.classList.toggle("picked", on); o.firstChild.setAttribute("aria-pressed", on); if (on) o.append(field); }
-  if (!l) field.remove();
+  for (const o of main.querySelectorAll(".opt")) { const on = o.dataset.l === l; o.classList.toggle("picked", on); o.firstChild.setAttribute("aria-pressed", on); if (on && !q.alone && !typing) o.append(field); }
+  if (typing) return;
+  if (!l || q.alone) field.remove();
   area.placeholder = l === "own" ? OWN : NOTE;
   area.setAttribute("aria-label", l === "own" ? "Your answer" : `A note on ${q.id}${(l ?? "").toUpperCase()}`);
   area.value = S.w[q.key] ?? "";
   if (l) grow();
 }
 const more = () => { root.classList.toggle("more", main.scrollHeight - main.scrollTop - main.clientHeight > 32); root.classList.toggle("under", main.scrollTop > 4); };
-function draw() { typed(false); field.remove(); main.innerHTML = Q[S.i] ? question(Q[S.i]) : list(); if (Q[S.i]) mark(); top(); foot(); more(); }
+function draw() { keysUp(false); field.remove(); main.innerHTML = Q[S.i] ? question(Q[S.i]) : list(); if (Q[S.i]) mark(); top(); foot(); more(); }
 // Forward comes in from the right and back from the left, so the way it moves says which way you went.
 function show(i, way = Math.sign(i - S.i)) {
   if (i === N && Q[S.i]) came = S.i;
-  S.i = Math.max(0, Math.min(N, i)); moved = true; copied = refused = false; say(""); draw(); main.scrollTop = 0; more();
+  S.i = Math.max(0, Math.min(N, i)); moved = true; copied = refused = false; draw(); main.scrollTop = 0; more();
   const from = still.matches ? { opacity: 0 } : { opacity: 0, transform: `translateX(${way * 24}px)` };
   main.animate([from, { opacity: 1, transform: "none" }], { duration: 220, easing: OUT });
 }
@@ -275,8 +415,9 @@ for (const [name, most] of [["--tall", 10], ["--wide", 16]]) $("strip").style.se
 $("strip").onclick = (e) => { const b = e.target.closest("button"); if (b) { fromList = false; show([...$("strip").children].indexOf(b)); } };
 $("list").onclick = () => { fromList = false; show(Q[S.i] ? N : came); };
 $("back").onclick = () => show(S.i - 1);
+$("copy").onclick = copy;
 $("next").onclick = () => {
-  if (!Q[S.i] || N === 1) return copy();
+  if (!Q[S.i] || N === 1) return finish();
   const to = ahead(), way = fromList && to === N ? -1 : 1;
   if (to === N) fromList = false;
   show(to, way);
@@ -286,10 +427,10 @@ main.onclick = (e) => {
   if (!b || e.target.closest("a")) return;
   if (b.className === "pic") return larger(b.querySelector("img"));
   if (b.className === "row") { fromList = N > 1 && (has(Q[+b.dataset.i]) ? "one" : "left"); return show(+b.dataset.i, -1); }
-  if (b.className === "fill") { for (const q of left()) { const o = !q.alone && q.options.find((x) => x.recommended); if (o) S.p[q.key] = o.letter; } changed(); return draw(); }
+  if (b.className === "fill") { for (const q of left()) { const o = !q.alone && q.options.find((x) => x.recommended); if (o) edit(q, "p", o.letter); } changed(); return draw(); }
   if (b.className !== "head") return;
   const q = Q[S.i], l = b.parentNode.dataset.l;
-  S.p[q.key] = S.p[q.key] === l ? "" : l;
+  elsewhere = false; edit(q, "p", S.p[q.key] === l ? "" : l);
   changed(); foot(); slide(() => { mark(); if (S.p[q.key]) field.scrollIntoView({ block: "nearest" }); }); top(); more();
   if (S.p[q.key] === "own") area.focus({ preventScroll: true });
 };
@@ -297,25 +438,30 @@ main.addEventListener("scroll", () => { moved ||= main.scrollTop > 0; more(); },
 new ResizeObserver(more).observe(main);
 main.addEventListener("load", more, true);
 area.oninput = () => {
-  S.w[Q[S.i].key] = area.value; changed(); grow(); top(); foot();
-  const under = area.getBoundingClientRect().bottom - above();
-  if (root.classList.contains("typing") && under > 0) main.scrollBy(0, under);
+  edit(Q[S.i], "w", area.value); changed(); grow(); top(); foot();
+  clear();
 };
+// What's typed, and the word below it on a failed save, stay above the keyboard.
+function clear() {
+  const under = (unsaved.offsetHeight ? unsaved : area).getBoundingClientRect().bottom - above();
+  if (root.classList.contains("typing") && under > 0) main.scrollBy(0, under);
+}
 area.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); area.blur(); } };
 // The keyboard covers the bottom half of a phone, or more of one on its side, and a page inside an app isn't told. So the
 // option goes to the top, or only its note when both don't fit above the keyboard.
 const coarse = matchMedia("(pointer:coarse)");
 const above = () => innerHeight * (innerHeight > 430 ? .5 : .32);
 let typing = 0;
-function typed(on) { clearTimeout(typing); root.classList.toggle("typing", on); more(); }
+function keysUp(on) { clearTimeout(typing); root.classList.toggle("typing", on); more(); }
 area.onfocus = () => {
   if (!coarse.matches) return;
-  typed(true);
+  keysUp(true);
+  if (unsaved.offsetHeight) return clear();
   const opt = field.parentNode, tall = main.getBoundingClientRect().top + parseFloat(getComputedStyle(main).scrollPaddingTop) + area.getBoundingClientRect().bottom - opt.getBoundingClientRect().top;
   (tall > above() ? field : opt).scrollIntoView({ block: "start", behavior: still.matches ? "auto" : "smooth" });
 };
 // A moment later, so what you tap next doesn't move from under your finger.
-area.onblur = () => { typing = setTimeout(typed, 200, false); };
+area.onblur = () => { typing = setTimeout(() => { keysUp(false); if (field.isConnected && !field.closest(".picked")) mark(); }, 200); };
 // Where the page is told, the buttons stay above the keyboard too.
 const seen = window.visualViewport;
 seen?.addEventListener("resize", () => { const keys = seen.scale === 1 && innerHeight - seen.height > 120; root.classList.toggle("keys", keys); $("app").style.height = keys ? `${seen.height}px` : ""; });
@@ -389,25 +535,35 @@ $("pan").onclick = (e) => {
 
 // ---- starting ----
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => S);
+hot?.snapshot?.(() => ({ ...S, mine: [...mine.keys()] }));
 // An open page that's updated starts over with what was on it.
-function start(kept) { take(kept); if (kept?.p) { S.i = Math.min(resume(), kept.i ?? 0); moved = true; } draw(); }
+function start(kept) {
+  if (kept?.p) {
+    // Only what hadn't landed yet is this page's own, and the record wins on the rest, also when it came first.
+    if (!arrived) { S.p = { ...kept.p }; S.w = { ...kept.w }; }
+    for (const field of kept.mine ?? []) { S[field[0]][field.slice(1)] = kept[field[0]]?.[field.slice(1)]; mine.set(field, ++edits); }
+    S.i = Math.min(resume(), kept.i ?? 0); moved = true;
+    // A Done that came before these is for other picks.
+    if (mine.size) { if (done) { done = null; undone = true; } save(); }
+  }
+  draw();
+}
 if (hot?.ready) hot.ready(start); else start(hot?.data);
+// Nowhere to save, so a save that was asked for has failed. An "old" page has questions of a round that's been replaced.
+const gone = (why = "failed") => { lost = why; if (why === "old") done = null; if (why === "old" || held !== want) settle(why); foot(); };
 (async () => {
   const db = await window.claude?.use?.("db");
-  if (!db) return;
-  const doc = db.doc("picks/now"), kept = await doc.get();
-  // Nothing in a saved copy doesn't mean nothing is kept, so it isn't written over.
-  if (!kept.exists && kept.metadata?.fromCache) return;
-  record = doc;
-  const touched = moved, before = reply();
-  take(kept.exists ? kept.data() : null);
-  if (reply() !== before) { copied = refused = false; say(""); }
-  if (touched) save(); else S.i = resume();
-  if (document.activeElement !== area) { draw(); if (!touched) main.scrollTop = 0; return; }
-  // Someone is typing: the field stays where it is, and shows what was kept for it only when it's empty.
-  if (!area.value) { area.value = S.w[Q[S.i].key] ?? ""; grow(); }
-  top(); foot();
-})().catch(() => {});
+  if (!db) return gone();
+  const doc = db.doc("picks/now");
+  // One that ends is asked for again once, and after that this page can't know what it would write over.
+  const hear = (again) => doc.onSnapshot((now) => {
+    // A copy kept from an earlier visit can be older than what another device saved. The real one follows it.
+    if (lost || now.metadata?.fromCache || now.metadata?.hasPendingWrites) return;
+    const back = !record;
+    record = doc; see(now.exists ? now.data() : null);
+    if (back) write();
+  }, () => { record = null; if (again) setTimeout(() => hear(false), 1000); else gone(); });
+  hear(true);
+})().catch(() => gone());
 }
 </script></body></html>
