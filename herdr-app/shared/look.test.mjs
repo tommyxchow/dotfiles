@@ -1,7 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { LOOKS, ROLES, SPACES, codeColors, dress, inkOn, lookOf, named, onLane } from "./look.js";
+import {
+  LOOKS,
+  ROLES,
+  SPACES,
+  codeColors,
+  dress,
+  inkOn,
+  lookOf,
+  named,
+  onLane,
+  onSelected,
+  stepsBack,
+} from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -265,3 +277,65 @@ function eachColor(base) {
   }
   same(dress(on(base)), "one that's dressed already");
 }
+
+test("words that step back, and a state's words on a picked row, can still be read", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme),
+      { onOver, card } = lookOf(t);
+    for (const under of ["chrome", "background"]) {
+      const row = on(t[under], onOver);
+      for (const role of [
+        "foreground",
+        "muted",
+        "dim",
+        "needs_words",
+        "working_words",
+        "changed_words",
+        "changed",
+        "added_words",
+        "removed",
+        "renamed",
+        "nearly_full_words",
+        "finished_words",
+      ])
+        assert.ok(
+          contrast(onSelected(t)[role], row) >= 4.5,
+          `${name}: ${role} on a picked row on ${under} is ${contrast(onSelected(t)[role], row)}`,
+        );
+      for (const [where, ground] of Object.entries({ page: t[under], card: on(t[under], card), row }))
+        for (const role of ["foreground", "muted", "dim", "added_words", "removed", "changed"])
+          assert.ok(
+            contrast(stepsBack(t)[role], ground) >= 4.5,
+            `${name}: ${role} stepped back on ${under}'s ${where} is ${contrast(stepsBack(t)[role], ground)}`,
+          );
+    }
+    assert.ok(
+      contrast(t.foreground, t.background) > 1.4 * contrast(stepsBack(t).foreground, t.background),
+      `${name}: it's quieter`,
+    );
+  }
+});
+
+const sources = () =>
+  readdirSync(new URL("../", import.meta.url), { recursive: true })
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => /^(shared|mods\/[^/]+)\/[^/]+\.js$/.test(file) && file !== "shared/look.js")
+    .flatMap((file) =>
+      readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
+        .split("\n")
+        .map((line, i) => [`${file}:${i + 1}`, line]),
+    );
+
+test("a fade and the height of a line have a name in look.js", () => {
+  // The marks between a file's lines, and the bars that stand for words, are lines and boxes, with no words in them.
+  const DRAWN = /^(mods\/tc-files\/code-view|shared\/page)\.js:/,
+    typed = sources().filter(
+      ([at, line]) =>
+        (/\.opacity\((?:[^()]*\? )?0?\.\d|\.opacity\([^()]*: 0\.\d/.test(line) && !DRAWN.test(at)) ||
+        /\.line_height\((?:"\d+px"|\d+\.\d|\d+ \/ \d+)/.test(line),
+    );
+  assert.deepEqual(
+    typed.map(([at, line]) => `${at} ${line.trim()}`),
+    [],
+  );
+});

@@ -18,7 +18,20 @@ import { Pointed, dayColumns, hue } from "./shared/charts.js";
 import { lengthOn } from "./shared/clip-mark.js";
 import { isVideo, splitBlocks } from "./shared/markdown.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
-import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
+import {
+  TEXT,
+  isDark,
+  lookOf,
+  mix,
+  typeSize,
+  textStyle,
+  tallAt,
+  LINE_TALL,
+  SUMMARY_TALL,
+  subheadingLine,
+  SMALL_TALL,
+  INTRO_TALL,
+} from "./shared/look.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import { lights, lightsWords, loadedIn } from "./shared/motion.js";
 import { boxEdge, cornersOver, sectioned, pictureBlock, titled as titleFace } from "./shared/page.js";
@@ -88,14 +101,14 @@ const evenly = (el, words, px, room) =>
     ),
   );
 const said = (t, words, px = typeSize.summary) =>
-  div().text_size(px).line_height(1.5).text_color(t.muted).child(set(words));
+  div().text_size(px).line_height(tallAt(px)).text_color(t.muted).child(set(words));
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
 // As many of these as are read at a glance, each whole.
 const UNDER = 230;
 const underOf = ([first, ...more]) =>
   more.reduce((all, one) => (all.length + one.length < UNDER ? `${all} ${one}` : all), first);
-const named = (t, words) => div().text_size(TEXT).line_height("20px").text_color(t.muted).child(words);
+const named = (t, words) => div().text_size(TEXT).line_height(LINE_TALL).text_color(t.muted).child(words);
 const hourOf = (hour) => `${hour % 12 || 12}${hour < 12 ? "am" : "pm"}`;
 const list = (items) => (items.length ? items : null);
 
@@ -656,7 +669,7 @@ export class TodayFront {
                     .flex_none()
                     .items_center()
                     .text_size(TEXT)
-                    .line_height("20px")
+                    .line_height(LINE_TALL)
                     .gap(6)
                     .map(textStyle.label)
                     .text_color(t.foreground)
@@ -753,7 +766,7 @@ export class TodayFront {
           ? `Couldn’t read ${late.join(" and ")}, so pull requests there may be behind.`
           : `Up to date at ${clock(at)}`;
     const quiet = (words) =>
-      div().max_w(room).text_size(TEXT).line_height("20px").text_color(t.muted).child(set(words));
+      div().max_w(room).text_size(TEXT).line_height(LINE_TALL).text_color(t.muted).child(set(words));
     return h_flex()
       .flex_wrap()
       .items_center()
@@ -838,7 +851,7 @@ export class TodayFront {
                   on,
                   `front-line-plan-${i}`,
                   question ? { says: question.title, question } : item,
-                  div().text_size(typeSize.summary).text_color(t.foreground).line_height(1.45),
+                  div().text_size(typeSize.summary).text_color(t.foreground).line_height(SUMMARY_TALL),
                 ),
               ),
           )
@@ -1000,7 +1013,7 @@ export class TodayFront {
               drawn
                 ? div()
                     .text_size(typeSize.feature)
-                    .line_height(1.3)
+                    .line_height(subheadingLine)
                     .map(textStyle.title)
                     .text_color(t.foreground)
                     .child(set(within(one.title, typeSize.feature, column, 2)))
@@ -1124,7 +1137,7 @@ export class TodayFront {
                 .child(set(within(head, typeSize.feature, wide, 4)))
             : div()
                 .text_size(typeSize.summary)
-                .line_height(1.4)
+                .line_height(SUMMARY_TALL)
                 .map(textStyle.name)
                 .text_color(t.foreground)
                 .child(set(within(head, typeSize.summary, wide, 3))),
@@ -1218,7 +1231,7 @@ export class TodayFront {
               .min_w(0)
               .truncate()
               .text_size(TEXT)
-              .line_height("20px")
+              .line_height(LINE_TALL)
               .text_color(on?.titles.length ? t.foreground : t.muted)
               .child(says),
           ),
@@ -1248,7 +1261,7 @@ export class TodayFront {
                       .left(slots[i].x)
                       .whitespace_nowrap()
                       .text_size(typeSize.small)
-                      .line_height("16px")
+                      .line_height(SMALL_TALL)
                       .text_color(t.muted)
                       .child(hourOf(hour)),
                   ],
@@ -1279,7 +1292,9 @@ export class TodayFront {
     return v_flex()
       .items_start()
       .child(named(t, name))
-      .child(div().pt(8).text_size(typeSize.intro).line_height(1.45).text_color(t.foreground).child(set(first.says)))
+      .child(
+        div().pt(8).text_size(typeSize.intro).line_height(INTRO_TALL).text_color(t.foreground).child(set(first.says)),
+      )
       .children(
         first.link
           ? [
@@ -1325,7 +1340,7 @@ export class TodayFront {
                 .min_w(0)
                 .gap(10)
                 .text_size(typeSize.summary)
-                .line_height("24px")
+                .line_height(SUMMARY_TALL)
                 .child(div().min_w(0).truncate().text_color(t.foreground).child(set(one.title)))
                 .children(
                   one.says ? [div().flex_none().max_w("45%").truncate().text_color(t.muted).child(set(one.says))] : [],
@@ -1375,7 +1390,7 @@ export class TodayFront {
             on,
             `front-line-${id}-${i}`,
             one,
-            div().text_size(typeSize.summary).line_height(1.5).text_color(on.t.foreground),
+            div().text_size(typeSize.summary).line_height(SUMMARY_TALL).text_color(on.t.foreground),
           ),
         ),
       );
@@ -1403,11 +1418,21 @@ export class TodayFront {
       .max_w(640)
       .child(named(t, TIP))
       .child(
-        this.line(on, "front-tip", first, div().text_size(typeSize.intro).line_height(1.45).text_color(t.foreground)),
+        this.line(
+          on,
+          "front-tip",
+          first,
+          div().text_size(typeSize.intro).line_height(INTRO_TALL).text_color(t.foreground),
+        ),
       )
       .children(
         more.map((one, i) =>
-          this.line(on, `front-tip-${i}`, one, div().text_size(typeSize.summary).line_height(1.5).text_color(t.muted)),
+          this.line(
+            on,
+            `front-tip-${i}`,
+            one,
+            div().text_size(typeSize.summary).line_height(SUMMARY_TALL).text_color(t.muted),
+          ),
         ),
       );
   }
@@ -1460,7 +1485,7 @@ export class TodayFront {
               .child(
                 div()
                   .text_size(typeSize.summary)
-                  .line_height(1.5)
+                  .line_height(SUMMARY_TALL)
                   .text_color(t.foreground)
                   .child(set(within(title, typeSize.summary, column, 2))),
               ),

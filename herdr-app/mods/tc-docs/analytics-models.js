@@ -4,7 +4,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { SMALL } from "./shared/charts.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { byName, compact, thousands } from "./shared/format.js";
-import { TEXT, textStyle, typeSize } from "./shared/look.js";
+import { TEXT, textStyle, typeSize, WORDS_TALL } from "./shared/look.js";
 import { pretty } from "./shared/pretty.js";
 import { tipOn } from "./shared/tip.js";
 import { isModelName } from "./shared/usage.js";
@@ -173,7 +173,7 @@ export function modelsDrawn(t, span, room, split, end) {
     measured = rows.some((row) => row.calls !== null),
     unknown = span.usage?.unpriced || rows.some((row) => row.unpriced),
     gap = rows.some((row) => row.calls === null),
-    note = (s) => div().text_size(TEXT).line_height("18px").text_color(t.muted).child(pretty(s)),
+    note = (s) => div().text_size(TEXT).line_height(WORDS_TALL).text_color(t.muted).child(pretty(s)),
     title = (s) => div().text_size(typeSize.lead).map(textStyle.section).text_color(t.foreground).child(pretty(s));
   function emptyMessage() {
     if (span.usage?.waits) return "Claude Code usage is still loading.";

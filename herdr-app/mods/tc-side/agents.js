@@ -97,7 +97,7 @@ import { LEAVE, LEAVE_GAP, leaveControl, leaveFor, leaveWords } from "./shared/l
 import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, LINE_HIGH, ROW, lookOf, nested, shortCorner, textStyle } from "./shared/look.js";
+import { TEXT, ICON, LINE_HIGH, ROW, lookOf, nested, shortCorner, textStyle, WORDS_TALL } from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { capital } from "./shared/decision.js";
@@ -1522,7 +1522,7 @@ export class AgentList {
       .child(
         h_flex()
           .h(LINE_PX)
-          .line_height("18px") // As its name has it, or the words beside it sit a pixel off.
+          .line_height(WORDS_TALL) // As its name has it, or the words beside it sit a pixel off.
           .gap(GAP)
           .items_center()
           .when(Boolean(pic), (el) =>

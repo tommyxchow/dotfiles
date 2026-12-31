@@ -19,7 +19,7 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
-import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle } from "./look.js";
+import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle, LINE_TALL } from "./look.js";
 import { uiFont } from "./interface-font.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
@@ -312,7 +312,7 @@ export class PageBar {
         .px(END)
         .gap(2)
         .items_center()
-        .line_height("20px")
+        .line_height(LINE_TALL)
         .bg(t.background)
         .on_size_change((size, cx) => {
           this.width = size.width / (settings().zoom ?? 1);
@@ -1136,7 +1136,7 @@ export class PageBar {
         .relative()
         .top(-(UP[font.value] ?? 0))
         .text_size(typeSize.summary)
-        .line_height("20px")
+        .line_height(LINE_TALL)
         .font_family(faces[i])
         .child(font.label),
       action: () => this.press(`font=${font.value}`),

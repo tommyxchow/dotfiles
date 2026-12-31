@@ -11,7 +11,7 @@ import { READ, blameArgs, byLine, parseBlame, titleOf, whyOf } from "./shared/bl
 import { hung, switcher, switchPx, textButton } from "./shared/buttons.js";
 import { codeWords } from "./shared/code-font.js";
 import { count, thousands } from "./shared/format.js";
-import { TEXT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
+import { TEXT, WORDS_TALL, lookOf, textStyle, LINE_TALL } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { gapArrow, lights } from "./shared/motion.js";
 import { textPx } from "./shared/lines.js";
@@ -191,7 +191,7 @@ export class Deeper {
         .bg(lookOf(t).card)
         .font_family(uiFont())
         .text_size(TEXT)
-        .line_height("19px")
+        .line_height(LINE_TALL)
         .child(this.who(t, column - 60))
         .children(now.names.length ? [this.uses(t, column - 60)] : [])
         .child(

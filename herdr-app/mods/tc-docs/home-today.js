@@ -16,7 +16,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { CardParts } from "./shared/hover-card.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, textStyle, typeSize } from "./shared/look.js";
+import { ICON, TEXT, lookOf, textStyle, typeSize, SMALL_TALL, WORDS_TALL } from "./shared/look.js";
 import { HOLD, pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { partOfDay } from "./shared/today-front.js";
@@ -130,7 +130,7 @@ function bricksOf(day, hour, room) {
 const MARK = 6;
 const markOf = (t, name) => div().size(MARK).flex_none().rounded_full().bg(hue(t, name));
 const small = (color, words) =>
-  div().absolute().whitespace_nowrap().text_size(SMALL).line_height("16px").text_color(color).child(words);
+  div().absolute().whitespace_nowrap().text_size(SMALL).line_height(SMALL_TALL).text_color(color).child(words);
 
 // What an hour's card says: what went live in it and what you decided, each by its mark, or what's usual in one still to come.
 const CARD_ROWS = 5;
@@ -370,7 +370,7 @@ const numbers = (t, shown, side, before) => {
               .child(
                 div()
                   .h(18)
-                  .line_height("18px")
+                  .line_height(WORDS_TALL)
                   .text_size(SMALL)
                   .text_color(t.dim)
                   .children(usual === null ? [] : [`usual ${its.shown(usual)}`]),

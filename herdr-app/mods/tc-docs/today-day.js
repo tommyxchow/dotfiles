@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { div, svg } from "gpui-kit";
 import { DAY_KINDS, linesIn } from "./shared/day-told.js";
 import { MOST, ROWS, aboutOf, biggestOf, clearOf, goesOn, isClear, numbersOf, setOut } from "./shared/recap.js";
-import { TEXT, textStyle, typeSize } from "./shared/look.js";
+import { TEXT, textStyle, typeSize, tallAt, LEAD_TALL, LINE_TALL, SUMMARY_TALL } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { clock } from "./shared/format.js";
 import { wordLines } from "./shared/lines.js";
@@ -94,7 +94,7 @@ const shapeOf = (one) => {
   return size && size[0] / size[1];
 };
 const quiet = (t, words, px = typeSize.summary) =>
-  div().text_size(px).line_height(1.5).text_color(t.muted).child(set(words));
+  div().text_size(px).line_height(tallAt(px)).text_color(t.muted).child(set(words));
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
 // Its words: a title as large as its row, and what else there is to know under it. A long title gives its first thought, and the rest goes under. Of
 // a question the answer is the news.
@@ -324,12 +324,12 @@ function smallLine(page, on, one, id) {
     v_flex()
       .gap(1)
       .children(one.asked ? [quiet(t, one.asked, typeSize.lead)] : [])
-      .child(div().text_size(typeSize.lead).line_height("21px").text_color(t.foreground).child(set(one.title)))
+      .child(div().text_size(typeSize.lead).line_height(LEAD_TALL).text_color(t.foreground).child(set(one.title)))
       .children(noteOf(one) ? [quiet(t, noteOf(one), TEXT)] : []),
   );
 }
 const named = (t, name) =>
-  div().text_size(TEXT).line_height("20px").map(textStyle.name).text_color(t.foreground).child(name);
+  div().text_size(TEXT).line_height(LINE_TALL).map(textStyle.name).text_color(t.foreground).child(name);
 // Everything that isn't one of the big things, behind one line that says how much it is. `blocks` are what else goes there, each { name, el(wide) },
 // and `many` how many there are of those under way.
 export function restRow(page, on, { rest, big, own }, { blocks, many, of, moved }) {
@@ -423,7 +423,7 @@ export const madeBlock = (page, on, made) =>
                         .child(
                           div()
                             .text_size(typeSize.lead)
-                            .line_height("21px")
+                            .line_height(LEAD_TALL)
                             .text_color(on.t.foreground)
                             .child(set(one.says || one.title)),
                         ),
@@ -499,7 +499,7 @@ export const wrongLines = (page, on, wrong) =>
             .child(
               div()
                 .text_size(typeSize.summary)
-                .line_height(1.5)
+                .line_height(SUMMARY_TALL)
                 .text_color(on.t.wrong)
                 .child(set(`Still wrong: ${one.title}`)),
             )

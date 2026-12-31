@@ -198,7 +198,18 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
-import { TEXT, ROW, ICON, lookOf, nested, shortCorner, typeSize, textStyle } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  lookOf,
+  nested,
+  shortCorner,
+  typeSize,
+  textStyle,
+  FADE as GOES_BACK,
+  stepsBack,
+} from "./shared/look.js";
 import {
   panelKeys,
   Motion,
@@ -4242,6 +4253,7 @@ export class Inbox {
   askCard(t, group, about, name, off, row) {
     const { ask } = about,
       answer = off ? about.answer : this.answering.shown(group, ask), // A press here draws this again before the list.
+      ink = off && !answer.sent ? stepsBack(t) : t, // Nothing here can be picked any more.
       id = `question-${name}`,
       column = columnOf(ask.id),
       pick = off ? null : ask.options.find(({ letter }) => letter === answer.pick),
@@ -4256,10 +4268,9 @@ export class Inbox {
         .mt(-ROWS_OVER)
         .mb(footed ? 0 : -ROWS_UNDER) // Send has no room of its own, as words do.
         .gap(2)
-        .opacity(off && !answer.sent ? 0.5 : 1)
         .children(
           ask.options.map((option) =>
-            this.choice(t, group, ask, option, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, {
+            this.choice(ink, group, ask, option, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, {
               column,
               name: id,
               footed,
@@ -4479,14 +4490,14 @@ export class Inbox {
   }
 
   // What an open question has under it: its picture, its choices, what you said to its last round, and the box for your own words.
-  choices(t, group, ask, name, answer, room, gone) {
-    const last = this.lastNote(ask, answer);
+  choices(theme, group, ask, name, answer, room, gone) {
+    const last = this.lastNote(ask, answer),
+      t = gone ? stepsBack(theme) : theme;
     return v_flex()
       .id(`choices-${name}`)
       .pl(this.lead + 6)
       .pb(6)
       .gap(2)
-      .opacity(gone ? 0.5 : 1)
       .children(this.docAsks(t, ask, name).map((el) => el.px(8).pb(2)))
       .children(this.picture(t, group, ask, name, room - 16).map((el) => el.ml(8)))
       .children(
@@ -4948,7 +4959,7 @@ export class Inbox {
             .child(label)
         : metal(t, id, el, label, { color: t.solid, words: t.solid_foreground, tall, radius, held: sending })
     )
-      .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
+      .when(sending, (el) => el.opacity(GOES_BACK.rests).on_click((_e, cx) => cx.stop_propagation()))
       .when(!sending, (el) =>
         el
           .map(

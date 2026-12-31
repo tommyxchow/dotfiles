@@ -558,6 +558,11 @@ import {
   textStyle,
   titleLine,
   subheadingLine,
+  LINE_TALL,
+  SMALL_TALL,
+  BODY_TALL,
+  LEAD_TALL,
+  FADE,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
@@ -6080,7 +6085,7 @@ export default class Docs extends View {
             .children(lines.map((line, i) => line.map(tipOn(t, `doc-${doc.key}-ask-${i}`, tip))))
             .child(
               recap
-                ? div().h(20).line_height("20px").text_size(typeSize.ui).text_color(t.muted).truncate().child(recap)
+                ? div().h(20).line_height(LINE_TALL).text_size(typeSize.ui).text_color(t.muted).truncate().child(recap)
                 : h_flex()
                     .h(20)
                     .gap(10)
@@ -6472,7 +6477,7 @@ export default class Docs extends View {
       .when(Boolean(address), (e) =>
         e
           .cursor_pointer()
-          .hover((s) => s.opacity(0.75))
+          .hover((s) => s.opacity(FADE.pressed))
           .on_click((_e, cx) => {
             cx.stop_propagation();
             goToSession(address);
@@ -6487,7 +6492,7 @@ export default class Docs extends View {
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own =
       tight && (whose.length || lead.length)
-        ? [h_flex().h(22).line_height("20px").gap(6).items_center().children(lead).children(whose)] // Or the icon is 1px low beside the name.
+        ? [h_flex().h(22).line_height(LINE_TALL).gap(6).items_center().children(lead).children(whose)] // Or the icon is 1px low beside the name.
         : [];
     return [
       v_flex()
@@ -6502,7 +6507,7 @@ export default class Docs extends View {
           lines.map((line, i) =>
             h_flex()
               .h(20)
-              .line_height("20px")
+              .line_height(LINE_TALL)
               .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pr(BETWEEN).items_center().children(whose)))
               .when(!i, (e) => e.children(signIcon(t, sign).map((el) => el.mr(SIGN_PX - ICON_PX))))
               .child(this.lit(t, line, typeSize.lead, width - (i ? 0 : room + signed), found).flex_1()),
@@ -7545,7 +7550,7 @@ export default class Docs extends View {
         h_flex()
           .gap(4)
           .text_size(typeSize.small)
-          .line_height(1.3)
+          .line_height(SMALL_TALL)
           .text_color(t.muted)
           .child(div().map(textStyle.emphasis).text_color(t.unread).child(String(unread)))
           .child("unread"),
@@ -8379,7 +8384,7 @@ export default class Docs extends View {
         .flex_none()
         .items_center()
         .text_size(typeSize.body)
-        .line_height(1.5)
+        .line_height(BODY_TALL)
         .map(textStyle.emphasis)
         .when(asks, (e) => e.child(div().size(8).flex_none().rounded_full().bg(t.needs)))
         .child(copyable(`label-${doc.key}`, called, ink, this.selects(doc, HEAD.label)));
@@ -8396,7 +8401,7 @@ export default class Docs extends View {
       div()
         .min_w(0)
         .text_size(typeSize.body)
-        .line_height(1.5)
+        .line_height(BODY_TALL)
         .map(textStyle.name)
         .text_color(done ? t.muted : t.foreground)
         // What was asked is back where a search found something in it.
@@ -8474,7 +8479,7 @@ export default class Docs extends View {
             .gap(4)
             .child(el)
             .when(Boolean(gone), (e) =>
-              e.child(div().pl(inset).text_size(typeSize.ui).line_height(1.5).text_color(t.muted).child(gone)),
+              e.child(div().pl(inset).text_size(typeSize.ui).line_height(LINE_TALL).text_color(t.muted).child(gone)),
             ),
         );
       if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), typeSize.body) > beside))
@@ -8844,7 +8849,7 @@ export default class Docs extends View {
             .flex_none()
             .w(column)
             .text_size(typeSize.ui)
-            .line_height("21px")
+            .line_height(LEAD_TALL)
             .text_color(t.dim)
             .child(time),
         )
@@ -8882,7 +8887,7 @@ export default class Docs extends View {
             .items_center()
             .justify_between()
             .text_size(typeSize.ui)
-            .line_height("20px")
+            .line_height(LINE_TALL)
             .text_color(t.dim)
             .child(div().id("updates-label").map(textStyle.label).child(label))
             .when(all.length > rows.length || isCut, (e) =>
@@ -8918,7 +8923,7 @@ export default class Docs extends View {
                 .pt(goesOn && !i ? 6 : PART)
                 .gap(6)
                 .when(!goesOn || i > 0, (e) =>
-                  e.child(div().text_size(typeSize.ui).line_height("20px").map(textStyle.label).child(name)),
+                  e.child(div().text_size(typeSize.ui).line_height(LINE_TALL).map(textStyle.label).child(name)),
                 )
                 .children(rows.map((one) => row(one, n++, one.time, true))),
             ),
@@ -9232,7 +9237,7 @@ export default class Docs extends View {
         .flex_none()
         .gap(6)
         .items_center()
-        .line_height(20 / 13)
+        .line_height(LINE_TALL)
         .text_color(address ? t.foreground : t.dim);
     const icon = hasAnimal ? [] : harnessIcon(t, "header", app, Boolean(address)),
       most = Math.max(40, room - (icon.length ? 20 : 0)),
@@ -10074,7 +10079,7 @@ export default class Docs extends View {
           .gap(asks ? 4 : 8)
           .items_start()
           .text_size(typeSize.ui)
-          .line_height("18px")
+          .line_height(WORDS_TALL)
           .when(!sub, textStyle.group)
           .text_color(now || state === "open" || (fresh && !sub) ? t.foreground : t.muted)
           // It fades from one to the next as the page scrolls.

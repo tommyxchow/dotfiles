@@ -3,7 +3,7 @@
 // name, and any other keeps its own. Null for one with neither.
 
 import { div } from "gpui-kit";
-import { ICON } from "./look.js";
+import { ICON, FADE } from "./look.js";
 import { hasMark, programMark } from "./program-mark.js";
 import { tipOn } from "./tip.js";
 
@@ -22,7 +22,7 @@ export function harnessIcon(t, id, app, runs, within) {
           .id(`app-${id}`)
           .flex_none()
           .map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`, { within }))
-          .opacity(runs ? 1 : 0.65)
+          .opacity(runs ? 1 : FADE.rests)
           .child(icon),
       ]
     : [];

@@ -13,7 +13,7 @@ import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/session-name.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, cardWidth, lookOf, textStyle } from "./shared/look.js";
+import { ICON, ROW, TEXT, cardWidth, lookOf, textStyle, FADE } from "./shared/look.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -225,7 +225,7 @@ export class FinishedCard {
         h_flex()
           .size(ICON)
           .flex_none()
-          .when(Boolean(one.why), (el) => el.opacity(0.6))
+          .when(Boolean(one.why), (el) => el.opacity(FADE.rests))
           .children([appIcon(withAnimal(one.program, one.address), ICON, t)].filter(Boolean)),
       )
       .child(

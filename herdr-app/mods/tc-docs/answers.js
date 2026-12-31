@@ -135,7 +135,20 @@ import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
 import { fieldSend, goesUnder, lastKept, letGo, pencil, setsAll } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested, seenOver, typeSize, textStyle } from "./shared/look.js";
+import {
+  ICON,
+  ROW,
+  TEXT,
+  WORDS_TALL,
+  lookOf,
+  nested,
+  seenOver,
+  typeSize,
+  textStyle,
+  BODY_TALL,
+  LINE_TALL,
+  stepsBack,
+} from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { saysEarly, turnedDown } from "./shared/meant.js";
@@ -2099,7 +2112,7 @@ export class Answers {
       lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box })
         .w_full()
         .items_start()
-        .line_height(1.5)
+        .line_height(BODY_TALL)
         .rounded(lookOf(t).box)
         .child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`))
         .when(!below, (e) => e.bg(pickedFill(t, true)))
@@ -2125,6 +2138,7 @@ export class Answers {
                     .flex_1()
                     .min_w(0)
                     .text_size(typeSize.ui)
+                    .line_height(LINE_TALL)
                     .map(textStyle.button)
                     .text_color(t.muted)
                     .child("Hide the other choices"),
@@ -2176,10 +2190,11 @@ export class Answers {
             .flex_none()
             .h(28)
             .px(8)
-            .my(-4.25)
+            .my(-4)
             .mr(-6)
             .items_center()
             .text_size(typeSize.ui)
+            .line_height(LINE_TALL)
             .map(textStyle.button)
             .text_color(t.muted)
             .hover((s) => s.text_color(t.foreground))
@@ -2221,6 +2236,7 @@ export class Answers {
       .gap(6)
       .items_center()
       .text_size(typeSize.ui)
+      .line_height(LINE_TALL)
       .map(textStyle.label)
       .text_color(t.foreground)
       .child(late ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted) : lead)
@@ -2284,7 +2300,7 @@ export class Answers {
   // `part` is how it's moving, from Motion.
   // `noteOn(name, inset, page)` is what stands beside its words, for `was` of softly, and its `weave(text, marks)` puts what they were before in them.
   card(
-    /** @type {Drawn} */ t,
+    /** @type {Drawn} */ theme,
     doc,
     { question: q, nth, fresh = false, isNew = false, isWet = true },
     id,
@@ -2299,7 +2315,9 @@ export class Answers {
       on = answer.pick === option.letter,
       open = !answer.sent && !answer.going && !this.blocked(doc) && !this.holdsOpen(doc, q);
     // On its way to the line it closes to: what's under its name changes places with what became of it.
-    const leaves = t.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
+    const leaves = theme.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
+    // One you didn't take, once your answer is sent.
+    const t = answer.sent && !on && !leaves ? stepsBack(theme) : theme;
     const named = Boolean(option.label.text),
       dead = this.dead?.of(doc);
     const {
@@ -2328,7 +2346,11 @@ export class Answers {
         drawn,
         said.marks,
         { size: typeSize.body, line: 1.5, font: inUi, weight: named && name === "label" ? "emphasis" : null },
-        (left, clear) => markdown(`${id}-${name}`, drawn, left, null, clear).on_link_click(onLink),
+        (left, clear) =>
+          markdown(`${id}-${name}`, drawn, left, null, clear)
+            .on_link_click(onLink)
+            // Herdr draws Markdown in the page's own color unless it's given one itself.
+            .when(t !== theme, (e) => e.text_color(name === "label" || !named ? t.foreground : t.muted)),
         note,
       )
         .map(
@@ -2366,11 +2388,17 @@ export class Answers {
         )
         .when(Boolean(hit), (e) => e.bg(hit[2]))
         .text_size(typeSize.ui)
+        .line_height(LINE_TALL)
         .map(textStyle.label)
         .text_color(given ? t.foreground : t.muted)
         .child(RECOMMENDED);
     const untag = () =>
-      oldLabel(t, `${id}-was-tag`, RECOMMENDED).flex_none().mt(2).text_size(typeSize.ui).text_color(t.muted);
+      oldLabel(t, `${id}-was-tag`, RECOMMENDED)
+        .flex_none()
+        .mt(2)
+        .text_size(typeSize.ui)
+        .line_height(LINE_TALL)
+        .text_color(t.muted);
     // It comes right after the choice's name, or goes below a name it won't fit beside.
     const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
       untagged = !tagged && moved?.advice === "gone",
@@ -2392,6 +2420,7 @@ export class Answers {
               .flex_none()
               .mt(2)
               .text_size(typeSize.ui)
+              .line_height(LINE_TALL)
               .map(textStyle.label)
               .text_color(isWet ? t.unread_words : t.dim)
               .child("New"),
@@ -2402,7 +2431,6 @@ export class Answers {
     const tagRow = () => withTags(h_flex().flex_none().gap(10));
     const spot = `choice-${q.key}-${option.letter}`;
     const card = optionRow(t, spot, { on, open, part, face: on && answer.sent ? NO_FILL : face, fill })
-      .when(Boolean(answer.sent) && !on && !leaves, (e) => e.opacity(0.6))
       .when(open, (e) =>
         e.on_click((_e, cx) => {
           this.pick(doc, q, option.letter);
@@ -2425,7 +2453,7 @@ export class Answers {
               .flex_1()
               .min_w(0)
               .gap(2)
-              .line_height(1.5)
+              .line_height(BODY_TALL)
               .children(
                 choiceLines(
                   {
@@ -2437,7 +2465,7 @@ export class Answers {
                     ],
                     below,
                     tag: below
-                      ? (on ? part.fades(part.gap(21.5, "tag")) : div().h(21.5)).overflow_hidden().child(tagRow())
+                      ? (on ? part.fades(part.gap(22, "tag")) : div().h(22)).overflow_hidden().child(tagRow())
                       : tags.length
                         ? (on ? part.fades(tagRow()) : tagRow()).id(`${spot}-tag`)
                         : null,
@@ -2494,13 +2522,18 @@ export class Answers {
           .px(13)
           .pt(4)
           .gap(10)
-          .line_height(1.5)
+          .line_height(BODY_TALL)
           .children(
             left.map((one) =>
               v_flex()
                 .gap(2)
                 .child(
-                  div().text_size(typeSize.ui).map(textStyle.label).text_color(t.muted).child(`Not sent, ${one.from}`),
+                  div()
+                    .text_size(typeSize.ui)
+                    .line_height(LINE_TALL)
+                    .map(textStyle.label)
+                    .text_color(t.muted)
+                    .child(`Not sent, ${one.from}`),
                 )
                 .children(
                   [one.pick, one.answer.note?.trim()]
@@ -2596,6 +2629,7 @@ export class Answers {
             .px(13)
             .pt(4)
             .text_size(typeSize.ui)
+            .line_height(LINE_TALL)
             .text_color(t.muted)
             .opacity(isAnswered(this.seen(doc)[q.key]) ? 0 : 1) // It keeps its room, so a pick moves nothing.
             .child(OWN_ANSWER),
@@ -2608,12 +2642,13 @@ export class Answers {
             .px(13)
             .pt(4)
             .gap(2)
-            .line_height(1.5)
+            .line_height(BODY_TALL)
             .child(
               drawn?.out && !drawn.copied
                 ? h_flex()
                     .gap(6)
                     .text_size(typeSize.ui)
+                    .line_height(LINE_TALL)
                     .map(textStyle.label)
                     .text_color(t.foreground)
                     .child(`With ${this.holder(doc, drawn)}`)
@@ -2639,7 +2674,7 @@ export class Answers {
               .min_w(0)
               .min_h(20)
               .text_size(typeSize.lead)
-              .line_height("20px")
+              .line_height(LINE_TALL)
               .when(drawn?.going || !note?.input.value(), (el) =>
                 el.child(div().absolute().inset_0().truncate().text_color(t.muted).child(hint)),
               )
@@ -2648,7 +2683,7 @@ export class Answers {
                   Textarea.new(note.input)
                     .w_full()
                     .text_size(typeSize.lead)
-                    .line_height("20px")
+                    .line_height(LINE_TALL)
                     .text_color(t.foreground),
                 ),
               ),
@@ -3120,7 +3155,7 @@ export class Answers {
                 .gap(FLOAT_GAP)
                 .items_start()
                 .map(textStyle.button)
-                .line_height(20 / 13)
+                .line_height(LINE_TALL)
                 .text_color(failed ? t.foreground : t.muted)
                 .child(
                   div()

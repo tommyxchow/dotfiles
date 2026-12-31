@@ -78,12 +78,31 @@ export const readingLine = 1.6;
 export const titleLine = 1.15;
 export const headingLine = 1.25;
 export const subheadingLine = 1.3;
+// A page's own headline, and a section's in the serif: a line or two of large type.
+export const headlineLine = 1.2;
 // How tall a line of words is. Left out, Herdr takes 1.618 of their size, which ends in part of a pixel, so the words land up to a pixel high
 // and the icon beside them looks low. A panel or a page says it once at its top. In an even row their capitals are half a pixel under its
 // middle, as nine rows of pixels can't be on it. `LEAD_TALL` is for words at 14 beside an icon: odd, which puts their eleven rows there too.
 export const LINE_HIGH = 20,
   LINE_TALL = `${LINE_HIGH}px`,
   LEAD_TALL = "21px";
+// The same for the other sizes, half again the size and always whole pixels: one each, whoever draws it. Titles go by a ratio (`titleLine` and on).
+export const SMALL_TALL = "16px",
+  SUMMARY_TALL = "23px",
+  BODY_TALL = "24px",
+  INTRO_TALL = "25px";
+/** @type {Record<number, `${number}px`>} */
+const TALLS = {
+  [typeSize.small]: SMALL_TALL,
+  [typeSize.ui]: LINE_TALL,
+  [typeSize.lead]: LEAD_TALL,
+  [typeSize.summary]: SUMMARY_TALL,
+  [typeSize.body]: BODY_TALL,
+  [typeSize.intro]: INTRO_TALL,
+};
+// For words whose size is known only as they're drawn.
+/** @returns {`${number}px`} */
+export const tallAt = (size) => TALLS[size] ?? `${Math.round(size * 1.5)}px`;
 // The same for a button, and a bar that has buttons beside words, which have no second line.
 export const WORDS_TALL = "18px";
 // The bundled fallback for Settings and exports. "Allo TT" reads fonts/allo-tt/AlloTT-Regular.ttf, etc.
@@ -706,6 +725,45 @@ export function onRail(t) {
     wrong: inkOn(t, t.wrong, ground),
     dim: inkOn(t, t.dim, ground),
   });
+}
+
+// How far an icon, a picture or a control goes back, by what it is: one that rests, like a picture of what you've seen or of what isn't running, one
+// that's switched off, and one that's pressed. Never words you may want to read, since a gray one goes under 4.5:1 at once. Those step down a gray
+// instead (`stepsBack`).
+export const FADE = { rests: 0.6, off: 0.5, pressed: 0.7 };
+// The theme for a row that's quieter than those beside it, like a choice you didn't take or a file you've viewed: every word a gray lower and no color,
+// and all of it still readable, on a picked row too.
+export const stepsBack = (t) => {
+  const { faint } = lookOf(t);
+  return Object.assign(Object.create(t), {
+    foreground: t.muted,
+    muted: faint,
+    dim: faint,
+    added_words: faint,
+    removed: faint,
+    changed: faint,
+    renamed: faint,
+  });
+};
+// The theme for a row that's picked, pointed at too, where a state's color was made for the page and is too close to the row's own fill.
+const ON_PICKED =
+    "dim needs_words working_words waiting_words finished_words changed_words nearly_full_words added_words error_words unread_words wrong removed changed renamed".split(
+      " ",
+    ),
+  onPicked = new WeakMap(); // By its look, which stays the same until a color changes.
+export function onSelected(t) {
+  const look = lookOf(t);
+  let kept = onPicked.get(look);
+  if (!kept) {
+    kept = Object.fromEntries(
+      ON_PICKED.map((role) => [
+        role,
+        [t.chrome, t.background].reduce((color, under) => inkOn(t, color, look.onOver, under), t[role]),
+      ]),
+    );
+    onPicked.set(look, kept);
+  }
+  return Object.assign(Object.create(t), kept);
 }
 
 // The theme for what's drawn on a board's column and its cards, where the theme's own dim is too faint for a time or a count, and in light so

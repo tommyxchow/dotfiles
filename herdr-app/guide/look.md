@@ -42,6 +42,10 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   theme since a shadow hardly shows there, with the look's `rim` around it. A tooltip is a step lighter again (`tipFill`).
 - **Distances are the steps in `SPACES`** (`look.js`): by 2 up to 16, then by 4 to 32, 40, 48 and 64. A test fails on a new one that isn't. Take a shared part's own first, like `CARD_SIDE`, `FLOAT_PAD` or
   `underRows`, since a step only says how far and those say what for.
+- **Words that step back go down a gray, and only icons, pictures and controls fade.** A fade on a gray drops it under 4.5:1 at once. `stepsBack(t)` is the theme for a row that's quieter than its
+  neighbors, like a choice you didn't take, `onSelected(t)` the one for a state's color on a picked row, and `FADE` names the fades. All three are in `look.js`, and a test fails on a fade typed by hand.
+- **Each text size has one line height, in whole pixels, by name in `look.js`**: `SMALL_TALL` 16, `LINE_TALL` 20, `LEAD_TALL` 21, `SUMMARY_TALL` 23, `BODY_TALL` 24 and `INTRO_TALL` 25, or `tallAt(size)`.
+  Different on purpose: `WORDS_TALL` 18 for one line in a button or a bar, a title's own ratio, and a doc's text, which goes by the reader's size.
 - **A round thing with a line around it in a color far from its own is `ringed` from `shared/ringed.js`**, never one element with a fill and a border, where the fill shows as a broken fringe outside the line.
 - **Herdr's border color is see-through.** A line drawn over another comes out stronger than
   a single one, so draw each edge the same number of times all the way around.

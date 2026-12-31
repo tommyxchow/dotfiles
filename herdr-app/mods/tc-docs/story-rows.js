@@ -7,7 +7,7 @@ import { kindOf } from "./shared/activity.js";
 import { checkMark, choiceRows } from "./shared/decided-view.js";
 import { figures } from "./shared/figures.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
-import { TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
+import { TEXT, lookOf, mix, typeSize, textStyle, subheadingLine, SUMMARY_TALL, LINE_TALL } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { textPx, twoLines, wide, wordLines } from "./shared/lines.js";
@@ -49,7 +49,7 @@ export function dayHeadline(t, { at, now, ...said }, column) {
     .child(
       v_flex()
         .text_size(HEADLINE)
-        .line_height(1.3)
+        .line_height(subheadingLine)
         .map(textStyle.title)
         .text_color(t.foreground)
         .children(settled(title, HEADLINE, column).map((words) => div().child(words))),
@@ -58,7 +58,7 @@ export function dayHeadline(t, { at, now, ...said }, column) {
       el.child(
         v_flex()
           .text_size(REST)
-          .line_height(1.5)
+          .line_height(SUMMARY_TALL)
           .text_color(mix(t.background, t.foreground, 0.86))
           .children(settled(rest, REST, column).map((words) => div().child(words))),
       ),
@@ -69,7 +69,7 @@ export function dayHeadline(t, { at, now, ...said }, column) {
           .when(i === 0, (el) => el.pt(6))
           .items_start()
           .text_size(TEXT)
-          .line_height(1.5)
+          .line_height(LINE_TALL)
           .child(
             div()
               .w(lead)

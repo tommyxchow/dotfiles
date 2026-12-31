@@ -19,7 +19,7 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/session-name.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { LEAD_TALL, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT, lookOf, textStyle, FADE } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
@@ -951,7 +951,9 @@ function drawn(whole, view, cx, rows = null) {
                 h_flex()
                   .w(WORDS)
                   .flex_none()
-                  .child(standIn(t, state, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(0.4)))
+                  .child(
+                    standIn(t, state, Boolean(view.rings?.has(by))).when(Boolean(seen), (e) => e.opacity(FADE.rests)),
+                  )
                   // Open, its rows say it. The new requests group already has a blue dot.
                   .when(news && !isOpen && id !== NEWS, (e) =>
                     e.relative().child(cornerDot(t, MARK / 2, LINE / 2).id(`new-${by}`)),

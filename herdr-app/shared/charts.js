@@ -30,7 +30,7 @@ import {
 } from "./chart-math.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
-import { TEXT, chartSize, lookOf, mix, typeSize } from "./look.js";
+import { TEXT, chartSize, lookOf, mix, typeSize, SMALL_TALL } from "./look.js";
 import { boxes, paint, pathOf } from "./shapes.js";
 import { tipOn } from "./tip.js";
 
@@ -106,7 +106,7 @@ const plot = (t, id, room, tall, floor = true) =>
     .h(tall)
     .when(floor, (el) => el.child(div().absolute().left(0).right(0).top(tall).h(1).bg(lookOf(t).rule)));
 const word = (color, words, size = SMALL) =>
-  div().absolute().whitespace_nowrap().text_size(size).line_height("16px").text_color(color).child(words);
+  div().absolute().whitespace_nowrap().text_size(size).line_height(SMALL_TALL).text_color(color).child(words);
 
 // Under the last chart of a set, or each: the days' names, the last one and the one pointed at in ink.
 export function dayNames(t, { slots, names, pointed }) {
@@ -139,7 +139,7 @@ export function dayNames(t, { slots, names, pointed }) {
                 .text_center()
                 .whitespace_nowrap()
                 .text_size(SMALL)
-                .line_height("16px")
+                .line_height(SMALL_TALL)
                 .text_color(pointed.at === i || i === slots.length - 1 ? t.foreground : t.dim)
                 .when(isHidden(i), (el) => el.opacity(0))
                 .child(name),
@@ -379,7 +379,7 @@ export function partNames(t, { room, tall, parts, most, over = 18 }) {
               .w(room - 12)
               .truncate()
               .text_size(SMALL)
-              .line_height("16px")
+              .line_height(SMALL_TALL)
               .text_color(t.muted)
               .child(name)
               .map(tipOn(t, `part-${k}-name`, name, { cut: SMALL })),

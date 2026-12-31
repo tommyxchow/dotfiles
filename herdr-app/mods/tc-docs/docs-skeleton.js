@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, ROW, lookOf, typeSize, titleLine } from "./shared/look.js";
+import { ICON, ROW, lookOf, typeSize, titleLine, BODY_TALL } from "./shared/look.js";
 import { bar, block, fainter, ROWS } from "./shared/skeleton.js";
 
 // Whether the switch between a list's views goes under the heading it's on, in a pane too narrow for both, with room for a count of three figures.
@@ -38,7 +38,7 @@ export const sideFrame = (big, search, counts) =>
     .pt(big > 24 ? 4 : 0)
     .child(search)
     .children(counts ? [counts] : []);
-export const saysFrame = (el, { pad }) => el.mx(pad).mt(8).min_h(22).text_size(typeSize.body).line_height(1.45);
+export const saysFrame = (el, { pad }) => el.mx(pad).mt(8).min_h(22).text_size(typeSize.body).line_height(BODY_TALL);
 export const UNDER_COUNTS = 5 + 16 + 16; // What dayBar takes: its space, its bar and its words.
 
 // Before one was ever shown here.
@@ -256,7 +256,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
             ),
           ),
         )
-        .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, typeSize.body, 23))))
+        .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, typeSize.body, 24))))
         .when(cards.length > 0, (e) => e.child(v_flex().pt(12).map(frame.cards).children(cards.map(card))))
         .when(under.length > 0, (e) =>
           e.child(

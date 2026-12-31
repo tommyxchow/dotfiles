@@ -90,7 +90,7 @@ import { OUT_ARROW, OUT_PX } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { TEXT, ROW, ICON, cardWidth, lookOf } from "./shared/look.js";
+import { TEXT, ROW, ICON, cardWidth, lookOf, WORDS_TALL } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { HELD, NEXT, PICK, drawRow, isStill, lights } from "./shared/motion.js";
@@ -900,7 +900,7 @@ export class Sections {
       .child(
         h_flex()
           .h(18)
-          .line_height("18px")
+          .line_height(WORDS_TALL)
           .pl(ICON + GAP)
           .gap(GAP)
           .items_center()

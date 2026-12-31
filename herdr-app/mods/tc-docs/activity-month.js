@@ -17,7 +17,7 @@ import { CardParts } from "./shared/hover-card.js";
 import { figures } from "./shared/figures.js";
 import { longDay } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
+import { TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL, stepsBack } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { EVERYDAY } from "./shared/lanes.js";
@@ -282,7 +282,7 @@ export class Month {
         .left(starts[i] + 10)
         .top(4)
         .text_size(SMALL)
-        .line_height("16px")
+        .line_height(SMALL_TALL)
         .text_color(t.dim)
         .child(longDay(at).slice(0, 3)),
     );
@@ -317,8 +317,9 @@ export class Month {
     });
     return { over, rows };
   }
-  cell(t, one, { wide, tall, first, last, head, foot }) {
-    const { at, day, number, is, out, shipped = 0, wrong = 0, says = "", commits, strong, known } = one,
+  cell(theme, one, { wide, tall, first, last, head, foot }) {
+    const t = one.out ? stepsBack(theme) : theme, // A day of the month before or after.
+      { at, day, number, is, out, shipped = 0, wrong = 0, says = "", commits, strong, known } = one,
       id = `activity-in-${day}`,
       { rule, box } = lookOf(t),
       // The box all the days are in is round where it ends, as any other is.
@@ -351,8 +352,7 @@ export class Month {
       .when(foot, (el) => el.border_b(1))
       .border_color(rule)
       .map(round)
-      .when(strong > 0, (el) => el.bg(mix(t.background, t.finished, TINTS[strong])))
-      .when(out, (el) => el.opacity(0.55));
+      .when(strong > 0, (el) => el.bg(mix(t.background, t.finished, TINTS[strong] * (out ? 0.5 : 1))));
     const el = any
       ? face
           .cursor_pointer()
@@ -407,7 +407,7 @@ export class Month {
           el.child(
             v_flex()
               .text_size(TEXT)
-              .line_height("18px")
+              .line_height(WORDS_TALL)
               .text_color(t.foreground)
               .children(lines.map((line) => div().whitespace_nowrap().child(line))),
           ),
@@ -416,7 +416,7 @@ export class Month {
           el.child(div().flex_1()).child(
             div()
               .text_size(SMALL)
-              .line_height("16px")
+              .line_height(SMALL_TALL)
               .text_color(on(stateWords(t, "wrong")))
               .child(went),
           ),

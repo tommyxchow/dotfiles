@@ -907,7 +907,8 @@ function checkReadingRoom(piece, where) {
       line = style(node, "line_height"),
       height = style(node, "h");
     if (style(node, "overflow_hidden") && height !== undefined) room = Math.min(room, height);
-    if (size && line !== undefined) assert.ok(line >= 1, `${where}: lines overlap`);
+    if (size && line !== undefined)
+      assert.ok((`${line}`.endsWith("px") ? parseFloat(line) / size : line) >= 1, `${where}: lines overlap`);
     if (size && (node?.kind === "text_view" || typeof node === "string"))
       assert.ok(room >= size, `${where}: line is cut off`);
     let from = top;

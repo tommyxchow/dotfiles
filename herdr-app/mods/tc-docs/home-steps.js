@@ -10,7 +10,7 @@ import { goalOf, hueIn } from "./shared/agent-card.js";
 import { rowAnimal } from "./shared/plays.js";
 import { textPx } from "./shared/lines.js";
 import { leftOut, placeOf } from "./shared/projects.js";
-import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle, WORDS_TALL } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { columnNames, columnsRoom, ringAt, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -182,7 +182,7 @@ function line(t, row, columns, table, room, clicks, turned = false) {
                 div()
                   .id(`under-${row.id}`)
                   .h(18)
-                  .line_height("18px")
+                  .line_height(WORDS_TALL)
                   .truncate()
                   .text_color(quiet)
                   .map(tipOn(t, `under-${row.id}`, whole(under, TEXT, own)))

@@ -18,7 +18,7 @@ import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle, headlineLine } from "./shared/look.js";
 import { LEAVE_GAP, leaveControl, leaveFor, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -959,7 +959,7 @@ export function needs(t, view, cx) {
                 .gap(headline / 4)
                 .items_baseline()
                 .text_size(headline)
-                .line_height(1.2)
+                .line_height(headlineLine)
                 .map(textStyle.title)
                 .text_color(t.foreground)
                 // A separate number aligns with the last baseline of wrapped words, reading “things need / 26 you”.

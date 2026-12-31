@@ -19,7 +19,7 @@ import { CloseAsk } from "./shared/close-check.js";
 import { codeWords } from "./shared/code-font.js";
 import { stripAt, stripSays, stripUp } from "./shared/edges.js";
 import { cut } from "./shared/page-edge.js";
-import { dress, shortCorner, typeSize, textStyle } from "./shared/look.js";
+import { dress, shortCorner, typeSize, textStyle, FADE } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -197,7 +197,7 @@ export default class Pane extends View {
           el.child(
             div()
               .flex_none()
-              .opacity(p.focused || background ? 1 : 0.6)
+              .opacity(p.focused || background ? 1 : FADE.rests)
               .child(pic),
           ),
         )

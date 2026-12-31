@@ -70,7 +70,7 @@ import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
-import { LINE_HIGH, LINE_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
+import { LINE_HIGH, LINE_TALL, ROW, TEXT, textStyle, headlineLine } from "./shared/look.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -1247,7 +1247,7 @@ export class HomePage {
       const name = div()
           .flex_none()
           .text_size(at.headline)
-          .line_height(1.2)
+          .line_height(headlineLine)
           .map(textStyle.title)
           .text_color(t.foreground)
           .child("Agents"),

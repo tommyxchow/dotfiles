@@ -16,7 +16,7 @@ import { CloseAsk } from "./shared/close-check.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { drawnPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, FADE } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
 import { Wait, bar, block, fainter } from "./shared/skeleton.js";
@@ -372,7 +372,7 @@ export class HeavySessions {
             [appIcon(withAnimal(program, address), ICON, t)].filter(Boolean).map((icon) =>
               div()
                 .flex_none()
-                .when(!k, (el) => el.opacity(0.65))
+                .when(!k, (el) => el.opacity(FADE.rests))
                 .child(icon),
             ),
           )

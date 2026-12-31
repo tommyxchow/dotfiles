@@ -38,7 +38,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, ROW, ICON, RAIL_W, lookOf, typeSize, textStyle } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, lookOf, typeSize, textStyle, FADE } from "./shared/look.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights, lightsWords, picked, putOut } from "./shared/motion.js";
@@ -1261,7 +1261,7 @@ export class SpaceList {
       .when(on, (el) => el.bg(t.selected))
       .map((el) => (this.holds() ? el.cursor_grabbing() : el.cursor_pointer()))
       .map(lights(t, `space-${w.id}`, on ? picked(t) : {}))
-      .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
+      .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(FADE.off))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) =>
         el.child(
           div()

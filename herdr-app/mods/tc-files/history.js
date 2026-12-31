@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { exec } from "herdr";
 import { count, day } from "./shared/format.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, WORDS_TALL } from "./shared/look.js";
 import { isChangeShown, openChange } from "./shared/open-changes.js";
 import { row as listRow } from "./shared/row.js";
 import { basename } from "./shared/sessions.js";
@@ -67,7 +67,7 @@ export const historyRow = (t, { subject, author, at }, on) =>
         .flex_1()
         .min_w(0)
         .text_size(TEXT)
-        .line_height(1.4)
+        .line_height(WORDS_TALL)
         .child(div().truncate().child(titleOf(subject)))
         .child(
           div()

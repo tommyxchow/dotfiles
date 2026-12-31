@@ -47,6 +47,8 @@ import {
   textStyle,
   readingLine,
   subheadingLine,
+  tallAt,
+  LINE_TALL,
 } from "./look.js";
 import { playsBig } from "./saved-picture.js";
 import { OVER, PULSE } from "./skeleton.js";
@@ -1007,7 +1009,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
     .min_w(0)
     .py(under ? 0 : 3)
     .text_size(size)
-    .line_height(1.5)
+    .line_height(tallAt(size))
     .when(command, (e) => e.map(codeFont()))
     .child(markedWords(id, words, found, onSelect));
   // A long name is cut short beneath, where it can be wider than the row.
@@ -1055,7 +1057,7 @@ const front = (t, rows, width, freshNames) =>
   v_flex()
     .relative()
     .text_size(TEXT)
-    .line_height(1.5)
+    .line_height(LINE_TALL)
     .children(
       rows.map(([name, value], i) =>
         h_flex()
@@ -1432,7 +1434,7 @@ export function drawPiece(
             : shows,
         )
         .when(Boolean(under && !group), (e) =>
-          e.child(asWords(div().mt(8).w(width).text_size(typeSize.ui).line_height(1.45).child(under))),
+          e.child(asWords(div().mt(8).w(width).text_size(typeSize.ui).line_height(LINE_TALL).child(under))),
         )
     );
   }

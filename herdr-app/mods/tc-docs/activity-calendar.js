@@ -14,7 +14,7 @@ import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { called, isHq } from "./shared/session-name.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL } from "./shared/look.js";
 import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
 import { isHere, only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -64,7 +64,7 @@ const PAD = 40,
 const LABEL = 112,
   NARROW = 520; // Less than this, and a day's name is over its words and not beside them.
 const LEAD = typeSize.summary, // What a day was about, and how tall a line of it is. Then the same of the things under it, and of its count.
-  LEAD_LINE = 22,
+  LEAD_LINE = 23,
   THING_LINE = 20,
   COUNT_LINE = 18,
   LEAD_MOST = 2, // Lines.
@@ -722,7 +722,7 @@ export class Calendar {
             .left(side + Math.round(hour * px))
             .top(4)
             .text_size(SMALL)
-            .line_height("16px")
+            .line_height(SMALL_TALL)
             .text_color(t.dim)
             .whitespace_nowrap()
             .child(hourWords(hour)),
@@ -855,7 +855,7 @@ export class Calendar {
       .child(
         div()
           .text_size(typeSize.lead)
-          .line_height("22px")
+          .line_height(`${LEAD_LINE}px`)
           .map(textStyle.section)
           .whitespace_nowrap()
           .text_color(t.foreground)
@@ -864,7 +864,7 @@ export class Calendar {
       .child(
         div()
           .text_size(SMALL)
-          .line_height("18px")
+          .line_height(WORDS_TALL)
           .text_color(t.dim)
           .whitespace_nowrap()
           .child(`${month.slice(0, 3)} ${number}`),
@@ -963,7 +963,7 @@ export class Calendar {
                   .gap(8)
                   .items_center()
                   .text_size(SMALL)
-                  .line_height("16px")
+                  .line_height(SMALL_TALL)
                   .child(div().min_w(0).truncate().map(textStyle.name).text_color(name).child(called(by)))
                   .when(inside && rest > 90 && Boolean(story?.title), (el) =>
                     el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(story.title)),

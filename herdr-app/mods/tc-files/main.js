@@ -206,6 +206,8 @@ import {
   mix,
   textStyle,
   titleLine,
+  FADE,
+  onSelected,
 } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { row as listRow } from "./shared/row.js";
@@ -2221,7 +2223,7 @@ export default class Files extends View {
     return (
       listRow(t, here)
         .pl(8 + row.depth * 18)
-        .when(row.ignored, (el) => el.opacity(0.45))
+        .when(row.ignored, (el) => el.text_color(here ? lookOf(t).faint : t.dim))
         // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
         // A file's git letter goes in the slot a folder's chevron takes, before its name as in
         // Changes: at the top level that is 14px in, the column Changes' letters sit in.
@@ -2235,9 +2237,7 @@ export default class Files extends View {
                 .w(ICON)
                 .flex_none()
                 .text_size(TEXT)
-                .when(Boolean(mark), (el) =>
-                  el.text_color(here && mark === "M" ? t.changed_words : statusColor(mark, t)).child(mark),
-                ),
+                .when(Boolean(mark), (el) => el.text_color(statusColor(mark, here ? onSelected(t) : t)).child(mark)),
         )
         // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
         .child(
@@ -2246,7 +2246,7 @@ export default class Files extends View {
                 .flex_none()
                 .text_color(t.folder)
                 .child(folderIcon(t, `folder-icon-${row.path}`, open, { place }))
-            : fileIcon(row.name, t, here),
+            : fileIcon(row.name, t, here).when(row.ignored, (el) => el.opacity(FADE.rests)),
         )
         .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name))
         .when(!row.dir && !this.on && Boolean(this.root) && Boolean(draftOf(under(this.root, row.path))), (el) =>
@@ -2650,7 +2650,7 @@ export default class Files extends View {
             div()
               .flex_none()
               .mr(2)
-              .when(Boolean(file.long || edits?.dirty), (e) => e.opacity(0.5))
+              .when(Boolean(file.long || edits?.dirty), (e) => e.opacity(FADE.off))
               .child(
                 switcher(
                   "as",

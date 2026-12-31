@@ -12,7 +12,20 @@ import { goToSession } from "./shared/doc-session.js";
 import { figures } from "./shared/figures.js";
 import { count, duration, thousands } from "./shared/format.js";
 import { wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
+import {
+  ICON,
+  ROW,
+  TEXT,
+  WORDS_TALL,
+  lookOf,
+  mix,
+  typeSize,
+  textStyle,
+  LINE_TALL,
+  headlineLine,
+  SUMMARY_TALL,
+  LEAD_TALL,
+} from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { failSign } from "./shared/notice.js";
 import { OUT_GAP, openPage, outArrow } from "./shared/outward.js";
@@ -251,7 +264,7 @@ export class Report {
   draw(item, t, column) {
     const { kind } = item,
       box = () => div().w(column),
-      said = (el, color = t.muted) => el.text_size(TEXT).line_height("20px").text_color(color);
+      said = (el, color = t.muted) => el.text_size(TEXT).line_height(LINE_TALL).text_color(color);
     if (kind === "rentry") return this.entry(t, column);
     if (kind === "rback")
       return box()
@@ -377,7 +390,7 @@ export class Report {
           .rounded(lookOf(t).box)
           .bg(lookOf(t).card)
           .text_size(TEXT)
-          .line_height("19px")
+          .line_height(LINE_TALL)
           .child(
             v_flex()
               .flex_1()
@@ -478,7 +491,7 @@ export class Report {
           .gap(12)
           .items_center()
           .text_size(TEXT)
-          .line_height("19px")
+          .line_height(LINE_TALL)
           .text_color(t.muted)
           .child(
             div()
@@ -509,12 +522,12 @@ export class Report {
       .w(column)
       .pt(10)
       .pb(10)
-      .child(div().text_size(readingSection().size).line_height(1.2).map(sectioned).child(pretty(title)))
+      .child(div().text_size(readingSection().size).line_height(headlineLine).map(sectioned).child(pretty(title)))
       .child(
         h_flex()
           .pt(5)
           .text_size(TEXT)
-          .line_height("20px")
+          .line_height(LINE_TALL)
           .text_color(t.dim)
           .child(
             h_flex()
@@ -540,11 +553,11 @@ export class Report {
       .w(column)
       .pt(18)
       .gap(4)
-      .child(this.meter(level, t, TITLE).line_height("20px"))
+      .child(this.meter(level, t, TITLE).line_height(LINE_TALL))
       .child(
         div()
           .text_size(typeSize.summary)
-          .line_height("23px")
+          .line_height(SUMMARY_TALL)
           .child(pretty(curly(why))),
       )
       .children(
@@ -552,7 +565,7 @@ export class Report {
           ? [
               div()
                 .text_size(TEXT)
-                .line_height("20px")
+                .line_height(LINE_TALL)
                 .text_color(t.dim)
                 .child(pretty(curly(`A guess: ${guess}`))),
             ]
@@ -622,7 +635,7 @@ export class Report {
     };
   }
   saysPx = (width) => (width >= WIDE ? typeSize.summary : TEXT);
-  saysTall = (width) => (width >= WIDE ? 21 : SAYS_TALL);
+  saysTall = (width) => (width >= WIDE ? 23 : SAYS_TALL);
   map(t, column) {
     const { report } = this.reader.page.report;
     if (this.maps?.report !== report || this.maps.column !== column) {
@@ -630,7 +643,7 @@ export class Report {
         size: part.add + part.del,
         tall: (width) => {
           const { title, says } = this.words(part, width);
-          return 2 * IN + title * 19 + 3 + says * this.saysTall(width) + 8 + SAYS_TALL;
+          return 2 * IN + title * 21 + 3 + says * this.saysTall(width) + 8 + SAYS_TALL;
         },
       }));
       this.maps = { report, column, rows: mapOf(parts, column, Math.min(360, 90 + 60 * parts.length)) };
@@ -649,7 +662,7 @@ export class Report {
           .gap(10)
           .items_center()
           .text_size(TEXT)
-          .line_height("20px")
+          .line_height(LINE_TALL)
           .child(
             div()
               .flex_none()
@@ -701,7 +714,7 @@ export class Report {
           .pt(8)
           .pb(2)
           .text_size(TEXT)
-          .line_height("20px")
+          .line_height(LINE_TALL)
           .map(textStyle.emphasis)
           .child(pretty(curly(`Files in “${title}”`))),
       )
@@ -714,7 +727,7 @@ export class Report {
             : [
                 div()
                   .text_size(TEXT)
-                  .line_height("20px")
+                  .line_height(LINE_TALL)
                   .text_color(t.dim)
                   .child(`And ${count(files.length - max, "more file", "more files")}`),
               ],
@@ -754,13 +767,13 @@ export class Report {
               .flex_1()
               .min_w(0)
               .text_size(TITLE)
-              .line_height("19px")
+              .line_height(LEAD_TALL)
               .map(textStyle.emphasis)
               .child(pretty(curly(title))),
           )
           .child(
             div()
-              .pt((19 - ICON) / 2)
+              .pt((21 - ICON) / 2)
               .child(foldArrow(t, `${id}-arrow`, isOpen)),
           ),
       )
@@ -813,7 +826,7 @@ export class Report {
           .gap(8)
           .items_center()
           .text_size(TEXT)
-          .line_height("20px")
+          .line_height(LINE_TALL)
           .child(foldArrow(t, "report-left-arrow", open))
           .child(
             div()

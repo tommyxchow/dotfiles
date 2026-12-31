@@ -64,7 +64,7 @@ import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { pressPage } from "./shared/open-page.js";
 import { called } from "./shared/session-name.js";
-import { TEXT, typeSize, textStyle, titleLine } from "./shared/look.js";
+import { TEXT, typeSize, textStyle, titleLine, LINE_TALL, SMALL_TALL, WORDS_TALL } from "./shared/look.js";
 import { lights, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { RowViews } from "./shared/row-views.js";
@@ -473,7 +473,12 @@ export class AnalyticsPage {
           .items_center()
           .justify_between()
           .child(
-            div().text_size(LEAD).line_height("20px").map(textStyle.section).text_color(t.foreground).child(question),
+            div()
+              .text_size(LEAD)
+              .line_height(LINE_TALL)
+              .map(textStyle.section)
+              .text_color(t.foreground)
+              .child(question),
           )
           .children(end && isBeside ? [div().flex_none().my(-4).child(end.of)] : []),
       )
@@ -499,7 +504,7 @@ export class AnalyticsPage {
       .child(div().pt(12).child(body));
   }
   label(t, words) {
-    return div().whitespace_nowrap().text_size(SMALL).line_height("16px").text_color(t.dim).child(words);
+    return div().whitespace_nowrap().text_size(SMALL).line_height(SMALL_TALL).text_color(t.dim).child(words);
   }
   // A chart by the day, with what its marks are at its right and the days under it.
   days(t, span, slots, chart, names) {
@@ -812,7 +817,7 @@ export class AnalyticsPage {
             .child(
               div()
                 .truncate()
-                .line_height("17px")
+                .line_height(WORDS_TALL)
                 .map(textStyle.name)
                 .text_color(t.foreground)
                 .child(it.name)
@@ -826,7 +831,7 @@ export class AnalyticsPage {
                       .text_size(SMALL)
                       .text_color(it.isOpen ? t.muted : t.dim)
                       .children(it.isOpen ? [div().size(6).flex_none().rounded_full().bg(t.needs_words)] : [])
-                      .child(div().flex_1().min_w(0).truncate().line_height("16px").child(it.says)),
+                      .child(div().flex_1().min_w(0).truncate().line_height(SMALL_TALL).child(it.says)),
                   ]
                 : [],
             ),
@@ -834,7 +839,7 @@ export class AnalyticsPage {
         .child(
           h_flex()
             .flex_none()
-            .line_height("17px")
+            .line_height(WORDS_TALL)
             .text_color(t.muted)
             .child(figures(mins(it.minutes), TEXT)),
         );
@@ -885,7 +890,7 @@ export class AnalyticsPage {
           .pt(8)
           .truncate()
           .text_size(TEXT)
-          .line_height("17px")
+          .line_height(WORDS_TALL)
           .text_color(t.foreground)
           .child(it.title)
           .map(tipOn(t, "thing-title", it.title, { cut: TEXT })),
@@ -895,7 +900,7 @@ export class AnalyticsPage {
           .pb(8)
           .truncate()
           .text_size(SMALL)
-          .line_height("16px")
+          .line_height(SMALL_TALL)
           .text_color(t.dim)
           .child(`${whenSays(it)}, ${mins(it.minutes)} in all`),
       )

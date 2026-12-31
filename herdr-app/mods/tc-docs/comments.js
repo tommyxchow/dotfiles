@@ -47,7 +47,7 @@ import {
 } from "./shared/comments.js";
 import { hung, lowButton, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
-import { ICON, TEXT, lookOf } from "./shared/look.js";
+import { ICON, TEXT, lookOf, LINE_TALL } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
@@ -1088,7 +1088,7 @@ export class Comments {
       .id(`was-${id}`)
       .min_w(0)
       .text_size(TEXT)
-      .line_height("20px")
+      .line_height(LINE_TALL)
       .text_color(t.muted)
       .when(most < said.length, (e) => e.map(tipOn(t, `was-${id}`, said)))
       .when(room !== null, (e) => e.whitespace_nowrap())

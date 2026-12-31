@@ -9,7 +9,7 @@ import { field } from "./shared/field.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, typeSize, textStyle } from "./shared/look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, typeSize, textStyle, LINE_TALL, stepsBack } from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn } from "./shared/tip.js";
@@ -231,7 +231,8 @@ export function stacksUp(rows, names, column) {
       textPx(names.get(file.path) ?? "", TEXT) + textPx(why, TEXT) + totalsPx(file) + 40 > column,
   );
 }
-function row(reader, { key, file, why: said, isQuiet, stacked }, t, column) {
+function row(reader, { key, file, why: said, isQuiet, stacked }, theme, column) {
+  const t = file.viewed ? stepsBack(theme) : theme;
   const why = sentence(said);
   const id = `file-${key}`,
     name = reader.names.get(file.path) ?? basename(file.path),
@@ -252,7 +253,6 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, t, column) {
         .cursor_pointer()
         .map(lights(t, id))
         .map(tipOn(t, id, (name !== path || textPx(name, TEXT) > room) && pathTip(file.path, file.oldPath)))
-        .when(Boolean(file.viewed), (e) => e.opacity(0.7))
         .on_click((_e, cx) => reader.openRow(file, cx))
         .child(
           h_flex()
@@ -281,7 +281,7 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, t, column) {
             .when(Boolean(file.viewed), (e) => e.child(viewed()))
             .child(totals(t, { add: file.add ?? 0, del: file.del ?? 0 })),
         )
-        .when(tucked, (e) => e.child(div().text_size(TEXT).line_height("19px").text_color(t.muted).child(why))),
+        .when(tucked, (e) => e.child(div().text_size(TEXT).line_height(LINE_TALL).text_color(t.muted).child(why))),
     );
 }
 
@@ -376,7 +376,7 @@ export function drawFocus(reader, item, t, column) {
       .pt(8)
       .pb(2)
       .text_size(TEXT)
-      .line_height("19px")
+      .line_height(LINE_TALL)
       .text_color(t.muted)
       .child(sentence(item.why));
   return null;

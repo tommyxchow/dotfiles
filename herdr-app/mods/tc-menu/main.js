@@ -44,6 +44,7 @@ import {
   dress,
   lookOf,
   nested,
+  FADE,
 } from "./shared/look.js";
 import { panelKeys, Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
@@ -306,7 +307,7 @@ export default class Menu extends View {
                             h_flex()
                               .size(ICON)
                               .flex_none()
-                              .when(Boolean(row.off), (slot) => slot.opacity(0.5))
+                              .when(Boolean(row.off), (slot) => slot.opacity(FADE.off))
                               .child(typeof row.icon === "string" ? chrome(row.icon).text_color(t.muted) : row.icon),
                           ),
                         )

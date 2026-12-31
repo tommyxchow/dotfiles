@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { capital, listOf, shownLetter, toldIn } from "./decision.js";
-import { ICON, LINE_HIGH, TEXT, lookOf, textStyle } from "./look.js";
+import { ICON, LINE_HIGH, TEXT, lookOf, textStyle, WORDS_TALL } from "./look.js";
 import { uiFont } from "./interface-font.js";
 import { pretty } from "./pretty.js";
 
@@ -17,7 +17,7 @@ export const answerMark = (t, letter) =>
     .gap(4)
     .font_family(uiFont())
     .text_size(TEXT)
-    .line_height("18px")
+    .line_height(WORDS_TALL)
     .map(textStyle.row)
     .text_color(t.muted)
     .child(svg(CHECK).size(12).flex_none().relative().top(1).text_color(t.finished))

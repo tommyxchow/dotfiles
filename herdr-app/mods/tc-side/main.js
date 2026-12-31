@@ -133,7 +133,19 @@ import { SETTLED } from "./shared/asked-settled.js";
 import { CLOSED } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE, leaveChanged } from "./shared/leave.js";
-import { LINE_TALL, TEXT, ROW, ICON, RAIL_W, WORDS_TALL, dress, lookOf, textStyle, onGround } from "./shared/look.js";
+import {
+  LINE_TALL,
+  TEXT,
+  ROW,
+  ICON,
+  RAIL_W,
+  WORDS_TALL,
+  dress,
+  lookOf,
+  textStyle,
+  onGround,
+  FADE,
+} from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
@@ -204,7 +216,7 @@ const noAgents = (t) =>
     .py(5)
     .pl(8 + COLUMN)
     .pr(8)
-    .line_height("18px")
+    .line_height(WORDS_TALL)
     .text_color(t.dim)
     .map(
       tipOn(t, "agents-block", {
@@ -565,7 +577,7 @@ export default class SheetSide extends View {
       .gap(6)
       .items_center()
       .child(div().map(textStyle.section).text_color(t.foreground).child("Agents"))
-      .when(total > 0, (el) => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
+      .when(total > 0, (el) => el.child(div().text_color(t.dim).child(figures(total, TEXT))))
       .when(needs > 0, (el) =>
         el.child(rowMark(t, "blocked")).child(
           div()
@@ -1156,7 +1168,7 @@ export default class SheetSide extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => cx.stop_propagation())
         // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
-        .when(empty, (el) => el.opacity(0.4))
+        .when(empty, (el) => el.opacity(FADE.off))
         .child(
           this.sortMenu.render(
             t,
@@ -1427,7 +1439,7 @@ export default class SheetSide extends View {
                   .items_center()
                   .justify_center()
                   .text_color(t.muted)
-                  .when(empty, (el) => el.opacity(0.4))
+                  .when(empty, (el) => el.opacity(FADE.off))
                   .child(this.sortGlyph()),
           live ? (cx) => this.top.press("agents", cx) : null,
           {

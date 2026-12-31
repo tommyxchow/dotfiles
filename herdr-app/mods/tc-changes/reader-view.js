@@ -61,7 +61,20 @@ import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps, heldBar } from "./shared/float-bar.js";
-import { TEXT, ROW, ICON, lookOf, shortCorner, typeSize, textStyle, titleLine, readingLine } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  lookOf,
+  shortCorner,
+  typeSize,
+  textStyle,
+  titleLine,
+  readingLine,
+  LINE_TALL,
+  BODY_TALL,
+  stepsBack,
+} from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { readingBody, textLayout } from "./shared/reading-font.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
@@ -1535,7 +1548,7 @@ export class Reader {
         h_flex()
           .pt(8)
           .text_size(TEXT)
-          .line_height(1.5)
+          .line_height(LINE_TALL)
           .text_color(t.dim)
           .child(
             h_flex()
@@ -1591,7 +1604,7 @@ export class Reader {
               .items_center()
               .when(body, (e) => e.text_color(t.dim).child(foldArrow(t, `arrow-${key}`, open))),
           )
-          .child(div().flex_1().min_w(0).text_size(typeSize.body).line_height("24px").child(pretty(commit.title)))
+          .child(div().flex_1().min_w(0).text_size(typeSize.body).line_height(BODY_TALL).child(pretty(commit.title)))
           .when(Boolean(commit.area) && column >= NARROW, (e) =>
             e.child(
               div()
@@ -1599,7 +1612,7 @@ export class Reader {
                 .max_w(140)
                 .truncate()
                 .text_size(TEXT)
-                .line_height("24px")
+                .line_height(BODY_TALL)
                 .text_color(t.dim)
                 .child(commit.area),
             ),
@@ -1609,7 +1622,7 @@ export class Reader {
               .id(`when-${key}`)
               .flex_none()
               .text_size(TEXT)
-              .line_height("24px")
+              .line_height(BODY_TALL)
               .text_color(t.dim)
               .map(tipOn(t, `when-${key}`, momentTip(commit.at)))
               .child(day(commit.at)),
@@ -1693,6 +1706,7 @@ export class Reader {
       )
       .children(
         listed.map((file) => {
+          const ink = file.viewed ? stepsBack(t) : t;
           // A name keeps its whole self while its note does too, and past that at least 45% of the line.
           const note = sections.get(file.path)?.note ?? oneLine(file) ?? "",
             path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
@@ -1724,13 +1738,13 @@ export class Reader {
             .cursor_pointer()
             .map(lights(t, `line-${file.path}`))
             .map(tipOn(t, `line-${file.path}`, tip))
-            .when(Boolean(file.viewed), (e) => e.opacity(0.7))
+            .text_color(ink.foreground)
             .on_click((_e, cx) => {
               if (onPage.has(file.path)) this.goTo(file.path);
               else this.panel.toList(file.path, null, cx);
               cx.notify();
             })
-            .child(this.letter(file, t))
+            .child(this.letter(file, ink))
             .child(
               div()
                 .min_w(0)
@@ -1742,7 +1756,7 @@ export class Reader {
                 .child(name),
             )
             .when(narrow && fits(file, note), (e) =>
-              e.child(div().flex_none().text_size(TEXT).text_color(t.muted).child(note)),
+              e.child(div().flex_none().text_size(TEXT).text_color(ink.muted).child(note)),
             )
             .child(
               div()
@@ -1751,13 +1765,13 @@ export class Reader {
                 .when(narrow, (e) => e.ml(-10))
                 .truncate()
                 .text_size(TEXT)
-                .text_color(t.muted)
+                .text_color(ink.muted)
                 .child(narrow ? "" : note),
             )
             .when(Boolean(file.viewed), (e) =>
-              e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.muted)),
+              e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(ink.muted)),
             )
-            .child(this.counts(file, t, slots));
+            .child(this.counts(file, ink, slots));
         }),
       )
       .when(files.length > CAPS.listed + 2, (e) =>

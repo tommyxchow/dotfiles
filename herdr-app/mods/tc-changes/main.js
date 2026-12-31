@@ -346,6 +346,7 @@ import {
   shortCorner,
   typeSize,
   textStyle,
+  onSelected,
 } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
@@ -5410,7 +5411,6 @@ export default class Changes extends View {
         .min_w(width)
         .justify_end()
         .text_color(color)
-        .when(viewed, (e) => e.opacity(0.7))
         .when(Boolean(text), (e) => e.child(figures(text, TEXT)));
     return (
       listRow(t, open)
@@ -5422,7 +5422,7 @@ export default class Changes extends View {
           h_flex()
             .w(ICON)
             .flex_none()
-            .text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t))
+            .text_color(viewed ? dim : statusColor(f.status, open ? onSelected(t) : t))
             .child(swap(t, `seen-${f.path}`, viewed, div().child(f.status), svg("mods/tc-docs/check.svg").size(ICON))),
         )
         .child(
@@ -5433,9 +5433,9 @@ export default class Changes extends View {
             .text_color(!viewed ? t.foreground : open ? t.muted : t.dim)
             .children(this.pathParts(f, room, t, false, dim)),
         )
-        .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, t.added_words)))
+        .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, viewed ? dim : t.added_words)))
         .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) =>
-          e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.removed)),
+          e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, viewed ? dim : t.removed)),
         )
     );
   }

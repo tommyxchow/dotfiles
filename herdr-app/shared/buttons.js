@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner, standsOff, textStyle } from "./look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner, standsOff, textStyle, FADE } from "./look.js";
 import { textPx } from "./lines.js";
 import { COVERED, HELD, NO_FILL, PICK, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
@@ -52,7 +52,7 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radiu
     .relative()
     .cursor_pointer()
     .text_color(on ? t.foreground : t.muted)
-    .when(faded && !on, (e) => e.opacity(0.4))
+    .when(faded && !on, (e) => e.opacity(FADE.off))
     .when(on, (e) => e.bg(t.selected))
     .hover((s) => s.text_color(t.foreground))
     .on_click((_e, cx) => onClick(cx))
@@ -230,7 +230,7 @@ export function sendWords(t, who, on = true, app = null) {
               .top(1)
               .mr(NAME_GAP)
               .flex_none()
-              .when(on === false, (e) => e.opacity(0.65))
+              .when(on === false, (e) => e.opacity(FADE.rests))
               .child(icon),
             quiet(who),
           ]
@@ -375,13 +375,13 @@ export function switcher(name, choices, picked, t, onPick, { wide = 0, aimed = n
               .text_color(choice.id === aimed ? t.foreground : t.muted)
               .when(choice.id === aimed && i !== at, (e) => e.bg(t.hover))
               .map(tipOn(t, `${name}-${choice.id}`, choice.tip))
-              .when(Boolean(choice.off), (e) => e.opacity(0.4))
+              .when(Boolean(choice.off), (e) => e.opacity(FADE.off))
               .when(!choice.off, (e) =>
                 e
                   .cursor_pointer()
                   .hover((s) => s.text_color(t.foreground))
                   // No fill of its own under a press: it would blink out just as the chip sets off.
-                  .when(i !== at, (el) => el.active((s) => s.opacity(0.7)))
+                  .when(i !== at, (el) => el.active((s) => s.opacity(FADE.pressed)))
                   .on_click((_e, cx) => {
                     t.motion?.presses?.(name);
                     onPick(choice.id, cx);

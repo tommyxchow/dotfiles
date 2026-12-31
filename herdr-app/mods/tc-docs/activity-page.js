@@ -56,7 +56,19 @@ import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Glide, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { readingBody } from "./shared/reading-font.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { TEXT, ROW, ICON, WORDS_TALL, lookOf, typeSize, textStyle, titleLine, seenOver } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  WORDS_TALL,
+  lookOf,
+  typeSize,
+  textStyle,
+  titleLine,
+  seenOver,
+  BODY_TALL,
+  LEAD_TALL,
+} from "./shared/look.js";
 import { at as alpha, box as rect, down as gradient, solid } from "./shared/shapes.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
@@ -1272,7 +1284,7 @@ export class ActivityPage {
               .child(
                 div()
                   .text_size(typeSize.body)
-                  .line_height(1.45)
+                  .line_height(BODY_TALL)
                   .text_color(t.muted)
                   .child(pretty("Couldn't read the activity log.")),
               )
@@ -1287,7 +1299,7 @@ export class ActivityPage {
           el.child(
             div()
               .text_size(typeSize.body)
-              .line_height(1.45)
+              .line_height(BODY_TALL)
               .text_color(t.muted)
               .child(pretty("What your agents ship, what you decide and what goes wrong shows up here.")),
           ),
@@ -1991,7 +2003,7 @@ export class ActivityPage {
         .pb(10)
         .gap(8)
         .text_size(ROW_TEXT)
-        .line_height(1.5)
+        .line_height(LEAD_TALL)
         .children(inside);
     const details = `${id}-details`;
     box.child(row);

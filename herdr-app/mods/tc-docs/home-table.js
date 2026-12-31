@@ -9,7 +9,7 @@ import { openDoc } from "./shared/open-page.js";
 import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { LEAD_TALL, ICON, TEXT, lookOf, shortCorner } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, lookOf, shortCorner, WORDS_TALL } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { sinceOf } from "./shared/steps-view.js";
@@ -189,9 +189,11 @@ const CELLS = {
                   .child(lead),
               ),
           )
-          .when(compact, (el) => el.child(CELLS.project(t, row, { wide: room }).h(18).line_height("18px")))
+          .when(compact, (el) => el.child(CELLS.project(t, row, { wide: room }).h(18).line_height(WORDS_TALL)))
           .when(Boolean(under), (el) =>
-            el.child(words(t, `under-${row.id}`, under, { wide: room }).h(18).line_height("18px").text_color(t.muted)),
+            el.child(
+              words(t, `under-${row.id}`, under, { wide: room }).h(18).line_height(WORDS_TALL).text_color(t.muted),
+            ),
           ),
       );
   },

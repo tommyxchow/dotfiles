@@ -19,7 +19,7 @@ import { linkTip } from "./link-says.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./open-page.js";
 import { appsIn } from "./harness.js";
-import { ICON, TEXT, lookOf, textStyle } from "./look.js";
+import { ICON, TEXT, lookOf, textStyle, FADE } from "./look.js";
 import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
 import { LANES_FILE, lanesFrom } from "./lanes.js";
@@ -565,7 +565,7 @@ export function linkTo(t, id, label, tip, onClick, { quiet = false, out = false 
     .text_color(quiet ? lookOf(t).faint : t.link)
     .map(tipOn(t, id, tip))
     .hover((s) => s.text_color(t.foreground))
-    .active((s) => s.opacity(0.7))
+    .active((s) => s.opacity(FADE.pressed))
     .on_click((_e, cx) => {
       cx.stop_propagation();
       onClick(cx);

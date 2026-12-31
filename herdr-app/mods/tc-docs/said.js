@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, lookOf, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf, raised, WORDS_TALL } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { textPx } from "./shared/lines.js";
 import { NEXT, GONE_MS, pop } from "./shared/motion.js";
@@ -80,7 +80,7 @@ export class Said {
           .map(raised.tip)
           .font_family(uiFont())
           .text_size(TEXT)
-          .line_height("18px")
+          .line_height(WORDS_TALL)
           .text_color(t.foreground)
           .when(done, (e) => e.child(svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.finished)))
           .child(div().min_w(0).truncate().child(words)),
