@@ -526,6 +526,8 @@ test("an answer given in the Inbox to a question in no doc changes where Next go
   p.draw();
   assert.equal(p.docs.bar().pile.next.title, "Rename the board?");
   await lands();
+  await p.docs.learned; // Or its draw can come among the ones counted here.
+  await settle();
   let draws = 0;
   p.cx.notify = () => draws++;
   await hears();

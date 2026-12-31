@@ -6,7 +6,11 @@ import { find, host, loadMod } from "./fake-host.mjs";
 export async function openDocs(cx) {
   const { default: Docs } = await loadMod("tc-docs/main.js");
   class Page extends Docs {
+    // `learned` is once it knows which program wrote each doc. That looks on the real disk, in its own time, and then draws the page again.
     load(...args) {
+      const { harnesses } = this,
+        { learn } = harnesses;
+      harnesses.learn = (...given) => (this.learned = learn.apply(harnesses, given));
       return (this.loaded = super.load(...args));
     }
   }
