@@ -11,11 +11,14 @@ const GB = 2 ** 30;
 // A computer with this much free, and tests that come to it one after another.
 const computer = (free) => {
   const dir = tempFolder("room-"),
-    it = { free, dir, said: [] };
+    it = { free, dir, said: [], there: false, looks: 0 };
   let came = 0;
   it.comes = (need, more) => {
     const one = new Room(dir, {
       free: async () => it.free,
+      there: async () => (it.looks++, it.there),
+      most: 5,
+      cores: more?.cores,
       has: () => one.has_ ?? 0,
       says: (words) => it.said.push(words),
     });
@@ -184,4 +187,58 @@ test("a program that ends leaves nothing, and remembers what each test took", ()
   utimesSync(took, old, old);
   ends("", "three/some.test.mjs");
   assert.deepEqual(readdirSync(pc.dir), ["three_some.test.mjs.took", "two_some.test.mjs.took"]);
+});
+
+test("while I'm at the computer only a few run at once, and all that fit once I'm away", async () => {
+  const pc = computer(100 * GB);
+  pc.there = true;
+  const suites = [1, 2].map(() => pc.comes(0.1 * GB, { cores: 2 }));
+  await Promise.all(suites.map(({ done }) => done));
+  suites.push(pc.comes(0.1 * GB, { cores: 2 }));
+  await looks();
+  assert.equal(suites[2].isIn, false);
+  assert.equal(pc.said.at(-1), "This test waits for room: I'm at this computer, and a few tests run already.");
+  suites[0].leave();
+  await suites[2].done; // The place of one that's over is the next one's.
+  const other = pc.comes(0.1 * GB, { cores: 2 });
+  await looks();
+  assert.equal(other.isIn, false);
+  assert.equal(pc.looks, 1, "one look at whether I'm there does for all of them");
+  pc.there = false;
+  rmSync(join(pc.dir, "there.json")); // Half a minute later.
+  await other.done;
+  for (const one of [suites[1], suites[2], other]) one.leave();
+});
+
+test("a test by itself never asks whether I'm there, and one started by a suite is in the suite's place", async () => {
+  const pc = computer(100 * GB);
+  pc.there = true;
+  const suites = [1, 2].map(() => pc.comes(0.1 * GB, { cores: 2.5 }));
+  await Promise.all(suites.map(({ done }) => done));
+  const its = pc.comes(0.1 * GB, { cores: 0 });
+  await its.done;
+  assert.equal(pc.looks, 0);
+  for (const one of [...suites, its]) one.leave();
+});
+
+test("a suite keeps its place until its program ends, though it says nothing", async () => {
+  const pc = computer(100 * GB),
+    suite = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });
+  pc.there = true;
+  const kept = spawnSync(
+    process.execPath,
+    [new URL("./room.mjs", import.meta.url).pathname.replace(/^\/(?=\w:)/, ""), "some.test.sh", String(suite.pid)],
+    { env: { ...process.env, CI: "", TEST_ROOM: pc.dir }, encoding: "utf8", windowsHide: true },
+  ).stdout.trim();
+  assert.deepEqual(readdirSync(pc.dir), [basename(kept)]);
+  const old = Date.now() / 1000 - 5 * 60;
+  utimesSync(kept, old, old);
+  const next = pc.comes(0.1 * GB, { cores: 4 });
+  await looks();
+  assert.equal(next.isIn, false);
+  const over = new Promise((done) => suite.once("exit", done));
+  suite.kill("SIGKILL");
+  await over;
+  await next.done;
+  next.leave();
 });

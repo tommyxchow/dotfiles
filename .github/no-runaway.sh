@@ -24,6 +24,15 @@ too_many() {
   echo "${#left[@]}"
   [ "${#left[@]}" -gt "$RUNAWAY_MOST" ]
 }
+# takes_place <suite>: waits until this computer has room for one more suite, and puts the file that keeps its place in `place`, for whoever ran it
+# to remove. One that a killed suite leaves counts for nothing. What a suite runs itself is in its place too. Never holds up a test when it fails.
+takes_place() {
+  place=
+  [ -z "$CI$TEST_PLACE" ] || return 0
+  place=$(node "$room_script" "$1" "$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")") || place=
+  export TEST_PLACE=1
+}
+room_script=$(cd "$(dirname "${BASH_SOURCE[0]}")/../herdr-app/test" && pwd)/room.mjs
 # The seconds in which a test of this run waited for room on this computer (herdr-app/test/room.mjs), which no time limit counts.
 waited() { if [ -s "$TEST_WAITED" ]; then sort -u "$TEST_WAITED" | grep -c .; else echo 0; fi; }
 # The whole group in one go, then whatever is left of it one by one, until there's none: they can start more while they're being
@@ -82,6 +91,9 @@ limited() {
 if [ "$1" = watch ] && [ -z "$RUNAWAY_WATCHED" ]; then
   export RUNAWAY_WATCHED=1
   shift
+  takes_place "${0##*/}"
   limited 86400 "${TMPDIR:-/tmp}/suite-$$.hung" bash "$0" "$@"
-  exit
+  code=$?
+  [ -z "$place" ] || rm -f "$place"
+  exit "$code"
 fi

@@ -36,6 +36,10 @@ const dueOf = (job) => {
     return Infinity;
   }
 };
+// Whether nobody is at the computer, by how long it was untouched.
+const awayAfter = (since, autopilot) => since >= AWAY_MS || fs.existsSync(autopilot);
+// One that can't be read counts as somebody there.
+export const isAway = async () => awayAfter((await untouched()) ?? 0, AUTOPILOT);
 // Whether a waiter has to start, which this then counts on. `waiting` is the file that says one is there.
 export function isDue(jobs, { waiting, now = Date.now() }) {
   if (now - time(waiting) < DEAD_MS || !jobs.some((job) => dueOf(job) <= now)) return false;
@@ -64,10 +68,9 @@ export async function runWhenAway(
     runs = new Map(); // One that has to run again lets the others go first.
   let since = 0;
   const say = () => fs.writeFileSync(waiting, String(clock()));
-  // One that can't be read counts as somebody there.
-  const isAway = async () => {
+  const looks = async () => {
     since = (await idle()) ?? 0;
-    return since >= AWAY_MS || fs.existsSync(autopilot);
+    return awayAfter(since, autopilot);
   };
   const hasWork = (job) => {
     try {
@@ -81,15 +84,15 @@ export async function runWhenAway(
     runs.set(job, (runs.get(job) ?? 0) + 1);
     let isBack = false,
       isOver = false;
-    const looks = async () => {
+    const follows = async () => {
       for (;;) {
         await rest(LOOK_MS, true);
         if (isOver) return;
         say();
-        if (job.stops && !isLate && !isBack) isBack = !(await isAway());
+        if (job.stops && !isLate && !isBack) isBack = !(await looks());
       }
     };
-    looks().catch(() => {});
+    follows().catch(() => {});
     try {
       await job.run({ isLate, stop: job.idleOnly ? async () => ((await idle()) ?? 0) < AWAY_MS : () => isBack });
     } catch {
@@ -105,7 +108,7 @@ export async function runWhenAway(
         .filter((job) => !failed.has(job) && dueOf(job) <= clock() && hasWork(job))
         .sort((a, b) => (runs.get(a) ?? 0) - (runs.get(b) ?? 0));
       if (!ready.length) return;
-      const away = await isAway(),
+      const away = await looks(),
         next = ready.find((job) => (job.idleOnly ? since >= AWAY_MS : away || clock() >= dueOf(job) + LATE_MS));
       if (next) {
         await work(next, !away);

@@ -114,9 +114,10 @@ export SUITE_LIMIT=${SUITE_LIMIT:-600}
 one() {
   # Never a name that starts with a dot, like .claude's, which ls and * skip.
   local name=suite-${1//\//_} start end=passed
-  [ -n "$CI" ] || node "$room_script" "$1" # Before its time starts.
+  takes_place "$1" # Before its time starts.
   start=$SECONDS
   limited "$SUITE_LIMIT" "$out/$name.hung" bash "$1" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
+  [ -z "$place" ] || rm -f "$place"
   : >"$out/$name.ran"
   {
     # What a passing suite wrote costs a session tokens and tells it nothing. GitHub folds it away, so there it stays. What it skipped still shows.
@@ -126,8 +127,8 @@ one() {
   } >"$out/$name.said"
   cat "$out/$name.said"
 }
-export -f one limited waited still too_many ends_all
-export room_script="$here/../herdr-app/test/room.mjs"
+export -f one limited waited still too_many ends_all takes_place
+export room_script
 
 counted_from() { git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}"; }
 
