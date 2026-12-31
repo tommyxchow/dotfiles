@@ -6,7 +6,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { WALK, character } from "./characters.js";
+import { WALK, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { GLINTS, MARKS, PAST, POND, isOverCity, land, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
@@ -312,7 +312,7 @@ function onLine({ tall, titles, rows, places }, list, room, row, head) {
 // One that is no animal and whose program has no icon has nothing to stand there.
 const drawn = (t, agent, how) =>
   hasMark({ ...agent.app, wears: agent.wears })
-    ? [character(t, agent, () => appIcon(agent.app, how.size, t), how)]
+    ? [movingFigure(t, agent, () => appIcon(agent.app, how.size, t), how)]
     : [];
 
 // A line of the words under one. Its width is measured, and a rounded pixel less would cut it.

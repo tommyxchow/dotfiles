@@ -1,4 +1,4 @@
-// An agent's little figure, the same wherever it stands: on Home's cards and its five steps (tc-docs/characters.js, which moves it). On the hills at
+// An agent's little figure, the same wherever it stands: on Home's cards and its five steps (tc-docs/figure-moves.js, which moves it). On the hills at
 // the sidebar's bottom it's a miniature that goes by the same (tc-side/hills-crew.js). Who it is (worn.js), what it does, the day's hat (holidays.js)
 // and when it's asleep are all decided here and nowhere else, so those can't drift apart. It holds nothing: the words beside it say which step its work is at.
 //

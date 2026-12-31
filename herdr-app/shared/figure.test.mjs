@@ -10,7 +10,7 @@ const { CHARACTERS, asleep, bodyOf, overhead, poseOf, reaches, reporterOf, signA
   { stillOf } = await import("./animal-moves.js"),
   { Motion } = await import("./motion.js"),
   { appIcon } = await import("./app-icon.js"),
-  { character } = await loadMod("tc-docs/characters.js"),
+  { movingFigure } = await loadMod("tc-docs/figure-moves.js"),
   { drawnAs, figure } = await loadMod("tc-side/hills-crew.js");
 const filesOf = (el) =>
   findAll({ children: [el] }, (n) => n.arg)
@@ -22,7 +22,7 @@ const dayOf = (name) =>
   );
 const DAYS = [new Date(2026, 5, 9, 12), ...HOLIDAYS.map(({ name }) => dayOf(name))];
 const onHome = (t, agent, size = 30) =>
-  character(t, agent, () => appIcon(agent.app, size, t), {
+  movingFigure(t, agent, () => appIcon(agent.app, size, t), {
     size,
     id: "w",
     card: "c",

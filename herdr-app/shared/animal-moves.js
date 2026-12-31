@@ -1,6 +1,6 @@
 // What each animal does while its agent works: the dog digs, the wolf howls, the whale spouts. One thing each, that no other does, so who it is and
 // that it's at work both show with nothing in its hands. The first of its drawings is the one a still picture has, on Home, which goes through
-// all of them once as an agent comes to a step (tc-docs/characters.js). Its miniature on the hills does the same in fewer drawings (tc-side/hills-tricks.js).
+// all of them once as an agent comes to a step (tc-docs/figure-moves.js). Its miniature on the hills does the same in fewer drawings (tc-side/hills-tricks.js).
 //
 // An entry is a drawing of `animal-<name>-<drawing>.svg` in tc-docs, or [drawing, how far on, how far up] in cells of 2px, and each is there for `ms`,
 // in whole steps of 140. It's back where it stood at the end. No Herdr imports, so Node can test it.

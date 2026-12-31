@@ -13,7 +13,7 @@ const { MOVES, frameOf } = await import("./animal-moves.js"),
   { Motion } = await import("./motion.js"),
   { moveOf, rowIcon } = await import("./plays.js"),
   { HQ_WEARS, LOOKS } = await import("./worn.js"),
-  { character } = await loadMod("tc-docs/characters.js"),
+  { movingFigure } = await loadMod("tc-docs/figure-moves.js"),
   { beatOf, drawnAs, figure } = await loadMod("tc-side/hills-crew.js"),
   { AT_SEA } = await loadMod("tc-side/hills-roam.js"),
   { SIZES } = await loadMod("../shared/hills-sizes.js"),
@@ -69,7 +69,7 @@ test("on Home every animal has the drawing of each state, awake and asleep, with
   eachDay(t, (day) => {
     for (const wears of EVERYONE) {
       const draw = (agent, more) =>
-        character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
+        movingFigure(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
           ...{ size: 30, id: "w", card: "c", turn: 0, entries: [] },
           ...more,
         });
@@ -102,7 +102,7 @@ test("every animal has the drawings it goes between at each step it comes to, an
         let el;
         motion.drawing(cx, () => {
           const how = { size: 30, id: "w", card: "c", turn: 0, entries, step };
-          el = character(motion.on(theme(), cx), agentOf(wears, "working"), () => ({ children: [] }), how);
+          el = movingFigure(motion.on(theme(), cx), agentOf(wears, "working"), () => ({ children: [] }), how);
           return el;
         });
         return new Set(drawingsIn(el, `${wears} at ${step}, on ${day}`).filter((file) => /animal-/.test(file)));

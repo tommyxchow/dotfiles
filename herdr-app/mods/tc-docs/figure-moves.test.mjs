@@ -1,10 +1,10 @@
-// Tests for characters.js. Run: node --test herdr-app/mods/tc-docs/characters.test.mjs
+// Tests for figure-moves.js. Run: node --test herdr-app/mods/tc-docs/figure-moves.test.mjs
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { character, cheeredAt } = await loadMod("tc-docs/characters.js"),
+const { movingFigure, cheeredAt } = await loadMod("tc-docs/figure-moves.js"),
   { asleep } = await import("../../shared/figure.js"),
   { appIcon } = await import("../../shared/app-icon.js"),
   { Motion } = await import("../../shared/motion.js");
@@ -55,7 +55,7 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
     const agent = { address: "t1", name: "nav", app: { icon }, state, since: date.getTime() - 60 * MINUTE };
     return {
       children: [
-        character(new Motion().on(theme(), null), agent, () => appIcon({ icon }, 30, theme()), {
+        movingFigure(new Motion().on(theme(), null), agent, () => appIcon({ icon }, 30, theme()), {
           size: 30,
           id: "w",
           card: "c",
@@ -74,7 +74,7 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
     ],
     hatAt = (size) => {
       t.mock.timers.setTime(new Date(2026, 11, 24, 12).getTime());
-      const el = character(
+      const el = movingFigure(
           new Motion().on(theme(), null),
           { address: "t1", name: "nav", app: { icon: "icons/claude.svg" }, state: "working", since: Date.now() },
           () => ({ children: [] }),
@@ -121,7 +121,7 @@ test("it hops once it stands on its last step, whether its ship is logged before
           return findAll(
             {
               children: [
-                character(
+                movingFigure(
                   motion.on(theme(), null),
                   { name: "nav", app: { icon: "icons/claude.svg" }, state: "working" },
                   () => ({ children: [] }),
@@ -178,7 +178,7 @@ test("the boxes of a hop, and the two drawings of one at work, are there from on
     motion.seen();
     let el;
     motion.drawing(cx, () => {
-      el = character(
+      el = movingFigure(
         motion.on(theme(), cx),
         { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", wears: "dog" },
         () => ({ children: [] }),
@@ -229,7 +229,7 @@ test("every animal that comes to a step goes between two drawings that are there
       motion.seen();
       let el;
       motion.drawing(cx, () => {
-        el = character(
+        el = movingFigure(
           motion.on(theme(), cx),
           { name: "nav", app: { icon: "icons/claude.svg" }, state: "working", wears },
           () => ({ children: [] }),
@@ -273,7 +273,7 @@ test("an agent is its animal in every pose, whatever it runs, with the day's hat
         wears: "wolf",
         ...more,
       },
-      el = character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
+      el = movingFigure(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
         size: 30,
         id: "w",
         card: "c",

@@ -441,7 +441,7 @@ const UNFILMED = {
     'shared/slides.js transition "opacity"',
     'shared/soft-marks.js transition "opacity"',
     "mods/tc-changes/main.js swap t",
-    'mods/tc-docs/characters.js transition "opacity"',
+    'mods/tc-docs/figure-moves.js transition "opacity"',
     'mods/tc-docs/clip.js transition "opacity"',
     'mods/tc-docs/glow.js transition "opacity"',
     'mods/tc-docs/home-cards.js transition "opacity"',
@@ -465,7 +465,7 @@ const UNFILMED = {
     'mods/tc-tabs/strip-notice.js transition "opacity"',
   ],
   "nobody presses it: it's the hills, the pets and what they wear, which move by a clock of their own": [
-    'mods/tc-docs/characters.js transition "top"',
+    'mods/tc-docs/figure-moves.js transition "top"',
     'mods/tc-docs/home-cards.js transition "left"',
     'mods/tc-docs/home-agents.js transition "height"',
     'mods/tc-docs/home-agents.js transition "left"',

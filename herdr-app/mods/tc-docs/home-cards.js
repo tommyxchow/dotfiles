@@ -19,7 +19,7 @@ import { TEXT, lookOf, textStyle } from "./shared/look.js";
 import { HELD, LIFT, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, ringAt, stepLine, whenOf } from "./shared/steps-view.js";
 import { LIVE, RING, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { WALK, character } from "./characters.js";
+import { WALK, movingFigure } from "./figure-moves.js";
 import { reaches } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
 import { namesOf } from "./shared/who.js";
@@ -127,7 +127,7 @@ function walk(t, agent, room, view, turned = false) {
         .children(
           body
             ? [
-                character(t, agent, () => appIcon(agent.app, size, t), {
+                movingFigure(t, agent, () => appIcon(agent.app, size, t), {
                   size,
                   id: `walker-${id}`,
                   card: `agent-${address}`,

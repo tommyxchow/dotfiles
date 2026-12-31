@@ -1,4 +1,4 @@
-// What an agent's little character does on its card, where it stands on its steps (home-cards.js). It's asleep once the agent
+// What an agent's little figure does on its card, where it stands on its steps (home-cards.js). It's asleep once the agent
 // has been idle for a while, and it holds still as it sleeps, since here only work moves. As it comes to a step it does what its animal does at work, twice,
 // and then holds that still (animal-moves.js). Under your pointer one asleep opens an eye. When a job
 // that took hours goes live it hops with its arms up, once, and only if you're there to see it. With less motion asked for
@@ -87,7 +87,7 @@ function works(t, { animal }, step, id, drawn) {
 }
 
 // `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, `turn` its place among them, and `moving` says where in its move it is. `step` is the one its work is at, by its id, or null.
-export function character(
+export function movingFigure(
   t,
   agent,
   body,
