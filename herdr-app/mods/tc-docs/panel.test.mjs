@@ -2317,6 +2317,18 @@ test("one press on the page's name goes to that page's front, and there it opens
   assert.deepEqual([to, row.pages.open], [0, false]);
 });
 
+test("a press on the page's name opens the menu after the open doc was deleted", async () => {
+  const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
+  docs.show(key("asks.md"), cx);
+  draw();
+  docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md"));
+  assert.equal(docs.here(), null);
+  const name = find(draw(), "page-name");
+  name.handlers["on_mouse_down left"]({}, cx);
+  name.handlers.on_click({ click_count: 1 }, cx);
+  assert.equal(row.pages.open, true, "the list is already up after the open doc was deleted");
+});
+
 // A page in the lower half of a tab, under a terminal.
 const UNDER = {
   ...SESSION,

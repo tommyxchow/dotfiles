@@ -5482,10 +5482,11 @@ export default class Docs extends View {
 
   // The page's own front: all docs from a doc, and the top of the page as it opens. What that is in a few words, or null when it's up.
   frontSays() {
-    if (this.active && !isPage(this.active)) return "All docs";
-    if (this.asking || (!this.active && this.query)) return "All docs";
+    const here = this.here();
+    if (here && !isPage(here)) return "All docs";
+    if (this.asking || (!here && this.query)) return "All docs";
     const isDown = (scroll) => (scroll?.offset().y ?? 0) > DOWN;
-    if (this.active === ACTIVITY) return this.activity.frontSays(this.scrolls.get(ACTIVITY), isDown);
+    if (here === ACTIVITY) return this.activity.frontSays(this.scrolls.get(ACTIVITY), isDown);
     return this.isDown() ? "Back to the top" : null;
   }
   toFront(cx, clicked = false) {
