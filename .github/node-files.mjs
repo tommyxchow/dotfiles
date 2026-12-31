@@ -2,6 +2,7 @@
 // Keep Node's own scheduling and both reporters: TAP is also how run-tests.sh names a failed assertion.
 import { execFileSync } from "node:child_process";
 import { subscribe } from "node:diagnostics_channel";
+import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 export { tap as default } from "node:test/reporters";
 
@@ -33,13 +34,35 @@ function stopTree(child) {
 const nameOf = (file) => relative(process.cwd(), file).replaceAll("\\", "/");
 const queued = new Set(process.argv.slice(1).map(nameOf));
 const budget = Number(process.env.NODE_FILE_BUDGET);
-const timeLeft = () => (budget > 0 ? Math.max(0, budget - process.uptime()) : Infinity);
+// The seconds in which any file waited for room on this computer (herdr-app/test/room.mjs), which no limit counts.
+function waited() {
+  try {
+    return new Set(readFileSync(process.env.TEST_WAITED, "utf8").trim().split("\n")).size;
+  } catch {
+    return 0;
+  }
+}
+const timeLeft = () => (budget > 0 ? Math.max(0, budget + waited() - process.uptime()) : Infinity);
+// Does it once so many seconds have gone by, not counting those. `timer.stop()` ends it.
+function after(seconds, does, { holds = true } = {}) {
+  const timer = { stop: () => clearTimeout(timer.id) };
+  const wait = (more, counted) => {
+    timer.id = setTimeout(() => {
+      const now = waited();
+      if (now > counted) wait(now - counted, now);
+      else does();
+    }, more * 1000);
+    if (!holds) timer.id.unref();
+  };
+  wait(seconds, waited());
+  return timer;
+}
 function reportQueue() {
   for (const name of queued) console.log(`\n::error::${name} didn't start: the run was out of time`);
   if (queued.size) process.exitCode = 1;
   queued.clear();
 }
-if (budget > 0) setTimeout(reportQueue, timeLeft() * 1000).unref();
+if (budget > 0) after(timeLeft(), reportQueue, { holds: false });
 
 subscribe("child_process", ({ process: child }) => {
   child.once("spawn", () => {
@@ -57,29 +80,26 @@ subscribe("child_process", ({ process: child }) => {
     const limit = Number(process.env.NODE_FILE_LIMIT ?? 600);
     // Name slow files even if they started too late for their full allowance before GitHub stops the step.
     const slow = setTimeout(() => console.log(`\n${name} still running after 180s`), 180_000);
-    const timer = setTimeout(
-      () => {
-        const reason = remaining < limit ? "didn't finish: the run was out of time" : `hung: stopped after ${limit}s`;
-        console.log(`\n::error::${name} ${reason}`);
-        process.exitCode = 1;
-        // An exited process no longer owns its PID. A program it started can still hold either pipe open.
-        if (child.exitCode !== null || child.signalCode !== null) {
-          child.stdout.destroy();
-          child.stderr.destroy();
-          return;
-        }
-        try {
-          stopTree(child);
-        } catch (error) {
-          console.error(`Could not stop everything started by ${name}: ${error.message}`);
-          child.kill("SIGKILL");
-        }
-      },
-      Math.min(limit, remaining) * 1000,
-    );
+    const timer = after(Math.min(limit, remaining), () => {
+      const reason = remaining < limit ? "didn't finish: the run was out of time" : `hung: stopped after ${limit}s`;
+      console.log(`\n::error::${name} ${reason}`);
+      process.exitCode = 1;
+      // An exited process no longer owns its PID. A program it started can still hold either pipe open.
+      if (child.exitCode !== null || child.signalCode !== null) {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        return;
+      }
+      try {
+        stopTree(child);
+      } catch (error) {
+        console.error(`Could not stop everything started by ${name}: ${error.message}`);
+        child.kill("SIGKILL");
+      }
+    });
     child.once("close", () => {
       clearTimeout(slow);
-      clearTimeout(timer);
+      timer.stop();
     });
   });
 });

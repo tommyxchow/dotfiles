@@ -22,6 +22,7 @@ import { random } from "../random.mjs";
 import { RAW } from "./fake-modules/gpui-kit.mjs";
 import { EditorState, InputState } from "./fake-modules/gpui-base.mjs";
 import { host } from "./fake-host.mjs";
+import { leaveRoom } from "./room.mjs";
 
 export { random };
 
@@ -604,15 +605,18 @@ export async function anyOrder(seed, steps, begins) {
 // `runs` tests of it, each from its own seed. `STEPS=<n>` says how long one is, and `SAYS=1` has it print what it did.
 // More than `AT_ONCE` go in a program of their own by that many, one after the other, since the code each loads is never let go: forty in one took 3 GB.
 const AT_ONCE = 8;
+// What run-tests.sh gives a file, which a program that the file starts doesn't get. Without it Node keeps what it could let go.
+export const HEAP = "--max-old-space-size=1024";
 // `known` are rounds that fail and why, { [seed]: reason }, for a fault that can't be mended yet.
 export function rounds(name, { from, runs, begins, known = {} }) {
   const { STEPS = 30, SAYS } = process.env;
   if (runs > AT_ONCE) {
+    leaveRoom();
     const { NODE_TEST_CONTEXT: _, ...env } = process.env; // With it, Node takes the program for a part of this one.
     for (let seed = from; seed < from + runs; seed += AT_ONCE) {
       const now = Math.min(AT_ONCE, from + runs - seed);
       test(`${name} (${seed} to ${seed + now - 1})`, () => {
-        const { status, stdout, stderr } = spawnSync(process.execPath, [process.argv[1]], {
+        const { status, stdout, stderr } = spawnSync(process.execPath, [HEAP, process.argv[1]], {
           env: { ...env, SEED: seed, RUNS: now },
           encoding: "utf8",
         });

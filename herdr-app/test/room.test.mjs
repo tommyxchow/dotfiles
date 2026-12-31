@@ -1,0 +1,186 @@
+// Run: node --test herdr-app/test/room.test.mjs
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { basename, join } from "node:path";
+import { test } from "node:test";
+import { Room } from "./room.mjs";
+import { tempFolder } from "./temp-folder.mjs";
+
+const GB = 2 ** 30;
+// A computer with this much free, and tests that come to it one after another.
+const computer = (free) => {
+  const dir = tempFolder("room-"),
+    it = { free, dir, said: [] };
+  let came = 0;
+  it.comes = (need, more) => {
+    const one = new Room(dir, {
+      free: async () => it.free,
+      has: () => one.has_ ?? 0,
+      says: (words) => it.said.push(words),
+    });
+    one.file = join(dir, `${++came}-${process.pid}.in`);
+    one.isIn = false;
+    one.done = one.enter(need, { look: 5, ...more }).then(() => (one.isIn = true));
+    return one;
+  };
+  return it;
+};
+const looks = () => new Promise((done) => setTimeout(done, 100));
+
+test("a test waits while the ones inside may still take the memory, and goes in once they have left", async () => {
+  const pc = computer(6 * GB),
+    first = pc.comes(2 * GB);
+  await first.done;
+  const waited = join(pc.dir, "waited"),
+    second = pc.comes(2 * GB, { name: "big.test.mjs", waited });
+  await looks();
+  assert.equal(second.isIn, false);
+  assert.deepEqual(pc.said, ["big.test.mjs waits for room: other tests have this computer's memory."]);
+  assert.match(readFileSync(waited, "utf8"), /^\d{10}\n/);
+  first.leave();
+  await second.done;
+  second.leave();
+});
+
+test("what one inside has by now isn't counted twice", async () => {
+  const pc = computer(6 * GB),
+    first = pc.comes(2 * GB);
+  await first.done;
+  first.has_ = 2 * GB;
+  first.write(true);
+  const second = pc.comes(2 * GB);
+  await second.done;
+  for (const one of [first, second]) one.leave();
+});
+
+test("they go in as they came, so a big one isn't passed by small ones for ever", async () => {
+  const pc = computer(6 * GB),
+    first = pc.comes(1 * GB);
+  await first.done;
+  const big = pc.comes(3 * GB);
+  await looks();
+  const small = pc.comes(0.1 * GB);
+  await looks();
+  assert.deepEqual([big.isIn, small.isIn], [false, false]);
+  pc.free = 9 * GB;
+  await Promise.all([big.done, small.done]);
+  for (const one of [first, big, small]) one.leave();
+});
+
+test("one runs however little is free, and one that waited for long goes in too", async () => {
+  const pc = computer(0),
+    first = pc.comes(2 * GB);
+  await first.done;
+  const second = pc.comes(2 * GB, { longest: 50 });
+  await second.done;
+  for (const one of [first, second]) one.leave();
+});
+
+test("one in a line that moves goes on waiting, and only one that nothing moves for goes in anyway", async () => {
+  const pc = computer(4 * GB),
+    first = pc.comes(3 * GB);
+  await first.done;
+  const all = [first],
+    last = pc.comes(3 * GB, { longest: 300 });
+  // Others that came before it leave and come, for three times as long as it would wait with nothing going on.
+  for (let i = 0; i < 9; i++) {
+    const other = new Room(pc.dir, { free: async () => 0, has: () => 0, says() {} });
+    other.file = join(pc.dir, `0${i}-${process.pid}.in`);
+    other.need = GB;
+    other.write(true);
+    await looks();
+    other.leave();
+  }
+  assert.equal(last.isIn, false);
+  await last.done;
+  for (const one of [...all, last]) one.leave();
+});
+
+test("one that others took for gone while the computer slept is in line again", async () => {
+  const pc = computer(4 * GB),
+    first = pc.comes(3 * GB);
+  await first.done;
+  const second = pc.comes(3 * GB);
+  await looks();
+  rmSync(second.file);
+  await looks();
+  assert.ok(readdirSync(pc.dir).includes(basename(second.file)));
+  first.leave();
+  await second.done;
+  second.leave();
+});
+
+test("a line that waited out one that never ends goes in one by one, not all at once", async () => {
+  const pc = computer(0),
+    first = pc.comes(1 * GB);
+  await first.done;
+  const line = [1, 2, 3].map(() => pc.comes(1 * GB, { longest: 300 }));
+  await line[0].done;
+  await looks();
+  assert.deepEqual(
+    line.map(({ isIn }) => isIn),
+    [true, false, false],
+  );
+  await Promise.all(line.map(({ done }) => done));
+  for (const one of [first, ...line]) one.leave();
+});
+
+test("a killed program leaves no place taken, also when another has its number since", async () => {
+  const pc = computer(4 * GB),
+    program = spawn(
+      process.execPath,
+      [
+        "-e",
+        `import(${JSON.stringify(new URL("./room.mjs", import.meta.url).href)}).then(({ room }) => room()).then(() => { console.log("in"); setInterval(() => {}, 1000); })`,
+      ],
+      { env: { ...process.env, CI: "", TEST_ROOM: pc.dir }, stdio: ["ignore", "pipe", "inherit"], windowsHide: true },
+    );
+  await new Promise((done) => program.stdout.once("data", done));
+  assert.equal(readdirSync(pc.dir).length, 1);
+  const over = new Promise((done) => program.once("exit", done));
+  program.kill("SIGKILL");
+  await over;
+  const next = pc.comes(2 * GB);
+  await next.done;
+  assert.equal(readdirSync(pc.dir).length, 1);
+  // Now its number is a program's that still runs, but it has said nothing for two minutes.
+  const old = Date.now() / 1000 - 120;
+  utimesSync(next.file, old, old);
+  clearInterval(next.timer);
+  const last = pc.comes(2 * GB);
+  await last.done;
+  assert.equal(readdirSync(pc.dir).length, 1);
+  last.leave();
+});
+
+test("a program that ends leaves nothing, and remembers what each test took", () => {
+  const pc = computer(4 * GB),
+    ends = (body, file = "one/some.test.mjs") =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `process.argv[1] = ${JSON.stringify(file)}; const { room } = await import(${JSON.stringify(new URL("./room.mjs", import.meta.url).href)}); await room(); ${body}`,
+        ],
+        {
+          env: { ...process.env, CI: "", TEST_ROOM: pc.dir },
+          encoding: "utf8",
+          windowsHide: true,
+        },
+      );
+  assert.equal(ends("globalThis.all = Buffer.alloc(400 * 2 ** 20, 1);").stderr, "");
+  const took = join(pc.dir, "one_some.test.mjs.took"),
+    remembered = () => Number(readFileSync(took, "utf8")) / 2 ** 20;
+  assert.deepEqual(readdirSync(pc.dir), [basename(took)]);
+  assert.ok(remembered() > 400);
+  // Another of that name, and a run of only a few of its tests, change little.
+  ends("", "two/some.test.mjs");
+  ends("");
+  assert.ok(remembered() > 350);
+  const old = Date.now() / 1000 - 40 * 24 * 60 * 60;
+  utimesSync(took, old, old);
+  ends("", "three/some.test.mjs");
+  assert.deepEqual(readdirSync(pc.dir), ["three_some.test.mjs.took", "two_some.test.mjs.took"]);
+});

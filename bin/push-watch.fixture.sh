@@ -14,6 +14,7 @@
 # runs only named, and TOLD for the activity log. LEAST can be a sum, so
 # LEAST='looked ? 1 : 12' cuts it only once a look has worked, and what does answer
 # keeps its time.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 real="$(cd "$(dirname "$0")" && pwd)/push-watch"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

@@ -4,6 +4,7 @@
 #   photos-saves.test.sh  what's kept when a run fails, and where the photos go
 # Each case runs a copy of it in a throwaway checkout, with a try.sh and a
 # herdr-app that only write down what they were asked and what code was there.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

@@ -5,6 +5,7 @@
 # something to happen has a deadline of its own, well past what an idle
 # machine needs, so the suite holds up while other suites run. That nothing
 # happens is told by the looks the wrapper took meanwhile, never by the seconds.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

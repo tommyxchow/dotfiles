@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Tests for no-runaway.sh, and that waiting for room counts toward no time limit. Run: bash .github/no-runaway.test.sh
+# Nothing here starts itself again: a fixed number of programs that sleep is too many as well, with the limit at 10.
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp=$(mktemp -d) || exit 1
+trap 'cd /; rm -rf "${tmp:?}"' EXIT
+failed=0
+fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
+export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+unset BEFORE CI AT_ONCE RUNAWAY_WATCHED TEST_WAITED
+export TEST_ROOM="$tmp/room"
+mkdir "$tmp/repo" && cd "$tmp/repo" && git init -q || exit 1
+
+# In a group of its own, as a session's command has. sleeps: how many of the suite's still run.
+sleeps() { local n=0 pid; for pid in $(cat pids 2>/dev/null); do ! kill -0 "$pid" 2>/dev/null || n=$((n + 1)); done; echo "$n"; }
+# They keep coming while they're being stopped, from the suite and from what it started, 200 in all.
+starts='more() { for i in {1..100}; do sleep 60 & echo $! >>pids; sleep 0.02; done; wait; }; more & more; wait; echo went on'
+printf '. "%s/no-runaway.sh" watch "$@"\n%s\n' "$here" "$starts" >many.sh
+alone() { set -m; bash "$1" >out 2>&1 </dev/null & wait $!; code=$?; set +m; out=$(cat out); }
+RUNAWAY_MOST=10 alone many.sh
+[ "$code" != 0 ] && grep -q '^FAIL  stopped with [0-9]* programs at once' <<<"$out" || fail "a suite run by itself is ended, and says why: $code"
+[ "$(grep -c . pids)" -gt 10 ] && [ "$(sleeps)" = 0 ] || fail "all it started are gone: $(sleeps) of $(grep -c . pids) run"
+# What stands beside the suite in the same command isn't its own, like the tee it's piped to.
+rm pids; printf 'sleep 60 & echo $! >beside\nbash many.sh\n' >both.sh; RUNAWAY_MOST=10 alone both.sh
+[ "$(sleeps)" = 0 ] && kill -0 "$(cat beside)" || fail "only what the suite started is ended"
+kill "$(cat beside)"
+# Whoever ran it is killed, which no trap hears of.
+rm pids; printf '. "%s/no-runaway.sh" watch "$@"\nsleep 60 & echo $! >>pids; wait\n' "$here" >long.sh; bash long.sh & caller=$!
+until [ -s pids ]; do sleep 0.2; done; { kill -KILL "$caller"; wait "$caller"; } 2>/dev/null
+left=20; until [ "$(sleeps)" = 0 ] || [ "$left" = 0 ]; do left=$((left - 1)); sleep 0.5; done
+[ "$(sleeps)" = 0 ] || { fail "a suite ends with what ran it"; kill $(cat pids); }
+! grep -q '^went on$' <<<"$out" || fail "it doesn't go on"
+
+rm pids; printf '. "%s/no-runaway.sh" watch "$@"\necho "fine $*"; exit 3\n' "$here" >few.sh
+out=$(bash few.sh a "b c"); [ "$?$out" = "3fine a b c" ] || fail "a suite with few runs as it is, with what it was given"
+
+echo "$starts" >many.test.sh; echo 'echo fine' >other.test.sh; git add ./*.test.sh; git commit -qm base
+out=$(RUNAWAY_MOST=10 bash "$here/run-tests.sh" shell) && fail "a run with such a suite fails"
+grep -q '^::error::many.test.sh failed: FAIL  stopped with' <<<"$out" && grep -q '^::group::other.test.sh passed' <<<"$out" || fail "it says which, and the others go on"
+[ "$(sleeps)" = 0 ] || fail "nothing of it is left running"
+
+# Four seconds of waiting and one of work, where a file has three.
+cat >waits.test.mjs <<'EOF'
+import { appendFileSync } from "node:fs";
+import { test } from "node:test";
+const from = Date.now();
+while (process.env.WAITS && Date.now() - from < 4000) {
+  appendFileSync(process.env.TEST_WAITED, `${Math.floor(Date.now() / 1000)}\n`);
+  await new Promise((done) => setTimeout(done, 200));
+}
+await new Promise((done) => setTimeout(done, process.env.WAITS ? 1000 : 6000));
+test("fine", () => {});
+EOF
+git add waits.test.mjs; git commit -qm waits
+out=$(WAITS=1 NODE_FILE_LIMIT=3 bash "$here/run-tests.sh" node) || fail "a file that waited for room has its whole time after that"
+out=$(NODE_FILE_LIMIT=3 bash "$here/run-tests.sh" node) && fail "one that didn't wait is stopped at its limit"
+
+[ "$failed" = 0 ] && echo "no-runaway: all cases pass"
+exit "$failed"

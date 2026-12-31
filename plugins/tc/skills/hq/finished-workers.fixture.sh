@@ -9,6 +9,7 @@
 # A case goes in the part it fits, with the worker in $gone or $kept.
 # Fake hc and gh commands answer from files in a temp folder, and each worker
 # gets a real git checkout there, so the hints come from real git state.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 script="$(cd "$(dirname "$0")" && pwd)/finished-workers.sh"
 # The stubs sit on PATH in the shell's own form, since the colon of a
 # C:/ path would split it. Folders use a C:/ path on

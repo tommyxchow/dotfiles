@@ -13,6 +13,9 @@
 
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { room } from "./room.mjs";
+
+await room(); // Before a test loads anything, since its memory is nearly all copies of the panels.
 
 const fakes = new URL("./fake-modules/", import.meta.url).href;
 const modsDir = new URL("../mods/", import.meta.url).href,
@@ -48,11 +51,12 @@ registerHooks({
     }
     return next(specifier, context);
   },
-  // Each file of ours is read once, however many copies a test has of it.
+  // Each file of ours is read once, however many copies a test has of it, and as text: from bytes Node makes a text of its own for each copy,
+  // which it never lets go, and 21 copies of the panels took 313 MB in place of 148.
   load(url, context, next) {
     if (!url.startsWith(app) || !/\.js(?:\?|$)/.test(url)) return next(url, context);
     const [file] = url.split("?");
-    if (!sources.has(file)) sources.set(file, readFileSync(new URL(file)));
+    if (!sources.has(file)) sources.set(file, readFileSync(new URL(file), "utf8"));
     return { format: "module", source: sources.get(file), shortCircuit: true };
   },
 });

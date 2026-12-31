@@ -69,38 +69,9 @@ if [ "$(uname)" = Darwin ]; then
 fi
 # No sample hooks in the repos the tests make: they can be a fifth of the files a suite writes, and Windows scans each one.
 export GIT_TEMPLATE_DIR=
-# limited <seconds> <a file it makes for one that hung> <command...>: says 124 for that. In a group of its own (set -m), so everything it
-# started ends with it.
-limited() {
-  local suite= timer= code limit=$1 hung=$2 end=$((SECONDS + $1))
-  shift 2
-  # Neither Ctrl+C nor a closed terminal reaches a group of its own. Before it starts, so a stop right after isn't lost.
-  trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; sleep 1; kill -KILL -- "-$suite" 2>/dev/null; exit 130' INT TERM HUP
-  set -m
-  "$@" </dev/null &
-  suite=$!
-  # A Mac has no `timeout`. The suite is asked first, so it can print what it kept back.
-  (
-    # In short ones, since Git Bash can miss one that only just started as the rest is stopped.
-    until [ "$SECONDS" -ge "$end" ]; do sleep 2; done
-    : >"$hung"
-    echo "Still running after ${limit}s. What it was doing, on a Mac or Linux:"
-    ps -A -o pgid=,etime=,command= 2>/dev/null | awk -v its="$suite" '$1 == its'
-    kill -TERM "$suite"
-    sleep 5
-    kill -KILL -- "-$suite"
-  ) 2>/dev/null &
-  timer=$!
-  set +m # Or bash 3.2 says in the log that each is done, as the suite's last words.
-  wait "$suite"
-  code=$?
-  kill -KILL -- "-$suite" 2>/dev/null # What it left running, also when it passed.
-  [ ! -e "$hung" ] || code=124
-  kill -KILL -- "-$timer" 2>/dev/null
-  wait "$timer" 2>/dev/null
-  trap - INT TERM HUP
-  return "$code"
-}
+. "$here/no-runaway.sh"
+export RUNAWAY_WATCHED=1 # By `limited`, which is in there.
+export TEST_WAITED="$out/waited"
 # How long all the Node tests of a run may take together, where one file that never ended once held a session for two hours (2026-12-25).
 # They need a minute of it, or a few on a busy PC. GitHub's is under the four minutes that github-tests.mjs waits for its answer.
 # With `node`, which runs them all, GitHub's own limits come first.
@@ -144,7 +115,9 @@ export SUITE_LIMIT=${SUITE_LIMIT:-600}
 # Each suite's output is kept until it ends, so two never mix.
 one() {
   # Never a name that starts with a dot, like .claude's, which ls and * skip.
-  local name=suite-${1//\//_} start=$SECONDS end=passed
+  local name=suite-${1//\//_} start end=passed
+  [ -n "$CI" ] || node "$room_script" "$1" # Before its time starts.
+  start=$SECONDS
   limited "$SUITE_LIMIT" "$out/$name.hung" bash "$1" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
   : >"$out/$name.ran"
   {
@@ -155,7 +128,8 @@ one() {
   } >"$out/$name.said"
   cat "$out/$name.said"
 }
-export -f one limited
+export -f one limited waited too_many ends_all
+export room_script="$here/../herdr-app/test/room.mjs"
 
 changed=
 shell_tests='*.test.sh'

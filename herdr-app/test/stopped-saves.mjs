@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { STOPPED, Window, random, wordsIn } from "./any-order.mjs";
+import { HEAP, STOPPED, Window, random, wordsIn } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
+import { leaveRoom } from "./room.mjs";
 import { begins } from "./your-words.mjs";
 
 const TEN = "question 10",
@@ -155,7 +156,7 @@ const stopped = async ([words, run], when, row, nth) => {
 const AT_ONCE = 8,
   { STOPPED_PART, NODE_TEST_CONTEXT: _, ...env } = process.env;
 const inProgram = async (part) => {
-  const { stdout, stderr } = await promisify(execFile)(process.execPath, [process.argv[1]], {
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, [HEAP, process.argv[1]], {
       env: { ...env, STOPPED_PART: JSON.stringify(part) },
       maxBuffer: 1e8,
     }),
@@ -181,6 +182,7 @@ export async function stopsSaves(which) {
     console.log(`\nPART ${JSON.stringify({ wrong, tried: nth - from - (its ? 0 : 1), isOver: !its })}`);
     return;
   }
+  leaveRoom();
   for (const does of names)
     test(`words ${does} are right wherever Herdr stops a save`, async () => {
       const wrong = [],

@@ -4,6 +4,7 @@
 #   try-ends.test.sh    ending the core and the app, and hc
 # Each case runs try.sh against a fake ~/.config/herdr-app and a stub herdr-app
 # whose window is "open" while a marker file exists. settle.test.mjs covers shot.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
