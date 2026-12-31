@@ -366,6 +366,14 @@ export const MOVES = [
     moves: ["mods/tc-docs/main.js arrives way"],
   },
   {
+    name: "forward-comes",
+    scene: "doc",
+    open: [run("tc-docs.press=back")],
+    close: [run("tc-docs.press=forward")],
+    atOnce: true,
+    moves: ['shared/page-bar.js transition "opacity"'],
+  },
+  {
     name: "doc-contents",
     scene: "doc",
     open: [run("tc-docs.contents")],

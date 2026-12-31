@@ -212,14 +212,10 @@ export function changeCard(t, rows, pictures, close, scroll = null) {
 
 // Both the page menu and the sidebar headings start their icon eight pixels in.
 // Only the corner fits between the icon's centre and the chevron on a narrow page.
-export function onHeading(t, part, copy = undefined) {
+export function onHeading(t, part, copy = undefined, left = 8 + ICON / 2 + PAST_CENTER) {
   const dot = changedDot(t, part, { copy, heading: true });
   if (!dot) return null;
-  return div()
-    .absolute()
-    .top(0)
-    .left(8 + ICON / 2 + PAST_CENTER)
-    .child(dot);
+  return div().absolute().top(0).left(left).child(dot);
 }
 
 const COUNT_HIT = 12;

@@ -953,6 +953,20 @@ export class ActivityPage {
     this.scrollTo = story.id;
     cx.notify();
   }
+  // What a press on the page's name goes to, for the row over it: what's newest in the view you're in, at its top. Null when that's up.
+  // `isDown` says whether a scroll has left the top.
+  frontSays(scroll, isDown) {
+    const { view, end, month } = this.calendar;
+    if (this.query) return "All activity";
+    if (view === "day" ? this.dayAt !== null : (view === "week" ? end : month.start) !== null)
+      return { day: "Back to today", week: "Back to this week", month: "Back to this month" }[view];
+    return isDown(view === "day" ? scroll : this.calendar.scroll) ? "Back to the top" : null;
+  }
+  toFront(cx) {
+    this.clear(cx);
+    this.calendar.scroll.scroll_to_item(0);
+    this.calendar.home(cx);
+  }
   goTo(before, cx) {
     this.before = before;
     this.toTop = true;

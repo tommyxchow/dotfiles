@@ -9,7 +9,7 @@ const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../
   { dress, lookOf } = await loadMod("../shared/look.js"),
   { sidebarStart } = await loadMod("../shared/edges.js"),
   { namesRoom, rowStart: startsAt, insideOf: inPanel } = await loadMod("../shared/sidebar.js"),
-  { PageBar } = await loadMod("../shared/page-bar.js"),
+  { PageBar, fitsIn } = await loadMod("../shared/page-bar.js"),
   { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/folded.js"),
   { PAGES, sayPage } = await loadMod("../shared/pages.js");
 
@@ -198,5 +198,15 @@ test("the open docs start at the same place on the Docs page and over a doc, and
   );
   const home = (width) => drawn(width, { page: "home", tools: null, docs: [] }).all;
   assert.match(home(300), /^Home/);
-  assert.doesNotMatch(home(268), /Home/, "its icon alone in a narrow pane, or the last button runs over the edge");
+  assert.doesNotMatch(home(200), /Home/, "its icon alone in a narrow pane, or the last button runs over the edge");
+});
+
+test("in a narrow row Forward gives way first, then the page's word, then the way Home, and Home has no way to itself", () => {
+  const left = (width, page = "docs") => {
+      const fits = fitsIn(width, { page, word: 32, tools: 110 });
+      return ["forward", "word", "home"].filter((one) => fits[one]).join(" ");
+    },
+    steps = (page) => [...new Set(Array.from({ length: 400 }, (_, i) => left(600 - i, page)))];
+  assert.deepEqual(steps("docs"), ["forward word home", "word home", "home", ""]);
+  assert.deepEqual(steps("home"), ["forward word", "word", ""]);
 });

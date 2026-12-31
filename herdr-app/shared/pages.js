@@ -231,6 +231,7 @@ export function turnBar(pane, page) {
       back: true,
       toList: false,
       forward: false,
+      front: null,
       docs: (now.docs ?? []).map((doc) => ({ ...doc, on: false })),
       tools: null,
       pile: null,

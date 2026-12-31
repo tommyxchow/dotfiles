@@ -662,6 +662,8 @@ export const PARTS = {
     "close-*": "Close an open doc",
     "pintab-*": "Unpin a doc's tab",
     "closed-*": "Open a doc you closed",
+    "go-home": "Home, in the bar over a page",
+    "page-name": "A page's name: to its front, or the menu of pages when it's up",
     "bring-back": "Bring back the docs that closed together",
     "next-ask": "The next question in the doc",
     "ask-*": "One of the doc's questions, in the list under its tab",

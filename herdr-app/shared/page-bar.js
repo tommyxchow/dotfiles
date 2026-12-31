@@ -1,4 +1,4 @@
-// The one row over Home, Agents, Docs and Activity: Back and Forward, which page it is, the open docs, and a doc's tools.
+// The one row over Home, Agents, Docs and Activity: Back and Forward, the way Home, which page it is, the open docs, and a doc's tools.
 // The page says what its row holds. Beside something else in its tab, tc-pane draws that in the header Herdr puts over each pane of
 // a split, so there it's one row and not two. Alone in its tab there's no header, and the page has the row in itself (`PageRow`).
 // A press runs the page's own command, as a key does.
@@ -7,7 +7,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
-import { iconButton, shortButton, toggleButton } from "./buttons.js";
+import { iconButton, isTwice, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, onHeading } from "./changed.js";
 import { NEW, cornerDot, ringedDot, unreadDot } from "./news-dot.js";
 import { dragCursor } from "./drag-cursor.js";
@@ -36,7 +36,7 @@ import {
   typeSize,
 } from "./look.js";
 import { uiFont } from "./interface-font.js";
-import { Menu } from "./menu.js";
+import { MENU_BUTTON_PX, Menu } from "./menu.js";
 import { HELD, Motion, NEXT, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { menuTall, openMenu } from "./open-menu.js";
@@ -65,15 +65,13 @@ export const barIn = (pane) => toldKept(BAR)?.[pane] ?? { page: pageIn(pane) ?? 
 
 const needing = (many) => count(many, "doc needs you", "docs need you");
 
-// From ROOMY "Docs" has its word over an open doc too. Under BARE the tabs go, since each would show under eight letters of a title.
-const ROOMY = 1000,
-  BARE = 390,
+// Under BARE the tabs go, since each would show under eight letters of a title.
+const BARE = 420,
   TIGHT = 560;
 // The search in Home's row: as wide as its words and its keys need, without the keys under KEYED, and its icon under TIGHT.
 const FINDS = "Search requests, docs and agents",
   FINDS_WIDE = 356,
-  KEYED = 800,
-  HOMES = 268; // Its buttons and its name, besides the project's. With less than both the name gives way to its icon, or the last button runs over the edge.
+  KEYED = 800;
 const GAP = 4; // Between two open docs.
 // Before the first button and after the last, so what's drawn in each is on the page's line (ink.js), right under the first tab's picture and the
 // window's ×.
@@ -99,11 +97,29 @@ const ARROWED = 480,
   PILE = 372,
   PAST = 12,
   DOT = 14;
+// The page's name and the arrow of the menu of pages beside it, one shape as the docs that need you are.
+const NAME_PAD = 10,
+  TO_PAGES = 26,
+  SAME_PRESS = 100; // Milliseconds.
 const countPx = (many) => 20 + DOT + figuresPx(many, TEXT);
 const nextPx = (width) => (width < ARROWED ? ROW : 20 + 6 + ICON + textPx("Next", TEXT));
 const pilePx = (many, next, width, half) =>
   2 + APART + countPx(many) + (next ? 1 + nextPx(width) : 0) + (half ? PAST : 0);
 const isLit = (doc) => Boolean(doc.asks || doc.news);
+// What gives way in a narrow row, in this order, since the tabs already shrink before any of it: Forward, which a mouse has a button for,
+// then the page's word, for its icon, and then the way Home, which the menu beside it has too. It goes by the most the page's other tools
+// take, so going from a doc to the list and back moves nothing.
+export function fitsIn(width, { page, word, tools = 0, tabs = false }) {
+  const least = 2 * END + TOOL + 2 * NAME_PAD + ICON + 1 + TO_PAGES + 2 * APART + TOOL + tools,
+    home = page === "home" ? 0 : TOOL,
+    longer = Math.max(0, word - ICON),
+    room = width - least;
+  return {
+    home: home > 0 && room >= home,
+    word: room >= home + longer,
+    forward: room >= home + longer + TOOL + (tabs ? NARROW : 0),
+  };
+}
 // The button for the open docs that don't fit.
 const morePx = (many, asks) => 18 + (asks ? DOT : 0) + textPx(`+${many}`, TEXT);
 export const isZoomed = (tab) =>
@@ -173,6 +189,10 @@ const CLOSES_MS = 3000;
 const PIN_SLIP = 1;
 // A slide of tabs that hasn't begun by now has lost its timer.
 const LATE_MS = 1000;
+
+// How Forward comes and goes.
+/** @type {Transition} */
+const COMES = { duration: 120, easing: "ease-out" };
 
 const VEIL = 0.12; // make-layout.mjs has the same.
 /** @import { MenuRow } from "./menu.js" */
@@ -262,7 +282,7 @@ export class PageBar {
         one.closeIfLeft(cx);
     });
     const page = pageOf(bar.page),
-      { back, toList, forward, docs = [], tools: doc, pile } = bar,
+      { back, toList, forward, front = null, docs = [], tools: doc, pile } = bar,
       open = page.id === "docs" ? this.left(docs, bar.reading, cx) : [];
     // The × of a half takes its own room.
     const half = onHalf(tab),
@@ -297,19 +317,25 @@ export class PageBar {
       !tabs || width < TIGHT || open.length < 2
         ? 0
         : 2 * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+    const projectPx = isMany() ? Math.min(PROJECT, textPx(only() ?? ALL, TEXT)) + MENU_BUTTON_PX : 0,
+      fits = fitsIn(width, {
+        page: page.id,
+        word: textPx(page.name, TEXT),
+        tabs: hasTabs,
+        tools:
+          page.id === "docs"
+            ? (today ? TOOL : 0) + Math.max(projectPx, TOOL + pilePx(1, true, width, half))
+            : page.id === "home"
+              ? projectPx + TOOL
+              : projectPx,
+      });
     const start = [
         tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
-        // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
-        tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }),
-        this.name(
-          t,
-          page,
-          Boolean(doc),
-          page.id === "home"
-            ? width < HOMES + Math.min(PROJECT, textPx(only() ?? ALL, TEXT))
-            : (Boolean(doc) || hasTabs) && width < ROOMY,
-          bar,
-        ),
+        ...(fits.forward ? [this.forward(t, forward)] : []),
+        ...(fits.home
+          ? [iconButton("go-home", pageOf("home").icon, true, t, () => this.press("page=home"), "Home")]
+          : []),
+        this.name(t, page, Boolean(doc), !fits.word, front, bar),
         ...(today ? [this.todayTab(t, today)] : []),
         ...(hasProjects && !hasTabs ? [this.project(t)] : []),
       ],
@@ -566,15 +592,30 @@ export class PageBar {
     return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
   }
 
-  // Which page it is, and the menu that goes to the others. On Docs, and so over a doc, it has the docs whose tab closed too, the last one first.
-  name(t, page, reading, short, { closed: gone = [], together = 0 }) {
-    const closed = page.id === "docs" ? gone : [];
-    const face = (el) =>
-      el
-        .gap(7)
-        .items_center()
-        .child(svg(page.icon).size(ICON).flex_none())
-        .when(!short, (e) => e.child(page.name));
+  // Only while there's something ahead. Its place is kept, so nothing moves as it comes.
+  forward(t, ahead) {
+    const arrow = `${OWN}/arrow-right.svg`;
+    return div()
+      .id("forward-place")
+      .size(ROW)
+      .flex_none()
+      .opacity(ahead ? 1 : 0)
+      .transition("opacity", isStill() ? HELD : COMES)
+      .child(
+        ahead
+          ? iconButton("forward", arrow, true, t, () => this.press("forward"), "Forward")
+          : h_flex().size(ROW).justify_center().child(svg(arrow).size(ICON).text_color(t.muted)), // What fades.
+      );
+  }
+
+  // Which page it is, and beside it the menu that goes to the others. A press on the name goes to that page's own front, and `front` says in a few
+  // words what that is. It's null for a page that's there already, whose name opens the menu too, so a press always does something.
+  // On Docs, and so over a doc, the menu has the docs whose tab closed too, the last one first.
+  name(t, page, reading, short, front, { closed: gone = [], together = 0 }) {
+    const closed = page.id === "docs" ? gone : [],
+      wide = 2 * NAME_PAD + (short ? ICON : Math.ceil(textPx(page.name, TEXT))),
+      others = closed.length ? "Other pages, and docs you closed" : "Go to another page",
+      { key, corner, line } = lookOf(t);
     /** @type {MenuRow[]} */
     const rows = PAGES.map(({ id, name, icon }) => ({
       id: `page-${id}`,
@@ -612,14 +653,52 @@ export class PageBar {
         action: () => this.press("bring-back"),
       });
     }
-    // The same button on every page, a doc's too, so it never moves, and the pages are the first rows on each. What differs is what's under them.
-    const menu = this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), [...rows, ...back], {
+    // The pages are the first rows on each, a doc's too. What differs is what's under them.
+    const menu = this.pages.render(t, svg(`${OWN}/chevron-down.svg`).size(ICON), [...rows, ...back], {
       width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
-      tip: closed.length ? "Other pages, and docs you closed" : "Go to another page",
+      tip: others,
+      icon: TO_PAGES,
+      before: wide + 1,
     });
-    // Only a marked page needs sibling triggers. Pressing the corner can't also open the menu.
-    const dot = onHeading(t, PAGE_PARTS[page.id] ?? page.id, this.copyChange);
-    return dot ? div().relative().flex_none().child(menu).child(dot) : menu;
+    const says = front ?? others;
+    const name = lit(t, "page-name", h_flex())
+      .h(ROW)
+      .w(wide)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .cursor_pointer()
+      .text_size(TEXT)
+      .map(textStyle.label)
+      .text_color(t.foreground)
+      .accessibility_label(`${page.name}: ${says}`)
+      .on_mouse_down("left", ({ bounds }) => {
+        // A press beside an open menu shuts it just before this is heard, and the click after it would have it open again.
+        this.wasUp = this.pages.open || Date.now() - this.pages.shutAt < SAME_PRESS;
+        if (bounds) this.pages.box = bounds;
+      })
+      // The second press of a double click lands where the first one went, which is no wish for the menu.
+      .on_click((e, cx) => {
+        if (isTwice(e)) return;
+        if (front) this.press("front");
+        else if (!this.wasUp) this.pages.setOpen(true, cx);
+      })
+      .when(!this.pages.open, (e) => e.map(tipOn(t, "page-name", says)))
+      .child(short ? svg(page.icon).size(ICON) : page.name);
+    // Beside both and not in them, so a press on it does neither.
+    const dot = onHeading(t, PAGE_PARTS[page.id] ?? page.id, this.copyChange, wide - NAME_PAD);
+    return h_flex()
+      .id("page-shape")
+      .relative()
+      .flex_none()
+      .mx(APART - 2)
+      .items_center()
+      .rounded(corner)
+      .bg(key)
+      .child(name)
+      .child(div().w(1).h(14).flex_none().bg(line))
+      .child(menu)
+      .children(dot ? [dot] : []);
   }
 
   // Outside the strip, so even scrolling and dragging a pinned tab leave it first. Alternate the two sides
@@ -658,10 +737,14 @@ export class PageBar {
       labels = (doc) => (this.pinNames.sizes.has(doc.key) || pinning.has(doc) ? this.pinNames : strip.labels),
       // A pinned one has no ×, and the mark of unsent comments stays beside it.
       wants = (doc) => {
-        const size = labels(doc).size(doc.key, doc.name),
-          end = SIDE + tail(doc) - (doc.unsent ? MARKED : 0);
-        return 2 * SIDE + tail(doc) + (held(doc) ? namePx(doc.name, size) : besideName(doc.name, end, size));
-      };
+        const size = labels(doc).size(doc.key, doc.name);
+        return 2 * SIDE + tail(doc) + namePx(doc.name, size) + spare(doc, size);
+      },
+      // The bit more room a short name's tab has for the ×. Half of it goes before the name, so at rest it's as clear on both sides.
+      spare = (doc, size) =>
+        held(doc)
+          ? 0
+          : besideName(doc.name, SIDE + tail(doc) - (doc.unsent ? MARKED : 0), size) - namePx(doc.name, size);
     const { pins, takes: pinTakes, seam, hidden } = this.pinsIn(all, whole, held, wants, cx);
     for (const doc of pins) {
       pinning.add(doc);
@@ -734,9 +817,10 @@ export class PageBar {
         plain = lifted || drag.isOn, // Nothing lights up or says anything while one is dragged.
         lone = solo && doc.on && !doc.asks && !pinned, // Its list has only the others.
         after = SIDE + tail(doc) + (lone ? MARKED : 0),
-        starts = pinned ? NAMED : SIDE,
-        most = wide(doc) - starts - after,
         size = labels(doc).size(doc.key, doc.name),
+        lean = pinned || titled || doc.unsent || doc.asks ? 0 : Math.floor(spare(doc, size) / 2),
+        starts = pinned ? NAMED : SIDE + lean,
+        most = wide(doc) - starts - after,
         kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
         { least, cross } = besideCross(most, after - kept),
         closes = cross && !held(doc),
@@ -762,7 +846,7 @@ export class PageBar {
               : strip.sized(e, wide(doc)),
         )
         .flex_none()
-        .pl(pinned ? TILED : SIDE)
+        .pl(pinned ? TILED : SIDE + lean)
         .pr(small ? TILED : over ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
         // What's behind the edge comes out as it widens.
         .when(pinned, (e) => e.overflow_hidden())

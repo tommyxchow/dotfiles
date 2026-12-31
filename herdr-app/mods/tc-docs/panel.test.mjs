@@ -2262,6 +2262,61 @@ test("the page's name goes to any other page, and over a doc to the list in one 
   assert.equal(docs.pageId(), "home");
 });
 
+test("one press on the page's name goes to that page's front, and there it opens the menu, but not for the second of two quick ones", async () => {
+  const page = await open(DOCS, { ...here, shared: { layout: "tc" } }),
+    { docs, row, draw, cx } = page,
+    name = () => find(draw(), "page-name"),
+    press = (click_count = 1) => {
+      const el = name();
+      el.handlers["on_mouse_down left"]({}, cx);
+      el.handlers.on_click({ click_count }, cx);
+    },
+    scrolls = (scroll, y) => {
+      scroll.offset = () => ({ x: 0, y });
+    };
+  docs.show(key("asks.md"), cx);
+  assert.equal(name().tip, "All docs");
+  press();
+  assert.deepEqual([docs.here(), row.pages.open], [null, false]);
+  press(2);
+  assert.equal(row.pages.open, false, "he used to press twice here");
+  press();
+  assert.equal(row.pages.open, true, "nowhere further to go");
+  press();
+  row.pages.setOpen(false, cx);
+
+  docs.show(key("asks.md"), cx);
+  click(find(draw(), "go-home"), cx);
+  assert.equal(docs.pageId(), "home");
+  assert.equal(find(draw(), "go-home"), null);
+
+  docs.showPage("activity", cx);
+  docs.activity.dayAt = new Date(2026, 0, 5).getTime();
+  assert.equal(name().tip, "Back to today");
+  press();
+  assert.equal(docs.activity.dayAt, null);
+  docs.activity.calendar.show("week");
+  docs.activity.calendar.end = new Date(2026, 0, 5).getTime();
+  assert.equal(name().tip, "Back to this week");
+  press();
+  assert.deepEqual(
+    [docs.activity.calendar.view, docs.activity.calendar.end],
+    ["week", null],
+    "the view you picked stays",
+  );
+
+  docs.showPage("agents", cx);
+  const scroll = docs.scrollOf("agents");
+  let to = null;
+  scroll.scroll_to_item = (i) => {
+    to = i;
+  };
+  scrolls(scroll, 900);
+  assert.equal(name().tip, "Back to the top");
+  press();
+  assert.deepEqual([to, row.pages.open], [0, false]);
+});
+
 // A page in the lower half of a tab, under a terminal.
 const UNDER = {
   ...SESSION,
@@ -2988,10 +3043,9 @@ test("Back and Forward go through the docs and the list you had open, like a bro
   press("forward");
   press("forward");
   assert.equal(docs.active, report);
-  const ahead = () => style(find(draw(), "forward"), "cursor_pointer") !== undefined;
-  assert.equal(ahead(), false, "dimmed with nothing ahead");
-  press("forward");
-  assert.equal(docs.active, report);
+  const ahead = () => find(draw(), "forward") !== null;
+  assert.equal(ahead(), false, "gone with nothing ahead");
+  assert.ok(find(draw(), "forward-place"), "with its place kept");
 
   press("back");
   docs.show(null, cx);
@@ -5622,11 +5676,9 @@ test("the switcher, Today and the doc strip keep their x positions as either dot
       const trigger = find(bar, "changed-docs");
       const corner = findAll(bar, (el) => kids(el).some((kid) => kid?.elementId === "changed-docs-popover"))[0];
       const left = style(corner, "left");
-      assert.ok(left > 15, "the center still opens the menu");
-      assert.ok(
-        left + (style(trigger, "w") ?? style(trigger, "size")) <= 26,
-        "the chevron and the first letter still open the menu",
-      );
+      const wide = style(find(bar, "page-name"), "w");
+      assert.ok(left > wide / 2, "most of the name still goes to the page's front");
+      assert.ok(left + (style(trigger, "w") ?? style(trigger, "size")) <= wide, "the arrow still opens the menu");
     }
     assert.equal(Boolean(find(bar, "today-news")), news);
     const line = kids(find(bar, "page-bar"))[0],

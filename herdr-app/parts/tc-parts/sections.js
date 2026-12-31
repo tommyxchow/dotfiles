@@ -1341,13 +1341,19 @@ const ROWS = {
             "A doc, with others open",
             1040,
             v.made[0],
-            own("docs", { docs: open, tools, pile, today: { phase: "day" } }),
+            own("docs", { docs: open, tools, pile, front: "All docs", forward: true, today: { phase: "day" } }),
           ],
           [
             "In half a window",
             640,
             v.made[1],
             own("docs", { docs: open, tools, pile, today: { phase: "morning", news: true } }),
+          ],
+          [
+            "In a very narrow pane",
+            330,
+            v.made[7],
+            own("docs", { docs: open, tools: { ...tools, contents: null }, today: { phase: "day" } }),
           ],
           ["Nothing to go back to, and no doc", 420, v.made[2], own("home", { back: false })],
           ["Beside a pinned one", 640, v.made[3], own("docs", { docs: kept, tools })],
@@ -1367,7 +1373,7 @@ const ROWS = {
         });
       },
       {
-        make: (cx) => [1, 2, 3, 4, 5, 6, 7].map(() => new PageBar(cx)),
+        make: (cx) => [1, 2, 3, 4, 5, 6, 7, 8].map(() => new PageBar(cx)),
         not: { over: "its buttons are the ones above", down: "its buttons are the ones above" },
       },
     ),

@@ -2030,6 +2030,7 @@ export default class Docs extends View {
       if (id !== this.pageId()) this.turn(1, id === "docs" ? null : id, cx);
       else if (id === "docs") this.turn(-1, null, cx);
     } // From the menu in the row over the page.
+    else if (command === "front") this.toFront(cx, clicked);
     else if (command === "back" || command === "forward") this.go(command, cx, clicked);
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
     else if (/^agents=(cards|steps|table)$/.test(command)) this.home.pick(command.slice(7));
@@ -5477,6 +5478,26 @@ export default class Docs extends View {
     cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx, { atOnce }));
   }
 
+  // The page's own front: all docs from a doc, and the top of the page as it opens. What that is in a few words, or null when it's up.
+  frontSays() {
+    if (this.active && !isPage(this.active)) return "All docs";
+    if (this.asking || (!this.active && this.query)) return "All docs";
+    const isDown = (scroll) => (scroll?.offset().y ?? 0) > DOWN;
+    if (this.active === ACTIVITY) return this.activity.frontSays(this.scrolls.get(ACTIVITY), isDown);
+    return this.isDown() ? "Back to the top" : null;
+  }
+  toFront(cx, clicked = false) {
+    const here = this.here();
+    if (this.doc() || this.asking) return this.runCommand("home", cx, clicked); // The list, where you left it.
+    this.closeImage();
+    this.glide.stop();
+    if (here === null) this.clearSearch();
+    if (here === ACTIVITY) return this.activity.toFront(cx);
+    const scroll = this.scrollOf(here);
+    goesFree(scroll);
+    scroll?.scroll_to_item(0);
+  }
+
   // Goes to the section a link names, and stays put when there's none by that name.
   toSection(doc, link, cx) {
     const at = sectionOf(doc, link);
@@ -8490,6 +8511,7 @@ export default class Docs extends View {
       back: this.ahead("back") >= 0 || Boolean(doc),
       toList: Boolean(doc) && !this.zoomed && (this.past[this.ahead("back")] ?? null) === null,
       forward: this.ahead("forward") >= 0,
+      front: this.frontSays(),
       closed: this.closed(),
       together: wentTogether().length,
       today: today && {
@@ -12622,12 +12644,13 @@ export default class Docs extends View {
   }
   // Drawn again only as the page leaves its top or is back there, or gets another width or theme.
   followEdge(cx) {
-    const key = JSON.stringify([this.isDown(), this.width, theme()]);
+    const key = JSON.stringify([this.isDown(), this.width, theme(), this.frontSays()]);
     if (key === this.edgeKey) return;
     this.edgeKey = key;
     cx.timer.after(0, (cx) => {
       cx.notify(this.edge);
       if (this.doc()) cx.notify(); // Its "Back to the top" comes and goes at the same place.
+      else this.sayBarSoon(cx); // As does the way there on the page's name.
     });
   }
 
