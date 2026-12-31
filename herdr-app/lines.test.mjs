@@ -92,3 +92,11 @@ test("a row of what's drawn is told from the one under it by a line with nothing
     { y: [57, 66], x: [45, 74] },
   ]);
 });
+
+test("what the end of the looked-at part cuts through isn't judged by its upper half", () => {
+  // An animal whose head is right of its feet: the lists end at 70% of the height, which is 280 here.
+  const animal = (y) => ({ head: { x: 31, y, w: 5, h: 8 }, body: { x: 24, y: y + 8, w: 12, h: 6 } });
+  assert.deepEqual(read(animal(272)), []);
+  assert.deepEqual(read(animal(200)), [], "and whole it's on its line");
+  assert.equal(read({ head: animal(200).head }).length, 1, "while a head with no feet is off it");
+});

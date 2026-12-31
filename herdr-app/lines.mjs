@@ -92,12 +92,14 @@ export function offLines(photo, { side, strips = [], terminals = [], light = fal
       ["the Inbox's button", most(rowsIn(photo, right, high, { ground: last + 5, least: FILLED }))],
     ])
       if (!ends(at, last)) say(what, at, last);
+    // What the end of the lists cuts through is only half there: a giraffe's head stands right of its feet, which are what's on the line.
+    const isWhole = ({ y }) => y[1] < lists[1] - 1;
     const past = TAIL + (light ? RIM : 0);
-    for (const { y, x } of rowsIn(photo, [FRAME + 2, words + 14], lists))
+    for (const { y, x } of rowsIn(photo, [FRAME + 2, words + 14], lists).filter(isWhole))
       if (!on(x[0], icons, SLIGHT + 1, past) && !on(x[0], words, LETTER, light ? RIM : 0))
         say(`the sidebar's row at y ${y[0]} to ${y[1]}`, x[0], `${icons} or ${words}`);
     // At the right a row may end in a mark, which has the middle of an icon's place.
-    for (const { y, x } of rowsIn(photo, right, lists, { ground: last + 5 }))
+    for (const { y, x } of rowsIn(photo, right, lists, { ground: last + 5 }).filter(isWhole))
       if (x[1] > last + SLIGHT) say(`the end of the sidebar's row at y ${y[0]} to ${y[1]}`, x[1], last);
   } else {
     // The first ones are the tools and the five pages, each in the middle.
