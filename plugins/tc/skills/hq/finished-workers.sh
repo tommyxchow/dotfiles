@@ -1024,7 +1024,12 @@ while IFS=$tab read -r address name cwd agent status turn others child_servers o
     default_ref "$cwd"
     branch=$on_branch
   fi
+  # A repo with no remote has no PRs, and gh fails on one. A look for remotes that fails says nothing about them.
+  remotes=""
   if [ -n "$branch" ] && [ "origin/$branch" != "$into" ]; then
+    remotes=$(git -C "$cwd" remote 2>/dev/null) || lookup_failed=1
+  fi
+  if [ -n "$remotes" ]; then
     said=$(cd "$cwd" && gh pr list --head "$branch" --state all \
       --json number,state,url,headRefOid) || lookup_failed=1
     case "$said" in

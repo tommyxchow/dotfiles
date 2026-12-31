@@ -7,6 +7,11 @@ worktree clean;     worker t10 clean     "$tmp/wt/clean"     claude-code done
 close clean "Done. Pushed and merged as https://github.com/me/app/pull/7."
 echo "https://github.com/me/app/pull/7 MERGED 7 clean $(git -C "$tmp/wt/clean" rev-parse HEAD)" >>"$stub/prs"
 
+# A folder whose repo has no remote has no PRs to ask about.
+git init -q "$tmp/lone" && git -C "$tmp/lone" commit -q --allow-empty -m init && git -C "$tmp/lone" checkout -q -b side
+worker t990 lone "$tmp/lone" claude-code done
+close lone "Done."
+
 worktree oc-done;   worker t12 oc-done   "$tmp/wt/oc-done"   opencode idle
 close oc-done "Research saved to notes.md."
 
@@ -139,13 +144,14 @@ EOF
 
 # Looking alone ends nothing. A few workers show that, since listing them all takes minutes on Windows.
 cp "$stub/ls.json" "$stub/ls.all"
-jq '.terminals |= map(select(.address | IN("t10", "t30", "t24", "t41", "t83", "t62")))' "$stub/ls.all" >"$stub/ls.json"
+jq '.terminals |= map(select(.address | IN("t10", "t30", "t24", "t41", "t83", "t62", "t990")))' "$stub/ls.all" >"$stub/ls.json"
 # The first look at what runs fails, which must not pass for nothing running.
 touch "$stub/table-fails"
 out=$(bash "$script")
 [ ! -f "$stub/table-fails" ] || { echo "FAIL  the first look at what runs was never made"; failed=1; }
 
 expect end   clean      "a worker that can end is listed so"
+expect end   lone       "a repo with no remote isn't kept for a lookup that can't work"
 expect keep  outside    "and one that stays, with no first look at what runs"
 expect pause paused     "and one that can pause"
 
@@ -158,6 +164,14 @@ fi
 [ "$(wc -l <"$state/kept" | tr -d ' ')" = 2 ] || { echo "FAIL  without --apply the kept file isn't rewritten"; failed=1; }
 printf '%s\n' "$out" | grep -q "(t83)" && { echo "FAIL  a session hq picked up isn't listed"; failed=1; }
 printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
+
+# A look for remotes that fails isn't a repo with none, so its open PR could be missed.
+printf '#!/bin/sh\ncase "$*" in *" remote") exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" >"$stub/bin/git"
+chmod +x "$stub/bin/git"
+jq '.terminals |= map(select(.address == "t10"))' "$stub/ls.all" >"$stub/ls.json"
+bash "$script" | grep -qE "^check +clean \(" || { echo "FAIL  a failed look for remotes leaves the worker to check"; failed=1; }
+rm "$stub/bin/git"
+hash -r
 
 # A board with no Needs you section settles nothing.
 mv "$state/board.md" "$state/board.away"

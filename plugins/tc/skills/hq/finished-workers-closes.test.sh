@@ -287,6 +287,7 @@ says_running() {
 for said in "The upload is still running." "Try it at http://myhost:5173 first." "It serves on ports 3000 and 3001."; do
   says_running "$said" || { echo "FAIL  this says something still runs: $said"; failed=1; }
 done
+says_running "The server checks write access." && { echo "FAIL  a server that only does something isn't one left running"; failed=1; }
 says_running "CI is still running on main." && { echo "FAIL  CI alone counts as something of mine"; failed=1; }
 (here="$tmp/none"; says_running "All done.") || { echo "FAIL  a reader that can't run counts as something running"; failed=1; }
 

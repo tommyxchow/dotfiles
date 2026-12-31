@@ -155,7 +155,9 @@ case "$1 $2" in
   "auth status")
     who=me; [ "$4" = github.com ] || who=me-at-work
     printf '%s\n  \342\234\223 Logged in to %s account %s (keyring)\n' "$4" "$4" "$who" ;;
-  "pr list") echo '[]' ;;
+  "pr list")
+    [ -n "$(git remote)" ] || { echo "no git remotes found" >&2; exit 1; }
+    echo '[]' ;;
   "pr view")
     echo "$3${GH_ENTERPRISE_TOKEN+ with a token}" >>"$STUB/viewed"
     line=$(grep -F "$3 " "$STUB/prs") || exit 1
