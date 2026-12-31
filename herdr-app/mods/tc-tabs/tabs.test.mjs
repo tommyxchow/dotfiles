@@ -9,6 +9,7 @@ const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
 const { dress, lookOf } = await loadMod("../shared/look.js");
 const { offRow } = await loadMod("../shared/beside.js");
 const { namePx } = await loadMod("../shared/tab-name.js");
+const { asking } = await loadMod("../shared/close-check.js");
 const { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
@@ -21,6 +22,7 @@ const spacesOf = (names, active) => [
 
 // The row with three tabs, the first one open, with a clock.
 async function open({ names = NAMES, active = "one", ...state } = {}) {
+  asking(null); // One a test before it opened.
   host.reset({
     spaces: spacesOf(names, active),
     panes: names.map((tab) => ({ tab, terminal: `k-${tab}`, program: claude })),
@@ -117,9 +119,9 @@ test("open and closed names have the whole tab until the × comes", async () => 
   assert.deepEqual([said(two), ending(two)], [before, 0]);
 });
 
-test("the × is at the right end of every tab, and only a name of a few letters has room there for it at rest", async () => {
+test("the × is at the right end of every tab, where a name of a few letters has a little room for it at rest", async () => {
   const names = ["i", "QA", "web", "Docs", "WWWWWWWWWW", "Orders ready for collection"],
-    whole = ["i", "QA", "web", "Docs"];
+    short = ["i", "QA", "web", "Docs"];
   for (const status of ["idle", "working", "blocked", "done", "waiting"]) {
     const r = await open({ names, active: "QA" }),
       ends = new Set();
@@ -129,14 +131,16 @@ test("the × is at the right end of every tab, and only a name of a few letters 
         // What's left after the name, past the tab's own end. The font here is a little wider than the row's.
         more = style(tab, "w") - (style(tab, "pl") + 16 + 7 + style(tab, "pr")) - namePx(id, 13);
       assert.equal(style(tab, "pl") - style(tab, "pr"), 1, `${id}, ${status}`);
-      assert.ok(whole.includes(id) ? more >= 17 && more < 24 : Math.abs(more) < 7, `${id} has ${more}px over`);
+      // More looks like a tab that's missing (empty-room.yml, 2026-12-31).
+      assert.ok(short.includes(id) ? more >= 5 && more <= 13 : Math.abs(more) < 7, `${id} has ${more}px over`);
       r.row.motion.hovering(`tab-${id}`)(true, r.cx);
       const over = r.tab(id),
         ending = find(over, `ending-${id}`);
       assert.equal(style(over, "w"), style(tab, "w"));
       assert.equal(style(ending, "opacity"), 1);
       ends.add(`${style(ending, "right")},${style(ending, "top")},${style(find(over, `close-${id}`), "size")}`);
-      assert.equal(nameSeen(over) === id, whole.includes(id), `${id} beside its ×`);
+      assert.ok(find(over, `close-${id}`), `${id} has its ×`);
+      if (id.length > 2) assert.ok(nameSeen(over), `${id} still shows its start`);
       r.row.motion.hovering(`tab-${id}`)(false, r.cx);
     }
     assert.equal(ends.size, 1, [...ends].join(" and "));
@@ -152,7 +156,7 @@ test("HQ's tab has no × or room for one while it lives, and a middle press on i
   host.state.terminals = [
     { address: "k-hq", state: "live", status: "idle", program: claude, labels: { "tc.agent": "hq" } },
   ];
-  assert.ok(before - wide("hq") >= 16, `${before} and ${wide("hq")}`);
+  assert.ok(before - wide("hq") >= 8, `${before} and ${wide("hq")}`);
   r.row.motion.hovering("tab-hq")(true, r.cx);
   assert.equal(find(r.tab("hq"), "close-hq"), null);
   assert.ok(nameSeen(r.tab("hq")), "its name stays whole");
@@ -408,7 +412,7 @@ test("a session alone in its tab says where it works beside the tabs, which give
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
   assert.equal(says(), "api · nav", "there's room for a notice too, which can be there for long");
-  row.rowWidth = 570;
+  row.rowWidth = 680;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
   dropNotice(notices()[0].id);
@@ -802,7 +806,7 @@ test("a wider font gives the name more room", async () => {
   assert.ok(width() > before + 10);
 });
 
-test("a closed tab taking a tiny tab's place keeps its picture and skips the ×", async () => {
+test("a closed tab taking a tiny tab's place keeps its picture clear of the ×", async () => {
   const long = "WW shipment history",
     names = ["one", "i", long],
     r = await open({ names });
@@ -814,7 +818,9 @@ test("a closed tab taking a tiny tab's place keeps its picture and skips the ×"
   host.state.spaces = spacesOf(["one", long], "one");
   const next = r.tab(long);
   assert.equal(style(next, "w"), before);
-  assert.equal(find(next, `close-${long}`), null);
+  assert.ok(find(next, `close-${long}`));
+  const [start, size, right] = [style(next, "pl"), 16, style(find(next, `ending-${long}`), "right")];
+  assert.ok(start + size + 2 <= before - right - style(find(next, `close-${long}`), "size"), `${before}`);
   assert.equal(findAll(next, (n) => n.arg === claude.icon).length, 1);
 });
 
@@ -908,8 +914,7 @@ test("the × of a tab with a session asks right under itself, once, and nothing 
   assert.equal(spec.at.y + spec.props.shade.top, 17 + 22 + 8, "clear of the row's own edge");
   assert.equal(hidden.mock.callCount(), 1, "the tab's card would lie over it and take the press on Close");
   // The question says when it's up and when it goes, whichever way that is.
-  const { asking } = await loadMod("../shared/close-check.js"),
-    crosses = () => ["one", "two"].map((id) => style(find(r.tab(id), `ending-${id}`), "opacity"));
+  const crosses = () => ["one", "two"].map((id) => style(find(r.tab(id), `ending-${id}`), "opacity"));
   asking("one");
   assert.deepEqual(
     [crosses(), slots(), names()],

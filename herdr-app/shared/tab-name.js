@@ -11,7 +11,6 @@ import { forFont, textEm } from "./lines.js";
 // With its accents, and an emoji of several parts whole, like a flag.
 const LETTER = /\p{Regional_Indicator}{2}|.(?:\u200d.|[\p{M}\u{1f3fb}-\u{1f3ff}])*/gsu;
 const lettersOf = (name) => name.match(LETTER) ?? [];
-export const firstLetters = (name, many) => lettersOf(name).slice(0, many).join("");
 // What `textEm` is over by, as in lines.js, and less for a name of one word, whose dashes are wider than it takes them for.
 const drawn = (name) => (/\s/.test(name) ? 0.957 : 0.985);
 const OUT = [0.72, 0.46, 0.22],

@@ -601,7 +601,7 @@ export default class Tabs extends View {
       end = (squeeze ? pad : endPx()) + tailPx(face, tab, squeeze),
       most = wide - left - end,
       size = this.strip.labels.size(tab.id, face.name),
-      { least, cross } = face.hq ? { least: most, cross: false } : besideCross(face.name, most, end, open, size),
+      { least, cross } = face.hq ? { least: most, cross: false } : besideCross(most, end),
       over = asksAbout(tab.id) || this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
       shown = !lifted && this.strip.cross.show(tab.id, over, cross && !this.drag.isOn);
     return {

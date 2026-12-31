@@ -663,7 +663,7 @@ export class PageBar {
         most = wide(doc) - SIDE - after,
         size = strip.labels.size(doc.key, doc.name),
         kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
-        { least, cross } = besideCross(doc.name, most, after - kept, doc.on, size),
+        { least, cross } = besideCross(most, after - kept),
         closes = cross && !held(doc),
         points = this.motion.has(id) || this.motion.has(`close-${doc.key}`),
         over = !lifted && strip.cross.show(doc.key, points, !plain && closes),

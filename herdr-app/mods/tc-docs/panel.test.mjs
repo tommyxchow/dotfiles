@@ -5814,7 +5814,7 @@ test("unsent comments stay beside the × and keep their tooltip while pointing a
     r.settle();
     assert.match(text(find(r.tab("Today"), "unsent-Today").tipLayer), /2 comments not sent/);
     assert.deepEqual(r.wide(), before);
-    assert.equal(nameSeen(find(tab, "tab-name-Today")), "Today");
+    assert.match(nameSeen(find(tab, "tab-name-Today")), /^To/, "the name gives up its end, not the mark");
   }
 });
 
@@ -5829,7 +5829,7 @@ test("moving on a doc after its menu closes brings back the × without a new ent
   assert.notEqual(style(find(r.tab("Today"), "close-Today"), "opacity"), 0);
 });
 
-test("only a pinned tab has a pin, or any room for one, and only a short name has any for its ×", async () => {
+test("only a pinned tab has a pin, or any room for one, and only a short name has a little for its ×", async () => {
   const names = ["Today", "FAQ", "Delivery dates"],
     ends = async (kept) => {
       const r = await bar(names.map((key) => ({ key, kept: key === kept, on: key === "FAQ" })));
@@ -5845,8 +5845,8 @@ test("only a pinned tab has a pin, or any room for one, and only a short name ha
   assert.equal(r.wide().length, names.length);
   r.wide().forEach((wide, i) => {
     const spare = wide - namePx(names[i], 13),
-      least = names[i].length < 6 ? 40 : 20; // Its two ends, or one and the room of its ×.
-    assert.ok(spare >= least && spare < least + 4, `${names[i]} has ${spare}px beside it`);
+      most = names[i] === "FAQ" ? 8 : 0; // Past its two ends. Tabs come in steps of 4px.
+    assert.ok(spare >= 20 + most && spare < 24 + most + 1, `${names[i]} has ${spare}px beside it`);
   });
 });
 

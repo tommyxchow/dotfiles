@@ -272,6 +272,7 @@ function askUnder(what, id, bounds, check = new CloseCheck(what, id)) {
     bounds &&
     Math.max(room.left * zoom, Math.min((room.right - width) * zoom, bounds.x + bounds.width / 2 - middle * zoom));
   if (up.overlay) closeOverlay(up.overlay); // A quick second press is the same question.
+  asking(id); // Until the question is up and says so itself, or its tab would lose the × for a moment.
   up.overlay = openMenu(
     bounds && { ...bounds, x, width: 0 },
     { width, height },
@@ -279,4 +280,5 @@ function askUnder(what, id, bounds, check = new CloseCheck(what, id)) {
     "tc-ask",
     { gap: 4 },
   );
+  if (!up.overlay) asking(null);
 }
