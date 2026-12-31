@@ -233,6 +233,75 @@ test("each day has a line with how often the window froze, the longest and in wh
   );
 });
 
+test("a stall over a second keeps what ran in it, what was written before it and how full the computer was", async () => {
+  const files = {},
+    w = await watched({
+      readTextFile: async (path) => files[path] ?? null,
+      writeTextFile: async (path, text) => void (files[path] = text),
+    }),
+    { freezesFile, machineIs, saveDraws } = await loadMod("../shared/stalls.js"),
+    { setShared } = await loadMod("../shared/one-read.js"),
+    from = globalThis.tcStood.at,
+    day = () => JSON.parse(files[freezesFile()].trim().split("\n").at(-1));
+  Object.assign(globalThis.tcStood, { tally: new Map(), froze: new Map(), talliedAt: from, startedAt: START });
+  machineIs(null);
+  w.stands(1000 - 25, { "tc-docs": 40 });
+  w.stands(1000, { "tc-docs": 40 });
+  machineIs({ busy: 98, memory: 100, at: globalThis.tcStood.at - 4000 });
+  setShared("tc.docs.answers", 1);
+  w.stands(3400, { "your picks": 3100, "tc-tabs": 9 });
+  await saveDraws(from + 60_000);
+  const [late, first] = day().long; // The longest first.
+  assert.equal(day().long.length, 2, "one just under a second isn't kept");
+  assert.deepEqual([first.ms, first.busy, first.memory], [1000, null, null], "no reading yet");
+  assert.deepEqual(late, {
+    at: new Date(globalThis.tcStood.at).toISOString(),
+    ms: 3400,
+    ran: { "your picks": 3100, "tc-tabs": 9 },
+    before: ["wrote tc.docs.answers"],
+    ...{ busy: 98, memory: 100, read: 7 },
+  });
+  // A bad day keeps its longest, those of the minutes before too.
+  for (let i = 0; i < 60; i++) w.stands(1100 + i);
+  await saveDraws(from + 120_000);
+  assert.deepEqual([day().long.length, day().seconds], [40, 62]);
+  assert.ok(day().long.some(({ ms }) => ms === 3400));
+  assert.ok(!day().long.some(({ ms }) => ms < 1120));
+});
+
+test("a draw that Herdr cut off says which of its parts it was in, how long the ones before took, and how full the computer was", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  await watched();
+  const { draws: began, gotTo, job, laps, machineIs, partOf, partsNow } = await loadMod("../shared/stalls.js"),
+    takes = (ms) => t.mock.timers.tick(ms);
+  machineIs({ busy: 97, memory: 64, at: START });
+  began("tc-side lists");
+  const lists = partsNow(),
+    lap = laps("tc-side lists");
+  takes(3);
+  lap("getting ready");
+  partOf("tc-side lists", "what's new", () => takes(9));
+  takes(1);
+  lap("the agents");
+  // Another view draws before anyone looks at the one that was cut off, and nothing of that one runs any more.
+  partOf("tc-side lists", "the hills", () => {
+    takes(31);
+    began("tc-tabs"); // In here, since nothing after it runs for real.
+    assert.equal(
+      gotTo(lists),
+      "in the hills when it was stopped, after the agents 10ms, what's new 9ms, getting ready 3ms; processor 97%, memory 64%",
+    );
+  });
+  assert.equal(gotTo(partsNow()), "processor 97%, memory 64%");
+  // A timer's own parts are none of the draw that was cut off before it.
+  const tabs = partsNow();
+  job("a tick", () => partOf("tc-side lists", "what's new", () => takes(2)));
+  assert.equal(gotTo(tabs), "processor 97%, memory 64%");
+  takes(120_000);
+  assert.equal(gotTo(partsNow()), "", "an old reading says nothing of now");
+  assert.equal(gotTo(undefined), "", "one from before an update");
+});
+
 test("each minute says which panels and rows drew, how often and how long, by kind, and an hour or two of them is kept", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: START }); // On a busy computer a job that does nothing can take a millisecond.
   let file = null;

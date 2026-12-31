@@ -5,6 +5,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const { CUT, errorFile, failed, saveErrors, traceOf } = await loadMod("../shared/error-log.js"),
   { panelIn } = await loadMod("../shared/panel-in.js");
 const { Motion } = await loadMod("../shared/motion.js");
+const { partOf } = await loadMod("../shared/stalls.js");
 
 // The file, as Herdr would keep it: a write goes through only over what was read.
 function disk(text = null, state = {}) {
@@ -127,6 +128,24 @@ test("each part of a panel that's cut off has its own line, so HQ hears of a sec
     [panelIn("")]: 1,
   });
   assert.equal(new Set(lines.map(({ key }) => key)).size, 3);
+});
+
+test("a cut-off draw says which of its named parts it was in, and a view of the hills which of them it is", async () => {
+  const at = disk(),
+    cx = { notify() {}, timer: { after() {} } },
+    lists = new Motion(),
+    crew = Object.assign(new Motion(), { own: { id: "town-people" } }),
+    doc = Object.assign(new Motion(), { own: { id: "doc-secret-plan.md" } }),
+    says = () => Object.fromEntries(at.all().map(({ panel, trace }) => [panel.split(" ").at(-1), trace[0] ?? ""]));
+  lists.drawing(cx, () => partOf("tc-side lists", "what's new", () => "rows"));
+  crew.drawing(cx, () => "people");
+  // Looked at only once others have drawn.
+  for (const motion of [lists, crew, doc]) Object.assign(motion, { whole: false, told: false });
+  for (const motion of [lists, crew, doc]) motion.wasCut();
+  await saveErrors();
+  assert.match(says()[panelIn("")], /^after what's new \d+ms/);
+  assert.match(says().town, /^town-people/);
+  assert.doesNotMatch(JSON.stringify(at.all()), /secret/);
 });
 
 test("what another window wrote stays, and so does what's there when a read or a write fails, or a reload strands one", async () => {

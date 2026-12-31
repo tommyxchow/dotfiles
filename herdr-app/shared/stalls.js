@@ -9,7 +9,9 @@
 // and what the sidebar's lists drew for. What Herdr itself lays out, like each step of a fade, isn't in it. `stood` in that line has each
 // time the window stood still for about 50ms or more, too short for the other log: when, how long, what of ours ran in it, what was written
 // right before, and what had panels draw. That's kept for two hours, so each day's count of those over 100ms has a line of its own for the
-// retro (`herdr-freezes.jsonl`): how many, how many over a second, the longest, and how many in each hour.
+// retro (`herdr-freezes.jsonl`): how many, how many over a second, the longest, and how many in each hour. Those over a second are in `long`
+// there, each with what ran, what was written right before, and how full the processor and the memory were (`machineIs`), `read` seconds
+// ago: a job of 2ms that took 3 seconds beside a full memory is the computer's doing and not that job's.
 
 import { readTextFile, window, writeTextFile } from "herdr";
 import { dayOf, errorFile, isKept, kindOf, noted, sumsOf } from "./error-log.js";
@@ -22,6 +24,9 @@ const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
   WITHIN_MS = 10 * 60_000,
   MANY = 20, // In that time. On 12/24, before its causes were fixed, it was that many in two and a half minutes.
   STARTS_MS = 10_000, // Panels that load again after an install stand still for longer, which is no news.
+  LONG_MS = 1000,
+  LONGS = 40, // Of those a day, the longest. On 2026-12-30 there were two.
+  TOLD_MS = 60_000, // A reading of the computer older than this says nothing of now.
   CUT_MS = 50, // What a draw had when Herdr cut it off, after which nothing of it runs.
   JOB_CUT_MS = 500, // And a job.
   TALLY_MS = 60_000,
@@ -51,10 +56,35 @@ export function draws(panel, row = "") {
     add(all.drew, all.draws, CUT_MS);
     tallied(all.draws, all.row, CUT_MS, true);
   }
-  Object.assign(all, { draws: panel, row });
+  Object.assign(all, { draws: panel, row, parts: { done: [], open: [], after: null } });
+}
+// How full the computer is, as the sidebar's foot last read it: { busy, memory, at }, or null (usage-foot.js).
+export const machineIs = (it) => void (all.machine = it);
+const machineAt = (now) => {
+  const { at, busy = null, memory = null } = all.machine ?? {},
+    age = now - (at ?? 0);
+  return age >= 0 && age < TOLD_MS ? { busy, memory, read: Math.round(age / 1000) } : { busy: null, memory: null };
+};
+// The parts of the draw under way, which its view keeps (motion.js): once Herdr has cut it off, nothing of it runs to say how far it got.
+export const partsNow = () => all.parts;
+// That in words, the longest part first, and how full the computer was. All but the reading is there only where a draw names its parts.
+export function gotTo(parts, now = Date.now()) {
+  const { done = [], open = [], after = null } = parts ?? {},
+    { busy, memory } = parts ? machineAt(now) : {},
+    at = open.at(-1) ?? (after && `what comes after ${after}`),
+    took = done
+      .toSorted((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([name, ms]) => `${name} ${ms}ms`);
+  return [
+    [at && `in ${at} when it was stopped`, took.length && `after ${took.join(", ")}`].filter(Boolean).join(", "),
+    [busy != null && `processor ${busy}%`, memory != null && `memory ${memory}%`].filter(Boolean).join(", "),
+  ]
+    .filter(Boolean)
+    .join("; ");
 }
 export function drew(panel, ms, row = "") {
-  all.draws = null;
+  all.draws = all.parts = null;
   add(all.drew, panel, ms);
   tallied(panel, row, ms);
 }
@@ -94,20 +124,33 @@ export async function saveDraws(now = Date.now()) {
   }
 }
 export const freezesFile = () => errorFile().replace("herdr-errors", "herdr-freezes");
-function froze(ms, now) {
-  const day = dayOf(now);
+function froze(ms, now, ran, before) {
+  const day = dayOf(now),
+    { busy, memory, read } = machineAt(now),
+    one = {
+      at: new Date(now).toISOString(),
+      ms,
+      ran: Object.fromEntries(ran),
+      before: [...before],
+      busy,
+      memory,
+      read,
+    };
   addDay(all.froze, {
-    ...{ day, since: new Date(now).toISOString(), count: 1, seconds: ms >= 1000 ? 1 : 0, longest: ms },
+    ...{ day, since: one.at, count: 1, seconds: ms >= LONG_MS ? 1 : 0, longest: ms },
     hours: { [new Date(now).getHours()]: 1 },
+    ...(ms >= LONG_MS && { long: [one] }),
   });
 }
 function addDay(to, one) {
   const was = to.get(one.day);
   if (!was) return to.set(one.day, one);
+  const long = [...(was.long ?? []), ...(one.long ?? [])];
   to.set(one.day, {
     ...{ day: one.day, since: was.since < one.since ? was.since : one.since, count: was.count + one.count },
     ...{ seconds: was.seconds + one.seconds, longest: Math.max(was.longest, one.longest) },
     hours: sumsOf(was.hours, one.hours),
+    ...(long.length && { long: long.toSorted((a, b) => b.ms - a.ms).slice(0, LONGS) }),
   });
 }
 // A line cut off halfway is left out, or no day after it would ever be saved.
@@ -139,11 +182,16 @@ async function saveFreezes(now) {
 // Runs a part of a draw and gives what it gives, for the minute's line alone: the draw it's in counts for a stall already. The name says which draw,
 // as "its rows, in tc-side lists", since what adds up all we do leaves out every part that says ", in ".
 export function partOf(draw, name, work) {
-  const from = Date.now();
+  const from = Date.now(),
+    { parts } = all;
+  parts?.open.push(name);
   try {
     return work();
   } finally {
-    tallied(`${name}, in ${draw}`, "", Date.now() - from);
+    const ms = Date.now() - from;
+    parts?.open.pop();
+    parts?.done.push([name, ms]);
+    tallied(`${name}, in ${draw}`, "", ms);
   }
 }
 
@@ -153,6 +201,8 @@ export function laps(draw) {
   return (name) => {
     const now = Date.now();
     tallied(`${name}, in ${draw}`, "", now - from);
+    all.parts?.done.push([name, now - from]);
+    if (all.parts) all.parts.after = name;
     from = now;
   };
 }
@@ -171,6 +221,7 @@ export function job(name, work) {
     }
   }
   all.job = { name, from };
+  all.parts = null; // Its own parts are none of the draw before it.
   try {
     return work();
   } finally {
@@ -203,7 +254,7 @@ export function beat(now = Date.now()) {
   if (!first && late >= SHORT_MS && late <= ASLEEP_MS && all.shorts.length < SHORTS)
     all.shorts.push([new Date(now).toISOString().slice(11, 23), late, Object.fromEntries(drawn), ...wrote, ...why]);
   if (first || late < STOOD_MS || late > ASLEEP_MS || now - all.startedAt < STARTS_MS || !window()?.visible) return;
-  froze(late, now);
+  froze(late, now, drawn, why); // Which names each write too.
   all.stalls = all.stalls.filter(({ at }) => now - at < WITHIN_MS);
   all.stalls.push({ at: now, ms: late, drawn, wrote });
   if (all.stalls.length < MANY) return;

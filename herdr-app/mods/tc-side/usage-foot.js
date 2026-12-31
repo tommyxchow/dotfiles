@@ -40,6 +40,7 @@ import { limitBars } from "./shared/limit-bars.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from "./shared/usage.js";
 import { hqAccount } from "./shared/account.js";
 import { takeOver } from "./shared/carry-on.js";
+import { machineIs } from "./shared/stalls.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { helper, helperOnPc, linux } from "./shared/where.js";
@@ -273,6 +274,7 @@ export class Usage {
       this.past = remember(this.past, { from: it.at - EVERY_MS, at: it.at, cpu: it.busy, rough: true }, Date.now());
     if (it) this.read = it.at;
     this.machine = it && { busy: it.busy, memory: it.memory };
+    machineIs(it && { ...this.machine, at: it.at });
     tell(FULL, it?.busy >= (told(FULL) ? EASED : FULL_AT), { quiet: true });
     this.tell(cx);
   }

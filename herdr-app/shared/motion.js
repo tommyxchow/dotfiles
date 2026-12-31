@@ -9,7 +9,7 @@ import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
 import { useFonts } from "./interface-font.js";
 import { follow } from "./lists.js";
-import { asksFor, draws, drew } from "./stalls.js";
+import { asksFor, draws, drew, gotTo, partsNow } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
 import { CUT, failed, kindOf } from "./error-log.js";
@@ -366,6 +366,7 @@ export class Motion {
     this.whole = true;
     this.told = true; // Whether the log has the last draw that failed.
     this.last = null; // What the draw under way got to.
+    this.parts = null; // The same by its named parts, for the log (stalls.js).
     this.finished = true;
     this.looking = false;
     this.missed = 0;
@@ -422,6 +423,7 @@ export class Motion {
     }
     this.used = new Set();
     draws((this.panel ??= this.own?.list?.motion?.panel ?? panel()), this.own?.id);
+    this.parts = partsNow();
     let el;
     try {
       const drawn = () =>
@@ -462,6 +464,8 @@ export class Motion {
     try {
       shows = this.shows?.() ?? null;
     } catch {} // The draw stopped anywhere, so what it says of itself can be half there.
+    const layer = /^town-[a-z]+$/.exec(this.own?.id)?.[0]; // One of ours, where another id can have a file's name in it.
+    shows = [layer, shows, gotTo(this.parts)].filter(Boolean).join("; ") || null;
     failed({ panel: [panel(), kindOf(this.own?.id)].filter(Boolean).join(" "), drawing: this.last, says: CUT, shows });
   }
   // How long this draw has taken so far.
