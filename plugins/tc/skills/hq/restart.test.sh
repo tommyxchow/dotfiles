@@ -131,13 +131,24 @@ fresh() {
   : >"$tmp/screen"; rm -f "$tmp/asks" "$tmp/leftover"
   echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/rerun" "$tmp/moves" "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/close-by-hand" "$tmp/shell-moved" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
-ask() { said=$(bash "$tmp/hq/restart.sh" "$@" 2>&1); code=$?; }
+ask() { said=$(bash "$tmp/hq/restart.sh" --why asked "$@" 2>&1); code=$?; }
 # refused <words it says> <what the case shows>
 refused() {
   ask
   case "$code $said" in 1*"$1"*) ;; *) fail "$2: $code $said" ;; esac
   grep -q "^run" "$tmp/log" && fail "$2 starts no helper"
 }
+
+# A restart takes a reason, so a long chat alone never gets one.
+for given in "" "--why" "--why long" "opus"; do
+  fresh; said=$(bash "$tmp/hq/restart.sh" $given 2>&1); code=$?
+  case "$code $said" in 1*"A long chat isn't a reason"*) ;; *) fail "it takes a reason, not '$given': $code $said" ;; esac
+  grep -q "^run" "$tmp/log" && fail "without a reason it starts no helper"
+done
+for why in asked update quiet account; do
+  fresh; said=$(bash "$tmp/hq/restart.sh" --why $why 2>&1); code=$?
+  [ "$code" = 0 ] || fail "$why is a reason: $code $said"
+done
 
 fresh; echo nav >"$tmp/label"; refused "isn't HQ's" "only HQ's own terminal restarts"
 fresh; echo 20 >"$tmp/shell"; OPENCODE_SESSION_ID=ses_old refused "no shell runs" "with no shell under it, HQ in OpenCode stays"
@@ -233,7 +244,7 @@ bad "opus sonnet" "two models"
 bad "low high" "two efforts"
 bad "claude claude2" "two accounts"
 bad "claude-x';calc" "no account, model or effort"
-fresh; said=$(bash "$tmp/hq/restart.sh" $'opus\ncalc' 2>&1); code=$?
+fresh; said=$(bash "$tmp/hq/restart.sh" --why asked $'opus\ncalc' 2>&1); code=$?
 [ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "a second line can't ride along with a good name: $code $said"
 fresh; OPENCODE_SESSION_ID=ses_old ask opus
 [ "$code" = 1 ] && ! grep -q '^run' "$tmp/log" || fail "OpenCode takes none of these: $code $said"
@@ -397,7 +408,7 @@ fresh; : >"$tmp/stuck"
 [ "$(bash "$tmp/hq/quit.sh" --to-shell t1 1)" = stayed ] || fail "a session that doesn't quit is said to have stayed"
 grep -q '^kill' "$tmp/log" && fail "nor is it killed then"
 
-fresh; echo opencode >"$tmp/app"; said=$(OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" 2>&1)
+fresh; echo opencode >"$tmp/app"; said=$(OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" --why asked 2>&1)
 grep -q -- '--now [0-9-]* t1 20 3 opencode opencode mini -s ses_New1 ses_New1$' "$tmp/log" &&
   grep -q 'session.create.*"id":"m","variant":"high".*"directory":"C:/x"' "$tmp/log" ||
   fail "OpenCode Mini gets a new session on the same model, effort and folder: $said $(cat "$tmp/log")"
@@ -405,7 +416,7 @@ case "$said" in *'/exit'*) ;; *) fail "OpenCode HQ hears how to finish restartin
 # A PATH with the stand-ins and the system's own tools, but no claude.
 mkdir -p "$tmp/no-claude"; for name in hc node opencode activity; do cp "$tmp/bin/$name" "$tmp/no-claude/"; done
 jq=$(dirname "$(command -v jq)"); [ -x "$jq/claude" ] || [ -x "$jq/claude.exe" ] && { cp "$(command -v jq)" "$tmp/no-claude/"; jq=/usr/bin; }
-fresh; echo opencode >"$tmp/app"; said=$(PATH="$tmp/no-claude:/usr/bin:/bin:$jq" OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" 2>&1)
+fresh; echo opencode >"$tmp/app"; said=$(PATH="$tmp/no-claude:/usr/bin:/bin:$jq" OPENCODE_SESSION_ID=ses_old bash "$tmp/hq/restart.sh" --why asked 2>&1)
 grep -q -- '^run .*opencode mini -s ses_New1' "$tmp/log" || fail "an OpenCode HQ restarts on a computer without Claude Code: $said"
 fresh; echo opencode >"$tmp/app"; : >"$tmp/close-by-hand"; now opencode "opencode mini -s ses_New1" ses_New1
 [ "$code" = 0 ] && ! grep -q '^keys' "$tmp/log" && grep -qx 'send t1 opencode mini -s ses_New1' "$tmp/log" &&

@@ -15,15 +15,15 @@ When I say to leave a session out, stop waiting on it and change its line to say
 
 ## A fresh HQ
 
-When I ask for a fresh HQ, bring the board up to date, write about 15 lines under `## Handoff` at its top with what's in flight and what you'd do next, and stop your background wait. In Claude Code, save each scheduled check and its time to the board, then delete it with `CronList` and `CronDelete` so `/exit` won't ask about it. Run `restart.sh` from this skill's folder and end the turn, telling me it's restarting; in OpenCode, ask me to type `/exit` into an empty prompt once the turn ends. The helper starts fresh in the same tab, so workers stay your children and installed updates take effect.
+When I ask for a fresh HQ, bring the board up to date, write about 15 lines under `## Handoff` at its top with what's in flight and what you'd do next, and stop your background wait. In Claude Code, save each scheduled check and its time to the board, then delete it with `CronList` and `CronDelete` so `/exit` won't ask about it. Run `restart.sh --why <reason>` from this skill's folder and end the turn, telling me it's restarting; in OpenCode, ask me to type `/exit` into an empty prompt once the turn ends. The helper starts fresh in the same tab, so workers stay your children and installed updates take effect.
 
 **In Claude Code, my words pick the rest**, in any order, and what I don't name stays as it is now. Do it without asking back:
 
 | I say | Run |
 |---|---|
-| "restart", "a fresh start, keep everything connected" | `restart.sh` |
-| "restart on Fable", "this session but on Opus, max effort" | `restart.sh fable`, `restart.sh opus max` |
-| "move to my other account", "the second account, on Sonnet" | `restart.sh claude2` (`claude` is the main one), `restart.sh claude2 sonnet` |
+| "restart", "a fresh start, keep everything connected" | `restart.sh --why asked` |
+| "restart on Fable", "this session but on Opus, max effort" | `restart.sh --why asked fable`, `restart.sh --why asked opus max` |
+| "move to my other account", "the second account, on Sonnet" | `restart.sh --why account claude2` (`claude` is the main one), `restart.sh --why account claude2 sonnet` |
 
 A short name is the newest of its family. Only an older one needs its full name, like `claude-opus-5-5`, which takes ten seconds to try. A wrong name is refused before anything closes.
 
@@ -31,8 +31,8 @@ A short name is the newest of its family. Only an older one needs its full name,
 
 Where `~/.claude2` exists, offer the other account when a usage window is nearly spent and work is left. Workers you start are on your account, and one stopped by the other account's limit is replaced as `waits.md` says. `CLAUDE_CONFIG_DIR` ends in `.claude2` on the second account (`docs/accounts.md` in dotfiles).
 
-At a natural stop, once `claude --version` is newer than the version in your `$AI_AGENT`, tell me an update is in and offer to restart this way.
+At a natural stop, once `claude --version` is newer than the version in your `$AI_AGENT`, tell me an update is in and offer to restart this way, with `--why update`.
 
-In Claude Code, restart unasked before you go quiet for over an hour, like when the 5-hour window is nearly spent, when your context label, `ctx` or `ctxhigh`, shows past 100K tokens. The prompt cache lasts an hour, so the next message would re-read it all at full price. In OpenCode, keep your background wait and offer a fresh HQ when I'm back to exit it.
+In Claude Code, restart unasked, with `--why quiet`, before you go quiet for over an hour, like when the 5-hour window is nearly spent, when your context label, `ctx` or `ctxhigh`, shows past 100K tokens. The prompt cache lasts an hour, so the next message would re-read it all at full price. In OpenCode, keep your background wait and offer a fresh HQ when I'm back to exit it.
 
 When no shell runs under you, `restart.sh` renames Claude Code `hq-old`, labels it `hq-retired`, and starts the new HQ in its own tab; stop acting on workers once you've run it. In OpenCode, relabel yourself `tc.agent=hq-retired` and start the successor in a tab behind mine as `opencode.md` says.

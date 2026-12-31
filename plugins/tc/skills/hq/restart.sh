@@ -7,9 +7,11 @@
 # never named hq. The new one ends the old, as step 1 of pickup.md says.
 # It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
-#   restart.sh      check that HQ can go, then leave a helper that restarts it
-#                   once its turn ends
-#   restart.sh [claude | claude2] [model] [effort]
+#   restart.sh --why <asked | update | quiet | account>
+#                   check that HQ can go, then leave a helper that restarts it
+#                   once its turn ends. A restart takes a reason, since a long
+#                   chat alone is none: compaction handles it
+#   restart.sh --why <reason> [claude | claude2] [model] [effort]
 #                   the same, on that account, model or effort, in any order. What
 #                   isn't named stays as it is now. A model is a short name like
 #                   opus, or a full one like claude-opus-5-6, which is tried first
@@ -173,6 +175,10 @@ if [ "$1" = --now ]; then
   done
   fail "$gone, and \"$line\" didn't start in its tab"
 fi
+case "$1 $2" in
+  "--why asked" | "--why update" | "--why quiet" | "--why account") shift 2 ;;
+  *) stop "say why, as --why asked, update, quiet or account. A long chat isn't a reason, since compaction handles it" ;;
+esac
 # What isn't named stays: the account, the model and the effort.
 claude=claude account="" model="" effort=""
 case "${CLAUDE_CONFIG_DIR%[/\\]}" in *[/\\].claude2) claude=claude2 ;; esac
