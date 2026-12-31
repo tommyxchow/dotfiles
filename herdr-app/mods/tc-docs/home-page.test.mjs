@@ -1516,8 +1516,8 @@ test("a question's picture has its real room before its smaller copy is made, on
   host.reset({
     home: dir,
     appHome: `${dir}/app`,
-    exec: async () => {
-      asked();
+    exec: async (_, args) => {
+      if (args[0].endsWith("small-picture.mjs")) asked(); // A test before this one can still have its video looked at.
       await shrinks;
       return { code: 0, stdout: "", stderr: "" };
     },
