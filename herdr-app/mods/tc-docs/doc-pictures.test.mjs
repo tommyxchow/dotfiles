@@ -155,8 +155,9 @@ function installed() {
   copyFileSync(join(here, "../../shared/markdown.js"), join(to, "shared/markdown.js"));
   return join(to, "doc-pictures.mjs");
 }
-// The page's own files and programs are real from here on. Comes back with what the helper is asked.
-function realProgram() {
+// The page's own files and programs are real from here on, on a screen with `fine` pixels for each of Herdr's: 1 on most, 2 on a Mac, whatever
+// this runs on. Comes back with what the helper is asked.
+function realProgram(fine) {
   const list = host.state.exec,
     helper = installed(),
     asked = [];
@@ -169,6 +170,8 @@ function realProgram() {
   host.state.exec = async (program, args, ...more) => {
     if (!`${args?.[0]}`.endsWith("doc-pictures.mjs")) return list(program, args, ...more);
     asked.push(args);
+    const ask = fine && args[1].endsWith(".json") && JSON.parse(readFileSync(args[1], "utf8"));
+    if (ask) writeFileSync(args[1], JSON.stringify({ ...ask, fine }));
     return new Promise((done) =>
       execFile(process.execPath, [helper, ...args.slice(1)], (error, stdout, stderr) =>
         done({ code: error ? 1 : 0, stdout, stderr }),
@@ -189,7 +192,7 @@ test("a doc of 72 pictures shows every one, reads none of them itself, and has t
   }
   const page = await open({ body: lines.join("\n") }),
     { docs, cx } = page,
-    asked = realProgram();
+    asked = realProgram(1); // On a Mac's own screen these would be drawn whole.
   cx.sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   docs.images.clear();
   docs.pictureJobs.clear();
@@ -325,8 +328,13 @@ test("a page whose reading of what was kept is cut off goes on without it, and t
 test("a picture of which only a part is shown gets a copy with enough of that part", async () => {
   const { folder, at } = folderOf();
   writeFileSync(at("sheet.png"), picture(3840, 2160, 1));
-  const { last } = await run({ folder, room: 960, pictures: [at("sheet.png")], scales: { [at("sheet.png")]: 0.75 } });
-  assert.match(last.seen[0].name, /-2880\./);
+  const nameWith = async (scale, fine) => {
+    const ask = { folder, room: 960, pictures: [at("sheet.png")], scales: { [at("sheet.png")]: scale }, fine };
+    return (await run(ask)).last.seen[0].name;
+  };
+  assert.match(await nameWith(0.75, 1), /-2880\./);
+  assert.match(await nameWith(0.35, 2), /-2880\./);
+  assert.match(await nameWith(0.75, 2), /^[0-9a-f]{16}\.png$/, "a finer screen needs all of it");
 });
 
 test("a link that was just made isn't tidied away, however old its picture is", async () => {
@@ -430,13 +438,21 @@ test("copies aren't tidied before what was kept is read, since each would look l
   }
 });
 
-test("the sidebar's row has pictures made ahead too, so a doc saved while no Docs page is up opens with them", async () => {
+test("the sidebar's row has pictures made ahead too, so a doc saved while no Docs page is up opens with them", async (t) => {
+  // As wide as that screen can show it.
+  for (const [fine, wide] of [
+    [1, 960],
+    [2, 1920],
+  ])
+    await t.test(`with ${fine} pixel${fine > 1 ? "s" : ""} for each of Herdr's`, () => madeAhead(fine, wide));
+});
+async function madeAhead(fine, wide) {
   const { at } = folderOf();
   writeFileSync(at("page.png"), picture(3840, 2160, 1));
   const { row, cx } = await open({
       body: `# Plan\n\nVerdict: good, nothing for you.\n\n![The page](${at("page.png")})\n`,
     }),
-    asked = realProgram(),
+    asked = realProgram(fine),
     { known, room } = globalThis.tcDocPictures;
   Object.assign(globalThis.tcDocPictures, { known: new Map(), sized: new Set(), read: true, tidied: true, room: 900 });
   Object.assign(globalThis.tcDocPicturesAhead, { did: new Map(), at: 0 });
@@ -447,11 +463,11 @@ test("the sidebar's row has pictures made ahead too, so a doc saved while no Doc
     const one = () => globalThis.tcDocPictures.known.get(at("page.png"));
     for (const by = Date.now() + 20_000; !one()?.name && Date.now() < by;) await settle(5);
     assert.ok(one()?.name, `${asked.length} programs`);
-    if (process.platform !== "linux") assert.match(one().name, /-960\./);
+    if (process.platform !== "linux") assert.ok(one().name.includes(`-${wide}.`), one().name);
   } finally {
     Object.assign(globalThis.tcDocPictures, { known, room });
   }
-});
+}
 
 test("what was made after the first save is kept too, or every copy would be made again at the next start", async () => {
   const { at } = folderOf(),

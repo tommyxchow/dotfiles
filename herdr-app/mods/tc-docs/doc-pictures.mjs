@@ -3,9 +3,9 @@
 // there for the next time.
 //
 //   node doc-pictures.mjs <ask.json>           { folder, room, pictures, within }: the pictures in the order they're needed, and how wide the
-//                                              page draws one at most
 //                                              page draws one at most. With `sizes` it only says how large each is, and makes nothing
 //                                              `scales` has how many pixels each of a picture's own needs, for one that's shown in part and so larger than the page
+//                                              `fine` is for a test of another screen than this computer's
 //   node doc-pictures.mjs copy <from> <to>     one whole file, for one that Herdr can't write itself. A * in its name becomes what's in it
 //   node doc-pictures.mjs tidy <folder> <known.json>
 //
@@ -246,10 +246,11 @@ const onMac = byProgram((from, to, wide, photo) =>
 const makerHere = process.platform === "win32" ? onWindows : onMac;
 
 // Every picture's part of the answer, then the copies, in the order they were asked for.
-export async function ready({ folder, room, pictures, scales = {}, within = WITHIN_MS }, tell, maker = makerHere) {
+export async function ready(ask, tell, maker = makerHere) {
+  const { folder, room, pictures, scales = {}, within = WITHIN_MS } = ask;
   const since = Date.now();
   await mkdir(folder, { recursive: true });
-  const [fine, there] = await Promise.all([fineness(), readdir(folder)]),
+  const [fine, there] = await Promise.all([ask.fine ?? fineness(), readdir(folder)]),
     wideOf = (path) => (size) => copyWidth(Math.max(room, (size?.width ?? 0) * (scales[path] ?? 0)), fine),
     all = await Promise.all(pictures.map((path) => seen(path, { folder, wideFor: wideOf(path), there })));
   // One of a pair is of no use alone, so a light copy is made right after its picture.
