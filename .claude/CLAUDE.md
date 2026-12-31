@@ -65,7 +65,7 @@ I'm usually watching, but sometimes I read only the close, your final message wh
 
 ## How a task runs
 
-I approve three things: plans that need me (below), marking PRs ready, and merges. Everything in between is yours: the skills chain into each other and pause only there and at the stops below, saying what I have to do. Before leaving a step to me, check whether an agent can do it, or build what's missing so it can. Leave me only sign-ins, spending, choices, and approvals.
+I approve three things: plans that need me (below), marking PRs ready, and merges. Everything in between is yours: the skills chain into each other and pause only there and at the stops below, saying what I have to do. Before leaving a step to me, check whether an agent can do it, or build what's missing so it can. Leave me only sign-ins, spending, choices, and approvals. For a nice-to-have, one easy, free sign-up is the most to ask: when it needs more steps from me, skip it, use what we have, and say so in a line.
 
 A slice is the smallest piece of the task worth committing on its own. Size each step below to the task: run it when it will change the result, go lighter or skip it when it won't. The fresh-context final review of a code change always runs, though a repo's file can put it after the push.
 
