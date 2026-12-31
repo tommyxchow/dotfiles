@@ -85,6 +85,7 @@ children t7g nav 0 working >"$stub/ls"
 (within 30 started; children t7g nav 1 done >"$stub/ls"; echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children"}' >"$stub/news") &
 bash "$hq/hq-wait.sh" >/dev/null
 holds rest || { echo "FAIL  a wait that ends with news should leave the hold resting, for the gap, got: $(cat "$hold" 2>/dev/null)"; failed=1; }
+within 30 test -s "$stub/holds" # It starts beside the wait, so its note can come after the news.
 [ "$(wc -l <"$stub/holds" | tr -d ' ')" = 1 ] || { echo "FAIL  one wait should start one holder: $(cat "$stub/holds")"; failed=1; }
 reset
 children t7n menu 3 done t7p docs 2 blocked >"$stub/ls"
