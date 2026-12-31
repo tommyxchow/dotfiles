@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh, with untouched.sh and inbox-check.sh. Run with bash.
-parts="answers away landed sessions quiet"
+parts="answers away landed sessions quiet closes"
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 
 if [ "$1" = answers ]; then
@@ -428,6 +428,41 @@ case "$(PATH="$real_path" uname -s)" in
   MINGW* | MSYS* | CYGWIN* | Darwin)
     case "$real" in "" | *[!0-9]*) echo "FAIL  this computer should say how long it has gone untouched, said: $real"; failed=1 ;; esac ;;
 esac
+fi
+
+if [ "$1" = closes ]; then
+# A worker that closed while its CI watch runs reads as working the whole time (tried 2026-12-31), so hc has no news of it.
+closes="$state/closes"
+mkdir -p "$closes/seen"
+close() { printf '%s\n' "$2" >"$closes/.$1.new" && mv "$closes/.$1.new" "$closes/$1.md"; }
+reset
+(within 30 started; close busy "It is live. Checks: all ran.") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a close from a worker that still reads as working ends the wait" 0 "^busy: .*/closes/busy.md$" "$code" "$out"
+grep -qx "reason: close" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for "the same close was told twice"
+close busy "It is live. Checks: all ran. ## After that: CI passed."
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a second note under the same name is told, also one from between two waits" 0 "^busy: " "$code" "$out"
+mv "$closes/busy.md" "$closes/seen/"
+quiet_for "a close HQ moved to seen/ was told"
+close busy "It is live. Checks: all ran."
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the next close after one HQ moved is told" 0 "^busy: " "$code" "$out"
+mv "$closes/busy.md" "$closes/seen/"
+quiet_for "a note that a worker waits on its own work was told" close busy "Turn waits on background work, with no close. It said:"
+close busy "It is live. Checks: all ran."
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the full close that takes such a note's place is told" 0 "^busy: " "$code" "$out"
+# hc's own news of a worker comes with its close, so the close wakes HQ no second time.
+rm -f "$stub/hc.pid"; : >"$stub/news-once"
+(within 30 started
+  echo '{"children":[{"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children","terminal":"t4r","turn":0}' >"$stub/news"
+  close nav "Done. Checks: all ran.") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a return for something else tells it too" 0 "^nav: " "$code" "$out"
+quiet_for "a close told beside other news was told again"
+rm -rf "$closes"
 fi
 
 [ "$failed" = 0 ] && echo "hq-wait.sh $1: all passed"

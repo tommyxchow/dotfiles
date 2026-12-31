@@ -11,7 +11,9 @@
 # with each way one of our Herdr panels failed to draw, once a day, and one that
 # is only slow and not new just with the next return, "reason: quiet"
 # with a child that reads as working but has written nothing for 45 minutes,
-# once per silence, since its background job can hang, "reason: cloud" with a
+# once per silence, since its background job can hang, "reason: close" with a
+# close HQ hasn't read, also from a child that still reads as working because
+# its CI watch runs, "reason: cloud" with a
 # cloud session that waits on me, or when nobody has looked at one for a while,
 # since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: own"
 # with a session I started myself that needs me, finished or failed
@@ -229,6 +231,27 @@ gone_quiet() {
     echo "$address $name $turn $status" >"$silent.one"
     asking "$silent.one" || printf '%s\t%s\n' "$silence" "$address $name: reads as working but has written nothing for $quiet_after minutes or more, so look at what it waits for"
   done <"$1"
+}
+# new_closes: each close HQ hasn't read and wasn't told of, as "<name>: <file>". A worker that closed while something it started
+# still runs, like a CI watch, reads as working until that ends, so hc has no news of it (2026-12-31). save-close.sh writes them, and
+# HQ moves one it has read to seen/. $closes_told names those there when HQ was last told, and its time is from before that look, so
+# one written since is new, also under the same name. It starts no program, so it can look as often as it likes.
+closes="$HOME/.local/state/hq/closes"
+closes_told="$HOME/.local/state/hq/closes-told"
+new_closes() {
+  local file name first told=""
+  { IFS= read -r -d '' told <"$closes_told"; } 2>/dev/null
+  for file in "$closes"/*.md; do
+    [ -s "$file" ] || continue
+    name=${file##*/}
+    name=${name%.md}
+    if [ ! "$file" -nt "$closes_told" ]; then case $'\n'"$told" in *$'\n'"$name"$'\n'*) continue ;; esac; fi
+    first=""
+    { IFS= read -r first <"$file"; } 2>/dev/null
+    # Its full close is still to come, and takes this one's place.
+    case "$first" in "Turn waits on background work"*) continue ;; esac
+    echo "$name: $file"
+  done
 }
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
 # <seconds>" each, written just before hc kill. Their exit is no news, so
@@ -636,7 +659,7 @@ say_can_go
 
 # An answer from between two runs needs no wait. A child that moved then too is
 # told beside it below.
-[ ! -e "$halt" ] && answered && touch "$halt"
+[ ! -e "$halt" ] && { answered || [ -n "$(new_closes)" ]; } && touch "$halt"
 
 # A wait started with nothing working looks again for a while, then returns
 # idle. A child that moved between runs, or news hc still held for one, is
@@ -648,7 +671,7 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
     show_side /dev/null >/dev/null 2>&1
     sleep 2 >/dev/null 2>&1 &
     wait $!
-    if answered; then
+    if answered || [ -n "$(new_closes)" ]; then
       rm -f "$idle"
       touch "$halt"
       break
@@ -694,7 +717,7 @@ fi
       wait $!
       [ -e "$stop" ] && exit 0
       kill -0 $$ 2>/dev/null || { end_loop; exit 0; }
-      if answered; then
+      if answered || [ -n "$(new_closes)" ]; then
         end_loop
         exit 0
       fi
@@ -885,6 +908,13 @@ if [ -s "$moved" ]; then
   cat "$moved"
   code=0
 fi
+: >"$made/closes-at"
+closed=$(new_closes)
+if [ -n "$closed" ]; then
+  echo "reason: close"
+  printf '%s\n' "$closed"
+  code=0
+fi
 if [ -e "$empty" ]; then
   echo "reason: away"
   code=0
@@ -948,5 +978,11 @@ keep_since
 # One step for the rest, since from here a stop would come after the end.
 trap '' TERM INT HUP
 [ ! -e "$made/held" ] || echo "$$ rest" >"$awake"
+if [ -n "$closed" ]; then
+  # With those told before and still there, by name. One that came since the look isn't among them.
+  { cat "$closes_told" 2>/dev/null; printf '%s\n' "$closed" | sed 's/: .*//'; } | sort -u | while IFS= read -r name; do
+    [ ! -e "$closes/$name.md" ] || echo "$name"
+  done >"$closes_told.new" && touch -r "$made/closes-at" "$closes_told.new" && mv -f "$closes_told.new" "$closes_told"
+fi
 rm -rf "$slow-now" "$cloud-now" "$own-now" "$loose-now" "${made:?}"
 exit "$code"
