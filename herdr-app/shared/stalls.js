@@ -110,6 +110,15 @@ function addDay(to, one) {
     hours: sumsOf(was.hours, one.hours),
   });
 }
+// A line cut off halfway is left out, or no day after it would ever be saved.
+const dayIn = (line) => {
+  try {
+    const one = JSON.parse(line);
+    return one?.day ? [one] : [];
+  } catch {
+    return [];
+  }
+};
 async function saveFreezes(now) {
   if (!all.froze.size) return;
   const mine = all.froze;
@@ -118,7 +127,7 @@ async function saveFreezes(now) {
     const path = freezesFile(),
       was = await readTextFile(path),
       lines = (was ?? "").split("\n").filter(Boolean),
-      days = new Map(lines.map((line) => JSON.parse(line)).map((one) => [one.day, one]));
+      days = new Map(lines.flatMap(dayIn).map((one) => [one.day, one]));
     for (const one of mine.values()) addDay(days, one);
     const kept = [...days.values()].filter(({ day }) => isKept(day, now));
     await writeTextFile(path, `${kept.map((one) => JSON.stringify(one)).join("\n")}\n`, was);

@@ -223,13 +223,13 @@ test("each day has a line with how often the window froze, the longest and in wh
   w.stands(200);
   await saveDraws(from + 240_000);
   assert.deepEqual([days().length, days()[0].count, days()[0].longest, days()[0].since], [1, 3, 1500, day.since]);
-  files[freezesFile()] = `{"day":"1969-12-01","count":1}\n${files[freezesFile()]}`;
+  files[freezesFile()] = `{"day":"1969-12-01","count":1}\n${files[freezesFile()]}{"day":"1970-0`; // The last was cut off.
   w.stands(200);
   await saveDraws(from + 300_000);
   assert.deepEqual(
     days().map(({ count }) => count),
     [4],
-    "an old day is gone",
+    "an old day is gone, and so is half a line",
   );
 });
 
