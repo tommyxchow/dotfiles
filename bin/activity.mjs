@@ -37,6 +37,8 @@
 //                                 it's for, or `--project everyday` that it's for none: any lane's name will do. A session's own request has
 //                                 its repo by itself, and one with none said has its session's. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. `--at <when>` dates a new request or a change of status.
+//                                 A new one near an earlier one by its words also names up to three of those and where they stand,
+//                                 on stderr, and joins nothing (closest, in activity-find.mjs).
 //                                 `ask` and `ask list` list them in the order asked.
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
 //                                 `--copy "<words>"` for what they have to paste. `--question <number>` says which question it waits on, as
@@ -174,7 +176,7 @@ import { behindSays, builtIn, dayTold, staysHere } from "../herdr-app/shared/day
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
-import { FIND_KINDS, asFound, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
+import { FIND_KINDS, asFound, closest, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import { replaceFile } from "./replace-file.mjs";
 import {
   PAGE,
@@ -776,6 +778,22 @@ function recordAsk(positionals, values, terminal, folder, now, input) {
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);
+  // A new one may have been asked before, in other words. It's only said: nothing is joined.
+  if (!was && !old && again === undefined && !values.own) {
+    const earlier = closest(
+      asksOf(linesIn(dayTexts(logDir())), true).filter(({ number }) => number !== own),
+      title,
+    );
+    if (earlier.length)
+      console.error(
+        [
+          `activity: asked before? If ask ${own} is one of these again, say so with --again or --replaces:`,
+          ...earlier.map(
+            (one) => `  ask ${one.number} (${[one.stands, one.more].filter(Boolean).join(": ")}): ${one.title}`,
+          ),
+        ].join("\n"),
+      );
+  }
   // One noted down for someone else has only what it's told. A session's own is of the folder it's in, or of none.
   const isFor = values.by !== undefined || me?.labels?.["tc.agent"] === "hq";
   if (!was && !project && isFor && !linkedIn(said) && !placeOf(by))

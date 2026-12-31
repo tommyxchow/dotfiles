@@ -634,13 +634,14 @@ test("a new request HQ notes down that says no project tells how to give it one"
   assert.equal(said.stdout, "1\n", "what reads its number still does");
   assert.match(said.stderr, /^activity: ask 1 is in Everyday, .*activity ask 1 --project <repo>\n$/);
   cli(["add", "shipped", "Totals add up", "--by", "totals"], { home });
-  for (const more of [
-    ["--by", "hq", "--project", "dotfiles"],
-    ["--by", "hq", "--project", "everyday"],
-    ["--by", "hq", "--on", "home"],
-    [], // A session's own is of the repo it's in.
+  // Each in words of its own, or it's told of the one that reads like it.
+  for (const [words, ...more] of [
+    ["Sort parcels", "--by", "hq", "--project", "dotfiles"],
+    ["Water ferns", "--by", "hq", "--project", "everyday"],
+    ["Paint fences", "--by", "hq", "--on", "home"],
+    ["Fold laundry"], // A session's own is of the repo it's in.
   ])
-    assert.equal(ask(`Sort it ${more.join(" ")}`, ...more).stderr, "", more.join(" "));
+    assert.equal(ask(words, ...more).stderr, "", words);
   assert.equal(ask("1", "working", "--by", "hq").stderr, "", "only as it's new");
 });
 

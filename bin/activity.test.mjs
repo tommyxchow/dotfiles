@@ -1123,3 +1123,15 @@ test("a usage limit is one entry a day, however many sessions it stops", () => {
     ["wrong", "The usage limit stopped work", "You've hit your limit, it resets at 8:20pm", 0],
   );
 });
+
+test("a new ask is told of the earlier one that says it in other words, and of none that shares only common words", () => {
+  const { home } = cli(["ask", "Keep the confetti after a big pile is cleared"]);
+  const add = (words) => cli(["ask", words], { home });
+  for (const thing of ["sidebar", "docs", "inbox", "tabs", "search", "home", "cards", "files", "changes", "timeline"])
+    add(`Make the ${thing} page load quickly`);
+  cli(["ask", "1", "live"], { home });
+  const again = add("Should confetti come each time I clear a pile?");
+  assert.match(again.stderr, /ask 1 \(live\): Keep the confetti after a big pile is cleared/);
+  assert.equal(again.stdout, "12\n", "stdout stays the new ask's number");
+  assert.equal(add("Can the page make less noise when I load it?").stderr, "");
+});

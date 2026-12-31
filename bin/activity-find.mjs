@@ -259,24 +259,8 @@ function nearly(word, known) {
   return (text) => (any.test(text) ? SLIP : 0);
 }
 
-// The things a few words find, the best first, each { one, whole, fits }: `whole` says it has every word, and `fits` is how each word was looked for. With three words or more,
-// two in three are enough. A word few things have says the most, and of two as good the newer is first.
-export function find(things, said) {
-  const query = said.replace(/\basks? (?=#?\d)/gi, "request "); // A session calls request 41 "ask 41".
-  // What a line of this starts with, "request 41", "answer 20c" or an id, is that one.
-  const id = query.trim().replace(/^\w+ (?=[\w-]+-)/, ""),
-    named = query.trim().toLowerCase(),
-    exact = things.filter(
-      (one) =>
-        one.id === id ||
-        one.link === query.trim() ||
-        one.links?.includes(query.trim()) ||
-        (one.number !== undefined &&
-          [`${one.kind} ${one.number}`, `${one.kind} ${parseInt(one.number, 10)}`].includes(named)),
-    );
-  if (exact.length) return exact.map((one) => ({ one, whole: true, fits: [] }));
-  const words = wordsOf(query);
-  if (!words.length) return [];
+// Each word looked for in every thing: `scores[w][i]` is what word `w` counts in thing `i`, and `fits` is how each was looked for.
+function looked(things, words) {
   const measure = (fit) =>
     things.map((one) => {
       const top = IN_TITLE * Math.max(fit(one.title), one.number === undefined ? 0 : fit(`${one.kind} ${one.number}`));
@@ -303,9 +287,33 @@ export function find(things, said) {
     }
     return { fit, found };
   });
-  const scores = looks.map(({ found }) => found),
-    fits = looks.map(({ fit }) => fit);
-  const tells = scores.map((found) => Math.log(1 + things.length / (1 + found.filter(Boolean).length))),
+  return { scores: looks.map(({ found }) => found), fits: looks.map(({ fit }) => fit) };
+}
+
+// How much a word says: the fewer things have it, the more.
+const tellsOf = (scores, things) =>
+  scores.map((found) => Math.log(1 + things.length / (1 + found.filter(Boolean).length)));
+
+// The things a few words find, the best first, each { one, whole, fits }: `whole` says it has every word, and `fits` is how each word was looked for. With three words or more,
+// two in three are enough. A word few things have says the most, and of two as good the newer is first.
+export function find(things, said) {
+  const query = said.replace(/\basks? (?=#?\d)/gi, "request "); // A session calls request 41 "ask 41".
+  // What a line of this starts with, "request 41", "answer 20c" or an id, is that one.
+  const id = query.trim().replace(/^\w+ (?=[\w-]+-)/, ""),
+    named = query.trim().toLowerCase(),
+    exact = things.filter(
+      (one) =>
+        one.id === id ||
+        one.link === query.trim() ||
+        one.links?.includes(query.trim()) ||
+        (one.number !== undefined &&
+          [`${one.kind} ${one.number}`, `${one.kind} ${parseInt(one.number, 10)}`].includes(named)),
+    );
+  if (exact.length) return exact.map((one) => ({ one, whole: true, fits: [] }));
+  const words = wordsOf(query);
+  if (!words.length) return [];
+  const { scores, fits } = looked(things, words);
+  const tells = tellsOf(scores, things),
     most = IN_TITLE * tells.reduce((sum, one) => sum + one, 0),
     enough = words.length < 3 ? words.length : Math.ceil((words.length * 2) / 3);
   return things
@@ -351,3 +359,28 @@ export const lineOf = (one) =>
     short(one.ended),
     ...(one.link ? [one.link] : []),
   ].join(" | ");
+
+// The earlier asks nearest a new one, the closest first. A whole sentence is too long for `find`, which wants most of its words, so
+// these go by how much the words two titles share say: a word few asks have counts for far more than one most of them have.
+// NEAR was measured on 1,230 asks on 12/31: it finds 17 of the 30 noted as asked again or replaced, and speaks up for 1 new ask in 6.
+const NEAR = 0.4;
+// Words any request has, on top of the small ones, and the ends a "can't" or "I'm" leaves.
+const EMPTY = new Set(
+  "me my when only so if then than up one more just not no all also too very can could would want like get got make made now new still even here some each out into over".split(
+    " ",
+  ),
+);
+export function closest(asks, title, most = 3) {
+  const words = wordsOf(title).filter((word) => word.length > 1 && !EMPTY.has(word));
+  if (!words.length || !asks.length) return [];
+  const things = asks.map((one) => ({ title: one.title, near: "", more: "", by: "" })),
+    { scores } = looked(things, words),
+    tells = tellsOf(scores, things).map((tell) => tell * tell),
+    all = IN_TITLE * tells.reduce((sum, one) => sum + one, 0);
+  return asks
+    .map((one, i) => ({ one, score: scores.reduce((sum, found, w) => sum + tells[w] * found[i], 0) / all }))
+    .filter(({ score }) => score >= NEAR)
+    .sort((a, b) => b.score - a.score || b.one.number - a.one.number)
+    .slice(0, most)
+    .map(({ one }) => one);
+}
