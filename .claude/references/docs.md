@@ -34,7 +34,7 @@ Look at the gap under each card, which used to jump:
 ## For the next session
 ```
 
-- **The verdict** says who owes what: `good, nothing for you`, with `: with HQ` after it from a worker `hq` started, or `needs you: <the one thing>`. Change it in the same turn that changes, before any other work, since a doc that wrongly says it needs me is a false alarm. While you rework one on my notes, it's `good, nothing for you: reworking on your notes`.
+- **The verdict** says who owes what: `good, nothing for you`, with `: with HQ` after it from a worker `hq` started, or `needs you: <the one thing>`. Change it in the same turn that changes, before any other work. While you rework one on my notes, it's `good, nothing for you: reworking on your notes`.
 - **Where it stands is always the first section, and its first sentence is the result with its limit**: what works now, whether it's live, and the biggest thing not tried. My card and Docs list show that sentence, so while you work it says what you're doing, and the next one says the one next step. Replace it when a step is done, never on a timer, and take the finished step out.
 - **Why I have it** is one short line under that, in a few of my own words with the date.
 - **What I should judge comes next**: the newest picture or pair, under a sentence that says where to look. Older views go in a named section, by angle and date.
