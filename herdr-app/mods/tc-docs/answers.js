@@ -132,7 +132,7 @@ import { GOES_MS, NEXT, NO_FILL, Motion, checkOver, lit } from "./shared/motion.
 import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
-import { fieldSend, lastKept, pencil } from "./shared/own-words.js";
+import { fieldSend, goesUnder, lastKept, pencil, setsAll } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested, seenOver, typeSize, textStyle } from "./shared/look.js";
@@ -1409,9 +1409,12 @@ export class Answers {
       note = this.notes.get(this.noteKey(doc, { key })),
       kept = this.boxed(doc, { key }),
       had = lastKept(was, kept),
-      isBehind = typed.input.value() === had && kept !== had; // It went, or was changed elsewhere, meanwhile.
-    if (isBehind) setWords(typed.input, kept);
-    Object.assign(was, { key, words: isBehind ? kept : had, tried: null }); // For another start before the keyboard is back.
+      isYours = keeps.isIn(note?.input) && goesUnder(typed.input, note.input, had, note.had),
+      isBehind = !isYours && typed.input.value() === had && kept !== had; // It went, or was changed elsewhere, meanwhile.
+    if (isBehind) setsAll(typed.input, kept);
+    // For another start before the keyboard is back.
+    if (isYours) Object.assign(was, { key, words: note.had, tried: note.tried });
+    else Object.assign(was, { key, words: isBehind ? kept : had, tried: null });
     if (note) {
       this.writing = { key: note.key, question: key };
       note.focused = keeps.has(typed);

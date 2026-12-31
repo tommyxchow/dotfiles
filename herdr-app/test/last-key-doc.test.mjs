@@ -1,7 +1,7 @@
 // What you type in a doc's question box while Docs starts over and the doc changes: its question got other words, or its note a line from elsewhere.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ASKS, TEXT, becomes, docNotes, docWith, inADoc, inDoc, inWindow, typesOn } from "./last-key.mjs";
+import { ASKS, TEXT, becomes, docNotes, docWith, inADoc, inDoc, inWindow, typesAt, typesOn } from "./last-key.mjs";
 import { host } from "./fake-host.mjs";
 
 for (const [what, from, to] of [
@@ -78,4 +78,75 @@ test("what you type for the second of two questions that ask the same stays out 
     becomes(it, "Ship today");
     await it.pass(5000);
     assert.deepEqual(docNotes().sort(), ["Keep the old", "Ship today"]);
+  }));
+
+// On a slow disk the box is drawn first, and a click in it takes the keyboard there.
+test("what you type in a doc's question box before it has its words back is kept, and the caret stays", () =>
+  inDoc(async (it, { docs, disk }) => {
+    disk.ms = 900;
+    await it.starts();
+    await it.pass(1700);
+    const [note] = docs.view.answers.notes.values();
+    note.input.focus();
+    docs.cx.notify();
+    await it.pass(20);
+    assert.ok(!note.back && it.keyboard.box === note.input);
+    becomes(it, "Ship today");
+    const caret = { start: 7, end: 7 };
+    note.input.set_selected_range(caret);
+    await it.pass(5000);
+    assert.deepEqual([docNotes(), note.input.selected_range()], [["Ship today"], caret]);
+  }));
+
+for (const ms of [23, 53, 90])
+  test(`words typed on in a doc's question box, a key every ${ms} ms, are kept once beside the stand-in's`, () =>
+    inDoc(async (it, { docs, disk }) => {
+      disk.ms = 900;
+      await it.starts();
+      await it.pass(20);
+      becomes(it, "Ship it");
+      await it.pass(1600);
+      const [note] = docs.view.answers.notes.values();
+      note.input.focus();
+      docs.cx.notify();
+      await it.pass(20);
+      assert.ok(!note.back && it.keyboard.box === note.input);
+      note.input.set_selected_range({ start: 5, end: 5 });
+      await typesAt(it, "today and tell them", ms);
+      await it.pass(5000);
+      assert.deepEqual(docNotes(), ["Ship today and tell them\nShip it"]);
+    }));
+
+test("a word you take out of a doc's question box again before it has its words back stays out", () =>
+  inDoc(async (it, { docs, disk }) => {
+    disk.ms = 1500;
+    await it.starts();
+    await it.pass(20);
+    for (let i = 0; i < 2500 && !docs.view.answers.notes.size; i++) await it.pass(1);
+    const [note] = docs.view.answers.notes.values();
+    note.input.focus();
+    docs.cx.notify();
+    await it.pass(20);
+    becomes(it, "Ship today");
+    await it.pass(2500);
+    assert.deepEqual([docNotes(), Boolean(note.back)], [["Ship today"], false]);
+    becomes(it, "Ship ");
+    for (let i = 0; i < 4000 && !note.back; i++) await it.pass(1);
+    assert.equal(note.input.value(), "Ship ");
+    await typesAt(it, "now", 90);
+    await it.pass(5000);
+    assert.deepEqual(docNotes(), ["Ship now"]);
+  }));
+
+test("you type on at the end where a doc's note changed elsewhere before its box has the keyboard back", () =>
+  inDoc(async (it, { disk }) => {
+    disk.ms = 900;
+    await it.starts();
+    await it.pass(20);
+    const now = JSON.stringify(host.state.shared["tc.docs.answers"]);
+    host.state.shared["tc.docs.answers"] = JSON.parse(now.replaceAll('"Ship "', '"Ship it"'));
+    await it.pass(5000);
+    await typesAt(it, " ok now", 53);
+    await it.pass(2000);
+    assert.deepEqual(docNotes(), ["Ship it ok now"]);
   }));

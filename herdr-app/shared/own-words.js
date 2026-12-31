@@ -35,6 +35,40 @@ export const opens = (ask) => ask.options.length > 0 || !ask.path;
 // computer, right before it or right after, so a try only counts once what it would have made is there.
 export const lastKept = (was, note) => was.tried?.findLast(({ as }) => as === note)?.words ?? was.words;
 
+// A page can draw your box before it has the words you typed meanwhile in the box that stood in for it (`stand`), and you type on in it. Then those get your
+// box's in front of them, as it is and with its caret, and each line that was added to what they `had` or changed goes under it. Always whole ones: adding only
+// the new letters split words that weren't finished. So a word can be there twice, where you see it. Says whether that was so. Nothing is saved
+// here: Herdr can stop a save, and then what you type next is taken for somebody else's.
+// `last` is what was last kept of your box: with a word taken out again it can say what they `had`, and that's still yours.
+export function goesUnder(stand, input, had, last) {
+  const yours = input.value();
+  if (yours === had && last === had) return false;
+  const caret = input.selected_range(),
+    added = notIn(notIn(linesOf(stand.value()), linesOf(had)), notIn(linesOf(yours), linesOf(had)));
+  setWords(stand, [yours, ...added].join("\n"));
+  stand.set_selected_range(caret);
+  return true;
+}
+// With the caret at the end, to go on there: where it was means nothing in other words.
+export function setsAll(input, words) {
+  setWords(input, words);
+  input.set_selected_range({ start: words.length, end: words.length });
+}
+const linesOf = (text) =>
+  text
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter(Boolean);
+// One that's there twice and once in `others` stays once.
+function notIn(lines, others) {
+  const left = [...others];
+  return lines.filter((line) => {
+    const at = left.indexOf(line);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
 // Words whose box has gone though nobody pressed anything: its question went, or after a reload it was never back. Herdr gives a key to whatever had the
 // keyboard as the window was last drawn, so more can come. All of it is kept as that box would have, until a press sends or drops them.
 class Leftover {
@@ -382,10 +416,7 @@ export class OwnWords {
     return this.at?.id !== was || this.input.value() !== words;
   }
   put(words) {
-    if (this.input.value() !== words) {
-      setWords(this.input, words);
-      this.input.set_selected_range({ start: words.length, end: words.length });
-    } // To go on at their end.
+    if (this.input.value() !== words) setsAll(this.input, words);
     this.words = this.before = this.had = words;
     this.keeping = null;
   }
@@ -408,9 +439,11 @@ export class OwnWords {
     const kept = this.kept(),
       had = lastKept(back.was, kept);
     Object.assign(back.was, { words: had, tried: null });
-    const isBehind = back.input.value() === had && kept !== had; // It went, or was changed in its doc, meanwhile.
-    if (isBehind) {
-      setWords(back.input, kept);
+    const { keeping } = this;
+    if (this.keeps.isIn(this.input) && goesUnder(back.input, this.input, had, this.had))
+      Object.assign(back.was, { words: this.had, tried: keeping && [keeping] }); // They're your box's from here on.
+    else if (back.input.value() === had && kept !== had) {
+      setsAll(back.input, kept); // It went, or was changed in its doc, meanwhile.
       back.was.words = kept; // For another start before the keyboard is back.
     }
     this.had = back.was.words;

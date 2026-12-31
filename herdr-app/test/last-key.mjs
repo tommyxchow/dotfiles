@@ -138,6 +138,19 @@ export const typesOn = async (it, typed, most = TEXT.length) => {
   }
   return typed;
 };
+// Types `text` where the caret is, a key every `ms`, as you do in a box that's given words meanwhile.
+export const typesAt = async (it, text, ms) => {
+  for (const letter of text) {
+    assert.ok(it.keyboard, "a box still has the keyboard");
+    const { box, panel } = it.keyboard,
+      { start } = box.selected_range(),
+      words = box.value();
+    box.set_value(words.slice(0, start) + letter + words.slice(start));
+    box.set_selected_range({ start: start + 1, end: start + 1 });
+    it.tells(box, "change", panel);
+    await it.pass(ms);
+  }
+};
 // A doc with the box of its question open, or of a comment, and "Ship " typed in it and kept.
 export const inDoc = (does, isComment) =>
   inWindow(async (it, page) => {

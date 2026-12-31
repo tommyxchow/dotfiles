@@ -243,6 +243,10 @@ export class KeepTyping {
     return Date.now() - left.at > OVERDUE_MS;
   }
 
+  // Whether the keyboard is in this box itself.
+  isIn(input) {
+    return Boolean(input) && this.now.box?.input === input;
+  }
   // Out of sight, and still drawn, since a box that isn't gets no letters. For the same reason the real one is drawn beside it
   // once before it takes over.
   stand(back, cx, done) {
