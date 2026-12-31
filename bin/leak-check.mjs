@@ -110,6 +110,8 @@ export const PUBLIC_HOSTS = [
   "chromewebstore.google.com",
   "blender.org",
   "mobbin.com",
+  // Paintings to take a real reference from (ui-look.md).
+  "blick.gallery",
   // Where Herdr's own README says to download it, for GitHub's Mac.
   "releases.herdr.dev",
   // VS Code's extensions, on a domain whose other names are companies' own.
