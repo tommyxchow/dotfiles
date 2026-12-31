@@ -143,13 +143,13 @@ export function probe(view, cx, mod) {
   if (checking()) return;
   // A panel asks for most as it starts, while what its old copy waits for still counts. Only once a step has asked, since it takes time.
   if (all.most !== undefined) all.most = Math.max(all.most, waitedFor(cx));
-  const row = Boolean(view.row),
+  const inSidebar = Boolean(view.inSidebar), // The part of Docs there.
     own = view.part ? `${mod} ${view.part}` : mod, // The sidebar's lists are a view each.
-    page = !row && !view.sender && !view.onlyPicture;
+    page = !inSidebar && !view.sender && !view.onlyPicture;
   counts(
     view,
     mod,
-    () => (row ? " row" : view.part ? ` ${view.part}` : ""),
+    () => (inSidebar ? " sidebar" : view.part ? ` ${view.part}` : ""),
     () => (page ? KEYS[mod]?.(view) : undefined),
   );
   // What's done to a page needs a handle of the page's own, which its timer has.
@@ -164,7 +164,7 @@ export function probe(view, cx, mod) {
     });
   }
   // The Docs part in the sidebar does the steps, since it's there in every space, where a page isn't.
-  if (mod !== "tc-docs" || !row) return;
+  if (mod !== "tc-docs" || !inSidebar) return;
   let busy = false; // Each copy's own, since a reload strands what the old one was waiting for.
   cx.timer.every(BEAT, () => {
     const now = Date.now();
