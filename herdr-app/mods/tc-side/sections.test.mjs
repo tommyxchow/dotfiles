@@ -5298,6 +5298,65 @@ test("what HQ holds is known only together with its questions, never while their
   assert.ok(inbox.held);
 });
 
+test("one doc that never opens holds up neither HQ's questions nor what was decided, and no other is asked for meanwhile", async (t) => {
+  const stuck = "/fake/home/docs/stuck/plan.md",
+    reads = [],
+    { sections, cx } = await open({ files: { [BOARD]: "## Needs you\n" } }),
+    { readTextFile } = host.state;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  host.state.readTextFile = async (path) => {
+    if (path === BOARD)
+      return `## Needs you\n- 9. fonts: which font? In ~/docs/stuck/plan.md.\n- 10. menu: which look? In ~/.claude/plans/picks.md.\n`;
+    if (!path.endsWith(".md")) return readTextFile(path);
+    reads.push(path);
+    return new Promise(() => {});
+  };
+  const its = {
+    ...cx,
+    sleep: async (ms) => {
+      await new Promise(setImmediate);
+      t.mock.timers.tick(ms);
+    },
+  };
+  await sections.inbox.load(its);
+  assert.deepEqual(
+    sections.inbox.questions.map(({ number, doc }) => [number, doc]),
+    [
+      ["9", stuck],
+      ["10", PICKS],
+    ],
+  );
+  assert.deepEqual(reads, [stuck]);
+  await sections.inbox.load(its);
+  assert.deepEqual(reads, [stuck], "nor at the next look");
+  t.mock.timers.tick(10 * 60_000);
+  await sections.inbox.load(its);
+  assert.deepEqual(reads, [stuck, stuck], "and that one alone again after ten minutes");
+  // One that opens before it doesn't start the count again, so the next wait is twice as long still.
+  t.mock.timers.tick(20 * 60_000);
+  const hangs = host.state.readTextFile;
+  host.state.readTextFile = async (path) =>
+    path === BOARD
+      ? "## Needs you\n- 10. menu: which look? In ~/.claude/plans/picks.md.\n- 9. fonts: which font? In ~/docs/stuck/plan.md.\n"
+      : path === PICKS
+        ? "# Picks"
+        : hangs(path);
+  for (const [minutes, times] of [
+    [0, 3],
+    [39, 3],
+    [1, 4],
+  ]) {
+    t.mock.timers.tick(minutes * 60_000);
+    await sections.inbox.load(its);
+    assert.equal(reads.length, times, `${minutes} minutes later`);
+  }
+  // Two that ask at once, as at a start, are one try.
+  t.mock.timers.tick(24 * 60 * 60_000);
+  const { tries } = sections.inbox.stuck;
+  await Promise.all([sections.inbox.onDocsPage(stuck, its), sections.inbox.onDocsPage(stuck, its)]);
+  assert.equal(sections.inbox.stuck.tries, tries + 1);
+});
+
 test("a board that can't be read for a moment keeps its questions, and is read again soon", async () => {
   const { sections, cx, row } = await open({ shared: {} }),
     read = host.state.readTextFile;

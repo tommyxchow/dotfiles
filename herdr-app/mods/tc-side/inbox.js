@@ -292,6 +292,10 @@ const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there
 // A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one
 // is a little less tall, ends where they do, and has SEND_GAP under it.
 const UNDER = 4,
+  STUCK_NAP_MS = 250, // Six of them are far more than any file on this computer takes.
+  STUCK_NAPS = 6,
+  STUCK_MS = 10 * 60_000,
+  NOT_STUCK = { path: null, tries: 0, till: 0 },
   ROW_SEND_PX = 20,
   ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
 export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
@@ -487,6 +491,7 @@ export class Inbox {
       const hq = hqTerminal();
       return hq ? { address: hq.address, name: nameOf(hq) } : null;
     };
+    this.stuck = NOT_STUCK; // Since a doc didn't open: how often in a row, and till when none is asked after (`onDocsPage`).
     this.copied = null; // The words just copied off a row whose question is gone, for the check on its button.
     // All it knew before an update, so nothing under it moves while the board and the log are read again.
     if (
@@ -639,7 +644,7 @@ export class Inbox {
           .filter(({ at }) => Date.now() - at < DAY_MS)
           .map((one) => ({ ...one, by: one.who || one.by }));
         for (const one of new Set([...lately, ...today]))
-          if (one.doc && !(await this.onDocsPage(slash(one.doc))))
+          if (one.doc && !(await this.onDocsPage(slash(one.doc), cx)))
             Object.assign(one, { gone: slash(one.doc), doc: null });
         const news = job("the Inbox's asks", () => {
           const asks = every.filter(({ stands }) => stands === "needs-you"),
@@ -744,7 +749,7 @@ export class Inbox {
     if (stale()) return;
     if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
     // A question opens its doc only when the Docs page has it.
-    for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
+    for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc, cx))) q.doc = null;
     if (stale()) return;
     const before = this.fact;
     if (JSON.stringify(tools) !== JSON.stringify(this.tools)) {
@@ -884,9 +889,30 @@ export class Inbox {
     );
   }
 
-  async onDocsPage(path) {
+  // Whether the Docs page has a doc. macOS can leave an open in a synced folder waiting for good, and with it all that comes after. So one with
+  // no answer for a while counts as there, and no doc is asked after for ten minutes, since the next can hang as well. That's twice as long after
+  // each try that fails too, since a read that never ends keeps its place in Herdr.
+  async onDocsPage(path, cx) {
     if (taskOf(path, userHome()) === null) return false;
-    return (await readTextFile(path).catch(() => null)) != null;
+    if (Date.now() < this.stuck.till) return true;
+    let isThere = null;
+    const read = (async () => (await readTextFile(path)) != null)()
+      .catch(() => false)
+      .then((is) => (isThere = is));
+    // By its pauses and not the clock, or a window that stood still would give up one that's in already.
+    for (let i = 0; i < STUCK_NAPS && isThere === null; i++) await Promise.race([read, cx.sleep(STUCK_NAP_MS)]);
+    if (isThere !== null) {
+      if (this.stuck.path === path) this.stuck = NOT_STUCK; // Another that opens says nothing of the one that didn't.
+      return isThere;
+    }
+    if (Date.now() < this.stuck.till) return true; // Another that asked meanwhile said so.
+    const tries = this.stuck.tries + 1,
+      stuck = (this.stuck = { path, tries, till: Date.now() + STUCK_MS * 2 ** (tries - 1) });
+    console.log(`${path}: no answer, so no doc is asked after for a while`);
+    void read.then(() => {
+      if (this.stuck === stuck) this.stuck = NOT_STUCK;
+    });
+    return true;
   }
 
   // Watching starts again before each load, so a save during one isn't missed.
@@ -1094,8 +1120,8 @@ export class Inbox {
         .find(({ ask }) => opens(ask) && isAsk(one, ask));
     if (asked) return this.openAsk(asked, cx);
     this.leave(cx, () =>
-      cx.spawn(async () =>
-        one.doc && (await this.onDocsPage(slash(one.doc)))
+      cx.spawn(async (cx) =>
+        one.doc && (await this.onDocsPage(slash(one.doc), cx))
           ? openDoc(slash(one.doc), one)
           : run(`tc-docs.activity=decided/${one.entry}`),
       ),
