@@ -6,7 +6,7 @@ import { findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 const { faceOf, pathTip, saysOf } = await loadMod("../shared/tip-face.js");
 const { keysFor, searchTip } = await import("./shortcut.js");
-const { badgeColor, badgeTip } = await loadMod("tc-side/tc.js");
+const { badgeColor, badgeTip } = await loadMod("tc-side/badge-words.js");
 const { dress, inkOn, tipFill } = await import("./look.js");
 const { contrast } = await import("../bearded.mjs");
 const { div } = await import("gpui-kit");

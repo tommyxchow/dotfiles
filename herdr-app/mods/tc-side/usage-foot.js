@@ -23,7 +23,7 @@ import { roomOf } from "./disk-room.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
-import { warn } from "./tc.js";
+import { warn } from "./warn.js";
 import { addNote } from "./shared/add-note.js";
 import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";

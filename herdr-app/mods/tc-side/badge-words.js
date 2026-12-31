@@ -1,5 +1,4 @@
-// tc's own helpers for the spaces and agents lists: the PR badge's colors and words.
-// Not part of Herdr's sheet-side.
+// The badge beside a space, for its pull request or its CI: the script that finds it, and its colors and words.
 
 // The dotfiles badge script, linked into this folder by the dotfiles installer, so the
 // spaces list and the pipeline count lines the same way.
@@ -43,13 +42,4 @@ export function badgeTip(t, text) {
     title: `Pull request #${number}${state && !review ? ` ${state}` : ""}`,
     rows: [review && { label: "Review", ...review }, run].filter(Boolean),
   };
-}
-
-// Each distinct problem is logged once, not on every refresh.
-const warned = new Set();
-export function warn(what, err) {
-  const line = `tc-side: ${what}: ${err}`;
-  if (!warned.has(line)) console.log(line);
-  warned.add(line);
-  return null;
 }

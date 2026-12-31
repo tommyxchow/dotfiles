@@ -3,7 +3,7 @@
 import { window } from "herdr";
 import { HOLD_MS, hueName } from "./work.js";
 import { stateOf } from "./pipeline.js";
-import { warn } from "./tc.js";
+import { warn } from "./warn.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
 import { helper } from "./shared/where.js";

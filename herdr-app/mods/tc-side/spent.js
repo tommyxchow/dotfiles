@@ -10,7 +10,7 @@ import { SPENT } from "./shared/spent.js";
 import { called } from "./shared/session-name.js";
 import { tell, wake } from "./shared/tell.js";
 import { nameOf } from "./parts.js";
-import { warn } from "./tc.js";
+import { warn } from "./warn.js";
 
 const TICK_MS = 1000,
   EVERY_MS = 60_000,
