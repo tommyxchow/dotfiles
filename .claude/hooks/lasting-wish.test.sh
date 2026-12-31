@@ -53,6 +53,12 @@ check "a wish between two pastes" nudge $'<pasted_content id="1">\na\n</pasted_c
 check "answers sent from Docs" quiet $'20c\nwe should always do this\n\nAnswered in Docs.'
 HC_TERMINAL_ID=t11 check "a session that isn't HQ" quiet "from now on push it yourself"
 HC_TERMINAL_ID="" check "outside Herdr" quiet "from now on push it yourself"
+# A slow hc costs a few seconds, never the hook's whole time, after which its reminder is lost anyway.
+cp "$tmp/bin/hc" "$tmp/hc.kept"
+printf '#!/bin/bash\nexec sleep 30\n' >"$tmp/bin/hc"
+start=$SECONDS
+check "an hc that hangs" quiet "from now on push it yourself"
+[ $((SECONDS - start)) -lt 8 ] || { echo "FAIL  an hc that hangs held the message $((SECONDS - start))s"; failed=1; }
 printf '#!/bin/bash\nexit 2\n' >"$tmp/bin/hc"
 check "an hc that fails" quiet "from now on push it yourself"
 echo 'if then (' >"$tmp/.claude/hooks/lasting-wish.sh"

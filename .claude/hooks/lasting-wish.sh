@@ -14,8 +14,12 @@ input=$(cat) # Bash's own read takes a pipe a byte at a time, 6 seconds for a ve
 shopt -s nocasematch
 # Each choice in `wish` below has one of these.
 [[ "$input" =~ general|always|usually|never|every|"all the time"|"from now"|forward|"as a rule"|"next time"|rather|prefer|"i only want"|even ]] || exit 0
-# HQ's own terminal carries the label.
-hq=$(hc ls --label tc.agent=hq --json 2>/dev/null) || exit 0
+# HQ's own terminal carries the label. A slow hc would use up the hook's 5 seconds, which drops what it says, so it
+# gets 3. A plain Mac has no `timeout`.
+limit() {
+  if command -v timeout >/dev/null; then timeout 3 "$@"; else perl -e 'alarm shift; exec @ARGV' 3 "$@"; fi
+}
+hq=$(limit hc ls --label tc.agent=hq --json 2>/dev/null) || exit 0
 [[ "$hq" =~ \"address\":[[:space:]]*\"$HC_TERMINAL_ID\" ]] || exit 0
 
 # `wish` was tried on what I typed to HQ from December 28 to 29: it caught all
