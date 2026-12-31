@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: 'Repo hygiene: finished worktrees, merged or stale branches, dead refs, and a bloated object store. Use for clean up branches, old worktrees, remove this worktree, prune, tidy this repo, or what is safe to delete here. Surveys first, and asks before any deletion except a clean worktree and branch already on the default branch. Not for committing pending work (pass) or a loose "clean this up" while uncommitted code is pending (polish).'
+description: 'Repo hygiene: finished worktrees, merged or stale branches, dead refs, and a bloated object store. Use for clean up branches, old worktrees, remove this worktree, prune, tidy this repo, or what is safe to delete here. Surveys first, and asks before any deletion except a clean worktree and branch already on the default branch, and a branch whose PR merged at its tip. Not for committing pending work (pass) or a loose "clean this up" while uncommitted code is pending (polish).'
 argument-hint: "[<repo path>] [apply]"
 ---
 
@@ -22,7 +22,7 @@ Report the counts and evidence before proposing any deletions. For a clean repo,
 
 **Finished worktree folders.** A linked worktree is a candidate for removal, folder included, only when all of this holds: its branch meets the section 3 evidence for deletion, `git -C <path> status --porcelain` prints nothing, it is not locked, and nothing is running in it. Never propose the main checkout or the worktree this session runs in. A detached worktree qualifies only when its commit is reachable from the default ref or is still on the remote, as a checkout made to review a PR usually is: the forge shows it as a PR's head, or a branch whose tip `git ls-remote` confirms contains it, since a cached remote ref can outlive its branch.
 
-**One kind is removed without a pick.** A finished worktree whose branch tip is an ancestor of the refreshed default ref (`git merge-base --is-ancestor`), with no ignored env file that differs from the main checkout's copy, is removed with its branch after the section 5 refresh and recheck, without asking, and listed in the report as removed. A squash-merged branch doesn't count, since its own commits aren't on the default branch, and neither does anything that would need `--force` or `-D`; those and every other target go to the pick in section 5. When auto mode blocks one of these removals, move it to the pick list rather than retrying.
+**One kind is removed without a pick.** A finished worktree whose branch tip is an ancestor of the refreshed default ref (`git merge-base --is-ancestor`), with no ignored env file that differs from the main checkout's copy, is removed with its branch after the section 5 refresh and recheck, without asking, and listed in the report as removed. A squash-merged branch goes by section 3's own kind instead, once its folder is gone, and that folder waits for the pick. Anything that would need `--force`, and every other target, goes to the pick in section 5. When auto mode blocks one of these removals, move it to the pick list rather than retrying.
 
 Inside the Herdr desktop app (`HC_TERMINAL_ID` is set), `hc ls --json` lists every terminal and the agent it hosts, and `hc get <t> --json` gives its current folder as `foreground.cwd`, since the `cwd` in `hc ls` is only where it started. When a terminal inside the folder hosts an agent, the worktree is in use, so keep it and say which terminal. A terminal whose foreground process, as reported by `hc get <t> --json`, is a dev server or watcher for that checkout doesn't block removal. List ending that terminal together with the worktree as one item, and after approval, end it with `hc kill <t>` first and then remove the folder. An idle shell doesn't count, and a worktree's own space usually has one. When comparing paths, ignore slash direction, and on Windows ignore case as well. Outside the desktop app, say that occupancy could not be checked.
 
@@ -41,8 +41,38 @@ Pruning removes administrative files, not just a display entry. It is also a bat
 Never propose deleting the default branch, the current branch, a branch checked out in a worktree that is staying, or a branch the user asked to keep. Classify a branch whose worktree is a section 2 candidate the same way. Classify each branch by its evidence, with its name in single quotes in every command you run, since a name can hold `$(...)`, which would run:
 
 - **Ancestor of the default ref.** Establish this explicitly with `git merge-base --is-ancestor <tip> <default-ref>`. Use `git branch -d` only after approval. Its own check uses the branch's upstream, or HEAD when there is no upstream, which is not necessarily the default: a branch pushed by sha straight to the default branch has no upstream, and a main checkout behind its remote then refuses it. So once the ancestor check passes, run `git branch --set-upstream-to=<default-ref> <branch>` before `git branch -d`, which stays a plain delete. If it refuses, keep the branch and report why. Don't escalate to `-D` automatically.
-- **Upstream gone, but not an ancestor.** A squash merge is one possible explanation, not proof. Use the repo's forge tool to verify the source repository and branch, the merged state, a PR head SHA equal to the current local tip, and a merge-result commit reachable from the intended default ref. A merged PR with the same name is not enough, because the branch may have new commits or its name may have been reused. Only exact, complete evidence makes the branch a candidate for `-D`, and only with explicit approval.
+- **Upstream gone, but not an ancestor.** A squash merge is one possible explanation, not proof. Use the repo's forge tool to verify the source repository and branch, the merged state, a PR head SHA equal to the current local tip, and a merge-result commit reachable from the intended default ref. A merged PR with the same name is not enough, because the branch may have new commits or its name may have been reused. Only exact, complete evidence makes the branch a candidate for `-D`, with explicit approval, or without a pick as **A merged PR's branch** below says.
 - **Landed under other hashes.** `git cherry <default-ref> <tip>` marks every commit `-`, and `git rev-list --merges <default-ref>..<tip>` prints nothing, since `git cherry` skips merge commits. Each change is then already on the default ref, the way a cherry-pick, a rebase merge, or a squash of a single commit leaves it, so the branch is a candidate for `-D`, and only with explicit approval. A squash of several commits still shows `+` and needs the forge evidence above.
+- **A merged PR's branch goes without a pick**, for one that isn't the default or one the user asked to keep. After section 5's refresh, run this whole block in one Bash call from the main checkout, since a check split over two calls can pass without having run. It says `goes`, or `stays` and why. With `act=remove` it also deletes the branch, and prints the commit that brings it back, which the report names. A folder that has it checked out keeps it, and that folder goes to the pick. When auto mode blocks it, move the branch to the pick list.
+
+  ```sh
+  b='<branch>' base='<default-ref>' act=look bash <<'SH'
+  stay() { echo "stays: $b, $1"; exit 1; }
+  set -f; nl=$'\n'; IFS=$nl
+  ref="refs/heads/$b"
+  tip=$(git rev-parse --verify -q "$ref") || stay "no such branch"
+  merge=$(gh pr list --head "$b" --state merged --json headRefOid,mergeCommit,isCrossRepository \
+    --jq "[.[] | select(.headRefOid == \"$tip\" and (.isCrossRepository | not)) | .mergeCommit.oid][0] // empty") || stay "GitHub didn't answer"
+  [ -n "$merge" ] || stay "no PR merged with this tip"
+  git merge-base --is-ancestor "$merge" "$base" || stay "its merge isn't on $base"
+  stashes=$(git stash list --format=%gs) || stay "the stashes can't be read"
+  case "$stashes" in *"WIP on $b:"* | *"On $b:"*) stay "a stash was made on it" ;; esac
+  folders=$(git worktree list --porcelain) || stay "the worktrees can't be read"
+  case "$nl$folders$nl" in *"${nl}branch $ref$nl"*) stay "a folder has it checked out" ;; esac
+  # A branch stacked on it needs its log to find where it began, also after an amend. Where it was made isn't its own.
+  log=$(git reflog show --format='%H %gs' "$ref") || stay "its log can't be read"
+  for line in "$tip" $log; do
+    old=${line%% *}
+    case "$line" in "$old branch: Created from"*) git merge-base --is-ancestor "$old" "$tip" && continue ;; esac
+    git merge-base --is-ancestor "$old" "$base" && continue
+    on=$(git for-each-ref --format='%(refname)' --contains "$old" refs/heads) || stay "the branches can't be read"
+    [ -z "$on" ] || [ "$on" = "$ref" ] || stay "another branch is built on it"
+  done
+  [ "$(git rev-parse "$ref")" = "$tip" ] || stay "it moved"
+  [ "$act" = remove ] || { echo "goes: $b at $tip"; exit; }
+  git branch -D "$b" && echo "gone: $b at $tip, back with: git branch '$b' $tip"
+  SH
+  ```
 - **Missing or mismatched evidence.** Keep the branch. A closed, unmerged PR, unavailable historical head evidence, no PR tool, or a failed network lookup does not justify force-deletion.
 
 ## 4. Objects and remote refs
@@ -55,7 +85,7 @@ Report loose objects and offer `git gc` when it would help, and run it only on t
 
 ## 5. Ask, then recheck and apply
 
-Show the exact names, worktree paths, branch tip SHAs, evidence, and proposed operation. Group them as finished worktrees with their branches, other local branches, worktree registrations, and stale remote-tracking refs. Explain which branch deletions need force, that each deleted branch's reflog goes with it, and what goes with each worktree folder. Ask following the global Session flow rules for question tools and the text fallback. Let the user choose individual items or explicitly listed groups, and include an option to keep everything. Wait for the user's selection. Neither `apply`, nor a general cleanup request, nor showing the list counts as approval to delete. The one exception is the kind section 2 removes without a pick, which still gets the refresh and recheck below.
+Show the exact names, worktree paths, branch tip SHAs, evidence, and proposed operation. Group them as finished worktrees with their branches, other local branches, worktree registrations, and stale remote-tracking refs. Explain which branch deletions need force, that each deleted branch's reflog goes with it, and what goes with each worktree folder. Ask following the global Session flow rules for question tools and the text fallback. Let the user choose individual items or explicitly listed groups, and include an option to keep everything. Wait for the user's selection. Neither `apply`, nor a general cleanup request, nor showing the list counts as approval to delete. The exceptions are the kinds sections 2 and 3 remove without a pick, which still get the refresh and recheck below.
 
 Make every choice name its targets in full, like "Remove worktree `~/.herdr/worktrees/app/new-nav` and branch `new-nav`", so the user's pick itself says what gets deleted. Claude Code's auto mode lets a deletion through only when the user's own answer names that target, and a bare `1` or `all` against a list you wrote may not count. On a question card, give each item its own option and allow several picks, splitting across questions when one card can't hold them all.
 
