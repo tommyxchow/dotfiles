@@ -285,11 +285,11 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** a fill says "you're here" only while nothing else has one, and the calmer the row, the louder the red Inbox under it.
 - **Source:** 12/22, `top-row-pad`.
 
-### The × borrows the end of a tab (12/28)
+### A tab ends where its name does, and the × borrows its end (12/28, 12/29)
 
-- **Won:** The name gets the whole tab at rest, up to 400px. A doc alone has the row for its title. “I shouldn't be able to see that fade.” A cut name ends in dots. Pointing at the tab trades its status mark for the ×, or fades the last three letters of a long name beside it. Short names stay whole. Unsent comments keep their mark beside the × so you can still see how many before closing.
-- **Lost:** Keeping space for the × on every tab, a fade at rest, and a 240px limit. Putting the × over the picture closed tabs by accident. Putting it over a short name hid the name.
-- **Why:** The picture and name stay where they were. The mark goes away for a moment. Pressing in the first 200ms after the × appears still opens the tab. A session keeps its usual second press or question before closing.
+- **Won:** The name gets the whole tab at rest, up to 400px, with as much room after it as before the picture: "still dont like how right side of tabs so much empty white space sometimes". How an agent is doing is on its picture's corner. Under the pointer the name gives up enough of its end to stand clear of the ×: "i dont like how hovering the tab the x is so close to the text". A doc alone has the row for its title. “I shouldn't be able to see that fade.” A cut name ends in dots. A name too short to give anything up stays whole, with the × on the tab's corner, a session's pick that's open to a veto.
+- **Lost:** Keeping space for the × or a mark on every tab, up to 11px more on short names, a hollow ring for a resting agent, a fade at rest, and a 240px limit. Putting the × over the picture closed tabs by accident. Putting it over a short name hid the name.
+- **Why:** The picture and name stay where they were. Pressing in the first 200ms after the × appears still opens the tab. A session keeps its usual second press or question before closing. Unsent comments keep their mark beside the × so you can still see how many before closing.
 
 ### A doc's questions are under its tab
 

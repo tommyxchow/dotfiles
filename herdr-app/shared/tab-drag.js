@@ -164,7 +164,7 @@ export class TabDrag {
   // The stretch of the tabs that shows, of `all` px.
   view(all) {
     const start = this.strip.px;
-    return { start, end: Math.min(all, start + this.strip.seen) };
+    return { start, end: Math.min(all, start + this.strip.shown) };
   }
 
   // Puts the dragged tab `by` from where it was pressed, inside what shows of the strip, and works out where it lands.

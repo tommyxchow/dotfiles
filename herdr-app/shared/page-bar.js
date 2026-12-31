@@ -18,7 +18,7 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
-import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle } from "./look.js";
+import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
 import { uiFont } from "./interface-font.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
@@ -32,7 +32,7 @@ import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
-import { besideCross, spareForCross } from "./tab-cross.js";
+import { BADGE, CROSS_ROOM, ON_CORNER, besideCross } from "./tab-cross.js";
 import { NARROW, TabStrip } from "./tab-strip.js";
 import { BAR_ROOM } from "./scroll-bar.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -62,12 +62,13 @@ const GAP = 4; // Between two open docs.
 const END = 3;
 const TOOL = ROW + 2,
   APART = 6; // A tool with its gap, and what's clear between two groups of them.
-// A tab's room beside its name: its ends, with the dot or × where it has one, and the arrow of one with a list.
-const PLAIN = 10 + 10,
-  TAB = 10 + 6 + 20 + 4,
-  ARROW = ICON + 2,
-  BUBBLED = ICON + 2, // The mark of comments that haven't gone.
-  DOTTED = 20; // The dot, where a pin is after it.
+// A tab's ends, which are alike, and what it can have after its name, each with the gap before it: the mark of comments that haven't gone, the
+// place of the dot or the arrow of one with a list, and its pin, whose box reaches PIN_PAST into the end.
+const SIDE = 10,
+  BESIDE_NAME = 6,
+  MARKED = BESIDE_NAME + ICON,
+  PIN_PAST = 6,
+  PINNED = BESIDE_NAME - 2 + 20 - PIN_PAST;
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -604,10 +605,9 @@ export class PageBar {
     // Whether a tab's pin is in the place of its ×. One just let go stays until the pointer has left it, so the next press there undoes the
     // last and never closes the doc.
     const held = (doc) => doc.kept || this.pressedPin?.key === doc.key,
-      ended = (doc) => Boolean(held(doc) || doc.asks || doc.unsent),
-      marked = (doc) => (doc.unsent ? BUBBLED : 0) + (doc.asks && held(doc) ? DOTTED : 0),
-      around = (doc) => (ended(doc) ? TAB + marked(doc) : PLAIN + spareForCross(doc.name)),
-      wants = (doc) => around(doc) + namePx(doc.name, strip.labels.size(doc.key, doc.name)) + (doc.asks ? ARROW : 0);
+      tail = (doc) => (doc.unsent ? MARKED : 0) + (doc.asks ? MARKED : 0) + (held(doc) ? PINNED : 0),
+      around = (doc) => 2 * SIDE + tail(doc),
+      wants = (doc) => around(doc) + namePx(doc.name, strip.labels.size(doc.key, doc.name));
     strip.fit(
       open.map((doc) => ({ id: doc.key, name: doc.name, want: wants(doc) })),
       room,
@@ -633,7 +633,7 @@ export class PageBar {
     );
     const { up } = drag;
     const lists = (doc) => doc.asks || (solo && doc.on),
-      wide = (doc) => (title ? Math.min(room, wants(doc) + (solo && !doc.asks ? ARROW : 0)) : strip.wide(doc.key));
+      wide = (doc) => (title ? Math.min(room, wants(doc) + (solo && !doc.asks ? MARKED : 0)) : strip.wide(doc.key));
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
       if (command === "close" && doc.kept) return this.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
@@ -645,34 +645,42 @@ export class PageBar {
       }
       strip.pressed();
     };
-    const dot = () => h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"));
+    // The dot of one that needs you, which on the open one is the arrow of its list, in the same color and place.
+    const place = () => h_flex().size(ICON).flex_none().items_center().justify_center();
+    const arrow = (color) => place().child(svg(`${OWN}/chevron-down.svg`).size(ICON).text_color(color));
     // A tab as the row has it and, `lifted`, as it is under the pointer, where it only looks the same.
     const tabOf = (doc, i, lifted = false) => {
       const id = `tab-${doc.key}`,
         listed = lists(doc) && (solo || fits || strip.shows(i)),
         boxed = doc.on && !alone && !solo,
         plain = lifted || drag.isOn, // Nothing lights up or says anything while one is dragged.
-        ends = ended(doc),
-        arrow = doc.on && listed ? ARROW : 0,
-        pad = 10 + (ends ? 0 : spareForCross(doc.name) / 2),
-        most = wide(doc) - around(doc) - arrow,
+        lone = solo && doc.on && !doc.asks, // Its list has only the others.
+        after = SIDE + tail(doc) + (lone ? MARKED : 0),
+        most = wide(doc) - SIDE - after,
         size = strip.labels.size(doc.key, doc.name),
-        { least, canClose } = besideCross(doc.name, most, ends || pad > 10 ? 0 : TAB - PLAIN, doc.on, size),
-        over = !lifted && strip.cross.show(doc.key, this.motion.has(id), !plain && !held(doc) && canClose),
+        kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
+        { least, cross } = besideCross(doc.name, most, after - kept, doc.on, size),
+        closes = !held(doc) && cross,
+        points = this.motion.has(id) || this.motion.has(`close-${doc.key}`),
+        over = !lifted && strip.cross.show(doc.key, points, !plain && Boolean(closes)),
+        covers = over && cross === "end", // The × is over what follows the name.
+        onCorner = cross === "corner",
         named = over ? least : most;
-      const { corner, rim, page } = lookOf(t);
+      const { corner, rim, page } = lookOf(t),
+        tall = fits || solo ? ROW : 32 - BAR_ROOM;
       const el = (
         plain
           ? h_flex().id(id).relative().rounded(corner)
           : lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
       )
         // The short pane header has 32px for the tab and its bar together.
-        .h(fits || solo ? ROW : 32 - BAR_ROOM)
+        .relative()
+        .h(tall)
         .map((e) => (title ? e.min_w(0).w(wide(doc)) : strip.sized(e, wide(doc))))
         .flex_none()
-        .pl(pad)
-        .pr(ends ? 4 : pad + most - named)
-        .gap(6)
+        .pl(SIDE)
+        .pr(covers ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
+        .gap(BESIDE_NAME)
         .items_center()
         // A pin is right after its word, also in a tab with room to spare. A × stands at the end, under the pointer that closes one after another.
         .when(!held(doc), (e) => e.justify_between())
@@ -732,55 +740,57 @@ export class PageBar {
             )
             .map((e) => tabName(e, doc.name, named, size, { names, least, most })),
         )
-        .child(
-          h_flex()
-            .flex_none()
-            .items_center()
-            .when(!ends, (e) => e.absolute().right(pad > 10 ? 0 : 4))
-            .when(doc.unsent > 0, (e) =>
-              e.child(
-                h_flex()
-                  .id(`unsent-${doc.key}`)
-                  .mr(2)
-                  .flex_none()
-                  .text_color(t.muted)
-                  .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
-                  .child(svg(`${OWN}/message-square.svg`).size(ICON)),
-              ),
-            )
-            .when(Boolean(doc.asks) && held(doc), (e) => e.child(dot()))
-            // Only the dot lends its place to the ×. Unsent comments keep their own tooltip beside it.
-            .when(held(doc) || doc.asks || canClose, (e) =>
-              e.child(
-                held(doc)
-                  ? this.pin(t, doc, plain)
-                  : doc.asks && !over
-                    ? dot()
-                    : plain
-                      ? div().size(20).flex_none()
-                      : shortButton(t, `close-${doc.key}`, 20, { color: t.dim })
-                          .when(!over, (e) => e.opacity(0))
-                          .accessibility_label("Close")
-                          .map(tipOn(t, `close-${doc.key}`, "Close"))
-                          .map((el) =>
-                            strip.cross.button(
-                              doc.key,
-                              el,
-                              (e) => {
-                                this.onButton = true;
-                                this.twice = e?.click_count > 1 && this.lastTab === doc.key;
-                              },
-                              (_e, cx) => {
-                                if (!this.twice) go("close", doc, cx);
-                              },
-                            ),
-                          )
-                          .child(svg(`${OWN}/x.svg`).size(12)),
-              ),
-            )
-            .when(doc.on && lists(doc), (e) =>
-              e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted)),
-            ),
+        .children(
+          [
+            doc.unsent > 0 &&
+              h_flex()
+                .id(`unsent-${doc.key}`)
+                .flex_none()
+                .text_color(t.muted)
+                .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
+                .child(svg(`${OWN}/message-square.svg`).size(ICON)),
+            !covers &&
+              (doc.asks
+                ? doc.on && listed
+                  ? arrow(t.needs_words)
+                  : place().justify_end().pr(1).child(rowMark(t, "blocked"))
+                : lone && listed && arrow(t.muted)),
+            held(doc) && this.pin(t, doc, plain).ml(-2),
+          ].filter(Boolean),
+        )
+        .when(Boolean(closes) && !plain, (e) =>
+          e.child(
+            shortButton(t, `close-${doc.key}`, onCorner ? BADGE : 20, { color: onCorner ? t.foreground : t.dim })
+              .absolute()
+              .map((el) =>
+                onCorner
+                  ? el
+                      .top(ON_CORNER.top)
+                      .right(ON_CORNER.right)
+                      .rounded(BADGE / 2)
+                      .bg(tipFill(t))
+                      .border_1()
+                      .border_color(rim)
+                  : el.top((tall - 20) / 2).right(4),
+              )
+              .when(!over, (e) => e.opacity(0))
+              .accessibility_label("Close")
+              .map(tipOn(t, `close-${doc.key}`, "Close"))
+              .map((el) =>
+                strip.cross.button(
+                  doc.key,
+                  el,
+                  (e) => {
+                    this.onButton = true;
+                    this.twice = e?.click_count > 1 && this.lastTab === doc.key;
+                  },
+                  (_e, cx) => {
+                    if (!this.twice) go("close", doc, cx);
+                  },
+                ),
+              )
+              .child(svg(`${OWN}/x.svg`).size(onCorner ? 8 : 12)),
+          ),
         );
       if (lifted) return el;
       return listed
@@ -842,7 +852,12 @@ export class PageBar {
             // Nothing is cut where all fit, so a lifted one has its whole shadow, and where they don't there's room for it over and under.
             .when(!drag.isUp || !fits, (e) => e.overflow_hidden())
             .when(drag.isUp && !fits, (e) => e.py(8).my(-8))
-            .map((e) => (fits || solo ? e : e.flex_none().w(strip.shown - GAP)))
+            // Nor is a × on a corner.
+            .when(!drag.isUp, (e) => e.pt(-ON_CORNER.top).mt(ON_CORNER.top).pr(-ON_CORNER.right).mr(ON_CORNER.right))
+            .map((e) =>
+              // A swipe draws only what's in this, so it's as wide as the room for tabs, and the list's button stays where it is.
+              fits || solo ? e : e.flex_none().w(strip.seen - GAP - (drag.isUp ? 0 : ON_CORNER.right)),
+            )
             // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
             .child(
               strip.draw(() =>

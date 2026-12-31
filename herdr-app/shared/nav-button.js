@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { CAP } from "./folded.js";
 import { apart } from "./gaps.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, standsOff, textStyle, typeSize } from "./look.js";
+import { ICON, ROW, TEXT, WORDS_TALL, lookOf, raised, seenOver, standsOff, textStyle, typeSize } from "./look.js";
 import { panelKeys, LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 
 // How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
@@ -39,6 +39,10 @@ export const capsule = (t, left, wide) =>
         .rounded(CAP / 2 - 1)
         .bg(lookOf(t).cap),
     );
+// What the row looks like behind what lies on it, so a mark's clear edge doesn't show as a disc: its color is see-through, over the shadow
+// it casts itself, which is two of a tenth.
+const OWN_SHADOW = "#00000030";
+export const capSeen = (t) => seenOver(seenOver(t.chrome, OWN_SHADOW), lookOf(t).cap);
 // What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
 export const GAP = 2,
   BREAK = 4;

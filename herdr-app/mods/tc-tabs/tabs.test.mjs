@@ -116,18 +116,60 @@ test("open and closed names have the whole tab until the × comes", async () => 
   assert.deepEqual([said(two), ending(two)], [before, 0]);
 });
 
-test("a short name stays whole, and only a resting agent wears a hollow ring", async () => {
-  const names = ["HQ", "WWWWWWWWWW", "iii", "Orders ready for collection"];
-  const r = await open({ names, active: "HQ" });
-  host.state.panes[1].program = { icon: "shell.svg", shell: true };
-  for (const id of names) {
-    const tab = r.tab(id);
-    assert.equal(Boolean(find(tab, `mark-${id}`)), id === "HQ" || id === "iii", id);
-    if (id === names[1]) assert.equal(style(tab, "pl"), style(tab, "pr"));
-    r.row.motion.hovering(`tab-${id}`)(true, r.cx);
-    assert.equal(style(r.tab(id), "w"), style(tab, "w"));
-    if (id !== names[3]) assert.equal(nameSeen(r.tab(id)), id);
-    r.row.motion.hovering(`tab-${id}`)(false, r.cx);
+test("a tab ends as far after its name as it starts before its picture, however its agent is doing, and a short name stays whole", async () => {
+  const names = ["HQ", "Docs", "WWWWWWWWWW", "Orders ready for collection"];
+  for (const status of ["idle", "working", "blocked", "done", "waiting"]) {
+    const r = await open({ names, active: "HQ" });
+    for (const pane of host.state.panes) pane.status = status;
+    for (const id of names) {
+      const tab = r.tab(id);
+      assert.equal(style(tab, "pl") - style(tab, "pr"), 1, `${id}, ${status}`);
+      r.row.motion.hovering(`tab-${id}`)(true, r.cx);
+      const over = r.tab(id);
+      assert.equal(style(over, "w"), style(tab, "w"));
+      assert.equal(style(find(over, `ending-${id}`), "opacity"), 1);
+      assert.equal(nameSeen(over) === id, id === "HQ" || id === "Docs", `${id} beside its ×`);
+      r.row.motion.hovering(`tab-${id}`)(false, r.cx);
+    }
+  }
+});
+
+test("around a mark on a tab's picture is the color that tab has", async () => {
+  const { seenOver } = await loadMod("../shared/look.js"),
+    r = await open({ names: ["one", "two", "three"], active: "one", layoutOptions: { pane_gaps: false } }),
+    was = host.state.theme;
+  const colors = { background: "#111111", foreground: "#eeeeee", chrome: "#080808" };
+  host.state.theme = new Proxy(theme(), {
+    get: (its, name) => colors[name] ?? (typeof its[name] === "string" ? "#446688" : its[name]),
+  });
+  for (const [i, status] of ["working", "working", "blocked"].entries()) host.state.panes[i].status = status;
+  for (const id of ["one", "two", "three"]) {
+    const tab = r.tab(id),
+      [ring] = findAll(tab, (n) => style(n, "p") === 1 && style(n, "bg"));
+    assert.ok(style(tab, "bg"));
+    assert.equal(style(ring, "bg"), seenOver("#080808", style(tab, "bg")), id);
+  }
+  host.state.theme = was;
+});
+
+test("in a crowded row no tab is wider than what it says, and the row ends with the last whole one", async () => {
+  const names = ["shop", "HQ", "Nav flicker", "Git tags", "Sort orders by date", "Late orders", "Refund the charge"],
+    r = await open({ names, active: "shop" }),
+    own = names.map((id) => style(r.tab(id), "w"));
+  for (let wide = 620; wide < 1000; wide += 20) {
+    r.row.rowWidth = wide;
+    r.draw();
+    if (r.row.strip.fits) continue;
+    const now = names.map((id) => style(r.tab(id), "w"));
+    assert.ok(
+      now.every((px, i) => px <= own[i]),
+      `${wide}: ${now} of ${own}`,
+    );
+    assert.equal(
+      r.row.strip.shown,
+      now.slice(0, r.row.strip.whole).reduce((sum, px) => sum + px + 4, 0),
+    );
+    assert.equal(r.row.drag.view(9999).end, r.row.strip.shown, "which a dragged tab stays inside");
   }
 });
 
@@ -323,7 +365,7 @@ test("a session alone in its tab says where it works beside the tabs, which give
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
   assert.equal(says(), "api · nav", "there's room for a notice too, which can be there for long");
-  row.rowWidth = 570;
+  row.rowWidth = 550;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
   dropNotice(notices()[0].id);
@@ -525,7 +567,7 @@ test("what's in a rounded box along the window's top is as round as it: a tab, i
     id: "root",
     children: [{ id: "panel", hidden: !open, children: [{ id: "panel-body", active: open, children: [] }] }],
   });
-  const r = await open({ layout: layout("changes") });
+  const r = await open({ names: ["Delivery dates", "two"], active: "Delivery dates", layout: layout("changes") });
   r.row.rowWidth = 1600;
   const cornersOf = (id) => [find(r.draw(), id), find(r.draw(), `${id}-lit`)].map((el) => el && style(el, "rounded"));
   for (const [pane_gaps, round, cross] of [
@@ -533,10 +575,10 @@ test("what's in a rounded box along the window's top is as round as it: a tab, i
     [true, 14, 11],
   ]) {
     host.state.layoutOptions = { pane_gaps };
-    for (const id of ["tab-one", "panel-files", "panel-changes"])
+    for (const id of ["tab-Delivery dates", "panel-files", "panel-changes"])
       assert.deepEqual(cornersOf(id), [round, round], `${id}, gaps ${pane_gaps}`);
     assert.equal(cornersOf("panel-files-stop")[0], round);
-    assert.deepEqual(cornersOf("close-one"), [cross, cross]);
+    assert.deepEqual(cornersOf("close-Delivery dates"), [cross, cross]);
   }
 });
 
@@ -744,7 +786,7 @@ test("even on an open tab the × can't reach over the picture", async () => {
     { icon: "shell.svg", name: "A long tab title" },
     { open: true, squeeze: true, wide: 36 },
   );
-  assert.equal(room.canClose, false);
+  assert.equal(room.cross, null);
 });
 
 test("leaving a tab resets the 200ms even when the pointer returns to the very same ×", async (t) => {
@@ -817,6 +859,20 @@ test("the × of a tab with a session closes it on the second press, and nothing 
   now += 1000;
   press();
   assert.deepEqual(r.ran("tab.close"), [{ id: "one" }]);
+});
+
+test("the count and + stand level with the tabs, also where these make room for the bar under them", async () => {
+  for (const pane_gaps of [false, true]) {
+    const r = await open({ names: MANY, layoutOptions: { pane_gaps } });
+    r.narrow();
+    const root = r.draw(),
+      room = findAll(root, (n) => style(n, "overflow_hidden") && find(n, "tab-strip"))
+        .map((n) => style(n, "pb") ?? 0)
+        .at(-1),
+      up = (id) => findAll(root, (n) => style(n, "self_end") && find(n, id)).map((n) => style(n, "mb") ?? 0);
+    assert.equal(room > 0, !pane_gaps);
+    assert.deepEqual([up("tab-list"), up("tab-new")], [[room], [room]], `gaps ${pane_gaps}`);
+  }
 });
 
 test("the count at the end lists every tab under itself, and turns red and says how many need you while one out of view does", async () => {
@@ -1291,7 +1347,7 @@ test("Files and Changes fold into their icons as the row gets narrow, and the ta
   assert.equal(style(name(), "opacity"), 1, "and it comes back the same way");
   t.mock.timers.tick(500);
   draw();
-  row.rowWidth = 480;
+  row.rowWidth = 440;
   const now = find(draw(), "panel-files").calls.some(([what, [of]]) => what === "transition" && of === "width");
   assert.deepEqual(
     [now, name()],

@@ -5791,7 +5791,7 @@ test("only a pinned tab has a pin, or any room for one, open or not", async () =
   assert.equal(r.wide().length, names.length);
   r.wide().forEach((wide, i) => {
     const spare = wide - namePx(names[i], 13);
-    assert.ok(spare >= 31 && spare < 35, `${names[i]} has even ends and up to 11 extra for its ×, got ${spare}`);
+    assert.ok(spare >= 20 && spare < 24, `${names[i]} has even ends and nothing kept for its ×, got ${spare}`);
   });
 });
 
@@ -5996,7 +5996,7 @@ test("pinned tabs stay together at the start, and none goes there while the poin
 
 test("a tab held against the end of a row that goes on stays in sight as the row moves under it", async () => {
   const r = await dragged(Array.from({ length: 12 }, (_, i) => ({ key: `t${i}`, on: i === 0 })));
-  r.row.room = 420;
+  r.row.room = 340;
   r.draw();
   r.down("t0", 50);
   r.move(900);
@@ -6005,6 +6005,22 @@ test("a tab held against the end of a row that goes on stays in sight as the row
     assert.equal(style(find(r.lifted(), "tab-t0"), "invisible"), undefined, `at ${r.row.strip.at}`);
   }
   assert.ok(r.row.strip.at > 3, `${r.row.strip.at}`);
+});
+
+test("the row of open docs is as wide at every step of a swipe, and holds all that shows", async () => {
+  const long = (i) => (i === 3 ? "A much longer name than any of the others has here" : `Doc ${i}`),
+    r = await dragged(Array.from({ length: 12 }, (_, i) => ({ key: `t${i}`, title: long(i), on: i === 0 })));
+  r.row.room = 420;
+  const wide = () => style(find(r.draw(), "open-docs"), "w"),
+    at = wide(),
+    ends = new Set();
+  for (let step = 0; step < 6; step += 0.5) {
+    r.row.strip.at = step;
+    ends.add(r.row.strip.shown);
+    assert.ok(r.row.strip.shown <= r.row.strip.seen, `${step}`);
+    assert.equal(wide(), at, `${step}`);
+  }
+  assert.ok(ends.size > 1, "though what's whole there changes");
 });
 
 test("a drop beside a tab just unpinned in place lands where it was let go", async () => {

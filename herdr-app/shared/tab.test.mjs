@@ -7,7 +7,7 @@ const heard = ({ says }) => [says.title, says.under].filter(Boolean).join(" · "
 
 const { div } = await import("gpui-kit"),
   { MARKS } = await loadMod("../shared/work-states.js"),
-  { askedOf, cutName, paneState, tabFace, tabMark, markPx, folderName, folderPath, liveTerminals, whereIn } =
+  { askedOf, cutName, paneState, tabFace, tabMark, folderName, folderPath, liveTerminals, whereIn } =
     await loadMod("../shared/tab.js"),
   { ICON } = await loadMod("../shared/look.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },

@@ -462,7 +462,6 @@ const UNFILMED = {
     'mods/tc-side/parts.js transition "opacity"',
     'mods/tc-side/town-alive.js transition "opacity"',
     'mods/tc-side/town-strip.js transition "opacity"',
-    'mods/tc-tabs/main.js transition "opacity"',
     'mods/tc-tabs/strip-notice.js transition "opacity"',
   ],
   "nobody presses it: it's the hills, the pets and what they wear, which move by a clock of their own": [

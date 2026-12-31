@@ -195,7 +195,7 @@ import {
   stepLine,
 } from "./shared/steps-view.js";
 import { TabAsks } from "./shared/tab-asks.js";
-import { picture, tabMark } from "./shared/tab.js";
+import { markedPicture, picture, tabMark } from "./shared/tab.js";
 import { thumbSize, thumbnail } from "./shared/thumbs.js";
 import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
@@ -1429,8 +1429,15 @@ const ROWS = {
           .items_center()
           .child(stateMark(t, id, true)),
       ]),
+      ...["blocked", "working", "done"].map((state) => [
+        `On a tab, ${state === "blocked" ? "needs you" : state}`,
+        h_flex()
+          .h(20)
+          .items_center()
+          .child(markedPicture(t, { ...CLAUDE, state }, t.muted, t.background, true)),
+      ]),
       [
-        "On a tab, 3 docs",
+        "In the list of tabs, 3 docs",
         h_flex()
           .h(14)
           .items_center()

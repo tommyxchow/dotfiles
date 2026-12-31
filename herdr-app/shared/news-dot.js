@@ -10,8 +10,11 @@ export const quietDot = (t) => div().size(NEW).flex_none().rounded_full().border
 export const cornerDot = (t, x, y, look = {}) => ringedDot(t, x + NEW, y - NEW, look);
 
 // Number cells and the gap above Spaces have no icon to anchor to.
-export function ringedDot(t, x, y, { ground = t.background, quiet = false, color = t.unread } = {}) {
-  const radius = NEW / 2 + 1;
+export const ringedDot = (t, x, y, { ground = t.background, quiet = false, color = t.unread } = {}) =>
+  ringedMark(x, y, NEW, ground, quiet ? quietDot(t) : unreadDot(t, color));
+// Any mark `px` wide, in the same place and with the same clear pixel.
+export function ringedMark(x, y, px, ground, mark) {
+  const radius = px / 2 + 1;
   return div()
     .absolute()
     .top(y - radius)
@@ -20,5 +23,5 @@ export function ringedDot(t, x, y, { ground = t.background, quiet = false, color
     .rounded_full()
     .bg(ground)
     .p(1)
-    .child(quiet ? quietDot(t) : unreadDot(t, color));
+    .child(mark);
 }

@@ -149,7 +149,7 @@ export class TabStrip {
       let left = some - sum(takes.slice(at, at + whole));
       for (let i = 0; whole > 1 && left >= step && i < (whole * TAB_MOST) / STEP; i++) {
         const one = at + (i % whole);
-        if (takes[one] + step > most + NEAR) continue;
+        if (takes[one] + step > wants[one] + NEAR) continue; // Never wider than what it says.
         takes[one] += step;
         left -= step;
       }
@@ -216,8 +216,17 @@ export class TabStrip {
   cuts(id) {
     return this.last.cut.has(id);
   }
+  // The row ends with its last whole tab, so what's left over isn't a hole in it. On the way it goes from one such width to the next.
   get shown() {
-    return this.fits ? this.starts.at(-1) : this.seen;
+    if (this.fits) return this.starts.at(-1);
+    const from = Math.floor(this.at),
+      wide = (i) => this.starts[i + this.wholeFrom(i)] - this.starts[i],
+      here = wide(from);
+    return from === this.at ? here : here + (this.at - from) * (wide(from + 1) - here);
+  }
+  // What's as wide as that goes along while the row slides to a tab.
+  slides(el) {
+    return this.moving && !this.pulling && !isStill() ? el.transition("width", this.policy) : el;
   }
   // The row is gone, and Herdr doesn't say the pointer left what goes away under it.
   gone() {
@@ -303,8 +312,10 @@ export class TabStrip {
   }
   // How many whole tabs show.
   get whole() {
-    const { starts } = this,
-      from = Math.round(this.at);
+    return this.wholeFrom(Math.round(this.at));
+  }
+  wholeFrom(from) {
+    const { starts } = this;
     return Math.max(1, starts.findLastIndex((start) => start <= starts[from] + this.seen + NEAR) - from);
   }
   within(at) {

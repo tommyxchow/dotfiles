@@ -114,9 +114,11 @@ test("past the least the row goes sideways, and wherever it rests whole tabs fil
     }
 });
 
-test("twenty short names fill the row too", () => {
-  const { seen, empty } = row(Array(20).fill(75), 700).sight();
-  assert.ok(seen.length > 6 && empty >= 0 && empty < STEP);
+test("twenty short names stay as wide as what they say, and what's left of the row is less than one more", () => {
+  const r = row(Array(20).fill(75), 700),
+    { seen, empty } = r.sight();
+  assert.ok(seen.length > 6 && empty >= 0 && empty < 75 + STEP);
+  assert.ok(r.draw().every((px) => near(px, 75)));
 });
 
 test("where only one tab shows it's as wide as what it says too", () => {

@@ -45,7 +45,7 @@ export const WORK_STATES = [
     color: (t) => t.working,
     // One icon for it everywhere (461a, 12/26), so where it can't turn it's the same ring, holding still. A list or a board that can turns it over
     // the row, since a ring that stands still looks stuck ("the spinners on the homepage are frozen", Tommy, 12/25).
-    draw: (color, _t, still) => turningRing(color, RING, still),
+    draw: (color, _t, still, px) => turningRing(color, px, still),
   },
   { id: "waiting", name: "Waiting", color: (t) => t.waiting, icon: `${OWN}/circle-dots.svg` },
   {
@@ -181,10 +181,10 @@ export const flushMark = (t, id, still = false) =>
 // Its mark, for a 14px slot. A finished turn, or anything that passed, is "done" and has a check, and one at rest has none. `still` is for a
 // place where nothing can turn, or that something passes over, since Herdr draws all that spins over everything else, and while the list that turns it
 // moves (tc-docs/home-rings.js, the Inbox's `turning`).
-export function stateMark(t, id, still = false) {
+export function stateMark(t, id, still = false, px = RING) {
   const state = id === "done" ? DONE : byId.get(id);
   return state
-    ? (state.draw?.(state.color(t), t, still || !canTurn(t)) ??
-        svg(state.icon).size(12).flex_none().text_color(state.color(t)))
+    ? (state.draw?.(state.color(t), t, still || !canTurn(t), px) ??
+        svg(state.icon).size(px).flex_none().text_color(state.color(t)))
     : null;
 }

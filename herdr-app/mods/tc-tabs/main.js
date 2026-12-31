@@ -11,7 +11,9 @@
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
 // - A closed tab under the pointer lights up as a row does, and the open one stands clear of the sheet, with an edge of its own (Herdr's joins it).
-// - Under the pointer the × borrows a mark's place or the last letters of a long name. No tab moves for it.
+// - A tab ends as far after its name as it starts before its picture, whatever it says. Under the pointer the × takes the end of the name, or the
+//   tab's corner where the name is short. No tab moves for it.
+// - How an agent is doing is on its picture's corner.
 // - Color on a tab says how it's doing and nothing else: a red tint and a dot while it needs you, a check once it
 //   finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
 // - Resting on an agent's tab opens the card its row in the sidebar has. The Docs tab goes by the doc in it, or by one that
@@ -63,7 +65,7 @@ import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS } from "./shared/pages.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
+import { countPx, folderPath, liveTerminals, markedPicture, tabCount, tabFace, whereIn, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { takeOver } from "./shared/carry-on.js";
 import { CloseTwice } from "./shared/close-twice.js";
@@ -91,10 +93,12 @@ import {
   mix,
   nested,
   raised,
+  seenOver,
   standsOff,
   textStyle,
+  tipFill,
 } from "./shared/look.js";
-import { Motion, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
+import { Motion, NO_FILL, isStill, lights, lit } from "./shared/motion.js";
 import {
   BESIDE,
   BREAK,
@@ -103,6 +107,7 @@ import {
   GAP as NAV_GAP,
   TALL,
   buttonTall,
+  capSeen,
   capsule,
   foldNames,
   navButton,
@@ -117,7 +122,7 @@ import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { isCut, namePx, tabName } from "./shared/tab-name.js";
-import { besideCross, shortName, spareForCross } from "./shared/tab-cross.js";
+import { BADGE, CROSS_ROOM, ON_CORNER, besideCross } from "./shared/tab-cross.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { BAR_ROOM } from "./shared/scroll-bar.js";
@@ -152,24 +157,19 @@ const LIST = 64;
 // What keeps a lit tab off its neighbors, and how much more there is before the first one and after the last.
 const SIDE = 2,
   ENDS = 7;
-// What a tab has before its picture and after its slot, and the gap on either side of its name. After the slot it's less, so
-// the ×'s box is as far from the tab's end as from its top.
-const END = 8,
-  GAP = 7;
+// Between a tab's picture and its name.
+const GAP = 7;
 // Where the first tab stands, from the pane's left edge. A card has it on its own edge. With no gaps there's a line beside the sidebar,
 // which it's as far from as from the one under it. Either way its picture is right over the one in a pane's heading (tc-pane).
 const PICTURE_AT = 15;
 const firstAt = () => (apart() ? CAP_IN : 4),
   startPx = () => PICTURE_AT - firstAt();
 const UNZOOM = 12;
-// What it has beside its name. One with nothing at its end, neither a mark nor its ×, has as much there as at its start.
-const resting = (face) => face.agent && shortName(face.name);
-const marked = (face) => Boolean(face.state || face.asks || resting(face));
-const around = (face, { zoomed }, ends) =>
-  startPx() +
-  (face.icon ? ICON + GAP : 0) +
-  (zoomed ? GAP + UNZOOM : 0) +
-  (ends ? GAP + markPx(face) + END : startPx() + spareForCross(face.name));
+// What it has beside its name: as much after it as before its picture, in every state. The last letter has a pixel of its own beside it.
+const endPx = () => startPx() - 1;
+const tailPx = (face, { zoomed }, squeeze) => (zoomed && !squeeze ? GAP + UNZOOM : 0) + countPx(face);
+const around = (face, tab) =>
+  startPx() + endPx() + (face.icon || face.state ? ICON + GAP : 0) + tailPx(face, tab, false);
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
 const WHERE_MOST = 340,
   DOT = " · ",
@@ -188,8 +188,9 @@ const faceIn = (tab, all, live) => {
 };
 const openTabs = (n) => count(n, "open tab");
 
-// How large a tab's × is.
-const CROSS = 22;
+// How large a tab's × is, and how far from its end, which is as far as from its top.
+const CROSS = 22,
+  CROSS_AT = (ROW - CROSS) / 2 + 1;
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
   const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -518,110 +519,90 @@ export default class Tabs extends View {
       );
   }
 
-  ending(t, tab, face, { open, sheet, squeeze }, ink, lifted, shown, close) {
+  // The × under the pointer, at the tab's end or on its corner.
+  ending(t, tab, { open, sheet }, ink, shown, cross) {
     const { faint } = lookOf(t),
-      mark = tabMark(t, face, !lifted && this.drag.isUp, resting(face)),
-      armed = this.closer.words("tab", tab.id);
-    const layer = (id, on, el) =>
-      div()
-        .id(`${id}-${tab.id}`)
-        .absolute()
-        .top(0)
-        .bottom(0)
-        .right(0)
-        .w(id === "mark" ? markPx(face) : ICON)
-        .flex()
-        .items_center()
-        .justify_center()
-        .opacity(on ? 1 : 0)
-        // A mark and the × trade places slowly. With no mark the name makes room for the × at once, or gets it back.
-        .when(Boolean(mark) && !isStill(), (e) => e.transition("opacity", PICK))
-        .child(el);
-    return (
-      div()
-        .relative()
-        .h(ICON)
-        .w(markPx(face))
-        .map((el) => (mark ? el.ml(squeeze ? 4 : GAP) : el.absolute().right(shortName(face.name) ? 4 : END)))
-        .flex_none()
-        .when(Boolean(mark), (el) => el.child(layer("mark", !close || !shown, mark)))
-        // Its box reaches past the slot on every side.
-        .when(close, (el) =>
-          el.child(
-            layer(
-              "ending",
-              shown,
-              lit(t, `close-${tab.id}`, div(), { radius: nested(navCorner(t), (ROW - CROSS) / 2) })
-                .size(CROSS)
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .accessibility_label(armed ?? "Close tab")
-                .map(
-                  tipOn(
-                    t,
-                    `close-${tab.id}`,
-                    this.drag.isOn ? null : (armed ?? { title: "Close tab", keys: keysFor("tab.close") }),
-                  ),
-                )
-                .when(Boolean(armed), (el) => el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected))
-                // The second press of two on a mark, which opened the tab and brought the × up under the pointer, closes nothing. The
-                // first can have taken the mark away, so it goes by what that one was on.
-                .map((el) =>
-                  this.strip.cross.button(
-                    tab.id,
-                    el,
-                    (e, cx) => {
-                      const twice = (this.twice = e.click_count > 1 && this.last === tab.id);
-                      this.under = e.bounds;
-                      this.down(cx);
-                      if (twice) this.last = tab.id;
-                    },
-                    (_e, cx) => {
-                      if (!this.twice && this.closer.close("tab", tab.id, cx))
-                        this.motion.tips?.now(`close-${tab.id}`, this.under, cx);
-                      cx.notify();
-                    },
-                  ),
-                )
-                .child(
-                  svg("mods/tc-docs/x.svg")
-                    .size(12)
-                    .text_color(
-                      // Red can be lost on a program's own background, so there it's that program's ink.
-                      armed && !(open && sheet)
-                        ? t.error_words
-                        : armed || this.motion.has(`close-${tab.id}`)
-                          ? open
-                            ? ink
-                            : t.foreground
-                          : open && sheet
-                            ? mix(sheet.color, sheet.ink, 0.78)
-                            : open
-                              ? faint
-                              : t.dim,
-                    ),
-                ),
+      armed = this.closer.words("tab", tab.id),
+      onCorner = cross === "corner",
+      ground = onCorner ? tipFill(t) : null,
+      size = onCorner ? BADGE : CROSS;
+    return div()
+      .id(`ending-${tab.id}`)
+      .absolute()
+      .map((el) =>
+        onCorner ? el.top(ON_CORNER.top).right(ON_CORNER.right) : el.top((ROW - CROSS) / 2).right(CROSS_AT),
+      )
+      .opacity(shown ? 1 : 0)
+      .child(
+        lit(t, `close-${tab.id}`, div(), { radius: onCorner ? BADGE / 2 : nested(navCorner(t), (ROW - CROSS) / 2) })
+          .size(size)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .cursor_pointer()
+          .accessibility_label(armed ?? "Close tab")
+          .map(
+            tipOn(
+              t,
+              `close-${tab.id}`,
+              this.drag.isOn ? null : (armed ?? { title: "Close tab", keys: keysFor("tab.close") }),
             ),
+          )
+          .when(onCorner, (el) => el.bg(ground).border_1().border_color(lookOf(t).rim))
+          .when(Boolean(armed) && !onCorner, (el) =>
+            el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected),
+          )
+          // The second press of two on a mark, which opened the tab and brought the × up under the pointer, closes nothing. The
+          // first can have taken the mark away, so it goes by what that one was on.
+          .map((el) =>
+            this.strip.cross.button(
+              tab.id,
+              el,
+              (e, cx) => {
+                const twice = (this.twice = e.click_count > 1 && this.last === tab.id);
+                this.under = e.bounds;
+                this.down(cx);
+                if (twice) this.last = tab.id;
+              },
+              (_e, cx) => {
+                if (!this.twice && this.closer.close("tab", tab.id, cx))
+                  this.motion.tips?.now(`close-${tab.id}`, this.under, cx);
+                cx.notify();
+              },
+            ),
+          )
+          .child(
+            svg("mods/tc-docs/x.svg")
+              .size(onCorner ? 8 : 12)
+              .text_color(
+                // Red can be lost on a program's own background, so there it's that program's ink.
+                armed && (onCorner || !(open && sheet))
+                  ? t.error_words
+                  : armed || onCorner || this.motion.has(`close-${tab.id}`)
+                    ? open && !onCorner
+                      ? ink
+                      : t.foreground
+                    : open && sheet
+                      ? mix(sheet.color, sheet.ink, 0.78)
+                      : open
+                        ? faint
+                        : t.dim,
+              ),
           ),
-        )
-    );
+      );
   }
 
   roomFor(tab, face, { open, squeeze, wide }, lifted = false) {
-    const ends = marked(face),
-      pad = squeeze ? 4 : startPx() + (ends ? 0 : spareForCross(face.name) / 2),
-      most = squeeze
-        ? wide - 8 - (face.icon ? ICON + 4 : 0) - (ends ? 4 + markPx(face) : 0)
-        : wide - around(face, tab, ends),
-      borrow = ends || (!squeeze && shortName(face.name)) ? 0 : GAP + ICON + END - pad,
+    const pad = squeeze ? 4 : startPx(),
+      left = pad + (face.icon || face.state ? ICON + (squeeze ? 4 : GAP) : 0),
+      end = (squeeze ? pad : endPx()) + tailPx(face, tab, squeeze),
+      most = wide - left - end,
       size = this.strip.labels.size(tab.id, face.name),
-      { least, canClose } = besideCross(face.name, most, borrow, open, size),
-      over = this.motion.has(`tab-${tab.id}`),
-      shown = !lifted && this.strip.cross.show(tab.id, over, canClose && !this.drag.isOn);
-    return { pad, ends, most, least, canClose, shown, size, room: shown ? least : most };
+      { least, cross } = besideCross(face.name, most, end, open, size),
+      over = this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
+      shown = !lifted && this.strip.cross.show(tab.id, over, Boolean(cross) && !this.drag.isOn);
+    return { pad, most, least, cross, shown, size, room: shown ? least : most };
   }
 
   // A tab as the row has it and, `lifted`, as it is under the pointer.
@@ -635,13 +616,24 @@ export default class Tabs extends View {
       round = navCorner(t),
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
-    const { pad, ends, most, least, room, shown, canClose, size } = this.roomFor(
-      tab,
-      face,
-      { open, squeeze, wide },
-      lifted,
-    );
-    const pic = picture(face, ink),
+    const { pad, most, least, room, shown, cross, size } = this.roomFor(tab, face, { open, squeeze, wide }, lifted);
+    const fill = open
+        ? (sheet?.color ??
+          (isDark(t) && lifted ? t.background : free ? capOn : isDark(t) ? lookOf(t).page : t.background))
+        : lifted
+          ? liftedTab(t)
+          : free
+            ? NO_FILL
+            : needs
+              ? needsTint(t)
+              : rest,
+      lights_up = !open && !lifted && this.motion.has(`tab-${tab.id}`),
+      // What shows through around a mark on its picture.
+      ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, free ? capSeen(t) : t.chrome);
+    const pic = markedPicture(t, face, ink, ground, !lifted && this.drag.isUp),
+      covers = shown && cross === "end", // The × is over what follows the name.
+      // Tabs come in steps of 4px. A pixel of what that adds goes before the name, so its two ends stay alike.
+      spare = Math.min(1, Math.max(0, Math.floor((most - namePx(face.name, size)) / 2))),
       full = !open && tall === TAB_HEIGHT;
     return (
       this.strip
@@ -655,21 +647,16 @@ export default class Tabs extends View {
         .map(textStyle.name)
         .h(open ? ROW : tall)
         .pl(pad)
-        .pr(ends && !squeeze ? END : pad + most - room)
+        .pr(covers ? CROSS_ROOM : squeeze ? pad : endPx())
         .when(full, (el) => el.rounded_t(round))
         .when(!full, (el) => el.rounded(round))
         .accessibility_label(face.name)
-        .when(open, (el) =>
-          el.bg(
-            sheet?.color ??
-              (isDark(t) && lifted ? t.background : free ? capOn : isDark(t) ? lookOf(t).page : t.background),
-          ),
-        )
+        .when(open, (el) => el.bg(fill))
         .when(open && free, standsOff(t))
         .when(open && !free, (el) =>
           el.child(div().absolute().inset_0().rounded(round).border_1().border_color(t.border)),
         )
-        .when(!open && !lifted && !free, (el) => el.bg(needs ? needsTint(t) : rest))
+        .when(!open && !lifted && !free, (el) => el.bg(fill))
         // The open one stays as it is under the pointer, which only brings its × up.
         .when(!lifted && !this.drag.isOn, (el) =>
           el
@@ -687,18 +674,17 @@ export default class Tabs extends View {
           el.child(
             div()
               .flex_none()
-              .mr(squeeze ? 4 : GAP)
+              .mr((squeeze ? 4 : GAP) + spare)
               .opacity(open || lifted || needs ? 1 : icon)
               .child(pic),
           ),
         )
-        .child(tabName(div().flex_1().min_w(0), face.name, room, size, { names, least, most }))
-        .when(!squeeze && Boolean(tab.zoomed), (el) =>
+        .child(tabName(div().flex_1().min_w(0), face.name, room - (covers ? 0 : spare), size, { names, least, most }))
+        .when(!squeeze && Boolean(tab.zoomed) && !covers, (el) =>
           el.child(svg("mods/tc-docs/minimize-2.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),
         )
-        .when(ends || canClose, (el) =>
-          el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted, shown, canClose)),
-        )
+        .children(covers ? [] : [tabCount(t, face)].filter(Boolean))
+        .when(Boolean(cross) && !lifted, (el) => el.child(this.ending(t, tab, { open, sheet }, ink, shown, cross)))
     );
   }
 
@@ -806,7 +792,7 @@ export default class Tabs extends View {
       const face = faces.get(tab.id),
         { name, settled } = face,
         size = this.strip.labels.size(tab.id, name);
-      return { id: tab.id, name, settled, want: around(face, tab, marked(face)) + namePx(name, size) };
+      return { id: tab.id, name, settled, want: around(face, tab) + namePx(name, size) };
     };
     this.strip.fit(
       shown.map(wants),
@@ -931,6 +917,8 @@ export default class Tabs extends View {
         .child(this.slot(this.tab(t, tab, faces.get(tab.id), lookFor(tab), true)));
 
     if (!this.cards.live(this.cards.on)) this.wantCards(null);
+    // Without gaps the bar of a row that goes sideways is under its tabs, which make room for it, and so does what follows them.
+    const raised = fits || apart() ? 0 : BAR_ROOM;
     // Lists every tab, and has the mark of the worst one out of view. While that one needs you it says how many do.
     const list = () => {
       const away = shown.filter((tab, i) => !tab.active && !this.strip.shows(i)),
@@ -967,6 +955,7 @@ export default class Tabs extends View {
         div()
           .h(TAB_HEIGHT)
           .self_end()
+          .mb(raised)
           .flex_none()
           .flex()
           .items_center()
@@ -979,8 +968,9 @@ export default class Tabs extends View {
     const panel = findNode(root, "panel"),
       body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
-    // What's left between + and the panels, past the stretch that moves the window.
-    const tabsWide = tabsPx + outside + (fits || !listed ? 0 : button),
+    // What's left between + and the panels, past the stretch that moves the window. In a row that goes sideways it's the same however wide the
+    // tabs in sight are, or what's said there would come and go with a turn of the wheel.
+    const tabsWide = (fits ? tabsPx : this.strip.seen) + outside + (fits || !listed ? 0 : button),
       rest = tabWidth + place - tabsWide,
       labelled = panelLabels && !(this.notice.one && rest + grab < NOTICE_PX),
       strapped = Boolean(alone?.terminal) && panelLabels,
@@ -1067,7 +1057,7 @@ export default class Tabs extends View {
             // Not with the sidebar gone: the margin at the window's side is as plain as that corner is by itself.
             .children(this.corner && !sidebar?.hidden ? [this.corner] : [])
             .pb(FRAME + (CAP - TAB_HEIGHT) / 2)
-            .when(Boolean(shown.length), (e) => e.child(capsule(t, left, capWide).top(FRAME))),
+            .when(Boolean(shown.length), (e) => e.child(this.strip.slides(capsule(t, left, capWide).top(FRAME)))),
         )
         .when(!apart(), (el) =>
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
@@ -1134,8 +1124,8 @@ export default class Tabs extends View {
             .px(ends)
             .ml(lead - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
             .overflow_hidden()
-            .when(!fits, (el) => el.w(tabsPx + 2 * ends).flex_none())
-            .when(!fits && !apart(), (el) => el.pb(BAR_ROOM))
+            .when(!fits, (el) => this.strip.slides(el.w(tabsPx + 2 * ends).flex_none()))
+            .pb(raised)
             .child(
               this.strip
                 .place(h_flex().id("tab-strip"))
@@ -1155,6 +1145,7 @@ export default class Tabs extends View {
           div()
             .h(TAB_HEIGHT)
             .self_end()
+            .mb(raised)
             .flex_none()
             .flex()
             .items_center()

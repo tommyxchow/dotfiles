@@ -18,7 +18,8 @@ import { called } from "./hq.js";
 import { fallbackName, ownTitle } from "./titles.js";
 import { dressedAs, inLine, namesOf } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
-import { MARKS, YOURS, rowMark, stateName, urgency, yoursOf } from "./work-states.js";
+import { NEW, ringedMark, unreadDot } from "./news-dot.js";
+import { MARKS, YOURS, rowMark, stateColor, stateMark, stateName, urgency, yoursOf } from "./work-states.js";
 
 // One of our pages, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
 const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.pane)) : null);
@@ -193,22 +194,46 @@ export function tabFace(tab, panes, live) {
   };
 }
 
-// What stands at its end: how its agent is doing, or whether its doc needs you, with how many docs do in all beside
-// the dot where that's more. With no dot, the number is other docs than the one it names.
+// How its agent is doing, or whether its doc needs you, for the list of tabs. With no dot, the number is other docs than the one it names.
 const COUNT = typeSize.small,
   BESIDE = 5;
 const both = ({ asks, state }) => state === "blocked" && asks > 1;
-export const tabMark = (t, face, still = false, ring = false) => {
-  const { asks, state } = face,
-    many = (color) => div().text_color(color).child(figures(asks, COUNT));
-  return both(face)
-    ? h_flex().gap(BESIDE).items_center().child(rowMark(t, state)).child(many(t.foreground))
-    : asks && state !== "blocked"
-      ? many(t.needs_words)
-      : (rowMark(t, state, still) ?? (ring ? div().size(8).rounded(4).border_1().border_color(t.dim) : null));
-};
-// The room it takes, in a slot that otherwise is as wide for every tab.
-export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face.asks, COUNT) : ICON);
+const many = (t, face) =>
+  div()
+    .text_color(both(face) ? t.foreground : t.needs_words)
+    .child(figures(face.asks, COUNT));
+export const tabMark = (t, face) =>
+  both(face)
+    ? h_flex().gap(BESIDE).items_center().child(rowMark(t, "blocked")).child(many(t, face))
+    : face.asks && face.state !== "blocked"
+      ? many(t, face)
+      : rowMark(t, face.state);
+
+// In the row the mark is on the picture's corner, where a page's button has its dot, so it takes no room. How many docs need you follows the
+// name, as part of what the tab says.
+export const tabCount = (t, face) => (countPx(face) ? many(t, face).ml(BESIDE).flex_none() : null);
+export const countPx = (face) =>
+  both(face) || (face.asks && face.state !== "blocked") ? BESIDE + figuresPx(face.asks, COUNT) : 0;
+const SMALL = 10; // A check or a ring any smaller loses its shape.
+export function markedPicture(t, face, ink, ground, still = false) {
+  const pic = picture(face, ink),
+    { state } = face;
+  if (!state) return pic;
+  if (!pic)
+    return h_flex()
+      .size(ICON)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .child(rowMark(t, state, still)); // One with no picture has its mark there.
+  // Each ends where the dot does, clear of the first letter.
+  const px = state === "blocked" ? NEW : SMALL,
+    mark = state === "blocked" ? unreadDot(t, stateColor(t, state)) : stateMark(t, state, still, SMALL);
+  return div()
+    .relative()
+    .child(pic)
+    .child(ringedMark(ICON + 1 - (px - NEW) / 2, -1, px, ground, mark));
+}
 
 // Its picture: its session's animal, its program's own icon, or one of ours in the color of the words beside it.
 export const picture = (face, ink) => (hasMark(face) ? programMark(face, ICON, ink) : null);
