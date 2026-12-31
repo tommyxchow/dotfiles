@@ -55,10 +55,11 @@ export class HomeRings {
   // Starts a part's draw. What it gives puts one thing under the last, with those of its marks that turn, each { key, mid, left, under }: `mid` is
   // how far its middle is under the thing's top, `left` is how far in its column starts, for one before the words, and `under` the ids of what
   // the thing has over it, each drawn with `sized`. One with `isAim` has no ring: it's the top of what the page goes to. `low` is what's under the last.
-  lay(part, motion, low = 0) {
+  // `roof` says down to where from the window's top the part keeps something of its own there, which a ring would be drawn over.
+  lay(part, motion, low = 0, roof = null) {
     const its = this.parts.get(part) ?? { heights: new Map() },
       laid = [];
-    this.parts.set(part, Object.assign(its, { laid, motion, low }));
+    this.parts.set(part, Object.assign(its, { laid, motion, low, roof }));
     this.soon(motion.cx);
     const sized = (id, el) =>
       div()
@@ -161,6 +162,7 @@ export class HomeRings {
       }
       if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
         let up = low;
+        const above = Math.max(top / 2, its.roof?.() ?? 0);
         for (const { id, rings } of [...laid].reverse()) {
           up += heights.get(id);
           for (const { key, mid, left = null, under: over = [], isAim = false, number } of rings) {
@@ -172,7 +174,7 @@ export class HomeRings {
               if (y >= -Infinity) this.aimAt = Math.round(y + from());
               continue;
             }
-            if (y - RING / 2 >= top / 2 && y + RING / 2 <= height) found.push({ part, key, up: up - down, left });
+            if (y - RING / 2 >= above && y + RING / 2 <= height) found.push({ part, key, up: up - down, left });
           }
         }
       }

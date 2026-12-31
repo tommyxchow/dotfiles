@@ -4003,6 +4003,82 @@ test("the Working heading and request have turning rings after each refresh and 
   }
 });
 
+test("each request at work turns its ring beside its own row in the Timeline and List, never over the day that stays on top", async () => {
+  const now = Date.now(),
+    days = 48 * HOUR,
+    at = (number, stands, asked) => want(number, stands, HOUR, { by: "nav", asked }),
+    asked = [at(1, "working", now), at(2, "working", now - 1000), at(3, "working", now - days)],
+    page = await mod({
+      ...shared({ ...CLEAR, atWork: ["nav"] }, work([agent("nav", "working")])),
+      asked,
+      height: 1800,
+    }),
+    { rings, list } = page.it,
+    PAD = 4,
+    LINE = 20,
+    ROW = 2 * PAD + LINE,
+    HEAD = ROW,
+    APART = 16;
+  page.draw();
+  list.turn(1, true); // The open one has air over it, and is over the others.
+  page.click("asked-as-timeline");
+  page.draw();
+  for (const part of rings.at.parts) rings.tall.set(part, 160);
+  const { laid, heights } = rings.parts.get("asked"),
+    rowsOf = (day) => (day === 0 ? [1, 2] : [3]),
+    high = { 1: ROW + 100, 2: ROW, 3: ROW },
+    dayIds = laid.map(({ id }) => id).filter((id) => id.startsWith("asked-day-"));
+  assert.equal(dayIds.length, 2);
+  for (const [n, rows] of [rowsOf(0), rowsOf(1)].entries())
+    heights.set(dayIds[n], APART + HEAD + rows.reduce((sum, number) => sum + high[number], 0));
+  for (const number of [1, 2, 3]) heights.set(`asked-${number}`, high[number]);
+  rings.tall.set("asked", 1000);
+  const ups = () => {
+    rings.look();
+    return Object.fromEntries(rings.on.filter(({ key }) => /^asked-\d/.test(key)).map(({ key, up }) => [key, up]));
+  };
+  // From the part's end up to the middle of each row's first line. The page ends a row's padding early.
+  const below = (...rows) => rows.reduce((sum, number) => sum + high[number], 0) - PAD - PAD - LINE / 2,
+    older = heights.get(dayIds[1]);
+  assert.deepEqual(ups(), {
+    "asked-1": older + below(1, 2) - 4,
+    "asked-2": older + below(2),
+    "asked-3": below(3),
+  });
+
+  // In a short window, scrolled till the second row is under the day's name that stays at the top, its ring holds still there.
+  const scroll = page.it.scrolls.get("home"),
+    on = () => ups() && rings.on.map(({ key }) => key);
+  rings.at.top = 20;
+  const second = rings.endOf("asked") - ups()["asked-2"]; // Its middle, from the window's top.
+  scroll.y += second - (HEAD + 8);
+  assert.ok(on().includes("asked-2"), "clear of the name it turns");
+  scroll.y += 12;
+  assert.ok(!on().includes("asked-2") && on().includes("asked-3"), "under it, it doesn't");
+  // The page's scroll bar says nothing as it's dragged, so the name, which Herdr asks for on each frame, has the rings looked at.
+  scroll.y -= 12;
+  assert.ok(on().includes("asked-2"));
+  const names = () => findAll(page.draw(), (el) => el.arg?.id === "asked-day-in-sight")[0].arg,
+    due = [],
+    frame = names();
+  rings.at.top = 20; // A draw puts it back.
+  page.cx.timer.after = (_ms, then) => due.push(then);
+  rings.waits = Infinity;
+  scroll.y += 12;
+  frame.renderRange({ start: 0, end: 1 });
+  due.splice(0).forEach((then) => then(page.cx));
+  assert.ok(!rings.on.some(({ key }) => key === "asked-2"), "and it holds still under the name with nothing else said");
+
+  scroll.y = 0;
+  page.click("asked-as-list");
+  page.draw();
+  for (const part of rings.at.parts) rings.tall.set(part, 160);
+  const list_ = rings.parts.get("asked");
+  for (const { id } of list_.laid) list_.heights.set(id, 200);
+  for (const number of [1, 2, 3]) list_.heights.set(`asked-${number}`, ROW);
+  assert.deepEqual(Object.keys(ups()).sort(), ["asked-1", "asked-2", "asked-3"]);
+});
+
 test("a request that's being worked on is drawn again once its session has something on", async () => {
   const program = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
     asked = Array.from({ length: 24 }, (_, i) => want(i + 1, "working", 2 * HOUR, { by: "nav" })),

@@ -80,17 +80,30 @@ export const dayHead = (t, { at, many }, tall, now = Date.now(), id = `asked-on-
     .child(div().map(textStyle.group).text_color(t.foreground).child(nameOf(at, now)))
     .child(div().text_color(t.dim).child(figures(many, TEXT)));
 
+// Which day's name stays at the top of the window, and how far down from it, as { day, y }, or null while none does. The next day's heading
+// pushes it up. `lines` is where each day starts (`past` in home-rings.js), `tall` the name's height and `over` the room over a day's own.
+export const dayAtTop = (days, lines, { tall, over }) => {
+  const { starts = new Map(), end = 0 } = lines ?? {},
+    startOf = (day) => starts.get(`asked-day-${day.at}`),
+    i = days.findLastIndex((day) => startOf(day) + over < 0),
+    next = days[i + 1] ? startOf(days[i + 1]) : end;
+  return i < 0 || next <= 0 ? null : { day: days[i], y: Math.min(0, next - tall) };
+};
+
 // The day whose requests are at the top of the window, once its own heading has gone past it, or a list of hours says nothing of which day they
-// are. It goes along as the board's names do (board-view.js, `names`): one row in a list of its own, which Herdr asks for on each frame. The
-// next day's heading pushes it up. `lines` is where each day starts (`past` in home-rings.js), and `side` how far a row's highlight reaches out.
-export const dayInSight = (t, days, { tall, over, side, lines }, now = Date.now()) => {
+// are. It goes along as the board's names do (board-view.js, `names`): one row in a list of its own, which Herdr asks for on each frame.
+// `side` is how far a row's highlight reaches out. `moved` is told when the page has scrolled, which its scroll bar says nothing of.
+export const dayInSight = (t, days, { tall, over, side, lines, moved }, now = Date.now()) => {
+  let was = null; // Where what this lies over started at the last frame.
   const at = () => {
-    const { starts = new Map(), end = 0 } = lines() ?? {},
-      first = starts.values().toArray().at(-1), // Where what this lies over starts.
-      startOf = (day) => starts.get(`asked-day-${day.at}`),
-      i = days.findLastIndex((day) => startOf(day) + over < 0),
-      next = days[i + 1] ? startOf(days[i + 1]) : end;
-    return i < 0 || next <= 0 ? null : { day: days[i], top: Math.min(0, next - tall) - first };
+    const its = lines(),
+      stays = dayAtTop(days, its, { tall, over }),
+      first = its?.starts.values().toArray().at(-1); // Where what this lies over starts.
+    if (first !== was) {
+      was = first;
+      moved?.();
+    }
+    return stays && { day: stays.day, top: stays.y - first };
   };
   return (
     div()

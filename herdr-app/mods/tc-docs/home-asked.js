@@ -54,7 +54,7 @@ import { cornerDot } from "./shared/news-dot.js";
 import { landedOf } from "./asked-landed.js";
 import { TIMELINE, askedHeading, earlierRequests } from "./home-board.js";
 import { datesPx } from "./activity-dates.js";
-import { dayHead, dayInSight, timelineOf } from "./asked-timeline.js";
+import { dayHead, dayInSight, timelineOf, dayAtTop } from "./asked-timeline.js";
 import { ASK_MARK as MARK, ASK_WORDS as WORDS, LEAD, REACH, whenPx } from "./home-style.js";
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
@@ -927,8 +927,7 @@ function drawn(whole, view, cx, rows = null) {
     // On its way shut no more than the window has room for is drawn, so a press answers as fast with hundreds of them as with ten.
     const inSight = shuts ? shown.slice(0, Math.ceil(windowTall() / (LINE + 2 * PAD))) : shown,
       measure = list.hand.isLong,
-      turning =
-        isOpen && state === "working" ? inSight.filter((ask) => !ask.settled && factsOf(ask).stands === "working") : [],
+      turns = isOpen && state === "working",
       ids = inSight.map(({ number }) => `asked-${number}`),
       dayOf = (i) => (id === ENDED ? dayIn(inSight[i].went, Date.now()) : null);
     const line = (ask, i) => {
@@ -936,9 +935,7 @@ function drawn(whole, view, cx, rows = null) {
         day = dayOf(i);
       return [
         ...(day && (!i || dayOf(i - 1) !== day) ? [dayName(day, i)] : []),
-        ...(turning.length || measure || ask.number === aim?.number
-          ? [lay.sized(ids[i], v_flex().children(own))]
-          : own),
+        ...(turns || measure || ask.number === aim?.number ? [lay.sized(ids[i], v_flex().children(own))] : own),
       ];
     };
     const el = () =>
@@ -1015,16 +1012,21 @@ function drawn(whole, view, cx, rows = null) {
         [
           ...aimIn(ids, HEAD),
           ...(state === "working" ? [{ key: by, mid: HEAD / 2, left: -WORDS }] : []),
-          ...turning.map((ask) => {
-            const key = `asked-${ask.number}`;
-            const down = list.open.has(ask.number) ? APART_OPEN : 0;
-            return { key, mid: HEAD + PAD + LINE / 2 + down, left: -WORDS, under: ids.slice(0, ids.indexOf(key)) };
-          }),
+          ...(turns ? turnsOf(inSight, ids, HEAD) : []),
         ],
       );
     const leaves = seen ? seen.leaves && all.every((ask) => !looked.isNew(ask)) : shown.every((ask) => ask.leaves);
     return open && !seen ? [el()] : t.motion.folded(`${by}-gone`, !leaves, () => [el()], 0, leaves ? hang : null);
   };
+  // The rings of those at work among `asks`, each beside its row, whose ids are `ids`. `top` is how far the first row is under its thing's top.
+  const turnsOf = (asks, ids, top) =>
+    asks
+      .filter((ask) => !ask.settled && !ask.small && factsOf(ask).stands === "working")
+      .map((ask) => {
+        const key = `asked-${ask.number}`,
+          down = list.open.has(ask.number) ? APART_OPEN : 0;
+        return { key, mid: top + PAD + LINE / 2 + down, left: -WORDS, under: ids.slice(0, ids.indexOf(key)) };
+      });
   // Nearer to its own rows than to those over it.
   const dayName = (name, i) =>
     h_flex()
@@ -1053,8 +1055,18 @@ function drawn(whole, view, cx, rows = null) {
     return laid;
   };
   const lay =
-    view.rings?.lay("asked", t.motion, isTimed ? -PAD : -APART) ??
-    Object.assign((_id, el) => el, { sized: (_id, el) => el });
+    view.rings?.lay(
+      "asked",
+      t.motion,
+      isTimed ? -PAD : -APART,
+      // No ring shows over the day's name that stays at the top.
+      isTimed && view.past
+        ? () => {
+            const stays = dayAtTop(line.days, view.past("asked"), { tall: HEAD, over: APART });
+            return stays ? stays.y + HEAD : 0;
+          }
+        : null,
+    ) ?? Object.assign((_id, el) => el, { sized: (_id, el) => el });
   // What's over the request the page goes to is measured as one, which says how far down that is.
   const over = `${OVER_AIM}-${aim?.number}`,
     aimAt = (ids) => (aim ? ids.indexOf(`asked-${aim.number}`) : -1),
@@ -1086,7 +1098,7 @@ function drawn(whole, view, cx, rows = null) {
                 ),
               ),
           ),
-        aimIn(ids, APART + HEAD),
+        [...aimIn(ids, APART + HEAD), ...turnsOf(day.asks, ids, APART + HEAD)],
       );
     });
     const { next, left } = line,
@@ -1115,7 +1127,15 @@ function drawn(whole, view, cx, rows = null) {
         .children(rest)
         .children(
           view.past
-            ? [dayInSight(t, line.days, { tall: HEAD, over: APART, side: REACH, lines: () => view.past("asked") })]
+            ? [
+                dayInSight(t, line.days, {
+                  tall: HEAD,
+                  over: APART,
+                  side: REACH,
+                  lines: () => view.past("asked"),
+                  moved: () => view.rings?.soon(t.motion.cx),
+                }),
+              ]
             : [],
         ),
     );

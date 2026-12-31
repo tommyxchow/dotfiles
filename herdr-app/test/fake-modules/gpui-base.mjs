@@ -41,7 +41,7 @@ export const v_virtual_list = (id, count, rowHeight, keyOf, renderRange) => {
   // As Herdr does.
   if (rowHeight.length > 10000) throw new RangeError("item_sizes may contain at most 10000 entries");
   if (Array.isArray(rowHeight) && rowHeight.length !== count) throw new RangeError("item_sizes must match item_count");
-  const list = element("v_virtual_list", { id, count, rowHeight });
+  const list = element("v_virtual_list", { id, count, rowHeight, renderRange }); // To ask for its rows again, as a frame does.
   // Renders every row, as a list tall enough to show them all would.
   rowsOf.list = true;
   try {
