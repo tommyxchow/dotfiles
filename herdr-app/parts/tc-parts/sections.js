@@ -90,7 +90,7 @@ import {
   tickBox,
   toggleButton,
 } from "./shared/buttons.js";
-import { CHANGED, changeCard, changedDot, onHeading, railChange, switchMark } from "./shared/changed.js";
+import { CHANGED, changeCard, changedDot, onHeading, railChange } from "./shared/changed.js";
 import { cornerDot, quietDot, ringedDot, unreadDot } from "./shared/news-dot.js";
 import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
 import { BUBBLE, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
@@ -432,8 +432,6 @@ const BUTTONS = {
       ["On", toggleButton("toggle-on", own("wrap-text"), true, "Wrap", t, none)],
       ["On, pointed at", toggleButton("on@over", own("wrap-text"), true, "Wrap", t, none)],
       ["Nothing to act on", toggleButton("toggle-faded", own("wrap-text"), false, "Wrap", t, none, true)],
-      ["Changes, shown", iconButton("mark-on", switchMark(t, true), true, t, none, "Hide what changed")],
-      ["Changes, hidden", iconButton("mark-off", switchMark(t, false), true, t, none, "Show what changed")],
     ]),
     part("Arrow that sends", (t, v) => [
       ...v.held((end) => sendArrow(t, `arrow${end}`, none, { tip: "Send to HQ" })),

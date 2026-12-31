@@ -10359,7 +10359,7 @@ export default class Docs extends View {
       );
     if (doc.visits) return bar([floatRow().child(top())]);
     const hidden = !now && !this.tooFlat(doc) && !this.highlighted(doc) ? this.stopsIn(doc) : NOTHING,
-      told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the square in it is about, showing or not.
+      told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the switch in it is about, showing or not.
     const news = (this.toldNew = this.newAway(doc)), // With the way to it.
       newWords = count(news, "new reply", "new replies"),
       newWide = news ? textPx(newWords, TEXT_PX) + 8 + 28 + 2 : 0,
@@ -10398,7 +10398,6 @@ export default class Docs extends View {
         turn: (on, cx) => this.showChanges(doc, on, cx),
         read: lastRead(doc),
         room,
-        start: Boolean(asks),
         end,
         go: (stop, cx) => this.goToChange(doc, stop, cx),
         kind: (stop) => kindOf(stop, this.tinted, this.was),

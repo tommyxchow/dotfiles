@@ -24,14 +24,14 @@ export const floatCorner = (t) => nested(lookOf(t).box, FLOAT_PAD + 1);
 export const floatRule = (t, flat = false) =>
   (flat ? div().h(1).my(FLOAT_PAD) : div().w(1).h(16).mx(4).flex_none()).bg(lookOf(t).line);
 
-// A row that steps through a page, its changes or its questions, the same in every bar that has one: the two arrows together at its left, the words, then
+// A row that steps through a page, its questions or what was found: the two arrows together at its left, the words, then
 // a line and what ends the row. So the words are always between an arrow, pressed over and over, and what a slip mustn't hit.
 // `slot` is the width of the words now. Choose the row by what could fit, but draw only what's there. With `start`
 // they're right after the arrows, for a row over or under another one with arrows. STEPS_ROOM
-// is what the row takes besides that and `ends`, and STEPS_ALONE with no `ends`: for the changes in a doc, or where the buttons are on
+// is what the row takes besides that and `ends`, and STEPS_ALONE with no `ends`: where the buttons are on
 // a row of their own.
-export const STEPS_ALONE = 2 * FLOAT_WORDS + 2 * ROW + 2 * 2,
-  STEPS_ROOM = STEPS_ALONE + 9 + 2 * 2;
+const STEPS_ALONE = 2 * FLOAT_WORDS + 2 * ROW + 2 * 2;
+export const STEPS_ROOM = STEPS_ALONE + 9 + 2 * 2;
 export const floatSteps = (t, words, slot, back, next, ends = null, start = false) =>
   h_flex()
     .gap(2)

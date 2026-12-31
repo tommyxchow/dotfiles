@@ -6,8 +6,8 @@ import { CLAUDE, STEPS } from "./made-up.js";
 import { meter } from "./side/meters.js";
 import { animal } from "./shared/animals.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { iconButton, sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
-import { switchMark } from "./shared/changed.js";
+import { sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
+import { changeSwitch } from "./shared/changed.js";
 import { letterBox, SMALL_LETTER } from "./shared/choice-letter.js";
 import { colorSquare } from "./shared/color-square.js";
 import { bead } from "./shared/finish.js";
@@ -84,7 +84,9 @@ export const SMALL_THINGS = {
     one("Meter", 28, 28, (t) => meter(t, { id: "z", icon: "mods/tc-side/chip.svg", high: 85 }, 62)),
     one("Letter", 24, 24, (t) => letterBox(t, "z-a", "a", true)),
     one("Letter, small", 24, 24, (t) => letterBox(t, "z-b", "b", false, SMALL_LETTER)),
-    one("Changes", 28, 28, (t) => iconButton("z-mark", switchMark(t, true), true, t, none)),
+    one("Changes", 100, 28, (t) => changeSwitch(t, "z-changes", 16, true, none)),
+    one("Changes, hidden", 100, 28, (t) => changeSwitch(t, "z-changes-off", 16, false, none)),
+    one("Changes, small", 60, 28, (t) => changeSwitch(t, "z-changes-small", 16, true, none, { form: "number" })),
     one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
   ],
   // Every one of them, so two that look alike at this size show.

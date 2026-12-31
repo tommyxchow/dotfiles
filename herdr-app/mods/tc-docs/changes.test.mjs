@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { find, icons, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 
 const { stopsIn, barAt, ChangesBar } = await loadMod("tc-docs/changes.js");
@@ -50,7 +50,8 @@ function closeFit(words) {
   const says = text(words),
     ink = figuresPx(says, TEXT);
   const held = (node) => Math.max(style(node, "w") ?? 0, style(node, "min_w") ?? 0);
-  const extra = Math.max(held(words) - 2 * FLOAT_WORDS, held(kids(words)[0])) - ink;
+  const inside = kids(words)[0],
+    extra = Math.max(held(words) - 2 * FLOAT_WORDS, held(inside) - 2 * (style(inside, "px") ?? 0)) - ink;
   assert.ok(extra <= FLOAT_WORDS, `${says}: ${extra}px left over`);
 }
 
@@ -86,6 +87,48 @@ test("change counts fit their words at rest and choose the same rows throughout 
       assert.equal(widths.size, 1);
     }
   }
+});
+
+test("the switch says how many changed, and at a pane's narrowest a highlighter with the number", () => {
+  const bar = new ChangesBar(),
+    drawn = (n, room, shows) => {
+      const { el, wide } = bar.row(
+        theme(),
+        { stops: Array.from({ length: n }, (_, i) => i), at: -1, next: 0, back: -1 },
+        { room, shows, read: null, go() {}, turn() {} },
+      );
+      assert.ok(wide <= room, `${wide} in ${room}`);
+      return [text(find(el, "highlights")), icons(find(el, "highlights")), Boolean(find(el, "changes-next")), wide];
+    };
+  assert.deepEqual(drawn(16, 500, false).slice(0, 3), ["16 changes", [], false]);
+  assert.deepEqual(drawn(1, 500, true).slice(0, 3), ["1 change", [], true]);
+  assert.deepEqual(drawn(16, 120, true).slice(0, 3), ["16", ["highlighter.svg"], true]);
+  assert.deepEqual(drawn(16, 70, true).slice(0, 3), ["16", ["highlighter.svg"], false]);
+  assert.deepEqual(drawn(1234, 30, true), ["", ["highlighter.svg"], false, 28]);
+  for (const room of [500, 200, 120, 70, 30])
+    assert.equal(drawn(16, room, true)[3], drawn(16, room, false)[3], "as wide either way, so no row moves");
+});
+
+test("what the bar has no room to say of the changes is on the switch's hover", () => {
+  const bar = new ChangesBar(),
+    stops = Array.from({ length: 16 }, (_, i) => i),
+    label = (room, at, seen) =>
+      style(
+        find(
+          bar.row(
+            theme(),
+            { stops, at, next: 0, back: -1 },
+            { room, read: null, seen: (i) => i < seen, go() {}, turn() {} },
+          ).el,
+          "highlights",
+        ),
+        "accessibility_label",
+      );
+  assert.equal(label(500, -1, 8), "Hide 16 changes since you read it", "the bar says it itself");
+  assert.equal(label(227, -1, 8), "Hide 16 changes since you read it. 8 not seen yet.");
+  assert.equal(label(227, -1, 16), "Hide 16 changes since you read it. All 16 seen.");
+  assert.equal(label(227, 2, 8), "Hide 16 changes since you read it", "as the bar says which one it's on");
+  assert.equal(label(120, 2, 8), "Hide 16 changes since you read it. 3 of 16.");
 });
 
 test("a countdown stays still at ten and nine but doesn't leave hundreds of changes' digits behind", () => {

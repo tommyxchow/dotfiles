@@ -747,7 +747,7 @@ const marked = (node) =>
       .map(([, [from, to]]) => [from, to]),
   );
 
-test("the highlights on what changed go off and on from the square in the bar, until the doc is closed", async () => {
+test("the highlights on what changed go off and on from the count in the bar, until the doc is closed", async () => {
   const name = "toggled.md",
     files = { [name]: DOCS["report.md"] },
     page = await open(files, here),
@@ -966,7 +966,10 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
     });
     assert.deepEqual(seen, [1, 1, 1, 1], `${width} wide`);
   }
-  // In a pane with room for one row and no more, the square and Close are the last to go.
+  // The number gives way to the highlighter alone before the bar takes more rows.
+  docs.width = 250;
+  assert.equal(rows().length, 1);
+  // In a pane with room for one row and no more, the switch and Close are the last to go.
   docs.height = 300;
   const short = (width) => {
     docs.width = width;
@@ -979,13 +982,13 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
   ]);
   assert.ok(find(draw(), "highlights"));
   docs.height = 900;
-  // What it says of the changes gives way before Close does.
+  // What it says of the changes gives way before Close does, and the switch keeps its words the longest.
   const says = (width) => {
     docs.width = width;
     return text(find(draw(), "changes-words"));
   };
-  assert.match(says(700), /^2 changes since /);
-  assert.equal(says(420), "2 changes");
+  assert.deepEqual([700, 420].map(says), ["", ""], "the switch says how many there are");
+  assert.equal(text(find(draw(), "highlights")), "2 changes");
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
     [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
@@ -1309,7 +1312,7 @@ test("a line under a new section doesn't make it an old one", async () => {
   assert.equal(filled(draw()).length, 0);
 });
 
-test("with what changed hidden its steps leave the bar and the square stays, in any pane", async () => {
+test("with what changed hidden its steps leave the bar and the count stays, in any pane", async () => {
   const { docs, draw, press, bar } = await reread("long.md", LONG, LONGER),
     doc = docs.doc(),
     said = bar(),
@@ -1354,8 +1357,11 @@ test("showing or hiding what changed keeps the line being read where it is", asy
 });
 
 test("the bar counts what changed since the doc was read, and steps to each", async () => {
-  const { docs, scroll, bar, press, lands } = await reread("long.md", LONG, LONGER);
-  assert.match(bar(), /^3 changes since \d+:\d\d[ap]m$/);
+  const { docs, scroll, bar, draw, press, lands } = await reread("long.md", LONG, LONGER),
+    count = () => find(draw(), "highlights");
+  assert.equal(bar(), "");
+  assert.equal(text(count()), "3 changes");
+  assert.match(style(count(), "accessibility_label"), /^Hide 3 changes since \d+:\d\d[ap]m$/);
   assert.match(
     text(find(docs.render(context()), "since-read")),
     /^3 changes since you read it/,
@@ -1363,6 +1369,7 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   );
   press("changes-next");
   assert.equal(bar(), "1 of 3");
+  assert.equal(text(count()), "3 changes", "which stays as it is, so the arrows do too");
   assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Added to$/);
   // Its piece starts 800 down, and it lands a quarter down what shows over the bar, 338 of a view of 400.
   assert.equal(lands(), 715);
@@ -1380,15 +1387,16 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   assert.equal(bar(), "2 of 3");
 });
 
-test("the time in the bar is when the version it compares with was read, through read and unread", async (t) => {
+test("the time the count says on hover is when the version it compares with was read, through read and unread", async (t) => {
   const read = new Date();
   read.setDate(read.getDate() - 1);
   read.setHours(22, 49, 0, 0);
   const real = Date.now,
     back = real() - read.getTime(),
     clock = t.mock.method(Date, "now", () => real() - back); // It still runs.
-  const { docs, cx, files, measure, bar } = await reread("timed.md", LONG, LONGER),
-    said = "3 changes since yesterday 10:49pm";
+  const { docs, cx, files, measure, draw } = await reread("timed.md", LONG, LONGER),
+    bar = () => style(find(draw(), "highlights"), "accessibility_label"),
+    said = "Hide 3 changes since yesterday 10:49pm";
   clock.mock.restore();
   assert.equal(bar(), said);
   docs.toggleRead(docs.doc());
@@ -1399,7 +1407,7 @@ test("the time in the bar is when the version it compares with was read, through
   files["timed.md"] = LONGER.replace("\n\nd\n", "\n\nd!\n");
   await docs.load(cx);
   measure();
-  assert.match(bar(), /^1 change since \d/, "against the version read just now");
+  assert.match(bar(), /^Hide 1 change since \d/, "against the version read just now");
 });
 
 test("a command marks docs read or done by path, without showing them", async () => {
@@ -7972,7 +7980,7 @@ const topLine = (page) => {
 };
 const sinceRead = (page) => topLine(page)?.match(/^\*\*Since you read it[^*]*:\*\* (.*)$/)?.[1];
 
-test("a mostly rewritten doc hides what changed until the square in its bar shows it, in a narrow panel too", async () => {
+test("a mostly rewritten doc hides what changed until the count in its bar shows it, in a narrow panel too", async () => {
   const page = await reread(
       "new.md",
       topped(WHY),

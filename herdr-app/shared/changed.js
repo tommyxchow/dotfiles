@@ -15,6 +15,10 @@ import { imageCopier } from "./doc-images.js";
 import { savedIn, drawnFrom } from "./spot.js";
 import { fitted, drawn, opens } from "./saved-picture.js";
 import { ICON, LINE_TALL, RAIL_W, ROW, TEXT, lookOf, raised, textStyle } from "./look.js";
+import { iconButton, textButton } from "./buttons.js";
+import { figures, figuresPx } from "./figures.js";
+import { count, thousands } from "./format.js";
+import { tipOn } from "./tip.js";
 import { cornerDot, ringedDot } from "./news-dot.js";
 import { BETWEEN, GROUP } from "./folded.js";
 import { railWidth } from "./sidebar.js";
@@ -371,13 +375,40 @@ export function changedDot(
     );
 }
 
-// The switch for showing what changed in a doc, in the bar at its foot: a square in the color of what's tinted, filled while it is.
-export const switchTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
-export const switchMark = (t, shows) =>
-  div()
-    .size(10)
-    .rounded(3)
-    .flex_none()
-    .border_1()
-    .border_color(t.unread)
-    .when(shows, (e) => e.bg(t.unread));
+// The switch for showing what changed in a doc, in the bar at its foot. It's words, "16 changes", quiet while that's hidden and in the color of
+// what's tinted while it shows. Where there's no room for them it's a highlighter with the number, and at the very least the highlighter alone.
+// `since` is when the doc was read, and `more` what the bar has no room to say of them: both are on its hover.
+const PEN = "mods/tc-docs/highlighter.svg";
+/** @typedef {"words" | "number" | "pen"} SwitchForm */
+const switchSays = (n, form) => (form === "words" ? count(n, "change") : thousands(n));
+/** @param {SwitchForm} form */
+export const switchPx = (n, form) =>
+  form === "pen" ? ROW : 2 * 10 + (form === "number" ? ICON + 6 : 0) + figuresPx(switchSays(n, form), TEXT);
+export function changeSwitch(
+  t,
+  id,
+  n,
+  shows,
+  onClick,
+  { form = /** @type {SwitchForm} */ ("words"), since = "", more = "", radius = lookOf(t).corner } = {},
+) {
+  const does = shows ? "Hide" : "Show",
+    rest = `${since}${more && `. ${more}.`}`,
+    tip = `${does} ${form === "pen" ? count(n, "change") : "what changed"}${rest}`;
+  const button =
+    form === "pen"
+      ? iconButton(id, PEN, true, t, onClick, tip, radius)
+      : textButton(
+          id,
+          figures(switchSays(n, form), TEXT),
+          t,
+          onClick,
+          form === "number" ? PEN : null,
+          true,
+          false,
+          radius,
+        ).map(tipOn(t, id, tip));
+  return button
+    .when(shows, (e) => e.text_color(t.unread_words).hover((s) => s.text_color(t.unread_words)))
+    .accessibility_label(`${does} ${count(n, "change")}${rest}`);
+}
