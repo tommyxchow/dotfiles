@@ -18,9 +18,21 @@ command -v cygpath >/dev/null 2>&1 && native=$(cygpath -m "$home")
 export LATER="$tmp/later.json" SHARED="$shared" SLEPT="$tmp/slept"
 sleep() { echo "$1" >>"$SLEPT"; [ ! -f "$LATER" ] || cp "$LATER" "$SHARED"; }
 export -f sleep
+# The window that keeps shared.json fresh is open unless a case says otherwise, whatever this computer's is.
+export CLOSED="$tmp/closed"
+herdr-app() { [ ! -f "$CLOSED" ] || { echo "herdr-app: no Herdr window at x" >&2; return 2; }; }
+export -f herdr-app
 run() { HOME="$home" HERDR_APP_HOME="" INBOX_CHECK_AGAIN="${once-1}" bash "$here/inbox-check.sh"; }
 has() { printf '%s\n' "$out" | grep -qF -- "$1" || { echo "FAIL  $2, got: $out"; failed=1; }; }
 lacks() { printf '%s\n' "$out" | grep -qF -- "$1" && { echo "FAIL  $2, got: $out"; failed=1; }; }
+
+# With the window closed, what it last wrote is old, so nothing of it is said.
+printf '## Needs you\n- 3. nav: a list (a, pick: one / b: two). See ~/docs/nav/plan.md\n' >"$home/.local/state/hq/board.md"
+echo '{ "tc.docs.needs": [] }' >"$home/.config/herdr-app/shared.json"
+out=$(run) && [ -n "$out" ] || { echo "FAIL  with the window open the two are compared, got: $out"; failed=1; }
+: >"$CLOSED"
+out=$(run) && [ -z "$out" ] || { echo "FAIL  with no window it says nothing, got: $out"; failed=1; }
+rm "$CLOSED"
 
 cat >"$board" <<'BOARD'
 # HQ board

@@ -8,7 +8,7 @@
 # takes it from, and one none of its docs has a heading for, with choices under
 # it, so there is nothing to pick, and a line that marks a pick whose choices the
 # Inbox can't read. It says so when it couldn't compare. It only
-# reads: the board, what Docs shares in Herdr's shared.json, and the docs. hq-wait.sh
+# reads: the board, what Docs shares in Herdr's shared.json, and the docs, and says nothing while no window is open to keep that fresh. hq-wait.sh
 # and pickup.sh run it, and HQ runs it on a status. With `loose` it looks for
 # what nobody has in hand instead, as below. Portable to Git Bash on Windows and bash 3.2
 # on macOS.
@@ -270,6 +270,8 @@ if [ "${1:-}" = loose ]; then
   exit 0
 fi
 [ -f "$board" ] && [ -f "$shared" ] || exit 0
+# Only the window writes what follows, so with none open it goes on saying what was true when it closed.
+case "$(herdr-app ls 2>&1 >/dev/null)" in *"no Herdr window"*) exit 0 ;; esac
 
 # Docs shares what was just written a few seconds later, so with a fresh board or doc a finding is looked at once more.
 if [ -z "${INBOX_CHECK_AGAIN:-}" ] && [ -n "$(find "$board" "$HOME/docs" -name '*.md' -mmin -1 2>/dev/null | head -1)" ]; then

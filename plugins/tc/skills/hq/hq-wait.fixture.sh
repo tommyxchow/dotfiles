@@ -48,6 +48,9 @@ if (fs.existsSync(`${at}/own`)) { console.log(fs.readFileSync(`${at}/own`, "utf8
 else process.exitCode = fs.existsSync(`${at}/own-fails`) ? 2 : fs.existsSync(`${at}/own-runs`) ? 3 : 1;' >"$hq/own-sessions.mjs"
 # What nobody has in hand is what $STUB/loose says, and each look for it is noted.
 loose_stub='[ "$1" != loose ] || { echo look >>"$STUB/loose-looks"; [ ! -f "$STUB/loose-hangs" ] || exec "$REAL_SLEEP" 60; [ ! -f "$STUB/loose" ] || cat "$STUB/loose" >>"$2"; exit 0; }'
+# As with a window open, whatever this computer's is.
+herdr-app() { :; }
+export -f herdr-app
 real_check() { printf '%s\nexec bash "%s/inbox-check.sh"\n' "$loose_stub" "$here" >"$hq/inbox-check.sh"; }
 # Only the board case needs the real Inbox. The others have no board.
 printf '%s\nexit 0\n' "$loose_stub" >"$hq/inbox-check.sh"

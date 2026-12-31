@@ -79,6 +79,9 @@ CI failed on a push to main in herdr, by nav: older fix https://github.com/me/he
 rm -f "$tmp"/home/.local/state/activity/*.jsonl
 printf '## Needs you\n- 3. nav: menu (a: one / b, pick: two)\n\n## Workers\n- on-board: app, a fix\n' >"$state/hq/board.md"
 echo '{ "tc.docs.needs": [] }' >"$tmp/home/.config/herdr-app/shared.json"
+# As with a window open, whatever this computer's is.
+herdr-app() { :; }
+export -f herdr-app
 # A live session with no board line has a close to read, and the one hq read is
 # kept, by its hc name or its label. One a gone session left may hold news nobody
 # read, so it's never to delete. A server isn't an agent, though hc gives its program as one.
