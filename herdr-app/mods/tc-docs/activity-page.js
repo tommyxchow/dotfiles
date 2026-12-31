@@ -188,9 +188,11 @@ const inIt = ({ entries, decisions }) => [...entries, ...decisions],
 
 // What was asked and done with nothing of its own to go live, like a question that was looked into.
 const DONE = { says: "Done", icon: "mods/tc-docs/check.svg" };
-// A live request has Home's rocket even when its story has no change of its own in Shipped.
+// A request that went live with another change, so Shipped doesn't count it. It has the check, or there'd be more rockets than that says.
+const wentAlong = (row) =>
+  row.kind === "shipped" && isStory(row) && !row.entries.some((entry) => entry.kind === "shipped");
 const kindTip = (row) =>
-  row.kind === "shipped" && isStory(row) && !row.entries.some((entry) => entry.kind === "shipped")
+  wentAlong(row)
     ? { title: STANDS.get("live").says, under: "Part of another change" }
     : (kindOf(row.kind) ?? DONE).says;
 const PICTURE_HIGH = 480,
@@ -1829,7 +1831,10 @@ export class ActivityPage {
       icon = harnessIcon(t, id, app, this.live.has(entry.by), id);
     // A tight page has the time after the name, on the same line, which it never pushes off.
     const room = column - text,
-      nameMax = tight ? Math.min(NAME_MAX, room - timePx() - GAP - iconPx(icon.length ? app : null)) : NAME_MAX;
+      whoPx = iconPx(icon.length ? app : null),
+      // With no words after it on its line, the name has all of it.
+      isAlone = !tale || open || !(tale.says || tale.asks.length > 1 || tale.decisions.length),
+      nameMax = tight ? Math.min(NAME_MAX, room - timePx() - GAP - whoPx) : isAlone ? room - whoPx : NAME_MAX;
     const by = () =>
       h_flex()
         .flex_none()
@@ -1930,7 +1935,7 @@ export class ActivityPage {
           .items_center()
           .map(tipOn(t, `${id}-kind`, kindTip(entry), { within: id }))
           .child(
-            kindOf(entry.kind)
+            kindOf(entry.kind) && !wentAlong(entry)
               ? kindIcon(t, entry.kind)
               : svg(DONE.icon).size(ICON).flex_none().text_color(doneColor(t)),
           ),
@@ -1938,9 +1943,7 @@ export class ActivityPage {
       .child(title().flex_1().min_w(0))
       .when(!tight, (el) => el.child(time().w(timePx()).justify_end())); // At the end, so every row starts at the page's edge.
     // An open one's own lines come after these.
-    const who = name
-        ? { el: by(), px: iconPx(icon.length ? app : null) + Math.min(textPx(name, TEXT), nameMax) }
-        : null,
+    const who = name ? { el: by(), px: whoPx + Math.min(textPx(name, TEXT), nameMax) } : null,
       closed = tale && !open ? { heading, room, slim, marks } : null,
       lines = tight
         ? [

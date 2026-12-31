@@ -1028,7 +1028,7 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
     [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
-    ["1 of 2 · Added to", "1 of 2", "1 of 2"],
+    ["1 of 2 · Words added", "1 of 2", "1 of 2"],
   );
 });
 
@@ -1406,7 +1406,7 @@ test("the bar counts what changed since the doc was read, and steps to each", as
   press("changes-next");
   assert.equal(bar(), "1 of 3");
   assert.equal(text(count()), "3 changes", "which stays as it is, so the arrows do too");
-  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Added to$/);
+  assert.match(text(find(docs.render(context()), "changes-bar")), /^1 of 3 · Words added$/);
   // Its piece starts 800 down, and it lands a quarter down what shows over the bar, 338 of a view of 400.
   assert.equal(lands(), 715);
   scroll.y = 715;
@@ -9624,5 +9624,19 @@ test("however a first paragraph was rewritten, neither of its two parts is cut i
   assert.deepEqual(
     ends.filter(([odd]) => odd).map(([, how]) => how),
     [],
+  );
+});
+
+test("of the docs that need you only the first has the solid button", async () => {
+  const doc = (n) =>
+      `# Doc ${n}\n\nVerdict: needs you: pick one.\n\n## ${n}. Which menu?\n\n- **a. The list.** Short.\n- **b. The grid.** Nicer.\n`,
+    { draw } = await open({ "a.md": doc(20), "b.md": doc(21) }),
+    ids = findAll(draw(), (n) => /^act-/.test(n.elementId)).map((n) => n.elementId),
+    buttons = ids.filter((id) => id.endsWith(".md"));
+  assert.equal(buttons.length, 2);
+  // Its dark rim is only on a solid one.
+  assert.deepEqual(
+    ids.filter((id) => id.endsWith("-sunk")),
+    [`${buttons[0]}-sunk`],
   );
 });

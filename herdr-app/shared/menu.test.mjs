@@ -104,7 +104,11 @@ test("the ⋯ goes with its doc, and an old key of it does nothing over the page
   bar.pageMenu.setOpen(true, cx);
   const old = find(draw({ tools }), "page-menu-list").handlers.on_key_down;
   old({ key: "down" }, cx);
+  // Herdr stops a panel that asks for a draw in the middle of one.
+  const { notify } = cx;
+  cx.notify = () => assert.fail("asked for a draw while drawing");
   assert.equal(find(draw({}), "page-menu-list"), null);
+  cx.notify = notify;
   old({ key: "enter" }, cx);
   assert.deepEqual(pressed, []);
   bar.pageMenu.setOpen(true, cx);

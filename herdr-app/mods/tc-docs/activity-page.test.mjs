@@ -314,10 +314,17 @@ test("a rocket distinguishes a live request from a change listed in Shipped", as
   const tips = marks.map(({ elementId }) => {
     page.at(elementId.replace(/-kind$/, "-lit")).handlers.on_hover(true, page.cx);
     const mark = page.at(elementId);
-    assert.ok(kids(mark).some((n) => n.arg?.endsWith("rocket.svg")));
-    return mark.tip.split("\n")[0];
+    return [mark.tip.split("\n")[0], kids(mark).some((n) => n.arg?.endsWith("rocket.svg"))];
   });
-  assert.deepEqual(tips, ["Live", "Live", "Shipped"]);
+  assert.deepEqual(
+    tips,
+    [
+      ["Live", false],
+      ["Live", false],
+      ["Shipped", true],
+    ],
+    "as many rockets as Shipped counts",
+  );
   await page.click("activity-kind-shipped");
   assert.equal(lines(page).length, 1);
   assert.ok(page.at("entry-menu"));

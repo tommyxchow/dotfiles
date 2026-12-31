@@ -6005,7 +6005,7 @@ export default class Docs extends View {
   // A doc that needs you is a card, so it reads as something to press and not as more of the title above.
   // It leads with what it asks, over the doc's title. Its session is on the title's tooltip.
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
-  needsCard(t, doc, done = false, recap = null) {
+  needsCard(t, doc, done = false, recap = null, isFirst = true) {
     const tight = this.tight(),
       { pad, gap } = this.rowEdge(),
       { name } = this.whose(doc),
@@ -6020,8 +6020,10 @@ export default class Docs extends View {
       red = (part) => mix(t.background, t.needs, part),
       { box } = lookOf(t);
     /** @type {ReturnType<Docs["actionOf"]>} */
-    // Only what needs you has the solid button, so news beside it isn't one more thing to answer.
-    const action = recap ? { kind: "open", ask: AWAY, press: open, quiet: true } : this.actionOf(doc);
+    // Only the first that needs you has the solid button, as on Home, and news beside it isn't one more thing to answer.
+    const action = recap
+      ? { kind: "open", ask: AWAY, press: open, quiet: true }
+      : { ...this.actionOf(doc), quiet: !isFirst && !done };
     const go = this.mainButton(t, doc, action, done);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) =>
@@ -7589,6 +7591,7 @@ export default class Docs extends View {
         this.allNeeds,
       ),
       cards = searching ? [] : this.motion.leaving("needs", first, cx, settled),
+      solid = cards.find(({ done }) => !done)?.item, // The one whose button leads.
       page = !searching && this.doc(TODAY),
       recap =
         page &&
@@ -8073,7 +8076,12 @@ export default class Docs extends View {
                       .map(cardsFrame({ left, pad, tight: this.tight() }).cards)
                       .children(
                         cards.flatMap(({ item, open, done }) =>
-                          this.motion.folded(`needs-${item.key}`, open, () => [this.needsCard(t, item, done)], 8),
+                          this.motion.folded(
+                            `needs-${item.key}`,
+                            open,
+                            () => [this.needsCard(t, item, done, null, item === solid)],
+                            8,
+                          ),
                         ),
                       )
                       .when(Boolean(recap), (row) => row.child(this.needsCard(t, page, false, recap).mt(8))),
@@ -10551,6 +10559,7 @@ export default class Docs extends View {
     this.drawn = true;
     const now = (this.changed.now = this.changesAt(doc));
     this.askSteps.now = this.asksAt(doc);
+    this.seen.here = now?.stops[now.at] ?? null;
     if (now) this.keepShown(doc);
     if (this.measured(doc) && !this.loading(doc) && this.scrolls.get(doc.key).viewport_size().height > 0)
       this.laidOut = doc.key;

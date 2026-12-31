@@ -325,7 +325,7 @@ test("a stop says what kind of change it is", () => {
   assert.equal(kind([p("Due 12/24.")], [p("Due 12/31.")]), "Date moved");
   assert.equal(kind([p("Never do it."), p("Costs more now.")], [p("Costs more, now.")]), "Taken out");
   assert.equal(kind([p("Never do it."), p("Costs $4 now.")], [p("Costs $6 now.")]), "Changed");
-  assert.equal(kind([p("It goes on.")], [p("It goes on, with all of these words.")]), "Added to");
+  assert.equal(kind([p("It goes on.")], [p("It goes on, with all of these words.")]), "Words added");
   assert.equal(kind([p("Stays."), p("Goes.")], [p("Stays.")]), "Taken out");
   assert.equal(kind([p("Stays.")], [p("Stays."), p("Comes.")]), "New");
   assert.equal(kind([p("Costs $4 now."), p("Goes.")], [p("Costs $6 now."), p("Brand new here.")]), "Changed");
@@ -621,4 +621,18 @@ test("old words with only the sign after them are copied as old words", () => {
     text: "or by ferry.",
     isOld: true,
   });
+});
+
+// The bar says "3 of 4", so the page has to show which that is.
+test("the change you stepped to stays bright once it's been seen, and only that one", () => {
+  const pieces = [[], undefined, []],
+    seen = new Seen();
+  seen.of = pieces;
+  seen.dry = new Set([0, 2]);
+  assert.deepEqual([seen.wet(pieces, 0), seen.wet(pieces, 2)], [false, false]);
+  seen.here = { at: 2, end: 2 };
+  assert.deepEqual([seen.wet(pieces, 0), seen.wet(pieces, 2)], [false, true]);
+  assert.equal(seen.all(pieces, seen.here), true, "it still counts as seen");
+  seen.here = null;
+  assert.equal(seen.wet(pieces, 2), false);
 });

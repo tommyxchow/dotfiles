@@ -101,6 +101,7 @@ export class Menu {
     this.scroll = ScrollHandle.new();
   }
 
+  // `cx` is null for one closed in the middle of a draw, where Herdr takes no word of another one: this draw has it closed already.
   setOpen(open, cx) {
     this.turn++;
     this.open = open;
@@ -116,7 +117,7 @@ export class Menu {
         this.placing.settle();
         cx.notify();
       });
-    cx.notify();
+    cx?.notify();
   }
 
   // A panel's timer calls this. An open menu holds the keyboard, so one that has lost it was left

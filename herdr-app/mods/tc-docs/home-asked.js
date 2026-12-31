@@ -652,7 +652,8 @@ function drawn(whole, view, cx, rows = null) {
               .pl(WORDS)
               // One place for the mark or the disclosure arrow.
               .children(
-                gone || stands
+                // One that needs you has its steps up while it's shut, and an arrow to the side would say they aren't.
+                gone || stands || (isYours && !open)
                   ? []
                   : [
                       h_flex()

@@ -488,7 +488,7 @@ export function gistOf({ at, end }, blocks, was) {
 const KINDS = {
   new: "New",
   anew: "Rewritten",
-  more: "Added to",
+  more: "Words added",
   words: "Reworded",
   small: "Small change",
   moved: "Date moved",
@@ -539,9 +539,13 @@ export class Seen {
     this.lit = new Set(); // The ones you stepped to, which are bright again until they've been on screen a moment.
     this.spent = new Map();
     this.looking = false;
+    this.here = null; // The change the bar says you're at, which stays bright until you go on or scroll away.
   }
   // Whether a piece's marks are bright.
   wet(pieces, i) {
+    return this.due(pieces, i) || (this.here !== null && i >= this.here.at && i <= this.here.end);
+  }
+  due(pieces, i) {
     return !this.has(pieces, i) || this.lit.has(i);
   }
   light(pieces, { at, end }) {
@@ -579,7 +583,7 @@ export class Seen {
       let dried = false;
       for (const i of view ? this.lit : []) if (!view.includes(i)) dried = this.lit.delete(i);
       for (const i of view ?? []) {
-        if (!pieces[i] || !this.wet(pieces, i)) continue;
+        if (!pieces[i] || !this.due(pieces, i)) continue;
         const spent = (this.spent.get(i) ?? 0) + EACH;
         this.spent.set(i, spent);
         if (spent < MOMENT) continue;
