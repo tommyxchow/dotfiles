@@ -236,7 +236,8 @@ export function unreadable(file, yes = true) {
       return false;
     }
   };
-  for (const end = Date.now() + 30_000; reads() === yes;) {
+  // On GitHub's runner PowerShell once had said nothing after 30 seconds, as when it's slow to start.
+  for (const end = Date.now() + 120_000; reads() === yes;) {
     assert.ok(
       Date.now() < end,
       `${file} should ${yes ? "not " : ""}be readable by now: ${fs.readFileSync(holders.get(file).said, "utf8").slice(-600)}`,
