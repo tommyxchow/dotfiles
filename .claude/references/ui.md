@@ -22,7 +22,7 @@ The accessibility lines in these files (contrast ratios, tap targets, focus, scr
 
 ## Craft skills
 
-Building, changing, or mocking up a screen also loads the installed craft skills. A small fix loads only the one its change is about, like `emil:emil-design-eng` for motion or `interfaces:better-layout` for spacing, and a copy fix loads none. The rest load by what it touches:
+Building, changing, or mocking up a screen also loads the installed craft skills, and a picture, graphic, chart or slide is visual work too. In Claude Code a hook holds the first edit of a screen, or of a page made to be a picture, until one has loaded. A small fix loads only the one its change is about, like `emil:emil-design-eng` for motion or `interfaces:better-layout` for spacing, and a copy fix loads none. The rest load by what it touches:
 
 - **Any screen build, motion or UI feedback:** `emil:emil-design-eng`, and `emil:choreograph` when several things move at once.
 - **An icon that changes state:** `interfaces:better-motion`, only for `icon-transitions.md`.
