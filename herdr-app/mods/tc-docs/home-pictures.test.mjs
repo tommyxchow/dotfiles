@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { find, findAll, loadMod } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { until } from "../../test/patience.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
@@ -42,15 +43,6 @@ function save(
     for (const size of ["big", "small"])
       writeFileSync(join(to, `${theme}-${size}.png`), `${folder} ${theme} ${size} ${at}`);
   writeFileSync(join(to, "card.json"), JSON.stringify({ at, light, of, by, after, big, small, ground }));
-}
-// Waits on the disk for as long as it takes, and gives up well before a test would hang.
-async function until(check) {
-  for (const from = performance.now(); performance.now() - from < 30_000;) {
-    const it = check();
-    if (it) return it;
-    await new Promise((done) => setImmediate(done));
-  }
-  assert.fail("it never came");
 }
 
 async function home(agents, { width = 1490, ...state } = {}) {

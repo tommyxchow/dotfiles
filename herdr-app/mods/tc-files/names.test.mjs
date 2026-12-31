@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import "../../test/fake-host.mjs";
+import { PATIENCE } from "../../test/patience.mjs";
 const { CodeLines } = await import("./code-lines.js");
 const names = await import("./names.js");
 
@@ -214,7 +215,7 @@ test("a definition shows with what's said over it, and ends where it does", () =
 test("a definition whose first line inside isn't further in still ends", () => {
   // Stops what goes round for ever, which a test's own limit can't.
   const show = (text) =>
-    runInNewContext("show()", { show: () => names.linesOf(codeOf(text), { line: 0 }) }, { timeout: 5000 });
+    runInNewContext("show()", { show: () => names.linesOf(codeOf(text), { line: 0 }) }, { timeout: PATIENCE });
   const ends = (text) => assert.deepEqual([...show(`${text}\nnext();`).lines], text.split("\n"));
   ends("function start() {\n// begin\n  go();\n}");
   ends("const all = [\n// one\n  1,\n];");

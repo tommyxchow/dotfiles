@@ -25,6 +25,7 @@ import { keepRows } from "../../test/kept-rows.mjs";
 import { decidedLog } from "../../test/decided-log.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { pressEach, spaced } from "../../test/spacing.mjs";
+import { until } from "../../test/patience.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
 const text = (el) => drawn(el).replaceAll("\u00a0", " "),
@@ -576,12 +577,6 @@ const answerHQ = (more = {}) => {
   }).then((page) => ({ ...page, sent }));
 };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-// Until it's so, for what goes by real files, which a busy computer can take a while over.
-async function until(there) {
-  for (const end = performance.now() + 30_000; !there() && performance.now() < end;)
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.ok(there(), String(there));
-}
 // The box for your own words, and typing in it as Herdr has it: the words change, then the mod hears of it. Enter puts its
 // line in before it says so.
 const ownBox = (inbox = latest.inbox) => inbox.own.input;

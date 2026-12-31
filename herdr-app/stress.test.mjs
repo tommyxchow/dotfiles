@@ -44,6 +44,7 @@ import {
   filter,
 } from "./stress.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
+import { patience } from "./test/patience.mjs";
 
 test("a window's copy leaves out tests and Herdr's typings", () => {
   const files = ["a/main.js", "a/gpui-kit.d.ts", "herdr.d.ts", "a/x.test.mjs", "a/wait.mjs", "a"];
@@ -588,7 +589,7 @@ test("a script that's stopped goes with what it started, and with nothing that o
   const over = new Promise((done) => child.once("exit", done));
   await endTree(child);
   await over;
-  for (const end = Date.now() + 60_000; has(under) && Date.now() < end;) await new Promise((go) => setTimeout(go, 50));
+  for (const waits = patience(); has(under) && waits();) await new Promise((go) => setTimeout(go, 50));
   assert.equal(has(under), false);
 
   // One it starts while the others are being ended goes too, and what stood there before never does, whatever number its parent had.

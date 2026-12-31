@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync,
 import { join } from "node:path";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { until } from "../../test/patience.mjs";
 
 const { freshSink } = await loadMod("tc-docs/kitchen-sink.js");
 const SINK = "~/docs/ui-board/plan.md",
@@ -55,8 +56,6 @@ test("the script it starts is the one in the repo the panels came from", async (
   const script = join(mods, "tc-docs/kitchen-sink.mjs");
   copyFileSync(join(import.meta.dirname, "kitchen-sink.mjs"), script);
   execFileSync(process.execPath, [script]);
-  for (const until = Date.now() + 10_000; !existsSync(ran) || !readFileSync(ran, "utf8");)
-    if (Date.now() > until) assert.fail("it never ran");
-    else await new Promise((done) => setTimeout(done, 20));
+  await until(() => existsSync(ran) && readFileSync(ran, "utf8"), "it never ran");
   assert.equal(readFileSync(ran, "utf8"), "--page");
 });

@@ -20,6 +20,7 @@ import {
   toSrt,
 } from "./walk.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
+import { PATIENCE, patience } from "../../../../herdr-app/test/patience.mjs";
 
 // Thumbnails are 40x20 greyscale; the bottom 4 rows are the caption band.
 const opts = { ...DEFAULTS, thumbWidth: 40, thumbHeight: 20, captionBand: 0.2, maxTiles: 24 };
@@ -221,13 +222,13 @@ test("a command that's killed takes its Chrome with it", async () => {
     );
   const port = Number(await new Promise((done) => command.stdout.once("data", done))),
     isOpen = () =>
-      fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(5000) }).then(
+      fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(PATIENCE) }).then(
         () => true,
         (error) => error.name === "TimeoutError",
       );
   assert.ok(await isOpen());
   command.kill("SIGKILL"); // So nothing of its own can run any more.
-  for (const end = Date.now() + 60_000; (await isOpen()) && Date.now() < end;) await sleep(100);
+  for (const waits = patience(); (await isOpen()) && waits();) await sleep(100);
   const stays = await isOpen();
   if (stays) {
     // It would hold the test run open too.

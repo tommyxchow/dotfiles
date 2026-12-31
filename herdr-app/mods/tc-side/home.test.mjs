@@ -21,6 +21,7 @@ import { main as activityMain } from "../../../bin/activity.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { dear, turning } from "../../test/turning.mjs";
+import { until } from "../../test/patience.mjs";
 
 // As Herdr reads one: null when it isn't there.
 const readOrNull = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
@@ -159,15 +160,6 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
   await settle();
   await settle();
   return { side, cx, tick, quarter: () => quarters.forEach((fn) => fn(cx)) };
-}
-
-// A part's first reads of the activity log each draw it too, and they're of real files, so on a busy computer they come late.
-async function until(there) {
-  for (const end = performance.now() + 30_000; !there();) {
-    assert.ok(performance.now() < end, String(there));
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  await new Promise((resolve) => setImmediate(resolve));
 }
 
 test("Home gets every agent but HQ with the state its own row shows, worst first, and the work no agent has", async () => {

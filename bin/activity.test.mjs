@@ -39,6 +39,7 @@ import {
   written,
   project,
 } from "./activity.fixture.mjs";
+import { PATIENCE } from "../herdr-app/test/patience.mjs";
 
 test("listing requests, ideas and their order leaves activity watchers quiet", async () => {
   const home = temp(),
@@ -53,7 +54,7 @@ test("listing requests, ideas and their order leaves activity watchers quiet", a
     else if (name === "end") end.resolve();
     else seen.push(name);
   });
-  const timer = setTimeout(() => timeout.reject(new Error("the watcher missed the control write")), 5000);
+  const timer = setTimeout(() => timeout.reject(new Error("the watcher missed the control write")), PATIENCE);
   let again;
   try {
     // A Mac starts watching a moment after fs.watch returns and never reports an earlier write, so repeat this one until it's seen.

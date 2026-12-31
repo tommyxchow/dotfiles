@@ -252,9 +252,9 @@ export async function onPhone(
     ],
   });
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `${before};${STAND_IN}` });
-  const js = (code) => cdp.evaluate(code, 20000);
+  const js = (code) => cdp.evaluate(code, 60_000);
   const until = async (code) => {
-    for (const end = Date.now() + 20000; !(await js(code)); await new Promise((done) => setTimeout(done, 50)))
+    for (const end = Date.now() + 60_000; !(await js(code)); await new Promise((done) => setTimeout(done, 50)))
       if (Date.now() > end) throw new Error(`waited too long for ${code}`);
   };
   const load = async () => {

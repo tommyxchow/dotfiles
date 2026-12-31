@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { host } from "../test/fake-host.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { runIt } from "../mods/tc-side/on-pc.mjs";
+import { until } from "../test/patience.mjs";
 
 const load = () => import(`./where.js?${Math.random()}`);
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
@@ -173,11 +174,6 @@ test("scripts sent a while ago are sent again, so a changed one is there and non
   assert.equal(sends, 2);
 });
 
-// The scripts are sent first, by way of files, which takes as long as the PC is busy.
-const until = async (holds) => {
-  for (const end = Date.now() + 7000; !holds(); await new Promise((done) => setTimeout(done, 5)))
-    assert.ok(Date.now() < end, `it never came to ${holds}`);
-};
 const soon = () => new Promise((done) => setTimeout(done, 50));
 
 test("a folder in a Linux is watched there, each time on from where the same watch left off", async () => {

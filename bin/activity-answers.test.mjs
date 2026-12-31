@@ -38,6 +38,7 @@ import {
   type,
   brief,
 } from "./activity.fixture.mjs";
+import { PATIENCE } from "../herdr-app/test/patience.mjs";
 
 test("a typed answer uses the chat that submitted it, and a marked one the session on the terminal", () => {
   const where = asked([questionAt("/d/a.md", "20"), questionAt("/d/b.md", "21"), questionAt("/d/c.md", "22")], {
@@ -1701,7 +1702,7 @@ test("a request waiting for words on stdin leaves other requests free to save", 
   const child = spawn(
     process.execPath,
     ["--import", `data:text/javascript,${encodeURIComponent(signal)}`, SCRIPT, "ask", "Fix the menu", "--said", "-"],
-    { env: { ...setting(home), ...clocked() }, cwd: home, timeout: 30_000 },
+    { env: { ...setting(home), ...clocked() }, cwd: home, timeout: PATIENCE },
   );
   t.after(() => child.kill());
   const closed = once(child, "close");

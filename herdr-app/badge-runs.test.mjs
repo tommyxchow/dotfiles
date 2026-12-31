@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { git, repos, run, sayThat, withGh } from "./badge.fixture.mjs";
+import { patience } from "./test/patience.mjs";
 
 // Started before the other tests, since it takes the ten seconds badge.mjs gives a gh, and awaited in its own.
 const slow = (() => {
@@ -20,7 +21,7 @@ test("a gh that takes too long is left to finish, since it may be renewing the s
   } finally {
     gh.letGo();
   }
-  for (const end = Date.now() + 60_000; !gh.asked().includes("finished") && Date.now() < end;)
+  for (const waits = patience(); !gh.asked().includes("finished") && waits();)
     await new Promise((done) => setTimeout(done, 20));
   assert.ok(gh.asked().includes("finished"));
 });

@@ -7,6 +7,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 import { paste } from "../../test/paste.mjs";
 import { asWritten } from "../../test/doc-page.mjs";
 import { random } from "../../random.mjs";
+import { patience } from "../../test/patience.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans",
@@ -5377,7 +5378,7 @@ test("the pictures that don't show are still read after the docs were looked at 
   const areRead = () =>
     [id("tall"), id("small")].every((one) => docs.images.has(one) && !docs.images.get(one)?.loading);
   // They're read in as many turns as a busy computer takes.
-  for (const by = Date.now() + 5000; !areRead() && Date.now() < by;) {
+  for (const waits = patience(); !areRead() && waits();) {
     page.draw();
     await settle();
   }
@@ -5399,7 +5400,7 @@ test("a video plays through a save of its doc, and stops when you go to another"
   docs.images.clear();
   const plays = () => findAll(page.draw(), (el) => `${el.elementId ?? ""}`.startsWith("clip-play-"));
   // Its first frame is asked for and drawn in as many turns as a busy computer takes.
-  for (const by = Date.now() + 5000; !plays().length && Date.now() < by;) await settle();
+  for (const waits = patience(); !plays().length && waits();) await settle();
   assert.ok(asked, "the first frame was asked for");
   const play = plays();
   assert.equal(play.length, 1);

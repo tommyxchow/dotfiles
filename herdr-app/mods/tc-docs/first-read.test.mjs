@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, nested, storage, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { patience, until } from "../../test/patience.mjs";
 
 const PLANS = "/fake/home/.claude/plans";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -43,7 +44,7 @@ test("a page that opens while the docs are first read looks for them once a fram
   first.init(null, cx);
   // The second would wait for that too, 20 ms at a time, where a slow computer still works out what Activity's log says (`said` in activity-view.js).
   const { log } = first.activity;
-  for (const until = performance.now() + 10_000; !log.ready && performance.now() < until;) await settle();
+  for (const waits = patience(); !log.ready && waits();) await settle();
   assert.equal(log.ready, true);
   const { now } = Date;
   t.after(() => (Date.now = now));
@@ -54,7 +55,7 @@ test("a page that opens while the docs are first read looks for them once a fram
   for (let i = 0; i < 40; i++) await settle();
   assert.deepEqual([slept.length > 20, ...new Set(slept.slice(5))], [true, 16], "and not at each millisecond");
   come[0]();
-  for (const until = performance.now() + 4000; !went.length && performance.now() < until;) await settle();
+  for (const waits = patience(); !went.length && waits();) await settle();
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
 });
 
@@ -219,7 +220,7 @@ test("a doc asked for while the docs are first read is up at the first draw they
     ask();
     while (!list) await settle();
     list();
-    for (const until = performance.now() + 4000; !drawn.length && performance.now() < until;) await settle();
+    for (const waits = patience(); !drawn.length && waits();) await settle();
     assert.equal(drawn[0], "The report", how);
     wake();
     for (let i = 0; i < 20; i++) await settle();
@@ -256,8 +257,7 @@ test("a doc asked for in a reload wins over the box that was typed in before it"
     ask();
     while (!list) await settle();
     list();
-    for (const until = performance.now() + 4000; (!page.docs || page.wasTyping) && performance.now() < until;)
-      await settle();
+    for (const waits = patience(); (!page.docs || page.wasTyping) && waits();) await settle();
     for (let i = 0; i < 20; i++) await settle();
     assert.equal(page.doc()?.title, "The report");
   }
@@ -286,7 +286,7 @@ test("with more docs than Herdr lets a panel ask for at once, all are read, a hu
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     page = new Docs();
   page.init(null, cx);
-  for (const until = performance.now() + 9000; page.docs?.length !== 1100 && performance.now() < until;) await settle();
+  for (const waits = patience(); page.docs?.length !== 1100 && waits();) await settle();
   assert.equal(page.docs?.length, 1100);
   assert.ok(most > 10 && most <= 110, `${most} at once`);
 });
@@ -394,9 +394,6 @@ test("each page on a copy that let go by mistake reads its docs again", async ()
   };
   timed.spawn = (fn) => void fn(timed);
   for (const page of pages) page.init(null, timed);
-  const until = async (done) => {
-    for (const end = performance.now() + 4000; !done() && performance.now() < end;) await settle();
-  };
   await until(() => pages.every((page) => page.docs?.length));
   text = "# One, said anew\n";
   for (const copy of globalThis[Symbol.for("tc-docs.copies")]) copy.letGo();

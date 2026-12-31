@@ -17,6 +17,7 @@ import {
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, style, text, theme, saidNow } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { patience, until } from "../../test/patience.mjs";
 
 let root, home;
 const git = (...args) =>
@@ -183,9 +184,8 @@ async function open({
     };
   // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end. `each` is done all the while.
   const settle = async (each = () => {}) => {
-    // GitHub's Windows machines once took over five seconds to load it.
-    for (let quiet = 0, end = performance.now() + 30_000; quiet < 4;) {
-      assert.ok(performance.now() < end, "the panel never finished loading");
+    for (let quiet = 0, waits = patience(); quiet < 4;) {
+      assert.ok(waits(), "the panel never finished loading");
       each();
       const isBusy = out.size || panel.loading || !panel.root;
       quiet = isBusy ? 0 : quiet + 1;
@@ -213,14 +213,6 @@ async function open({
   return { panel, cx, asked, naps, settle, draw, click, items, pieces, measure, over };
 }
 const soon = () => new Promise((resolve) => setTimeout(resolve, 5));
-// Until it's so, however long a busy computer takes.
-async function until(so) {
-  const end = performance.now() + 30_000;
-  while (!so()) {
-    assert.ok(performance.now() < end, String(so));
-    await soon();
-  }
-}
 const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
 test("removed paragraphs and whole sections use the default serif after a saved family retires", async () => {

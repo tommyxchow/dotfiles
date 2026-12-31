@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { UPDATES, linesIn, recordIn } from "../herdr-app/shared/doc-updates.js";
+import { PATIENCE } from "../herdr-app/test/patience.mjs";
 
 const script = fileURLToPath(new URL("./docs-history.mjs", import.meta.url));
 // No sample hooks in the repos made here: they were a fifth of the files written, and Windows scans each one.
@@ -468,7 +469,7 @@ const note = (what) => {
   const until = UNTIL[WHO + " " + what],
     seen = () => fs.readFileSync(EVENTS, "utf8").split("\\n");
   if (until)
-    for (const end = Date.now() + 60_000; Date.now() < end && !seen().some((one) => until.includes(one));)
+    for (const end = Date.now() + ${PATIENCE}; Date.now() < end && !seen().some((one) => until.includes(one));)
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
 };
 let saw = false;

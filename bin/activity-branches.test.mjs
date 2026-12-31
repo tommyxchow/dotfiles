@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { SCRIPT, temp, time, clocked, setting, cli, DONE, ended, project, PULL } from "./activity.fixture.mjs";
+import { patience } from "../herdr-app/test/patience.mjs";
 
 // A session that closed on two branches, the second on top of the first when `stacked`, with nothing out yet.
 function twoBranches(stacked = false) {
@@ -186,7 +187,7 @@ test("OpenCode's add-on writes down a finished task, and not a question or a sto
     },
   });
   try {
-    for (const until = Date.now() + 20_000; said().length < 2 && Date.now() < until;)
+    for (const waits = patience(); said().length < 2 && waits();)
       await new Promise((resolve) => setTimeout(resolve, 50));
   } finally {
     tui.kill();

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempFolder } from "./test/temp-folder.mjs";
+import { PATIENCE } from "./test/patience.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   slash = (path) => path.replaceAll("\\", "/");
@@ -195,7 +196,7 @@ function cleanup(action, setup) {
       slash(join(here, "in-linux-inside.sh")),
       action,
     ],
-    { encoding: "utf8", timeout: 5000 },
+    { encoding: "utf8", timeout: PATIENCE },
   );
   assert.equal(result.status, 0, result.stderr);
   return { at, said: result.stdout.trim() };

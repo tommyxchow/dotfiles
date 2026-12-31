@@ -21,6 +21,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 import { picture } from "../../stress.mjs";
 import { imageSize } from "../../shared/markdown.js";
 import { smallName } from "./picture-size.js";
+import { patience } from "../../test/patience.mjs";
 
 // Only now, since it takes a shared file, which fake-host.mjs finds for it.
 const { ready, tidy } = await import("./doc-pictures.mjs");
@@ -199,7 +200,7 @@ test("a doc of 72 pictures shows every one, reads none of them itself, and has t
   docs.render(cx);
   const doc = docs.doc(),
     all = () => doc.blocks.filter(({ kind }) => kind === "image").map(({ src }) => docs.images.get(`${KEY}|${src}`));
-  for (const by = Date.now() + 60_000; !all().every((one) => one?.path) && Date.now() < by;) await settle(5);
+  for (const waits = patience(); !all().every((one) => one?.path) && waits();) await settle(5);
   const home = host.state.appHome,
     shown = all();
   assert.equal(shown.filter((one) => one?.path && existsSync(`${home}/${one.path}`)).length, 72);
@@ -219,7 +220,7 @@ test("a doc of 72 pictures shows every one, reads none of them itself, and has t
     }
   // Another start: what was kept is all there is.
   const kept = `${home}/docs-ready/known.json`;
-  for (const by = Date.now() + 10_000; !existsSync(kept) && Date.now() < by;) await settle(5);
+  for (const waits = patience(); !existsSync(kept) && waits();) await settle(5);
   const was = globalThis.tcDocPictures;
   globalThis.tcDocPictures = undefined;
   try {
@@ -300,7 +301,7 @@ test("an enlarged picture is the whole file, and nothing changes which copy a ma
   const said = () => JSON.stringify([docs.comments.box, host.state.shared["tc.docs.comments"]]),
     was = said();
   assert.equal(docs.comments.box.on.spot.file, "a-1280.jpg");
-  for (const by = Date.now() + 5000; !docs.wholes.get(shown.path)?.path && Date.now() < by;) await settle();
+  for (const waits = patience(); !docs.wholes.get(shown.path)?.path && waits();) await settle();
   docs.readImage(docs.zoomed, cx);
   const { dark, under } = docs.zoomed;
   assert.deepEqual(readFileSync(`${host.state.appHome}/${dark}`), readFileSync(at("page.png")));
@@ -363,11 +364,11 @@ test("a pane that gets wider has its doc's pictures made again, as Today does fo
     block = doc.blocks.find(({ kind }) => kind === "image"),
     id = `${KEY}|${block.src}`,
     comes = async (is) => {
-      for (const by = Date.now() + 20_000; !is(docs.images.get(id)) && Date.now() < by;) await settle(5);
+      for (const waits = patience(); !is(docs.images.get(id)) && waits();) await settle(5);
       return docs.images.get(id);
     },
     ends = async () => {
-      for (const by = Date.now() + 20_000; !docs.pictureJobs.get(KEY)?.over && Date.now() < by;) await settle(5);
+      for (const waits = patience(); !docs.pictureJobs.get(KEY)?.over && waits();) await settle(5);
     };
   cx.sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   let room = 600;
@@ -417,7 +418,7 @@ test("a picture saved again at another size isn't put over the page's copy, whic
   docs.images.set(id, { hash: doc.hash, ...shown });
   docs.openImage({ ...shown, alt: "The page" }, null, { doc, blocks: doc.blocks, index });
   docs.readImage(docs.zoomed, cx);
-  for (const by = Date.now() + 5000; !docs.wholes.get(shown.path)?.again && Date.now() < by;) await settle();
+  for (const waits = patience(); !docs.wholes.get(shown.path)?.again && waits();) await settle();
   assert.equal(docs.wholes.get(shown.path).path, undefined);
   assert.notEqual(docs.images.get(id).hash, doc.hash, "the page's copy is asked for again");
 });
@@ -467,7 +468,7 @@ async function madeAhead(fine, wide) {
     await row.load(cx);
     row.docs = null; // As when the list is dropped while this waits.
     const one = () => globalThis.tcDocPictures.known.get(at("page.png"));
-    for (const by = Date.now() + 20_000; !one()?.name && Date.now() < by;) await settle(5);
+    for (const waits = patience(); !one()?.name && waits();) await settle(5);
     assert.ok(one()?.name, `${asked.length} programs`);
     if (process.platform !== "linux") assert.ok(one().name.includes(`-${wide}.`), one().name);
   } finally {
@@ -514,7 +515,7 @@ test("two docs whose pictures are ready at about the same time are both in the l
       saves = 0;
     slow.write = () => (saves++ ? null : new Promise((done) => (go = done)));
     const first = readyPictures([paths[0]], 900, rest, () => {});
-    for (const by = Date.now() + 10_000; !go && Date.now() < by;) await rest(5);
+    for (const waits = patience(); !go && waits();) await rest(5);
     await readyPictures([paths[1]], 900, rest, () => {});
     go();
     await first;
