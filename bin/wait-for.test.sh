@@ -27,5 +27,39 @@ wait "$pid" 2>/dev/null
 expect 2 "a process that ended stops the wait" "$pid" 30
 [ -z "$windows" ] || expect 2 "and so does one named by its Windows number" "$windows" 30
 
+# --job: the check-in of a worker whose chat is cached for five minutes. It's over as soon as something the session
+# started ends, and hc says what still runs.
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "${tmp:?}"' EXIT
+cat >"$tmp/hc" <<'FAKE'
+#!/usr/bin/env bash
+# Each look takes the next line of $FAKE/looks, and the last one stays.
+[ -s "$FAKE/looks" ] || exit 1
+head -n 1 "$FAKE/looks"
+[ "$(wc -l <"$FAKE/looks")" -le 1 ] || sed -i.was 1d "$FAKE/looks"
+FAKE
+chmod +x "$tmp/hc"
+tests='{"records":{"a":{"state":"working","title":"Run the tests"},"s":{"state":"working","title":"Dev server"}}}'
+server='{"records":{"a":{"state":"done","title":"Run the tests"},"s":{"state":"working","title":"Dev server"}}}'
+
+# job <exit code> <words it says> <what the case shows> [arguments]; the looks come from stdin
+job() {
+  local code=$1 words=$2 shows=$3 said got
+  shift 3
+  cat >"$tmp/looks"
+  said=$(FAKE="$tmp" PATH="$tmp:$PATH" HC_TERMINAL_ID="${terminal-t1}" bash "$cmd" --job "$@" 2>&1)
+  got=$?
+  [ "$got" = "$code" ] && [[ $said == *"$words"* ]] || { echo "FAIL  $shows: exited $got and said: $said"; failed=1; }
+}
+
+printf '%s\n' "$tests" "$tests" "$server" | job 0 "ended: Run the tests" "it ends with the first job that does" 30
+printf '%s\n' "$tests" "$tests" '{"records":{}}' | job 0 "ended: " "also when hc drops the job" 30
+echo "$tests" | job 0 "still running: Run the tests, Dev server" "it says at the deadline to run it again" 2
+echo '{"records":null}' | job 0 "nothing you started is running" "with nothing running it returns at once" 600
+# Not knowing what runs, it still returns at the deadline, so the check-in happens.
+job 0 "check in again" "hc that doesn't answer leaves the deadline" 2 </dev/null
+terminal="" job 0 "check in again" "so does a session outside Herdr" 2 </dev/null
+echo "$tests" | job 64 "usage:" "a deadline that is no number is refused" soon
+
 [ "$failed" = 0 ] && echo "wait-for: all cases pass"
 exit "$failed"

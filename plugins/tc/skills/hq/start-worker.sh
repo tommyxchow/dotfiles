@@ -18,6 +18,8 @@
 #   --workflow         let it run one dynamic workflow
 #   --continue         let it carry on by itself after a usage limit
 #   --shorten          a window of 250,000 tokens, so its chat is shortened near 217,000
+#   --cache <5m|1h>    how long its chat stays cached, else 5m, with check-ins while it
+#                      waits (docs/decisions.md). Set at the start only
 #   --anyway           start even when the computer is full
 #   --hooks            start from a branch that changes hooks, once Tommy has read them
 #
@@ -183,10 +185,10 @@ record_start() {
   echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
 }
 
-from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" anyway="" its_hooks="" opencode="" version_name=""
+from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" cache=5m anyway="" its_hooks="" opencode="" version_name=""
 while :; do
   case "$1" in
-    --from | --branch | --repo | --in | --doc | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
+    --from | --branch | --repo | --in | --doc | --model | --cache) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
     --reserve-opencode) opencode=1; shift ;;
@@ -210,6 +212,7 @@ while :; do
     --workflow) workflow=1; shift ;;
     --continue) continue=1; shift ;;
     --shorten) shorten=1; shift ;;
+    --cache) cache=$2; shift 2 ;;
     --anyway) anyway=1; shift ;;
     --hooks) its_hooks=1; shift ;;
     -*) usage ;;
@@ -233,6 +236,7 @@ fi
 brief=$2 effort=$3 goal=$4
 case "$effort" in low | medium | high | xhigh | max) ;; *) stop "there is no effort \"$effort\"" ;; esac
 [ -n "$goal" ] || stop "the goal is empty"
+case "$cache" in 5m | 1h) ;; *) stop "--cache takes 5m or 1h" ;; esac
 # A ticket's doc is in the ticket's folder, whatever its worker is called.
 [ -n "$subject" ] || case "${branch##*/}" in "" | .* | *[!A-Za-z0-9._-]*) subject=$name ;; *) subject=${branch##*/} ;; esac
 doc_name=plan.md
@@ -352,6 +356,10 @@ message="$message
 
 Before you write or change a test, read ~/.claude/references/testing.md.
 Ask HQ any questions in your closing message. Question and plan tools are unavailable. Calls that need permission are denied, and 20 consecutive denials end the turn. Name each denied step and what it was for in your close. Never retry it another way."
+# A turn that ends to wait would leave the cache to run out, and would wake HQ at each check-in.
+[ "$cache" != 5m ] || message="$message
+
+Your chat is cached for five minutes. While tests, CI, an install or a helper you started still runs and you have nothing else to do, don't end your turn: run \`wait-for --job\` in the Bash tool with a timeout of 300000, and again until that job's notice arrives. If it will run well past an hour, write your plan and stop instead. Once you've sent your close, don't check in."
 
 # Tools a builder doesn't use, Tommy's Chrome among them, since it checks screens
 # in a browser of its own. That takes about 17K tokens off every call (2.1.352).
@@ -364,9 +372,14 @@ if [ -n "$workflow" ]; then
 elif [ -z "$continue" ]; then
   chosen='"autoContinueAtUsageLimit":false'
 fi
+chosen="$chosen${chosen:+,}\"promptCacheTtl\":\"$cache\""
 # The variable beats a window saved in any settings.
-[ -z "$shorten" ] || chosen="$chosen${chosen:+,}\"env\":{\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"$shortens\"}"
-settings="{\"remoteControlAtStartup\":false,\"permissions\":{\"denyInsteadOfPrompting\":true}${chosen:+,$chosen}}"
+env=
+[ -z "$shorten" ] || env="\"CLAUDE_CODE_AUTO_COMPACT_WINDOW\":\"$shortens\""
+# A check-in is a foreground command of almost four minutes, which the 60 seconds in settings.json would move to the background.
+[ "$cache" != 5m ] || env="$env${env:+,}\"CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS\":\"240000\""
+[ -z "$env" ] || chosen="$chosen,\"env\":{$env}"
+settings="{\"remoteControlAtStartup\":false,\"permissions\":{\"denyInsteadOfPrompting\":true},$chosen}"
 # Git Bash otherwise rewrites what looks like a Unix path, in the brief too.
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
 # New work starts at its plan, so its row reads "Plan 1 of 5" until it says more.

@@ -3,10 +3,47 @@
 # Exits 0 the moment the URL answers (any HTTP status, a 404 counts), 1 at the
 # deadline, 2 if the pid died first, 69 without curl. Replaces "sleep and hope" while a dev
 # server or a tunnel comes up.
+#
+# wait-for --job [seconds=225]
+# For a session whose chat is cached for five minutes (hq's start-worker.sh): a
+# wait inside its turn, so that its next step comes before the cache runs out.
+# Exits 0 as soon as something the session started ends, going by what Herdr
+# knows runs, at once when nothing does, and at the deadline. It says which.
 url=$1 deadline=${2:-60} pid=${3:-}
-usage="usage: wait-for <url> [deadline-seconds=60] [pid]"
+usage="usage: wait-for <url> [deadline-seconds=60] [pid]
+       wait-for --job [seconds=225]"
 if [[ $url == -h || $url == --help ]]; then
   echo "$usage"
+  exit 0
+fi
+
+# What the session has running, as "<id> <title>" lines. Fails when Herdr
+# doesn't say, outside it too.
+running() {
+  [ -n "$HC_TERMINAL_ID" ] || return 1
+  local said
+  said=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null </dev/null) &&
+    printf '%s' "$said" | jq -r '(.records // {}) | to_entries[] | select(.value.state == "working") | "\(.key) \(.value.title // "a job")"' 2>/dev/null | tr -d '\r'
+}
+# The titles of the lines it's given, in a row.
+titles() { sed 's/^[^ ]* //' | awk 'NR > 1 { printf ", " } { printf "%s", $0 }'; }
+
+if [[ $url == --job ]]; then
+  deadline=${2:-225}
+  [[ $deadline =~ ^[0-9]+$ && $# -le 2 ]] || { echo "$usage" >&2; exit 64; }
+  if began=$(running); then
+    [ -n "$began" ] || { echo "nothing you started is running, so there is nothing to wait for"; exit 0; }
+  else
+    began=
+  fi
+  while (( SECONDS < deadline )); do
+    sleep 2
+    [ -n "$began" ] && now=$(running) || continue
+    ended=$(awk 'NR == FNR { runs[$1] = 1; next } !($1 in runs)' <(printf '%s\n' "$now") <(printf '%s\n' "$began"))
+    [ -z "$ended" ] || { echo "ended: $(printf '%s\n' "$ended" | titles). Its notice has the result."; exit 0; }
+  done
+  if [ -n "$began" ]; then echo "still running: $(printf '%s\n' "$began" | titles). Run wait-for --job again."
+  else echo "Herdr didn't say what runs, so check in again with wait-for --job if your job still does."; fi
   exit 0
 fi
 # A leading dash would reach curl as a flag, so reject it rather than probe it.

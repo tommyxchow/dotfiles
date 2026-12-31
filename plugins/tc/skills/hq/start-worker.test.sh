@@ -179,8 +179,10 @@ case "$(word_after --cwd)" in *"/.herdr/worktrees/app/me-nav") ;; *) fail "it ru
 [ "$(word_after --label)" = "tc.goal=The list keeps its place" ] || fail "the goal is its label"
 printf '%s\n' "$ran" | grep -qx "tc.step=plan" || fail "new work starts at Plan"
 [ "$(word_after --model) $(word_after --effort)" = "opus high" ] || fail "the model and effort"
+# A worker's chat is cached for five minutes, with foreground commands left alone long enough to check in.
+five='{"promptCacheTtl":"5m","env":{"CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS":"240000"}}'
 settings_are() {
-  jq -se --argjson expected "$1" '. == [$expected + {remoteControlAtStartup:false, permissions:{denyInsteadOfPrompting:true}}]' <<<"$(word_after --settings)" >/dev/null
+  jq -se --argjson expected "$1" --argjson five "$five" '. == [($five * $expected) + {remoteControlAtStartup:false, permissions:{denyInsteadOfPrompting:true}}]' <<<"$(word_after --settings)" >/dev/null
 }
 settings_are '{"autoContinueAtUsageLimit":false}' || fail "worker should stay off Remote Control, deny prompts and wait at a usage limit: $(word_after --settings)"
 [[ "$ran" = *"closing message"*"denied"* ]] || fail "a worker knows how to ask HQ about denied calls"
@@ -231,6 +233,15 @@ start --from other --branch ABC-12 --model haiku --chrome --continue search "$tm
 printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/ABC-12/plan.md' && [ -f "$HOME/docs/ABC-12/plan.md" ] && [ ! -e "$HOME/docs/search" ] || fail "a ticket's doc is in the ticket's folder"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow" ] || fail "--chrome leaves Chrome in"
 settings_are '{}' && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
+# --cache 1h is for a worker that goes back and forth with Tommy, so it has nothing to check in for.
+[[ "$ran" = *"wait-for --job"* ]] || fail "a worker is told to check in while it waits"
+start --cache 1h --in "$tmp/app" interview "$tmp/brief.md" high "g"
+five='{"promptCacheTtl":"1h"}' settings_are '{"autoContinueAtUsageLimit":false}' || fail "--cache 1h keeps the hour: $code $(word_after --settings) $said"
+[[ "$ran" != *"wait-for --job"* ]] || fail "a worker with the hour isn't told to check in"
+start --cache 5m --in "$tmp/app" short-cache "$tmp/brief.md" high "g"
+[ "$code" = 0 ] && settings_are '{"autoContinueAtUsageLimit":false}' || fail "--cache 5m is the default, named: $code $said"
+start --cache 2h --in "$tmp/app" long-cache "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [[ $said = *"5m or 1h"* && ! $ran ]] || fail "another lifetime starts nothing: $code $said"
 # --shorten still works for an individual worker, with or without --continue.
 start --shorten long "$tmp/brief.md" medium "g"
 [ "$code" = 0 ] && settings_are '{"autoContinueAtUsageLimit":false,"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"250000"}}' || fail "--shorten: $(word_after --settings) $said"

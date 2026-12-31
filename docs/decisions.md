@@ -213,6 +213,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   the main conversation's cache to 5 minutes, and a pause past that, like an
   hq worker waiting on me, re-caches the whole conversation. A subscription
   already gets the hour, so the key only matters for paid usage there.
+  **HQ's Claude workers get `5m` instead (2026-12-30).** `start-worker.sh`
+  passes it, so HQ and the chats I open keep the hour, and so does a session
+  resumed by hand. A worker rarely pauses past five minutes, and an hour's write
+  costs 1.6 times a five-minute one, on a subscription's limits or paid per use.
+  Most longer pauses were a turn that ended while its own tests or CI ran, so
+  it stays in the turn and runs `wait-for --job`, which returns within 225
+  seconds, under the five minutes. Ending the turn at each check-in instead
+  would have woken HQ every time. For that wait to stay in the foreground, a
+  worker's commands move to the background at 240 seconds, not 60. A CI result
+  that lands after the close still reads the chat again. `--cache 1h` is for a
+  worker that goes back and forth with me, and it's picked only at the start,
+  since changing it writes the whole chat again. `token-spend pauses` shows
+  what the pauses and check-ins cost.
 
 - **The hooks in `.claude/settings.json` are ours and stay.** What each one
   does and its test are in the README's Hooks table. A long foreground command
