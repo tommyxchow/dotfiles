@@ -44,6 +44,11 @@
   },
   "overrides": [
     {
+      // All of it runs in the web page that's measured.
+      "files": ["plugins/tc/skills/uat/measure-page.js"],
+      "env": { "browser": true, "node": false }
+    },
+    {
       // Herdr's panels have no Node and no timers of a browser's, so setTimeout or process there is a crash.
       "files": ["herdr-app/{mods,parts,shared,try-safe}/**/*.js"],
       "env": { "node": false },

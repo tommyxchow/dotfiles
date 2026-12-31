@@ -572,6 +572,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   they check the change against them. It is not a skill, since it only
   ever runs from that section, and it is not part of `uat`.
 
+- **`measure.mjs` measures a web page by what's drawn (2026-12-31).** It's a
+  script in the `uat` folder on the Chrome that `walk.mjs` already starts, so it
+  adds no package. Two tools came close, read and not run: `renderlint` (MIT)
+  finds cut-off words and overlaps but not edges that nearly line up, and
+  `uilint` (MIT, one maintainer) finds those by boxes, which miss where an icon
+  is really drawn. Both need Playwright. Look again when one measures the ink. A
+  difference over about 6px counts as somebody's choice, or it cries for nothing.
 - **`video` watches a video from a link (2026-12-31).** A skill, so the steps
   load only when a video comes up and a session gets there without being told.
   It's commands and no script, since each is one line. An X post's file comes
