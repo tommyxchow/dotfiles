@@ -47,7 +47,7 @@ function save(
 
 async function home(agents, { width = 1490, ...state } = {}) {
   const page = await homePage({
-    page: "agents",
+    page: "home",
     width,
     home: base,
     appHome: `${base}/app`,
@@ -70,11 +70,11 @@ async function home(agents, { width = 1490, ...state } = {}) {
   });
   const { cards, pictures } = page.it;
   const opened = (name) => {
-    cards.on = `home-${name}`;
+    cards.on = `crew-${name}`;
     cards.warm = true;
     cards.had.clear();
     cards.live = () => true;
-    return find(page.draw(), `home-${name}-inside`);
+    return find(page.draw(), `crew-${name}-inside`);
   };
   // The next look, and what it found.
   const looked = async (ms = 0) => {
@@ -129,7 +129,7 @@ test("a press on the picture opens the one it was saved with, big, and the card 
     assert.match(press(name), /^card-images\//, `${name} opens what the card has`);
 });
 
-test("every card's picture is in the same frame with the same room around it, and only the agent's own finished work is shown", async () => {
+test("the picture on every card that opens is in the same frame, and only the agent's own finished work is shown", async () => {
   const names = ["pic-wide", "pic-tall", "pic-flat", "pic-older-kind", "pic-shared"],
     page = await home(names.map((name) => agent(name)));
   save("pic-wide", { big: [796, 398], small: [304, 152], by: "pic-wide", ground: { dark: "#123456" } });
@@ -138,26 +138,23 @@ test("every card's picture is in the same frame with the same room around it, an
   save("pic-older-kind", { after: null });
   save("pic-shared", { by: "somebody-else" });
   await page.looked();
-  const drawn = page.draw(),
-    px = (el, ...calls) => calls.map((name) => el.calls.find(([call]) => call === name)[1][0]),
-    of = (name) => find(drawn, `picture-${name}`);
-  for (const name of ["pic-older-kind", "pic-shared"]) {
-    assert.equal(of(name), null, name);
+  const of = (el, name) => el.calls.find(([call]) => call === name)?.[1][0];
+  for (const name of ["pic-older-kind", "pic-shared"])
     assert.equal(find(page.opened(name), `opened-${name}`), null, name);
-  }
-  const shown = names.slice(0, 3),
-    [wide, tall, flat] = shown.map((name) => of(name).calls.find(([call]) => call === "bg")[1][0]);
+  const frames = names.slice(0, 3).map((name) => {
+    const all = findAll(find(page.opened(name), `opened-${name}`), (n) =>
+      n.calls?.some(([call, [to]]) => call === "w" && to === 400),
+    );
+    assert.deepEqual(
+      all.map((frame) => of(frame, "h")),
+      [226],
+      name,
+    );
+    return all[0];
+  });
+  const [wide, tall, flat] = frames.map((frame) => of(frame, "bg"));
   assert.equal(wide, "#123456", "the rest of its frame has its own color");
   assert.equal(tall, flat, "and what isn't a color is left out");
-  assert.equal(new Set(shown.map((name) => px(of(name), "w", "h", "top", "right").join())).size, 1);
-  assert.equal(new Set(shown.map((name) => px(find(drawn, `face-${name}`), "h").join())).size, 1);
-  const opened = shown.map((name) => {
-    const el = find(page.opened(name), `opened-${name}`);
-    return findAll(el, ({ calls }) => calls?.some(([call, [to]]) => call === "w" && to === 400)).map(
-      (frame) => px(frame, "h")[0],
-    );
-  });
-  assert.deepEqual(opened, [[226], [226], [226]]);
 });
 
 test("a newer picture takes the last one's place, one taken away goes, and an earlier session's isn't shown", async () => {

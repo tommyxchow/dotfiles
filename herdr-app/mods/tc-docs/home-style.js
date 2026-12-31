@@ -3,7 +3,6 @@
 // are. Sizes are pixels at zoom 1.
 
 import { bodyOf } from "./shared/figure.js";
-import { STEPS } from "./shared/steps.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, mix, typeSize } from "./shared/look.js";
 
@@ -47,14 +46,6 @@ const ROWS = {
   reviews: [2, 5, 8],
   repos: [2, 3, 5],
 };
-// The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
-const STEP = 64,
-  STEP_LEAST = 48,
-  WHO = 210,
-  NAME_LEAST = 240,
-  NAME_MOST = 400;
-export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
-
 // Where everything goes at one size: { left, main, side, two, abreast, short, tall, rows, headline, gap }. `side` is one chart's width.
 export function layoutOf(width, height) {
   const two = width >= TWO_AT,
@@ -75,8 +66,6 @@ export function layoutOf(width, height) {
     rows = Object.fromEntries(Object.entries(ROWS).map(([name, counts]) => [name, counts[short ? 0 : tall ? 2 : 1]]));
   return {
     left,
-    edge,
-    full,
     main,
     side,
     two,
@@ -92,23 +81,8 @@ export function layoutOf(width, height) {
 // The same for a page with nothing beside the wide column, which then has the room of both.
 export const alone = (at) => (at.two ? { ...at, main: at.main + at.gap + at.side, two: false } : at);
 
-// The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.
-export function columnsOf(room) {
-  // Let the name and steps grow together, then leave the rest to Now so an update is still near its row on an ultrawide.
-  const extra = Math.min(260, Math.max(0, Math.floor((room - 1000) * 0.3)));
-  const wide = room >= NAME_LEAST + STEPS.length * STEP + WHO,
-    step = wide
-      ? STEP + Math.floor(extra / STEPS.length)
-      : Math.max(STEP_LEAST, Math.min(STEP, Math.floor((room - NAME_LEAST) / STEPS.length))),
-    all = STEPS.length * step;
-  const name = wide ? Math.min(NAME_MOST + Math.floor(extra * 0.7), room - all - WHO) : room - all;
-  return { step, name, who: wide ? room - all - name : 0 };
-}
-
-// A row of the table, the same with or without a second line, so the marks keep one rhythm, and how far a pressed
-// row's highlight reaches past the words it lines up.
-export const TABLE_ROW = 50,
-  REACH = 8;
+// How far a pressed row's highlight reaches past the words it lines up.
+export const REACH = 8;
 // Marks start on the heading's own edge, and every line of words beside them on one edge of its own. In the margin they looked out of place (12/29).
 export const ASK_MARK = 14,
   ASK_WORDS = ASK_MARK + 8;
@@ -117,35 +91,20 @@ export const CARD_X = 13,
   CARD_Y = 10,
   CARD_Y_SHORT = 7,
   BESIDE_AT = 480;
-// The agents' cards: how wide one is at least, which gives three across on all of my screen, and the least one of two
-// abreast, since half a screen has room for two beside the charts. Then the gap between them, the room inside one, and the
-// size of what it's for.
-export const AGENT_LEAST = 320,
-  AGENT_LEAST_TWO = 255,
-  AGENT_GAP = 12,
-  AGENT_X = 16,
+// The room inside a card about an agent, and the picture its agent saved on the one that opens on its own.
+export const AGENT_X = 16,
   AGENT_Y = 12,
-  GOAL = typeSize.summary;
-// A card is as tall as what it says, and as the tallest beside it. The picture its agent saved is whole in a frame at its
-// right end, under how it stands and over the steps, on a card at least `PICTURE_AT` wide: under that the words have no room. The frames are
-// half of what picture.mjs in the uat skill fits it in (CARD), the same on every card whatever its shape. `PICTURE_GAP` is the room around
-// one, as wide as the card's own edge there: under the words over it, beside its words, and over the hat of the agent on its last steps.
-export const PICTURE_AT = 400,
-  PICTURE_GAP = AGENT_X,
-  PICTURE = { wide: 172, high: 76 },
   PICTURE_OPENED = { wide: 398, high: 224 };
 // The CI run an agent waits on, on the card that opens on its own: how tall its jobs are at most, with its name under them in a strip,
 // and the room beside its words.
 export const LOOK = 126,
   LOOK_NAME = 26,
   LOOK_X = 9;
-// The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the
-// square's bottom, so it stands on the line. Those with a character (shared/figure.js) have feet that end there; the rest fill theirs.
-export const WALK_ROOM = 40,
-  WALK_BARE = 27, // With no steps to stand on.
-  WALKER = { size: 30, under: 5 },
-  PLAIN_WALKER = { size: 18, under: 0 },
-  walkerOf = (agent) => (bodyOf(agent) ? WALKER : PLAIN_WALKER);
+// An agent's icon in its square, and how far the drawing in it ends above the square's bottom, so it stands on the ground. Those with a
+// character (shared/figure.js) have feet that end there; the rest fill theirs.
+export const WALKER = { size: 30, under: 5 },
+  PLAIN_WALKER = { size: 18, under: 0 };
+export const walkerOf = (agent) => (bodyOf(agent) ? WALKER : PLAIN_WALKER);
 // The commit grid in `room`: { wide, pitch, size, round, tall, left(week), months }. Its squares are as large as fit, in
 // whole pixels so their edges stay sharp, up to 17, past which it outweighs the lists beside it. It ends level with
 // the column's right edge, and what's left over goes beside the names of the days. A little more room before the last

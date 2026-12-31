@@ -389,7 +389,6 @@ test("only the screens a change draws are timed, and none for a test or a script
     "Over many requests on Home",
     "Over your requests as a board",
     "Over the Agents page",
-    "Over the agents' table",
     "Opening a row on Home",
   ]);
   assert.deepEqual(names("mods/tc-docs/activity-month.js"), [
@@ -505,14 +504,13 @@ test("every screen is on screen again when it's timed with main's code, whicheve
     assert.match(says, one.presses ? /still for 90ms.*main's: 60ms/ : /within 30ms.*main's: 20ms/);
   assert.equal(its.search, false, "the search is closed again");
   // A page that has more than one look keeps the last one, so each says which it's about.
-  for (const page of ["agents", "activity"])
-    for (const { name, first } of SWEEPS.filter(({ first = [] }) =>
-      first.some(({ args }) => args?.[0] === `tc-docs.page=${page}`),
-    ))
-      assert.ok(
-        first.some(({ args }) => args[0].startsWith(`tc-docs.${page}=`)),
-        name,
-      );
+  for (const { name, first } of SWEEPS.filter(({ first = [] }) =>
+    first.some(({ args }) => args?.[0] === "tc-docs.page=activity"),
+  ))
+    assert.ok(
+      first.some(({ args }) => args[0].startsWith("tc-docs.activity=")),
+      name,
+    );
 });
 
 test("a step that gets no answer ends the run there, and says which it was and with whose code", async (t) => {

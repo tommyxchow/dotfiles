@@ -629,7 +629,7 @@ test("those that need you stand first, as the cards that ask you have them", asy
       agent("second", "blocked"),
       ...["a", "b", "c", "d", "e"].map((name) => agent(name)),
     ],
-    { crewOf } = await loadMod("tc-docs/home-cards.js"),
+    { crewOf } = await loadMod("tc-docs/home-crew.js"),
     names = (some) => some.map(({ name }) => name).join(),
     asks = [{ address: "second" }, { address: "first" }],
     crew = crewOf({ agents }, null, asks);
@@ -1030,7 +1030,7 @@ test("resting on one in the cloud opens the sidebar's card on it, and its right 
 });
 
 test("one in the cloud you open while the pointer's there is calm at once, and isn't counted besides", async () => {
-  const { crewOf } = await loadMod("tc-docs/home-cards.js"),
+  const { crewOf } = await loadMod("tc-docs/home-crew.js"),
     { restSays } = await loadMod("tc-docs/home-cloud.js"),
     row = (stands) => ({ id: "c1", name: "Refund email", stands, note: null, repo: null }),
     { line } = crewOf({ agents: [], cloud: [row(null)] }, { agents: [], cloud: [row("blocked")] });

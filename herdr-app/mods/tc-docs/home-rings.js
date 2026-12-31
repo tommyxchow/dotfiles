@@ -44,7 +44,6 @@ export class HomeRings {
     this.tall = new Map(); // How tall each part is, by its name.
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
     this.given = new Set(); // The parts `spot` was told of.
-    this.tails = new Map(); // By a ring's key, see `measured`.
     this.glints = new Map(); // Where the light on a part's ponds is, each { key, up, left } from its end.
     this.waits = Infinity; // When it looks next.
     this.told = []; // What `changed` compares with.
@@ -59,12 +58,6 @@ export class HomeRings {
   spot(part, make, cx) {
     this.given.add(part);
     this.spots.set(part, make);
-    this.soon(cx);
-  }
-  // How wide what stands after a mark came out, which says where the mark is.
-  measured(key, wide, cx) {
-    if (this.tails.get(key) === wide) return;
-    this.tails.set(key, wide);
     this.soon(cx);
   }
   // Starts a part's draw. What it gives puts one thing under the last, with those of its marks that turn, each { key, mid, left, under }: `mid` is

@@ -1,8 +1,8 @@
-// The agent cards, through the whole Agents page.
+// The card that opens on an agent on Home, and what's read for it, through the whole page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { host, find, findAll, kids, loadMod, style, text } from "../../test/fake-host.mjs";
+import { host, find, findAll, loadMod, style, text } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 import { ringsIn } from "../../test/rings.mjs";
 
@@ -44,7 +44,7 @@ const RUN = "https://github.com/o/r/actions/runs/7",
 async function home(agents, { found = {}, words = {}, open = true, shared, ...state } = {}) {
   const asked = [],
     page = await homePage({
-      page: "agents",
+      page: "home",
       panes: [PAGE],
       agents: agents.map(({ address }) => ({ address, pane: `pane-${address}` })),
       terminals: agents.map(({ address }) => ({ address, state: "live", labels: {}, turn: 1 })),
@@ -77,10 +77,10 @@ async function home(agents, { found = {}, words = {}, open = true, shared, ...st
   // What an agent has in front of it is on the card that opens on its own, and only one that's open is looked at. Here all of them count as open.
   if (open) cards.live = () => true;
   const opened = (name) => {
-    cards.on = `home-${name}`;
+    cards.on = `crew-${name}`;
     cards.warm = true;
     cards.had.clear();
-    return find(page.draw(), `home-${name}-inside`);
+    return find(page.draw(), `crew-${name}-inside`);
   };
   const at = (id) => (id.startsWith("look-") ? find(opened(id.slice(5)), id) : page.at(id));
   return {
@@ -97,72 +97,23 @@ async function home(agents, { found = {}, words = {}, open = true, shared, ...st
     },
   };
 }
-// The agent's icon on its steps, whose id has the card's width in it.
-const walker = (page, id) => findAll(page.draw(), (n) => new RegExp(`^walker-\\d+-${id}$`).test(n.elementId ?? ""))[0];
-const cards = (page) => findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 
-test("a card says what its agent is for, what it's doing, what it finished and where it is", async () => {
-  const since = Date.now() - 65 * 60_000;
-  const page = await home([
-    agent("nav", "working", {
-      task: "A calmer menu",
-      says: "Moving the menu",
-      finished: { title: "The menu has a test", at: new Date().setHours(0, 33) },
-      since,
-    }),
-  ]);
-  await page.tick();
-  assert.equal(
-    text(page.at("face-nav")),
-    `nav${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild`,
-  );
-});
-
-test("the name of one that waits on you is red on its card, over what it's for or as the title, and no other is", async () => {
+test("in the table the name of one that waits on you is red, and no other is", async () => {
   const theme = new Proxy(
-    {},
-    { get: (_all, key) => (key === "look" ? undefined : key === "needs_count" ? "#ff0011" : "#808080") },
+      {},
+      { get: (_all, key) => (key === "look" ? undefined : key === "needs_count" ? "#ff0011" : "#808080") },
+    ),
+    agents = [
+      agent("menu", "blocked", { task: "Stop the flicker" }),
+      agent("asks", "blocked"),
+      agent("open", "working", { needs: true }),
+      agent("calm", "working", { task: "Tidy up" }),
+    ],
+    page = await home(agents, { theme, height: 2000, page: "agents" });
+  assert.deepEqual(
+    agents.map(({ address }) => style(page.at(`name-${address}`), "text_color") === "#ff0011"),
+    [true, true, true, false],
   );
-  const agents = () => [
-    agent("menu", "blocked", { task: "Stop the flicker" }),
-    agent("asks", "blocked"),
-    agent("open", "working", { needs: true }),
-    agent("calm", "working", { task: "Tidy up" }),
-  ];
-  const reds = async (more) => {
-    const all = agents(),
-      page = await home(all, { theme, height: 2000, ...more }),
-      isRed = (n) => n.calls?.some(([how, [color]]) => how === "text_color" && color === "#ff0011");
-    return all.map(({ name }) =>
-      findAll(page.at(`face-${name}`), isRed)
-        .map(text)
-        .join(),
-    );
-  };
-  assert.deepEqual(await reds(), ["menu", "asks", "open", ""]);
-  // With the character first, that one's name stays as it is, also as the title.
-  const turned = { "tc.names.first": true, "tc.side.animals": { menu: "wolf", asks: "wolf" } },
-    names = await reds({ shared: turned });
-  assert.deepEqual(names, ["menu", "asks", "open", ""]);
-  // The same names on the Agents page, however you have it drawn.
-  for (const shown of ["steps", "table"]) {
-    const page = await home(agents(), { theme, height: 2000, page: "agents" });
-    page.click(`agents-view-${shown}`);
-    const said = agents().map(({ name, address }) => [
-      name,
-      style(page.at(`name-${address}`), "text_color") === "#ff0011",
-    ]);
-    assert.deepEqual(
-      said,
-      [
-        ["menu", true],
-        ["asks", true],
-        ["open", true],
-        ["calm", false],
-      ],
-      shown,
-    );
-  }
 });
 
 test("the card that opens has the whole sentences of what the agent said last, and nothing asks GitHub for one with no run", async () => {
@@ -171,7 +122,7 @@ test("the card that opens has the whole sentences of what the agent said last, a
       talks: `● The menu keeps its place now. ${"It took a while to find out why it moved, ".repeat(9)}so it's slow.`,
     },
   });
-  page.it.cards.opens("home-talks");
+  page.it.cards.opens("crew-talks");
   page.opened("talks");
   await page.settle();
   assert.match(text(page.opened("talks")), /Last saidThe menu keeps its place now\.(?! It)/);
@@ -179,15 +130,13 @@ test("the card that opens has the whole sentences of what the agent said last, a
   assert.deepEqual([page.asked.length, page.at("look-talks")], [0, null]);
 });
 
-test("the latest report on a finished worker agrees with the face on Agents", async (t) => {
+test("the latest report on a finished worker agrees with its row on Agents", async (t) => {
   const { tell } = await loadMod("../shared/tell.js"),
     worker = agent("reads", "idle", { group: "done", steps: null }),
-    page = await home([worker]);
+    page = await home([worker], { page: "agents" });
   t.after(() => globalThis.tcTold.by.delete(WORK));
   tell(WORK, { at: Date.now() + 1000, agents: [worker], loose: [] }, { quiet: true });
-  assert.match(text(page.at("group-done")), /Finished/);
-  assert.doesNotMatch(text(page.at("face-reads")), /Working|Waiting|Nothing new/);
-  assert.match(text(page.opened("reads")), /Finished/);
+  assert.match(text(page.at("work-reads")), /Finished/);
 });
 
 test("a card that's open says what's true now, of which the page is told without being drawn", async () => {
@@ -275,54 +224,28 @@ test("a card opened after a turn has that turn's last words, which the page wasn
   try {
     page.draw();
     tell(WORK, { at: Date.now() + 1000, agents: [{ ...was, said: "Of this turn." }], loose: [] }, { quiet: true });
-    cards.on = "home-ended";
+    cards.on = "crew-ended";
     cards.warm = true;
-    assert.match(text(find(page.it.views.views.get("cards").entity, "home-ended-inside")), /Of this turn\./);
+    assert.match(text(find(page.it.views.views.get("agents").entity, "crew-ended-inside")), /Of this turn\./);
   } finally {
     globalThis.tcTold.by.delete(WORK);
   }
 });
 
-test("Shipped is said once on the face, keeping real titles and a new step after shipping", async () => {
-  const steps = stepsOf({ done: ["build", "shipped"] }),
-    page = await home([
-      agent("again-on-it", "working", { steps }),
-      agent("blue", "shipped", { steps, name: "Blue", since: null }),
-      agent("label", "shipped", { steps, task: "Shipped" }),
-      agent("resumed", "shipped", { steps: stepsOf({ now: "build", done: ["shipped"] }) }),
-      agent("active", "working", { steps: stepsOf({ now: "build", done: ["shipped"] }) }),
-    ]);
-  assert.equal(text(walker(page, "again-on-it")) + text(page.at("ahead-again-on-it")), "");
-  for (const grouped of [false, true]) {
-    if (grouped) page.click("agents-by-project");
-    for (const width of [1490, 390]) {
-      page.docs.width = width;
-      const face = page.at("face-blue");
-      assert.equal(text(face).match(/Shipped/g)?.length, 1, text(face));
-      assert.ok(find(face, "step-blue-shipped"));
-      assert.equal(text(page.at("title-label")), "Shipped");
-      assert.equal(text(page.at("step-resumed")), "Build");
-      assert.equal(text(page.at("step-active")), "Build");
-    }
-  }
-  assert.match(text(page.opened("blue")), /PlanBuildReviewUATShipped/);
-});
-
-test("one agent has one ring at most on Home and in each view of Agents, whatever it's at", async () => {
+test("one agent has one ring at most on Home and on Agents, whatever it's at", async () => {
   const steps = stepsOf({ now: "review", done: ["plan", "build"] }),
     states = ["working", "waiting", "blocked", "wrong", "done", "idle"];
   for (const state of states)
     for (const known of [steps, null]) {
       const one = [agent("nav", state, { steps: known, wrong: state === "wrong" })],
-        rings = { home: ringsIn((await home(one)).at("face-nav")) };
-      for (const shown of ["cards", "steps", "table"]) {
-        const page = await home(one, { height: 2000, page: "agents" });
-        page.click(`agents-view-${shown}`);
-        rings[shown] = ringsIn(findAll(page.draw(), (n) => /^(face|work)-nav$/.test(n.elementId ?? ""))[0]);
-      }
+        rings = {
+          home: ringsIn((await home(one)).at("crew-nav-place")),
+          agents: ringsIn((await home(one, { page: "agents" })).at("work-nav")),
+        };
       for (const [view, count] of Object.entries(rings)) {
         assert.ok(count <= 1, `${count} rings for ${state} in ${view}`);
-        if (state === "working") assert.equal(count, 1, `${state} in ${view}, ${known ? "with" : "no"} steps`);
+        if (state === "working" && view === "agents")
+          assert.equal(count, 1, `${state} in ${view}, ${known ? "with" : "no"} steps`);
       }
     }
 });
@@ -395,12 +318,6 @@ test("one whose look keeps failing is asked for ever more rarely", async () => {
   assert.deepEqual(at, [0, 30, 90, 210, 450, 750]);
 });
 
-test("a card opens its agent", async () => {
-  const page = await home([agent("nav")]);
-  page.click("agent-nav-card");
-  assert.deepEqual(host.ran.at(-1).slice(0, 2), ["pane.focus", { pane: "pane-nav" }]);
-});
-
 test("every color on the cards is one Herdr can read, in the real themes", async () => {
   const wrong = new Set(),
     found = {
@@ -460,60 +377,4 @@ test("while one look is under way no other starts, and one that never came back 
   assert.equal(asks, 1);
   await later(31_000, page.tick);
   assert.equal(asks, 2);
-});
-
-test("a card is as tall as what it says and as the one beside it, and the agent does what its animal does at work, but not asleep", async () => {
-  const page = await home(
-      [
-        agent("short", "working", { says: "Moving the menu", animal: "wolf" }),
-        agent("beside", "working", {
-          task: "A calmer menu that keeps its place while you sign in, on every page and at every size",
-          says: "Go on",
-        }),
-        agent("naps", "idle", { animal: "cat", steps: stepsOf({ now: "review", done: ["build"] }) }),
-        agent("other"),
-        agent("bare", "blocked", { steps: null, says: "Which one?", animal: "bear" }),
-      ],
-      { width: 1000 }, // Two of them to a row.
-    ),
-    tall = (name) => find(page.draw(), `face-${name}`).calls.find(([call]) => call === "h")[1][0],
-    does = (name) =>
-      /animal-(\S+)\.svg/.exec(findAll(walker(page, name), (n) => /animal-/.test(n.arg ?? ""))[0].arg)[1];
-  assert.equal(tall("short"), tall("beside"));
-  assert.ok(tall("bare") < tall("short"), "no empty band");
-  assert.deepEqual(["short", "bare", "naps"].map(does), ["wolf-howls", "bear-calls", "cat-naps"]);
-});
-
-test("a hat stays clear of the last line of what its card says", async (t) => {
-  const { LINE } = await loadMod("../shared/agent-card.js"),
-    { AGENT_Y, walkerOf } = await loadMod("tc-docs/home-style.js"),
-    { reaches } = await loadMod("../shared/figure.js");
-  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 26, 12).getTime() });
-  for (const animal of ["dolphin", "wolf", "bear", "cat"]) {
-    const it = agent("bare", "blocked", { steps: null, says: "Which one?", animal }),
-      page = await home([it], { width: 1000 }),
-      tall = find(page.draw(), "face-bare").calls.find(([call]) => call === "h")[1][0],
-      { size, under } = walkerOf(it),
-      words = AGENT_Y + LINE + 6 + LINE, // Its title and one line.
-      hat = tall - AGENT_Y + under - size - reaches(it, size);
-    assert.ok(hat - (words - 3) >= 6, `${animal}: ${hat - (words - 3)}px`);
-  }
-});
-
-test("a row's cards end where the page does and never past it, or the last one goes to a line of its own", async () => {
-  const { AGENT_GAP, alone, layoutOf } = await loadMod("tc-docs/home-style.js"),
-    page = await home(["a", "b", "c", "d"].map((name) => agent(name)));
-  // Zoomed, a page is part of a px wider.
-  for (const width of [900, 900 / 1.1, 1000 / 0.9, 1200 / 1.25, 1301]) {
-    page.docs.width = width;
-    const { main } = alone(layoutOf(width, page.docs.height)),
-      row = findAll(page.draw(), (n) => style(n, "flex_wrap") && find(n, "face-a")).at(-1),
-      wides = kids(row).map(
-        (card) => findAll(card, (n) => typeof style(n, "w") === "number").map((n) => style(n, "w"))[0],
-      );
-    let across = 1;
-    while (across < 4 && (across + 1) * Math.min(...wides) + across * AGENT_GAP <= main) across++;
-    const all = wides.slice(0, across).reduce((sum, wide) => sum + wide, (across - 1) * AGENT_GAP);
-    assert.ok(all <= main && all > main - 1, `${width}: ${all} of ${main}`);
-  }
 });

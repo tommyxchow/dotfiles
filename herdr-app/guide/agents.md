@@ -88,7 +88,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
 
 - **What an agent is for comes from its `tc.goal` label**, one plain line HQ sets when it starts a worker, then its plan's title, then
   its pull request's. With none of them a card leads with the session's name, and nothing is guessed.
-- **An animal's name is only on a card.** A row in Steps, the Table, Home or the sidebar has the animal itself. One in the cloud or without a terminal has the same row, and names its project as any does (`placeOf`).
+- **An animal's name is only on a card.** A row in the table on Agents, on Home or in the sidebar has the animal itself. One in the cloud or without a terminal has the same row, and names its project as any does (`placeOf`).
 - **A card about an agent has the same parts in the same order, whatever program it runs**: who it is and what it's for, its doc, what it's doing now, its steps,
   its branch and changes, its last words, what it used and how full it is, and last what runs it, like "GPT-6.3 Astra · high · OpenCode" (`shared/model-name.js`). What a program
   can't say is left out. Between two parts is 8, and 4 or less inside one. The Kitchen sink has one of each kind side by side, under "The card of each kind".

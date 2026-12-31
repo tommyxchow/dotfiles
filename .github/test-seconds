@@ -172,7 +172,7 @@
 9 5 herdr-app/kitchen-page.test.mjs
 9 4 .claude/hooks/lasting-wish.test.sh
 8 19 herdr-app/mods/tc-docs/onward.test.mjs
-8 11 herdr-app/mods/tc-docs/home-cards.test.mjs
+8 11 herdr-app/mods/tc-docs/home-crew.test.mjs
 8 8 plugins/tc/skills/uat/walk.test.mjs
 8 1 plugins/tc/skills/hq/sleep-now.test.sh
 7 14 herdr-app/mods/tc-side/hills-moves.test.mjs

@@ -4,14 +4,12 @@ The two pages about today: what each section is and which file draws it. A page 
 
 ## What's on them
 
-- **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
+- **Its Home and Agents parts**: `home-page.js` lists what Home shows and Agents, which is a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and each `home-<name>.js` draws one of them or a few that go together. The largest is `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in the groups of `GROUPS` in `asked-one.js`, which are the board's columns too but for "New since you looked": what's new leads Finished there; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed, where one you closed opens again only for something that wasn't in it then, `staysShut` in `shared/stays-shut.js`, as the Inbox and the groups under Agents do too; how many each shows is `ROWS.asked` in `home-style.js`), with `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-landed.js` (what went live today that nobody asked for, under Finished with your requests) and `asked-pictures.js` (the picture an open one shows). `SECTIONS` says
   where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each, and with none in it the wide one has the whole page.
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
-  An agent's card, on the Agents page, says
-  what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its animal
-  does its move twice as it comes to a step, and then holds still (`figure-moves.js`). Home has each agent once: `home-agents.js` stands them in a landscape like the sidebar's hills, the five steps as places along it,
+  Home has each agent once, with what it's doing under its name (`home-crew.js`): `home-agents.js` stands them in a landscape like the sidebar's hills, the five steps as places along it,
   with every session at the step its work is at and what it's doing under its name, HQ at the left end, what's ready but not pushed under "To ship", and those with no known steps under "Other".
   Each step has a mark of its own on the land, a plan on a board, a house's frame, a lookout, a gate, crates and a boat, so one with nobody is still a place and not an empty line. They stand the way
   that's least tall (`laidIn`): beside each other, in rows, or wrapped like words. All of it is one landscape (`home-land.js`): the first row has the sky, the firs and, at its right end, the bay with San Francisco behind it, as the sidebar has it (`tc-side/hills-city.js` for both), and each row

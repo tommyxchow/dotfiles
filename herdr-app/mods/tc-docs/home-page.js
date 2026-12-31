@@ -1,8 +1,8 @@
 // Home and Agents, two of the pages that take turns in one place (shared/pages.js). Home is what needs you, what your
-// agents are on and how the day went, and Agents is every agent, as cards or as a table of their steps. Both work with
+// agents are on and how the day went, and Agents is every agent in a table. Both work with
 // one session as they do under HQ. main.js makes one of these and draws with it in place of a doc.
 //
-// To change it: SECTIONS is what Home shows and in which order, VIEWS what Agents switches between, and home-style.js
+// To change it: SECTIONS is what Home shows and in which order, and home-style.js
 // every size. What the agents are doing comes from the sidebar (shared/home-data.js), so both say the same.
 
 import { div } from "gpui-kit";
@@ -19,7 +19,7 @@ import { Dates } from "./activity-dates.js";
 import { AskedDays } from "./asked-dates.js";
 import { REQUESTS } from "./asked-board.js";
 import { HeldList, Resting } from "./shared/held-list.js";
-import { agents, busy, cards, crewOf } from "./home-cards.js";
+import { agents, busy, crewOf } from "./home-crew.js";
 import { cloudAgents, homeOf } from "./home-cloud.js";
 import { background, cloudRows, ended, finished, hqRow, liveNames } from "./agents-extra.js";
 import { bareLand, hasWords, stepOf } from "./home-agents.js";
@@ -37,10 +37,12 @@ import {
   heading,
   HIDDEN,
   START,
+  START_PAD,
   agentProject,
   awayButton,
   onAgents,
   onHeadline,
+  PROJECT_PAD,
   projectButton,
   section,
   startButton,
@@ -48,13 +50,13 @@ import {
 import { daysOf, repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { FirstLand, HomeSkeleton, isLate } from "./home-skeleton.js";
-import { loose, steps } from "./home-steps.js";
+import { loose } from "./home-loose.js";
 import { table } from "./home-table.js";
 import { activity, commits, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
 import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
-import { hung, switchPx, switcher } from "./shared/buttons.js";
+import { hung } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
 import { ASK_OPEN, KEEP_DAYS, dayOf, uncarded } from "./shared/activity.js";
@@ -98,7 +100,7 @@ import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
 import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { HEAD as HEAD_TALL, MELTS } from "./shared/page-edge.js";
-import { down, goesFree, standsAt, staysAt } from "./shared/stays-down.js";
+import { down, standsAt, staysAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor, laps, partOf } from "./shared/stalls.js";
 
@@ -149,8 +151,6 @@ const APART = new Map([
   [board, hasAsked], // In that one's place, for as long as they're a board.
   [agents, ({ work }) => work && !work.stale],
   // The Agents page's, one of the three.
-  [cards, (view) => view.crew.all.length > 0],
-  [steps, (view) => view.crew.all.length > 0],
   [table, (view) => view.crew.all.length > 0],
 ]);
 // What each of the ones over the requests is made of, and they themselves, so a press in one of them doesn't draw the others until the page is quiet
@@ -188,8 +188,7 @@ function newsOf(part, view, minute) {
 // And the rest are lists. What each says is worked out with the page, by `part(view)`, so an empty one has no view. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
 const isList = (part) => !OWN.has(part) && !APART.has(part);
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
-const WIDER_LEAST = 100, // Less than about a step's column to gain, and the table only looks out of line with the page. On a half window it's 48.
-  ON_AGENTS = "loose-agents",
+const ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that.
 let scoped = null;
@@ -241,13 +240,6 @@ function logHere(log) {
     };
   return scoped.log;
 }
-const VIEWS = [
-  { id: "cards", label: "Cards", draw: cards },
-  { id: "steps", label: "Steps", draw: steps },
-  { id: "table", label: "Table", draw: table },
-];
-const VIEW = "agents.view",
-  viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
 // last said counts as old.
 const AWAKE_MS = 3000;
@@ -603,13 +595,6 @@ export class HomePage {
     )
       asksFor("Home's rows, held under the pointer", cx);
   }
-  pick(id) {
-    localStorage.setItem(VIEW, id);
-    this.cards.reset();
-    goesFree(this.scrolls.get(AGENTS));
-    this.scrolls.get(AGENTS).scroll_to_item(0);
-  }
-
   // Your requests as a list, as a board, or the other list of work in their place.
   viewAs() {
     return this.lent?.as ?? askedAs(this.other.source());
@@ -1202,11 +1187,10 @@ export class HomePage {
     };
   }
 
-  // Only local workers have cards, steps and a table. Leave their count out until the sidebar has answered.
+  // Only local workers are in the table. Leave their count out until the sidebar has answered.
   agents(t, view, cx) {
     const { at, work, crew } = view,
       room = at.two ? at.main + at.gap + at.side : at.main,
-      shown = viewOf(localStorage.getItem(VIEW)),
       any = crew.all.length > 0,
       under = {
         ...view,
@@ -1227,12 +1211,7 @@ export class HomePage {
       away = elsewhere(stuck, agentProject);
     const head = (t) => {
       const mine = this.within(t, view); // Its presses draw the page, where its own `cx` would draw the heading alone.
-      const both =
-          textPx("Agents", at.headline) +
-          24 +
-          textPx(START, TEXT) +
-          20 +
-          (any ? 24 + byProjectPx() + switchPx(VIEWS.map((one) => one.label)) : 0),
+      const both = textPx("Agents", at.headline) + 24 + textPx(START, TEXT) + 20 + (any ? 24 + byProjectPx() : 0),
         fits = both + 18 + textPx(stands, LEAD) <= room,
         beside = this.rest.keep("agents-beside", fits, room),
         line =
@@ -1256,16 +1235,7 @@ export class HomePage {
           .gap(12)
           .flex_none()
           .child(startButton(t))
-          .when(any, (el) =>
-            el.child(projectButton(t, mine)).child(
-              switcher("agents-view", VIEWS, shown.id, t, (id) =>
-                mine.onPage((cx) => {
-                  this.pick(id);
-                  cx.notify();
-                }),
-              ),
-            ),
-          ),
+          .when(any, (el) => el.child(projectButton(t, mine).mr(-PROJECT_PAD))),
         says = line ? [line] : [],
         across = () => h_flex().gap(24).items_center().justify_between();
       // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
@@ -1286,26 +1256,15 @@ export class HomePage {
               .gap(12)
               .items_start()
               .child(v_flex().gap(4).min_w(0).child(name).children(says))
-              .child(pick.flex_wrap().max_w(room));
+              .child(pick.flex_wrap().max_w(room).ml(-START_PAD));
     };
-    // Only the Steps table reaches into the margins, where there's room for it to gain by. Its switch and the other sections stay put.
     const draw = (part) => {
+      const el = this.part(t, under, part, cx);
       // The agents have their rings turned over them, by the box that's as wide as they are.
-      const turned = (el) => (el && part === shown.draw ? this.turns.over(t, part.name, el) : el);
-      if (part !== steps || at.full - room < WIDER_LEAST) return turned(this.part(t, under, part, cx));
-      const wide = this.part(t, { ...under, at: { ...at, main: at.full } }, part, cx);
-      return (
-        wide &&
-        div()
-          .id("steps-wide")
-          .ml(at.edge - at.left)
-          .w(at.full)
-          .flex_none()
-          .child(turned(wide))
-      );
+      return el && part === table ? this.turns.over(t, part.name, el) : el;
     };
     const apart = at.short ? 12 : 20,
-      named = [hqRow, shown.draw, background, cloudRows, finished],
+      named = [hqRow, table, background, cloudRows, finished],
       // What's over the agents is measured as one, which says where they start.
       [hq, drawn, ...rest] = named.map(draw),
       below = [...rest, this.part(t, under, loose, cx, ON_AGENTS)].filter(Boolean),
@@ -1331,7 +1290,7 @@ export class HomePage {
       gap: 0,
       height: view.height,
       from: () => this.scrolls.get(AGENTS).offset().y,
-      parts: ["agents-over", shown.draw.name],
+      parts: ["agents-over", table.name],
     };
     const column = (...children) => v_flex().w(room).flex_none().children(children.filter(Boolean)),
       // While the bars are up they stand for HQ's row too.
@@ -1386,7 +1345,6 @@ export class HomePage {
         page.width,
         page.height,
         settings().zoom,
-        id === AGENTS && viewOf(localStorage.getItem(VIEW)).id,
         id === AGENTS && this.byProject, // On Home only the agents section changes. Its own news covers that.
         only(),
       ].join(" "),

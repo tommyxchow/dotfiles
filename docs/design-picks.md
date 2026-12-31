@@ -238,6 +238,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 - **Won:** 168a, a bit of each section, with a page for the whole of it. 178a, an agent's card shows what it's looking at and one line on what it's doing. 179a, Activity is one line a row with the rest on hover.
 - **Lost:** one long page, a wall of agents, cards full of an agent's last words, and two lines a row.
+- **Since, Agents is one table:** 12/31, 37a. Its cards and its wide steps went, with the switch between the three. The small steps on Home's landscape and in the sidebar stay.
 - **Why:** the first card "feels a bit too cluttered". I wanted a "kinda cool interface that lets u basically see what each agent is doing". The mockups: "loving the dashboard mockups it's looking so freakin awesome".
 - **Since:** 12/27, question 483. Every project on Home keeps its own board, requests and counts, beside the view of all of them.
 - **Source:** 12/20, `home-page`. Live, agent cards included.

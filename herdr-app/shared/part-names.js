@@ -220,7 +220,6 @@ export const PARTS = {
     forward: "Forward",
     retry: "Try again",
     "from-*": "Docs' list: go to a doc's session",
-    "agents-view-*": "Agents: cards, steps or a table",
     "agents-by-project": "Home and Agents: group agents by project",
     "agents-start": "Home, Today and Agents: start an agent",
     "agents-hq": "Agents: go to HQ",

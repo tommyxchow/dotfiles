@@ -2953,21 +2953,6 @@ test("what a session's last words ask is read off its terminal once a turn", asy
   assert.equal(await read(), null);
 });
 
-test("a status in words says since when, past midnight by the day, and leaves out a time that doesn't fit", async () => {
-  const { clock, day } = await loadMod("../shared/format.js"),
-    { statusPx, statusWords } = await loadMod("../shared/steps-view.js"),
-    { dress } = await loadMod("../shared/look.js"),
-    MIN = 60_000,
-    now = Date.now(),
-    says = (state, ago, width) =>
-      text(statusWords(dress(theme()), "nav", { state, steps: null, since: now - ago }, { width, now }));
-  assert.equal(says("blocked", 65 * MIN), `Needs you${clock(now - 65 * MIN)}`);
-  assert.equal(says("working", 65 * MIN), `Working${clock(now - 65 * MIN)}`);
-  assert.equal(says("blocked", 11 * 60 * MIN), `Needs you${clock(now - 11 * 60 * MIN)}`, "past midnight too");
-  assert.equal(says("blocked", 72 * 60 * MIN), `Needs you${day(now - 72 * 60 * MIN)}`);
-  assert.equal(says("blocked", 24 * 60 * MIN, statusPx(0)), "Needs you", "Yesterday has no room there");
-});
-
 test("live work goes by when it shipped, and neither a later turn nor a doc moves that", async () => {
   const MIN = 60_000,
     now = Date.now(),

@@ -1,4 +1,4 @@
-// What the card that opens on an agent on Home (home-cards.js) has fetched for it: the jobs of the CI run it waits on, which look.mjs
+// What the card that opens on an agent on Home (home-crew.js) has fetched for it: the jobs of the CI run it waits on, which look.mjs
 // asks GitHub for, and its last words. With no card open nothing is asked. The one whose card opens comes first and then the others
 // on the page, since the pointer going on to them has their cards up at once.
 

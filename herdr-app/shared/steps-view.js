@@ -3,7 +3,7 @@
 // faint small dot, planned or not, so there are always five. The one it's at has the mark of how the work stands (`face`), so nothing beside the steps says it again: a ring that turns
 // while it works, one of separate dots while something runs in the background, a red dot while it needs you, a disc with an × where it went wrong and a plain ring at rest. What CI came to is the last one's own mark, once the work is live: a disc with a check in it once it passed, a ring of dots while it
 // runs and a dash where GitHub had no machine for it. A bare check there ran on from the line, and the two read as one bent line. Where it failed that's an ×, whatever step the work is at. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
-// The hover card and the table on Agents have them large, with a check inside each one that's done, a slash through one it skipped, and each one's name with it. Only the size and
+// The hover card has them large, with a check inside each one that's done, a slash through one it skipped, and each one's name with it. Only the size and
 // the room between them differ, so marks learned in one place read the same in the next. When the work moves on under your eyes, the ring slides to
 // its new step once the last one has its check, and the line fills in behind it. While an agent works that ring turns (stepRing). Any other time it's simply there (`walks` in motion.js). The colors are the look's (look.js).
 
@@ -12,7 +12,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { clock, day } from "./format.js";
 import { textPx } from "./lines.js";
-import { TEXT, lookOf, textStyle, typeSize } from "./look.js";
+import { lookOf, textStyle, typeSize } from "./look.js";
 import { HELD, isStill } from "./motion.js";
 import { STEPS, badCi, nameOf, whereOf } from "./steps.js";
 import { LIVE, canTurn, stateColor, stateMark, stateName, stateWords, turningRing } from "./work-states.js";
@@ -42,14 +42,10 @@ const MOVES = { duration: 320, delay: CHECKED_MS, easing: "ease-out" };
 // While an agent works the ring of the step it's at turns, as the mark of one at work does everywhere (work-states.js), and the line stands still: it
 // says "here, now" and never how far along it is. A light that ran on to the next step read as progress nobody had measured (Tommy, 12/26).
 
-// The room a row gives its five: ROW_PX at the end of an agent's name in the sidebar, and STATUS_PX under its status in words on Agents. All leave whole px between marks.
-// STATUS_PX holds the longest status with the longest time, "Waiting for CI 12:47am". The name comes first, so where it would have
-// less than NAME_PX the status has less: enough for "Needs you 12:47am", then for "Finished 12:47am".
+// The room a row gives its five at the end of an agent's name in the sidebar, which leaves whole px between marks, and STATUS_PX is what a status
+// in words takes: the longest, "Waiting for CI", with room beside it.
 export const STATUS_PX = 164,
   ROW_PX = 72;
-const LESS = [STATUS_PX, 148, 132],
-  NAME_PX = 225;
-export const statusPx = (room) => LESS.find((px) => room - px >= NAME_PX) ?? LESS.at(-1);
 // How tall the small ones are, and where the middle of step `i` is in `room` px, which the first and the last mark fill to its edges.
 export const STEPS_H = SMALL.box;
 export const middleOf = (i, room, { box } = SMALL) => Math.round(box / 2 + (i * (room - box)) / (STEPS.length - 1));
@@ -70,28 +66,15 @@ export const sinceOf = ({ state, steps, since, shippedAt }) =>
 // A clock time, and after half a day the day.
 export const whenOf = (at, now) => (now - at < CLOCK_MS ? clock(at) : day(at, { now }));
 
-// Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and when that began, "Review 7:40am".
-// With no steps it's the state by name, and since when that is, "Finished 2:12am". `began` is the step's own time and `since` the state's, which
-// moves with every turn, so one is never said for the other: a step nobody saw begin has no time.
-// This goes over the steps or beside them, where there's room, and it reads without color. `width` is what it takes. `mark` false is for words whose
-// steps stand right by them, since those have the state's mark: one agent has one ring in any one view.
+// Where an agent's work stands, in words, the same wherever it shows: its state's mark and the step it's at. With no steps it's the state by name.
+// It reads without color. `width` is what it takes. `mark` false is for words whose steps stand right by them, since those have the state's mark:
+// one agent has one ring in any one view.
 const MARK = 14,
   APART = 4;
-export function statusWords(
-  t,
-  id,
-  { state, steps, since = null, began = null, quiet = "" },
-  { width = STATUS_PX, now = Date.now(), mark = true, turned = false } = {},
-) {
+export function statusWords(t, id, { state, steps }, { width = STATUS_PX, mark = true } = {}) {
   const byStep = whereIn(steps, state),
-    { name, isOn } = byStep ?? { name: stateName(state) ?? "", isOn: false },
-    from = isOn ? began : since,
+    { name } = byStep ?? { name: stateName(state) ?? "" },
     loud = !byStep && (state === "blocked" || state === "wrong");
-  const when = from ? whenOf(from, now) : "",
-    lead = mark ? MARK + APART : 0,
-    fits = (says) => says && lead + APART + textPx(name, TEXT) + textPx(says, TEXT) <= width,
-    // One that gets nowhere says that instead.
-    end = fits(quiet) ? quiet : fits(when) ? when : "";
   return (
     h_flex()
       .id(`status-words-${id}`)
@@ -106,7 +89,7 @@ export function statusWords(
             .w(MARK)
             .flex_none()
             .justify_center()
-            .children(turned ? [] : [stateMark(t, state)].filter(Boolean)),
+            .children([stateMark(t, state)].filter(Boolean)),
         ),
       )
       // Quieter than the agent's name, so a list reads down its names.
@@ -118,38 +101,8 @@ export function statusWords(
           .text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted)
           .child(name),
       )
-      // One that gets nowhere stands out from the times of the others.
-      .when(Boolean(end), (el) =>
-        el.child(figures(end, TEXT).text_color(end === quiet ? t.foreground : lookOf(t).faint)),
-      )
   );
 }
-
-// Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
-export const statusBlock = (
-  t,
-  id,
-  { state, steps, since, began, now },
-  { width = STATUS_PX, line = 18, turned = false } = {},
-) =>
-  v_flex()
-    .id(`status-block-${id}`)
-    .w(width)
-    .flex_none()
-    .child(
-      h_flex()
-        .h(line)
-        .items_center()
-        .child(statusWords(t, id, { state, steps, since, began }, { width, mark: !steps, turned })),
-    )
-    .when(Boolean(steps), (el) =>
-      el.child(
-        h_flex()
-          .h(line)
-          .items_center()
-          .child(stepLine(t, id, steps, now, width, { ring: !turned })),
-      ),
-    );
 
 // What each step's mark is, by its size's name, which one says how the work stands now (`on`), and what CI came to where the last one shows it.
 // Only one the work has passed says why, and until then it's a step ahead like the rest. CI has the last one's place once the work is live, and
@@ -412,39 +365,6 @@ function ciMark(t, el, state, { size, ink, green, plain, icon, quiet }) {
   return el.bg(color).child(icon(`mods/tc-side/${sign}.svg`, ink));
 }
 
-export const columnsRoom = (column) => (STEPS.length - 1) * column + LARGE.box;
-// The large ones in a table: every mark is at the left of its column, `column` px wide, and `columnNames` has each name centered
-// over it. `each` can add to a step's own place, like a tooltip, since a mark alone is small to point at.
-export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each = null, turned = false } = {}) {
-  return div()
-    .relative()
-    .w(STEPS.length * column)
-    .h(tall)
-    .flex_none()
-    .child(
-      h_flex()
-        .h(tall)
-        .items_center()
-        .child(stepLine(t, id, steps, now, columnsRoom(column), { large: true, ring: !turned })),
-    )
-    .when(Boolean(each), (el) =>
-      el.children(
-        steps.map((step, i) =>
-          each(
-            step,
-            div()
-              .id(`cell-${id}-${step.id}`)
-              .absolute()
-              .left(i * column)
-              .top(0)
-              .w(column)
-              .h(tall),
-          ),
-        ),
-      ),
-    );
-}
-
 const NAME = typeSize.small;
 // A step's name, `middle` px from the left of what holds it.
 const named = (name, middle) =>
@@ -457,14 +377,6 @@ const named = (name, middle) =>
     .whitespace_nowrap()
     .text_size(NAME)
     .child(name);
-export const columnNames = (steps, column) =>
-  div()
-    .relative()
-    .w(STEPS.length * column)
-    .h(20)
-    .flex_none()
-    .children(steps.map(({ name }, i) => named(name, i * column + LARGE.box / 2)));
-
 // The large ones with each step's name centered under its mark, in `room` px. The first name and the last end at its edges, so the
 // line starts and stops a little inside them. The marks are the same whole px apart in any room, so the last can be up to 3 short of it.
 function endsOf(steps, room) {

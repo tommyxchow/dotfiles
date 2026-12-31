@@ -1,4 +1,4 @@
-// What an agent's little figure does on its card, where it stands on its steps (home-cards.js). It's asleep once the agent
+// What an agent's little figure does on Home, where it stands on its step (home-agents.js). It's asleep once the agent
 // has been idle for a while, and it holds still as it sleeps, since here only work moves. As it comes to a step it does what its animal does at work, twice,
 // and then holds that still (animal-moves.js). Under your pointer one asleep opens an eye. When a job
 // that took hours goes live it hops with its arms up, once, and only if you're there to see it. With less motion asked for

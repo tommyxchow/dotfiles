@@ -51,8 +51,7 @@ export const SCENES = {
   "card-home": ["open-home", "", over("crew-{nav-flicker}")],
   "menu-tab": ["open", "", asked("tab-adopt:tb:{nav-flicker}")],
   "menu-space": ["open", "", asked("space-try")],
-  agents: ["page", "tc-docs.page=agents tc-docs.agents=cards"],
-  steps: ["page", "tc-docs.page=agents tc-docs.agents=steps"],
+  agents: ["page", "tc-docs.page=agents"],
   activity: ["page", "tc-docs.page=activity"],
   analytics: ["page", "tc-docs.page=analytics"],
   docs: ["docs"],
@@ -111,7 +110,6 @@ const CROWDED = [
   "home",
   "rail",
   "agents",
-  "steps",
   "activity",
   "analytics",
   "docs",
@@ -135,8 +133,7 @@ export const SAME = [
       ["Sidebar, in Agents", "home", "agent-{nav-flicker}"],
       ["Home, on top", "home", "needs-agent {nav-flicker}-card"],
       ["Home, in Agents", "home", "crew-{nav-flicker}-face"],
-      ["Agents, as cards", "agents", "agent-{nav-flicker}-card"],
-      ["Agents, as steps", "steps", "work-{nav-flicker}"],
+      ["Agents", "agents", "work-{nav-flicker}"],
       ["Search", "search", "search-agent:{nav-flicker}"],
       ["Its tab", "home", "tab-adopt:tb:{nav-flicker}"],
     ],
@@ -146,7 +143,7 @@ export const SAME = [
     [
       ["Sidebar", "home", "agent-{export-retry}"],
       ["Home", "home", "crew-{export-retry}-face"],
-      ["Agents, as steps", "steps", "work-{export-retry}"],
+      ["Agents", "agents", "work-{export-retry}"],
       ["Search", "search", "search-agent:{export-retry}"],
       ["Its tab", "home", "tab-adopt:tb:{export-retry}"],
       ["Changes and Files", "changes", "session-menu-button"],
@@ -190,17 +187,11 @@ export const SAME = [
       ["Home, your requests", "home", "section-asked", 30],
       ["Activity", "activity", "tc-docs/docs", 300],
       ["Search", "search", "search", 90],
-      ["Agents, as steps", "steps", "section-steps", 90],
+      ["Agents", "agents", "section-table", 90],
       ["Docs list", "docs", "day:Today-fold"],
     ],
   ],
-  [
-    "The five steps",
-    [
-      ["Sidebar", "home", "tc-side/steps-{nav-flicker}"],
-      ["Agents, as steps", "steps", "tc-docs/steps-{nav-flicker}"],
-    ],
-  ],
+  ["The five steps", [["Sidebar", "home", "tc-side/steps-{nav-flicker}"]]],
   [
     "The mark for its state",
     [
@@ -236,8 +227,6 @@ export const SAME = [
   [
     "A switch between views",
     [
-      ["Agents", "agents", "agents-view-cards"],
-      ["Docs list", "docs", "view-day"],
       ["Changes", "changes", "compare-branch"],
       ["Changes, the view", "changes", "view-reader"],
       ["Files", "files", "view-files"],

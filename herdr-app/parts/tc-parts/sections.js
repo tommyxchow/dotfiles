@@ -58,7 +58,7 @@ import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
 import { groundUnder } from "./side/hills-strip.js";
 import { Usage } from "./side/usage-foot.js";
-import { agents } from "./docs/home-cards.js";
+import { agents } from "./docs/home-crew.js";
 import { needs } from "./docs/home-needs.js";
 import { today } from "./docs/home-today.js";
 import { shadesOf } from "./docs/home-grid.js";
@@ -186,17 +186,7 @@ import { SessionPicker } from "./shared/sessions.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { PALETTE, markFill } from "./shared/space-colors.js";
 import { statusColor } from "./shared/status.js";
-import {
-  STATUS_PX,
-  columnNames,
-  namedSteps,
-  rowEnd,
-  statusBlock,
-  statusPx,
-  statusWords,
-  stepColumns,
-  stepLine,
-} from "./shared/steps-view.js";
+import { STATUS_PX, namedSteps, rowEnd, statusWords, stepLine } from "./shared/steps-view.js";
 import { TabAsks } from "./shared/tab-asks.js";
 import { markedPicture, picture, tabMark } from "./shared/tab.js";
 import { thumbSize, thumbnail } from "./shared/thumbs.js";
@@ -1908,17 +1898,6 @@ const WORKERS = {
         ],
       ];
     }),
-    part("In a table", (t) => [
-      [
-        "Three agents",
-        v_flex()
-          .gap(6)
-          .child(columnNames(STEPS[1][1], 64))
-          .children(
-            [1, 2, 3].map((i) => stepColumns(t, `t${i}`, STEPS[i][1], stepState(STEPS[i][2], STEPS[i][3]), 64)),
-          ),
-      ],
-    ]),
     part("Where it stands, in a word", (t) =>
       [
         ["At a step", "working", STEPS[1][1]],
@@ -1928,38 +1907,8 @@ const WORKERS = {
         ["Waiting", "waiting", null],
         ["Finished", "done", null],
         ["Shipped", "shipped", STEPS[7][1]],
-        ["Gets nowhere", "working", STEPS[1][1], "Quiet 22m"],
-      ].flatMap(([says, state, steps, quiet], i) =>
-        [
-          [says, STATUS_PX],
-          [`${says}, less room`, statusPx(0)],
-        ].map(([says, width]) => [
-          says,
-          statusWords(
-            t,
-            `sw${i}-${width}`,
-            { state, steps, since: Date.now() - 6_480_000, began: Date.now() - 2_400_000, quiet },
-            { width },
-          ),
-        ]),
-      ),
-    ),
-    part("Where it stands", (t) =>
-      [
-        ["At work", "working", STEPS[1][1]],
-        ["Needs you", "blocked", STEPS[2][1]],
-        ["Shipped", "shipped", STEPS[7][1]],
-        ["No steps", "working", null],
-      ].map(([says, state, steps], i) => [
-        says,
-        statusBlock(t, `w${i}`, {
-          state,
-          steps,
-          since: Date.now() - 6_480_000,
-          began: Date.now() - 2_400_000,
-          now: stepState(state === "shipped" ? "idle" : state),
-        }),
-      ]),
+        ["Less room", "blocked", null, 60],
+      ].map(([says, state, steps, width], i) => [says, statusWords(t, `sw${i}`, { state, steps }, { width })]),
     ),
     part(
       "Card about an agent",

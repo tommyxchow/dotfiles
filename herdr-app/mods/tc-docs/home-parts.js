@@ -14,7 +14,7 @@ import { EVERYDAY } from "./shared/lanes.js";
 import { whereOf } from "./shared/steps.js";
 import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { GROUPS, groupOf, headColor, headed, stateName } from "./shared/work-states.js";
+import { headColor, stateName } from "./shared/work-states.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
@@ -33,6 +33,7 @@ export { goToSession as goTo } from "./shared/doc-session.js";
 
 // The tab bar's + menu does the discovery and starts the one you choose.
 export const START = "Start an agent";
+export const START_PAD = 11; // The room on each side of its words (textButton).
 export const startButton = (t) =>
   textButton(
     "agents-start",
@@ -155,28 +156,16 @@ export function heading(t, id, name, many = null, more = null, says = null) {
       ),
     );
 }
-// The agents of the Agents page by how each stands, under the headings the sidebar has and in its order, as [{ id, agents }]. While the pointer is
-// on the page each stays in the group it was in (`was`), so none moves under it. A sidebar from before an update says no `group`.
-export function inGroups({ all, was }, grouped = false, table = null) {
+// The rows of the table on Agents, those that need you first and then the rest, or with `grouped` by project, as [{ id, name, agents }]. While the
+// pointer is on the page each stays in the group it was in (`was`), so none moves under it. `sort` is the table's.
+export function inGroups({ all, was }, grouped, sort) {
   const now = new Map(all.map((agent) => [agent.address, agent])),
-    under = Map.groupBy(was, ({ group, state }) =>
-      table ? (state === "blocked" ? "blocked" : "rest") : (group ?? groupOf(state)),
-    ),
-    groups = (table ? ["blocked", "rest"] : GROUPS).flatMap((id) =>
-      under.has(id) ? [{ id, name: null, agents: under.get(id) }] : [],
-    );
-  // Leave what needs attention at the top. Within a project keep the status order, or the table's chosen sort.
-  const pinned = table ? ["blocked"] : ["blocked", "wrong"];
-  const sections = grouped
-    ? [
-        ...groups.filter(({ id }) => pinned.includes(id)),
-        ...byProject(
-          groups.flatMap(({ id, agents }) => (pinned.includes(id) ? [] : agents)),
-          agentProject,
-          table?.id === "project" && table.down,
-        ),
-      ]
-    : groups;
+    under = Map.groupBy(was, ({ state }) => (state === "blocked" ? "blocked" : "rest")),
+    group = (id) => (under.has(id) ? [{ id, name: null, agents: under.get(id) }] : []);
+  const sections = [
+    ...group("blocked"),
+    ...(grouped ? byProject(under.get("rest") ?? [], agentProject, sort.id === "project" && sort.down) : group("rest")),
+  ];
   // Home counts the whole project, including rows pinned above it here.
   const projects = grouped && Map.groupBy(all, (agent) => agentProject(agent) || EVERYDAY);
   return sections
@@ -207,26 +196,16 @@ export function groupHeading(t, { id, agents, name = null, total = agents.length
           .child(name),
       )
       .child(figures(total, TEXT));
-  const { count, waits } = headed(
-    id,
-    agents.map(({ state, isNew }) => (isNew ? "new" : state)),
-  );
-  const waiting = () => h_flex().gap(4).child(figures(waits, TEXT)).child("waiting");
-  return (
-    h_flex()
-      .id(`group-${id}`)
-      .w_full()
-      .h(20)
-      .flex_none()
-      .gap(8)
-      .items_center()
-      .child(div().map(textStyle.group).text_color(headColor(t, id)).child(stateName(id)))
-      .text_color(t.dim)
-      .children(count === null ? [] : [figures(count, TEXT)])
-      .children(waits && count === null ? [waiting()] : [])
-      // A second count is at the row's end, so the two aren't read as one.
-      .children(waits && count !== null ? [div().flex_1(), waiting().id(`waits-${id}`)] : [])
-  );
+  return h_flex()
+    .id(`group-${id}`)
+    .w_full()
+    .h(20)
+    .flex_none()
+    .gap(8)
+    .items_center()
+    .child(div().map(textStyle.group).text_color(headColor(t, id)).child(stateName(id)))
+    .text_color(t.dim)
+    .child(figures(total, TEXT));
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 

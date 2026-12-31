@@ -91,7 +91,7 @@ export function stepOf({ steps }) {
   const { id } = steps.find(({ at }) => at === "now") ?? { id: null };
   return id === LAST.id ? TO_SHIP.id : (id ?? LAST.id);
 }
-// `was` are they as your pointer came onto the page (crewOf in home-cards.js): till it leaves nobody walks on or has another
+// `was` are they as your pointer came onto the page (crewOf in home-crew.js): till it leaves nobody walks on or has another
 // name, since the room each has goes by those, so nothing moves under it.
 export function standsAt(agents, was = agents, grouped = false) {
   const then = new Map(was.map((agent) => [agent.address, agent])),

@@ -998,21 +998,7 @@ export const SWEEPS = [
     x: [470, 1880],
     y: [120, 1000],
     of: ["tc-docs", "tc-docs rows"],
-    first: [
-      { name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
-      { name: "", what: "run", args: ["tc-docs.agents=cards"], key: "agents" }, // The table is left there after its own turn.
-    ],
-  },
-  {
-    name: "Over the agents' table",
-    page: "home",
-    x: [470, 1880],
-    y: [120, 1000],
-    of: ["tc-docs", "tc-docs rows"],
-    first: [
-      { name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
-      { name: "", what: "run", args: ["tc-docs.agents=table"], key: "agents" },
-    ],
+    first: [{ name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" }],
   },
   {
     name: "Over a week",
