@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boxesIn, cornerSays, misfits, notches, roundInPhoto, tight, tightSays, unlike, zigzags } from "./corners.mjs";
 import { holesInBars } from "./room.mjs";
+import { liveBoxes } from "../win.mjs";
+import { FRAME, ROUND } from "../shared/folded.js";
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 // Draws each as { left, top, wide, tall, round } over the ones before it, and says what they were given.
@@ -21,6 +23,51 @@ function photo(all, width = 200, height = 100) {
 }
 const found = (...all) => misfits(boxesIn(...photo(all))).map(cornerSays);
 const capsule = { left: 10, top: 10, wide: 150, tall: 38, round: 19 };
+
+test("a live corner seven pixels in gives the same advice at double zoom and on a denser screen", () => {
+  for (const [zoom, density] of [
+    [1, 1],
+    [2, 1],
+    [1, 2],
+    [2, 2],
+  ]) {
+    const scale = zoom * density,
+      [frame, shapes] = photo(
+        [
+          { left: 0, top: 0, wide: 100 * scale, tall: 80 * scale, round: 14 * scale },
+          { left: 7 * scale, top: 7 * scale, wide: 40 * scale, tall: 20 * scale, round: 4 * scale },
+        ],
+        100 * scale,
+        80 * scale,
+      );
+    for (const shape of shapes) shape.corners = shape.corners.map((r) => r / scale);
+    const boxes = liveBoxes(frame, shapes, { width: 100 * zoom, height: 80 * zoom, side: 0 }, { zoom });
+    assert.deepEqual(misfits(boxes).map(cornerSays), [
+      "“box 1” has a corner of 4px, 7px inside one of 14px (“box 0”), so 7px would fit",
+    ]);
+  }
+});
+
+test("the sidebar and a clipped pill use the same units as a pane at double zoom", () => {
+  const [frame, shapes] = photo(
+    [
+      { left: 0, top: 0, wide: 440, tall: 200, round: ROUND * 2 },
+      { left: 12, top: 12, wide: 60, tall: 24, round: 12 },
+    ],
+    440,
+    200,
+  );
+  shapes[0].corners.fill(0);
+  shapes[1].corners.fill(999);
+  shapes[1].tall = 16;
+  const panel = { width: 440, height: 200, side: 160 },
+    settings = { zoom: 2, layouts: { tc: { pane_gaps: true } } },
+    [pane, pill, sidebar] = liveBoxes(frame, shapes, panel, settings);
+  assert.equal(pane.corners[0], ROUND);
+  assert.equal(pill.corners[0], 8);
+  assert.deepEqual(sidebar.box, { left: FRAME, top: FRAME, right: 80, bottom: 100 - FRAME });
+  assert.throws(() => liveBoxes(frame, [], { ...panel, height: 100 }, settings), /don't match/);
+});
 
 test("a floating bar's own photo still shows the arrows and count when the text photos miss them", () => {
   const [seen, shapes] = photo(

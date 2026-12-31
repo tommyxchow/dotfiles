@@ -8,7 +8,7 @@ const OFF = 1.5, // Less than this is half a pixel or can't be seen.
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 
 // Each shape's box as { left, top, right, bottom } in the photo, for those that can be seen.
-export function boxesIn({ width, height, data }, shapes) {
+export function boxesIn({ width, height, data }, shapes, scale = 1) {
   const byColor = new Map(shapes.map((shape) => [colorOf(shape.n), shape]));
   for (let p = 0, i = 0; p < width * height; p++, i += 4) {
     const shape = byColor.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
@@ -28,7 +28,7 @@ export function boxesIn({ width, height, data }, shapes) {
     .filter(({ box }) => box)
     .map((shape) => {
       const { left, top, right, bottom } = shape.box,
-        half = Math.min(right - left, Math.max(bottom - top, shape.tall ?? 0)) / 2;
+        half = Math.min((right - left) / scale, Math.max((bottom - top) / scale, shape.tall ?? 0)) / 2;
       // One that ends square though it's round is cut there, by what it scrolls in or by the photo.
       const cut = [
         [left, top],
@@ -59,7 +59,7 @@ export function boxesIn({ width, height, data }, shapes) {
 // corner hides the diagonal too.
 const LEAST_CUT = 4,
   PANE = 200;
-export function roundInPhoto({ width, data }, shapes, round) {
+export function roundInPhoto({ width, data }, shapes, round, scale = 1) {
   return shapes.map((shape) => {
     const { left, top, right, bottom } = shape.box,
       own = colorOf(shape.n),
@@ -67,8 +67,8 @@ export function roundInPhoto({ width, data }, shapes, round) {
         const i = (y * width + x) * 4;
         return ((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]) === own;
       };
-    if (right - left < PANE) return shape;
-    const most = Math.min(round + 1, bottom - top);
+    if (right - left < PANE * scale) return shape;
+    const most = Math.min((round + 1) * scale, bottom - top);
     const corners = [
       [left, top, 1, 1],
       [right - 1, top, -1, 1],
@@ -86,7 +86,12 @@ export function roundInPhoto({ width, data }, shapes, round) {
         [0, dy],
         [dx, dy],
       ].map(([a, b]) => missing((far) => isOwn(x + far * a, y + far * b)));
-      return across >= LEAST_CUT && across <= most && Math.abs(across - down) <= 1 && slant <= across / 2 ? round : 0;
+      return across >= LEAST_CUT * scale &&
+        across <= most &&
+        Math.abs(across - down) <= Math.max(1, scale) &&
+        slant <= across / 2
+        ? round
+        : 0;
     });
     return { ...shape, corners };
   });

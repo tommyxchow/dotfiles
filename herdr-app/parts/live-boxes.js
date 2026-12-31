@@ -71,7 +71,7 @@ export default class Boxed extends Own {
     }
     if (next.n === all.n) return;
     all.n = next.n;
-    const boxes = next.tell ? told() : [];
+    const boxes = next.tell ? { shapes: told(), viewport: globalThis.window?.viewport_size?.() } : [];
     if (next.on !== undefined) Object.assign(all.shapes, { on: next.on, all: [] });
     await writeTextFile(`${appHome()}/boxes-out-${next.n}.json`, JSON.stringify(boxes));
   }

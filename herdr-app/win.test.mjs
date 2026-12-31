@@ -9,7 +9,7 @@ import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng } from "./settle.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { cut, filmStep, goesOn, putIn, savePng, stepOf, withLook } from "./win.mjs";
+import { cornersStep, cut, filmStep, goesOn, putIn, stepOf, withLook } from "./win.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -226,19 +226,54 @@ test("a repeat launch ages only the demo summaries and hands the delay to the fi
   }
 });
 
-test("corners saves only the named photo and leaves a neighboring manifest alone", () => {
-  const dir = tempFolder("corners"),
-    manifest = join(dir, "package.json"),
-    png = encodePng({ width: 1, height: 1, data: Buffer.alloc(4) });
-  writeFileSync(manifest, "{}");
-  for (const name of ["package.png", "other.PNG"]) {
-    const { file } = stepOf(`corners ${join(dir, name)}`, "win32");
-    savePng(file, png);
-    assert.deepEqual(readFileSync(file), png);
+for (const mode of ["off", "timeout", "measured"])
+  test(`corners leaves a neighboring manifest alone and prints a clickable spot with gaps ${mode}`, async (t) => {
+    const home = tempFolder("corners"),
+      manifest = join(home, "package.json"),
+      step = stepOf(`corners ${join(home, mode === "off" ? "package.PNG" : "package.png")}`, "win32"),
+      scale = mode === "off" ? 2 : 3,
+      width = 100 * scale,
+      height = 80 * scale,
+      data = Buffer.alloc(width * height * 4, 255),
+      shapes = [14, 4].map((r, n) => ({ n, corners: Array(4).fill(r), says: `box ${n}` }));
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        if (x === 0 && y === 0) continue;
+        const inner =
+          x >= 7 * scale && y >= 7 * scale && x < 47 * scale && y < 27 * scale && (x > 7 * scale || y > 7 * scale);
+        data.writeUIntBE(((inner ? 2 : 1) * 0x9e3779b1) >>> 8, (y * width + x) * 4, 3);
+      }
+    const png = encodePng({ width, height, data });
+    mkdirSync(join(home, "mods/tc-tabs"), { recursive: true });
+    mkdirSync(join(home, "layouts"));
+    writeFileSync(join(home, "mods/tc-tabs/main.js"), "export default {}");
+    writeFileSync(join(home, "layouts/tc.json"), "{}");
+    writeFileSync(
+      join(home, "settings.json"),
+      JSON.stringify({ zoom: 2, layouts: { tc: { pane_gaps: mode !== "off" } } }),
+    );
+    writeFileSync(manifest, "{}");
+    const log = t.mock.method(console, "log", () => {});
+    let measures = 0;
+    await cornersStep(step, {
+      home,
+      getFrame: () => png,
+      ask: async ({ tell }) => tell && { shapes, viewport: { width: 200, height: 160 } },
+      measurePanel: async () => {
+        measures++;
+        if (mode === "timeout") throw new Error("the tab row didn't report the live window size");
+        return JSON.stringify({ width: 200, height: 160, side: 0 });
+      },
+    });
+    assert.deepEqual(readFileSync(step.file), png);
     assert.equal(readFileSync(manifest, "utf8"), "{}");
-  }
-  assert.ok(!existsSync(join(dir, "other.json")));
-});
+    assert.equal(measures, mode === "off" ? 0 : 1);
+    const spot = 7 * scale;
+    assert.match(
+      log.mock.calls.flatMap(({ arguments: args }) => args).join("\n"),
+      new RegExp(`at ${spot},${spot}: .*7px would fit`),
+    );
+  });
 
 test("corners takes a photo's name or nothing, on Windows only", () => {
   assert.deepEqual(stepOf("corners", "win32"), { name: "corners", file: null });

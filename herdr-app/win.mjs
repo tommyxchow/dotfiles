@@ -240,9 +240,9 @@ export function cut({ width, height, data }, [x, y, w, h]) {
 }
 
 // A restored size can be hundreds of pixels off. Ask the window itself, on both sides of a fresh shot.
-async function measure(home, ask) {
+async function measure(home, ask, allowOverlays = false) {
   const { layout, overlays, floats } = JSON.parse(ask("status"));
-  if (layout !== "tc" || overlays?.length || Object.keys(floats ?? {}).length)
+  if (layout !== "tc" || (!allowOverlays && (overlays?.length || Object.keys(floats ?? {}).length)))
     throw new Error("named shots need the tc layout with nothing over it");
   const id = randomBytes(16).toString("hex"),
     file = join(home, `measure-${id}.json`);
@@ -308,7 +308,7 @@ export async function filmStep({ file, part, acts, texts, seconds }, startRecord
   return marks;
 }
 
-export function savePng(file, png) {
+function savePng(file, png) {
   mkdirSync(dirname(resolve(file)), { recursive: true });
   writeFileSync(file, png);
 }
@@ -339,6 +339,86 @@ async function saveShot({ file, part }, getFrame, home, ask) {
     png = encodePng(cut(frame, part));
   } else if (part) png = encodePng(cut(decodePng(png), part));
   savePng(file, png);
+}
+
+function photoScale(photo, panel, settings) {
+  // The viewport includes app zoom. Only the photo also includes the display scale.
+  const zoom = settings.zoom ?? 1,
+    density = photo.width / panel.width,
+    scale = density * zoom;
+  if (!(scale > 0 && Number.isFinite(scale)) || !(Math.abs(panel.height * density - photo.height) <= 1))
+    throw new Error("the live panel sizes don't match the window");
+  return scale;
+}
+
+export function liveBoxes(photo, shapes, panel, settings) {
+  const zoom = settings.zoom ?? 1,
+    scale = photoScale(photo, panel, settings),
+    boxes = roundInPhoto(photo, boxesIn(photo, shapes, scale), ROUND, scale)
+      .filter(({ line }) => !line)
+      .map(({ box, ...shape }) => ({
+        ...shape,
+        box: { left: box.left / scale, top: box.top / scale, right: box.right / scale, bottom: box.bottom / scale },
+      }));
+  // The sidebar's own is painted in slices by two panels and is no box (shared/frame.js).
+  if (settings.layouts?.tc?.pane_gaps && panel.side > 0)
+    boxes.push({
+      says: "the sidebar",
+      half: ROUND,
+      corners: Array(4).fill(ROUND),
+      cut: Array(4).fill(false),
+      box: { left: FRAME, top: FRAME, right: panel.side / zoom, bottom: photo.height / scale - FRAME },
+    });
+  return boxes;
+}
+
+// Each box of every panel in a color of its own, for one photo. A theme change makes every panel draw again.
+export async function cornersStep({ file }, { home, ask, getFrame, measurePanel }) {
+  const mod = `${home}/mods/tc-tabs`,
+    own = readFileSync(`${mod}/main.js`),
+    settings = `${home}/settings.json`,
+    layout = `${home}/layouts/tc.json`,
+    veiled = readFileSync(layout, "utf8"),
+    was = readFileSync(settings, "utf8"),
+    other = JSON.parse(was).appearance === "light" ? "dark" : "light";
+  try {
+    cpSync(join(here, "parts/tc-parts/box-colors.js"), `${mod}/box-colors.js`);
+    writeFileSync(`${mod}/own.js`, own);
+    cpSync(join(here, "parts/live-boxes.js"), `${mod}/main.js`);
+    writeFileSync(layout, veiled.replace(/("veil": )[\d.]+/g, "$10")); // Over a pane you aren't in, where no color would be its own.
+    await ask({ on: true });
+    writeFileSync(settings, JSON.stringify(withLook(JSON.parse(was), { theme: other }), null, 2));
+    const png = getFrame(),
+      { shapes, viewport } = await ask({ tell: true });
+    if (file) savePng(file, png);
+    const photo = decodePng(png),
+      look = JSON.parse(was);
+    let panel = viewport ?? photo;
+    if (look.layouts?.tc?.pane_gaps) {
+      try {
+        const measured = JSON.parse(await measurePanel());
+        photoScale(photo, measured, look);
+        panel = measured;
+      } catch {
+        // The tab row can be busy. Its sidebar width is optional for the rest of the photo.
+      }
+    }
+    const scale = photoScale(photo, panel, look),
+      boxes = liveBoxes(photo, shapes, panel, look);
+    const found = [
+      ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
+      ...tight(boxes).map((one) => ({ box: one.inner.box, says: tightSays(one) })),
+    ];
+    console.log(`  ${shapes.length} boxes, ${found.length} that don't fit`);
+    for (const { box, says } of found)
+      console.log(`  at ${Math.round(box.left * scale)},${Math.round(box.top * scale)}: ${says}`);
+  } finally {
+    await ask({ on: false }).catch(() => {});
+    writeFileSync(settings, was);
+    writeFileSync(layout, veiled);
+    writeFileSync(`${mod}/main.js`, own);
+    for (const name of ["own.js", "box-colors.js"]) rmSync(`${mod}/${name}`, { force: true });
+  }
 }
 
 async function realShot(step) {
@@ -667,16 +747,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     for (const line of saysOf(await jumpsIn(file), { part, marks })) console.log(`  ${line}`);
   };
 
-  // Each box of every panel in a color of its own, for one photo. A panel only draws again when it's told to, and all of them do for a theme.
-  const corners = async (file) => {
-    const mod = `${home}/mods/tc-tabs`,
-      own = readFileSync(`${mod}/main.js`),
-      settings = `${home}/settings.json`,
-      layout = `${home}/layouts/tc.json`,
-      veiled = readFileSync(layout, "utf8"),
-      was = readFileSync(settings, "utf8"),
-      first = Date.now();
-    let n = first;
+  const corners = async (step) => {
+    let n = Date.now();
     const ask = async (more) => {
       const out = `${home}/boxes-out-${++n}.json`;
       writeFileSync(`${home}/boxes.json`, JSON.stringify({ n, ...more }));
@@ -696,40 +768,14 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       await frame();
       await point("3 2");
     }
-    const other = JSON.parse(was).appearance === "light" ? "dark" : "light";
     try {
-      cpSync(join(here, "parts/tc-parts/box-colors.js"), `${mod}/box-colors.js`);
-      writeFileSync(`${mod}/own.js`, own);
-      cpSync(join(here, "parts/live-boxes.js"), `${mod}/main.js`);
-      writeFileSync(layout, veiled.replace(/("veil": )[\d.]+/g, "$10")); // Over a pane you aren't in, where no color would be its own.
-      await ask({ on: true });
-      writeFileSync(settings, JSON.stringify(withLook(JSON.parse(was), { theme: other }), null, 2));
-      const png = drawn(null, { quietMs: QUIET_NEW }).png,
-        shapes = await ask({ tell: true });
-      if (file) savePng(file, png);
-      const photo = decodePng(png),
-        panel = JSON.parse(was).layouts?.tc?.pane_gaps && (await measure(home, herdr).catch(() => null));
-      // The sidebar's own is painted in slices by two panels and is no box (shared/frame.js).
-      const sidebar = panel && {
-        ...{ says: "the sidebar", half: ROUND, corners: Array(4).fill(ROUND), cut: Array(4).fill(false) },
-        box: { left: FRAME, top: FRAME, right: JSON.parse(panel).side, bottom: photo.height - FRAME },
-      };
-      const boxes = [
-        ...roundInPhoto(photo, boxesIn(photo, shapes), ROUND).filter(({ line }) => !line),
-        ...(sidebar ? [sidebar] : []),
-      ];
-      const found = [
-        ...misfits(boxes).map((one) => ({ box: one.inner.box, says: cornerSays(one) })),
-        ...tight(boxes).map((one) => ({ box: one.inner.box, says: tightSays(one) })),
-      ];
-      console.log(`  ${shapes.length} boxes, ${found.length} that don't fit`);
-      for (const { box, says } of found) console.log(`  at ${box.left},${box.top}: ${says}`);
+      await cornersStep(step, {
+        home,
+        ask,
+        getFrame: () => drawn(null, { quietMs: QUIET_NEW }).png,
+        measurePanel: () => measure(home, herdr, true),
+      });
     } finally {
-      await ask({ on: false }).catch(() => {});
-      writeFileSync(settings, was);
-      writeFileSync(layout, veiled);
-      writeFileSync(`${mod}/main.js`, own);
-      for (const name of ["own.js", "box-colors.js"]) rmSync(`${mod}/${name}`, { force: true });
       last = null;
     }
   };
@@ -869,7 +915,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
             );
         } else if (name === "wait") await new Promise((done) => setTimeout(done, step.seconds * 1000));
         else if (name === "film") await film(step);
-        else if (name === "corners") await corners(step.file);
+        else if (name === "corners") await corners(step);
         else if (name === "still")
           drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
         else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}${step.reader ? `:${step.reader}` : ""}`);
