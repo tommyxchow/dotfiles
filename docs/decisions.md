@@ -218,7 +218,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   What its work came to from 2026-12-27 to 2026-12-30: within two days another
   session fixed lines from 33 of its 76 screen commits of December 28, and from 24 of
   Claude's 76 that day. With logic it was 10 of 90, and 10 of Claude's 50. Three of its
-  tries at saving typed words were held as unsafe and a fourth took nine rounds, so
+  tries at saving typed words were held as unsafe and a fourth took nine rounds. Claude
+  got two of three such jobs live in one or two rounds and half of the third, so
   that stays with Opus. A first review found something in most jobs of both, so
   that count can't tell them apart.
   The pairings also follow
