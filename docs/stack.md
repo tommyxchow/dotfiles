@@ -48,7 +48,7 @@ Under "Set up by", **installer** means `./install.sh` does it, **resync** means 
 
 | Tool | What it's for | Set up by |
 | --- | --- | --- |
-| **Parallel** | Web search and page reading for sessions. Free, with no sign-in. Personal only, since every search goes to Parallel. At work, sessions use Claude's own search. | me |
+| **Parallel** | Web search and page reading for sessions. Free, with no sign-in. Personal only, since every search goes to Parallel. At work and for private questions, sessions use Claude's own search. | me |
 | **Blender** | Pictures, clips and 3D models that a session builds from code. Only set up on Windows so far. | me |
 | **[next-template](https://github.com/tommyxchow/next-template)** | What a new web project starts from: Next.js, React, TypeScript, Tailwind and shadcn/ui, ready for Vercel or Cloudflare. [The full list](https://github.com/tommyxchow/next-template#stack). | nothing to set up |
 
