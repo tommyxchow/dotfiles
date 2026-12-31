@@ -17,6 +17,7 @@
 #   quit.sh --to-shell <address> [seconds]
 #   quit.sh --rename <address> <new name>
 #   quit.sh --unlist <session id>
+#   quit.sh --old-hqs
 #
 # Prints "exited" when the session quit on /exit, else "killed", or "stayed" with 3
 # for one that's still there with an empty input after /exit, which is left open.
@@ -44,6 +45,10 @@
 # reaches it and /resume still finds it. A job that died with it can start a turn as
 # it opens, so it has no tools to act with. It prints "unlisted", or why not with
 # exit 1, and notes that in ~/.local/state/hq/unlist.log, since the helper has no reader.
+#
+# --old-hqs does that, one at a time, for every session of the last week that has ended, was on the list
+# and is still called hq, so only the live HQ has the name. pickup.sh starts it, for those a restart
+# didn't rename: ones closed with the PC, left at a usage limit, or killed.
 #
 # finished-workers.sh passes --unless-moved, since it ends workers without
 # asking and spends seconds stopping their leftovers first, when a message can
@@ -181,6 +186,22 @@ if [ "$1" = --unlist ]; then
   hc rm "$address" >/dev/null 2>&1
   [ "$how" = exited ] || end "not unlisted: it didn't connect or quit"
   end unlisted
+elif [ "$1" = --old-hqs ]; then
+  # The live one is among them, so an empty answer is no answer.
+  live=$(agents 2>/dev/null | jq -r '.[].sessionId' 2>/dev/null | tr -d '\r')
+  [ -n "$live" ] || exit 1
+  find "$HOME/.claude/projects" -maxdepth 2 -name '*.jsonl' -mtime -7 -exec grep -l '^{"type":"agent-name","agentName":"hq"' {} + 2>/dev/null |
+    while IFS= read -r file; do
+      id=${file##*/}
+      id=${id%.jsonl}
+      case "$live" in *"$id"*) continue ;; esac
+      # Its last name is the one it has, and only one that was connected is on the list.
+      [ "$(grep '^{"type":"agent-name"' "$file" | tail -1 | jq -r '.agentName // empty' | tr -d '\r')" = hq ] || continue
+      # An entry given up is noted with an empty id, as /clear does.
+      [ -n "$(grep '^{"type":"bridge-session"' "$file" | tail -1 | jq -r '.bridgeSessionId // empty' | tr -d '\r')" ] || continue
+      bash "$here/quit.sh" --unlist "$id" </dev/null
+    done
+  exit 0
 elif [ "$1" = --rename ]; then
   address=$2 new=$3
   case "$new" in "" | *[!a-z0-9-]*) echo "usage: quit.sh --rename <address> <new name, a lowercase slug>" >&2; exit 2 ;; esac

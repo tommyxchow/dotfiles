@@ -89,20 +89,23 @@ function ownIn({ sessions, terminals, details, session }) {
       const beside = left.filter((s) => same(s.cwd) === same(k.cwd));
       if (beside.length === 1) take(k, (s) => s === beside[0]);
     }
-  return [
-    ...left.map((s) => ({ id: s.sessionId ?? s.id ?? s.pid, name: s.name, cwd: s.cwd, status: s.state ?? s.status })),
-    ...terminals.filter(isHis).map((k) => ({
-      id: k.address,
-      address: k.address,
-      name: k.name || sessionOf.get(k)?.name,
-      // Where the terminal was opened, and what runs in it can be somewhere else.
-      cwd: details[k.address]?.foreground?.cwd ?? k.cwd,
-      status: k.status,
-      isLost: !details[k.address],
-    })),
-  ]
-    .filter((one) => !leaves(one.cwd ?? "", one.name ?? "", ""))
-    .map((one) => ({ ...one, state: STATES[one.status] ?? "unknown" }));
+  return (
+    [
+      ...left.map((s) => ({ id: s.sessionId ?? s.id ?? s.pid, name: s.name, cwd: s.cwd, status: s.state ?? s.status })),
+      ...terminals.filter(isHis).map((k) => ({
+        id: k.address,
+        address: k.address,
+        name: k.name || sessionOf.get(k)?.name,
+        // Where the terminal was opened, and what runs in it can be somewhere else.
+        cwd: details[k.address]?.foreground?.cwd ?? k.cwd,
+        status: k.status,
+        isLost: !details[k.address],
+      })),
+    ]
+      // quit.sh --old-hqs opens an old HQ as ended-hq for a moment, to take it off Claude's list.
+      .filter((one) => !leaves(one.cwd ?? "", one.name ?? "", "") && one.name !== "ended-hq")
+      .map((one) => ({ ...one, state: STATES[one.status] ?? "unknown" }))
+  );
 }
 
 // What runs outside Herdr for all anyone can prove, which is what a sleeping computer would stop: a name or a folder that fits is no proof,

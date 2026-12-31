@@ -332,3 +332,10 @@ test("his code folders are told on every computer, and nothing beside them", () 
   ])
     assert.equal(codeFolder(folder), shown, String(folder));
 });
+
+test("an old HQ that pickup is taking off Claude's list isn't one he started", async () => {
+  const at = computer();
+  at.session("ended-hq", "idle");
+  at.session("look", "busy");
+  assert.deepEqual(await at.ask("list"), [0, ['"look" in ~/Developer/shop: working']]);
+});

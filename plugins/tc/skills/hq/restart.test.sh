@@ -39,7 +39,7 @@ if [ -f "$FAKE/land" ]; then
   fi
 fi
 case "$1" in
-  run) case "$*" in *--now*) ;; *) echo '{"address": "t2"}' ;; esac; exit 0 ;;
+  run) [ ! -f "$FAKE/norun" ] || exit 1; case "$*" in *--now*) ;; *) echo '{"address": "t2"}' ;; esac; exit 0 ;;
 esac
 case "$1 $2" in
   # The new tab's shell, until a line is typed there.
@@ -464,6 +464,22 @@ awk '/^label t1 tc.session= model= effort= ctx= ctxhigh=$/ { cleared=1 }
   fail "the new Mini starts after the shell returns, even if a look fails along the way: $code $(cat "$tmp/log")"
 grep -q '"id": "hq"' "$tmp/log" && grep -qF "The board is at $state/board.md." "$tmp/log" ||
   fail "the hq skill and board path come with the first prompt"
+
+# --old-hqs: of last week's sessions, only an ended one that was listed and is still called hq is taken.
+fresh; : >"$tmp/norun"; rm -f "$state/unlist.log"
+# said <id> <name it has now> [none]
+session() {
+  { printf '{"type":"agent-name","agentName":"hq","sessionId":"%s"}\n' "$1"
+    [ -n "$3" ] || printf '{"type":"bridge-session","sessionId":"%s","bridgeSessionId":"session_1"}\n' "$1"
+    printf '{"type":"agent-name","agentName":"%s","sessionId":"%s"}\n' "$2" "$1"; } >"$HOME/.claude/projects/app/$1.jsonl"
+}
+session aaa-1 hq; session abc-1 hq; session bbb-1 hq-old; session ccc-1 kitchen; session ddd-1 hq none; session eee-1 hq
+# One that gave its entry up, as /clear does.
+session fff-1 hq; printf '{"type":"bridge-session","sessionId":"fff-1","bridgeSessionId":""}\n' >>"$HOME/.claude/projects/app/fff-1.jsonl"
+touch -t 202601010000 "$HOME/.claude/projects/app/eee-1.jsonl"
+bash "$tmp/hq/quit.sh" --old-hqs >/dev/null 2>&1
+[ "$(awk '{ print $3 }' "$state/unlist.log" 2>/dev/null)" = aaa-1 ] || fail "only the ended one still called hq is taken off: $(cat "$state/unlist.log")"
+rm -f "$tmp/norun"
 
 [ "$failed" = 0 ] && echo "restart: all cases pass"
 exit "$failed"

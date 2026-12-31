@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # hq's pick-up snapshot: the read-only checks pickup.md needs, in one run of
 # about 30 lines plus the board's handoff note, in place of a tool call per
-# check. It only reads, and notes which of my own sessions it named. Written for
+# check. It only reads, and notes which of my own sessions it named, but for one
+# thing: ended sessions still called hq are renamed (quit.sh --old-hqs). Written for
 # Tommy's machines: Windows Git Bash first, with macOS and Linux where cheap.
 [ -n "$HC_TERMINAL_ID" ] || { echo "pickup: HC_TERMINAL_ID is not set, so there is no hq" >&2; exit 1; }
 # Without it a failed hc would hide behind tr and read as nothing running.
@@ -10,6 +11,10 @@ here="$(cd "$(dirname "$0")" && pwd)"
 state="$HOME/.local/state/hq"
 if [ -d "$state" ]; then
   node "$here/tool-health.mjs" start "$state" </dev/null >/dev/null 2>&1 &
+  # In a terminal of its own, since each takes a while and this run ends first.
+  bash=$BASH script="$here/quit.sh"
+  [ -z "$WINDIR" ] || { bash=$(cygpath -m "$BASH") script=$(cygpath -m "$script"); }
+  MSYS_NO_PATHCONV=1 hc run --bg --json --no-parent --no-notify --rm "$bash" "$script" --old-hqs >/dev/null 2>&1 </dev/null
 fi
 board="$state/board.md"
 
