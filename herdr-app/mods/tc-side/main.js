@@ -71,7 +71,6 @@ import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
 import { Inbox, TWO_LINES } from "./inbox.js";
-import { SORT_GLYPHS, icon } from "./menus.js";
 import {
   GAP,
   HEADING_BOTTOM,
@@ -171,6 +170,13 @@ const NAME_PAD = 8,
   NAME_GAP = 8;
 // From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
 const METERS_APART = 12;
+// The sort button shows the current order's glyph, and its menu lists both with the same glyphs.
+const SORT_GLYPHS = { priority: "mods/tc-side/arrow-down-wide-narrow.svg", grouped: "layers" };
+// `name` is the name of an icon in tc-docs, or a path.
+const icon = (name, size) =>
+  svg(name.endsWith(".svg") ? name : `mods/tc-docs/${name}.svg`)
+    .size(size)
+    .flex_none();
 // How high the hills are at the sidebar's bottom as each of their forms: with the sky they always have, by how high the window is (`leastAir`).
 const hillsHigh = (form) => placeOf(form) + (form === "hills" ? leastAir(windowTall()) : 0);
 // How far over and under the line under Spaces a press takes hold of it, which is the space its last row has under it, and less than the next
