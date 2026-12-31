@@ -55,6 +55,7 @@
     ],
     "defaultMode": "auto"
   },
+  "cleanupPeriodDays": 90,
   "model": "opus",
   "disableClaudeAiConnectors": true,
   "skillOverrides": {

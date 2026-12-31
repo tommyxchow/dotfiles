@@ -63,6 +63,17 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   the default. A script that sets its own `GIT_CONFIG_COUNT` replaces them.
   OpenCode has no setting for this, only a plugin hook.
 
+- **`cleanupPeriodDays` is 90, so a chat can be opened again months later
+  (2026-12-31, my ask: "what if I want to see a session or something, like
+  maybe a month later").** The default is 30. It covers more than chats: Claude
+  Code also keeps their helpers' chats, long tool output, pasted pictures, the
+  copies behind `/rewind`, and each session's scratch folder in Temp as long
+  ([its list](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)).
+  What it already deleted doesn't come back. On this PC a very busy week leaves
+  12 to 14 GB of chats and a quiet one under 1 GB, so I guess about 35 GB for 90 days at
+  the usual pace, and 170 GB only if every week were that busy. Scratch is far
+  bigger, 73 GB that day, so a daily pass over it has to end it sooner.
+
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file
   loading twice.** A session started outside this checkout already has the
   global file through the home link, and the first file it reads in here
