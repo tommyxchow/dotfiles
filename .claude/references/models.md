@@ -33,7 +33,7 @@ Read this before you start a session, a worker or a helper that doesn't carry it
 
 **Helpers follow the table too.** `lookup`, `critic` and the two reviewers carry their row's model and effort, and a test fails when one differs. For any other helper, pass the model, and the effort where the harness takes one, since this table is me asking for that effort. Haiku can say it's done when it isn't, so check what it changed. The one for ask Fable gets a short brief and only the files it needs.
 
-**When work falls short**, go up as the row says, start the next of its kind there, and say so in the close. That's how the table learns.
+**When work falls short**, the same model gets one try at fixing it. Then go up as the row says, never round and round on the same one, start the next of its kind there, and say so in the close. That's how the table learns.
 
 **The roles.** Other files name a role instead of a model: the daily driver is Opus 5.6, the middle model Sonnet 5.6, the cheapest Haiku 5.5, and the top one Fable 5.2, which works only when I name it. When I give a role to another vendor's model, read its name in that role's rows.
 
