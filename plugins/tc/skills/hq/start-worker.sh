@@ -300,9 +300,11 @@ trees=$main
 for file in "$git_dir"/worktrees/*/gitdir; do
   [ -r "$file" ] && read -r path <"$file" && trees="$trees"$'\n'"${path%/.git}"
 done
-seen=$(hc ls --json 2>/dev/null </dev/null | jq -r --arg trees "$trees" --arg me "$HC_TERMINAL_ID" --arg name "$name" '
+# The folders go in ahead of hc's answer, since as an argument they pass the 32 KB Windows allows a command: 523 worktrees did (2026-12-31).
+seen=$({ printf '%s\n' "$trees" | jq -Rs .; hc ls --json 2>/dev/null </dev/null; } | jq -rs --arg me "$HC_TERMINAL_ID" --arg name "$name" '
   def plain: gsub("\\\\"; "/") | ascii_downcase | rtrimstr("/");
-  ($trees | split("\n") | map(rtrimstr("\r") | select(. != "") | {is: ., as: plain})) as $all
+  (.[0] | split("\n") | map(rtrimstr("\r") | select(. != "") | {is: ., as: plain})) as $all
+  | .[1]
   | ([.terminals[] | select(.name == $name) | .address][0] // "none"),
     ([.terminals[]
       | select((.state // "live") == "live" and .address != $me and .name != "hq" and .name != $name

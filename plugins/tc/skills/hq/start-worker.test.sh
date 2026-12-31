@@ -620,6 +620,16 @@ case "$(last)" in *blogger* | *"server ("* | *'`hq`'*) fail "only other agents o
 rm "$tmp/terminals"
 start --in "$tmp/app" alone "$tmp/brief.md" high g
 [[ "$(last)" != *"Other sessions are in this repo"* ]] || fail "alone, nothing is said of others"
+# This repo had 523 worktrees on 2026-12-31. Their paths pass the 32 KB Windows allows a command, and no worker could start.
+# Only the file Git names each one's folder in is faked.
+many="${main%/*}/a-worktree-whose-folder-has-a-long-name" # as Git writes it, C:/ on Windows
+folders=("$main"/.git/worktrees/many-{1..700})
+mkdir -p "${folders[@]}"
+for i in {1..700}; do echo "$many-$i/.git" >"$main/.git/worktrees/many-$i/gitdir"; done
+jq -n --arg wt "$many-650" '{terminals: [{address: "t5", name: "far", agent: "claude-code", cwd: $wt}]}' >"$tmp/terminals"
+start --in "$tmp/app" crowded "$tmp/brief.md" high g
+[ "$code" = 0 ] && [[ "$(last)" = *"Other sessions are in this repo: "*far*"long-name-650"* ]] || fail "a repo with hundreds of worktrees starts a worker and names who is in them: $code $said"
+rm -r "${folders[@]}" "$tmp/terminals"
 
 # An OpenCode worker, only where this computer's own notes say there is one.
 fake opencode <<'EOF'
