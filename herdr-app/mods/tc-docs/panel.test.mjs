@@ -32,14 +32,10 @@ import { nameSeen } from "../../test/name-seen.mjs";
 import { sidebarTells } from "../../test/home-pages.mjs";
 import { hush } from "../../shared/quiet.js";
 import { blocksTall } from "../../shared/folded.js";
+import { patience, until } from "../../test/patience.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-// Waits for what the disk or a program does, however long that takes on a busy computer, and gives up well before a test would hang.
-async function until(check) {
-  const from = performance.now(); // The clock here is moved about.
-  while (!check() && performance.now() - from < 30_000) await settle();
-}
 sidebarTells();
 function context() {
   const cx = {
@@ -490,7 +486,7 @@ test("as Herdr starts, the last list's docs are read while the system still list
   };
   host.state.readTextFile = (path) => (read.push(path.split("/").at(-1)), readTextFile(path));
   const one = load();
-  for (const until = performance.now() + 5000; !one.waits.length && performance.now() < until;) await settle();
+  for (const waits = patience(); !one.waits.length && waits();) await settle();
   assert.ok((await finish(one)) > 0, "it's worked out meanwhile too");
   assert.deepEqual(
     read.filter((name) => name.endsWith(".md")),
@@ -5350,8 +5346,7 @@ test("a link Claude Code passes on is followed with no page up, and one to a doc
   const said = [];
   host.state.notify = ({ title }) => said.push(title);
   host.command("tc-docs.link=file:///C:/fake/gone/plan.md#two");
-  const until = Date.now() + 10_000; // It looks on the real disk, which a busy computer takes its time for.
-  while (!said.length && Date.now() < until) await settle();
+  await until(() => said.length); // It looks on the real disk.
   assert.deepEqual(said, ["Couldn't find gone/plan.md"]);
 });
 

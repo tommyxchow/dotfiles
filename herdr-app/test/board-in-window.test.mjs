@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { Window, random, wordsIn } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
 import { ASKS, begins } from "./your-words.mjs";
+import { patience } from "./patience.mjs";
 
 const MORE = [3, 4, 5, 6, 7, 8, 9].map((n) => ({
     id: `ask-${n}`,
@@ -22,11 +23,11 @@ async function up(extra = []) {
     };
   // The log arrives in real time, but Date.now follows the simulated window.
   // Every board starts with these two cards. Others may need scrolling.
-  const deadline = performance.now() + 5000;
+  const waits = patience();
   while (!at("asked-1") || !at("asked-2")) {
-    if (performance.now() >= deadline) {
+    if (!waits()) {
       it.close();
-      assert.fail("The board did not show request cards 1 and 2 within 5 seconds");
+      assert.fail("The board did not show request cards 1 and 2");
     }
     await it.pass(100);
   }

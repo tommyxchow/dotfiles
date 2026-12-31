@@ -195,9 +195,10 @@ reset() {
   fi
 }
 # within <seconds> <command...>: true once the command succeeds, false when
-# the seconds run out first.
+# the seconds run out first, which are four times as many on GitHub's slow computers.
+within_times=$([ -n "$CI" ] && echo 4 || echo 1)
 within() {
-  local end=$((SECONDS + $1))
+  local end=$((SECONDS + $1 * within_times))
   shift
   until "$@"; do
     [ "$SECONDS" -lt "$end" ] || return 1

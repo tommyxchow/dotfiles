@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { changed } from "./watch-folder.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { patience } from "../../test/patience.mjs";
 
 const folder = (t) => {
   const root = realpathSync(tempFolder("tc-watch-"));
@@ -17,11 +18,11 @@ const folder = (t) => {
 const names = (root, { paths }) => paths.map((path) => relative(root, path).replaceAll("\\", "/"));
 const later = (ms) => new Promise((done) => setTimeout(done, ms));
 // Looks until it's told of nothing. A Mac can tell a watcher that has only just begun what was changed right before it
-// (https://github.com/nodejs/node/issues/54450), and what's told each time is still told at the end of these two seconds.
+// (https://github.com/nodejs/node/issues/54450), and what's told each time is still told once the patience is over.
 const untilQuiet = async (root, how) => {
-  for (const until = Date.now() + 2000; ;) {
+  for (const waits = patience(); ;) {
     const said = await changed(root, how);
-    if (!said.paths.length || Date.now() > until) return said;
+    if (!said.paths.length || !waits()) return said;
   }
 };
 

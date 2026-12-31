@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { before, test } from "node:test";
 import { find, host, loadMod, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { patience } from "../../test/patience.mjs";
 
 const URL_OF = "https://github.com/ada/shop/pull/7";
 const REF = "refs/herdr/pull/ada/shop/7/head";
@@ -150,8 +151,8 @@ async function open({ report = null, to = shas.head, width = 700, on = null, ter
     },
   };
   const settle = async () => {
-    for (let quiet = 0, end = performance.now() + 8_000; quiet < 6;) {
-      assert.ok(performance.now() < end, "it never finished loading");
+    for (let quiet = 0, waits = patience(); quiet < 6;) {
+      assert.ok(waits(), "it never finished loading");
       const isBusy = out.size || panel.loading || !(panel.root || panel.error);
       quiet = isBusy ? 0 : quiet + 1;
       await new Promise((done) => setTimeout(done, isBusy ? 5 : 0));

@@ -399,14 +399,15 @@ async function waitForFile(file, timeoutMs, stopped) {
   throw new Error(`Chrome didn't open its debugging port within ${timeoutMs / 1000}s`);
 }
 
-// How long Chrome gets to open or close a tab. One that froze would otherwise hold a run for fetch's own five minutes.
-const ANSWERS = 15000;
+// How long Chrome gets to start, and to open or close a tab. One that froze would otherwise hold a run for fetch's own five minutes, and
+// on a busy computer, like CI's Windows with other tests going, a tab once took over 15 seconds.
+const ANSWERS = 60_000;
 
 // A headless Chrome with a throwaway profile and its own debugging port, so it
 // never touches a browser someone else has open. picture.mjs uses it too.
 // `waits` is how long a start can take, past which it's ended and cleaned up. A first start on a busy machine, like CI's Windows
 // runner with other tests going, can take over 15 seconds.
-export async function launchChrome({ width, height, waits = 60000 }, chrome = findChrome()) {
+export async function launchChrome({ width, height, waits = ANSWERS }, chrome = findChrome()) {
   if (!chrome) throw new Error("No Chrome found. Install Chrome or set CHROME_PATH.");
   // Named so that herdr-app/test/temp-folder.mjs, which this can't count on having, takes it away after a killed run.
   const profile = await mkdtemp(path.join(os.tmpdir(), `tc-tests-${process.pid}-`));

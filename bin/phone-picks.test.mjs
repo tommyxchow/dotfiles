@@ -5,10 +5,11 @@ import path from "node:path";
 import { launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 import { htmlFor, onPhone, phonePicks, PHONES, picksIn, report, tryPage } from "./phone-picks.mjs";
 import { ownTemp } from "../herdr-app/test/temp-folder.mjs";
+import { PATIENCE } from "../herdr-app/test/patience.mjs";
 
 const home = ownTemp("phone picks, test-");
 // A frozen Chrome answers nothing, and three such waits once held a run for five minutes each.
-const test = (says, run) => nodeTest(says, { timeout: 60_000 }, run);
+const test = (says, run) => nodeTest(says, { timeout: 2 * PATIENCE }, run);
 let browser;
 before(async () => {
   browser = await launchChrome(PHONES[0]);

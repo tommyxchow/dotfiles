@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { host, loadMod } from "../test/fake-host.mjs";
+import { PATIENCE, patience } from "../test/patience.mjs";
 
 const { idleShells: idleShellsBy, besides, lookWindows, lookUnix } = await loadMod("../shared/idle-shells.js");
 const timer = { after: () => ({ cancel() {} }) },
@@ -172,7 +173,7 @@ for (const [what, now] of [
     });
     assert.equal(await idleShells(["t1"]), false);
   });
-test("a look that never ends counts as can't tell", { timeout: 5000 }, async () => {
+test("a look that never ends counts as can't tell", { timeout: PATIENCE }, async () => {
   let late;
   host.reset({ hc: () => new Promise(() => {}) });
   const said = idleShellsBy(["t1"], {
@@ -224,12 +225,12 @@ test("the look runs here, and finds what belongs to a terminal once its starter 
   });
   const before = near(); // Its window's own program is there too, which a terminal in Herdr doesn't have.
   assert.ok(before.includes(own.pid));
-  own.stdin.write("cmd /c start /b ping -n 60 127.0.0.1 > nul\r\n");
+  own.stdin.write("cmd /c start /b ping -n 200 127.0.0.1 > nul\r\n");
   own.stdin.write(
-    "powershell -NoProfile -Command Start-Process ping -ArgumentList '-n 61 127.0.0.1' -WindowStyle Hidden\r\n",
+    "powershell -NoProfile -Command Start-Process ping -ArgumentList '-n 201 127.0.0.1' -WindowStyle Hidden\r\n",
   );
-  // On a busy PC the second one alone can take many seconds to start. Both go on for a minute.
-  for (const until = Date.now() + 40_000; left.length < 2 && Date.now() < until;) {
+  // On a busy PC the second one alone can take many seconds to start. Both go on for three minutes.
+  for (const waits = patience(); left.length < 2 && waits();) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     const all = near(),
       pinging = pings();
@@ -240,7 +241,10 @@ test("the look runs here, and finds what belongs to a terminal once its starter 
 // Its handler runs in the shell's own runspace, and what started it can be a script, so nothing on the screen says so.
 test(
   "a PowerShell with a timer or a watcher in it says more than one goes on",
-  { timeout: 60_000, skip: process.platform !== "win32" && "Windows only: elsewhere a PowerShell can't be asked" },
+  {
+    timeout: 2 * PATIENCE,
+    skip: process.platform !== "win32" && "Windows only: elsewhere a PowerShell can't be asked",
+  },
   async (t) => {
     const open = (command) => {
       const one = spawn("powershell.exe", ["-NoProfile", "-NoExit", "-Command", command], {
@@ -264,11 +268,11 @@ test(
     // The prompt can be ready before the pipe answers. Wait for both replies in one look, never retry a wrong count.
     const expected = [`runs ${plain} 1`, `runs ${timed} 2`];
     let said;
-    for (const until = Date.now() + 40_000; ;) {
+    for (const waits = patience(); ;) {
       said = run(lookWindows([plain, timed], [plain, timed]))
         .split(/\r?\n/)
         .filter((line) => line.startsWith("runs "));
-      if (said.length >= expected.length || said.some((line) => !expected.includes(line)) || Date.now() >= until) break;
+      if (said.length >= expected.length || said.some((line) => !expected.includes(line)) || !waits()) break;
     }
     assert.deepEqual(said, expected);
   },

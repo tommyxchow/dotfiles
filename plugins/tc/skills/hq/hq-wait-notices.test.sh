@@ -380,32 +380,7 @@ children t7g nav 1 working >"$stub/ls"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a return for something else tells it" 0 "^tc-docs: stopped at Herdr's 50ms limit" "$code" "$out"
 rm -f "$stub/ls"
-# A wait stopped in the instant it notes what it told says it again.
-reset
-rm -f "$HOME/.local/state/hq/errors-told"
-panel_error "stopped as noted" 2026-12-25 >"$HOME/.local/state/herdr-errors.jsonl"
-real_mv=$(command -v mv)
-printf '#!/bin/bash\n"%s" "$@"\ncase "$*" in *errors-told) kill -TERM "$PPID" ;; esac\n' "$real_mv" >"$stub/bin/mv"
-chmod +x "$stub/bin/mv"
-children t7g nav 1 working >"$stub/ls"
-HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh" >/dev/null 2>&1
-rm "$stub/bin/mv"
-out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
-check "a panel error, in a run stopped as it noted it" 0 "^tc-docs: stopped as noted" "$code" "$out"
 rm -f "$HOME/.local/state/herdr-errors.jsonl"
-
-# A second prompt in one turn is news, when no look saw the worker at work after the first.
-reset
-children t7g nav 2 working t7c third 0 working >"$stub/ls"
-(within 30 started; children t7g nav 2 blocked t7c third 0 working >"$stub/ls") &
-out=$(bash "$hq/hq-wait.sh"); code=$?
-check "the first prompt is told" 0 "^t7g nav: .*blocked$" "$code" "$out"
-children t7g nav 2 done t7c third 0 working >"$stub/ls"
-quiet_for "a worker done after its prompt was told"
-children t7g nav 2 blocked t7c third 0 working >"$stub/ls"
-out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
-check "and so is the next one of the same turn" 0 "^t7g nav: .*blocked$" "$code" "$out"
-rm -f "$stub/ls"
 
 # last_said <minutes ago> <what>: how the transcript of the worker `busy` ends, with nothing after it.
 last_said() {

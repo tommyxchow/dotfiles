@@ -11,6 +11,7 @@ import { host, loadMod } from "../../test/fake-host.mjs";
 import { outside } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { APART, READERS } from "./own-code.js";
+import { patience } from "../../test/patience.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   PLANS = "/fake/home/.claude/plans",
@@ -73,8 +74,7 @@ function machine(files) {
         left = store.saveRead(now);
         await settle();
       }
-      for (const until = Date.now() + 4000; !readdirSync(saved).includes("made-by.txt") && Date.now() < until;)
-        await settle();
+      for (const waits = patience(); !readdirSync(saved).includes("made-by.txt") && waits();) await settle();
     },
     // Whether the file of what you've read has this doc's lines.
     wasRead(key) {
@@ -250,7 +250,7 @@ test("other code, a file cut short and one that's gone only mean the docs are re
   const madeBy = join(pc.saved, "made-by.txt"),
     was = readFileSync(madeBy, "utf8");
   store.saveRead(Date.now() + 10_000);
-  for (const until = Date.now() + 4000; readFileSync(madeBy, "utf8") === was && Date.now() < until;) await settle();
+  for (const waits = patience(); readFileSync(madeBy, "utf8") === was && waits();) await settle();
   await settle();
   assert.deepEqual(titles((await pc.start()).docs), all);
 });
@@ -392,8 +392,7 @@ test("what you've read isn't forgotten when the list of it can't be read once", 
       store.markOpened(doc);
       store.markRead(doc);
       // Until it's on the disk, which can take a while on a busy computer.
-      for (const until = Date.now() + 20_000; !pc.wasRead(doc.key) && Date.now() < until;)
-        await new Promise((done) => setTimeout(done, 5));
+      for (const waits = patience(); !pc.wasRead(doc.key) && waits();) await new Promise((done) => setTimeout(done, 5));
     };
   await reads(await again(), "One");
   pc.failsOn = "docs-read.json";
@@ -411,7 +410,7 @@ test("what you've read isn't forgotten when Herdr ends while the list of it is w
     reads = async ({ store, docs: [doc] }) => {
       store.markOpened(doc);
       store.markRead(doc);
-      for (const until = Date.now() + 2000; !pc.wasRead(doc.key) && Date.now() < until;) await settle();
+      for (const waits = patience(); !pc.wasRead(doc.key) && waits();) await settle();
     },
     again = () => {
       delete globalThis[Symbol.for("tc-docs.read-lines")];

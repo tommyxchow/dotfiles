@@ -20,6 +20,7 @@ import {
   framed,
 } from "./kitchen-page.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
+import { PATIENCE } from "./test/patience.mjs";
 
 const room = (t) => {
   const dir = tempFolder("kitchen-page-");
@@ -320,7 +321,7 @@ test("a page that can't tell what's new says so in the doc, since Docs shows not
   writeFileSync(join(env.TRY_SOURCE_HOME, "settings.json"), "{ half");
   const { status } = spawnSync(process.execPath, [join(import.meta.dirname, "kitchen-sink.mjs"), "--page"], {
     env,
-    timeout: 30_000,
+    timeout: PATIENCE,
   });
   assert.equal(status, 1);
   assert.match(readFileSync(placesIn(dir, env.XDG_STATE_HOME).doc, "utf8"), /^A newer one couldn't be drawn: .*JSON/m);

@@ -27,6 +27,7 @@ import { keepRows } from "./kept-rows.mjs";
 import { looseIn } from "./loose-ends.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 import { RAW } from "./fake-modules/gpui-kit.mjs";
+import { patience } from "./patience.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
 
@@ -6756,7 +6757,7 @@ test("an unfolded request shows its picture as it is by then, which a press open
     // Which of the three show a picture, once each shows that or its button.
     pictures = async () => {
       const shows = (part) => [1, 2, 3].filter((n) => page.at(`asked-${n}-${part}`));
-      for (const until = performance.now() + 9000; performance.now() < until; await page.settle()) {
+      for (const waits = patience(); waits(); await page.settle()) {
         page.draw();
         if (shows("picture").length + shows("link-0").length === 3) break;
       }
@@ -6809,7 +6810,7 @@ test("a request that came with a before and an after has them over each other, a
     });
   page.it.onPage = (press) => press(page.cx);
   for (const n of [1, 2]) page.click(`asked-${n}`);
-  for (const until = performance.now() + 9000; performance.now() < until; await page.settle()) {
+  for (const waits = patience(); waits(); await page.settle()) {
     page.draw();
     // Their files are read in no set order.
     if (

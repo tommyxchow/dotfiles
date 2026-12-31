@@ -25,6 +25,7 @@ import {
   sweep,
 } from "./leftovers.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { PATIENCE } from "../../test/patience.mjs";
 
 const NOW = 1_800_000_000_000,
   MIN = 60_000,
@@ -361,7 +362,7 @@ async function list() {
   if (process.platform !== "win32") return programsNow();
   const script = fileURLToPath(new URL("leftovers.ps1", import.meta.url));
   const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
-  return readWindows(await run("powershell.exe", args, { timeout: 60_000 }));
+  return readWindows(await run("powershell.exe", args, { timeout: PATIENCE }));
 }
 
 test("on this computer it finds this very program", async () => {

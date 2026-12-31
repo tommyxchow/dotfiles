@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeAs } from "../test/node-as.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
+import { PATIENCE, until } from "../test/patience.mjs";
 
 const { bothFailed, chatAt, chatOnceUp, deliver, hasArrived, isHeld, sendBoth, clearOldSends } =
   await loadMod("../shared/deliver.js");
@@ -91,10 +92,15 @@ function longSend({ missing = false, reply = "result: {turn:1,started:true}" } =
       assert.ok(args.join(" ").length < 500);
       const script = fileURLToPath(new URL(`../mods/${file.split("/mods/").at(-1)}`, import.meta.url));
       return new Promise((resolve) =>
-        execFile(process.execPath, [script, ...args], { cwd: root, env, timeout: 10000 }, (error, stdout, stderr) => {
-          results.push({ stdout, stderr, files: readdirSync(root).filter((name) => name.startsWith("send-")) });
-          resolve({ code: error?.code ?? 0, stdout, stderr });
-        }),
+        execFile(
+          process.execPath,
+          [script, ...args],
+          { cwd: root, env, timeout: PATIENCE },
+          (error, stdout, stderr) => {
+            results.push({ stdout, stderr, files: readdirSync(root).filter((name) => name.startsWith("send-")) });
+            resolve({ code: error?.code ?? 0, stdout, stderr });
+          },
+        ),
       );
     },
   });
@@ -717,10 +723,6 @@ test("nothing is typed into a shell its agent left behind, also where it quits w
 // Some that wait for a draft in t1, and Send both now. `look` holds up a look at the box, as a busy computer does, and `reply` is what
 // `hc send` comes back with.
 const KEYS = ["end", "ctrl-end", "ctrl-j", "ctrl-j", "space", "ctrl-u"];
-const until = async (there) => {
-  for (let i = 0; i < 2000 && !there(); i++) await new Promise((resolve) => setImmediate(resolve));
-  assert.ok(there(), String(there));
-};
 const both = async (
   all,
   {

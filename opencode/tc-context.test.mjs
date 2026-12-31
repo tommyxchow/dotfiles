@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { PATIENCE } from "../herdr-app/test/patience.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = path.join(root, "bin", "docs-history.mjs");
@@ -286,7 +287,7 @@ function told(t, rounds, terminal = "t-none") {
       for (const [file, on] of [["log", broken === "log"], ["api-off", broken === "api"]]) if (on) fs.writeFileSync(file, ""); else fs.rmSync(file, { force: true });
       for (const fn of listeners) fn({ details: { type: "session.execution.started", data: { sessionID: "ses_shown" } } });
       all += wanted;
-      for (const until = Date.now() + 60_000; steps() < all;) {
+      for (const until = Date.now() + ${PATIENCE}; steps() < all;) {
         if (Date.now() > until) throw new Error("took " + steps() + " steps and not " + all);
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
@@ -466,7 +467,7 @@ function records(t, steps, ...args) {
       new URL(terminals ? "./tc-mini/server.js" : "./tc-context/tui.js", import.meta.url).href,
       ...args,
     ],
-    { cwd: home, env, encoding: "utf8", timeout: 60_000 },
+    { cwd: home, env, encoding: "utf8", timeout: 2 * PATIENCE },
   );
   assert.equal(result.status, 0, result.stderr);
   if (seen)

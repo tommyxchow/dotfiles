@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { folderState } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
+import { PATIENCE } from "./test/patience.mjs";
 
 const root = tempFolder("badge-test-");
 const who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
@@ -58,7 +59,7 @@ async function printed(args, env) {
   const one = promisify(execFile)(process.execPath, [fileURLToPath(new URL("./badge.mjs", import.meta.url)), ...args], {
     encoding: "utf8",
     env,
-    timeout: 120_000,
+    timeout: 2 * PATIENCE,
   }).finally(() => running.splice(running.indexOf(ended), 1));
   const ended = one.catch(() => {});
   running.push(ended);
@@ -82,6 +83,9 @@ function withGh(name, answers, waits = false) {
   writeFileSync(
     fake,
     `if (process.env.TEST_NOW) Date.now = () => Number(process.env.TEST_NOW);
+    // The badge answers without a gh that takes over ten seconds. Here a slow computer isn't what's tried, so it waits like the test does.
+    const { setTimeout } = globalThis;
+    globalThis.setTimeout = (does, ms, ...more) => setTimeout(does, ms === 10_000 ? ${PATIENCE} : ms, ...more);
     // Windows can refuse to replace the last answer while another window is reading it.
     if (${Boolean(answers.heldOnce)} && process.argv[1]?.endsWith("badge.mjs")) {
       const fs = require("node:fs"), rename = fs.renameSync;

@@ -8,6 +8,7 @@ import { before } from "node:test";
 import { find, host, loadMod } from "./fake-host.mjs";
 import { PULL } from "./pull-of-sixty.mjs";
 import { tempFolder } from "./temp-folder.mjs";
+import { patience } from "./patience.mjs";
 
 const URL_OF = "https://github.com/ada/shop-chat/pull/214";
 let root, home, shas;
@@ -203,8 +204,8 @@ async function open({
     },
   };
   const settle = async () => {
-    for (let quiet = 0, end = performance.now() + 8_000; quiet < 6;) {
-      assert.ok(performance.now() < end, "it never finished loading");
+    for (let quiet = 0, waits = patience(); quiet < 6;) {
+      assert.ok(waits(), "it never finished loading");
       const isBusy = out.size || panel.loading || !(panel.root || panel.error);
       quiet = isBusy ? 0 : quiet + 1;
       await new Promise((done) => setTimeout(done, isBusy ? 5 : 0));

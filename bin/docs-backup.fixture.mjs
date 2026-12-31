@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { patience } from "../herdr-app/test/patience.mjs";
 
 export const at = (name) => fileURLToPath(new URL(name, import.meta.url));
 export const BACKUP = at("./docs-backup.mjs"),
@@ -236,10 +237,9 @@ export function unreadable(file, yes = true) {
       return false;
     }
   };
-  // On GitHub's runner PowerShell once had said nothing after 30 seconds, as when it's slow to start.
-  for (const end = Date.now() + 120_000; reads() === yes;) {
+  for (const waits = patience(); reads() === yes;) {
     assert.ok(
-      Date.now() < end,
+      waits(),
       `${file} should ${yes ? "not " : ""}be readable by now: ${fs.readFileSync(holders.get(file).said, "utf8").slice(-600)}`,
     );
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);

@@ -5,6 +5,7 @@ import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { paste } from "../../test/paste.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { ROW } from "../../shared/look.js";
+import { patience } from "../../test/patience.mjs";
 
 const { rowPitch, lineView } = await load("tc-changes/diff.js");
 
@@ -349,8 +350,7 @@ test("a long diff at another width keeps its breaks for that draw, and is wrappe
   const settle = async () => {
     for (const fn of after.splice(0)) fn(live);
     // It rests every few milliseconds, so how often goes by how busy the computer is.
-    for (const end = performance.now() + 30_000; panel.wrapsTo && performance.now() < end;)
-      await new Promise((done) => setImmediate(done));
+    for (const waits = patience(); panel.wrapsTo && waits();) await new Promise((done) => setImmediate(done));
   };
   const long = "word ".repeat(40).trim();
   panel.open = "src/a.js";

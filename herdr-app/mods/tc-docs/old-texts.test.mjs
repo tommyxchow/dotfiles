@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { gate } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { patience } from "../../test/patience.mjs";
 
 await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
 const { lineKeys } = await import("./docs.js"),
@@ -134,8 +135,8 @@ function machine(t) {
       const { life } = pc;
       let came = null;
       pc.store.loadDocs(turn).then((all) => (came = all));
-      for (const until = real() + 5000; !came && life === pc.life;) {
-        assert.ok(real() < until, "the list of docs never came");
+      for (const waits = patience(); !came && life === pc.life;) {
+        assert.ok(waits(), "the list of docs never came");
         await turn();
       }
       if (life !== pc.life) return;

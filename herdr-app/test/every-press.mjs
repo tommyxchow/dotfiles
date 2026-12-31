@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Window, Words, heldIn, random, wordsIn } from "./any-order.mjs";
 import { ASKS, begins } from "./your-words.mjs";
+import { PATIENCE } from "./patience.mjs";
 
 const TAKEN = /^(send-|keep-|needs-question .*-send$|(request|asked)-\d-(did|later|dropped|drop|done)$|enter$)/,
   PUTS_BACK = /^words-back-/;
@@ -35,7 +36,7 @@ async function writing(place, panel, before = null, more = {}, putBack = false) 
       await it.pass(400);
     },
     types = async (word, afterDrop = false) => {
-      const deadline = performance.now() + 5000;
+      const deadline = performance.now() + PATIENCE;
       await opens(deadline);
       const box = await until(async () => {
         const target = own();
@@ -53,7 +54,7 @@ async function writing(place, panel, before = null, more = {}, putBack = false) 
     };
   if (before === "picked")
     for (const id of ["question-row-11", "choice-11-b", "question-row-10", "choice-10-b"]) {
-      assert.ok(await until(() => it.press(id), performance.now() + 5000), `${id} is there to pick`);
+      assert.ok(await until(() => it.press(id), performance.now() + PATIENCE), `${id} is there to pick`);
       await it.pass(400);
     }
   if (before === "dropped") {
@@ -93,7 +94,7 @@ export function everyPress(panel, { asBoard = false } = {}) {
       for (const word of ["w2", "w3", "w4"]) await it.type(word);
       await it.key("escape");
       await it.pass(700);
-      const deadline = performance.now() + 5000;
+      const deadline = performance.now() + PATIENCE;
       await opens(deadline);
       assert.ok(await until(() => it.press(back), deadline), back);
       await it.pass(700);
