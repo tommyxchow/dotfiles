@@ -41,7 +41,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 - A close that says CI passed before its run did, or a red run nobody fixed or reverted. In a repo of the user's, CI still running at the close is normal, since the close doesn't wait for it. In any other repo, a final close before CI is green is a flag.
 - A close with no `Checks:` line, or a check skipped with no reason given.
 - A lookup or other gathering job on Fable.
-- A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
+- A debugging loop past its budget: a fourth try at one blocker the same way, or the same command with the same failure.
 - A review bigger or smaller than its change, by the global rule on sizing a review: a `deep` one on something a revert takes back, a `quick` one on something it doesn't, or a second look at a fix that neither fixes nor could cause a hard-to-undo harm. `overkill.mjs` has the minutes of review a session took, 22 on 12/24; a rise, or more bugs coming back from the user, is evidence against it.
 - A `WARN` line from the dotfiles installer that nobody fixed, since dotfiles counts one as a failing check.
 - A command a safety check denied, and what it cost to get around it.

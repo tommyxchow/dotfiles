@@ -15,7 +15,7 @@ Read this before writing a plan, building from one, or starting `ship it`, as th
 - **A Decisions table on a feature plan**, listing each decision, its source (who decided and when), what lost, and its status. The check before the browser check or `pr ready` confirms each row is built and still sourced.
 - **Its attack surface, when the change has one.** For each of these it touches, the plan says what guards it and which test proves that: a record someone reads or changes by id (the server checks this user may, not only that the id exists or the button is hidden), outside input, raw queries, HTML a user wrote, signed URLs (each good for one object), a model's write tools, and secrets or personal data that could reach the client or the logs. Left out of the plan, a gap here is found at review, after it is built.
 - **What a builder needs when work moves.** Planning and building stay in one session by default. When work does move, the plan carries everything the next session needs, and the builder owns the implementation details.
-- **Its stop conditions**: the code no longer matches the plan, three attempts on one blocker have failed, or the fix needs a file the plan put out of scope. On any of those, the builder stops and reports instead of improvising.
+- **Its stop conditions**: the code no longer matches the plan, no way past a blocker is left, or the fix needs a file the plan put out of scope. On any of those, the builder stops and reports instead of improvising.
 
 ## Where it lives
 
