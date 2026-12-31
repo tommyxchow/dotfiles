@@ -352,6 +352,7 @@ import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
+import { isDue, typesOn } from "./shared/typing-rest.js";
 import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
 import { panelKeys, Motion, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
@@ -967,9 +968,9 @@ export default class Changes extends View {
     this.stash = null;
     this.boxHeight = null;
     // What's typed here is kept as a draft beside the finished comments (keepDraft): its id there, when it was last typed in
-    // since it was kept, the lines it's on, and whether it still has to be put back on them.
+    // since it was kept (and first, `typedSince`), the lines it's on, and whether it still has to be put back on them.
     this.typedId = null;
-    this.typedAt = 0;
+    this.typedAt = this.typedSince = 0;
     this.wordsOn = null;
     this.comesBack = false;
     this.kept = null;
@@ -1061,7 +1062,7 @@ export default class Changes extends View {
         words = this.comment.value();
       if (words === this.draft) return;
       this.draft = words;
-      this.typedAt = Date.now();
+      ({ typed: this.typedAt, since: this.typedSince } = typesOn({ typed: this.typedAt, since: this.typedSince }));
       if (hadDraft !== Boolean(this.draft.trim())) cx.notify();
     });
     // The field sends submit on every Enter, after putting in the new line; only Ctrl/Cmd+Enter
@@ -2248,7 +2249,7 @@ export default class Changes extends View {
   }
   // Every mod draws again when shared state changes, so it's kept once the typing has rested for `rested` ms.
   keepDraft(rested = 0) {
-    if (!this.root || !this.typedAt || Date.now() - this.typedAt < rested) return;
+    if (!this.root || !isDue({ typed: this.typedAt, since: this.typedSince || this.typedAt }, rested)) return;
     this.typedAt = 0;
     const typed = this.typedNow(),
       { typedId } = this;

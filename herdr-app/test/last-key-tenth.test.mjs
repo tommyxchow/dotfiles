@@ -1,4 +1,4 @@
-// A box that isn't back ten seconds after a start is given up on, and what you type then is still kept (`letGo` in shared/own-words.js).
+// A box that isn't back ten seconds after a start is given up on, and what you type then is still kept (`Standing` in shared/own-words.js).
 // Keys at random around the tenth second, a millisecond or more apart, with one save in ten stopped before or after it. `SEED=<n>` does one round again,
 // and `RUNS=30` does more, which is about what fits in memory: each start's copy of the code stays there.
 import assert from "node:assert/strict";

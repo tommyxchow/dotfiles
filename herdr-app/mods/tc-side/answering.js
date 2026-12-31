@@ -1082,6 +1082,14 @@ export class Answering {
     takeOff(({ box }) => box === this.box);
     this.down = null;
   }
+  // The Inbox's box goes on with what the one that stood in for it wrote down (own-words.js), as if it had been written from there.
+  goesOnWith({ box, words }) {
+    Object.assign(this, { box, down: { words } });
+  }
+  // Another window's Inbox does, so they're that one's.
+  leavesThose() {
+    Object.assign(this, { box: `side ${Math.random()}`, down: null });
+  }
   // It's dropped from its question's answer too, or it would be up again once that's asked again, and from what's written down for it. A doc that
   // still asks it has it in its box, where you see it, so there it stays.
   putAway({ ask, note }) {

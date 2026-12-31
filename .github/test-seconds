@@ -4,7 +4,7 @@
 100 plugins/tc/skills/hq/hq-wait-random.test.sh
 98 .github/run-tests.test.sh
 98 herdr-app/test/stopped-saves-replace.test.mjs
-94 herdr-app/test/typed-through.test.mjs
+70 herdr-app/test/typed-through.test.mjs
 89 herdr-app/mods/tc-docs/comments.test.mjs
 88 herdr-app/test/last-comment.test.mjs
 87 plugins/tc/skills/hq/start-worker.test.sh
@@ -89,6 +89,7 @@
 22 herdr-app/badge-push.test.mjs
 22 herdr-app/test/last-key-away.test.mjs
 22 herdr-app/test/last-key-late.test.mjs
+22 herdr-app/test/last-key-kept.test.mjs
 21 plugins/tc/skills/hq/orphans.test.sh
 21 plugins/tc/skills/hq/start-cloud.test.sh
 20 bin/docs-backup-retry.test.mjs
@@ -117,6 +118,7 @@
 13 bin/leak-check.test.mjs
 13 herdr-app/mods/tc-side/hills-moves.test.mjs
 13 herdr-app/test/last-key-tenth.test.mjs
+10 herdr-app/test/last-key-stopped.test.mjs
 12 .claude/hooks/pipe-guard.test.sh
 12 bin/activity-branches.test.mjs
 12 herdr-app/mods/tc-changes/focus-walk-1.test.mjs

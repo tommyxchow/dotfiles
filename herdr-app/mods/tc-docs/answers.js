@@ -128,11 +128,12 @@ import {
 import { withSign } from "./shared/notice.js";
 import { slash } from "./shared/doc-paths.js";
 import { joinBoxes, nameOfAsked } from "./shared/one-box.js";
+import { isDue, typesOn } from "./shared/typing-rest.js";
 import { GOES_MS, NEXT, NO_FILL, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
-import { fieldSend, goesUnder, lastKept, letGo, pencil, setsAll } from "./shared/own-words.js";
+import { fieldSend, joins, lastKept, pencil } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import {
@@ -1379,7 +1380,7 @@ export class Answers {
           note.filled = Boolean(kept.trim());
           if (value === kept) return;
         }
-        Object.assign(note, { typed: Date.now(), read: readInDoc(asSidebar(note.q)) });
+        Object.assign(note, { ...typesOn(note), read: readInDoc(asSidebar(note.q)) });
         // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
         // only when it changes something else: the first one, or whether there's a note at all.
         if (this.writing?.key === note.key && filled === note.filled && !this.failures.has(note.doc.key)) return;
@@ -1420,18 +1421,13 @@ export class Answers {
       alike = was.asked ? questions.filter((q) => isReworded(was.asked, asSidebar(q)) || isAlike(was.asked, q)) : [],
       key = questions.some((q) => q.key === at) || was.words.trim() || alike.length !== 1 ? at : alike[0].key,
       note = this.notes.get(this.noteKey(doc, { key })),
-      kept = this.boxed(doc, { key }),
-      had = lastKept(was, kept);
+      kept = this.boxed(doc, { key });
     if (!note) {
-      if (overdue) this.letsGo(typed, key); // It doesn't ask any more.
+      if (overdue) keeps.give(typed); // It doesn't ask any more.
       return;
     }
-    const isYours = keeps.isIn(note.input) && goesUnder(typed.input, note.input, had, note.had),
-      isBehind = !isYours && typed.input.value() === had && kept !== had; // It went, or was changed elsewhere, meanwhile.
-    if (isBehind) setsAll(typed.input, kept);
-    // For another start before the keyboard is back.
-    if (isYours) Object.assign(was, { key, words: note.had, tried: note.tried });
-    else Object.assign(was, { key, words: isBehind ? kept : had, tried: null });
+    joins(typed, kept, { box: keeps.isIn(note.input) ? note.input : null, had: note.had, tried: note.tried });
+    was.key = key; // For another start before the keyboard is back.
     this.writing = { key: note.key, question: key };
     note.focused = keeps.has(typed); // A box out of view is drawn only with the keyboard in it.
     note.back = typed;
@@ -1441,7 +1437,7 @@ export class Answers {
       (words) => {
         if (words !== this.boxed(note.doc, { key }))
           Object.assign(note, {
-            typed: Date.now(),
+            ...typesOn(note),
             had: was.words,
             read: was.read, // Its question can have other words since the reload.
             filled: Boolean(words.trim()),
@@ -1453,21 +1449,6 @@ export class Answers {
         this.keepNotes(note.doc);
       },
     );
-  }
-
-  // With no box for it, as where the doc can't be read or is gone, the note is kept all the same, as that box would.
-  letsGo(typed, at = null) {
-    const { was } = typed,
-      of = keyNow(was.page),
-      doc = { key: of, path: of.replace(/^~(?=\/)/, slash(home())) },
-      key = at ?? noteKeyOf(doc, was);
-    was.key = key; // Herdr can stop the save right after it, and with the note changed by then its question isn't found again.
-    letGo(keeps, typed, noteOf(doc, key), {
-      names: [nameOfAsked({ path: doc.path, key })],
-      take: (words, had, { over }) =>
-        keepNote(doc, key, { over: (now) => over(now, had, words), read: was.read, asked: was.asked }),
-      redraw: (cx) => cx.notify(),
-    });
   }
 
   // A doc can move while a note in it is being typed, after its answers went along, so its boxes go to where it is now.
@@ -1516,7 +1497,7 @@ export class Answers {
   keepNotes(doc, rested = 0) {
     for (const q of questionsIn(doc)) {
       const note = this.notes.get(this.noteKey(doc, q));
-      if (note?.typed && Date.now() - note.typed >= rested) this.keepNote(doc, q, note);
+      if (note?.typed && (!rested || isDue(note, rested))) this.keepNote(doc, q, note);
     }
   }
   keepNote(doc, q, note) {
@@ -1576,8 +1557,7 @@ export class Answers {
   rest(here) {
     this.move();
     for (const note of this.notes.values())
-      if (note.doc.key !== here?.key && note.typed && Date.now() - note.typed >= NOTE_IDLE)
-        this.keepNote(note.doc, note.q, note);
+      if (note.doc.key !== here?.key && isDue(note, NOTE_IDLE)) this.keepNote(note.doc, note.q, note);
   }
   // Whether the session has only now begun on what was sent, which the bar then says.
   heard(doc) {

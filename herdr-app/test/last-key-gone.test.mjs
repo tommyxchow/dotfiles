@@ -118,10 +118,10 @@ for (const [place, panel] of [
       becomes(it, "Ship to");
       for (const key of ["tc.asks.words", "tc.side.answers"])
         host.state.shared[key] = JSON.parse(
-          JSON.stringify(host.state.shared[key] ?? null).replace(/"(note|words)":"Ship to"/g, '"$1":"Buy\\nShip to"'),
+          JSON.stringify(host.state.shared[key] ?? null).replace(/"(note|words)":"(Ship(?: to)?)"/g, '"$1":"Buy\\n$2"'),
         );
       becomes(it, "Ship tod");
-      await it.pass(5000);
+      await it.pass(35_000); // The sidebar takes what's written down only once it could read HQ's board.
       assert.equal(kept(place), "Buy\nShip tod");
     }));
 

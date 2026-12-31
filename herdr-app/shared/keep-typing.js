@@ -7,7 +7,8 @@
 //   the new copy: which box it is, and what else has to come back with it, or false where it was closed since;
 // - says as it's made how to write words down where a restart finds them, `keeps(what, words, had)`: those in a box when a new copy starts, and each
 //   letter the stand-in takes after that, since it can be a while until the real box is there, and that may never come. `had` is what was
-//   written down before, so what another box put in there since stays;
+//   written down before, so what another box put in there since stays. For words that have their place already, `saver(left)` gives who keeps them there
+//   from the first letter on until the real box has them (`Standing` in own-words.js), or null;
 // - calls `back()` in `init`, which is null, or what was being typed in this copy with a stand-in box that takes the letters
 //   until the real one is there;
 // - draws `stand(back, cx, done)` until `done`;
@@ -17,7 +18,7 @@
 //   `says(words)` is for what else follows them, and `left()` for a box that didn't get the keyboard, since it was elsewhere by
 //   then. `isIts()` is for a box that several things share: whether it's still for what these words are of. `drops()` is for one whose words went to
 //   another window's box after all.
-//   What it waits for may never come, so once `overdue(back)` it goes on without, with `letsGo(back, hears)`;
+//   What it waits for may never come, so once `overdue(back)` it goes on without;
 // - calls `ends(back, hears)` where the box they went to closes. `hears(words, cx)` is for what still comes for the stand-in, which has the keyboard until
 //   the window is drawn again: a letter or two, and with no `hears` they're for nobody;
 // - gives nothing while `isElsewhere(back)`: two windows' sidebars start alike, and only one box may have the words.
@@ -74,10 +75,14 @@ const awayNow = (words) => (windowIsActive() ? undefined : words);
 // If the window is back and nothing told the box so, it was left, as after a click somewhere else in the window.
 const cameBack = (away, words) => away === undefined || !windowIsActive() || words !== away;
 
+// Whoever kept the letters until now, once the real box has them.
+const NOBODY = { hears() {}, keep() {}, isOver: true };
+
 export class KeepTyping {
-  constructor(mod, { keeps = (_what, _words, _had) => {} } = {}) {
+  constructor(mod, { keeps = (_what, _words, _had) => {}, saver = (_left) => null } = {}) {
     this.mod = mod;
     this.keeps = keeps;
+    this.saver = saver;
     this.born = Date.now();
     this.starts = 0;
     this.now = kept[mod] ??= { box: null, left: null };
@@ -118,11 +123,6 @@ export class KeepTyping {
     this.passes(back);
     back.to.says = hears;
   }
-  // Lets the words go with no box for them, and has `hears(words, cx)` told all the stand-in has with each letter that still comes.
-  letsGo(back, hears) {
-    this.give(back);
-    Object.assign(back.to, { hears, heard: back.input.value() });
-  }
   // Whether the box still has words to go on with, for a copy that starts now: one with the keyboard, or a stand-in, whose
   // words are nowhere else yet.
   typedIn(box) {
@@ -143,11 +143,12 @@ export class KeepTyping {
     // Whoever goes on with it, its words are kept first (`what` does), also where no copy can tell that the typing was in it.
     // One that says false was closed, and Herdr hasn't told it yet that the keyboard is gone: what comes for it now is for nobody.
     if (box && !box.left && alive(box.input) && (box.was = box.what()) === false) this.now.box = null;
+    this.now.left?.its?.keep(); // Its last save can have been stopped, and you can have gone on in another box since.
     // The first copy to start after a reload finds the box of the build before. No copy knows yet whether it's the one on
     // screen, so they share the stand-in, which has the keyboard from here on.
     if (this.now.box && this.typedIn(box)) {
       const holds = box.left ? this.has(box) : pane() === box.pane;
-      this.now.box = this.now.left = null;
+      this.drops();
       const had = alive(box.input) ? read(box.input) : box.left.had;
       const left = {
         was: box.left ? box.left.was : box.was,
@@ -161,7 +162,7 @@ export class KeepTyping {
       };
       this.now.left = left;
       this.standIn(left, had, holds);
-    } else if (box && box.by !== this) this.now.box = this.now.left = null; // It was left, or its tab has closed.
+    } else if (box && box.by !== this) this.drops(); // It was left, or its tab has closed.
     const { left } = this.now;
     if (!left || left.copy !== copy() || Date.now() - left.at > FRESH_MS) return null;
     const again = () => this.again(back),
@@ -185,6 +186,11 @@ export class KeepTyping {
     }
     return back;
   }
+  drops() {
+    const { left } = this.now;
+    if (left?.its) left.its.isOver = true;
+    this.now.box = this.now.left = null;
+  }
   again(back) {
     const { left } = back;
     this.standIn(left, alive(left.input) ? read(left.input) : left.had, this.has(back));
@@ -193,11 +199,12 @@ export class KeepTyping {
     const input = KINDS[left.kind].make(had.words);
     input.set_selected_range(had.caret);
     Object.assign(left, { input, had, lost: !holds, away: awayNow(had.words) });
+    if (left.its) left.its.input = input;
     input.on("change", (_e, cx) => {
       if (left.input !== input) return;
       left.had = read(input);
       if (left.real) this.passes(left.real, cx);
-      else this.writes(left);
+      else this.writes(left, cx);
     });
     input.on("focus", () => {
       if (left.input === input) Object.assign(left, { lost: false, away: undefined });
@@ -210,14 +217,16 @@ export class KeepTyping {
     });
     this.now.box = { input, left, copy: left.copy, pane: left.pane, by: this };
     this.writes(left);
+    (left.its ??= this.saver(left))?.keep();
     if (holds) input.focus();
   }
   // Before anything else is done with them. Herdr can stop that on a busy computer, and then the next letter does it, or whoever gives them to their box.
-  writes(left) {
+  writes(left, cx = null) {
     const { words } = left.had;
     if (words === left.wrote) return;
     this.keeps(left.was, words, left.wrote);
     left.wrote = words;
+    if (cx) (left.its ??= this.saver(left))?.hears(words, cx);
   }
   // Two reloads close together can start one copy twice, so a later start has it over an earlier one until it's back in its box.
   claim(back) {
@@ -242,6 +251,12 @@ export class KeepTyping {
   }
   overdue({ left }) {
     return Date.now() - left.at > OVERDUE_MS;
+  }
+
+  // Whether the words written down under `box` are those of a stand-in that still waits for its own box, so nobody else is to take them.
+  waitsWith(box) {
+    const { left } = this.now;
+    return Boolean(left && !left.real && left.was?.down?.box === box) && !this.overdue({ left });
   }
 
   // Whether the keyboard is in this box itself.
@@ -290,11 +305,15 @@ export class KeepTyping {
       if (alive(to.input)) to.drops();
     }
     back.to = { input, says, left, isIts, drops };
-    Object.assign(back.left, { real: back, by: back.turn, gaveAt: Date.now(), isOver: !input });
+    const { left: stood } = back;
+    if (!input) stood.its?.keep(); // It goes on with what still comes.
+    Object.assign(stood, { real: back, by: back.turn, gaveAt: Date.now(), isOver: !input });
     if (input) {
-      back.had = back.left.had = read(back.input);
+      back.had = stood.had = read(back.input);
       put(input, back.had);
       says(input.value());
+      if (stood.its) stood.its.isOver = true;
+      stood.its = NOBODY;
     }
   }
   // The keyboard goes along only if nothing else has taken it since. The box's own focus says more, once Herdr tells it.
@@ -328,12 +347,7 @@ export class KeepTyping {
     // You can have opened something else in that box since, so these are written down beside what's kept of their own.
     if (!to.input || !alive(to.input) || !to.isIts()) {
       back.had = left.had = read(left.input);
-      const { words } = left.had;
-      if (!to.hears) this.writes(left);
-      else if (words !== to.heard) {
-        to.heard = words;
-        to.hears(words, cx);
-      }
+      this.writes(left, cx);
     } else if (this.adds(back)) {
       back.had = read(left.input);
       to.says(to.input.value(), cx);

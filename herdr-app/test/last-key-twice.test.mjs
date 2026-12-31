@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STOPPED } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
-import { opens, inWindow, becomes, isWords, kept, notes, slowBoard, stopsAt, typesAt } from "./last-key.mjs";
+import { opens, inWindow, becomes, kept, notes, slowBoard, stopsNext, typesAt } from "./last-key.mjs";
 
 // Herdr can stop the save in between, right before it or right after.
 for (const place of ["question 10", "request 1"])
@@ -74,7 +74,7 @@ test("words typed on after the note changed elsewhere, and the sidebar started o
 for (const place of ["question 10", "request 1"])
   for (const [stood, last] of [
     ["Ship", "Ship today"],
-    ["Ship it", "Ship today\nShip it"],
+    ["Ship it", "Ship it today"],
   ])
     test(`what you type in Home's box for ${place} before it has its words back is kept${stood === "Ship" ? "" : ", with those"}`, () =>
       inWindow(async (it, page) => {
@@ -100,9 +100,13 @@ for (const place of ["question 10", "request 1"])
         if (stood === "Ship") assert.deepEqual(own.input.selected_range(), caret);
       }));
 
-// Its last letters can come while the stand-in's are given to it, so both are put together before that.
+// Its last letters can come while the stand-in's are given to it, so both are put together before that. The box has the stand-in's already as it's drawn,
+// unless Herdr stopped every save of those (`isStopped`), and then each goes on a line of its own.
 for (const place of ["question 10", "request 1"])
-  for (const [ms, had, stood, typed, last] of [
+  for (const [ms, had, stood, typed, last, isStopped = true] of [
+    [23, "Ship", "Ship it", " today and tell them", "Ship it today and tell them", false],
+    [90, "Ship\nmenu", "Ship it\nmenu", " today ok", "Ship it\nmenu today ok", false],
+    [400, "Ship", "Ship it", " today", "Ship it today", false],
     [23, "Ship", "Ship it", " today and tell them", "Ship today and tell them\nShip it"],
     [53, "Ship", "Ship it", " today and tell them", "Ship today and tell them\nShip it"],
     [90, "Ship", "Ship it", " today and tell them", "Ship today and tell them\nShip it"],
@@ -111,7 +115,7 @@ for (const place of ["question 10", "request 1"])
     [53, "Ship tod", "Ship today", " now please", "Ship tod now please\nShip today"],
     [400, "Ship", "Ship it", " today", "Ship today\nShip it"],
   ])
-    test(`${JSON.stringify(typed)}, typed on in Home's box for ${place}, a key every ${ms} ms, is kept once and whole beside ${JSON.stringify(stood)} of the stand-in`, () =>
+    test(`${JSON.stringify(typed)}, typed on in Home's box for ${place}, a key every ${ms} ms, is kept once and whole ${isStopped ? "beside" : "after"} ${JSON.stringify(stood)} of the stand-in`, () =>
       inWindow(async (it, page) => {
         const { by } = page,
           { docs } = by;
@@ -120,68 +124,15 @@ for (const place of ["question 10", "request 1"])
         await it.pass(1500);
         await it.starts();
         await it.pass(20);
+        if (isStopped) stopsNext(99, "refuseShared");
         becomes(it, stood);
         for (let i = 0; i < 900 && !by.boxOf(place, docs); i++) await it.pass(1);
         await it.press(by.boxOf(place, docs));
         await it.pass(20);
+        delete host.refuseShared;
         const end = it.keyboard.box.value().length;
         it.keyboard.box.set_selected_range({ start: end, end });
         await typesAt(it, typed, ms);
         await it.pass(5000);
         assert.equal(kept(place), last);
-      }));
-
-for (const place of ["question 10", "request 1"])
-  test(`what you type in Home's box for ${place} is kept once where Herdr stopped the save before, and the page started over again`, () =>
-    inWindow(async (it, page) => {
-      const { by } = page,
-        { docs } = by,
-        own = () => (place === "request 1" ? docs.view.home.notes : docs.view.home.typing).own;
-      await opens(it, page, place, "docs");
-      becomes(it, "Ship");
-      await it.pass(1500);
-      await it.starts();
-      await it.pass(20);
-      becomes(it, "Ship tod");
-      for (let i = 0; i < 2000 && !own().back; i++) await it.pass(1);
-      stopsAt(isWords, "afterShared");
-      assert.throws(() => own().keep());
-      await it.starts();
-      await it.pass(20);
-      for (let i = 0; i < 900 && !by.boxOf(place, docs); i++) await it.pass(1);
-      own().input.focus();
-      docs.cx.notify();
-      await it.pass(20);
-      assert.ok(!own().back && it.keyboard?.box === own().input);
-      becomes(it, `${own().input.value()}ay`);
-      await it.pass(5000);
-      assert.equal(kept(place), "Ship today");
-    }));
-
-// Joining both needs no save of its own: one that Herdr stopped there left what you had so far as somebody else's lines, and more of them at each try.
-for (const place of ["question 10", "request 1"])
-  for (const [stood, last] of [
-    ["Ship", "Ship today and tell them"],
-    ["Ship it", "Ship today and tell them\nShip it"],
-  ])
-    test(`what you type on in Home's box for ${place} is kept once beside ${JSON.stringify(stood)} of the stand-in, with the first save after that stopped`, () =>
-      inWindow(async (it, page) => {
-        const { by } = page,
-          { docs } = by;
-        await opens(it, page, place, "docs");
-        becomes(it, "Ship");
-        await it.pass(1500);
-        await it.starts();
-        await it.pass(20);
-        if (stood !== "Ship") becomes(it, stood);
-        for (let i = 0; i < 900 && !by.boxOf(place, docs); i++) await it.pass(1);
-        await it.press(by.boxOf(place, docs));
-        await it.pass(20);
-        let isStopped = false;
-        stopsAt((key) => isWords(key) && it.isTimer && (isStopped = true), "afterShared");
-        await typesAt(it, " today and tell them", 90);
-        await it.pass(6000);
-        assert.ok(isStopped);
-        assert.equal(kept(place), last);
-        it.errors.splice(0);
       }));

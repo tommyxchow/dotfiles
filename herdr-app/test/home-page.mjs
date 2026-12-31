@@ -1320,6 +1320,8 @@ test("what's typed on Home goes on after an install, or goes to the sidebar wher
         input: InputState.new({ value: "Half a thought" }),
         left: {},
       };
+    Object.assign(typed.left, { was: typed.was, input: typed.input, had: { words: "Half a thought" } });
+    typed.left.its = page.typing.own.keeps.saver(typed.left); // Which keeps its last letters.
     if (!there) need([]);
     page.follow();
     assert.equal(page.typing.typeOn(typed, false, page.cx), there);

@@ -1887,8 +1887,14 @@ test("a draft for a request goes on after a reload, and what was typed since is 
   assert.equal(again.own.input.value(), "The first two");
   draw();
   keepDraft(1, "The first");
-  const late = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps: { letsGo() {} } });
-  const lets = () => late.typeOn({ ...back, was: { ...back.was, words: "The first" } }, true, cx);
+  const { keeps } = side.inbox.notes.own,
+    late = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps });
+  const lets = () => {
+    const was = { ...back.was, words: "The first" },
+      left = { was, input: back.input, had: { words: back.input.value() } };
+    left.its = keeps.saver(left); // Which keeps its last letters.
+    return late.typeOn({ ...back, was, left }, true, cx);
+  };
   assert.equal(lets(), true);
   assert.equal(
     host.state.shared["tc.asks.words"].drafts[1].words,

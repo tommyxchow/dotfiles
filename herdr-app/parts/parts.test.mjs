@@ -136,7 +136,7 @@ const NOT_ALONE = {
   "stepRing, rowRing": "in the steps of one that works, which stands still here",
   "entryLine, iconFirst": "in Activity under the pull requests in the sidebar's Lists",
   // Only how something moves, waits or is put in its place.
-  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, PageWords, lights, shaded, tipRoom, scrollAnchor, outAtEnd, Wait, Waits":
+  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, PageWords, Standing, lights, shaded, tipRoom, scrollAnchor, outAtEnd, Wait, Waits":
     "nothing to see",
   "TabStrip, TabDrag, Counted, Gists, ActivityLog, LogReader, ChatCopy, Thumbs": "keeps what the parts draw",
   sidebarGrip: "an edge you drag, with nothing of its own to see",

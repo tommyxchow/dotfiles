@@ -1873,8 +1873,7 @@ export default class Docs extends View {
     // These boxes need none of the docs, and with docs that couldn't be read what's typed there would be let go.
     if (!this.docs && !words) {
       if (overdue) {
-        if (box === "note") this.answers.letsGo(typed);
-        else keeps.give(typed);
+        keeps.give(typed);
         cx.notify();
       }
       return;
@@ -1888,8 +1887,7 @@ export default class Docs extends View {
           (here === null && isThere && typed.shown) ||
           ![null, page, (typed.from ??= (isIts && here) || page)].includes(here);
       if (isElsewhere || (!isThere && overdue)) {
-        if (box === "note") this.answers.letsGo(typed);
-        else keeps.give(typed);
+        keeps.give(typed);
         return cx.notify();
       }
       if (!isThere) return; // It can be gone for just a moment, so its page isn't turned to or from until it's back.

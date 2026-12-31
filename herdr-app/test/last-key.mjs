@@ -192,13 +192,13 @@ export const startsWithout = async (it, by, place, panel) => {
   else host.state.readTextFile = async (path) => (path.endsWith("/board.md") ? "## Needs you\n" : readTextFile(path));
   await it.starts();
 };
-// "Ship" is kept, and as its box is given up on, "Ship t" is too. The next letter still comes.
+// "Ship" is kept, and then "Ship t" at once. Its box is given up on after ten seconds, and the next letter still comes.
 export const givenUp = async (
   it,
   by,
   place,
   panel,
-  isDone = () => JSON.stringify([kept(place), stillDown()]).includes("Ship t"),
+  isKept = () => JSON.stringify([kept(place), stillDown()]).includes("Ship t"),
 ) => {
   await opens(it, { by }, place, panel);
   becomes(it, "Ship");
@@ -206,8 +206,10 @@ export const givenUp = async (
   await startsWithout(it, by, place, panel);
   await it.pass(5000);
   becomes(it, "Ship t");
-  for (let i = 0; i < 9000 && !isDone(); i++) await it.pass(1);
-  assert.ok(isDone() && isThere(it));
+  const typing = globalThis[Symbol.for("tc.typing")][`tc-${panel}`],
+    isGivenUp = () => !typing.left || Boolean(typing.left.real);
+  for (let i = 0; i < 9000 && !(isGivenUp() && isKept()); i++) await it.pass(1);
+  assert.ok(isGivenUp() && isKept() && isThere(it));
 };
 export const stopsNext = (times, how) => {
   host[how] = (key) => {

@@ -13,6 +13,8 @@ import { read, shared, write } from "./one-read.js";
 // [{ box, id, key, words, had, tried, read, ask, at }], the oldest first: `box` is whose words they are, `id` the question by its name for every panel (`nameOfAsked`),
 // `key` what Home knows it by, `had` what the box last had of what's kept, `read` what you read as you typed, `ask` the question as it was, and `at` when.
 const TYPED = "tc.words.typed";
+// How many it was before go along in `tried`: a box that stands in writes each letter, and the sidebar's next try is a second away at most. A guess.
+const TRIES = 40;
 
 export const writtenDown = () => read(TYPED) ?? [];
 // Straight from Herdr, for whoever is about to keep them: a copy can still have some that were taken or dropped.
@@ -34,7 +36,7 @@ export function writeDown(one, over = null, before = null) {
   if (was && was.words === one.words && was.id === one.id) return was.at;
   const last = was ? [{ as: was.words, had: before ?? one.had }] : [],
     tries = [...(one.tried ?? []), ...(was?.tried ?? []), ...last],
-    tried = tries.filter(({ as }, i) => tries.findLastIndex((other) => other.as === as) === i); // Each once, as it was last.
+    tried = tries.filter(({ as }, i) => tries.findLastIndex((other) => other.as === as) === i).slice(-TRIES); // Each once, as it was last.
   write(TYPED, [
     ...all.filter((other) => other !== was),
     { ...one, had: was && before === null ? was.had : one.had, ...(tried.length ? { tried } : {}) },

@@ -136,7 +136,7 @@ test("what you type in a doc's question box before it has its words back is kept
   }));
 
 for (const ms of [23, 53, 90])
-  test(`words typed on in a doc's question box, a key every ${ms} ms, are kept once beside the stand-in's`, () =>
+  test(`words typed on in a doc's question box, a key every ${ms} ms, are kept once with the stand-in's`, () =>
     inDoc(async (it, { docs, disk }) => {
       disk.ms = 900;
       await it.starts();
@@ -148,10 +148,11 @@ for (const ms of [23, 53, 90])
       docs.cx.notify();
       await it.pass(20);
       assert.ok(!note.back && it.keyboard.box === note.input);
-      note.input.set_selected_range({ start: 5, end: 5 });
-      await typesAt(it, "today and tell them", ms);
+      const end = note.input.value().length;
+      note.input.set_selected_range({ start: end, end });
+      await typesAt(it, " today and tell them", ms);
       await it.pass(5000);
-      assert.deepEqual(docNotes(), ["Ship today and tell them\nShip it"]);
+      assert.deepEqual(docNotes(), ["Ship it today and tell them"]);
     }));
 
 test("a word you take out of a doc's question box again before it has its words back stays out", () =>

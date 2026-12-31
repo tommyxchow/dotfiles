@@ -7,11 +7,22 @@
 import { typedOver } from "./doc-answers.js";
 import { NEXT } from "./motion.js";
 import { closeBoxes, nameOfRequest } from "./one-box.js";
-import { PageWords, letGo, wordsBox } from "./own-words.js";
+import { PageWords, Standing, wordsBox } from "./own-words.js";
 import { draftOf, keepDraft, openOn } from "./request-notes.js";
 
 const REST = "Add a note",
   HINT = "Add a note, Enter sends it as done";
+
+// A key can reach the previous box just after its row went out of sight, and the one that stands in while a panel starts over keeps its own (`Standing`).
+const takes = (number, words, had, { over = typedOver } = {}) => keepDraft(number, over(draftOf(number), had, words));
+export const standsForRequest = (left) => {
+  const { request: number } = left.was;
+  return new Standing(left, {
+    names: [nameOfRequest({ number })],
+    note: draftOf(number),
+    take: (words, had, how) => takes(number, words, had, how),
+  });
+};
 
 export class RequestWords extends PageWords {
   // `send(ask, cx)` is Enter, and `where()` what else a reload has to know to bring the box back.
@@ -44,9 +55,8 @@ export class RequestWords extends PageWords {
   note({ number }, words) {
     keepDraft(number, words);
   }
-  // A key can reach the previous box just after its row went out of sight.
-  take({ number }, words, had, _read, { over = typedOver } = {}) {
-    keepDraft(number, over(draftOf(number), had, words));
+  take({ number }, words, had, _read, how) {
+    takes(number, words, had, how);
   }
 
   // `asks` are those whose buttons are in sight, as the page is drawn.
@@ -89,11 +99,7 @@ export class RequestWords extends PageWords {
     }
     this.last = number;
     if (!overdue) return false;
-    letGo(this.own.keeps, typed, draftOf(number), {
-      names: [nameOfRequest({ number })],
-      take: (words, had, how) => this.take({ number }, words, had, null, how),
-      redraw: this.redraw,
-    });
+    this.own.keeps.give(typed);
     return true;
   }
 

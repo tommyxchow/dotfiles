@@ -21,7 +21,7 @@ import { RowViews, onView } from "./shared/row-views.js";
 import { SlowFiles } from "./shared/slow-files.js";
 import { atMost } from "./shared/at-most.js";
 import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
-import { OwnWords, keeps, letGo, opens } from "./own-words.js";
+import { OwnWords, keeps, opens } from "./own-words.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import {
   CARD_PAD,
@@ -1530,7 +1530,7 @@ export class Inbox {
       isDown = writtenDown().length > 0,
       presses = told(HOME_ANSWERS) ?? [];
     if ((!presses.length && !isDown) || loading() || this.board === undefined) return; // Kept until there's something to find them in.
-    const typed = isDown ? stillDown().filter(({ box }) => box !== answering.box) : [],
+    const typed = isDown ? stillDown().filter(({ box }) => box !== answering.box && !keeps.waitsWith(box)) : [],
       pressed = typed.length ? [...typed, ...presses].sort((a, b) => a.at - b.at) : presses;
     if (!pressed.length) return;
     const { groups } = this.answers();
@@ -2298,13 +2298,7 @@ export class Inbox {
         own.comeBack(back);
         cx.notify();
       } else if (keeps.overdue(back)) {
-        if (was)
-          letGo(keeps, back, answering.kept(was).note, {
-            names: namesOfAsked(was),
-            take: (words, had, { over }) => answering.take(was, words, had, back.was.read, { over }),
-            redraw: (cx) => cx.notify(),
-          });
-        else keeps.give(back);
+        keeps.give(back); // What it took is written down, and `fromHome` takes it from there.
         own.resumes = null;
         cx.notify();
       }
@@ -4586,8 +4580,9 @@ export class Inbox {
     const { own, answering } = this,
       id = idOf(group, ask),
       sending = answering.holds(group, ask);
-    // It's a box only where what's typed goes to this question. On its way out or until then it's its words, in the same place.
-    const live = own.at?.id === id && answering.opened === id && !own.behind && !gone && !answering.goes(group, ask);
+    // It's a box only where what's typed goes to this question. On its way out or until then it's its words, in the same place. `behind` is no reason to
+    // leave it out: that takes the keyboard from it.
+    const live = own.at?.id === id && answering.opened === id && !gone && !answering.goes(group, ask);
     const closing = Boolean(answer.sent) && !answer.kept && (answering.opened !== id || answering.pressing.has(id)); // Its Send stays, dimmed, until all of it has closed.
     if (live) this.saysIt.set(id, this.saysOf([[group, [ask]]])); // Enter sends it, where no Send is drawn too.
     return wordsBox(t, name, live ? own : null, {
@@ -4600,7 +4595,7 @@ export class Inbox {
       mark: LETTER_PX,
       redraw: (cx) => cx.notify(),
       escapes:
-        live && answering.stands(group, ask)
+        live && !own.behind && answering.stands(group, ask)
           ? (cx) => this.pressed(t, cx, (cx) => this.keepAsItIs(group, ask, cx))
           : null,
       // Its room is there from the start, so Send moves no words as it comes.
@@ -4793,6 +4788,7 @@ export class Inbox {
             pick: answering.meant(ask, true),
             note: answering.answer(ask).note?.trim() ?? "",
             live: typed(id) && !own.behind,
+            isBehind: typed(id) && own.behind, // Its box still shows what it said before.
           };
         }),
       ),
@@ -4859,7 +4855,7 @@ export class Inbox {
       return false;
     return left.every(({ was, id }) => {
       const one = now.asks.find((one) => one.id === id);
-      if (!one || one.to !== was.to || one.pick !== was.pick) return false;
+      if (!one || was.isBehind || one.to !== was.to || one.pick !== was.pick) return false;
       // Its words are what you saw, whatever was typed or read since.
       if (!isAsShown(was.reads, one.reads)) return false;
       // What you typed since is on screen without a draw.

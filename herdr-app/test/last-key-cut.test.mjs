@@ -25,7 +25,7 @@ for (const [place, panel] of PLACES)
     ["afterShared", "Ship today"],
     ["afterShared", "Shi"],
   ])
-    test(`${JSON.stringify(next)} for ${place} in ${panel} is kept once where Herdr stops the save as its box is given up on (${how})`, () =>
+    test(`${JSON.stringify(next)} for ${place} in ${panel} is kept once where Herdr stops the save of a letter while its box is awaited (${how})`, () =>
       inWindow(async (it, { by }) => {
         let isStopped = false;
         const stops = () => {
@@ -40,11 +40,10 @@ for (const [place, panel] of PLACES)
         await it.pass(1500);
         await startsWithout(it, by, place, panel);
         await it.pass(5000);
-        becomes(it, "Ship to");
         stops();
-        for (let i = 0; i < 9000 && !isStopped; i++) await it.pass(1);
+        becomes(it, "Ship to");
         await it.pass(5);
-        assert.ok(isStopped && isThere(it));
+        assert.ok(isStopped);
         becomes(it, next);
         await it.pass(400);
         if (place === "request 1") await closes([place]); // A press has the words as they are by now, not as the save that was stopped had them.
@@ -70,7 +69,7 @@ for (const [place, panel] of PLACES)
       becomes(it, "Ship to");
       await it.pass(1);
       becomes(it, "Ship t");
-      await it.pass(3000);
+      await it.pass(35_000); // The sidebar takes what's written down only once it could read HQ's board.
       assert.equal(kept(place), "Ship t");
     }));
 

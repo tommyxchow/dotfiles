@@ -24,6 +24,7 @@ import { NOTE, OWN } from "./choice-row.js";
 import { ICON, ROW, TEXT, lookOf, nested } from "./look.js";
 import { alive } from "./keep-typing.js";
 import { joinBoxes } from "./one-box.js";
+import { isDue, typesOn } from "./typing-rest.js";
 
 const ROWS = 8;
 // Every mod draws again when shared state changes, so words are kept once the typing rests, as in a doc.
@@ -36,18 +37,32 @@ export const opens = (ask) => ask.options.length > 0 || !ask.path;
 export const lastKept = (was, note) => was.tried?.findLast(({ as }) => as === note)?.words ?? was.words;
 
 // A page can draw your box before it has the words you typed meanwhile in the box that stood in for it (`stand`), and you type on in it. Then those get your
-// box's in front of them, as it is and with its caret, and each line that was added to what they `had` or changed goes under it. Always whole ones: adding only
-// the new letters split words that weren't finished. So a word can be there twice, where you see it. Says whether that was so. Nothing is saved
-// here: Herdr can stop a save, and then what you type next is taken for somebody else's.
-// `last` is what was last kept of your box: with a word taken out again it can say what they `had`, and that's still yours.
-export function goesUnder(stand, input, had, last) {
-  const yours = input.value();
-  if (yours === had && last === had) return false;
-  const caret = input.selected_range(),
-    added = notIn(notIn(linesOf(stand.value()), linesOf(had)), notIn(linesOf(yours), linesOf(had)));
+// box's in front of them, as it is and with its caret, and each line that's in none of what's `known` goes under it. Always whole ones: adding only
+// the new letters split words that weren't finished. So a word can be there twice, where you see it.
+export function goesUnder(stand, input, known) {
+  const yours = input.value(),
+    caret = input.selected_range(),
+    [began] = known,
+    added = notIn(
+      known.reduce((lines, words) => notIn(lines, linesOf(words)), linesOf(stand.value())),
+      notIn(linesOf(yours), linesOf(began)),
+    );
   setWords(stand, [yours, ...added].join("\n"));
   stand.set_selected_range(caret);
-  return true;
+}
+// Before `back` gives its words to their real box: puts both together in the stand-in, and in `back.was` what's kept of that. `box` is the real one if the keyboard
+// is in it, with `had`, what was last kept of it, and `tried`. `kept` is what's kept now. Nothing is saved here:
+// Herdr can stop a save, and then what you type next is taken for somebody else's.
+export function joins({ was, input: stand }, kept, { box, had, tried }) {
+  const stood = lastKept(was, kept),
+    hasOwn = Boolean(box) && (box.value() !== had || (had === kept && had !== stood));
+  let words = stood;
+  if (hasOwn) {
+    goesUnder(stand, box, [was.began ?? stood, had]);
+    if (kept !== stood) words = had; // Else all that's kept is in there.
+  } else if (stand.value() === kept) words = kept; // Whoever kept it.
+  else if (stand.value() === stood) setsAll(stand, (words = kept)); // It went, or was changed elsewhere, meanwhile.
+  Object.assign(was, { words, began: words, tried: hasOwn && words !== stood ? tried : null });
 }
 // With the caret at the end, to go on there: where it was means nothing in other words.
 export function setsAll(input, words) {
@@ -110,8 +125,11 @@ class Leftover {
     this.had = words;
   }
   // They go along with the press, and nothing after it does. There's no box here to draw again, so it says there was none.
+  isFor(names) {
+    return this.names.some((name) => names.includes(name));
+  }
   closeFor(names) {
-    if (this.isOver || !this.names.some((name) => names.includes(name))) return false;
+    if (this.isOver || !this.isFor(names)) return false;
     // First: with that stopped the press has stopped too, and the next try still keeps them. With no try due any more, because this copy is an old one or
     // they all were stopped, what's kept can have changed since, and these words would come back into it.
     if (this.due && alive(this.input)) this.keep();
@@ -119,22 +137,43 @@ class Leftover {
     return false;
   }
 }
-// Gives up on a box that isn't back after a reload. `note` is what's kept now, and the rest is as for `Leftover`.
-export function letGo(keeps, back, note, { names, take, redraw }) {
-  const { was } = back;
-  was.tried ??= []; // With the words, so whoever starts this again knows what got through.
-  const its = new Leftover({
-    input: back.input,
-    had: lastKept(was, note),
-    words: back.input.value(),
-    names,
-    take,
-    redraw,
-    tries: was.tried,
-  });
-  its.keep();
-  keeps.letsGo(back, (words, cx) => its.hears(words, cx));
-  joinBoxes(its); // Last: one that was stopped here is started again, and a press isn't to have the older words of that.
+// Keeps what the stand-in of keep-typing.js takes, each letter at once and where its real box would have it: with a long wait for that one, or none ever, Herdr can
+// close first. There's no copy of it that could come back later. `left` is what that file knows of it, `note` what's kept now, and the rest is as for `Leftover`.
+// Where the words can only be written down (`left.was.down`), `had` is what's there of them, and `left.was` stays as it was.
+export class Standing extends Leftover {
+  constructor(left, { names, note = "", take, had = lastKept(left.was, note) }) {
+    left.was.tried ??= []; // With the words, so whoever starts this again knows what got through.
+    left.was.began ??= had; // What it had before any letter of the stand-in's (`joins`).
+    super({
+      input: left.input,
+      had,
+      words: left.had.words,
+      names,
+      take,
+      redraw: (cx) => left.real && cx.notify(), // Until it's given up on, its box is still to come.
+      tries: left.was.tried,
+    });
+    this.left = left;
+    joinBoxes(this);
+  }
+  keep() {
+    if (this.isOver) return;
+    super.keep();
+    const { was } = this.left;
+    if (!was.down) was.words = this.had;
+  }
+  // The press took them along or dropped them, so its box comes back with none of them.
+  closeFor(names) {
+    if (this.isOver || !this.isFor(names)) return false;
+    super.closeFor(names);
+    const { left } = this;
+    if (!left.real && alive(left.input)) {
+      left.input.set_value("");
+      Object.assign(left, { had: { words: "", caret: { start: 0, end: 0 } }, wrote: "", its: null });
+      Object.assign(left.was, { words: "", began: "", tried: null, down: null });
+    }
+    return false;
+  }
 }
 // Herdr can stop a save on a busy computer, and no letter may come after the last one, so it's done again a moment later until it's through. An error of ours
 // would never be, so each wait is twice the one before, up to as long as a box has to come back.
@@ -174,7 +213,7 @@ export class OwnWords {
     this.redraw = redraw;
     this.at = null; // The question it's for: { id, group, ask }.
     this.resumes = null; // The id of the one its box was in as the sidebar was started over, until it closes.
-    this.typed = 0; // When its words last changed from what's kept, or 0.
+    this.typed = this.since = 0; // When its words last changed from what's kept, or 0, and when they first did (typing-rest.js).
     this.read = null; // What its question said as you last typed in it, which a reload keeps too (`reading`).
     this.focused = false;
     this.words = this.before = ""; // What it had after the last change, and before it.
@@ -295,7 +334,7 @@ export class OwnWords {
     if (!this.typed) this.renew(this.groups());
     if (!this.at || (!this.typed && words === this.kept())) return;
     const first = !this.typed;
-    this.typed = Date.now();
+    Object.assign(this, typesOn(this));
     this.read = this.answering.reading(this.at.ask);
     // The box draws its own words, so the rest is drawn again only when they change what it says.
     if (first || !words.trim() !== !this.before.trim() || this.answering.fails().length) {
@@ -352,7 +391,7 @@ export class OwnWords {
     const was = this.back?.was; // For whoever goes on with them after another reload, or in another window.
     if (was) was.tried = [...(was.tried ?? []), { as, words }].slice(-8);
     this.answering.note(this.at.ask, as, this.had, this.read, first);
-    if (was) Object.assign(was, { words, tried: null });
+    if (was) Object.assign(was, { words, tried: null, down: null });
     this.answering.waitsNoMore();
     this.typed = 0;
     this.had = words;
@@ -427,7 +466,7 @@ export class OwnWords {
     return (this.at?.id ?? null) !== (now?.id ?? null) || this.behind;
   }
   get rested() {
-    return this.typed > 0 && Date.now() - this.typed >= REST_MS;
+    return isDue(this, REST_MS);
   }
   rest(groups) {
     if (this.rested) this.keep(false);
@@ -436,16 +475,11 @@ export class OwnWords {
 
   // The words typed as the sidebar was started over, once their question is there. `back` is keeps' own.
   comeBack(back) {
-    const kept = this.kept(),
-      had = lastKept(back.was, kept);
-    Object.assign(back.was, { words: had, tried: null });
-    const { keeping } = this;
-    if (this.keeps.isIn(this.input) && goesUnder(back.input, this.input, had, this.had))
-      Object.assign(back.was, { words: this.had, tried: keeping && [keeping] }); // They're your box's from here on.
-    else if (back.input.value() === had && kept !== had) {
-      setsAll(back.input, kept); // It went, or was changed in its doc, meanwhile.
-      back.was.words = kept; // For another start before the keyboard is back.
-    }
+    joins(back, this.kept(), {
+      box: this.keeps.isIn(this.input) ? this.input : null,
+      had: this.had,
+      tried: this.keeping && [this.keeping],
+    });
     this.had = back.was.words;
     this.back = back;
     this.keeps.give(
@@ -454,7 +488,7 @@ export class OwnWords {
       (words) => {
         if (this.back !== back) return;
         this.words = words;
-        if (this.at && words !== this.kept()) this.typed = Date.now(); // Its question can have gone since.
+        if (this.at && words !== this.kept()) Object.assign(this, typesOn(this)); // Its question can have gone since.
         this.read = back.was.read; // What it says was typed before the reload.
       },
       () => {
@@ -466,6 +500,7 @@ export class OwnWords {
         this.back = null;
         // Another window has them. What was typed right here since is nobody else's.
         if (this.input.value() !== back.had.words) return this.keep();
+        this.answering.leavesThose();
         this.typed = 0;
         if (this.at) this.put(this.kept());
       },
@@ -516,6 +551,7 @@ export class PageWords {
     return null;
   }
   waitsNoMore() {}
+  leavesThose() {}
   // Whether what's in the box of this one is on its way since a press, so it has none until that's over.
   isShut(_id) {
     return false;
@@ -541,10 +577,11 @@ export class PageWords {
       if (this.own.rest(this.groups())) this.redraw(cx);
     });
   }
-  // Whether this one's box is there to type in, or null where it only has its words.
+  // This one's box to type in, or null where it only has its words. Also in the moment before it has what was changed elsewhere (`behind`): left out of one
+  // draw, it lost the keyboard.
   boxFor(id) {
     const { own } = this;
-    return own.at?.id === id && this.opened === id && !own.behind ? own : null;
+    return own.at?.id === id && this.opened === id ? own : null;
   }
   // Before its page turns to another question, with the keyboard back to the page: the box is drawn again there, and would take the next key.
   leave() {

@@ -58,7 +58,7 @@ test("your box goes on as you type, and what the stand-in had goes under it whol
     const kept = input.value(),
       waited = stand.value();
     if (kept === had) continue; // Nothing was typed in it, so it just gets the words.
-    goesUnder(stand, input, had, had);
+    goesUnder(stand, input, [had, had]);
     input.set_value(stand.value());
     input.set_selected_range(stand.selected_range());
     for (const key of after) for (const box of [input, alone]) box.presses(key);

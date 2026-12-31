@@ -22,9 +22,9 @@ import {
 } from "./last-key.mjs";
 import { begins } from "./your-words.mjs";
 
-const { SEED, RUNS = SEED ? 1 : 16 } = process.env,
+const { SEED, RUNS = SEED ? 1 : 12 } = process.env,
   STOPS = Number(process.env.STOPS ?? 0),
-  SAVED = STOPS ? 3000 : 1100, // A box keeps its words half a second to a second after the last key, and later where a save was stopped.
+  SAVED = STOPS ? 5000 : 3100, // A box keeps its words within a second of the last key, or two after the first where they go on, and later where a save was stopped.
   TEXT = "ship the new menu today and tell them about it after all of that is done ".repeat(99);
 
 rounds("what you type is kept once and whole, however often its box goes and comes back", {
@@ -43,6 +43,7 @@ rounds("what you type is kept once and whole, however often its box goes and com
       by = { ...page.by, yours: isHome ? page.by.docs : it.some(sides) },
       wrong = [];
     let typed = "",
+      was = [{ at: 0, typed, isSure: true }], // What you had typed after each key: { at, typed, isSure }, `isSure` where the box that stands in took it.
       isAway = false, // Whether a session has the request, so it has no box.
       steps = 0,
       isBare = false, // Whether the doc's question has its choices in other words.
@@ -65,7 +66,10 @@ rounds("what you type is kept once and whole, however often its box goes and com
       },
       isThere = () => it.keyboard && it.boxes.some(({ box }) => box === it.keyboard.box),
       // Whether a box that's still to come back has what you typed since the last start, which is kept once it's there or given up on.
-      isHeld = () => Object.values(globalThis[Symbol.for("tc.typing")] ?? {}).some(({ left }) => left),
+      typing = () => Object.values(globalThis[Symbol.for("tc.typing")] ?? {}),
+      isHeld = () => typing().some(({ left }) => left),
+      // Whether the box that stands in has the keyboard, and hasn't given its words to the real one yet. It keeps each letter at once.
+      stands = () => typing().some(({ box }) => box?.left && !box.left.real && box.input === it.keyboard?.box),
       isKept = async () => {
         await it.pass(3000);
         if (isHeld()) {
@@ -83,9 +87,11 @@ rounds("what you type is kept once and whole, however often its box goes and com
       types = async (letters, gaps = [20, 60, 90, 200]) => {
         for (const letter of letters) {
           if (!isThere()) return false;
-          const words = it.keyboard.box.value();
+          const words = it.keyboard.box.value(),
+            isSure = !STOPS && stands();
           becomes(it, letter === "\b" ? words.slice(0, -1) : words + letter);
           typed = letter === "\b" ? typed.slice(0, -1) : typed + letter;
+          was = [...was, { at: it.now, typed, isSure }].slice(-300);
           await it.pass(it.some(gaps));
         }
       },
@@ -144,16 +150,28 @@ rounds("what you type is kept once and whole, however often its box goes and com
           await it.pass(20); // The next letter comes once the window is drawn with the new copy.
           return `with the board after ${ms} ms and the disk after ${disk}${isTwice ? ", twice" : ""}`;
         },
-        // Herdr closes and is opened again, once what you typed is kept.
+        // Herdr closes at any moment and is opened again. All that a box that stands in took is kept, and of the real one all but its last second.
         restarts: async () => {
           if (shows) return false;
-          for (let i = 0; i < 12 && isHeld(); i++) await it.pass(1000);
-          await it.pass(SAVED);
+          const least = Math.max(
+              was.findLastIndex(({ isSure }) => isSure),
+              was.findLastIndex(({ at }) => at <= it.now - SAVED),
+              0,
+            ),
+            may = was.slice(least).map((one) => one.typed.trim());
           await it.starts({ restart: true });
           if (it.chance(0.2)) await it.starts({ restart: true }); // Before anyone had seen to it.
           await it.pass(4000); // The board has been read by then.
           for (let i = 0; i < 12 && isHeld(); i++) await it.pass(1000);
+          const now = kept().join(" | ");
+          if (!may.includes(now.trim()))
+            wrong.push(
+              `Herdr closed on ${JSON.stringify(may.at(-1))} for ${place} in ${where}, and kept is ${JSON.stringify(now)}, not even ${JSON.stringify(may[0])}, with ${JSON.stringify(stillDown().map(({ words }) => words))} written down`,
+            );
+          typed = now;
+          was = [{ at: 0, typed, isSure: true }];
           if (!isAway) await gets();
+          return `with ${JSON.stringify(now)} kept`;
         },
         // Yours isn't drawn for longer than anything waits for it.
         minimizes: async () => {

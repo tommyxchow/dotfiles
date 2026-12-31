@@ -1,10 +1,17 @@
 // Where a doc keeps the note you type for one of its questions. It needs none of the doc. Its box and everything else of an answer are in answers.js.
 
-import { answersTo, keepAnswers, say } from "./shared/doc-answers.js";
+import { home } from "herdr";
+import { answersTo, keepAnswers, keyNow, say } from "./shared/doc-answers.js";
+import { slash } from "./shared/doc-paths.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { addTo, isOut } from "./shared/sent-back.js";
 import { askAgain, publishNeeds } from "./store.js";
 
+// The doc a page of Docs shows, as far as its answers go by it. It can have gone to another folder since.
+export function docOf(page) {
+  const key = keyNow(page);
+  return { key, path: key.replace(/^~(?=\/)/, slash(home())) };
+}
 // Who was told of its last round stays with it. `asked` is what to know the question by (`knownBy` in sent-back.js).
 const about = (doc, key, asked) => ({ ...answersTo(doc).said[key]?.asked, ...asked });
 

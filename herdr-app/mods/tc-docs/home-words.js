@@ -2,25 +2,15 @@
 // keeps as that does.
 //
 // The sidebar owns every draft, as it owns every answer, since only it can keep one with HQ's board, follow a question HQ rewords, and
-// send. So this hands it what you typed once the typing rests, and before anything else is done with it: it's written down for it
-// (shared/written-down.js), where it lasts however long the sidebar takes, as while it's starting over. What the sidebar says is kept is what's
-// shown here. That's the note the Inbox's box and the doc's have too, so there's one draft.
-// Until the sidebar has said it took them, a moment later, the words here are the ones handed over (`handed`).
+// send. So this hands it what you typed once the typing rests, and before anything else is done with it (handed-over.js). What the sidebar says is
+// kept is what's shown here. That's the note the Inbox's box and the doc's have too, so there's one draft.
 
-import { HOME_ANSWERS, NEEDS, cardOf, heardOf, homeData, homePick } from "./shared/home-data.js";
-import { typedOver } from "./shared/doc-answers.js";
+import { NEEDS, cardOf, homePick } from "./shared/home-data.js";
 import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
-import { PageWords, letGo } from "./shared/own-words.js";
-import { told } from "./shared/tell.js";
-import { nextAt, writeDown, writtenDown } from "./shared/written-down.js";
+import { PageWords } from "./shared/own-words.js";
+import { handOver, handsOver, stillOver, waitingFor } from "./handed-over.js";
 import { keeps } from "./keeps.js";
 
-// What was handed over, by a question's id for the sidebar: { words, at }. It outlives a reload, whose new boxes would start with the draft from
-// before that, and Home and the page of one question side by side show the same.
-const handed = (globalThis[Symbol.for("tc.handed")] ??= new Map());
-const HANDED_MS = 60_000; // How long one that's kept stays there, for a page that hasn't looked since.
-
-const boxOf = (name) => `home ${name}`;
 const namesOf = (id, ask) => [id, ...(ask ? namesOfAsked(ask) : [])]; // `ask` is what the sidebar says of it, which one from before it did has none of.
 
 export class HomeWords extends PageWords {
@@ -50,17 +40,11 @@ export class HomeWords extends PageWords {
     return [{ id: NEEDS, asks: this.asks }];
   }
   kept({ id, name, draft }) {
-    return { note: this.over(name) ?? this.waiting(id, name) ?? draft, sent: null };
+    return { note: this.over(name) ?? waitingFor(id, name) ?? draft, sent: null };
   }
-  // What was typed while the answer before it was on its way, which the sidebar takes only after that, where Herdr was closed meanwhile, or HQ
-  // has reworded the question: it's still under the old name. By the page's own key, since HQ can give another question its number.
-  waiting(key, name) {
-    return writtenDown().findLast((one) => one.box === boxOf(name) || one.key === key)?.words ?? null;
-  }
-  // What was handed over for one and isn't in the draft told here yet, or null.
+  // What isn't in the draft told here yet.
   over(name) {
-    const over = handed.get(name);
-    return over && over.at > (this.heard.get(name) ?? 0) ? over.words : null;
+    return stillOver(name, this.heard.get(name) ?? 0);
   }
   reading({ read }) {
     return read;
@@ -72,27 +56,12 @@ export class HomeWords extends PageWords {
   isShut(id) {
     return this.asks.some((ask) => ask.id === id && this.pressed.isSending(ask.name));
   }
-  // Over what the box `had`, and with what was kept from elsewhere since.
-  // The sidebar can have taken a try that was stopped here right after it was written down, and says so only later, so it's told of those (`tries`).
-  take(ask, words, had, read, { over = typedOver, tries = [] } = {}) {
-    const { note } = this.kept(this.asks.find(({ id }) => id === ask.id) ?? ask), // Its draft is another by now than as its box closed.
-      tried = tries.map(({ as }) => ({ as, had: as }));
-    this.note(ask, over(note, had, words), note ?? had, read, undefined, tried); // With all of that in it, so that's what it goes over in the sidebar too.
+  take(ask, words, had, read, how) {
+    const { note } = this.kept(this.asks.find(({ id }) => id === ask.id) ?? ask); // Its draft is another by now than as its box closed.
+    handsOver({ ...ask, read }, note, words, had, how);
   }
-  note(ask, words, had, read, _first, tried = undefined) {
-    const at = nextAt();
-    const needs = homeData(NEEDS);
-    for (const [name, one] of handed)
-      if (one.at <= heardOf(needs, name) && at - one.at > HANDED_MS) handed.delete(name);
-    const box = boxOf(ask.name),
-      before = writtenDown().findLast((one) => one.box === box)?.at,
-      isApart = (told(HOME_ANSWERS) ?? []).some((press) => press.id === ask.name && press.at > before);
-    // Words pressed on in between went with that press, so more of them is an entry of its own.
-    const stands = writeDown(
-      { box, id: ask.name, key: ask.id, words, had, tried, read, ask: ask.ask, at },
-      isApart ? null : before,
-    );
-    handed.set(ask.name, { words, at: stands });
+  note(ask, words, had, read) {
+    handOver({ ...ask, read }, words, had);
   }
 
   // ---- what the page does with it
@@ -187,15 +156,7 @@ export class HomeWords extends PageWords {
       return true;
     }
     if (!overdue) return false;
-    const { id, name, ask } = was,
-      its = { id: now?.id ?? id, name, ask, draft: null };
-    if (ask)
-      letGo(keeps, typed, this.kept(now ?? its).note, {
-        names: namesOf(name, ask),
-        take: (words, had, how) => this.take(its, words, had, was.read, how),
-        redraw: this.redraw,
-      });
-    else keeps.give(typed);
+    keeps.give(typed);
     return true;
   }
   found({ name, ask }) {
