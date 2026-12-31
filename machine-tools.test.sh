@@ -15,11 +15,12 @@ for tool in node gh bun curl typescript-language-server chrome-devtools uv zsh; 
   chmod +x "$tmp/bin/$tool"
 done
 
+# `expect` and `refute` read it all, since a `grep -q` that stops early has GitHub print "Broken pipe".
 run() { (PATH="$tmp/bin" check_tools "$1"); }
 
 # expect <platform> <exact line> <what the case shows>
 expect() {
-  if ! run "$1" | grep -qxF -- "$2"; then
+  if [ -z "$(run "$1" | grep -xF -- "$2")" ]; then
     echo "FAIL  $3: no line \`$2\` on $1; got:"
     run "$1" | sed 's/^/        /'
     failed=1
@@ -28,7 +29,7 @@ expect() {
 
 # refute <platform> <text> <what the case shows>
 refute() {
-  if run "$1" | grep -qF -- "$2"; then
+  if [ -n "$(run "$1" | grep -F -- "$2")" ]; then
     echo "FAIL  $3: \`$2\` printed on $1"
     failed=1
   fi
