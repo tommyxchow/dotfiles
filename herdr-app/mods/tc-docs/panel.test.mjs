@@ -4423,6 +4423,7 @@ test("pinned docs lead the list in the order they were pinned, each there once, 
   assert.deepEqual(p.parts(), { cards: "a", pinned: "dbec" }, "one whose card is up is higher still");
   p.docs.markHere(p.docs.doc(key("a.md")), true);
   p.rests();
+  p.rests(); // The row over the page hears of it too, a draw later.
   assert.deepEqual(p.parts(), { pinned: "dbeca" }, "and has its place there once that's answered");
   for (const name of ["d", "b", "e", "c", "a"]) p.press(`${name}.md`);
   p.rests();
@@ -4622,10 +4623,10 @@ test("a pin in the list is the pin of its tab, and closing the tab keeps it", as
   p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
   p.docs.close(key("d.md"), p.cx);
   p.rests();
-  assert.deepEqual([tab("d.md"), p.parts().pinned], [undefined, "d"]);
+  assert.deepEqual([tab("d.md").kept, p.parts().pinned], [true, "d"], "its square stays, since it's still pinned");
   p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
   p.rests();
-  assert.equal(p.parts().pinned, undefined, "the command does it with no tab too");
+  assert.equal(p.parts().pinned, undefined, "the command does it on one that isn't open too");
   p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
   p.docs.show(key("d.md"), p.cx);
   assert.equal(tab("d.md").kept, true, "and it's pinned as it opens again");
@@ -6419,6 +6420,20 @@ test("a tab pinned or moved in one page stands there in the other's row too, and
   assert.deepEqual(row(), [3, 1, 2]);
   localStorage.setItem("open", JSON.stringify([all[1], all[0], all[2]]));
   assert.deepEqual(row(), [3, 2, 1]);
+});
+
+test("every pinned doc is in the row, also one that was never open, and can be moved there", async () => {
+  const p = await day(),
+    all = [1, 2, 3].map((n) => key(`d${n}.md`)),
+    row = () => p.docs.bar().docs.map((doc) => all.indexOf(doc.key) + 1);
+  p.docs.show(all[0], p.cx);
+  localStorage.setItem("tabs.kept", JSON.stringify([all[2], all[1], key("gone.md")]));
+  assert.deepEqual(row(), [3, 2, 1]);
+  p.docs.runCommand(`place=${all[1]}//${all[2]}`, p.cx);
+  assert.deepEqual(row(), [2, 3, 1]);
+  localStorage.setItem("tabs.kept", JSON.stringify([]));
+  p.docs.sync();
+  assert.ok(row().includes(1));
 });
 
 test("a doc with a | in its name moves like any other", async () => {

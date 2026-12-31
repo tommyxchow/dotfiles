@@ -2570,9 +2570,10 @@ export default class Docs extends View {
   placeTab(key, next) {
     if (key === TODAY) return;
     this.sync();
-    const others = this.open.filter((one) => one !== key),
+    const all = isKeptTab(key) ? this.withPins(this.open) : this.open,
+      others = all.filter((one) => one !== key),
       at = others.indexOf(next);
-    if (others.length === this.open.length) return;
+    if (others.length === all.length) return;
     others.splice(at < 0 ? others.length : at, 0, key);
     this.open = pinnedFirst(others);
     this.save();
@@ -2837,11 +2838,16 @@ export default class Docs extends View {
   dated(at, under = null) {
     return under === "Yesterday" && daysAgo(at, Date.now()) === 1 ? clock(at) : this.tight() ? day(at) : when(at);
   }
+  // The open docs and the pinned ones that were never open, or whose tab is gone, so the row has what leads the list. They count as open only once you open or
+  // drag one, or the list would treat them as such too.
+  withPins(open) {
+    return [...open, ...keptTabs().filter((key) => !open.includes(key) && this.doc(key) && !this.doc(key).visits)];
+  }
   // The docs with a tab. After a reload the first draw comes before any other doc is read, which takes seconds on a busy PC, so one
   // that isn't yet goes by the title Herdr kept of it, as { key, title }. Once they're read, one that isn't there is gone.
   tabbed() {
     const kept = this.docs ? [] : (toldKept(DOC_LIST) ?? []);
-    return asStored(this.open)
+    return asStored(this.withPins(this.open))
       .filter((key) => key !== TODAY)
       .map((key) => this.doc(key) ?? kept.find((one) => keyOf(one.path) === key))
       .filter(Boolean)
