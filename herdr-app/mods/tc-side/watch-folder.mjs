@@ -44,7 +44,8 @@ export async function changed(root, { since = null, most = MOST_MS } = {}) {
   const ignored = await ignoredIn(root),
     paths = new Set(),
     watchers = [],
-    entered = new Set();
+    entered = new Set(),
+    left = new Set(); // Neither these nor what's in them is told.
   let tell;
   const told = new Promise((done) => (tell = done)),
     note = (path) => {
@@ -62,6 +63,7 @@ export async function changed(root, { since = null, most = MOST_MS } = {}) {
       // Watched before it's read, so what changes meanwhile is in one of the two.
       const watcher = watch(dir, (what, name) => {
         const path = name ? join(dir, name) : dir;
+        if (left.has(path)) return;
         if (what === "rename" || !entered.has(path)) note(path); // A folder of its own tells what changed in it.
       });
       watcher.on("error", () => note(dir));
@@ -77,7 +79,8 @@ export async function changed(root, { since = null, most = MOST_MS } = {}) {
     for (const one of all) {
       const path = join(dir, one.name);
       if (!one.isDirectory()) await look(path);
-      else if (!ignored.has(path) && !(isGit && /^(objects|logs)$/.test(one.name))) await enter(path);
+      else if (ignored.has(path) || (isGit && /^(objects|logs)$/.test(one.name))) left.add(path);
+      else await enter(path);
     }
   };
   let ends;

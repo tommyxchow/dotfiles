@@ -98,6 +98,8 @@ test("what Git ignores and its own objects are left out", async (t) => {
   await later(300);
   writeFileSync(join(root, "node_modules/a/b"), "");
   writeFileSync(join(root, ".git/objects/c"), "");
+  // Their own time changes with it, which Windows tells the folder above, now and then in time to be heard (GitHub, 2026-12-31).
+  for (const left of ["node_modules", ".git/objects"]) utimesSync(join(root, left), new Date(), new Date());
   assert.deepEqual(names(root, await waits), []);
   const again = changed(root, { most: 10_000 });
   await later(300);
