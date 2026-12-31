@@ -695,6 +695,8 @@ const NOWHERE = { path: "/", blocks: [] }; // Where a link on Home is, whose fil
 // Each doc as it was read, by a number: one read again after a save is another.
 const numbers = new WeakMap();
 let numbered = 0;
+// Whether a doc is where it was, with the words it had.
+const isUnmoved = (was, now) => was.key === now?.key && was.hash === now.hash;
 const numberOf = (doc) => numbers.get(doc) ?? (numbers.set(doc, ++numbered), numbered);
 const h2s = new WeakMap(),
   headings = (blocks) => {
@@ -1844,7 +1846,7 @@ export default class Docs extends View {
             first = !this.docs;
           this.docs = asNow(docs);
           // A stroke can end before the picture window's next tick. Move its targets with the doc.
-          if (this.onlyPicture?.pair && this.zoomed?.set && this.zoomed.set.doc.hash !== this.doc()?.hash)
+          if (this.onlyPicture?.pair && this.zoomed?.set && !isUnmoved(this.zoomed.set.doc, this.doc()))
             this.readImage(this.zoomed, cx);
           if (!this.inSidebar && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
           // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
@@ -12398,7 +12400,7 @@ export default class Docs extends View {
   readFor(view, cx) {
     const { set } = view,
       now = this.doc(set.doc.key);
-    if (now && now.hash !== set.doc.hash) {
+    if (now && !isUnmoved(set.doc, now)) {
       Object.assign(set, {
         doc: now,
         blocks: now.blocks,

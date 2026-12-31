@@ -8949,6 +8949,48 @@ test("a question's picture stays up for a comment that's still going, and Escape
   }
 });
 
+for (const when of ["just before its picture opens", "while its picture is up"])
+  test(`a doc that moves ${when} still has it on screen, and takes a comment on it`, async () => {
+    const { showPicture, bigPicture, shutPicture } = await loadMod("../shared/ask-picture.js"),
+      [from, to] = ["looks.md", "moved.md"].map((name) => `~/.claude/plans/${name}`),
+      isFirst = when.startsWith("just"),
+      body = "# Looks\n\nVerdict: good, nothing for you.\n\nWords.\n\n![Two looks](two.png)\n",
+      about = { doc: { key: from }, index: 1 },
+      files = { [isFirst ? "moved.md" : "looks.md"]: body };
+    const { docs, cx } = await open(files, {
+      props: { part: "picture", ...about, width: 1200, height: 900 },
+      focused: { tab: "t1", pane: "p1" },
+      shared: isFirst ? { "tc.docs.moved": { [from]: to } } : {},
+    });
+    showPicture("hq 7", { left: 392 }, about);
+    host.state.props = {
+      ...host.state.props,
+      overlay: `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}`,
+    };
+    docs.height = 900;
+    docs.imageOf = () => ({ path: "docs-images/two.png", size: { width: 2000, height: 1000 } });
+    const isDrawn = () => Boolean(find(docs.render(cx), "zoomed-picture"));
+    if (!isFirst) {
+      docs.aloneTick(cx);
+      assert.ok(isDrawn());
+      move(files, "looks.md", "moved.md");
+      await docs.load(cx);
+    }
+    docs.aloneTick(cx);
+    assert.ok(isDrawn());
+    assert.equal(docs.doc()?.key, to);
+    assert.equal(bigPicture(), "hq 7");
+    click(find(docs.render(cx), "zoomed-comment"), cx);
+    docs.comments.input.set_value("Too dark");
+    docs.comments.input.listeners.change({}, cx);
+    click(find(docs.render(cx), "comment-add"), cx);
+    assert.deepEqual(
+      docs.comments.waiting(docs.doc()).map(({ text }) => text),
+      ["Too dark"],
+    );
+    shutPicture(false);
+  });
+
 test("a question's picture, opened from the Inbox, is the picture view alone, and closing it leaves the docs that were open as they were", async () => {
   const body =
       "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n",

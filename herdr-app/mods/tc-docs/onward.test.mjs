@@ -1259,6 +1259,29 @@ async function enlargePair(page) {
   return overlay(page);
 }
 
+test("a pair whose doc moves while it's up still takes a comment", async () => {
+  const page = await walk({ first: "two", docs: { two: paired }, asks: (all) => all }),
+    { docs, at } = await enlargePair(page),
+    { exec, readTextFile } = host.state;
+  assert.ok(at("zoomed-comment"));
+  host.state.exec = async (...all) => {
+    const said = await exec(...all);
+    return { ...said, stdout: said.stdout.replaceAll("/two.md", "/moved.md") };
+  };
+  host.state.readTextFile = (path) => readTextFile(path.replace("/moved.md", "/two.md"));
+  await docs.load(page.cx);
+  assert.equal(docs.doc().key, key("moved"));
+  assert.ok(docs.zoomed.pair);
+  at("zoomed-comment").handlers.on_click({}, page.cx);
+  docs.comments.input.set_value("Too dark");
+  docs.comments.input.listeners.change({}, page.cx);
+  at("comment-add").handlers.on_click({}, page.cx);
+  assert.deepEqual(
+    docs.comments.waiting(docs.doc()).map((one) => one.text),
+    ["Too dark"],
+  );
+});
+
 test("Send on a pair excludes a skipped pick from both the button and the message", async () => {
   const box = mailbox(),
     page = await walk({ hc: box.hc, first: "two", docs: { two: paired }, asks: (all) => all });
