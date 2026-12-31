@@ -726,8 +726,9 @@ async function main([command, ...words]) {
       now = await listNow(home),
       // Only Claude's need a look, by a tool of its own.
       { lines, told } = newsOf(now, was, words.includes("--looks") && Boolean(cloudOf(home).claude));
-    if (JSON.stringify(told) !== JSON.stringify(was)) write(file, told);
+    // Said first, since told twice is better than never.
     if (lines.length) console.log(lines.join("\n"));
+    if (JSON.stringify(told) !== JSON.stringify(was)) write(file, told);
     return lines.length ? 0 : now.sessions.some(({ state }) => state !== "idle") ? 3 : 1;
   }
   console.error(

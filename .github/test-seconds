@@ -1,5 +1,6 @@
 112 plugins/tc/skills/hq/hq-wait.test.sh
 108 plugins/tc/skills/hq/hq-wait-notices.test.sh
+100 plugins/tc/skills/hq/hq-wait-random.test.sh
 98 .github/run-tests.test.sh
 87 plugins/tc/skills/hq/start-worker.test.sh
 85 plugins/tc/skills/hq/finished-workers-prs.test.sh

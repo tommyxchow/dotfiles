@@ -22,7 +22,8 @@
 # never within ten minutes of something I typed to HQ, "reason: landed" with the code that went live on this
 # repo's main and that no review has read for three hours, "reason: idle"
 # when no child is working, blocked, or starting, no cloud session or one of
-# my own may still have news, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
+# my own may still have news, and none has a question open in Docs, "reason: again" when hc couldn't list
+# the children at the end or one went back to work just then, or the wait's own `"reason":"timeout"` after two hours. As it starts it
 # also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
 # nothing to hear would show HQ waiting all day; that is why it returns
@@ -37,7 +38,10 @@
 # the next child's news. Every stop below, and HQ's, leaves such a ghost, and
 # a short wait keeps its life short. News a ghost takes is still caught by
 # the moved check, and news it took between two runs by the first comparison,
-# since each run hands its list of children to the next. A newer hc returns at
+# since each run leaves the next a list of its children as HQ was last told of
+# them. That list says what was told, never what was seen, it's saved as soon as
+# it's there, and nothing counts as told before it's printed: a run can be ended
+# at any point, and told twice is better than never. A newer hc returns at
 # once with an empty list when no child is working; the loop then reads the
 # children itself, returns idle when none works, and otherwise asks again at
 # the next check rather than spin or wake HQ.
@@ -69,25 +73,19 @@ confirm="${HQ_IDLE_CONFIRM:-5}"
 away_after="${HQ_AWAY_AFTER:-1200}"
 # Minutes a working child writes nothing before HQ is told of it.
 quiet_after=45
-# An empty name would put files like .now in the folder this runs from.
-no_temp() { echo "hq-wait: no temp file could be made" >&2; exit 1; }
-out=$(mktemp) || no_temp
-stop=$(mktemp -u) || no_temp
-nap=$(mktemp) || no_temp
-before=$(mktemp) || no_temp
-moved=$(mktemp) || no_temp
-step=$(mktemp) || no_temp # the pid of the loop's running hc wait or pause
-halt=$(mktemp -u) || no_temp
-idle=$(mktemp -u) || no_temp # made when no child is working, blocked, or starting
-empty=$(mktemp -u) || no_temp # made when nobody is at the computer
-answers=$(mktemp) || no_temp # what I answered, as HQ is told it
-looked=$(mktemp) || no_temp # its time is when the activity log was last read
-touch -t 200001010000 "$looked"
-errors_looked=$(mktemp) || no_temp # and its, when the panels' errors were
-touch -t 200001010000 "$errors_looked"
-silent=$(mktemp) || no_temp # children gone quiet, as "<its silence><tab><what to say>"
-cleanup() { rm -f "$silent" "$silent.one" "$errors_looked" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
-# The children as the last run left them, kept while HQ's state folder exists.
+# One folder for all this run notes, since naming each file by itself started a program for each. With none, they'd go in the root.
+made=$(mktemp -d) && [ -n "$made" ] || { echo "hq-wait: no temp folder could be made" >&2; exit 1; }
+out="$made/out" before="$made/before" moved="$made/moved" nap="$made/nap" stop="$made/stop" halt="$made/halt"
+step="$made/step"       # the pid of the loop's running hc wait or pause
+idle="$made/idle"       # made when no child is working, blocked, or starting
+empty="$made/empty"     # made when nobody is at the computer
+answers="$made/answers" # what I answered, as HQ is told it
+silent="$made/silent"   # children gone quiet, as "<its silence><tab><what to say>"
+looked="$made/looked" errors_looked="$made/errors-looked" # their times are when the activity log, and the panels' errors, were last read
+for file in "$out" "$before" "$moved" "$nap" "$step" "$answers" "$silent"; do : >"$file"; done
+touch -t 200001010000 "$looked" "$errors_looked"
+cleanup() { rm -rf "${made:?}"; }
+# The children as HQ was last told of them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
 slow="$HOME/.local/state/hq/slow"
@@ -97,6 +95,10 @@ cloud="$HOME/.local/state/hq/cloud"
 own="$HOME/.local/state/hq/own"
 # And for what nobody has in hand.
 loose="$HOME/.local/state/hq/loose"
+# A run ended as it printed one of those leaves it as "-now", and nobody heard it.
+for left in "$slow" "$cloud" "$own" "$loose"; do
+  [ ! -f "$left-now" ] || { cat "$left-now" >>"$left" && rm -f "$left-now"; }
+done
 # Tool checks run hourly, or every five minutes while confirming or clearing trouble.
 # Each is a program of its own, or hq-waits.sh would take what is left of it for a wait.
 look_loose() {
@@ -129,7 +131,7 @@ new_today() {
 # may_run <file> <command...>: whether something HQ has no news of from hc may still run, asked at most once a minute. The command
 # exits 0 with something to say, which goes to <file>, 3 while one may still run, and 1 with none. The checker and the loop both ask.
 may_run() {
-  local new code now at="" last="" failed="" to="$1"
+  local code now at="" last="" failed="" to="$1"
   shift
   [ ! -f "$to-looked" ] || read -r last at failed <"$to-looked"
   now=$(date +%s)
@@ -139,11 +141,9 @@ may_run() {
   if [ $((now - ${at:-0})) -lt 60 ]; then :
   elif ! mkdir "$to-asking" 2>/dev/null; then last=${last:-3}
   else
-    new=$(mktemp) || { rmdir "$to-asking"; return 1; }
-    "$@" >"$new" 2>/dev/null </dev/null
+    # Straight to its file, since it counts as told from here on.
+    "$@" >>"$to" 2>/dev/null </dev/null
     code=$?
-    [ "$code" != 0 ] || cat "$new" >>"$to"
-    rm -f "$new"
     # Only 1 says there's none. One that failed says nothing, so one may still run, until ten in a row have.
     failed=$((${failed:-0} + 1))
     case "$code" in
@@ -238,9 +238,11 @@ gone_quiet() {
 # asks for itself: in one file for all, the checker emptied the list just as the
 # loop read it, and HQ was woken for a worker it had ended (2026-12-26).
 ended="$HOME/.local/state/hq/ended"
+# With `ever` an entry counts however old it is: the list the last run left has no age limit, and finished-workers.sh keeps the entry of
+# each one still in it.
 ended_recently() {
   [ -f "$ended" ] || return 0
-  tr -d '\r' <"$ended" | awk -v now="$(date +%s)" '$2 ~ /^[0-9]+$/ && now - $2 < 86400 { print $1 }'
+  tr -d '\r' <"$ended" | awk -v now="$(date +%s)" -v ever="$1" '$2 ~ /^[0-9]+$/ && (ever != "" || now - $2 < 86400) { print $1 }'
 }
 
 # HQ's children as "<address> <name> <turn> <status>". hc ls marks no news
@@ -268,31 +270,31 @@ children() {
 }
 # What I answered. bin/activity.mjs writes each answer into the activity log
 # with the terminal of the session that asked. $answers_told keeps when HQ was
-# last told of one, so an answer given between two runs still comes back.
+# last told of one, so an answer given since then still comes back, however long ago.
 log="$HOME/.local/state/activity"
 answers_told="$HOME/.local/state/hq/answers-told"
-since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
-if read -r last_at last_time last_since 2>/dev/null <"$answers_told" &&
-  [ "$last_at" = "$HC_TERMINAL_ID" ] && [ $(($(date +%s) - last_time)) -lt 86400 ] 2>/dev/null; then
-  since="$last_since"
+if read -r last_at _ since 2>/dev/null <"$answers_told" && [ "$last_at" = "$HC_TERMINAL_ID" ] && [ -n "$since" ]; then
+  first_run=""
+else
+  first_run=1 since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 fi
 # answered: whether I answered a child since then, leaving the words in
 # $answers. A look with nothing new only compares the files' times. An answer
 # typed to HQ itself is no news to it. A file as old as the last look is read
 # again, since bash 3.2 compares whole seconds.
 answered() {
-  local file day before="" fresh=""
+  local file days=() fresh="" all=true
   [ -s "$answers" ] && return 0
   for file in "$log"/*.jsonl; do
     [ -f "$file" ] || continue
     [ "$looked" -nt "$file" ] || fresh=1
-    before="$day"
-    day="$file"
+    days+=("$file")
   done
   [ -n "$fresh" ] || return 1
   touch "$looked"
-  # The two newest days, since midnight can fall between an answer and this.
-  tr -d '\r' <"$day" | cat ${before:+"$before"} - |
+  # Each day written to since HQ was last told, and at least the two newest, since midnight can fall between an answer and this.
+  while [ "${#days[@]}" -gt 2 ] && [ ! "$days" -nt "$answers_told" ]; do days=("${days[@]:1}"); done
+  cat "${days[@]}" | tr -d '\r' |
     jq -cR --arg since "$since" --arg me "$HC_TERMINAL_ID" 'fromjson?
       | select(type == "object" and .at > $since) | .at as $at
       | if .kept != true and ((.id // "") | tostring | test("^ask-[0-9]+$")) and
@@ -304,9 +306,12 @@ answered() {
           | select(type == "object" and (.to // "") != "" and .typed != $me) | . + {at: $at}
         end' 2>/dev/null >"$answers.new"
   [ -s "$answers.new" ] || return 1
-  children >"$answers.to" || { touch -t 200001010000 "$looked"; return 1; }
-  jq -rs --rawfile children "$answers.to" '
+  # Those HQ knows of too, for when hc can't list them, or one has gone since. Then one for a child nobody knows yet has all of them
+  # wait for the next look, or the later ones would have HQ's time go past it.
+  { cat "$before"; children; } >"$answers.to" || { touch -t 200001010000 "$looked"; all=false; }
+  jq -rs --argjson all "$all" --rawfile children "$answers.to" '
     ($children | split("\n") | map(split(" ") | select(length > 1) | {key: .[0], value: .[1]}) | from_entries) as $names
+    | select($all or all(.[]; .home or $names[.to] != null))
     | map(select(.home or $names[.to] != null)) | select(. != [])
     | (map(.at) | max), (.[] | select(.home) | "Home: \(.home). Read `activity ask order`."),
       (map(select(.to)) | group_by(.to)[] | "\(.[0].to) \($names[.[0].to])", (.[]
@@ -482,7 +487,7 @@ end_loop() {
 # nothing unknown loops.
 kind() {
   [ -n "$(tr -d ' \r\n' <"$out")" ] || { echo none; return; }
-  { tr -d '\r' <"$out" | jq -r --arg gone "$(ended_recently)" '
+  { tr -d '\r' <"$out" | jq -r --arg gone "$(ended_recently ever)" '
     ($gone | split("\n") | map(select(. != ""))) as $gone
     | if .reason == "timeout" then "timeout"
     elif .reason == "children" and .children == [] then "idle"
@@ -494,81 +499,105 @@ kind() {
 }
 news=""
 code=0
-# The first list takes the last run's entry for each child both have, when
-# that run was this HQ's (same terminal and process) and ended within the two
-# hours, so a child that moved between runs, while no wait ran or a ghost took
-# its news, shows as moved at once. A child the last run didn't list starts
-# from now. An agent gone since stays in, so a crash between two runs shows as
-# exited, unless HQ ended it; a server that is gone is no news. A list
-# hc couldn't give is taken again at the next check rather than compared, so
-# a failed hc ls never reads as every child gone.
-if children >"$moved.now"; then
-  if read -r last_at last_owner last_time 2>/dev/null <"$handoff" &&
-    [ "$last_at" = "$HC_TERMINAL_ID" ] && [ "$last_owner" = "${owner:--}" ] &&
-    [ $(($(date +%s) - last_time)) -lt "$total" ] 2>/dev/null; then
-    GONE="$(ended_recently)" awk 'BEGIN { n = split(ENVIRON["GONE"], all); for (i = 1; i <= n; i++) gone[all[i]] = 1 }
-      FILENAME == ARGV[1] { if (FNR > 1) last[$1] = $0; next }
-      { print (($1 in last) ? last[$1] : $0); delete last[$1] }
-      END { for (a in last) if (!(a in gone) && last[a] !~ / (-|ended)$/) print last[a] }' "$handoff" "$moved.now" >"$before"
-    changed "$before" "$moved.now" >"$moved"
-    # News hc still holds for a child that moved comes back from a short
-    # wait, which ends on its own and so leaves no ghost.
-    if [ -s "$moved" ]; then
-      hc wait --children any --timeout 2 >"$out" 2>&1
-      code=$?
-      [ "$(kind)" != news ] || news=1
-      touch "$halt"
-    fi
+# keep <list>: leaves it to the next run. A name of its own for each shell that saves, since the checker does too.
+saved_by=""
+keep() {
+  [ -d "${handoff%/*}" ] || return 0
+  { echo "$HC_TERMINAL_ID ${owner:-${saved_by:--}}"; cat "$1"; } >"$handoff.$$${checks:-}" && mv -f "$handoff.$$${checks:-}" "$handoff"
+}
+# carry <what hc's news named, as "<address> <turn> <status>"> <what this run reported moved> <the children now>: prints the first list
+# with what HQ was told put in. One it has heard nothing of yet is in it as starting, so it's told if that one goes, and with a fourth word
+# a plain program is left out, since one HQ ran for a moment is no news. One at work again after
+# a prompt or an error it was told of is at work there too, so the next one is news. One told as gone is left out.
+carry() {
+  awk -v agents="$4" 'function put(address, name, was, stood) {
+      if (address in told) {
+        if (as[address] == "-" && !(address in status)) { if (at[address] == "ended") print address, name, now[address], "ended"; return }
+        # hc can still tell of a turn before the last one HQ heard of.
+        if (told[address] == "-" || told[address] + 0 >= was + 0) stood = as[address]
+        if (told[address] + 0 > was + 0) was = told[address]
+      }
+      if (address in status) {
+        if (status[address] == "exited") return
+        # A count can go back too, like after an agent started over.
+        if (address in turn) was = turn[address]
+        stood = status[address]
+      }
+      # hc can list a new one before it knows that an agent runs in it.
+      if (stood == "-" && (address in at) && at[address] != "-") stood = "starting"
+      if (stood ~ /^(blocked|error)$/ && at[address] == "working" && now[address] == was) stood = "working"
+      print address, name, was, stood
+    }
+    FILENAME == ARGV[1] { told[$1] = $2; as[$1] = $3; next }
+    FILENAME == ARGV[2] { if ($3 == "turn") turn[$1] = $6 + 0; status[$1] = ($3 == "turn") ? $7 : $3; next }
+    FILENAME == ARGV[3] { called[$1] = $2; now[$1] = $3; at[$1] = $4; next }
+    { known[$1] = 1; put($1, $2, $3, $4) }
+    END { for (a in at) if (!(a in known) && (agents == "" || at[a] != "-")) put(a, called[a], 0, (at[a] == "-") ? "-" : "starting") }' "$1" "$2" "$3" "$before"
+}
+# go_on <the children now> [agents]: brings the first list up to them, for this run and the next.
+go_on() { carry /dev/null /dev/null "$1" "$2" >"$before.new" && mv -f "$before.new" "$before" && keep "$before"; }
+# take_up <the children now>: makes the first list, from the first look that worked. It's what the last run left when that was this HQ's (same
+# terminal and process, or one hc couldn't name), however long ago, so a child that moved since, while no wait ran or a ghost took its news, shows as moved at once.
+# An agent gone since stays in, so a crash between two runs shows as exited, unless HQ ended it; a server that is gone is no news.
+# With nothing left, all start from now.
+take_up() {
+  local last_at last_owner
+  [ ! -e "$before.ok" ] || return 0
+  if read -r last_at last_owner _ 2>/dev/null <"$handoff" && [ "$last_at" = "$HC_TERMINAL_ID" ] &&
+    { [ "$last_owner" = "$owner" ] || [ -z "$owner" ] || [ "$last_owner" = - ]; }; then
+    saved_by=$last_owner
+    GONE="$(ended_recently ever)" awk 'BEGIN { n = split(ENVIRON["GONE"], all); for (i = 1; i <= n; i++) gone[all[i]] = 1 }
+      FILENAME == ARGV[1] { here[$1] = 1; next }
+      FNR > 1 && (($1 in here) || (!($1 in gone) && !/ (-|ended)$/))' "$1" "$handoff" >"$before"
+    go_on "$1"
   else
-    cp "$moved.now" "$before"
+    cat "$1" >"$before"
+    keep "$before"
   fi
   touch "$before.ok"
-fi
-# hand_off [<what hc's news named, as "<address> <turn> <status>"> <what this run reported moved>]:
-# leaves the next run this run's first list, with each child it reported moved on.
-# Keep the last turn and status actually reported, even if the child has
-# since disappeared. The next wait still needs to report that exit.
-hand_off() {
-  [ -d "${handoff%/*}" ] && [ -e "$before.ok" ] || return 0
-  children >"$moved.now" || : >"$moved.now"
-  {
-    printf '%s %s %s\n' "$HC_TERMINAL_ID" "${owner:--}" "$(date +%s)"
-    awk 'FILENAME == ARGV[1] { told[$1] = $2; as[$1] = $3; next }
-      FILENAME == ARGV[2] { turn[$1] = ($3 == "turn") ? $6 + 0 : ""; status[$1] = ($3 == "turn") ? $7 : $3; next }
-      FILENAME == ARGV[3] { now[$1] = $0; next }
-      ($1 in status) {
-        if (status[$1] != "exited") print $1, $2, (turn[$1] == "" ? $3 : turn[$1]), status[$1]
-        next
-      }
-      ($1 in told) {
-        if (told[$1] != "-" && as[$1] != "-") print $1, $2, told[$1], as[$1]
-        else if ($1 in now) print now[$1]
-        next
-      }
-      { print }' "${1:-/dev/null}" "${2:-/dev/null}" "$moved.now" "$before"
-  } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
 }
+# A list hc couldn't give is taken at the next check, so a failed hc ls never reads as every child gone, nor as idle.
+if children >"$moved.now"; then
+  take_up "$moved.now"
+  changed "$before" "$moved.now" >"$moved"
+  # News hc still holds for a child that moved comes back from a short
+  # wait, which ends on its own and so leaves no ghost.
+  if [ -s "$moved" ]; then
+    hc wait --children any --timeout 2 >"$out" 2>&1
+    code=$?
+    [ "$(kind)" != news ] || news=1
+    touch "$halt"
+  fi
+fi
 # keep_since: leaves the next run the time of the last answer HQ was told of,
 # or of this run's start when there was none. Only the Home presses in the
 # actual report count as heard. The hourly check looks for the last one per request.
 keep_since() {
+  local heard="$since"
   [ -d "${answers_told%/*}" ] || return 0
-  [ -s "$answers.at" ] && since=$(cat "$answers.at")
+  [ -s "$answers.at" ] && heard=$(cat "$answers.at")
   {
-    printf '%s %s %s\n' "$HC_TERMINAL_ID" "$(date +%s)" "$since"
+    printf '%s %s %s\n' "$HC_TERMINAL_ID" "$(date +%s)" "$heard"
     {
       [ ! -s "$answers_told" ] || tail -n +2 "$answers_told"
       [ ! -s "$answers.at" ] || jq -r 'select(.home) | [.request,.press] | @tsv' "$answers.new"
     } | tr -d '\r' | awk -F '\t' 'NF == 2 { last[$1] = $0 } END { for (n in last) print last[n] }'
   } >"$answers_told.$$" && mv "$answers_told.$$" "$answers_told"
 }
+[ -z "$first_run" ] || keep_since
 
 # When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it
 # running in the core until its inner timeout. Before the checker starts,
 # $watch_pid is empty, and the kill skips it.
 # $! is the step under way, known before $step holds it, so a stop just as a
-# wait starts can't leave it running to take the next news.
-trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
+# wait starts can't leave it running to take the next news. What HQ was told by
+# the run before is saved already, and all this one found is still to tell.
+# Stopped while it notes what it told, those notes go back to what they were,
+# since HQ may never read what a stopped run printed.
+noting=""
+trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"
+  [ -z "$noting" ] || { cp "$made/list-was" "$handoff"; cp "$made/answers-were" "$answers_told"; } 2>/dev/null
+  cleanup; exit 143' TERM INT HUP
 
 # Here too, since a wait with nothing at work ends before its first check.
 look_loose
@@ -626,6 +655,7 @@ fi
 # It naps five seconds at a time, so once this script is gone it stops the
 # wait within seconds, and hq-waits.sh stops counting it.
 (
+  checks=.checks
   show_side "$moved.now"
   while :; do
     waited=0
@@ -651,21 +681,19 @@ fi
       exit 0
     fi
     if children >"$moved.now"; then
-      if [ -e "$before.ok" ]; then
-        changed "$before" "$moved.now" >"$moved"
-        if [ -s "$moved" ]; then
-          end_loop
-          exit 0
-        fi
-      else
-        cp "$moved.now" "$before" && touch "$before.ok"
+      take_up "$moved.now"
+      changed "$before" "$moved.now" >"$moved"
+      if [ -s "$moved" ]; then
+        end_loop
+        exit 0
       fi
+      go_on "$moved.now" agents
       # The last working child went quiet without news, like one whose
       # background shell ended, so nothing is left to hear. A child that
       # moved during the second look is told as moved instead.
       if quiet_twice "$moved.now"; then
         [ -e "$stop" ] && exit 0
-        [ -e "$before.ok" ] && changed "$before" "$moved.now" >"$moved"
+        changed "$before" "$moved.now" >"$moved"
         [ -s "$moved" ] || touch "$idle"
         end_loop
         exit 0
@@ -746,12 +774,12 @@ while [ ! -e "$halt" ]; do
     message) run /dev/null sleep "$confirm" ;;
     idle)
       # hc says nothing works; a child that moved is still told as moved,
-      # and with none working the wait returns idle.
-      if children >"$moved.main"; then
-        : >"$moved.main.diff"
-        [ -e "$before.ok" ] && changed "$before" "$moved.main" >"$moved.main.diff"
+      # and with none working the wait returns idle. With no first list yet,
+      # nobody can say what is left to tell, so the checker has to look first.
+      if [ -e "$before.ok" ] && children >"$moved.main"; then
+        changed "$before" "$moved.main" >"$moved.main.diff"
         if [ ! -s "$moved.main.diff" ] && quiet_twice "$moved.main"; then
-          [ -e "$before.ok" ] && changed "$before" "$moved.main" >"$moved.main.diff"
+          changed "$before" "$moved.main" >"$moved.main.diff"
           [ -s "$moved.main.diff" ] || touch "$idle"
         fi
         if [ -s "$moved.main.diff" ]; then
@@ -774,29 +802,51 @@ touch "$stop"
 kill "$(cat "$nap")" 2>/dev/null
 wait "$watch_pid"
 
-# What HQ is told about, so the next run doesn't tell it again. An answer says
-# nothing of its worker's turn, and has its own time in keep_since.
+# It can take a few seconds, so all that's told is looked at after it.
+wait "$inbox_pid"
+
+# What hc's news names. An answer says nothing of its worker's turn, and has its own time in keep_since.
 : >"$moved.told"
 [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | "\(.terminal) \(.turn // "-") \(.status // "-")"' 2>/dev/null | tr -d '\r' >"$moved.told"
 # Only now has the checker finished writing moves. It can see the same turn
 # as either wait, even when the short wait already had the news at startup.
-# A child can still block, fail or exit after that news. An exit hc already
+# A child can still end another turn, block, fail or exit after that news. An exit hc already
 # reported has no status ("-").
 if [ -s "$moved.told" ] && [ -s "$moved" ]; then
-  awk 'FILENAME == ARGV[1] { told[$1] = $3; next }
-    !($1 in told) || ($NF ~ /^(blocked|error|ended|exited)$/ && told[$1] != "-" && told[$1] != $NF)' "$moved.told" "$moved" >"$moved.main" &&
+  awk 'FILENAME == ARGV[1] { told[$1] = $3; turn[$1] = $2; next }
+    !($1 in told) || (told[$1] != "-" && (($3 == "turn" && $6 + 0 > turn[$1] + 0) || ($NF ~ /^(blocked|error|ended|exited)$/ && told[$1] != $NF)))' "$moved.told" "$moved" >"$moved.main" &&
     mv "$moved.main" "$moved"
 fi
-hand_off "$moved.told" "$moved"
 shown=$(show_side "$moved.now" last 2>&1)
 say_can_go ended
-# The last look for an answer, after everything slow, since HQ starts no new wait
-# when nothing is left to hear. Docs drops the question a moment before it writes
-# my answer, and the second look at the children, a few seconds on, leaves it time.
-answered
-keep_since
+# The last look, after everything slow. HQ starts no new wait once none works, so what this leaves out may never be told: it's tried three
+# times, and all that HQ wouldn't know after what's about to be printed is told too, of the same worker as well. With nothing to tell it's
+# tried as long as a check is apart, or HQ would be woken every few seconds while hc is down.
+listed="" looks=3
+[ -s "$moved.told" ] || [ -s "$moved" ] || [ -s "$answers" ] || [ "$every" -le $((3 * confirm)) ] || looks=$((every / confirm))
+while :; do
+  if children >"$moved.now"; then listed=1; break; fi
+  looks=$((looks - 1))
+  [ "$looks" -gt 0 ] || break
+  sleep "$confirm" >/dev/null 2>&1 & wait $!
+done
+if [ -n "$listed" ]; then
+  take_up "$moved.now"
+  carry "$moved.told" "$moved" "$moved.now" >"$moved.main"
+  changed "$moved.main" "$moved.now" >"$moved.main.diff"
+  cat "$moved.main.diff" >>"$moved"
+fi
+# And for an answer. Docs drops the question a moment before it writes mine, and the second look at the children, a few seconds on, leaves
+# it time. One found before is read again, with what came since.
+if [ -s "$answers" ]; then
+  mv "$answers" "$answers.was"
+  : >"$answers"
+  touch -t 200001010000 "$looked"
+  answered || mv "$answers.was" "$answers"
+else answered
+fi
 
-wait "$inbox_pid"
+# First all of it is printed, and only then is it noted as told.
 [ -n "$news" ] && cat "$out"
 if [ -s "$answers" ]; then
   echo "reason: answered"
@@ -809,44 +859,26 @@ if [ -s "$moved" ]; then
   code=0
 fi
 if [ -e "$empty" ]; then
-  printf '%s\nby itself\n' "$(date +%s)" >"$autopilot"
   echo "reason: away"
   code=0
 fi
 [ -z "$shown" ] || printf '%s\n' "$shown"
-if [ -s "$slow" ] && mv "$slow" "$slow-told"; then
-  echo "reason: slow"
-  cat "$slow-told"
-  rm -f "$slow-told"
-  code=0
-fi
-if [ -s "$cloud" ] && mv "$cloud" "$cloud-told"; then
-  echo "reason: cloud"
-  cat "$cloud-told"
-  rm -f "$cloud-told"
-  code=0
-fi
-if [ -s "$own" ] && mv "$own" "$own-told"; then
-  echo "reason: own"
-  cat "$own-told"
-  rm -f "$own-told"
-  code=0
-fi
-if [ -s "$loose" ] && mv "$loose" "$loose-now"; then
-  echo "reason: loose"
-  cat "$loose-now"
-  rm -f "$loose-now"
-  code=0
-fi
-if new_today && mv "$today" "$today-now"; then
-  : >"$today-told"
+for reason in slow cloud own loose; do
+  if [ -s "${slow%/*}/$reason" ] && mv "${slow%/*}/$reason" "${slow%/*}/$reason-now"; then
+    echo "reason: $reason"
+    cat "${slow%/*}/$reason-now"
+    code=0
+  fi
+done
+day=""
+if new_today; then
+  day=1
   echo "reason: today"
-  cat "$today-now"
-  rm -f "$today-now"
+  cat "$today"
   code=0
 fi
 landed=$(new_landed)
-if [ -n "$landed" ] && : >"$reviewed-told"; then
+if [ -n "$landed" ]; then
   echo "reason: landed"
   printf '%s\n' "$landed"
   code=0
@@ -856,18 +888,37 @@ if [ -n "$failed" ]; then
   echo "reason: error"
   printf '%s\n' "$failed" | cut -f2-
   echo "All of them, with their traces: $errors"
-  { tail -n 200 "$errors_told" 2>/dev/null; printf '%s\n' "$failed" | cut -f1; } >"$errors_told.new" && mv "$errors_told.new" "$errors_told"
   code=0
 fi
 if [ -s "$silent" ]; then
   echo "reason: quiet"
   cut -f2- "$silent"
-  { tail -n 200 "$quiet_told" 2>/dev/null; cut -f1 "$silent"; } >"$quiet_told.new" && mv "$quiet_told.new" "$quiet_told"
   code=0
 fi
-if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then
-  echo "reason: idle"
+if [ -z "$listed" ]; then
+  echo "reason: again"
+  echo "hc couldn't list the workers just now, so news of one may be left out. Start the next wait, whoever works."
+elif [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then
+  if works "$moved.now"; then
+    echo "reason: again"
+    echo "All were quiet, and one went back to work just now. Start the next wait."
+  else echo "reason: idle"
+  fi
   code=0
 fi
-cleanup
+
+# All of it is out, so now it's noted as told.
+cp "$handoff" "$made/list-was" 2>/dev/null
+cp "$answers_told" "$made/answers-were" 2>/dev/null
+noting=1
+[ ! -e "$before.ok" ] || { carry "$moved.told" "$moved" "$moved.now" >"$before.new" && keep "$before.new"; }
+keep_since
+[ ! -e "$empty" ] || printf '%s\nby itself\n' "$(date +%s)" >"$autopilot"
+[ -z "$day" ] || { rm -f "$today"; : >"$today-told"; }
+[ -z "$landed" ] || : >"$reviewed-told"
+[ -z "$failed" ] || { { tail -n 200 "$errors_told" 2>/dev/null; printf '%s\n' "$failed" | cut -f1; } >"$errors_told.new" && mv "$errors_told.new" "$errors_told"; }
+[ ! -s "$silent" ] || { { tail -n 200 "$quiet_told" 2>/dev/null; cut -f1 "$silent"; } >"$quiet_told.new" && mv "$quiet_told.new" "$quiet_told"; }
+# One step for the rest, since from here a stop would come after the end.
+trap '' TERM INT HUP
+rm -rf "$slow-now" "$cloud-now" "$own-now" "$loose-now" "${made:?}"
 exit "$code"

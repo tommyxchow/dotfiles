@@ -214,6 +214,9 @@ echo '{"sessionId":"aa-10","bridgeSessionId":"session_1"}' >"$HOME/.claude/sessi
 echo '{"sessionId":"aa-91","bridgeSessionId":"session_2"}' >"$HOME/.claude2/sessions/1091.json"
 printf '#!/bin/bash\necho "$*" >"%s/jobs.new" && mv "%s/jobs.new" "%s/jobs"\n' "$stub" "$stub" "$stub" >"$stub/bin/token-spend"
 chmod +x "$stub/bin/token-spend"
+# Two it ended over a day ago, one of them still in the list HQ's last wait left.
+printf 't4r 100\nt901 old 3 done\n' >"$state/wait-children"
+printf '%s\n' "t901 $(($(date +%s) - 90000))" "t90 $(($(date +%s) - 90000))" >"$state/ended"
 apply
 
 expect end   clean      "a pushed worker whose PR merged can end"
@@ -261,6 +264,8 @@ done
 for t in t10 t30 t91; do
   grep -q "^$t [0-9]*$" "$state/ended" 2>/dev/null || { echo "FAIL  --apply notes $t as ended on purpose for hq's wait"; failed=1; }
 done
+grep -q '^t901 ' "$state/ended" || { echo "FAIL  an old note stays while HQ's wait still lists that worker"; failed=1; }
+grep -q '^t90 ' "$state/ended" && { echo "FAIL  any other note goes after a day"; failed=1; }
 # Why each worker stays, for wait-guard.sh: nothing for one that ended. The
 # list before it stands until the new one is whole.
 grep -q "^t80${tab}2$tab" "$stub/kept-meanwhile" && [ -z "$(find "$state" -name 'kept.*')" ] ||

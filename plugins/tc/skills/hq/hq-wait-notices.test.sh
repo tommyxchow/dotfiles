@@ -83,13 +83,12 @@ children t7g stuck-watch 7 working >"$stub/ls"
 children t7g stuck-watch 8 done >"$stub/next"
 echo 'ls "$HOME/.local/state/activity"/*.jsonl >/dev/null 2>&1 && [ -f "$STUB/next" ] && mv "$STUB/next" "$STUB/ls"' >"$stub/on-ls"
 # It comes during a pause, after which the wrapper looks for one first. At any other time it can list the children before
-# it finds the answer, and then it rightly tells both at once.
+# it finds the answer.
 export -f answer
 echo '[ ! -f "$STUB/hc.pid" ] || [ ! -f "$STUB/next" ] || log="$HOME/.local/state/activity" answer t7g "{\"id\":\"12\",\"pick\":\"b\",\"title\":\"Which one?\"}"' >"$stub/on-pause"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "the answer ends the wait" 0 "^reason: answered$" "$code" "$out"
-out=$(bash "$hq/hq-wait.sh"); code=$?
-check "and the turn that ended beside it is told next" 0 "^t7g stuck-watch: turn 7 to 8, done$" "$code" "$out"
+check "and the turn that ended beside it is told with it, since HQ starts no new wait once none works" 0 "^t7g stuck-watch: turn 7 to 8, done$" "$code" "$out"
 
 # Docs drops its question as it writes my answer, here just after a look at the
 # log: the count-th time the children are listed once an hc wait has started. A

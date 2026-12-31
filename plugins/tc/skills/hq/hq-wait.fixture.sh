@@ -1,4 +1,4 @@
-# Shared by the two hq-wait suites. Each part gets its own home and runs
+# Shared by the hq-wait suites. Each part gets its own home and runs
 # alongside the others. Pass a part's name to either suite to run it alone.
 # The wrapper runs beside a fake hc that waits for $STUB/news to appear,
 # prints it, and exits with $STUB/code. Every wait for
@@ -16,8 +16,13 @@ export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share 
 if [ $# = 0 ]; then
   # Stopped as hung (run-tests.sh), it still says what each part had, and which check it passed last.
   trap 'for part in $parts; do cat "$tmp/$part"; echo "$part: the last check was \"$(cat "$tmp/$part.last" 2>/dev/null)\""; done; exit 1' TERM
-  for part in $parts; do
-    LAST="$tmp/$part.last" bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed" &
+  # At most eight at once, each the next in its own row, since one part is up to ten processes and 36 days filled a computer (2026-12-30).
+  for row in 0 1 2 3 4 5 6 7; do
+    at=0
+    for part in $parts; do
+      [ $((at % 8)) != "$row" ] || LAST="$tmp/$part.last" bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed"
+      at=$((at + 1))
+    done &
   done
   wait
   for part in $parts; do cat "$tmp/$part"; done
@@ -45,13 +50,21 @@ real_check() { printf '%s\nexec bash "%s/inbox-check.sh"\n' "$loose_stub" "$here
 printf '%s\nexit 0\n' "$loose_stub" >"$hq/inbox-check.sh"
 # hc get answers with HQ's foreground pid from $STUB/fg, 100 by default, and
 # hc ls with $STUB/ls, or one working child when there is none, or fails when
-# $STUB/ls-fails exists. $STUB/on-ls runs first, for what happens just then.
+# $STUB/ls-fails exists, or as many times as $STUB/ls-fail says. $STUB/on-ls runs first, for what happens just then.
 cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
 if [ "$1" = ls ]; then
   [ -f "$STUB/ls-fails" ] && exit 1
+  if [ -f "$STUB/ls-fail" ]; then
+    read -r left <"$STUB/ls-fail"
+    if [ "$left" -gt 1 ]; then echo $((left - 1)) >"$STUB/ls-fail"; else rm -f "$STUB/ls-fail"; fi
+    exit 1
+  fi
   [ -f "$STUB/on-ls" ] && . "$STUB/on-ls"
-  if [ -f "$STUB/ls" ]; then printf '%s\n' "$(<"$STUB/ls")"
+  if [ -f "$STUB/ls" ]; then
+    listed=$(<"$STUB/ls")
+    [ ! -f "$STUB/keep-last" ] || printf '%s\n' "$listed" >"$STUB/last-ls"
+    printf '%s\n' "$listed"
   else echo '{"terminals":[{"address":"t7w","name":"busy","parent":"t4r","state":"live","status":"working","turn":0}]}'; fi
   exit 0
 fi
@@ -147,8 +160,8 @@ cat >"$stub/bin/pmset" <<'EOF'
 echo " sleep                $(cat "$STUB/sleep" 2>/dev/null || echo 1 "(sleep prevented by powerd, caffeinate)")"
 EOF
 chmod +x "$stub/bin/sh" "$stub/bin/slow-steps" "$stub/bin/sleep" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg" "$stub/bin/powercfg.exe" "$stub/bin/reg.exe" "$stub/bin/pmset"
-real_path="$PATH" REAL_SLEEP=$(command -v sleep) REAL_SH=$(command -v sh)
-export REAL_SLEEP REAL_SH
+real_path="$PATH" REAL_SLEEP=$(command -v sleep) REAL_SH=$(command -v sh) REAL_CAT=$(command -v cat)
+export REAL_SLEEP REAL_SH REAL_CAT
 # hq-wait.sh knows how to ask only Windows and a Mac, where Herdr runs. On Linux it's tested as on a Mac.
 [ "$(uname -s)" != Linux ] || { printf '#!/bin/bash\necho Darwin\n' >"$stub/bin/uname"; chmod +x "$stub/bin/uname"; }
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
@@ -166,7 +179,7 @@ state=${handoff%/*}
 [ "$part" = one-run ] || : >"$state/stay-awake"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$stub"/own "$stub"/own-runs "$stub"/own-fails "$stub"/own-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq"/own* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/ls-fail "$stub"/end-at "$stub/bin/cat" "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$stub"/own "$stub"/own-runs "$stub"/own-fails "$stub"/own-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq"/own* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
   if [ "$part" != sessions ]; then
@@ -188,6 +201,21 @@ within() {
 # end_on_purpose <address> [<seconds ago>]: what finished-workers.sh, or HQ
 # by hand, writes just before it ends a terminal.
 end_on_purpose() { printf '%s %s\n' "$1" "$(($(date +%s) - ${2:-0}))" >>"$HOME/.local/state/hq/ended"; }
+# end_at <signal> <words>: the next wait gets that signal as it's about to print something with those words in it.
+end_at() {
+  printf '%s %s\n' "$1" "$2" >"$stub/end-at"
+  cat >"$stub/bin/cat" <<'EOT'
+#!/bin/bash
+if [ -f "$STUB/end-at" ] && [ -f "$1" ]; then
+  # Whole, since a space at the end counts: any colon at all would fit the log of answers, which the checker reads.
+  IFS= read -r line <"$STUB/end-at"
+  signal=${line%% *} words=${line#* }
+  case "$(<"$1")" in *"$words"*) rm -f "$STUB/end-at"; kill -"$signal" "$PPID"; exit ;; esac
+fi
+exec "$REAL_CAT" "$@"
+EOT
+  chmod +x "$stub/bin/cat"
+}
 alive() { kill -0 "$1" 2>/dev/null; }
 gone() { ! kill -0 "$1" 2>/dev/null; }
 started() { [ -f "$stub/hc.pid" ]; }

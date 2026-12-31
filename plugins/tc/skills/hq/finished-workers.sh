@@ -599,18 +599,21 @@ named_commits() {
 }
 
 # forget <address...>: notes terminals as ended on purpose just before hc kill,
-# so hq-wait.sh doesn't wake HQ for their exit. Entries past the day the wait
-# reads are dropped here, so the file stays short.
+# so hq-wait.sh doesn't wake HQ for their exit. Entries past a day are dropped
+# here, so the file stays short, but for one still in the list its last run left.
 forgot=""
 forget() {
-  local t l at text lines keep=""
+  local t l at text lines keep="" known=""
   time_now
   if [ -z "$forgot" ] && [ -f "$state/ended" ]; then
+    [ ! -f "$state/wait-children" ] || { slurp "$state/wait-children"; known=$nl$text; }
     slurp "$state/ended"
     split "$text"
     for l in "${lines[@]}"; do
       at=${l##* }
-      case "$at" in "" | *[!0-9]*) ;; *) [ $((REPLY - 10#$at)) -ge 86400 ] || keep=$keep$l$nl ;; esac
+      case "$at" in "" | *[!0-9]*) continue ;; esac
+      [ $((REPLY - 10#$at)) -lt 86400 ] || case "$known" in *"$nl${l%% *} "*) ;; *) continue ;; esac
+      keep=$keep$l$nl
     done
     [ "$keep" = "$text" ] || { printf '%s' "$keep" >"$state/ended.$$" && mv -f "$state/ended.$$" "$state/ended"; }
   fi

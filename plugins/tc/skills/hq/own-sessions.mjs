@@ -226,8 +226,9 @@ export async function main([command], world = computer) {
       if (one.state !== "connected")
         lines.push(`The computer ${clean(one.name)} can't be reached (${clean(one.state)}), so nothing on it shows`);
   for (const id in notes) if (!(now - notes[id].at < KEEP_MS)) delete notes[id];
-  world.keep(notes);
+  // Said first, since told twice is better than never.
   if (lines.length) world.say(lines.join("\n"));
+  world.keep(notes);
   return command === "list" || lines.length ? 0 : later ? 3 : 1;
 }
 
