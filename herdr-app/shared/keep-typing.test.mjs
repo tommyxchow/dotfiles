@@ -185,6 +185,21 @@ test("a copy started twice by one build goes on with the words, though the first
   assert.equal(InputState.focused.value(), "one two");
 });
 
+test("a copy started twice before the first start is drawn has the words, though that one had given them to its box", async () => {
+  typedIn(await build(), "hello");
+  const keeps = await build(),
+    first = keeps.back();
+  keeps.give(first, InputState.new());
+  const back = keeps.back(),
+    copy = copyOf(back, keeps),
+    box = InputState.new();
+  assert.ok(keeps.mine(back));
+  keeps.give(back, box);
+  copy.draw();
+  copy.draw();
+  assert.deepEqual([box.value(), InputState.focused === box], ["hello", true]);
+});
+
 test("a stand-in that goes with the copy that made it, started twice, is made again with its words and the keyboard", async () => {
   for (const tabs of [1, 2]) {
     host.state.panes = [TAB, { ...TAB, pane: "p2", tab: "t2" }].slice(0, tabs);
@@ -401,5 +416,36 @@ test("and its words stay through another reload, for a moment", async () => {
     globalThis[Symbol.for("tc.typing")][MOD].box.left.at -= ago;
     assert.equal((await build()).back()?.input.value(), words);
     assert.equal(InputState.focused, terminal);
+  }
+});
+
+test("of two windows that start alike only the first to have its box goes on with the words, and the other where that one is never drawn", async () => {
+  for (const isDrawn of [true, false]) {
+    typedIn(await build(), "Ship");
+    const keeps = await build(),
+      [first, second] = [keeps.back(), keeps.back()],
+      copy = copyOf(first, keeps),
+      [box, other] = [InputState.new(), InputState.new()];
+    let dropped = 0;
+    assert.ok(!keeps.isElsewhere(first) && !keeps.isElsewhere(second));
+    keeps.give(first, box, undefined, undefined, undefined, () => dropped++);
+    assert.ok(keeps.isElsewhere(second) && !keeps.isElsewhere(first));
+    assert.ok(!keeps.claim(second), "it's on its way to a box");
+    type(InputState.focused, " today");
+    if (isDrawn) {
+      copy.draw();
+      copy.draw();
+    }
+    first.left.gaveAt -= 60_000;
+    assert.equal(keeps.isElsewhere(second), isDrawn);
+    if (!isDrawn) {
+      const drawn = copyOf(second, keeps);
+      keeps.give(second, other);
+      drawn.draw();
+      drawn.draw();
+      assert.ok(keeps.isElsewhere(first));
+    }
+    const has = isDrawn ? box : other;
+    assert.deepEqual([InputState.focused === has, has.value(), dropped], [true, "Ship today", isDrawn ? 0 : 1]);
   }
 });

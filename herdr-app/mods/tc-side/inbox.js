@@ -19,7 +19,7 @@ import { Confetti } from "./confetti.js";
 import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { canGroup, kidStatus, listedAgents, needingYou } from "./agents.js";
-import { OwnWords, keeps, opens } from "./own-words.js";
+import { OwnWords, keeps, lastKept, opens } from "./own-words.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import {
   ARROW_PX,
@@ -2207,9 +2207,15 @@ export class Inbox {
   // after a reload goes on where it was, once its question is there.
   write(cx) {
     const { groups } = this.answers(),
-      { own, answering, wasTyping: back } = this;
+      { own, answering, wasTyping } = this,
+      isElsewhere = Boolean(wasTyping) && keeps.isElsewhere(wasTyping),
+      back = isElsewhere ? null : wasTyping;
     if (answering.owes(groups)) {
       answering.bringBack(groups);
+      cx.notify();
+    }
+    if (isElsewhere && wasTyping.left.isOver) {
+      this.wasTyping = null; // Another window's sidebar went on with it.
       cx.notify();
     }
     if (back && !back.to && back.was.box === "request") {
@@ -2242,8 +2248,8 @@ export class Inbox {
         own.comeBack(back);
         cx.notify();
       } else if (keeps.overdue(back)) {
-        if (was && back.input.value() !== back.was.words)
-          answering.take(was, back.input.value(), back.was.words, back.was.read);
+        const kept = was && lastKept(back.was, answering.kept(was).note);
+        if (was && back.input.value() !== kept) answering.take(was, back.input.value(), kept, back.was.read);
         own.resumes = null;
         keeps.give(back);
         cx.notify();

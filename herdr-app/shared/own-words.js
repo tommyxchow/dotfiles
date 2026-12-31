@@ -30,6 +30,10 @@ export const REST_MS = 500;
 // Whether a question opens in place. One with a doc and no choices that can be read is answered there, beside what it asks.
 export const opens = (ask) => ask.options.length > 0 || !ask.path;
 
+// What was last kept of the words a reload found in a box, by `was` of keep-typing.js, with `note` what's kept now. Herdr can stop a save on a busy
+// computer, right before it or right after, so a try only counts once what it would have made is there.
+export const lastKept = (was, note) => was.tried?.findLast(({ as }) => as === note)?.words ?? was.words;
+
 export class OwnWords {
   // `groups` gives what's asked now, `send` sends the question with this id, `where` is what a reload has to know to bring
   // the box back, and `left` is told once the box gives up the keyboard for something else. `keeps` is the mod's own (keep-typing.js),
@@ -228,7 +232,10 @@ export class OwnWords {
       { note, sent } = this.answering.kept(this.at.ask),
       as = typedOver(sent ? null : note, this.had, words);
     this.keeping = { words, as, first };
+    const was = this.back?.was; // For whoever goes on with them after another reload, or in another window.
+    if (was) was.tried = [...(was.tried ?? []), { as, words }].slice(-8);
     this.answering.note(this.at.ask, as, this.had, this.read, first);
+    if (was) Object.assign(was, { words, tried: null });
     this.answering.waitsNoMore();
     this.typed = 0;
     this.had = words;
@@ -315,11 +322,15 @@ export class OwnWords {
 
   // The words typed as the sidebar was started over, once their question is there. `back` is keeps' own.
   comeBack(back) {
-    const { words: had } = back.was,
-      kept = this.kept();
+    const kept = this.kept(),
+      had = lastKept(back.was, kept);
+    Object.assign(back.was, { words: had, tried: null });
     const isBehind = back.input.value() === had && kept !== had; // It went, or was changed in its doc, meanwhile.
-    if (isBehind) setWords(back.input, kept);
-    this.had = isBehind ? kept : had;
+    if (isBehind) {
+      setWords(back.input, kept);
+      back.was.words = kept; // For another start before the keyboard is back.
+    }
+    this.had = back.was.words;
     this.back = back;
     this.keeps.give(
       back,
@@ -332,6 +343,15 @@ export class OwnWords {
       },
       () => {
         if (this.back === back) this.keep();
+      },
+      undefined,
+      () => {
+        if (this.back !== back) return;
+        this.back = null;
+        // Another window has them. What was typed right here since is nobody else's.
+        if (this.input.value() !== back.had.words) return this.keep();
+        this.typed = 0;
+        if (this.at) this.put(this.kept());
       },
     );
   }

@@ -10,7 +10,7 @@
 import { HOME_ANSWERS, NEEDS, cardOf, heardOf, homeData, homePick } from "./shared/home-data.js";
 import { typedOver } from "./shared/doc-answers.js";
 import { closeBoxes, namesOfAsked } from "./shared/one-box.js";
-import { PageWords } from "./shared/own-words.js";
+import { PageWords, lastKept } from "./shared/own-words.js";
 import { told } from "./shared/tell.js";
 import { nextAt, writeDown, writtenDown } from "./shared/written-down.js";
 import { keeps } from "./keeps.js";
@@ -185,8 +185,9 @@ export class HomeWords extends PageWords {
       return true;
     }
     if (!overdue) return false;
-    if (was.ask && typed.input.value() !== was.words)
-      this.note({ name: was.name, ask: was.ask }, typed.input.value(), was.words, was.read);
+    const had = lastKept(was, this.kept(now ?? { id: was.id, name: was.name, draft: null }).note);
+    if (was.ask && typed.input.value() !== had)
+      this.note({ name: was.name, ask: was.ask }, typed.input.value(), had, was.read);
     keeps.give(typed);
     return true;
   }

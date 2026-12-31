@@ -15,8 +15,10 @@
 //   mod start alike and only the one on screen is drawn;
 // - calls `give(back, input, says, left, isIts)` when the real box is about to be drawn, or without one to let the words go.
 //   `says(words)` is for what else follows them, and `left()` for a box that didn't get the keyboard, since it was elsewhere by
-//   then. `isIts()` is for a box that several things share: whether it's still for what these words are of.
-//   What it waits for may never come, so once `overdue(back)` it goes on without.
+//   then. `isIts()` is for a box that several things share: whether it's still for what these words are of. `drops()` is for one whose words went to
+//   another window's box after all.
+//   What it waits for may never come, so once `overdue(back)` it goes on without;
+// - gives nothing while `isElsewhere(back)`: two windows' sidebars start alike, and only one box may have the words.
 
 import { Editor, EditorState, Input, InputState, Textarea, TextareaState } from "gpui-base";
 import { div } from "gpui-kit";
@@ -27,6 +29,8 @@ const kept = (globalThis[Symbol.for("tc.typing")] ??= {});
 // A reload is over in a moment. After this the keyboard stays where it is.
 const FRESH_MS = 5000;
 export const OVERDUE_MS = 10_000;
+// How long a box that was given the words has to be drawn, which takes a frame or two. One in a window that was hidden or closed right then never is. A guess.
+const DRAWN_MS = 500;
 const copy = () => JSON.stringify(props() ?? null),
   pane = () => focused()?.pane ?? null;
 // Which kind of box it is, for a stand-in that takes the same letters: one line, several, or code, which never wraps in the sliver it's drawn in.
@@ -165,7 +169,7 @@ export class KeepTyping {
       };
     // With one copy it can only be this one. Started twice, it takes the first start's stand-in with that one, so it makes its own.
     if (this.tabs() < 2) {
-      this.claim(back);
+      left.by = back.turn; // Also where the start before had given the words to its box, which goes with that one.
       if (back.turn > 1) this.again(back);
     }
     return back;
@@ -205,13 +209,21 @@ export class KeepTyping {
     left.wrote = words;
   }
   // Two reloads close together can start one copy twice, so a later start has it over an earlier one until it's back in its box.
-  claim({ left, turn }) {
-    if (this.now.left !== left || left.by > turn) return false;
+  claim(back) {
+    const { left, turn } = back;
+    if (this.now.left !== left || left.by > turn || this.isElsewhere(back)) return false;
     left.by = turn;
     return true;
   }
   mine({ left, turn }) {
     return left.by === turn;
+  }
+  // Whether another copy has the words in its own box, or is about to. Kept from both, they were there twice (2026-12-26). Where that box isn't drawn
+  // in time this copy has them after all, since the stand-in still has every letter.
+  isElsewhere(back) {
+    const { real, isOver, gaveAt } = back.left;
+    if (!real || real === back) return false;
+    return Boolean(isOver) || (alive(real.to.input) && Date.now() - gaveAt < DRAWN_MS);
   }
   // Whether the stand-in still has the keyboard. Its own focus says so later than a click in another pane.
   has({ left }) {
@@ -261,11 +273,18 @@ export class KeepTyping {
       .opacity(0)
       .children(alive(input) ? [KINDS[left.kind].draw(input)] : []);
   }
-  give(back, input = null, says = (_words) => {}, left = () => {}, isIts = () => true) {
-    back.to = { input, says, left, isIts };
+  give(back, input = null, says = (_words) => {}, left = () => {}, isIts = () => true, drops = () => {}) {
+    const { real } = back.left;
+    if (real && real !== back && real.to.input) {
+      const { to } = real;
+      real.to = { ...to, input: null };
+      real.over = true;
+      if (alive(to.input)) to.drops();
+    }
+    back.to = { input, says, left, isIts, drops };
+    Object.assign(back.left, { real: back, by: back.turn, gaveAt: Date.now(), isOver: !input });
     if (input) {
       back.had = back.left.had = read(back.input);
-      back.left.real = back;
       put(input, back.had);
       says(input.value());
     }
@@ -274,7 +293,7 @@ export class KeepTyping {
   take(back) {
     const { input, left } = back.to,
       typing = this.has(back);
-    back.over = true;
+    back.over = back.left.isOver = true;
     if (this.now.left === back.left) this.now.left = null;
     if (this.now.box?.left === back.left) this.now.box = null;
     if (!input) return;

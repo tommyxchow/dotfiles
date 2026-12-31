@@ -1,6 +1,6 @@
 // The worst moments for what you've typed, like Herdr closing right after a key, one case at a time, where any-order.test.mjs comes by them once in
 // hundreds of rounds or not at all. Each simulated restart loads fresh imports that Node keeps until the process exits. The save and restart
-// cases run in two test files so the first batch's code can go away. Together they filled the 768 MB heap before the last two cases ran.
+// cases run in test files of their own so the first batch's code can go away. Together they filled the 768 MB heap before the last two cases ran.
 import assert from "node:assert/strict";
 import { STOPPED, Window, heldIn, random } from "./any-order.mjs";
 import { host } from "./fake-host.mjs";
@@ -59,3 +59,24 @@ export const secondInbox = (it) =>
     side.init(null, cx);
     return side;
   });
+// Until the given time the board takes that long to read, and nothing is found to answer.
+export const slowBoard = (it, ms) => {
+  const read = host.state.readTextFile,
+    until = it.now + ms;
+  host.state.readTextFile = async (path) => {
+    if (path.endsWith("/board.md") && it.now < until) await new Promise((done) => it.after(until - it.now, done));
+    return read(path);
+  };
+};
+// Minimized, a window isn't drawn and its sidebar's looks do nothing.
+export const hides = (panel) => {
+  const { render } = panel,
+    { inbox } = panel.view;
+  Object.assign(panel, { render: () => null });
+  Object.assign(inbox, { tick() {}, closeIfLeft() {} });
+  return () => {
+    Object.assign(panel, { render, isDirty: true });
+    delete inbox.tick;
+    delete inbox.closeIfLeft;
+  };
+};
