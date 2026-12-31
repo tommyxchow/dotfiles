@@ -406,6 +406,20 @@ make_safe() {
   mkdir -p "$1/mods/try-safe/shared" "$1/try-safe" && cp "$here/shared/where.js" "$here/shared/unless-cut.js" "$1/mods/try-safe/shared/" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$here/in-linux.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
 }
 
+# This checkout's layout in place of the installed one, whose sizes another version's panels may not fit.
+own_layout() {
+  local version
+  version="$("$app" --version | tr -d '\r' | awk '{print $NF}')"
+  set -- "$1" "${1%/*}/custom.js" # What use_herdr_custom made as a panel was copied, if this checkout has one.
+  [ -s "$2" ] || set -- "$1"
+  if ! node "$here/make-layout.mjs" "$1/layouts/main.json" "$version" ${2:+"$2"} > "$1/layout.new"; then
+    rm -f "$1/layout.new"
+    printf 'try.sh: make-layout.mjs failed, so the window was not opened\n' >&2
+    return 1
+  fi
+  mv "$1/layout.new" "$1/layouts/tc.json"
+}
+
 # Opens the window of folder $1, whose home is $2, once it's this one's turn.
 open_window() {
   local dir="$1" home="$2" exe
@@ -415,6 +429,7 @@ open_window() {
   set_size "$home" || return 1
   # What the last window opened and copied goes too, or a check could read it as this one's.
   rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt" "$home/try-safe/delayed"
+  [ -z "${TRY_LAYOUT:-}" ] || own_layout "$home" || return 1
   make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
   if [ -z "${TRY_REAL_SPACES:-}" ]; then
     start_core "$dir" || return 1

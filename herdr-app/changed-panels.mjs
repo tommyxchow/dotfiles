@@ -22,9 +22,10 @@ export function changedFiles(root = here) {
 
 // The scripts a panel draws with, from its main.js on, as paths in this folder. `without` leaves out some, and what only they bring.
 // A panel's shared files are copied into its own folder, so "./shared/x.js" in one is this folder's shared/x.js.
-export function drawnWith(mod, { root = here, without = () => false } = {}) {
+export const drawnWith = (mod, options) => madeWith(`mods/${mod}/main.js`, options);
+function madeWith(first, { root = here, without = () => false } = {}) {
   const seen = new Set(),
-    left = [`mods/${mod}/main.js`];
+    left = [first];
   while (left.length) {
     const file = left.pop();
     if (seen.has(file) || without(file) || !existsSync(join(root, file))) continue;
@@ -46,6 +47,12 @@ export function changedPanels(changed, root = here) {
     const drawn = drawnWith(mod, { root });
     return files.some((file) => file.startsWith(`mods/${mod}/`) || drawn.has(file));
   });
+}
+
+// Whether the changed files reach the layout too, which is made by a script and not copied like a panel.
+export function changesLayout(changed, root = here) {
+  const made = madeWith("make-layout.mjs", { root });
+  return changed.some((file) => made.has(file));
 }
 
 // Which of a panel's own pages a change is about: `pages` is { name: which files are that page's }, and the answer has their names.

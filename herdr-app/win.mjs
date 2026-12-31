@@ -8,7 +8,7 @@
 //
 // Each step is one argument, and the next one starts once the page has drawn what this one did (settle.mjs), so no step needs a
 // pause. The window is one of the few the PC has for every session (windows.mjs). The first call waits in line for one and opens it with
-// nothing of the last session's in it, and it's yours until you `close` it or leave it for two minutes. Each call loads what you
+// nothing of the last session's in it, on this branch's own layout where it changes that, and it's yours until you `close` it or leave it for two minutes. Each call loads what you
 // edited since. So take several scenes in one call, and close it when you go on to other work.
 //
 //   open [mod...]          only to name a panel to load beside the ones your branch changes, which it has by itself
@@ -63,7 +63,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
+import { changedFiles, changedPanels, changesLayout, drawnWith, panels } from "./changed-panels.mjs";
 import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { jumpsIn, record, saysOf } from "./jumps.mjs";
 import { pickTheme, themeNamed } from "./pick-theme.mjs";
@@ -626,7 +626,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     } catch {
       /* A new folder. */
     }
-    const mods = [...new Set([...loaded.mods, ...changedPanels(changedFiles() ?? []), ...named])].sort(),
+    const changed = changedFiles() ?? [],
+      mods = [...new Set([...loaded.mods, ...changedPanels(changed), ...named])].sort(),
       saved = savedAt(),
       open = up(),
       stale = saved > loaded.at || mods.length > loaded.mods.length || loaded.failed.length > 0;
@@ -648,6 +649,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     } else {
       // Noted first: one that fails its check is in the window all the same, and needs its fix there too.
       writeFileSync(loadedFile, JSON.stringify({ at: loaded.at, mods, failed: mods }));
+      env.TRY_LAYOUT = changesLayout(changed) ? "1" : "";
       if (first) {
         const hold = first.reader === "none" ? "0" : first.reader === "all" ? "3" : `3:${first.reader}`;
         env.TRY_FIRST = JSON.stringify({ theme: first.theme, folded: first.folded, hold, yesterday: !env.TRY_FRESH });

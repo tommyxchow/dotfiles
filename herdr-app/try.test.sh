@@ -407,6 +407,17 @@ else
   fail "wait with no window: $out"
 fi
 
+# A layout this checkout can't make any more says so, where the installed one would open with the wrong sizes.
+dir7="$tmp/try7"
+printf '{ "id": "root", "children": [] }\n' > "$src/layouts/main.json"
+opened="$(wc -l < "$tmp/opened")"
+if out="$(TRY_LAYOUT=1 try up "$dir7" 2>&1)" || [ "$(wc -l < "$tmp/opened")" != "$opened" ] || ! printf '%s' "$out" | grep -q 'make-layout.mjs failed' || [ -e "$dir7/home/layout.new" ]; then
+  fail "up with a layout that can't be made: $out"
+else
+  pass "up opens no window when this checkout's own layout can't be made"
+fi
+rm -f "$src/layouts/main.json"
+
 touch "$tmp/asking-starts" "$tmp/socket-in-config"
 dir6="$tmp/try-asks"
 if out="$(try up "$dir6" 2>&1)" || [ -e "$tmp/open" ] || ! printf '%s' "$out" | grep -q 'already answers to a new private name'; then
