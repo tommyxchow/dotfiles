@@ -69,23 +69,27 @@ export function sectionsLeft(blocks, stops, words) {
 }
 
 // Where each stop is on the page, given where its pieces start (`tops` has the doc's header first, so a
-// block is one further on), and `card`, which says where a block of the TL;DR is, as { top, tall }. One drawn
+// block is one further on), and `card`, which says where a block of the summary is, as { top, tall }. One drawn
 // with no height, like a choice in a folded question, can't be gone to. A picture of a group is where that is, which `seat` says,
 // and `hidden` says of a stop whether another picture shows there.
+// A stop can start in the summary and end under it, where the page has it. Why you have the doc is drawn under the rest of the
+// summary, so a stop's end can be over its start too.
 export const placed = (stops, tops, card = (_at) => null, seat = (i) => i, hidden = (_stop) => false) =>
   stops
     .map((stop) => {
-      const first = card(stop.at),
-        last = card(stop.end);
-      return first
-        ? { ...stop, top: first.top, from: first.top, bottom: last.top + last.tall }
-        : {
-            ...stop,
-            top: tops[seat(stop.at) + 1],
-            from: tops[seat(stop.lead) + 1],
-            bottom: tops[seat(stop.end) + 2],
-            hidden: hidden(stop),
-          };
+      const first = card(stop.at);
+      if (!first)
+        return {
+          ...stop,
+          top: tops[seat(stop.at) + 1],
+          from: tops[seat(stop.lead) + 1],
+          bottom: tops[seat(stop.end) + 2],
+          hidden: hidden(stop),
+        };
+      const last = card(stop.end),
+        top = last ? Math.min(first.top, last.top) : first.top,
+        under = last ? last.top + last.tall : tops[seat(stop.end) + 2];
+      return { ...stop, top, from: top, bottom: Math.max(first.top + first.tall, under ?? 0) };
     })
     .filter((stop) => stop.bottom > stop.top);
 

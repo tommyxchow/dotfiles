@@ -795,6 +795,23 @@ test("words taken out over the first section show over the summary", async () =>
   assert.match(text(find(draw(), "top-card")), /An old opening that goes away soon\./);
 });
 
+// The summary is drawn in the header, so what starts there and goes on below it has its two ends in two places.
+test("a change that starts in a doc's summary and ends under it is drawn, and its step lands on where it starts", async () => {
+  const doc = (result, why, under) =>
+      `# T\n\nVerdict: good\n\n## Where it stands\n\n${result}\n\n**Why you have this:** ${why}\n\n${under}\n\n## More\n\n${"The same words stay here. ".repeat(10)}\n`,
+    { docs, draw, bar, press, lands } = await reread(
+      "a.md",
+      doc("It waits on one thing.", "you asked on Monday.", "Press the old button in Settings."),
+      doc("It runs on every turn now.", "on Tuesday you picked the second.", "Open Hooks and press Trust all."),
+    );
+  assert.equal(docs.doc().top.to, 3, "the last of them is under the summary");
+  assert.match(text(find(draw(), "highlights")), /^1 change/);
+  assert.equal(bar(), "1 not seen yet");
+  press("changes-next");
+  assert.equal(docs.held.card, 1, "on the result, in the summary");
+  assert.ok(lands() >= 0);
+});
+
 async function reread(name, was, now) {
   const files = { [name]: was },
     page = await open(files, here),

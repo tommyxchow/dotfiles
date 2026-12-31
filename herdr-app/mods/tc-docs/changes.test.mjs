@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { find, icons, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 
-const { stopsIn, barAt, ChangesBar } = await loadMod("tc-docs/changes.js");
+const { stopsIn, barAt, placed, ChangesBar } = await loadMod("tc-docs/changes.js");
 // "2" and "3" are headings of those levels and "." is a paragraph; a "!" after one says it changed.
 const doc = (drawn) => {
   const parts = drawn.match(/[23.]!?/g);
@@ -17,6 +17,16 @@ const stops = (drawn) => stopsIn(...doc(drawn)).map(({ at, end, lead, name }) =>
 test("changes next to each other are one stop, and it lands on the heading right above it", () => {
   assert.deepEqual(stops(".!.!2..!.!.2.!"), ["0>0-1 null", "4>4-5 2#2", "7>8-8 2#7"]);
   assert.deepEqual(stops("2..2."), []);
+});
+
+// The summary's blocks 1 to 3 are drawn in the header, with block 2 under the other two, and block 4 is the first below it.
+test("a change from the summary on has a place wherever its end is drawn, and none without a height throws", () => {
+  const card = (i) => ({ 1: { top: 100, tall: 20 }, 2: { top: 140, tall: 20 }, 3: { top: 120, tall: 20 } })[i] ?? null,
+    tops = [0, 300, 300, 300, 300, 300, 400],
+    at = (at, end) => placed([{ at, end, lead: at }], tops, card).map(({ top, bottom }) => [top, bottom]);
+  assert.deepEqual(at(1, 4), [[100, 400]], "out of the summary");
+  assert.deepEqual(at(2, 3), [[120, 160]], "its end drawn over its start");
+  assert.deepEqual(at(1, 9), [[100, 120]], "an end the page doesn't have yet");
 });
 
 // Four stops, 40 tall, in a view of 300.
