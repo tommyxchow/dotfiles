@@ -407,6 +407,65 @@ else
   fail "wait with no window: $out"
 fi
 
+# Changing layouts must leave every terminal and its unsent input alone until an explicit close.
+dir8="$tmp/try8"
+(cd "$here" && node --input-type=module -e 'import { main } from "./test/herdr-layout.mjs"; console.log(JSON.stringify(main()))') > "$src/layouts/main.json"
+try up "$dir8" >/dev/null && try wait "$dir8" 30 >/dev/null || fail "the window starts with the installed layout"
+original="$(cat "$dir8/core")"
+terminal="$tmp/cores/$original/t1"
+cp "$dir8/home/layouts/main.json" "$tmp/good.json"
+echo '{}' > "$dir8/home/layouts/main.json"
+if out="$(TRY_LAYOUT=1 try up "$dir8" 2>&1)" || ! grep -q 'make-layout.mjs failed' <<<"$out" ||
+  [ ! -f "$tmp/open" ] || [ ! -f "$terminal" ]; then
+  fail "a bad layout must leave the original window and core running: $out"
+else
+  pass "a bad layout leaves the original window and core running"
+fi
+cp "$tmp/good.json" "$dir8/home/layouts/main.json"
+for input in unknown typed; do
+  if [ ! -f "$terminal" ]; then
+    try up "$dir8" >/dev/null && try wait "$dir8" 30 >/dev/null || fail "the next window starts"
+    original="$(cat "$dir8/core")"
+    terminal="$tmp/cores/$original/t1"
+  fi
+  [ "$input" != typed ] || echo 'unfinished command' >> "$terminal"
+  if out="$(TRY_LAYOUT=1 try up "$dir8" 2>&1)" || ! grep -q 'run close first' <<<"$out" ||
+    [ ! -f "$tmp/open" ] || [ ! -f "$terminal" ] || [ "$(cat "$dir8/core")" != "$original" ]; then
+    fail "a layout change must refuse to close with $input input: $out"
+  else
+    pass "a layout change refuses to close with $input input"
+  fi
+done
+grep -q 'unfinished command' "$terminal" || fail "lost the unfinished command"
+# A missed status reply doesn't mean the app and its terminals are gone.
+rm -f "$tmp/open"
+if out="$(TRY_LAYOUT=1 try up "$dir8" 2>&1)" || ! grep -q 'run close first' <<<"$out" ||
+  ! grep -q 'unfinished command' "$terminal"; then
+  fail "a silent window must keep its terminal: $out"
+else
+  pass "a missed status reply leaves the private terminal alone"
+fi
+touch "$tmp/open"
+try down "$dir8" >/dev/null
+if TRY_LAYOUT=1 try up "$dir8" >/dev/null && try wait "$dir8" 30 >/dev/null &&
+  grep -q 'tc-side' "$dir8/home/layouts/tc.json" && grep -q 'try-safe' "$dir8/home/layouts/tc.json"; then
+  pass "after close the window takes the checkout's layout with the guard"
+else
+  fail "an open window kept the installed layout"
+fi
+if out="$(TRY_LAYOUT=installed try up "$dir8" 2>&1)" || ! grep -q 'run close first' <<<"$out" ||
+  ! grep -q 'tc-side' "$dir8/home/layouts/tc.json"; then
+  fail "a revert must wait for close too: $out"
+fi
+try down "$dir8" >/dev/null
+if TRY_LAYOUT=installed try up "$dir8" >/dev/null && try wait "$dir8" 30 >/dev/null &&
+  [ "$(jq -c '[.children[].id]' "$dir8/home/layouts/tc.json" | tr -d '\r')" = '["sidebar","try-safe"]' ]; then
+  pass "a revert restores the installed layout with the guard"
+else
+  fail "a revert kept the checkout's layout"
+fi
+try down "$dir8" >/dev/null
+
 # A layout this checkout can't make any more says so, where the installed one would open with the wrong sizes.
 dir7="$tmp/try7"
 printf '{ "id": "root", "children": [] }\n' > "$src/layouts/main.json"

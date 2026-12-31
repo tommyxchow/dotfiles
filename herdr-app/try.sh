@@ -417,7 +417,25 @@ own_layout() {
     printf 'try.sh: make-layout.mjs failed, so the window was not opened\n' >&2
     return 1
   fi
-  mv "$1/layout.new" "$1/layouts/tc.json"
+}
+
+# Herdr doesn't report input across all panels and terminals. Even an unresponsive window may hold unsent text.
+layout_in_use() {
+  [ -n "${TRY_LAYOUT:-}" ] && { [ -e "$1/app.pid" ] || [ -e "$1/core" ] || window_up "$1/home"; }
+}
+
+prepare_layout() {
+  local home="$1/home"
+  case "$TRY_LAYOUT" in
+    installed) cp "$source_home/layouts/tc.json" "$home/layout.new" || return 1 ;;
+    *) own_layout "$home" || return 1 ;;
+  esac
+  if [ "$2" = busy ] || layout_in_use "$1"; then
+    rm -f "$home/layout.new"
+    printf 'try.sh: the layout changed and the window may have unsent text. Save it and run close first.\n' >&2
+    return 1
+  fi
+  mv "$home/layout.new" "$home/layouts/tc.json"
 }
 
 # Opens the window of folder $1, whose home is $2, once it's this one's turn.
@@ -429,7 +447,6 @@ open_window() {
   set_size "$home" || return 1
   # What the last window opened and copied goes too, or a check could read it as this one's.
   rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt" "$home/try-safe/delayed"
-  [ -z "${TRY_LAYOUT:-}" ] || own_layout "$home" || return 1
   make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
   if [ -z "${TRY_REAL_SPACES:-}" ]; then
     start_core "$dir" || return 1
@@ -507,7 +524,7 @@ cmd_up() {
   # First of all, since the last window in that folder may still be closing.
   node "$here/windows.mjs" take "$1" || return 1
   up_in_turn "$@" && return
-  window_up "$1/home" || node "$here/windows.mjs" give "$1"
+  layout_in_use "$1" || window_up "$1/home" || node "$here/windows.mjs" give "$1"
   return 1
 }
 up_in_turn() {
@@ -517,12 +534,17 @@ up_in_turn() {
   if [ ! -d "$home" ]; then
     build_home "$home"
     printf 'built %s\n' "$home"
+  elif layout_in_use "$dir"; then
+    # Report a broken layout before asking for a close. Leave even the running panels alone.
+    prepare_layout "$dir" busy
+    return 1
   elif [ -n "${TRY_FRESH:-}" ] && ! window_up "$home"; then
     node "$here/fresh-home.mjs" "$source_home" "$home" && copy_shared "$home" || return 1
   fi
   for mod in "$@"; do
     copy_mod "$mod" "$home" || return 1
   done
+  [ -z "${TRY_LAYOUT:-}" ] || prepare_layout "$dir" new || return 1
   if window_up "$home"; then
     printf 'window already open, mods reload from the copy\n'
     [ -z "${TRY_SIZE:-}" ] || printf 'it keeps its size: run down first to open it at TRY_SIZE\n'
@@ -596,13 +618,8 @@ cmd_hc() {
   if [ "$2" = run ]; then shift; private_hc "$session" "$@"; else pinned_hc "$1" "$session" "${@:2}"; fi
 }
 
-cmd_down() {
-  [ -n "${1:-}" ] || usage
+close_window() {
   local home="$1/home" start
-  # Nobody gets its turn until all of it is gone. One that was to close for being unused stays when somebody just took it up.
-  node "$here/windows.mjs" closing "$1"
-  [ $? != 3 ] || return 0
-  [ -z "${TRY_UNUSED:-${TRY_OVER:-}}" ] || printf '%s' "${TRY_UNUSED:-$TRY_OVER}" > "$1/closed"
   if window_up "$home"; then
     HERDR_APP_HOME="$home" "$app" do window.close >/dev/null
     start=$SECONDS
@@ -619,6 +636,15 @@ cmd_down() {
   else
     printf 'no window open at %s\n' "$home"
   fi
+}
+
+cmd_down() {
+  [ -n "${1:-}" ] || usage
+  # Nobody gets its turn until all of it is gone. One that was to close for being unused stays when somebody just took it up.
+  node "$here/windows.mjs" closing "$1"
+  [ $? != 3 ] || return 0
+  [ -z "${TRY_UNUSED:-${TRY_OVER:-}}" ] || printf '%s' "${TRY_UNUSED:-$TRY_OVER}" > "$1/closed"
+  close_window "$1" || return 1
   local failed=0
   stop_app "$1" || failed=1
   end_core "$1" || failed=1

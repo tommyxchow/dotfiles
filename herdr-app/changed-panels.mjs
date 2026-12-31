@@ -1,6 +1,7 @@
 // Which of our panels a change reaches, by what each one imports. win.mjs loads those into the private window, and stress.mjs
 // times only the screens they draw.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,10 +50,18 @@ export function changedPanels(changed, root = here) {
   });
 }
 
-// Whether the changed files reach the layout too, which is made by a script and not copied like a panel.
-export function changesLayout(changed, root = here) {
+// Null for the installed layout. A second save can change the layout without changing the list of files.
+export function layoutVersion(changed, root = here) {
   const made = madeWith("make-layout.mjs", { root });
-  return changed.some((file) => made.has(file));
+  if (!changed.some((file) => made.has(file))) return null;
+  const hash = createHash("sha256");
+  for (const file of made)
+    hash
+      .update(file)
+      .update("\0")
+      .update(readFileSync(join(root, file)))
+      .update("\0");
+  return hash.digest("hex");
 }
 
 // Which of a panel's own pages a change is about: `pages` is { name: which files are that page's }, and the answer has their names.

@@ -9,9 +9,18 @@ import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng } from "./settle.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { cornersStep, cut, filmStep, goesOn, putIn, stepOf, withLook } from "./win.mjs";
+import { cornersStep, cut, filmStep, goesOn, layoutFor, putIn, stepOf, withLook } from "./win.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+test("only an open window on the same layout may skip a reload", () => {
+  assert.deepEqual(layoutFor(true, null, null), { reuse: true, request: "" });
+  assert.deepEqual(layoutFor(true, null, "edit"), { reuse: false, request: "1" });
+  assert.deepEqual(layoutFor(true, "edit", "again"), { reuse: false, request: "1" });
+  assert.deepEqual(layoutFor(true, "again", "again"), { reuse: true, request: "" });
+  assert.deepEqual(layoutFor(true, "again", null), { reuse: false, request: "installed" });
+  assert.deepEqual(layoutFor(false, "again", "again"), { reuse: false, request: "1" });
+});
 
 test("a step is read whole, and one with something missing or misspelled is refused", () => {
   assert.deepEqual(stepOf("do tc-docs.read=C:/my docs/a plan.md"), {

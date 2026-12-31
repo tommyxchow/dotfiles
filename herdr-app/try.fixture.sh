@@ -47,6 +47,7 @@ stub="$tmp/herdr-app"
 cat > "$stub" <<EOF
 #!/bin/bash
 case "\${1:-}" in
+  --version) echo 'Herdr 0.1.20' ;;
   "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"
       printf '%s|%s\n' "\${HC_SESSION:-}" "\${HC_TERMINAL_SOCKET:-}" > "$tmp/app-core"
       printf '%s|%s\n' "\${GH_CONFIG_DIR##*/}" "\${GH_TOKEN:-}" > "$tmp/app-github"

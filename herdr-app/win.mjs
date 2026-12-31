@@ -72,7 +72,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedFiles, changedPanels, changesLayout, drawnWith, panels } from "./changed-panels.mjs";
+import { changedFiles, changedPanels, drawnWith, layoutVersion, panels } from "./changed-panels.mjs";
 import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { jumpsIn, record, saysOf } from "./jumps.mjs";
 import { pickTheme, themeNamed } from "./pick-theme.mjs";
@@ -446,6 +446,12 @@ async function realShot(step) {
   }
 }
 
+// A layout is read at startup. Only panel edits can take the shortcut of copying files into a running window.
+export function layoutFor(open, previous, layout) {
+  if (open && previous === layout) return { reuse: true, request: "" };
+  return { reuse: false, request: layout ? "1" : open || previous ? "installed" : "" };
+}
+
 // When anything a panel is made of was last saved.
 function savedAt() {
   let last = statSync(join(here, "badge.mjs")).mtimeMs;
@@ -801,17 +807,34 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       mods = [...new Set([...loaded.mods, ...changedPanels(changed), ...named])].sort(),
       saved = savedAt(),
       open = up(),
+      layout = layoutVersion(changed),
+      { reuse: same, request } = layoutFor(open, loaded.layout, layout),
+      reuse = same && !first,
       stale = saved > loaded.at || mods.length > loaded.mods.length || loaded.failed.length > 0;
-    if (open && !stale) return;
+    if (reuse && !stale) return;
+    if (open && !reuse) {
+      releasePointer();
+      last = null;
+      // Only an explicit repeat of the demo on the same layout may restart it. try.sh checks layout changes first.
+      if (first && same) {
+        herdr("do", "window.close");
+        const until = Date.now() + 10000;
+        while (up()) {
+          if (Date.now() >= until) throw new Error("window did not close");
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        delete env.TRY_FRESH;
+      }
+    }
     if (demo && !existsSync(made)) {
       node(join(here, "photos-demo.mjs"), made);
       if (demo === "heavy") node(join(here, "photos-demo.mjs"), "heavy", made);
     }
-    const before = open && (last ?? shoot());
+    const before = reuse ? (last ?? shoot()) : null;
     mkdirSync(at, { recursive: true });
     // Panels that are in the window from here already need only what was saved since, and try.sh looks at a hundred files for it, which
     // took half a minute on a full PC (2026-12-24). Its check goes on beside the steps, since a panel that isn't on screen shows no error.
-    const put = open && mods.length === loaded.mods.length ? putIn(mods, `${home}/mods`) : null;
+    const put = reuse && mods.length === loaded.mods.length ? putIn(mods, `${home}/mods`) : null;
     const looked = put ? [...new Set([...put, ...loaded.failed])] : [];
     if (put) {
       // It isn't what passed any more, or try.sh would skip its check the next time.
@@ -819,8 +842,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       checks = looked.map(checked);
     } else {
       // Noted first: one that fails its check is in the window all the same, and needs its fix there too.
-      writeFileSync(loadedFile, JSON.stringify({ at: loaded.at, mods, failed: mods }));
-      env.TRY_LAYOUT = changesLayout(changed) ? "1" : "";
+      writeFileSync(loadedFile, JSON.stringify({ at: loaded.at, layout: loaded.layout, mods, failed: mods }));
+      env.TRY_LAYOUT = request;
       if (first) {
         const hold = first.reader === "none" ? "0" : first.reader === "all" ? "3" : `3:${first.reader}`;
         env.TRY_FIRST = JSON.stringify({ theme: first.theme, folded: first.folded, hold, yesterday: !env.TRY_FRESH });
@@ -868,10 +891,10 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       }
       await tryIt("wait", at, "60");
     }
-    if (demo && !open && !first) node(join(here, "stand-ins.mjs"), "start", at, made, set);
-    writeFileSync(loadedFile, JSON.stringify({ at: saved, mods, failed: looked }));
-    drawn(open ? before : null, { quietMs: QUIET_NEW });
-    console.log(`${open ? "loaded" : "opened with"} ${mods.join(", ") || "the installed panels"}`);
+    if (demo && !reuse && !first) node(join(here, "stand-ins.mjs"), "start", at, made, set);
+    writeFileSync(loadedFile, JSON.stringify({ at: saved, layout, mods, failed: looked }));
+    drawn(before, { quietMs: QUIET_NEW });
+    console.log(`${reuse ? "loaded" : "opened with"} ${mods.join(", ") || "the installed panels"}`);
   };
 
   try {
@@ -887,17 +910,6 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
         last = null;
       } else {
         if (step.name === "first") {
-          if (up()) {
-            releasePointer();
-            herdr("do", "window.close");
-            const until = Date.now() + 10000;
-            while (up()) {
-              if (Date.now() >= until) throw new Error("window did not close");
-              await new Promise((done) => setTimeout(done, 50));
-            }
-            delete env.TRY_FRESH;
-            last = null;
-          }
           await fresh(["tc-docs", "tc-side", "tc-search"], step);
         } else if (i === 0 || step.name === "open") await fresh(step.mods);
         writeFileSync(`${at}/used`, ""); // So it doesn't close itself as unused (try-safe/idle.mjs).
