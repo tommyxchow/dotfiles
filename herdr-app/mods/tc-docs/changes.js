@@ -197,12 +197,12 @@ export class ChangesBar extends Stepper {
   look(doc, pieces, view, going) {
     return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card, view?.seat, view?.hidden), view, going);
   }
-  // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
+  // Its row in the bar that floats over the page, as { el, wide, steps }, the same alone and over the answers' row. `read` is when
   // the doc was read, and `now` what it says, which stays as it fades out. `kind(stop)` is what kind of change one is, and `seen(stop)` whether it
   // has been on screen a moment. First the switch, "16 changes" (changeSwitch), and `turn(on, cx)` is what it does. Then the arrows, which stay
   // put as they're pressed, and the words last: where you are, or how many are left, or that it's all of them. With `end` those stand at the
   // row's other end. With what changed hidden (`shows`) the switch is there alone, and `wide` is still what all of it takes, so the rows of the
-  // bar are the same either way.
+  // bar are the same either way. `steps` is whether the arrows fit.
   row(t, now, { read, room, end = false, go, kind = null, seen = null, shows = true, turn }) {
     const { stops, at } = now,
       stop = stops[at],
@@ -231,13 +231,16 @@ export class ChangesBar extends Stepper {
       { step: of, some: few },
       { step: of },
       { step: of, form: "number" },
+      { arrows: true },
       { form: "number", arrows: true },
       { form: "number" },
       { form: "pen" },
     ];
     const way = ways.find((one) => px(one) <= room) ?? ways.at(-1),
-      wide = px(way);
-    const unsaid = stop ? (way.step ? "" : of(at + 1)) : way.some || left === n ? "" : left ? yet(left) : all;
+      wide = px(way),
+      steps = Boolean(way.step || way.arrows),
+      stands = seen ? (left ? (way.some ?? yet)(left) : all) : "";
+    const unsaid = stop ? (way.step ? "" : of(at + 1)) : way.some ? "" : stands;
     const row = h_flex()
       .gap(2)
       .items_center()
@@ -250,16 +253,15 @@ export class ChangesBar extends Stepper {
           radius: floatCorner(t),
         }),
       );
-    if (!shows || !(way.step || way.arrows)) return { wide, el: row };
+    if (!shows || !steps) return { wide, steps, el: row };
     const bar = h_flex()
       .id("changes-bar")
       .flex_1()
       .gap(2)
       .items_center()
       .children(this.arrows(t, "changes", now, "change", go));
-    if (!way.step) return { wide, el: row.child(bar) };
-    // Nothing yet while none has been seen, since the switch says how many there are.
-    const says = stop ? way.step(at + 1, kind?.(stop)) : !way.some || left === n ? "" : left ? way.some(left) : all,
+    if (!way.step) return { wide, steps, el: row.child(bar) };
+    const says = stop ? way.step(at + 1, kind?.(stop)) : way.some ? stands : "",
       // Keep just the digits of a countdown steady, even from ten to nine.
       holds = figuresPx(!stop && says && left && left < 10 && n >= 10 ? way.some(10) : says, TEXT);
     const words = h_flex()
@@ -278,6 +280,6 @@ export class ChangesBar extends Stepper {
           .when(!isStill(), (e) => e.transition("width", { duration: 160, easing: "ease-out" })),
       )
       .map(tipOn(t, "changes-words", stop?.name ?? null));
-    return { wide, el: row.child(bar.child(words)) };
+    return { wide, steps, el: row.child(bar.child(words)) };
   }
 }

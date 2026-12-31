@@ -3487,7 +3487,7 @@ export default class Docs extends View {
   }
 
   // Whether what changed is showing: tinted, with the bar that steps through it. It is unless most of the doc
-  // changed. The square in the bar over the page's foot is its switch, and it holds until the doc is closed.
+  // changed. The words in the bar over the page's foot are its switch, and it holds until the doc is closed.
   // Once it has shown for what's new since one reading, a save that rewrites the doc doesn't hide it either.
   highlighted(doc) {
     const set = localStorage.getItem(`highlights:${doc.key}`);
@@ -10452,11 +10452,13 @@ export default class Docs extends View {
       const below = answers.led || short ? [] : [floatRule(t, true), alone(compact)];
       return bar([...answers.rows, ...below]);
     }
-    // All of it on one row where that fits, the words for the changes giving way first.
+    // All of it on one row where that fits, the words for the changes giving way first. Without room for their arrows the changes get their own
+    // row, but in a short pane, which has one.
     const one = answers?.one && !answers.steps,
       ends = one ? rule + answers.wide : endsPx,
-      beside = steps(room - both.wide - ends);
-    if ((one || !answers) && both.wide + beside.wide + ends <= room)
+      beside = steps(room - both.wide - ends),
+      whole = one || short || beside.steps;
+    if ((one || !answers) && whole && both.wide + beside.wide + ends <= room)
       return bar([
         ...(answers ? answers.rows.slice(0, -1) : []),
         floatRow()

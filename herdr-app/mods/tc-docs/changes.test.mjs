@@ -102,11 +102,28 @@ test("the switch says how many changed, and at a pane's narrowest a highlighter 
     };
   assert.deepEqual(drawn(16, 500, false).slice(0, 3), ["16 changes", [], false]);
   assert.deepEqual(drawn(1, 500, true).slice(0, 3), ["1 change", [], true]);
+  assert.deepEqual(drawn(16, 160, true).slice(0, 3), ["16 changes", [], true], "the words go last");
   assert.deepEqual(drawn(16, 120, true).slice(0, 3), ["16", ["highlighter.svg"], true]);
   assert.deepEqual(drawn(16, 70, true).slice(0, 3), ["16", ["highlighter.svg"], false]);
   assert.deepEqual(drawn(1234, 30, true), ["", ["highlighter.svg"], false, 28]);
   for (const room of [500, 200, 120, 70, 30])
     assert.equal(drawn(16, room, true)[3], drawn(16, room, false)[3], "as wide either way, so no row moves");
+});
+
+test("the bar says how many are left from the moment they show, so it never grows by itself", () => {
+  const bar = new ChangesBar(),
+    says = (seen) =>
+      text(
+        find(
+          bar.row(
+            theme(),
+            { stops: [0, 1, 2, 3], at: -1, next: 0, back: -1 },
+            { room: 500, read: null, seen: (i) => i < seen, go() {}, turn() {} },
+          ).el,
+          "changes-words",
+        ),
+      );
+  assert.deepEqual([0, 1, 4].map(says), ["4 not seen yet", "3 not seen yet", "All 4 seen"]);
 });
 
 test("what the bar has no room to say of the changes is on the switch's hover", () => {
@@ -127,7 +144,6 @@ test("what the bar has no room to say of the changes is on the switch's hover", 
   assert.equal(label(500, -1, 8), "Hide 16 changes since you read it", "the bar says it itself");
   assert.equal(label(227, -1, 8), "Hide 16 changes since you read it. 8 not seen yet.");
   assert.equal(label(227, -1, 16), "Hide 16 changes since you read it. All 16 seen.");
-  assert.equal(label(227, 2, 8), "Hide 16 changes since you read it", "as the bar says which one it's on");
   assert.equal(label(120, 2, 8), "Hide 16 changes since you read it. 3 of 16.");
 });
 

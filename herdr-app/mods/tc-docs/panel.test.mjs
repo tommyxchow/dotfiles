@@ -966,28 +966,40 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
     });
     assert.deepEqual(seen, [1, 1, 1, 1], `${width} wide`);
   }
-  // The number gives way to the highlighter alone before the bar takes more rows.
-  docs.width = 250;
-  assert.equal(rows().length, 1);
+  // Where one row has no room for the arrows, the changes get a row of their own.
+  for (const [width, says] of [
+    [300, "2 changes"],
+    [250, "2"],
+    [212, "2 changes"],
+  ]) {
+    docs.width = width;
+    assert.equal(rows().length, 3, "two rows and the line between them");
+    assert.ok(find(draw(), "changes-next"));
+    assert.equal(text(find(draw(), "highlights")), says, `${width} wide`);
+  }
   // In a pane with room for one row and no more, the switch and Close are the last to go.
   docs.height = 300;
   const short = (width) => {
     docs.width = width;
-    return [Boolean(find(draw(), "changes-words")), Boolean(find(draw(), "close-doc"))];
+    return [
+      text(find(draw(), "highlights")),
+      Boolean(find(draw(), "changes-words")),
+      Boolean(find(draw(), "close-doc")),
+    ];
   };
   assert.deepEqual([700, 380, 250].map(short), [
-    [true, true],
-    [true, true],
-    [false, true],
+    ["2 changes", true, true],
+    ["2", true, true],
+    ["", false, true],
   ]);
   assert.ok(find(draw(), "highlights"));
   docs.height = 900;
-  // What it says of the changes gives way before Close does, and the switch keeps its words the longest.
+  // What it says of the changes gives way before Close does.
   const says = (width) => {
     docs.width = width;
     return text(find(draw(), "changes-words"));
   };
-  assert.deepEqual([700, 420].map(says), ["", ""], "the switch says how many there are");
+  assert.deepEqual([700, 420].map(says), ["2 not seen yet", ""]);
   assert.equal(text(find(draw(), "highlights")), "2 changes");
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
@@ -1359,7 +1371,7 @@ test("showing or hiding what changed keeps the line being read where it is", asy
 test("the bar counts what changed since the doc was read, and steps to each", async () => {
   const { docs, scroll, bar, draw, press, lands } = await reread("long.md", LONG, LONGER),
     count = () => find(draw(), "highlights");
-  assert.equal(bar(), "");
+  assert.equal(bar(), "3 not seen yet");
   assert.equal(text(count()), "3 changes");
   assert.match(style(count(), "accessibility_label"), /^Hide 3 changes since \d+:\d\d[ap]m$/);
   assert.match(
