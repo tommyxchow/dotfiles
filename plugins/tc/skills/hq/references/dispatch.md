@@ -34,7 +34,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    My standing calls for Claude's workers, by role, with today's model beside each:
    - The middle model (Sonnet) at `medium`, passed as `--model sonnet`, builds whatever has a clear brief and a check that can judge it, like a fix whose cause is known, logic with a test, a mechanical edit, or landing a small finished branch. What falls short is redone on the daily driver.
-   - The daily driver (Opus) keeps design and frontend, hard or unexplained bugs, risks to words or data, sign-ins, permissions, security, deletions, migrations, plans, and the wording of instruction files. It runs at `high` for design, frontend, hard bugs, security, permissions, migrations, research and planning, and at `medium` for the rest. HQ itself runs on it at `high`. Work that falls short goes a level up in effort, or is built another way, and the next of its kind starts there.
+   - The daily driver (Opus) keeps design and frontend, hard or unexplained bugs, risks to words or data, sign-ins, permissions, security, deletions, migrations, plans, and the wording of instruction files. It runs at `high` for research, planning, hard bugs, security, access or migration work, and a design-shaped frontend task, where the worker decides how a screen looks, and at `medium` for the rest. HQ itself runs on it at `high`. Work that falls short goes a level up in effort, or is built another way, and the next of its kind starts there.
    - The top model (Fable) only for a worker I name it for, and the cheapest (Haiku) at `high` for the standing one-line edit worker.
 
    Workers run in your own harness, except that a non-Claude model needs OpenCode 2; `opencode.md` says how one starts.
