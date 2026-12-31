@@ -189,7 +189,7 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
-import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
+import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
 import { WIDE as FRONT_WIDE, TodayFront, lineOf, liveOn } from "./today-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
@@ -2031,7 +2031,10 @@ export default class Docs extends View {
     else if (command === "bring-back") this.reopen(wentTogether());
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
-    else if (command === "highlights" && this.doc()) this.showChanges(this.doc(), !this.highlighted(this.doc()), cx);
+    else if (command === "plain-text" && this.doc()?.front) {
+      this.todayFront.asText(this.frontOn(this.doc()), cx);
+      this.toTop(this.doc(), cx, true);
+    } else if (command === "highlights" && this.doc()) this.showChanges(this.doc(), !this.highlighted(this.doc()), cx);
     else if (command.startsWith("project=")) showOnly(command === "project=all" ? null : command.slice(8));
     else if (command.startsWith("move=") && command.slice(5) in PLACES) {
       if (clicked) this.moveTo(command.slice(5));
@@ -8515,6 +8518,7 @@ export default class Docs extends View {
             font: pageFont(),
             read: doc.visits || isToday(doc) ? null : looksOf(doc, s) === "read",
             done: doc.verdict?.kind === "needs" ? !needsYou(doc, s) : null, // Null for one that asked nothing.
+            plain: doc.front && (isToday(doc) || isEarlierDay(doc)) ? !this.frontOn(doc) : null, // Whether a page of a day is its text.
           },
       pile: !pile.length
         ? null
@@ -10959,10 +10963,10 @@ export default class Docs extends View {
     return page;
   }
 
-  // Under Today and the days before it, the way between its front page and its text.
+  // Under the text of Today and the days before it, the way back to its front page. The way there is in the ⋯ menu.
   frontTurn(t, doc) {
     if (!doc.front || !(isToday(doc) || isEarlierDay(doc))) return [];
-    return [this.todayFront.turn(t, doc, this.frontOn(doc), (cx) => this.toTop(doc, cx, true))]
+    return [!this.frontOn(doc) && this.todayFront.back(t, doc, (cx) => this.toTop(doc, cx, true))]
       .filter(Boolean)
       .map((el) => v_flex().items_start().pt(28).child(el));
   }
@@ -11073,7 +11077,6 @@ export default class Docs extends View {
       y: scroll.offset().y,
       checked: isToday(doc) ? this.todayPage.checked : null,
       again: (cx) => this.todayPage.again(cx),
-      filled: (span, row) => this.fills.set("lead", { ...span, left, row }),
       dates: this.dayControl(t, doc, room, cx),
       picture: (src, doc, cx, shows) =>
         this.imageOf(
@@ -11084,47 +11087,6 @@ export default class Docs extends View {
       arrived: (src) => this.motion.arrived(`picture-${doc.key}|${src}`),
       copy: (path, size, wide, high, cx) =>
         size ? this.groups.smallOf(path, size, cx, { wide, high, name: `front-${wide}` }) : path,
-      enlarge: {
-        away: this.away(),
-        from: (bounds, crop) => {
-          this.pressOn(bounds, crop);
-        },
-        open: ({ src, ...found }, doc, cx) => {
-          const index = doc.blocks.findIndex((block) => block.src === src);
-          this.openImage(
-            { ...found, file: resolvePath(src, doc.path) },
-            cx,
-            index < 0 ? null : { doc, blocks: doc.blocks, index },
-          );
-          if (this.zoomed) {
-            this.zoomed.plays = true; // A video there is only its first frame, to be pressed.
-            this.readyClip(this.zoomed, cx);
-          }
-          cx.notify();
-        },
-      },
-      // The doc's own, with the line you drag between a before and its after, or a video's buttons.
-      // What the night brought isn't in the doc's own lists, so that's read as a line of its own.
-      pair: (picture, column, row) => {
-        let its = doc,
-          index = doc.blocks.findIndex((block) => block.src === picture.src);
-        if (index < 0) {
-          its = this.todayFront.besides(doc, picture);
-          index = its.blocks.findIndex((block) => block.src === picture.src);
-        }
-        if (index < 0) return null;
-        const box = {
-          ...across,
-          left: 0,
-          column,
-          reach: 0,
-          past: 0,
-          least: 0,
-          // Only the first story's is a row of its own, which the bar goes over.
-          filled: (span) => row && this.fills.set("lead", { ...span, left: left + span.left, row }),
-        };
-        return this.seated(t, its, seatOf(its, index), box, cx);
-      },
       follow: (link, doc) => this.openLink(link, doc),
       story: (id, cx) => {
         const its = this.activity
@@ -11153,14 +11115,7 @@ export default class Docs extends View {
         if (board && !gone) tell(SHOW, { question: board, at: Date.now() });
         else if (path) this.openLink(`${path}#${id}`, doc)(cx);
       },
-      face: (by) => {
-        const its = this.sessions?.named(by);
-        return (
-          withAnimal(terminals().find(({ address }) => address === its?.address)?.program, its?.address) ??
-          withPastAnimal(this.activity.log.apps?.names.get(by.toLowerCase()), by) ??
-          null
-        );
-      },
+      roadmap: isToday(doc) && this.doc(ROADMAP) ? "../roadmap/plan.md" : null,
     });
     return v_flex()
       .id(`page-${doc.key}|front|${LOADED}`)
@@ -11430,14 +11385,10 @@ export default class Docs extends View {
     this.clips.leave();
     this.closeImage();
     this.pictures.over = this.pressed = null;
-    // Today's extra pictures share the doc's key but have no place in its text to attach comments to.
-    if (doc === this.todayFront.beside?.doc) showPair(pair);
-    else {
-      // The other window has no walk. Even off the walk, only questions here now may go.
-      const just = this.mayGoAlong(doc) ?? questionsIn(doc).map(({ key }) => key);
-      this.pairPage.undoKey = this.comments.undoKey;
-      showPair({ ...pair, just }, doc, index, pin, this.pairPage);
-    }
+    // The other window has no walk. Even off the walk, only questions here now may go.
+    const just = this.mayGoAlong(doc) ?? questionsIn(doc).map(({ key }) => key);
+    this.pairPage.undoKey = this.comments.undoKey;
+    showPair({ ...pair, just }, doc, index, pin, this.pairPage);
   }
 
   // One that's in no doc. Its file can be gone, and then there's the smaller one its card had.
@@ -11678,13 +11629,7 @@ export default class Docs extends View {
   // The page's pictures and which one is enlarged, as { at, all }.
   among({ doc, blocks, index }) {
     // Keep the list through every move of the pointer. A size arriving can split a stop in two.
-    // Today's front page leads with its largest story, so its pictures go in the order they stand there, not the file's.
-    const drawn =
-        doc.front && doc.blocks === blocks && !this.todayFront.isText(doc)
-          ? this.todayFront.order.flatMap(({ pictures }) => pictures)
-          : null,
-      order = drawn?.join("\n");
-    if (this.stops?.blocks !== blocks || this.stops.turn !== this.images.turn || this.stops.order !== order) {
+    if (this.stops?.blocks !== blocks || this.stops.turn !== this.images.turn) {
       const all = [],
         positions = new Map();
       for (const i of picturesOf(blocks)) {
@@ -11693,13 +11638,7 @@ export default class Docs extends View {
         if (!group || i === group.first || !this.isPair(doc, group)) all.push({ index: i, block });
         positions.set(i, all.length - 1);
       }
-      if (drawn) {
-        const seat = ({ block }) => (drawn.includes(block.src) ? drawn.indexOf(block.src) : drawn.length),
-          was = [...all];
-        all.sort((a, b) => seat(a) - seat(b));
-        for (const [i, at] of positions) positions.set(i, all.indexOf(was[at]));
-      }
-      this.stops = { blocks, turn: this.images.turn, order, all, positions };
+      this.stops = { blocks, turn: this.images.turn, all, positions };
     }
     return { all: this.stops.all, at: this.stops.positions.get(index) ?? -1 };
   }
@@ -12598,12 +12537,6 @@ export default class Docs extends View {
     const doc = this.doc();
     if (!doc || this.zoomed || !this.fills?.size) return null;
     const y = this.scrolls.get(doc.key).offset().y;
-    const lead = this.fills.get("lead");
-    if (lead) {
-      const front = this.todayFront;
-      const top = this.top() + front.tops()[front.order.findIndex(({ id }) => id === lead.row)];
-      return y > top && y < top + lead.high ? lead : null;
-    }
     const tops = this.tops(doc),
       piece = pieceAt(tops, y),
       i = piece - 1,

@@ -64,7 +64,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | Which section is on Home, and its sizes | `SECTIONS` in `tc-docs/home-page.js`, `tc-docs/home-style.js` | `home.md`, "What's on them" |
 | The row over a page, the open docs | `shared/page-bar.js`, `tc-docs/tidy-tabs.js` | `pages.md`, "The five pages"; `docs.md`, "The reader and its list" |
 | A doc, its comments, its pictures | `tc-docs/docs.js`, `shared/page.js`, `tc-docs/comments.js` | `docs.md` |
-| Today, the front page | `tc-docs/today-front.js`, the whole day in `tc-docs/today-day.js`, its big things and their rows in `shared/recap.js`, its facts in `shared/day-told.js` | `docs.md`, "The doc called Today" |
+| Today, the front page | `tc-docs/today-front.js`, its chart in `tc-docs/day-chart.js`, the hours in `shared/day-hours.js`, its cards in `shared/recap.js`, its facts in `shared/day-told.js` | `docs.md`, "The doc called Today" |
 | Activity: a day, the week, the month | `tc-docs/activity-page.js`, `tc-docs/activity-calendar.js` | `activity.md`, "The day, the week and the month" |
 | An entry of Activity, the headline on it | `shared/gist-view.js`, `shared/gist.js` | `activity.md`, "An entry" |
 | Analytics, a chart | `tc-docs/analytics-page.js`, `shared/charts.js` | `activity.md`, "Analytics" |

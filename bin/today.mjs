@@ -16,6 +16,7 @@ import { dayText } from "../herdr-app/shared/day-told.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import {
   AWAY,
+  BETTER,
   STARTS,
   TIP,
   TOMORROW,
@@ -38,12 +39,14 @@ const HOUR = 3_600_000;
 // and nobody's page empties while they're up.
 export const theDay = (now) => dayOf(now - STARTS * HOUR);
 export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0, 0, 0);
+// Midnight of that day, from which its page tells it: what went live while the person slept is on the page they wake up to.
+export const midnightOf = (now) => new Date(dayFrom(now)).setHours(0, 0, 0, 0);
 
 // The parts in their order, what to try before what was done. HQ writes those with no `of`, and the others are filled in: at most `most`
 // lines, and then `where` the rest are.
 const PARTS = [
   { name: AWAY }, // What to try now, what waits and what nobody checked, each with its picture where it looks different.
-  { name: "Worth trying now" },
+  { name: BETTER }, // Each what is different now, what the person can do, a link and a picture: the page's cards.
   { name: "Waits for you", of: "waits" },
   { name: "Being worked on", of: "working" },
   { name: "When you have a few minutes" },

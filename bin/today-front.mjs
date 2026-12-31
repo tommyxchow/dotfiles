@@ -16,7 +16,7 @@ import {
   resolvePath,
   withoutComments,
 } from "../herdr-app/shared/markdown.js";
-import { viewIn } from "../herdr-app/shared/recap.js";
+import { aboutOf, viewIn } from "../herdr-app/shared/recap.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import { storySays } from "../herdr-app/shared/day-told.js";
 import { standsAlone } from "../herdr-app/shared/stands-alone.js";
@@ -25,6 +25,7 @@ import { daysAgo } from "../herdr-app/shared/format.js";
 import { address } from "./today.mjs";
 import {
   AWAY,
+  BETTER,
   TOLD,
   linesUnder,
   minutesIn,
@@ -80,8 +81,18 @@ function shown(docs, file) {
   const src = (DRAWS.test(file) || isVideo(file)) && onPage(docs, file),
     head = src && bytesOf(file, 65_536);
   if (!head?.length) return null;
-  const size = isVideo(file) ? null : imageSize(head);
-  return { src, ...(size && { size: [size.width, size.height], ...viewIn(noteOf(head)) }) };
+  const size = isVideo(file) ? null : imageSize(head),
+    view = size && viewIn(noteOf(head));
+  return { src, ...(size && { size: [size.width, size.height], ...view, ...lightOf(docs, file, view) }) };
+}
+// Its light copy, `<name>-light.png` beside it, with the part of that to show. A sheet with a photo of each theme has its own.
+function lightOf(docs, file, view) {
+  const light = file.replace(/\.png$/i, "-light$&"),
+    head = light !== file && !view.viewLight && bytesOf(light, 65_536),
+    size = head?.length && imageSize(head);
+  if (!size) return null;
+  const { view: part = [0, 0, size.width, size.height] } = viewIn(noteOf(head));
+  return { light: onPage(docs, light), viewLight: part };
 }
 // The first in a doc, and with an After the Before it's held against.
 function firstIn(docs, doc) {
@@ -181,7 +192,21 @@ function lineOf(story, day) {
 }
 // `stories` are the log's (stories.js), `shipped` all that shipped as { at, title }, which is what's counted (shipped.js), `working` the asks under way as { title, by, link }, `waits` how many wait, and `slept` from when to when
 // (sleptIn). `before` is what `beforeFrom` kept of the last page.
-export function frontOf({ stories, day, shipped, working, waits, slept, began, before, docs, asks = [], here, older }) {
+export function frontOf({
+  stories,
+  day,
+  hours,
+  shipped,
+  working,
+  waits,
+  slept,
+  began,
+  before,
+  docs,
+  asks = [],
+  here,
+  older,
+}) {
   const inNight = ({ at }) => at > slept.from && at <= (slept.to ?? Infinity),
     told = (isIn) =>
       bySize(
@@ -199,6 +224,7 @@ export function frontOf({ stories, day, shipped, working, waits, slept, began, b
   return {
     stories: told(isToday),
     ...(day && { day }),
+    ...(hours && { hours }),
     went: shipped
       .filter(isToday)
       .toSorted((a, b) => a.at - b.at)
@@ -221,19 +247,48 @@ export function frontOf({ stories, day, shipped, working, waits, slept, began, b
   };
 }
 
+// The picture a line of the page shows: its own, or the first in what it links to.
+function pictureIn({ link, picture }, docs) {
+  const on = path.join(docs, "today/plan.md").replaceAll("\\", "/"),
+    fileAt = (link) => (link && fileOf(link) ? resolvePath(fileOf(link), on) : null),
+    file = fileAt(link),
+    own = fileAt(picture);
+  return (
+    (own && shown(docs, own)) ||
+    (file && (/\.md$/i.test(file) ? onPage(docs, file) && firstIn(docs, file) : shown(docs, file))) ||
+    null
+  );
+}
+// The cards somebody wrote for the page, under "Better now", or null for none, and then the page takes the day's own biggest. A line's first sentence is its
+// title and the rest is what you can do. `id` is the line of the day it's about, by its request's number or by its words, which gives it its hour on the chart.
+export function betterOf(text, { day, asks, docs }) {
+  const lines = day.groups.flatMap(({ lines }) => lines).filter(({ kind }) => kind === "live"),
+    cards = linesUnder(text, BETTER).map((line) => {
+      const { says: words, number, link, picture } = planStep(line),
+        { title, rest } = headlineOf(words),
+        its =
+          (number && asks.find((ask) => ask.number === number)) ||
+          lines.find((one) => link && one.link === link) ||
+          aboutOf(words, lines),
+        shows = pictureIn({ link, picture }, docs) ?? (picture ? null : (its?.picture ?? null));
+      return {
+        title: title.replace(/\.$/, ""),
+        ...(rest && { says: rest }),
+        ...(link && { link }),
+        ...(its && { id: its.id }),
+        ...(shows && { picture: shows }),
+      };
+    });
+  return cards.length ? cards : null;
+}
+
 // Of "While you were away" in the page: when that was, and the picture of each line that has one, by its place in the part. It's the line's own, or
 // the first in what it links to. Its words are read from the page itself.
 export function awayOf(text, away, docs) {
   const lines = linesUnder(text, AWAY),
-    on = path.join(docs, "today/plan.md").replaceAll("\\", "/"),
-    fileAt = (link) => (link && fileOf(link) ? resolvePath(fileOf(link), on) : null),
     pictures = {};
-  for (const [i, { link, picture }] of lines.entries()) {
-    const file = fileAt(link),
-      own = fileAt(picture),
-      its =
-        (own && shown(docs, own)) ||
-        (file && (/\.md$/i.test(file) ? onPage(docs, file) && firstIn(docs, file) : shown(docs, file)));
+  for (const [i, line] of lines.entries()) {
+    const its = pictureIn(line, docs);
     if (its) pictures[i] = its;
   }
   return lines.length ? { ...away, pictures } : null;

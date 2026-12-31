@@ -4,14 +4,10 @@ import {
   AWAY,
   awayIn,
   awaySays,
-  busiest,
-  earlyOn,
   frontIn,
   headlineIn,
-  hoursOf,
   leftOff,
   linesUnder,
-  ORDER,
   partOfDay,
   sentencesIn,
   sleptIn,
@@ -37,11 +33,7 @@ test("a page with none, half of one, or one of something else is any other doc",
     assert.equal(frontIn(text), null);
 });
 
-test("a short page has its own words until full, and past days never promise more", () => {
-  const early = earlyOn(front, "day", 0, at(22, 9, 12));
-  assert.match(early, /1 change live.*go live.*Updated 9:12am/);
-  assert.equal(earlyOn(front, "past", 1, at(22, 11)), "");
-  assert.equal(earlyOn({ ...front, stories: Array(4).fill(front.stories[0]) }, "day", 0, at(22, 11)), "");
+test("the day before is Yesterday, and one before a break says which day you left off", () => {
   assert.equal(leftOff("2026-12-21", at(22, 8)), "Yesterday");
   assert.equal(leftOff("2026-12-18", at(21, 8)), "You left off on Friday");
   assert.equal(leftOff("2026-12-18", at(28, 8)), "You left off on Friday, December 18");
@@ -49,8 +41,8 @@ test("a short page has its own words until full, and past days never promise mor
 
 test("a line of HQ's leads where its first link does", () => {
   const page =
-    "## Worth trying now\n\n- [Open an **old** order](../a%20b/plan.md) and\n  look.\n- Press Help.\n\n## What I’d do tomorrow\n\n1. See ![a](b.png) <https://x.test>.\n";
-  assert.deepEqual(linesUnder(page, "Worth trying now"), [
+    "## Better now\n\n- [Open an **old** order](../a%20b/plan.md) and\n  look.\n- Press Help.\n\n## What I’d do tomorrow\n\n1. See ![a](b.png) <https://x.test>.\n";
+  assert.deepEqual(linesUnder(page, "Better now"), [
     { says: "Open an old order and look.", link: "../a%20b/plan.md" },
     { says: "Press Help.", link: null },
   ]);
@@ -61,20 +53,6 @@ test("a line of HQ's leads where its first link does", () => {
 test("the day turns at five, eleven and nine", () => {
   const parts = [4, 5, 10, 11, 20, 21, 0].map((hour) => partOfDay(at(26, hour)));
   assert.deepEqual(parts, ["night", "morning", "morning", "day", "day", "night", "night"]);
-  for (const part of new Set(parts)) assert.ok(ORDER[part].length);
-});
-
-test("what went live at one in the night is in the day before's last hours", () => {
-  const hours = hoursOf([
-    [0, "a"],
-    [65, "b"],
-    [70, "c"],
-    [20 * 60 + 3, "d"],
-    [9999, "gone"],
-  ]);
-  assert.deepEqual([hours[0].hour, hours[1].titles.length, hours[20].hour], [5, 2, 1]);
-  assert.equal(busiest(hours).hour, 6);
-  assert.equal(busiest(hoursOf([[1, "a"]])), null);
 });
 
 test("you slept in the longest quiet stretch of the night, and nothing says so of a busy one", () => {

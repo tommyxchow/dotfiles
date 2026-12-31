@@ -20,7 +20,8 @@ export function taskOf(path, home) {
 }
 
 // The doc behind the fixed Today button. bin/today.mjs rewrites it throughout the day.
-export const TODAY = "~/docs/today/plan.md";
+export const TODAY = "~/docs/today/plan.md",
+  ROADMAP = "~/docs/roadmap/plan.md"; // What HQ plans past today, for those who keep one.
 export const isToday = ({ key }) => key === TODAY;
 // A day before it, as `activity today --day` writes it to be opened.
 export const isEarlierDay = ({ key }) => /^~\/\.local\/state\/today\/\d{4}-\d\d-\d\d\.md$/.test(key);

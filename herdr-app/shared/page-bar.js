@@ -1481,7 +1481,7 @@ export class PageBar {
   }
   // Finding words in a doc, how it looks, and the marks it otherwise gives itself. Each font's name is in that font, and picking one or the
   // width leaves the menu open, so one press after another compares them on the doc under it.
-  ofDocRows(t, { font: family, wide, read = null, done }) {
+  ofDocRows(t, { font: family, wide, read = null, done, plain = null }) {
     const find = {
       id: "find-open",
       label: "Find in this doc",
@@ -1527,7 +1527,20 @@ export class PageBar {
         action: () => this.press("done"),
       },
     ].filter(Boolean);
+    // A page of a day is drawn, and this is the doc under it.
+    const text =
+      plain == null
+        ? []
+        : [
+            {
+              id: "plain-text",
+              label: "Read as plain text",
+              on: plain,
+              line: true,
+              action: () => this.press("plain-text"),
+            },
+          ];
     // What's done to the doc comes before how it looks, which is rarely changed.
-    return [{ ...find, line: !mark.length }, ...mark, ...fonts, width];
+    return [{ ...find, line: !mark.length && !text.length }, ...mark, ...text, ...fonts, width];
   }
 }

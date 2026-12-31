@@ -32,7 +32,7 @@ const WORDS = `**TL;DR**
 - The shop exports every invoice now.
 - Two questions wait.
 
-## Worth trying now
+## Better now
 
 - Send yourself a receipt.
 
@@ -181,7 +181,7 @@ test("the tip is last, a picture is no line, and a part can have as many lines a
   assert.equal(headings(withWords(page, lines(3, "For you"))).at(-1), "For you");
   const tomorrow = "What I'd do tomorrow";
   assert.ok(withWords(page, lines(3, tomorrow).replace(`## ${tomorrow}`, `## ${tomorrow}\n\nGoal: Ship orders.`)));
-  assert.ok(withWords(page, lines(9, "Worth trying now")));
+  assert.ok(withWords(page, lines(9, "Better now")));
 });
 
 test("a day nobody wrote about is whole from what a program knows", () => {
@@ -234,7 +234,7 @@ test("a page from before it told the whole day loses its old list and its old wo
 test("HQ's words stand between them, what to try before what was done", () => {
   const text = withWords(filled("", { waits: things(1), working: things(1), day: dayOfThings(1) }, NOON), WORDS);
   assert.deepEqual(headings(text), [
-    "Worth trying now",
+    "Better now",
     "Waits for you",
     "Being worked on",
     "What I'd do tomorrow",
@@ -247,23 +247,20 @@ test("HQ's words stand between them, what to try before what was done", () => {
 test("filling it again leaves HQ's words alone, and what's over goes", () => {
   const before = withWords(filled("", { ...NOTHING, waits: things(2) }, NOON), WORDS),
     text = filled(before, NOTHING, at(25, 18));
-  assert.deepEqual(headings(text), ["Worth trying now", "What I'd do tomorrow"]);
+  assert.deepEqual(headings(text), ["Better now", "What I'd do tomorrow"]);
   assert.match(text, /^Verdict: no question or request waits for you\.$/m);
   assert.equal(filled(text, NOTHING, at(25, 19)), text, "and with nothing new it's the same file");
 });
 
 test("words for one part leave the others, and an empty part takes it out", () => {
   const before = withWords(filled("", NOTHING, NOON), WORDS),
-    text = withWords(
-      before,
-      "## Worth trying now\n\n## When you have a few minutes\n\n- Read how three shops do it.\n",
-    );
+    text = withWords(before, "## Better now\n\n## When you have a few minutes\n\n- Read how three shops do it.\n");
   assert.deepEqual(headings(text), ["When you have a few minutes", "What I'd do tomorrow"]);
   assert.match(text, /- The shop exports every invoice now\./);
 });
 
 test("a page HQ wrote by hand keeps its words, and gets the lists", () => {
-  const hand = `# Today, December 25\n\nVerdict: needs you: two picks\n\n**TL;DR**\n\n- A big day.\n\n## Worth trying now\n\nThe new page.\n\n## Being worked on\n\nThe old list.\n\n## Something of its own\n\nKept.\n`,
+  const hand = `# Today, December 25\n\nVerdict: needs you: two picks\n\n**TL;DR**\n\n- A big day.\n\n## Better now\n\nThe new page.\n\n## Being worked on\n\nThe old list.\n\n## Something of its own\n\nKept.\n`,
     text = filled(hand, { ...NOTHING, working: things(1, "Work") }, NOON);
   assert.match(text, /- A big day\./);
   assert.match(text, /The new page\./);
@@ -303,10 +300,7 @@ test("the day in short stays short and no line runs on, and what's refused is na
         .map(({ title }) => `- ${title}`)
         .join("\n");
   assert.throws(() => withWords(page, `**TL;DR**\n\n${list(5)}`), /TL;DR has 5 lines and 4 is the most/);
-  assert.throws(
-    () => withWords(page, `## Worth trying now\n\n- ${"word ".repeat(60)}`),
-    /300 characters|2\d\d characters/,
-  );
+  assert.throws(() => withWords(page, `## Better now\n\n- ${"word ".repeat(60)}`), /300 characters|2\d\d characters/);
   assert.throws(() => withWords(page, "## Shipped\n\n- One\n"), /"Shipped" isn't one of them/);
   assert.throws(() => withWords(page, "## Went live\n\n- One\n"), /fills itself in/);
   assert.throws(() => withWords(page, "  \n"), /no words/);
@@ -316,12 +310,9 @@ test("a link's address isn't counted, and a list with no label still is the TL;D
   assert.match(text, /\*\*TL;DR\*\*\n\n- Look at/);
 });
 test("a wrapped line is one line, and code can have a heading in it", () => {
-  const text = withWords(
-    filled("", NOTHING, NOON),
-    "## Worth trying now\n\n- One that\n  goes on.\n- Two.\n- Three.\n",
-  );
+  const text = withWords(filled("", NOTHING, NOON), "## Better now\n\n- One that\n  goes on.\n- Two.\n- Three.\n");
   assert.match(text, /goes on\.\n- Two/);
-  const fenced = filled("# Today, December 25\n\n## Worth trying now\n\n```\n## Went live\n```\n", NOTHING, NOON);
+  const fenced = filled("# Today, December 25\n\n## Better now\n\n```\n## Went live\n```\n", NOTHING, NOON);
   assert.match(fenced, /```\n## Went live\n```/);
 });
 
@@ -495,16 +486,16 @@ test("a title with no date is of the day its file was saved", () => {
 });
 
 test("a code block with no end is refused, and one in a page written by hand never makes it grow", () => {
-  assert.throws(() => withWords(filled("", NOTHING, NOON), "## Worth trying now\n\n```sh\nls\n"), /has no end/);
+  assert.throws(() => withWords(filled("", NOTHING, NOON), "## Better now\n\n```sh\nls\n"), /has no end/);
   const facts = { ...NOTHING, working: things(2) },
     fill = (text) => filled(text, facts, NOON);
-  const once = fill("# Today, December 25\n\n## Worth trying now\n\n```sh\nls\n");
+  const once = fill("# Today, December 25\n\n## Better now\n\n```sh\nls\n");
   assert.equal(fill(fill(once)), once);
-  assert.deepEqual(headings(once), ["Worth trying now", "Being worked on"]);
+  assert.deepEqual(headings(once), ["Better now", "Being worked on"]);
   // Three marks in a sentence start none, and the other kind of fence ends none.
-  const both = fill("# Today, December 25\n\n## Worth trying now\n\n```ls``` lists.\n\n```\n~~~\n## Not a part\n```\n");
+  const both = fill("# Today, December 25\n\n## Better now\n\n```ls``` lists.\n\n```\n~~~\n## Not a part\n```\n");
   assert.equal(fill(both), both);
-  assert.deepEqual(headings(both), ["Worth trying now", "Not a part", "Being worked on"]);
+  assert.deepEqual(headings(both), ["Better now", "Not a part", "Being worked on"]);
   assert.match(both, /~~~\n## Not a part\n```\n\n## Being/);
 });
 

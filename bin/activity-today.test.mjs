@@ -50,7 +50,7 @@ test("the first line of Today is the day's in Activity too, and one said again h
   const words = "- Invoices add up.\n- Two wait.\n\n## What I'd do tomorrow\n\n- Send one.\n";
   cli(["today", "-"], { home, input: words });
   assert.deepEqual(summaries(), [{ now: "Invoices add up.", next: "Send one." }]);
-  cli(["today", "-"], { home, input: "## Worth trying now\n\n- The new page.\n" });
+  cli(["today", "-"], { home, input: "## Better now\n\n- The new page.\n" });
   assert.equal(summaries().length, 1, "other words of it aren't the day's");
   cli(["today", "-"], { home, input: words });
   assert.equal(summaries().length, 2);
@@ -430,6 +430,47 @@ test("a log line is written whatever becomes of Today, and with no docs folder t
   const r = cli(["ask", "Another change", "working"], { home });
   assert.equal(r.status, 0);
   assert.match(r.stderr, /^Today wasn't brought up to date: /);
+});
+
+test("the cards of Today are the lines written for them, each with its picture, its light copy and its place in the day", () => {
+  const home = docsHome({
+    "docs/dates/page.png": png(1600, 900),
+    "docs/dates/page-light.png": png(1600, 900),
+    "docs/dates/plan.md": "# Dates\n\n![A date](page.png)\n",
+  });
+  cli(["ask", "Say when a parcel left", "working", "--by", "orders"], { home });
+  cli(["ask", "1", "live", "Every order says when its parcel left the shop"], { home });
+  const wrote = cli(["today", "-"], {
+    home,
+    input:
+      "## Better now\n\n- Request 1: [Orders say when they left](../dates/plan.md). Open an old one to see it.\n- Search is calmer now.\n",
+  });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  const [first, second] = frontIn(pageIn(home)).better;
+  assert.deepEqual([first.title, first.says], ["Orders say when they left", "Open an old one to see it."]);
+  assert.equal(first.link, "../dates/plan.md");
+  assert.equal(first.picture.light, "../dates/page-light.png");
+  assert.deepEqual(first.picture.viewLight, [0, 0, 1600, 900]);
+  assert.ok(first.id, "it's the request's own line, so the chart can number it");
+  assert.deepEqual(second, { title: "Search is calmer now" });
+});
+
+test("Today keeps the day's hours from midnight, so the night's work is there in the morning", () => {
+  const home = docsHome();
+  for (const [id, when] of [
+    ["n", "2026-12-19 2:10am"],
+    ["d", "2026-12-19 9:05am"],
+    ["y", "2026-12-18 11:10pm"],
+  ])
+    cli(["add", "shipped", `The ${id} page opens much faster now`, "--id", id, "--at", when], { home });
+  const { hours } = frontIn(pageIn(home));
+  assert.deepEqual(
+    hours.lanes.flatMap(({ its }) => its.map(([minute, , id]) => [id, minute])),
+    [
+      ["n", 130],
+      ["d", 545],
+    ],
+  );
 });
 
 test("what went wrong is on Today at once, and what there is to read is counted", () => {

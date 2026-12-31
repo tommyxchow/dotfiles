@@ -1,8 +1,7 @@
-// The biggest things of a day and how they're set out. Run: node --test herdr-app/shared/recap.test.mjs
+// The biggest things of a day and their pictures. Run: node --test herdr-app/shared/recap.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MOST, ROWS, aboutOf, biggestOf, isClear, numbersOf, setOut, viewIn } from "./recap.js";
-import { DAY_KINDS } from "./day-told.js";
+import { MOST, aboutOf, biggestOf, isClear, viewIn } from "./recap.js";
 
 const line = (title, more = {}) => ({ id: title, title, kind: "live", main: true, ...more }),
   shot = (more) => ({ src: "../a/menu.png", size: [1280, 720], ...more }),
@@ -67,49 +66,4 @@ test("the headline's picture is of what it's about, and of nothing where that is
   ];
   assert.equal(aboutOf("Today shows your whole day, small things too", lines), lines[1]);
   assert.equal(aboutOf("A quiet week for the shop", lines), null);
-});
-
-test("each thing is in one row, in one that suits its picture, whatever the day has", () => {
-  const sizes = [null, [400, 1000], [900, 1000], [1600, 1000], [2400, 1000], [600, 150], [992, 283], [1800, 200]];
-  for (let seed = 1; seed < 400; seed++) {
-    const many = seed % 12,
-      things = Array.from({ length: many }, (_, i) => ({
-        id: i,
-        size: sizes[(seed * 7 + i * (1 + (seed % 5))) % sizes.length],
-      })),
-      rows = setOut(things, ({ size }) => size);
-    assert.deepEqual(
-      rows.flatMap(({ of }) => of.map(({ id }) => id)).sort((a, b) => a - b),
-      things.map(({ id }) => id),
-      `${seed}`,
-    );
-    assert.ok(rows.filter(({ id }) => id === "numbers").length <= 1);
-    for (const { id, of } of rows) {
-      const { shape, takes, across = 0 } = ROWS.find((row) => row.id === id);
-      if (id === "told") assert.ok(of.length >= 1 && of.length <= 2);
-      else if (shape) {
-        assert.equal(of.length, takes, "a pair is never half empty");
-        for (const {
-          size: [wide, high],
-        } of of)
-          assert.ok(wide >= across && wide / high >= shape[0] && wide / high <= shape[1]);
-      }
-    }
-  }
-});
-
-test("a number is set large only where it's one to be proud of", () => {
-  const says = (all, counts) => numbersOf({ all, counts, kinds: DAY_KINDS });
-  assert.deepEqual(says(126, { live: 89, decided: 24 }), [
-    { n: 126, says: "things today" },
-    { n: 89, says: "of them live" },
-  ]);
-  assert.deepEqual(says(6, { live: 6 }), []);
-  assert.equal(
-    numbersOf({ all: 20, counts: { live: 14 }, kinds: DAY_KINDS, isCounted: true }).length,
-    1,
-    "nor after a headline that counts them",
-  );
-  assert.deepEqual(says(12, { live: 4, wrong: 8 }), [{ n: 12, says: "things today" }]);
-  assert.deepEqual(says(12, { live: 12 }), [{ n: 12, says: "things today" }], "and never the same one twice");
 });

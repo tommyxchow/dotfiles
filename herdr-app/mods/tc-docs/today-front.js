@@ -1,183 +1,158 @@
-// The front page Docs draws of Today and of the days before it, from what bin/today.mjs keeps in the file (shared/today-front.js has what that is,
-// and which part comes first at each hour). How large a thing is says how much it matters: one story large, three small, and the rest as lines.
+// The front page Docs draws of Today and of the days before it, from what bin/today.mjs keeps in the file (shared/today-front.js): the day in a sentence,
+// what needs you, its hours as a chart (day-chart.js), and under that the things worth trying, each a card with the number it has on the chart. Then what
+// was decided and what's under way. Each kind of thing has one shape, whatever the day had.
 //
 // It's drawn in place of the doc's own parts, in the same page: its foot, its bar and its keys are the doc's. Finding in the doc, a question, a comment on a
-// part of it, and "Read as plain text" bring the parts back (`frontOn` in main.js).
+// part of it, and "Read as plain text" in the ⋯ menu bring the parts back (`frontOn` in main.js).
 
 import { h_flex, v_flex } from "gpui-base";
 import { div, image } from "gpui-kit";
-import { clock, count } from "./shared/format.js";
-import { drawAnimal } from "./shared/animals.js";
-import { isAbout } from "./shared/activity.js";
-import { isDrawn } from "./shared/agent-animals.js";
-import { changeOf } from "./shared/work-rows.js";
-import { openChange } from "./shared/open-changes.js";
-import { called } from "./shared/session-name.js";
+import { CHART, chartSays, chartTall, dayChart, pin } from "./day-chart.js";
 import { startButton } from "./home-parts.js";
-import { Pointed, dayColumns, hue } from "./shared/charts.js";
-import { lengthOn } from "./shared/clip-mark.js";
-import { isVideo, splitBlocks } from "./shared/markdown.js";
+import { drawAnimal } from "./shared/animals.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
+import { Pointed } from "./shared/charts.js";
+import { lengthOn } from "./shared/clip-mark.js";
+import { hoursIn, liveIn, minutesFrom, placed } from "./shared/day-hours.js";
+import { newIn } from "./shared/day-told.js";
+import { clock, count } from "./shared/format.js";
+import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import {
+  LINE_TALL,
   TEXT,
   isDark,
   lookOf,
-  mix,
-  typeSize,
-  textStyle,
-  tallAt,
-  LINE_TALL,
-  SUMMARY_TALL,
   subheadingLine,
-  SMALL_TALL,
-  INTRO_TALL,
+  tallAt,
+  textStyle,
+  titleLine,
+  typeSize,
 } from "./shared/look.js";
-import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import { lights, lightsWords, loadedIn } from "./shared/motion.js";
-import { boxEdge, cornersOver, sectioned, pictureBlock, titled as titleFace } from "./shared/page.js";
+import { boxEdge, cornersOver, pictureBlock, sectioned, titled as titleFace } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
-import { programMark } from "./shared/program-mark.js";
+import { biggestOf, clearOf } from "./shared/recap.js";
+import { called } from "./shared/session-name.js";
+import { nameOf } from "./shared/steps.js";
+import { stepLine } from "./shared/steps-view.js";
 import { headlineOf } from "./shared/stories.js";
 import {
   AWAY,
-  ORDER,
-  SMALL,
-  TIP,
-  tomorrowIn,
+  STARTS,
   awaySays,
-  busiest,
-  earlyOn,
-  ended,
   headlineIn,
-  hoursOf,
   leftOff,
   linesUnder,
   partOfDay,
   seenOf,
+  tomorrowIn,
 } from "./shared/today-front.js";
-import { datesPx } from "./activity-dates.js";
-import { signed } from "./shared/saved-picture.js";
-import { linesIn, newIn } from "./shared/day-told.js";
-import { clearOf, goesOn } from "./shared/recap.js";
-import { bigRows, dayParts, endRow, homeArrow, madeBlock, restRow, nextRow, wrongLines } from "./today-day.js";
 
 export const WIDE = 1040; // As wide as the page gets.
-const STACKS = 560, // Narrower than this, what stands side by side goes one under another.
+const STACKS = 720, // Narrower than this, what stands side by side goes one under another.
   PART = 48, // Between two parts, and between the two in one row.
-  CLOSE = 32, // Between the first story and those under it, which are one thing, and between two rows of those,
-  APART = 64, // and between what went live and what to do with it.
-  THIRDS = 800, // As wide as this it's set in three columns, which every row keeps.
-  SHAPE = 9 / 16;
-const LEAST_HOURS = 8; // Of a day's chart.
+  GAP = 24, // Between two cards in a row of three.
+  SHAPE = 9 / 16, // Every card's picture.
+  NEAR = [1.6, 1.95]; // A picture about that shape fills its card. Any other is shown whole on a ground of its own, since one with its end cut off says less.
 const REST_MS = 180_000; // Nobody pressed or scrolled for this long, so nobody is reading and it can change.
 const AHEAD = 0.5; // How far past the view a picture is read, as a share of it.
 const QUIET = "today.text"; // Whether you read it as plain text.
-const COLUMN_GAP = 24,
-  SIGNED = 300; // As wide as this a picture has the sign that it opens.
-const MADE_MOST = 5; // Lines of what was decided for you.
-export const decidedSays = (made, yours) => (made ? `${made} decided for you today` : `You decided ${yours} today`);
-// What else there is of them, which Activity has.
-const restSays = (more, yours, made) =>
-  made
-    ? `See ${[more && `${more} more`, yours && `the ${yours} you decided`].filter(Boolean).join(" and ")}`
-    : "See them";
-const third = (room) => Math.floor((room - 2 * COLUMN_GAP) / 3);
-const set = (words) => pretty(curly(words));
-const ABOVE = 440; // What the headline over the large picture, its words under it and the bar take, so all of the first story is in the first view.
+const CARDS = 5,
+  SMALL = 4, // Small things, which take the place a row of cards would leave empty.
+  NEEDS = 3,
+  ROWS = 6, // Of what was decided,
+  WAYS = 5, // of what's under way,
+  NEXT = 3; // and of what comes next.
+const READS = 760; // As wide as a line is read at.
 
-const titled = (el, px) =>
-  // In the serif picked for docs, whose light title is drawn for a big line and whose section headings are for a small one.
-  (px >= typeSize.title ? titleFace(typeSize.title) : sectioned)(el)
+const set = (words) => pretty(curly(words));
+const text = (t, words, px, color = t.foreground) =>
+  div().text_size(px).line_height(tallAt(px)).text_color(color).child(set(words));
+// The day's own sentence in the serif picked for docs, in lines about as long as each other, so its last is never a word or two.
+const SERIF_TO = 0.98;
+const big = (t, words, px, room) =>
+  (px >= typeSize.title ? titleFace(typeSize.title) : sectioned)(div())
     .text_size(px)
-    .line_height(px > typeSize.title ? 1.1 : 1.25);
-// A headline over lines about as long as each other, so its last is never a word or two. Its letters are a little
-// narrower than those a line's length is told by.
-const SERIF_TO = 0.97;
-const evenly = (el, words, px, room) =>
-  titled(el, px).children(
-    evenLines(curly(words), px, room, (part) => textEm(part) * px * SERIF_TO).map((line) =>
-      div().whitespace_nowrap().child(line),
-    ),
-  );
-const said = (t, words, px = typeSize.summary) =>
-  div().text_size(px).line_height(tallAt(px)).text_color(t.muted).child(set(words));
+    .line_height(titleLine)
+    .text_color(t.foreground)
+    .children(
+      evenLines(curly(words), px, room, (part) => textEm(part) * px * SERIF_TO).map((line) =>
+        div().whitespace_nowrap().child(line),
+      ),
+    );
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
-// As many of these as are read at a glance, each whole.
-const UNDER = 230;
-const underOf = ([first, ...more]) =>
-  more.reduce((all, one) => (all.length + one.length < UNDER ? `${all} ${one}` : all), first);
-const named = (t, words) => div().text_size(TEXT).line_height(LINE_TALL).text_color(t.muted).child(words);
-const hourOf = (hour) => `${hour % 12 || 12}${hour < 12 ? "am" : "pm"}`;
-const list = (items) => (items.length ? items : null);
+// One heading for each part, always the same, with the way to the rest of it at its end.
+const heading = (words, t, more = null) =>
+  h_flex()
+    .items_baseline()
+    .justify_between()
+    .gap(16)
+    .child(
+      div()
+        .min_w(0)
+        .text_size(typeSize.feature)
+        .line_height(subheadingLine)
+        .map(textStyle.title)
+        .text_color(t.foreground)
+        .child(set(words)),
+    )
+    .children(more ? [more] : []);
+const beyond = (id, words, t, press) => hung(textButton(id, words, t, press, null, true)).flex_none();
+const row = (t, first) =>
+  h_flex()
+    .items_start()
+    .gap(GAP)
+    .py(9)
+    .when(!first, (el) => el.border_t_1().border_color(lookOf(t).over));
 
-// The branch's own name, "me/nav-flicker", as words.
-const leafOf = (branch) => branch.split("/").at(-1);
-const toPush = (branch) => `${called(leafOf(branch))} is ready to push`;
-// A branch can be on an agent's card or on its own in the sidebar. Several agents can share it.
-function unpushed(work) {
-  const branches = new Map();
-  for (const row of work?.loose ?? [])
-    if (row.code === "push")
-      branches.set(row.folder, { name: called(leafOf(row.name)), title: toPush(row.name), change: changeOf(row) });
-  for (const { name, work: lines } of work?.agents ?? []) {
-    const change = lines?.find((line) => line.change?.compare === "unpushed")?.change;
-    if (change) {
-      const branch = lines.find((line) => line.id === "branch")?.says;
-      branches.set(change.folder, { name: called(leafOf(branch || name)), title: toPush(branch || name), change });
-    }
-  }
-  return [...branches.values()];
-}
+// ---- what's true right now
 
-// Compare just the words, pictures and destinations on screen. Sidebar clocks, drafts and reports can change every second.
-export function liveOn({ front, phase, at }, work, items, waiting) {
+// What else the page says of now, from what the sidebar shares: `needs` are the first things that wait for you, `way` who is at work this minute and on what.
+// A request nobody works on isn't under way, and a page of another day has neither. Only the words and steps that are on screen are in it, since the
+// sidebar's clocks and drafts change every second. `now` is when it is.
+export function liveOn({ front, phase }, work, items, waiting, now = Date.now()) {
+  if (phase === "past") return {};
   const agents = work?.agents?.filter(({ state }) => state === "working") ?? [],
-    early = earlyOn(front, phase, agents.length, at),
     plan = front.plan?.items ?? [],
-    active = early ? agents : [],
-    // What went live has its line, also while its agent still runs.
-    told = new Set(front.day?.groups.flatMap(({ lines }) => lines.map(({ title }) => title))),
-    working = [
-      ...active
-        .filter(({ name }) => !plan.some((item) => item.by === name && item.stands === "working"))
-        .map(({ name, app, animal, task, says }) => ({
-          by: name,
-          app: { icon: app?.icon, animal },
-          title: task || says || called(name),
-        })),
-      ...(front.working ?? []).filter(
-        ({ by, number }) =>
-          !(by && active.some((agent) => agent.name === by)) &&
-          !(number && plan.some((item) => item.number === number)),
-      ),
-      // An agent at work has its line already, with what it's on.
-      ...(early ? unpushed(work).filter(({ name }) => !active.some((agent) => called(agent.name) === name)) : []),
-    ].filter(({ title }) => !told.has(title)),
-    questions = (items ?? []).filter((one) => one.kind === "question"),
-    shown = ({ id, title }) => ({ id, title }),
-    linked = {};
-  for (const step of plan) {
-    if (step.stands !== "needs-you" || !step.number || !step.links) continue;
-    const i = questions.findIndex(({ number, path, from, onBoard }) =>
-      isAbout(step, { id: number, doc: path, by: from, onBoard }),
-    );
-    if (i >= 0) linked[step.number] = shown(questions.splice(i, 1)[0]);
-  }
+    requests = front.working ?? [],
+    all = items ?? [];
+  const way = agents.map(({ name, task, says, steps, state }) => {
+    const ask = requests.find(({ by }) => by === name),
+      next = ask?.number && plan.find(({ number }) => number === ask.number);
+    return {
+      id: name,
+      title: ask?.title || task || says || called(name),
+      number: ask?.number ?? null,
+      ...(ask?.link && { link: ask.link }),
+      ...(next && next.says !== ask.title && { next: next.says }),
+      steps: steps ?? null,
+      state,
+    };
+  });
   return {
-    early,
     waiting,
-    linked,
-    questions: questions.slice(0, front.day ? questions.length : SMALL).map(shown),
-    working: working.slice(0, front.day ? working.length : 4),
-    extra: front.day ? 0 : Math.max(0, working.length - 4),
+    needs: all
+      .slice(0, NEEDS)
+      .map(({ id, kind, title, pick, why, from }) => ({ id, kind, title, pick, why, from: from && called(from) })),
+    way,
+    half: Math.floor(now / 1_800_000), // The Now line moves on by itself.
   };
 }
+// An agent leads with its name and then what it asks, as in the Inbox, since two can ask the same.
+const titleOf = ({ kind, title, from }) => (kind === "agent" && from ? from : title);
+const moreOf = ({ kind, title, pick, why, from }) =>
+  pick
+    ? `Recommended: ${pick}${why ? `. ${headlineOf(why).title}` : ""}`
+    : kind === "agent" && from
+      ? title
+      : from
+        ? `From ${from}.`
+        : "";
 
-// What a page says over everything, as { title, under, of }: HQ's own line, or else its first story, and `of` is that story's id. Each only where it's a
-// headline (`headlineIn`), and else it's the day's count, which is `counts`, since the page says that once. In the
-// morning it's what the night brought, so the headline and the large picture under it are always of one thing.
+// What a page says over everything, as { title, under, of, link }: HQ's own line, or else its first story, and `of` is that story's id. Each only where it's a
+// headline (`headlineIn`), and else it's the day's count. In the morning it's what the night brought.
 const sleptSays = ({ night }, phase) =>
   phase === "morning" && night?.shipped
     ? `While you slept, ${night.shipped === 1 ? "one thing" : `${night.shipped} things`} went live`
@@ -186,11 +161,11 @@ export function headOf(front, phase) {
   const live = front.went.length,
     { night } = front,
     slept = sleptSays(front, phase),
-    { lead } = storiesOn(front, phase),
+    lead = leadOn(front, phase),
     told = lead && headlineIn(lead.title),
     own = front.says && headlineIn(front.says.title),
     under = (...some) => [...some, slept && `${slept}.`].filter(Boolean),
-    story = lead && { title: told.title, under: under(told.rest, lead.says), of: lead.id };
+    story = lead && { title: told.title, under: under(told.rest, lead.says), of: lead.id, link: lead.link };
   if (story && slept && night.stories?.some(({ id }) => id === lead.id)) return story;
   if (own) return { title: own.title, under: under(own.rest, front.says.rest), isOwn: true };
   if (story) return story;
@@ -198,7 +173,6 @@ export function headOf(front, phase) {
     return {
       title: `${live === 1 ? "One thing" : `${live} things`} went live${phase === "past" ? "" : " today"}`,
       under: under(),
-      counts: true,
     };
   if (phase === "past") return { title: "A quiet day", under: [] };
   if (slept) return { title: slept, under: [] };
@@ -206,29 +180,21 @@ export function headOf(front, phase) {
   if (front.under_way) return { title: "Nothing is live yet today", under: [] };
   return { title: phase === "night" ? "A quiet day" : "Nothing yet today", under: [] };
 }
-// The one that leads, { lead, small }: the biggest that can be a headline and has a picture, or else the biggest that can be one. What you asked for, in
-// your words, isn't news, so that never leads. In the morning it's what went live in the night, and what did since comes after it. `told` are the links of what's said already.
-const pageOf = (link) => {
-  const [page] = link.split("#");
-  try {
-    return decodeURI(page);
-  } catch {
-    return page; // A name with a % in it that isn't a code.
-  }
-};
-export function storiesOn(front, phase, told = []) {
+// The story that leads: the biggest that can be a headline and has a picture, or else the biggest that can be one. What you asked for, in your words, isn't
+// news, so that never does. In the morning it's one of what went live in the night, and what did since comes after it.
+function leadOn(front, phase) {
   const first = phase === "morning" ? (front.night?.stories ?? []) : [],
-    known = new Set(first.map(({ id }) => id)),
-    all = [...first, ...front.stories.filter(({ id }) => !known.has(id))].filter(
-      // Two sessions can have said the same of one thing.
-      ({ link, title }, i, some) =>
-        !told.some((one) => one && link && pageOf(one) === pageOf(link)) &&
-        some.findIndex((one) => one.title === title) === i,
-    ),
-    can = all.filter(({ title, asked }) => !asked && headlineIn(title)),
-    lead = can.find(({ picture }) => seenOf(picture)) ?? can[0] ?? null;
-  return { lead, small: all.filter((one) => one !== lead).slice(0, SMALL) };
+    can = [...first, ...front.stories].filter(({ title, asked }) => !asked && headlineIn(title));
+  return can.find(({ picture }) => seenOf(picture)) ?? can[0] ?? null;
 }
+// The headline of a page whose cards say what happened.
+const countOf = (front, phase, live) => ({
+  title:
+    sleptSays(front, phase) ??
+    `${live === 1 ? "One thing" : `${live} things`} went live${phase === "past" ? "" : " today"}`,
+  under: [],
+  counts: live,
+});
 // What happened while you were away as its own headline, { title, under }: its first line, or its name where that's too long for one.
 function headOfAway({ says, link }) {
   const { title, rest } = headlineOf(says),
@@ -247,6 +213,69 @@ export function lineOf({ front }, phase, first) {
   if (first) return { title: head.title === AWAY ? first.says : head.title, name: AWAY };
   return head.isOwn ? { title: head.title, name: null } : head.of ? { title: head.title, name: BIGGEST } : null;
 }
+
+// ---- what the page tells
+
+// The things worth trying, and the small ones that take a place a row would leave empty: what HQ wrote, or else the day's own biggest. All cards of a
+// page have a picture or none has, so a row is of one kind, and one without goes among the small ones.
+export function cardsOf(front) {
+  const its = front.better?.map((one) => ({ ...one, picture: clearOf(one.picture) })),
+    told = biggestOf(
+      (front.day?.groups ?? []).map((group) => ({
+        ...group,
+        lines: group.lines.filter(({ kind }) => kind === "live"),
+      })),
+      CARDS + SMALL,
+    ),
+    // Where nobody wrote lines for the page, the sessions' own words are what there is.
+    big = (told.length ? told : front.stories.filter(({ title, asked }) => !asked && headlineIn(title))).map((one) => ({
+      ...one,
+      picture: clearOf(one.picture),
+    })),
+    all = its ?? big,
+    seen = all.filter(({ picture }) => picture),
+    cards = (seen.length ? seen : all).slice(0, CARDS),
+    known = new Set(cards.flatMap(({ id, title }) => [id, title])),
+    small = [...all, ...big].filter(
+      (one, i, some) =>
+        !known.has(one.title) &&
+        !(one.id && known.has(one.id)) &&
+        some.findIndex(({ title }) => title === one.title) === i,
+    );
+  // What HQ wrote is on the page however much it is. The day's own only fill a place.
+  const own = small.filter((one) => all === its && all.includes(one));
+  return { cards, small: small.slice(0, Math.max(SMALL, own.length)), own };
+}
+// What was decided, as { asks, says } with `made` on one that was decided for you, which comes first since you can still change it.
+export function decidedOf({ day }, made = []) {
+  const known = new Set(made.flatMap(({ title, says }) => [title, says]));
+  return [
+    ...made.map((one) => ({ asks: one.title, says: one.says, made: one })),
+    ...(day?.groups ?? [])
+      .flatMap(({ lines }) => lines)
+      .filter(({ kind, asked, title }) => kind === "decided" && asked && !known.has(asked) && !known.has(title))
+      .toSorted((a, b) => b.at - a.at)
+      .map(({ asked, title }) => ({ asks: asked, says: title })),
+  ];
+}
+// What comes after: tomorrow's steps once HQ has written them and it's late, and till then what of today's plan nobody has begun.
+export function nextOf({ plan }, phase, body, way) {
+  if (phase === "past") return null;
+  const tomorrow = phase === "night" ? tomorrowIn(body) : null;
+  if (tomorrow?.steps.length || tomorrow?.goal)
+    return { name: "Tomorrow", items: tomorrow.steps.length ? tomorrow.steps : [{ says: tomorrow.goal, link: null }] };
+  const items = (plan?.items ?? []).filter(
+    ({ stands, number, says }) =>
+      ["next", "planned", "working", "unknown"].includes(stands) &&
+      !way.some((one) => (number && one.number === number) || one.title === says),
+  );
+  return items.length ? { name: "Up next", items: items.slice(0, NEXT) } : null;
+}
+const midnightOf = (at) => {
+  const day = new Date(at);
+  if (day.getHours() < STARTS) day.setDate(day.getDate() - 1);
+  return day.setHours(0, 0, 0, 0);
+};
 
 export class TodayFront {
   constructor() {
@@ -327,17 +356,6 @@ export class TodayFront {
     this.held = null;
   }
 
-  // The doc with only this picture in it, and the Before it's held against. It's the same one for as long as they are, since a pair knows by
-  // that where its line was dragged to.
-  besides(doc, { src, was }) {
-    const key = `${doc.key}|${doc.hash}|${was}|${src}`;
-    if (this.beside?.key !== key) {
-      const line = was ? `![Before](${was}) ![After](${src})` : `![](${src})`;
-      this.beside = { key, doc: { ...doc, tldr: null, top: null, blocks: splitBlocks(line) } };
-    }
-    return this.beside.doc;
-  }
-
   // Where each part starts, by how tall those before it are. One not measured yet counts as about as tall as its kind is.
   tops() {
     let top = 0;
@@ -347,11 +365,6 @@ export class TodayFront {
       top += this.tall.get(id) ?? guess;
       return at;
     });
-  }
-  // How much of the view there is under the first `px` of a part.
-  under(id, px) {
-    const i = this.order.findIndex((one) => one.id === id);
-    return Math.max(240, this.y + this.high - (this.tops()[i] ?? 0) - px);
   }
   // Reads the pictures that are near the view, and says whether one is new to it. `y` is how far down the page is.
   near(y, tall) {
@@ -370,174 +383,89 @@ export class TodayFront {
     return news;
   }
 
-  // `on` is the page's own: { width, height, y, scroll, dates, picture, enlarge, follow, story, home, activity, openDay, face, pair, arrived, cx }.
+  // `on` is the page's own: { width, height, y, zoom, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
+  // checked, again, decided, cx }, with what's true right now (`liveOn`).
   draw(t, doc, held, on) {
     const pad = on.width < 700 ? 24 : 40,
       { front, phase } = held,
       room = Math.min(WIDE, on.width - 2 * pad),
       isPast = phase === "past",
-      lines = (name) => (isPast ? [] : linesUnder(held.body, name)),
-      away =
-        held.away === "gone"
-          ? []
-          : lines(AWAY).map((one, i) => {
-              const picture = front.away?.pictures?.[i];
-              return { ...one, picture: front.day ? clearOf(picture) : picture };
-            }),
-      isBack = away.length > 0 && held.away === "leads", // You're just back, so that's what the page is about, and the day comes after it.
-      { lead, small } = storiesOn(front, phase, isBack ? away.map(({ link }) => link).filter(Boolean) : []),
-      head = isBack ? headOfAway(away[0]) : headOf(front, phase),
-      plan = isPast ? null : front.plan,
-      { early, working = [] } = on,
-      hasNews = isBack || head.of || head.isOwn || front.went.length || (front.night?.shipped && phase === "morning"),
+      { way = [], needs = [] } = on,
+      // Worked out once for as long as the page is drawn from the same, since a pointer that moves over it draws it again.
+      midnight = this.midnight(held, doc),
+      day = held.day?.midnight === midnight ? held.day : (held.day = this.dayOn(held, midnight)),
+      { away, hours, cards, small } = day,
+      isBack = away.length > 0 && held.away === "leads", // You're just back, so that's what the page opens with.
+      told = isBack ? headOfAway(away[0]) : headOf(front, phase),
+      // A story that has its card isn't the headline too: then that's how much the day came to.
+      head =
+        told.of && cards.some((one) => one.id === told.of || one.title === told.title)
+          ? countOf(front, phase, liveIn(hours))
+          : told,
+      decided = decidedOf(front, isPast ? [] : on.decided?.made),
+      next = nextOf(front, phase, held.body, way),
+      reads = isPast ? [] : linesUnder(held.body, "When you have a few minutes"),
+      hasChart = liveIn(hours) + hours.wrong.length + hours.ahead.length > 0,
+      isEmpty =
+        !hasChart && !day.wrong.length && !cards.length && !decided.length && !head.isOwn && !head.of && !isBack,
       welcome =
-        early &&
-        !hasNews &&
-        !plan &&
+        isEmpty &&
+        !isPast &&
+        !front.plan &&
         !front.before &&
-        !(front.day && linesIn(front.day)) &&
         !front.under_way &&
-        !working.length &&
         !front.waits &&
         !on.waiting &&
-        !on.questions.length &&
-        !front.here &&
-        !away.length,
-      its = {
-        ...on,
-        t,
-        doc,
-        front,
-        phase,
-        room,
-        stacks: room < STACKS,
-        head,
-        lead,
-        isBack,
-        early,
-        welcome,
-        plan,
-        working,
-        hasNews,
-      },
-      // The night has its own stories in the morning, and the day after it has the rest.
-      isNight = phase === "morning" && front.night?.stories?.length > 0 && !isBack,
-      // Worked out once for as long as the page is drawn from the same, since a pointer that moves over it draws it again.
-      day = front.day
-        ? (held.parts ??= this.dayOn(its, { isNight, away, stories: [lead, ...small].filter(Boolean) }))
-        : null,
-      stories = isBack ? [lead, ...small].filter(Boolean).slice(0, SMALL) : small,
-      isMore = !day && !isPast && front.went.length > stories.length + (lead && !isBack ? 1 : 0);
-    const tries = lines("Worth trying now"),
-      reads = lines("When you have a few minutes"),
-      tomorrow = phase === "night" ? tomorrowIn(held.body) : null,
-      tips = lines(TIP);
-    const parts = {
-      lead: !isBack &&
-        !day &&
-        lead &&
-        !(head.of === lead.id && !seenOf(lead.picture)) && {
-          // With no picture the headline has said all of it.
-          guess: 640,
-          pictures: this.srcs(t, seenOf(lead.picture)),
-          el: () => this.lead(its, lead),
-        },
-      stories: !day &&
-        (stories.length > 0 || isMore) && {
-          guess: 280,
-          pictures: this.smallSrcs(t, stories),
-          el: () => this.stories(its, stories, isMore),
-        },
-      away: away.length > 0 && !isBack && { guess: 150, el: () => this.lines(its, this.awayName(front), "away", away) },
-      decided: !isPast &&
-        !day &&
-        on.decided?.made.length + on.decided?.yours > 0 && {
-          guess: 150,
-          el: () => this.decided(its, on.decided),
-        },
-      hours: isPast && !day && front.went.length > 0 && { guess: 130, el: () => this.hours(its) },
-      try: list(tries) && { guess: 160, el: () => this.tries(its, tries) },
-      read: list(reads) && { guess: 90, el: () => this.lines(its, "When you have a few minutes", "read", reads) },
-      tomorrow: !day &&
-        (tomorrow?.goal || tomorrow?.steps.length) && {
-          guess: 130,
-          el: () =>
-            this.lines(its, tomorrow.goal ? `Tomorrow: ${tomorrow.goal}` : "Tomorrow", "tomorrow", tomorrow.steps),
-        },
-      first: front.here === undefined &&
-        !front.plan &&
-        front.before?.next && {
-          guess: 90,
-          // On a day with nothing to try it's the one thing to do, so it has the button.
-          el: () =>
-            tries.some(({ link }) => link)
-              ? this.lines(its, "First today", "first", [front.before.next])
-              : this.tries(its, [front.before.next], "First today", "front-first"),
-        },
-      // Once there's news it's with the rest of the day.
-      way: !isPast && !(day && hasNews) && working.length && { guess: 160, el: (isAlone) => this.way(its, isAlone) },
-    };
-    const rows = ORDER[phase]
-      .map((names) => [names].flat().filter((name) => parts[name]))
-      .filter((names) => names.length)
-      .map((names) => ({
-        id: names.join("+"),
-        guess: Math.max(...names.map((name) => parts[name].guess)),
-        pictures: names.flatMap((name) => parts[name].pictures ?? []),
-        el: () =>
-          names.length === 1
-            ? parts[names[0]].el(true)
-            : (its.stacks
-                ? v_flex().gap(PART)
-                : h_flex()
-                    .items_start()
-                    .gap(room < THIRDS ? PART : COLUMN_GAP)
-              ).children(
-                names.map((name, i) =>
-                  div()
-                    .when(!its.stacks, (el) =>
-                      room < THIRDS || !i ? el.flex_1().min_w(0) : el.flex_none().w(third(room)),
-                    )
-                    .child(parts[name].el()),
-                ),
-              ),
-      }));
-    // The date leads to the day before too, so its own part is for the morning, when that's news, and for a day with nothing in it yet.
-    const before = front.before?.title &&
-      !isPast &&
-      (phase === "morning" || front.went.length <= 1) && {
-        id: "before",
-        guess: 150,
-        pictures: this.smallSrcs(t, [front.before]),
-        el: () => this.before(its, front.before),
-      };
-    const tip = tips.length > 0 && { id: "tip", guess: 120, pictures: [], el: () => this.tip(its, tips) };
+        !needs.length &&
+        !way.length &&
+        !next &&
+        !front.here,
+      its = { ...on, t, doc, front, phase, room, head, isBack, welcome, way, needs, isEmpty, stacks: room < STACKS },
+      // The headline has the first line of what the time away brought, and the line under it the next.
+      left = isBack ? away.slice(head.under.length ? 1 : 2) : away,
+      both = !its.stacks && decided.length > 0 && way.length > 0,
+      half = both ? Math.floor((room - PART) / 2) : room;
+    const lists = [
+      left.length && { id: "away", name: isBack ? "Also while you were away" : this.awayName(front), items: left },
+      next && { id: "next", ...next },
+      reads.length && { id: "read", name: "When you have a few minutes", items: reads },
+    ].filter(Boolean);
     this.order = [
-      {
-        id: "head",
-        guess: plan ? 480 : 220,
-        pictures: this.smallSrcs(t, plan?.items ?? []),
-        el: () => this.head({ ...its, wrong: day?.wrong }, isBack ? this.awayName(front) : null),
+      { id: "head", guess: 160, el: () => this.head(its, isBack ? away[1] : null, day.wrong) },
+      welcome && { id: "example", guess: 150, el: () => this.example(its) },
+      (needs.length > 0 || on.waiting > 0 || (on.waiting === null && !isPast && front.waits > 0)) && {
+        id: "needs",
+        guess: 80 * Math.max(1, needs.length),
+        el: () => this.needs(its),
       },
-      ...(welcome ? [{ id: "example", guess: 150, pictures: [], el: () => this.example(its) }] : []),
-      ...(isBack ? this.back(its, away) : []),
-      ...(day ? this.dayRows(its, day, rows, { title: held.title, tomorrow, tip }) : rows),
-      ...(before ? [before] : []),
-      ...(tip && (!day || isPast) ? [tip] : []),
-      ...[day && endRow(its, front.went, held.title)].filter(Boolean),
-    ];
-    for (const [i, one] of this.order.entries()) {
-      const had = this.order[i - 1]?.id;
-      one.gap = !i
-        ? 0
-        : one.gap
-          ? one.gap
-          : (had === "lead" && one.id === "stories") || (had === "back" && one.id === "back-more")
-            ? CLOSE
-            : had === "stories"
-              ? APART
-              : PART;
-    }
+      hasChart && { id: "hours", guess: chartTall(hours), el: () => this.hours(its, day) },
+      cards.length > 0 && {
+        id: "cards",
+        guess: 280 * Math.ceil(cards.length / 3),
+        gap: hasChart ? 36 : PART,
+        pictures: cards.flatMap(({ picture }) => (picture ? [this.src(t, seenOf(picture, true))] : [])),
+        el: () => this.cards(its, cards, small, day.own),
+      },
+      (decided.length > 0 || way.length > 0) && {
+        id: "work",
+        guess: 60 + 44 * Math.max(decided.length, way.length),
+        el: () =>
+          (both ? h_flex().items_start() : v_flex())
+            .gap(PART)
+            .children(decided.length ? [this.decided(its, decided, half)] : [])
+            .children(way.length ? [this.way(its, half)] : []),
+      },
+      lists.length > 0 && { id: "lists", guess: 130, el: () => this.lists(its, lists) },
+      !welcome &&
+        !isPast &&
+        on.roadmap && {
+          id: "end",
+          guess: 32,
+          el: () => this.end(its),
+        },
+    ]
+      .filter(Boolean)
+      .map((one, i) => ({ pictures: [], ...one, gap: i ? (one.gap ?? PART) : 0 }));
     this.near(on.y, on.height);
     return div()
       .w_full()
@@ -561,138 +489,59 @@ export class TodayFront {
           ),
       );
   }
-
-  // The day in the parts it's drawn in (today-day.js). In the morning the night's stories come before it.
-  dayOn({ front, head, lead, isBack }, { isNight, away, stories }) {
-    return dayParts(front.day, {
-      head,
-      lead: head.of ? lead : null,
-      first: isNight ? stories.filter(({ id }) => id !== head.of) : [],
-      said: [
-        ...(isNight ? stories : []),
-        ...(isBack ? away.map(({ says, link }) => ({ title: headlineOf(says).title, link })) : []),
-      ],
-    });
+  // The midnight the page's day begins at.
+  midnight({ phase }, doc) {
+    const [, date] = /(\d{4}-\d\d-\d\d)\.md$/.exec(doc.key) ?? [];
+    return phase === "past" && date ? new Date(`${date}T00:00`).getTime() : midnightOf(this.at ? doc.at : Date.now());
   }
-  // The day's rows, with the page's other parts where they come in it: what's next under what happened, then the rest behind its line.
-  dayRows(on, day, rows, { title, tomorrow, tip }) {
-    const { front, phase, plan, working, hasNews, decided } = on,
-      isPast = phase === "past",
-      isLate = Boolean(tomorrow?.goal || tomorrow?.steps.length),
-      made = isPast ? [] : (decided?.made ?? []),
-      told = new Set(made.flatMap(({ title, says }) => [title, says])),
-      planned =
-        plan && hasNews && phase !== "morning"
-          ? [{ name: "Today’s plan", el: (wide) => this.planOn({ ...on, room: wide }, true) }]
-          : [],
-      // As many as its block lists, and those it says are on Home.
-      under = isPast || !hasNews || !working.length ? 0 : working.length + this.moreOn(on);
-    const count = (groups) => groups.reduce((sum, { lines }) => sum + lines.length, 0),
-      bigs = bigRows(this, on, day, front.day.counts);
-    const rest = day.rest
-      .map((group) => ({
-        ...group,
-        lines: group.lines.filter((one) => one.kind !== "decided" || !(told.has(one.title) || told.has(one.asked))),
-      }))
-      .filter(({ lines }) => lines.length);
-    return [
-      ...(day.own ? bigs.slice(0, 1) : []),
-      // What only you can do is near the top while it's still that day, over all that can grow.
-      ...(tip && !isPast ? [tip] : []),
-      ...(day.own ? bigs.slice(1) : bigs),
-      ...(planned.length && !isLate
-        ? [{ id: "plan", guess: 160, pictures: this.smallSrcs(on.t, plan.items), el: () => this.planOn(on, true) }]
-        : []),
-      ...(isLate ? [nextRow(this, on, tomorrow)] : []),
-      ...rows,
-      restRow(
-        this,
-        on,
-        { ...day, rest },
-        {
-          of: title,
-          many: under,
-          moved: count(day.rest) - count(rest),
-          blocks: [...madeBlock(this, on, made), ...(isLate ? planned : []), ...(under ? [this.wayOn(on)] : [])],
-        },
-      ),
-    ].filter(Boolean);
-  }
-  // How many more are under way than are listed.
-  moreOn({ front, extra }) {
-    return Math.max(0, front.under_way - (front.working?.length ?? 0)) + extra;
-  }
-  wayOn(on) {
+  // What of the page holds for as long as its file and its day do.
+  dayOn({ front, phase, away, body }, midnight) {
+    const isPast = phase === "past",
+      hours = hoursIn(front, midnight),
+      { cards, small, own } = cardsOf(front);
     return {
-      name: on.phase === "night" ? "Still open tonight" : "On its way",
-      el: (wide) => this.way({ ...on, room: wide, stacks: true, isBlock: true }),
+      midnight,
+      hours,
+      cards: placed(cards, hours.lanes),
+      small,
+      own,
+      away: isPast || away === "gone" ? [] : linesUnder(body, AWAY),
+      wrong: (front.day?.groups ?? []).flatMap(({ lines }) => lines).filter(({ kind }) => kind === "wrong"),
     };
   }
 
   // ---- its parts
 
-  titled(el, px) {
-    return titled(el, px);
-  }
-
-  // `name` is what it's about where that isn't the day.
-  head(on, name) {
-    const { t, front, phase, room, home, head, lead, waiting, dates, plan, welcome, early, hasNews, wrong } = on,
-      { title: words } = head,
-      // Another of HQ's lines is about something else as often as not, which the day tells by itself.
-      under = front.day && head.isOwn ? head.under.filter((one) => goesOn(words, one)) : head.under,
-      wrongs = wrong?.length ? [wrongLines(this, on, wrong)] : [],
-      goes = head.of ? lead : head.link ? { link: head.link } : null,
-      most = room >= 900 ? typeSize.front : room >= 640 ? typeSize.frontNarrow : typeSize.title,
-      big = textEm(words) > 40 ? Math.round(most * 0.75) : most, // A long one is set smaller, so it stays a headline and not the page.
-      small = most >= typeSize.frontNarrow ? typeSize.intro : typeSize.summary,
-      // Home counts a stuck agent too, which the file knows nothing of, so the number is Home's own.
-      waits =
-        phase === "past"
-          ? ""
-          : waiting
-            ? `${count(waiting, "waits", "wait")} for you on Home`
-            : waiting === null && front.waits
-              ? "Something waits for you on Home"
-              : "";
-    const questions = on.questions ?? [],
-      listed = questions.length + Object.keys(on.linked ?? {}).length;
-    const column = v_flex()
-      .child(
-        (room < datesPx(room) + 190 ? v_flex().gap(12) : h_flex().items_center().justify_between().gap(16))
-          .child(h_flex().flex_none().child(dates))
-          .children(
-            waits && ((front.day && hasNews) || !listed || listed < waiting)
-              ? [
-                  h_flex()
-                    .id("front-waits")
-                    .flex_none()
-                    .items_center()
-                    .text_size(TEXT)
-                    .line_height(LINE_TALL)
-                    .gap(6)
-                    .map(textStyle.label)
-                    .text_color(t.foreground)
-                    .map(lightsWords(t, "front-waits"))
-                    .on_click((_e, cx) => home(cx))
-                    .child(waits)
-                    .child(homeArrow(t)),
-                ]
-              : [],
-          ),
-      )
-      .children(front.day && phase !== "past" ? [this.fresh(on)] : early ? [said(t, early, TEXT).pt(12)] : []);
+  head(on, then, wrong) {
+    const { t, doc, front, phase, room, head, dates, welcome, isEmpty, openDay } = on,
+      { before } = front,
+      px = room >= 640 ? typeSize.frontNarrow : typeSize.title,
+      under = [...head.under, ...(then && !head.under.length ? [then.says] : [])],
+      goes = { id: head.of, link: head.link };
+    const column = v_flex().child(
+      h_flex()
+        .justify_between()
+        .items_center()
+        .gap(16)
+        .child(dates)
+        .children(phase === "past" ? [] : [this.fresh(on)]),
+    );
     if (welcome)
       return column
-        .child(evenly(div().pt(24), "Your day starts here", most, room).text_color(t.foreground))
         .child(
-          said(
+          div()
+            .pt(GAP)
+            .child(big(t, "Your day starts here", px, room)),
+        )
+        .child(
+          text(
             t,
             "Start an agent to see what’s under way. When a change goes live, you’ll see what changed and where to try it.",
-            small,
+            typeSize.subheading,
+            t.muted,
           )
-            .pt(12)
-            .max_w(640),
+            .pt(10)
+            .max_w(READS),
         )
         .child(
           h_flex()
@@ -700,89 +549,82 @@ export class TodayFront {
             .gap(16)
             .items_center()
             .child(hung(startButton(t)))
-            .child(hung(textButton("front-activity", "Open Activity", t, on.activity, null, true))),
+            .child(beyond("front-activity", "Open Activity", t, on.activity)),
         );
-    // In the morning the plan is the news, so it comes first. Later it's under what happened.
-    if (plan && (!front.day || !hasNews || phase === "morning")) column.child(this.planOn(on));
-    const inbox =
-      questions.length > 0 &&
-      !(front.day && hasNews) && // Then Home has them, a press away.
-      v_flex()
-        .pt(20)
-        .gap(6)
-        .child(named(t, "In your Inbox"))
-        .children(
-          questions.map((one, i) => {
-            const key = `front-question-${i}`;
-            return div()
-              .id(key)
-              .py(4)
-              .text_size(typeSize.summary)
-              .text_color(t.foreground)
-              .map(lightsWords(t, key))
-              .on_click(() => on.inbox(one))
-              .child(set(one.title));
-          }),
-        );
-    if (inbox) column.child(inbox);
-    if (!hasNews && (plan || questions.length)) return column.children(wrongs);
-    if (early && !hasNews && on.working.length)
-      return column
+    const title = within(head.title, px, room, 4);
+    return (
+      column
         .child(
-          evenly(
-            div().pt(24),
-            on.working.every(({ change }) => change) ? "Ready to push" : "Under way",
-            most,
-            room,
-          ).text_color(t.foreground),
+          div()
+            .pt(GAP - 6)
+            .children(on.isBack ? [text(t, this.awayName(front), typeSize.lead, t.muted).pb(4)] : [])
+            .child(this.words(on, "front-headline", goes, div().self_start()).child(big(t, title, px, room))),
         )
-        .children(wrongs);
-    return column
-      .children(name && name !== words ? [named(t, name).pt(28)] : [])
+        .children(under.slice(0, 2).map((one) => text(t, one, typeSize.subheading, t.muted).pt(4)))
+        // A page with nothing in it yet says where you left off.
+        .children(
+          isEmpty && phase !== "past" && before?.title
+            ? [
+                beyond(
+                  "front-before",
+                  `${leftOff(before.day, this.at ? doc.at : undefined)}: ${before.title}`,
+                  t,
+                  (cx) => openDay(before.day, cx),
+                )
+                  .self_start()
+                  .mt(6),
+              ]
+            : [],
+        )
+        .children(
+          wrong.length
+            ? [
+                v_flex()
+                  .pt(12)
+                  .children(
+                    wrong.map((one, i) =>
+                      this.words(
+                        on,
+                        `front-wrong-${i}`,
+                        { id: one.id, link: one.web ?? one.link },
+                        v_flex()
+                          .max_w(READS)
+                          .child(text(t, `Still wrong: ${one.title}`, typeSize.summary, t.wrong))
+                          .children(one.says ? [text(t, one.says, typeSize.lead, t.muted)] : []),
+                      ),
+                    ),
+                  ),
+              ]
+            : [],
+        )
+    );
+  }
+  // Only when there's something to say of how fresh it is. What came in while you read waits behind a press, so nothing moves under you.
+  fresh({ t, front, checked, doc, again }) {
+    const from = Math.max(doc.at ?? 0, checked?.at ?? 0),
+      late = front.day?.late;
+    if (this.waits) return beyond("front-new", `Show ${this.waits} new`, t, (cx) => this.showNew(cx));
+    if (!checked?.failed && !late) return div();
+    return h_flex()
+      .min_w(0)
+      .items_center()
+      .gap(16)
       .child(
         div()
-          .pt((name ? 8 : most >= 52 ? 24 : 18) - 6)
+          .min_w(0)
+          .text_size(TEXT)
+          .line_height(LINE_TALL)
+          .text_color(t.muted)
           .child(
-            evenly(
-              goes ? this.words(on, "front-headline", goes, div().self_start()) : div().py(6),
-              within(words, big, Math.min(room, big * 18), 4),
-              big,
-              Math.min(room, big * 18),
-            ).text_color(t.foreground),
+            set(
+              checked?.failed
+                ? `Couldn’t bring this up to date. It’s from ${clock(from)}.`
+                : `Couldn’t read ${late.join(" and ")}, so pull requests there may be behind.`,
+            ),
           ),
       )
-      .when(under.length > 0, (el) => el.child(said(t, underOf(under), small).pt(8).max_w(640)))
-      .children(wrongs);
+      .child(beyond("front-again", "Try again", t, again));
   }
-
-  // When it was last brought up to date. What came in while you read waits behind a press, so nothing moves under you.
-  fresh({ t, room, front, early, hasNews, checked, doc, again }) {
-    const at = Math.max(doc.at ?? 0, checked?.at ?? 0),
-      late = front.day.late,
-      says = early && !hasNews ? early.replace(/ Updated .*$/, "") : null,
-      state = checked?.failed
-        ? `Couldn’t bring this up to date. It’s from ${clock(at)}.`
-        : late
-          ? `Couldn’t read ${late.join(" and ")}, so pull requests there may be behind.`
-          : `Up to date at ${clock(at)}`;
-    const quiet = (words) =>
-      div().max_w(room).text_size(TEXT).line_height(LINE_TALL).text_color(t.muted).child(set(words));
-    return h_flex()
-      .flex_wrap()
-      .items_center()
-      .pt(12)
-      .gap_x(20)
-      .children(says ? [quiet(says)] : [])
-      .child(quiet(state))
-      .children(
-        this.waits
-          ? [hung(textButton("front-new", `Show ${this.waits} new`, t, (cx) => this.showNew(cx), null, true))]
-          : checked?.failed || late
-            ? [hung(textButton("front-again", "Try again", t, again, null, true))]
-            : [],
-      );
-  }
-
   example({ t, stacks }) {
     return (stacks ? v_flex() : h_flex().items_center())
       .gap(20)
@@ -805,94 +647,175 @@ export class TodayFront {
       )
       .child(
         v_flex()
-          .gap(6)
-          .child(named(t, "Example"))
-          .child(titled(div(), typeSize.heading).text_color(t.foreground).child("Orders now show when a parcel left"))
-          .child(said(t, "Open an order to see the date under its tracking number.")),
+          .gap(4)
+          .child(text(t, "Example", TEXT, t.muted))
+          .child(heading("Orders now show when a parcel left", t))
+          .child(text(t, "Open an order to see the date under its tracking number.", typeSize.summary, t.muted)),
       );
   }
-
-  planOn(on, isBeside = false) {
-    const { t, plan, phase, stacks, room } = on,
-      labels = {
-        live: "Live",
-        done: "Done",
-        answered: "Answered",
-        working: "In progress",
-        next: "Up next",
-        "needs-you": "Needs you",
-        unknown: "Last planned",
-        planned: "Planned",
-      },
-      rows = plan.items.map((item, i) => {
-        const question = on.linked[item.number],
-          picture = seenOf(item.picture, true),
-          shot = picture && this.picture(on, `plan-${i}`, picture, item.says, 112, 63),
-          done = ["live", "done", "answered"].includes(item.stands),
-          state = phase === "night" && ["working", "next"].includes(item.stands) ? "Still open" : labels[item.stands];
-        return h_flex()
-          .gap(14)
-          .items_start()
-          .child(
-            div()
-              .w(22)
-              .text_size(typeSize.summary)
-              .text_color(done ? t.finished : t.muted)
-              .child(done ? "✓" : `${i + 1}.`),
-          )
-          .child(
-            v_flex()
-              .min_w(0)
-              .flex_1()
-              .gap(4)
-              .child(named(t, state))
-              .child(
-                this.line(
-                  on,
-                  `front-line-plan-${i}`,
-                  question ? { says: question.title, question } : item,
-                  div().text_size(typeSize.summary).text_color(t.foreground).line_height(SUMMARY_TALL),
-                ),
-              ),
-          )
-          .children(shot ? [shot] : []);
-      });
+  // What only you can do: the one filled surface of the page.
+  needs({ t, room, needs, waiting, inbox, home }) {
+    const more = waiting === null ? null : waiting - needs.length,
+      narrow = room < 480;
+    const row = (one, i) => {
+      const says = moreOf(one);
+      return (narrow ? v_flex().gap(10).items_start() : h_flex().items_center().gap(20))
+        .id(`front-need-${i}`)
+        .py(10)
+        .child(
+          v_flex()
+            .when(!narrow, (el) => el.flex_1().min_w(0))
+            .gap(2)
+            .child(text(t, titleOf(one), typeSize.intro).map(textStyle.name))
+            .children(says ? [text(t, says, typeSize.lead, t.muted)] : []),
+        )
+        .child(solidButton(`front-answer-${i}`, one.kind === "question" ? "Answer" : "Open", t, () => inbox(one)));
+    };
     return v_flex()
-      .pt(24)
-      .gap(16)
-      .child(
-        evenly(
-          div(),
-          plan.goal || "Today’s plan",
-          isBeside ? typeSize.heading : stacks ? typeSize.title : typeSize.frontNarrow,
-          room,
-        ).text_color(t.foreground),
+      .gap(8)
+      .children(
+        needs.length
+          ? [v_flex().w(room).px(20).py(8).rounded(lookOf(t).box).bg(t.selected).children(needs.map(row))]
+          : [],
       )
-      .children(rows);
+      .children(
+        more === null || more > 0
+          ? [
+              beyond(
+                "front-waits",
+                more === null
+                  ? "Something waits for you on Home"
+                  : needs.length
+                    ? `${more} more on Home`
+                    : `${count(more, "waits", "wait")} for you on Home`,
+                t,
+                home,
+              ).self_start(),
+            ]
+          : [],
+      );
+  }
+  hours(on, { hours, cards, midnight }) {
+    const { t, room, phase, doc, activity, story, head } = on,
+      over = this.pointed.over === CHART ? this.pointed.at : null,
+      isOver = phase === "past" || (hours.began ?? midnight) !== midnight, // Or it's from the day before, and today's isn't written yet.
+      its = {
+        hours,
+        cards,
+        room,
+        over,
+        isCounted: Boolean(head.counts),
+        now: isOver ? null : minutesFrom(midnight, this.at ? doc.at : Date.now()),
+        point: (column, cx) =>
+          column === null ? this.pointed.leave(this.pointed.at, cx, CHART) : this.pointed.to(column, cx, CHART),
+        open: (id, cx) => (id ? story(id, cx) : activity(cx)),
+      };
+    return v_flex()
+      .gap(10)
+      .child(
+        v_flex()
+          .gap(4)
+          .child(
+            heading(
+              isOver ? "The day" : "The day so far",
+              t,
+              beyond("front-all", "See all in Activity", t, activity).mr(-10),
+            ),
+          )
+          .child(chartSays(t, its)),
+      )
+      .child(dayChart(t, its));
   }
 
+  // ---- the cards
+
+  // Five cards leave a sixth place in rows of three, one leaves a second, and two a third, and there the small things stand.
+  cards(on, cards, small, own) {
+    const { room, stacks } = on,
+      n = cards.length,
+      tail = !stacks && small.length > 0 && [1, 2, 5].includes(n) && cards.some(({ picture }) => picture),
+      all = n + Number(tail),
+      cols = stacks ? 1 : all === 2 || all === 4 ? 2 : Math.min(3, Math.max(all, 2)),
+      gap = cols === 2 ? PART : GAP,
+      wide = Math.floor((room - (cols - 1) * gap) / cols);
+    if (own.length && !tail)
+      return v_flex()
+        .gap(36)
+        .child(this.cards(on, cards, [], []))
+        .child(this.small(on, own, Math.min(room, READS)));
+    if (n === 1 && !tail && !stacks && cards[0].picture) return this.card(on, cards[0], 0, wide, true);
+    return h_flex()
+      .flex_wrap()
+      .items_start()
+      .gap_x(gap)
+      .gap_y(36)
+      .children(cards.map((one, i) => this.card(on, one, i, wide)))
+      .children(tail ? [this.small(on, small, wide)] : []);
+  }
+  // What's better now: its picture, what it is, and what you can do. A press anywhere on it opens it.
+  // `beside` has its words at the picture's side, for a lone one.
+  card(on, one, i, wide, beside = false) {
+    const { t, doc, follow, story } = on,
+      id = `front-card-${i}`,
+      to = one.web ?? one.link,
+      words = wide - (one.number ? 30 : 0),
+      drawn = one.picture && this.picture(on, i, seenOf(one.picture, true), wide, Math.round(wide * SHAPE)),
+      goes = to ? follow(to, doc) : one.id ? (cx) => story(one.id, cx) : null;
+    return (beside ? h_flex().items_center().gap(PART) : v_flex().w(wide).flex_none().gap(12))
+      .id(id)
+      .when(Boolean(goes), (el) => el.cursor_pointer().on_click((_e, cx) => goes(cx)))
+      .children(drawn ? [drawn] : [])
+      .child(
+        h_flex()
+          .items_start()
+          .gap(10)
+          .when(beside, (el) => el.w(wide))
+          .children(one.number ? [div().pt(2).child(pin(t, one.number))] : [])
+          .child(
+            v_flex()
+              .id(`${id}-words`)
+              .flex_1()
+              .min_w(0)
+              .gap(4)
+              .when(Boolean(goes), lightsWords(t, `${id}-words`, { x: 8, y: 4 }))
+              .child(text(t, within(one.title, typeSize.intro, words, 3), typeSize.intro).map(textStyle.title))
+              .children(one.says ? [text(t, within(one.says, typeSize.lead, words, 3), typeSize.lead, t.muted)] : []),
+          ),
+      );
+  }
+  small(on, small, wide) {
+    const { t } = on;
+    return v_flex()
+      .w(wide)
+      .flex_none()
+      .gap(6)
+      .child(text(t, "Small things", typeSize.intro).map(textStyle.title))
+      .children(
+        small.map((one, i) =>
+          this.line(on, `front-small-${i}`, one, within(one.title, typeSize.lead, wide, 2), typeSize.lead, t.muted),
+        ),
+      );
+  }
   src(t, picture) {
     return !isDark(t) && picture.light ? picture.light : picture.src;
   }
-  srcs(t, picture) {
-    return picture ? [picture.was, this.src(t, picture)].filter(Boolean) : [];
-  }
-  smallSrcs(t, stories) {
-    return stories.flatMap(({ picture }) => (seenOf(picture, true) ? [this.src(t, seenOf(picture, true))] : []));
-  }
-  // A picture `wide` by `high`: as much of its top as fits, and never less than its whole width, or all of it on a ground of its own where it's too small to
-  // fill that.
-  picture({ t, doc, picture, copy, enlarge, arrived, cx }, id, its, title, wide, high, isSmall = true) {
+  // A card's picture: as wide as the card where it's about its shape, and else all of it on a ground of its own. Null once it turns out to be gone.
+  picture({ t, doc, picture, copy, arrived, cx }, id, its, wide, high) {
     const src = this.src(t, its),
-      sheet = (!isDark(t) && its.viewLight) || its.view, // Of a sheet of several photos only one is shown, and all of it once it's pressed.
-      found = this.asked.has(src) ? picture(src, doc, cx, sheet && { of: sheet[2], wide }) : null,
+      part = (!isDark(t) && its.viewLight) || its.view, // Of a sheet of several photos only one is shown.
+      found = this.asked.has(src) ? picture(src, doc, cx, part && { of: part[2], wide }) : null,
       whole = found?.size ?? (its.size && { width: its.size[0], height: its.size[1] }),
-      view = whole && sheet,
+      view = whole && part,
       size = view ? { width: view[2], height: view[3] } : whole;
     // Only the first read has `loading`. Keep the text in place while a missing picture is checked again.
     if (found && !found.path && !found.loading) return null;
-    const fills = !size || (size.width >= wide * 0.85 && (size.height * wide) / size.width >= high - 1),
-      scale = !size ? 1 : fills ? wide / size.width : Math.min(1, (wide - 48) / size.width, (high - 48) / size.height),
+    const shape = size ? size.width / size.height : 1 / SHAPE,
+      fills = shape >= NEAR[0] && shape <= NEAR[1] && (!size || size.width >= wide * 0.85),
+      scale = !size
+        ? 1
+        : fills
+          ? Math.max(wide / size.width, high / size.height)
+          : Math.min(1, (wide - 32) / size.width, (high - 32) / size.height),
       [w, h] = size ? [Math.round(size.width * scale), Math.round(size.height * scale)] : [wide, high],
       down = fills ? 0 : Math.round((high - h) / 2),
       left = Math.round((wide - w) / 2),
@@ -903,63 +826,39 @@ export class TodayFront {
         width: Math.round(whole.width * scale),
         height: Math.round(whole.height * scale),
       },
-      ground = its.ground?.[isDark(t) ? "dark" : "light"] ?? t.selected,
-      key = `front-picture-${id}`;
-    const box = div()
-      .id(key)
-      .relative()
-      .flex_none()
-      .w(wide)
-      .h(high)
-      .overflow_hidden()
-      .rounded(lookOf(t).box)
-      .bg(ground);
-    // A small one is drawn from a copy near its size: a whole screenshot costs the graphics card as much at 200px as at full size.
-    const drawn =
-      found?.path && (isSmall ? copy(found.path, whole, all?.width ?? w, all?.height ?? h, cx) : found.path);
+      key = `front-picture-${id}`,
+      box = div()
+        .id(key)
+        .relative()
+        .flex_none()
+        .w(wide)
+        .h(high)
+        .overflow_hidden()
+        .rounded(lookOf(t).box)
+        .bg(its.ground?.[isDark(t) ? "dark" : "light"] ?? t.selected),
+      // From a copy near its size: a whole screenshot costs the graphics card as much at 200px as at full size.
+      drawn = found?.path && copy(found.path, whole, all?.width ?? w, all?.height ?? h, cx);
     if (!drawn) return box.child(pictureBlock(t, key, wide, high, Boolean(found?.slow)));
-    const { clip = null } = found,
-      open = (_e, cx) => enlarge.open({ path: found.path, size: whole, clip, alt: title, id: key, src }, doc, cx);
+    const soft = (el) => (fills ? el : el.rounded(lookOf(t).corner));
     return box
-      .cursor_pointer()
-      .when(enlarge.away === key, (el) => el.opacity(0)) // It's on its way out of here or back, and would be there twice.
-      .on_mouse_down("left", (e) =>
-        enlarge.from(e.bounds, {
-          left: left + (all?.left ?? 0),
-          top: down + (all?.top ?? 0),
-          width: all?.width ?? w,
-          height: all?.height ?? h,
-        }),
-      )
-      .on_click(open)
       .child(
         loadedIn(
           div()
             .absolute()
             .left(left)
             .top(down)
-            .when(Boolean(all), (el) =>
-              el
-                .w(w)
-                .h(h)
-                .overflow_hidden()
-                .when(!fills, (el) => el.rounded(lookOf(t).corner)),
-            ),
+            .when(Boolean(all), (el) => soft(el.w(w).h(h).overflow_hidden())),
           `${key}-in`,
           arrived(src),
         ).child(
           all
             ? image(drawn).absolute().left(all.left).top(all.top).w(all.width).h(all.height)
-            : image(drawn)
-                .w(w)
-                .h(h)
-                .when(!fills, (el) => el.rounded(lookOf(t).corner)),
+            : soft(image(drawn).w(w).h(h)),
         ),
       )
       .children(cornersOver(t))
       .child(boxEdge(t))
-      .children(lengthOn(found, wide, lookOf(t).box, 0))
-      .when(wide >= SIGNED, signed(t, key, open, clip, lookOf(t).box));
+      .children(lengthOn(found, wide, lookOf(t).box, 0));
   }
   // A story's words, which lead to its doc, or to its place in Activity where it has none.
   words({ t, doc, follow, story }, id, one, el) {
@@ -974,593 +873,166 @@ export class TodayFront {
       .map(lights(t, id))
       .on_click((_e, cx) => goes(cx));
   }
-  // The first story: its picture as wide as the page, with its words under it unless the headline has them.
-  lead(on, one, id = "lead") {
-    const { t, room, height, pair, head } = on,
-      picture = seenOf(one.picture),
-      [across, down] = picture?.size ?? [16, 9],
-      most = Math.max(260, Math.min(600, height - ABOVE)),
-      isSmall = across < room * 0.85, // It's shown at its own size, with as much room over it as beside the next.
-      high = Math.min(most, isSmall ? Math.max(down + 64, 200) : Math.round((room * down) / across)),
-      // One you drag or play is of use only when all of it shows, so it's as wide as its height leaves it, or drawn like any other where that's too narrow.
-      whole = Math.min(room, Math.max(480, Math.round((most * across) / down))),
-      own =
-        picture &&
-        (isVideo(picture.src) || (picture.was && whole >= room * 0.75)) &&
-        this.srcs(t, picture).every((src) => this.asked.has(src)),
-      shown = own ? pair(picture, whole, id) : null,
-      drawn = shown
-        ? div().flex_none().my(-12).child(shown) // A doc's own part brings the room it has between two others.
-        : picture && this.picture(on, id, picture, one.title, room, high, false),
-      storySize = room >= 640 ? typeSize.story : typeSize.storyNarrow,
-      column = Math.min(room, 720);
-    if (drawn && !shown) on.filled({ wide: room, high }, id);
-    if (head.of === one.id) return drawn ?? div();
-    // With nothing to show, its words are what's large.
+
+  // ---- what was decided, and what's under way: two tables of one shape
+
+  decided({ t, front, change, decisions, activity }, all, wide) {
+    const shown = all.slice(0, ROWS),
+      counted = front.day?.counts?.decided ?? 0,
+      more = Math.max(all.length, counted) - shown.length,
+      answer = Math.round(wide * 0.4);
     return v_flex()
-      .gap(12)
-      .children(drawn ? [drawn] : [])
+      .id("front-decided")
+      .w(wide)
+      .flex_none()
+      .gap(4)
       .child(
-        this.words(
-          on,
-          `front-story-${id}`,
-          one,
-          v_flex()
-            .gap(drawn ? 4 : 10)
-            .max_w(column)
-            .self_start()
-            .child(
-              drawn
-                ? div()
-                    .text_size(typeSize.feature)
-                    .line_height(subheadingLine)
-                    .map(textStyle.title)
-                    .text_color(t.foreground)
-                    .child(set(within(one.title, typeSize.feature, column, 2)))
-                : titled(div(), storySize)
-                    .text_color(t.foreground)
-                    .child(set(within(one.title, storySize, column, 3))),
-            )
-            .children(one.says ? [said(t, one.says)] : []),
+        heading(
+          "You decided",
+          t,
+          more > 0 ? beyond("front-decisions", `${more} more in Activity`, t, decisions ?? activity).mr(-10) : null,
+        ),
+      )
+      .child(
+        v_flex().children(
+          shown.map(({ asks, says, made }, i) =>
+            row(t, !i)
+              .id(`front-decided-${i}`)
+              .child(
+                v_flex()
+                  .flex_1()
+                  .min_w(0)
+                  .child(text(t, asks, typeSize.lead, t.muted))
+                  .children(made ? [text(t, "Decided for you", typeSize.small, lookOf(t).faint)] : []),
+              )
+              .child(
+                h_flex()
+                  .w(answer)
+                  .flex_none()
+                  .items_start()
+                  .justify_between()
+                  .gap(8)
+                  .child(
+                    text(t, says || "Done", typeSize.lead)
+                      .flex_1()
+                      .min_w(0),
+                  )
+                  // Off HQ's list since, so only its doc has it.
+                  .children(
+                    made && !(made.gone && !made.path)
+                      ? [
+                          textButton(
+                            `front-change-${i}`,
+                            made.gone ? "Open" : "Change",
+                            t,
+                            (cx) => change(made, cx),
+                            null,
+                            true,
+                          )
+                            .flex_none()
+                            .my(-5)
+                            .mr(-10),
+                        ]
+                      : [],
+                  ),
+              ),
+          ),
         ),
       );
   }
-  // The stories after it, and where the rest of the day is. The number is said here unless the headline or the night's has one.
-  stories(on, stories, isMore) {
-    const { t, front, head, phase, activity } = on,
-      slept = sleptSays(front, phase),
-      isSaid =
-        head.counts || (slept && (head.title === slept || (head.under.length && underOf(head.under).includes(slept))));
+  way({ t, way, doc, follow, home }, wide) {
+    const shown = way.slice(0, WAYS),
+      more = way.length - shown.length;
     return v_flex()
-      .gap(20)
-      .children(stories.length ? [this.small(on, stories)] : [])
-      .children(
-        isMore
-          ? [
-              hung(
-                textButton(
-                  "front-all",
-                  isSaid ? "See all of today in Activity" : `All ${front.went.length} that went live today`,
-                  t,
-                  activity,
-                  null,
-                  true,
-                ),
-              ).self_start(),
-            ]
-          : [],
-      );
-  }
-  // Some stories, those with a picture in rows of their own and never beside an empty place: two share the page's width, three have a third each, and
-  // beside a lone one stand those told in words.
-  small(on, stories, id = "") {
-    const { room, stacks } = on,
-      gap = room < 800 ? 16 : COLUMN_GAP,
-      shares = (n) => Math.floor((room - (n - 1) * gap) / n);
-    const all = stories.map((one, i) => ({ one, key: `${id}${i}`, its: this.shownSmall(on, one) })),
-      seen = all.filter(({ its }) => its),
-      told = all.filter(({ its }) => !its),
-      isSet = !seen.length && !on.isBack; // Set large only where no picture is what's seen first, so all in a row are of one kind.
-    const drawn = ({ one, key, its }, wide) =>
-        this.picture(on, key, its, one.title, wide, Math.round(wide * SHAPE)) ?? div(),
-      words = ({ one, key }, wide, isSet) => this.smallWords(on, key, one, wide, isSet);
-    if (stacks)
-      return v_flex()
-        .gap(16)
-        .children(
-          seen.map((one) =>
-            h_flex()
-              .items_start()
-              .gap(16)
-              .child(drawn(one, 132))
+      .id("front-way")
+      .w(wide)
+      .flex_none()
+      .gap(4)
+      .child(
+        heading("Under way", t, more > 0 ? beyond("front-way-more", `${more} more on Home`, t, home).mr(-10) : null),
+      )
+      .child(
+        v_flex().children(
+          shown.map(({ id: name, title, next, link, steps, state }, i) => {
+            const id = `front-way-${i}`,
+              at = steps?.find((step) => step.at === "now");
+            return row(t, !i)
               .child(
-                div()
+                v_flex()
+                  .id(id)
                   .flex_1()
                   .min_w(0)
-                  .child(words(one, room - 148, false)),
-              ),
-          ),
-        )
-        .children(told.map((one) => words(one, room, isSet)));
-    const columns = (some, wide, draws) =>
-      h_flex()
-        .items_start()
-        .gap(gap)
-        .children(some.map((one) => v_flex().w(wide).flex_none().gap(8).children(draws(one))));
-    const wide = shares(seen.length || 1),
-      set = told.length === 1 ? Math.min(room, 720) : shares(told.length || 1);
-    return v_flex()
-      .gap(CLOSE)
-      .children(
-        seen.length === 1
-          ? [
-              h_flex()
-                .items_center()
-                .gap(gap)
-                .child(drawn(seen[0], shares(2)))
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .child(words(seen[0], shares(2), true)),
-                ),
-            ]
-          : seen.length
-            ? [columns(seen, wide, (one) => [drawn(one, wide), words(one, wide, false)])]
-            : [],
-      )
-      .children(told.length ? [columns(told, set, (one) => [words(one, set, isSet)])] : []);
-  }
-  // The picture a story has when it's small, or null for none, also once it turns out to be gone.
-  shownSmall({ t, doc, picture, cx }, one) {
-    const its = seenOf(one.picture, true),
-      src = its && this.src(t, its),
-      found = its && this.asked.has(src) ? picture(src, doc, cx) : null;
-    return !its || (found && !found.path && !found.loading) ? null : its;
-  }
-  // `isSet` is for one with no picture, whose words are what's seen. Of what you asked the answer is the news.
-  smallWords(on, key, one, wide, isSet) {
-    const { t } = on,
-      isAsked = Boolean(one.says) && (one.asked || /\?$/.test(one.title)),
-      [head, more] = isAsked ? [one.says, one.title] : [one.title, one.says],
-      quiet = (words, lines) => said(t, within(words, typeSize.lead, wide, lines), typeSize.lead);
-    return this.words(
-      on,
-      `front-story-${key}`,
-      one,
-      v_flex()
-        .gap(isSet ? 6 : 2)
-        .child(
-          isSet
-            ? titled(div(), typeSize.feature)
-                .text_color(t.foreground)
-                .child(set(within(head, typeSize.feature, wide, 4)))
-            : div()
-                .text_size(typeSize.summary)
-                .line_height(SUMMARY_TALL)
-                .map(textStyle.name)
-                .text_color(t.foreground)
-                .child(set(within(head, typeSize.summary, wide, 3))),
-        )
-        .children(more ? [quiet(more, isAsked ? 3 : 2)] : []),
-    );
+                  .map(lightsWords(t, id, { x: 8, y: 4 }))
+                  .on_click((_e, cx) => (link ? follow(link, doc)(cx) : home(cx)))
+                  .child(text(t, title, typeSize.lead))
+                  .children(next ? [text(t, `Next: ${next}`, typeSize.lead, t.muted)] : []),
+              )
+              .children(
+                steps
+                  ? [
+                      h_flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(10)
+                        .h(22)
+                        .children(at ? [text(t, nameOf(at), TEXT, t.muted)] : [])
+                        .child(stepLine(t, `front-${name}`, steps, state)),
+                    ]
+                  : [],
+              );
+          }),
+        ),
+      );
   }
 
-  // ---- while you were away
+  // ---- and what else there is
 
   awayName({ away }) {
     return away?.from ? `${AWAY}, ${awaySays(away)}` : AWAY;
   }
-  // What it says once you're back: the headline has its first line, so here's that one's picture, then the others, those with a picture as stories.
-  back(on, away) {
-    const { t } = on,
-      [first, ...more] = away,
-      asStory = (one) => {
-        const { title, rest } = headlineOf(one.says);
-        return { title, says: rest, link: one.link, picture: one.picture };
-      },
-      seen = more.filter(({ picture }) => seenOf(picture, true)).slice(0, SMALL),
-      told = more.filter((one) => !seen.includes(one)),
-      picture = seenOf(first.picture),
-      its = { ...asStory(first), id: AWAY };
-    return [
-      ...(picture
-        ? [
-            {
-              id: "back",
-              guess: 600,
-              pictures: this.srcs(t, picture),
-              el: () => this.lead({ ...on, head: { of: AWAY } }, its, "back"),
-            },
-          ]
-        : []),
-      ...(more.length
-        ? [
-            {
-              id: "back-more",
-              guess: 200,
-              pictures: this.smallSrcs(t, seen),
-              el: () =>
-                v_flex()
-                  .gap(28)
-                  .children(seen.length ? [this.small(on, seen.map(asStory), "back-")] : [])
-                  .children(told.length ? [this.rows(on, "away", told)] : []),
-            },
-          ]
-        : []),
-    ];
-  }
-
-  // A day that's over, hour by hour: a column for each, as tall as what went live in it.
-  // Only the hours anything happened in, with one on each side, so a day of six hours isn't three quarters empty.
-  hours({ t, front, room, head, activity }) {
-    const day = hoursOf(front.went),
-      isIn = ({ titles }) => titles.length > 0,
-      begins = Math.max(0, Math.min(day.findIndex(isIn) - 1, 24 - LEAST_HOURS)),
-      hours = day.slice(begins, Math.max(day.findLastIndex(isIn) + 2, begins + LEAST_HOURS)),
-      live = front.went.length,
-      step = room / hours.length,
-      thick = room < 640 ? 6 : 8, // Thin, so the strip is a quiet mark of the day under its stories, and not a block of green.
-      slots = hours.map((_, i) => ({ x: Math.round(i * step), w: thick })),
-      values = hours.map(({ titles }) => titles.length),
-      most = Math.max(4, ...values),
-      top = busiest(hours),
-      at = this.pointed.over === "front-hours" ? this.pointed.at : null,
-      on = at === null ? null : hours[at],
-      every = Math.max(1, Math.ceil(56 / step));
-    const total = head.counts ? "Hour by hour" : `${live} went live`,
-      says = on
-        ? on.titles.length
-          ? `${hourOf(on.hour)}: ${on.titles[0][1]}${on.titles.length > 1 ? `, and ${on.titles.length - 1} more` : ""}`
-          : `${hourOf(on.hour)}: nothing`
-        : top
-          ? `Busiest at ${hourOf(top.hour)}`
-          : "";
-    return v_flex()
-      .id("front-day")
-      .cursor_pointer()
-      .on_click((_e, cx) => activity(cx))
-      .child(
-        h_flex()
-          .justify_between()
-          .gap(24)
-          .pb(14)
-          .child(named(t, total).flex_none())
-          .child(
-            div()
-              .min_w(0)
-              .truncate()
-              .text_size(TEXT)
-              .line_height(LINE_TALL)
-              .text_color(on?.titles.length ? t.foreground : t.muted)
-              .child(says),
-          ),
-      )
-      .child(
-        dayColumns(t, "front-hours", {
-          room,
-          tall: 56,
-          slots,
-          parts: this.kept(values, hue(t, "shipped"), t),
-          most,
-          pointed: this.pointed,
-        }),
-      )
-      .child(
-        div()
-          .relative()
-          .h(24)
+  // Short lists side by side, all of one shape.
+  lists(on, lists) {
+    const { t, room, stacks } = on,
+      cols = stacks ? 1 : Math.max(2, lists.length),
+      gap = cols === 3 ? GAP : PART,
+      wide = Math.floor((room - (cols - 1) * gap) / cols);
+    return (stacks ? v_flex() : h_flex().items_start()).gap(stacks ? PART : gap).children(
+      lists.map(({ id, name, items }) =>
+        v_flex()
+          .w(wide)
+          .flex_none()
+          .gap(8)
+          .child(heading(name, t))
           .children(
-            hours.flatMap(({ hour }, i) =>
-              i % every
-                ? []
-                : [
-                    div()
-                      .absolute()
-                      .top(7)
-                      .left(slots[i].x)
-                      .whitespace_nowrap()
-                      .text_size(typeSize.small)
-                      .line_height(SMALL_TALL)
-                      .text_color(t.muted)
-                      .child(hourOf(hour)),
-                  ],
-            ),
+            items.map((one, i) => this.line(on, `front-line-${id}-${i}`, one, one.says, typeSize.lead, t.foreground)),
           ),
-      );
-  }
-  // One list for the same day, since the chart keeps what it worked out by the list it was given (charts.js).
-  // The busiest hour is in full color, and the rest in half of it.
-  kept(values, color, t) {
-    const key = `${color} ${t.background} ${values}`,
-      top = Math.max(...values),
-      isTop = (n) => n === top && top > 1;
-    if (this.columnsOf?.key !== key)
-      this.columnsOf = {
-        key,
-        parts: [
-          { name: "Went live", values: values.map((n) => (isTop(n) ? 0 : n)), color: mix(t.background, color, 0.55) },
-          { name: "Busiest", values: values.map((n) => (isTop(n) ? n : 0)), color },
-        ],
-      };
-    return this.columnsOf.parts;
-  }
-
-  tries(on, items, name = "Try this", id = "front-try") {
-    const { t, doc, follow } = on,
-      [first, ...more] = items;
-    return v_flex()
-      .items_start()
-      .child(named(t, name))
-      .child(
-        div().pt(8).text_size(typeSize.intro).line_height(INTRO_TALL).text_color(t.foreground).child(set(first.says)),
-      )
-      .children(
-        first.link
-          ? [
-              div()
-                .pt(14)
-                .child(
-                  solidButton(id, "Open it", t, (cx) => follow(first.link, doc)(cx), false, false, undefined, true),
-                ),
-            ]
-          : [],
-      )
-      .children(
-        more.length
-          ? [
-              div()
-                .w_full()
-                .pt(24)
-                .child(this.rows(on, "try", more)),
-            ]
-          : [],
-      );
-  }
-  // What was decided today: how many, and each that was decided for you with the way to change it. The rest is in Activity, so it isn't told twice.
-  decided({ t, room, stacks, change, decisions }, { made, yours }) {
-    const shown = made.slice(0, made.length > MADE_MOST ? MADE_MOST - 1 : MADE_MOST),
-      more = made.length - shown.length,
-      wide = stacks ? room : 2 * third(room) + COLUMN_GAP;
-    return v_flex()
-      .id("front-decided")
-      .w_full()
-      .max_w(wide)
-      .gap(8)
-      .child(named(t, decidedSays(made.length, yours)))
-      .children(
-        shown.map((one, i) =>
-          h_flex()
-            .id(`front-made-${i}`)
-            .items_center()
-            .gap(12)
-            .child(
-              h_flex()
-                .flex_1()
-                .min_w(0)
-                .gap(10)
-                .text_size(typeSize.summary)
-                .line_height(SUMMARY_TALL)
-                .child(div().min_w(0).truncate().text_color(t.foreground).child(set(one.title)))
-                .children(
-                  one.says ? [div().flex_none().max_w("45%").truncate().text_color(t.muted).child(set(one.says))] : [],
-                ),
-            )
-            // Off HQ's list since, so only its doc has it.
-            .children(
-              one.gone && !one.path
-                ? []
-                : [
-                    textButton(
-                      `front-change-${i}`,
-                      one.gone ? "Open" : "Change",
-                      t,
-                      (cx) => change(one, cx),
-                      null,
-                      true,
-                    ).flex_none(),
-                  ],
-            ),
-        ),
-      )
-      .children(
-        more || yours
-          ? [
-              hung(textButton("front-decisions", restSays(more, yours, made.length), t, decisions, null, true))
-                .self_start()
-                .text_color(t.muted),
-            ]
-          : [],
-      );
-  }
-  // A few lines under a name. One with a link goes there.
-  lines(on, name, id, items) {
-    return v_flex()
-      .gap(8)
-      .child(named(on.t, name))
-      .child(this.rows(on, id, items));
-  }
-  rows(on, id, items) {
-    return v_flex()
-      .gap(6)
-      .max_w(720) // As wide as a line is read at.
-      .children(
-        items.map((one, i) =>
-          this.line(
-            on,
-            `front-line-${id}-${i}`,
-            one,
-            div().text_size(typeSize.summary).line_height(SUMMARY_TALL).text_color(on.t.foreground),
-          ),
-        ),
-      );
-  }
-  line({ t, doc, follow, inbox }, key, { says, link, question }, el) {
-    return (
-      link || question
-        ? el
-            .id(key)
-            .map(lightsWords(t, key, { x: 8, y: 3 }))
-            .on_click((_e, cx) => (question ? inbox(question) : follow(link, doc)(cx)))
-        : el
-    ).child(set(says));
-  }
-  // The one thing its retro has for you, which ends the page: what to do, and under it why.
-  tip(on, tips) {
-    const { t } = on,
-      { title, rest } = headlineOf(tips[0].says),
-      // Written as one line its first sentence still is what's read first.
-      isOne = tips.length === 1 && rest,
-      first = isOne ? { ...tips[0], says: ended(title) } : tips[0],
-      more = isOne ? [{ says: rest, link: null }] : tips.slice(1);
-    return v_flex()
-      .gap(8)
-      .max_w(640)
-      .child(named(t, TIP))
-      .child(
-        this.line(
-          on,
-          "front-tip",
-          first,
-          div().text_size(typeSize.intro).line_height(INTRO_TALL).text_color(t.foreground),
-        ),
-      )
-      .children(
-        more.map((one, i) =>
-          this.line(
-            on,
-            `front-tip-${i}`,
-            one,
-            div().text_size(typeSize.summary).line_height(SUMMARY_TALL).text_color(t.muted),
-          ),
-        ),
-      );
-  }
-  // What's under way. Alone in its row it has two columns, so the titles have the page's width and not a third of it.
-  way(on, isAlone = false) {
-    const { t, front, doc, follow, face, home, room, stacks } = on,
-      wide = isAlone && !stacks ? Math.floor((room - COLUMN_GAP) / 2) : null,
-      column = (wide ?? (stacks ? room : room < THIRDS ? (room - PART) / 2 : third(room))) - 26,
-      work = on.working,
-      more = this.moreOn(on);
-    const all = work.map(({ title, by, link, change, app: live }, i) => {
-        const id = `front-way-${i}`,
-          app = live ?? (by ? face(by) : null),
-          size = app && on.early ? 30 : 14,
-          slot = on.early && work.some(({ app: its, by: whose }) => its || whose) ? 30 : 14; // So all their words line up.
-        return h_flex()
-          .id(id)
-          .items_start()
-          .gap(12)
-          .mx(-8) // Its highlight has room at both sides, as on Home, and its words stay in line with the rest.
-          .px(8)
-          .when(wide !== null, (el) => el.w(wide + 16))
-          .py(5)
-          .rounded(lookOf(t).corner)
-          .cursor_pointer()
-          .map(lights(t, id))
-          .on_click((_e, cx) => (change ? openChange(change) : link ? follow(link, doc)(cx) : home(cx)))
-          .child(
-            div()
-              .w(slot)
-              .h(size)
-              .mt(3)
-              .flex_none()
-              .flex()
-              .items_center()
-              .justify_center()
-              .child(
-                size === 30 && isDrawn(app.animal)
-                  ? drawAnimal(app.animal, "works", size)
-                  : app?.icon || isDrawn(app?.animal)
-                    ? programMark(app, size, t.muted)
-                    : div().size(5).rounded_full().bg(t.dim),
-              ),
-          )
-          .child(
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .children(by && on.early && title !== called(by) ? [named(t, called(by))] : [])
-              .child(
-                div()
-                  .text_size(typeSize.summary)
-                  .line_height(SUMMARY_TALL)
-                  .text_color(t.foreground)
-                  .child(set(within(title, typeSize.summary, column, 2))),
-              ),
-          );
-      }),
-      rows =
-        wide === null
-          ? all
-          : all.flatMap((one, i) =>
-              i % 2
-                ? []
-                : [
-                    h_flex()
-                      .items_start()
-                      .gap(COLUMN_GAP)
-                      .children(all.slice(i, i + 2)),
-                  ],
-            );
-    return v_flex()
-      .gap(8)
-      .when(Boolean(!on.isBlock && (on.plan || on.hasNews || on.questions.length)), (el) =>
-        el.child(named(t, "On its way")),
-      )
-      .child(v_flex().children(rows))
-      .children(
-        more > 0 ? [hung(textButton("front-way-more", `${more} more on Home`, t, home, null, true)).self_start()] : [],
-      );
-  }
-  // The day before, as the start of its own page.
-  before(on, { day, title, picture: whole }) {
-    const { t, openDay, stacks } = on,
-      picture = seenOf(on.front.day ? clearOf(whole) : whole, true),
-      wide = stacks ? 132 : 208,
-      its = picture ? this.picture(on, "before", picture, title, wide, Math.round(wide * SHAPE)) : null;
-    return v_flex().child(
-      h_flex()
-        .items_center()
-        .gap(20)
-        .children(its ? [its] : [])
-        .child(
-          v_flex()
-            .id("front-before")
-            .flex_1()
-            .min_w(0)
-            .gap(4)
-            .mx(-8)
-            .px(8)
-            .py(8)
-            .rounded(lookOf(t).corner)
-            .cursor_pointer()
-            .map(lights(t, "front-before"))
-            .on_click((_e, cx) => openDay(day, cx))
-            .child(named(t, leftOff(day, this.at ? on.doc.at : undefined)))
-            .child(titled(div(), typeSize.heading).text_color(t.foreground).child(set(title))),
-        ),
+      ),
     );
   }
-  // At the page's end, the way to the same as plain text, and back from it. Each is read from its top (`toTop`), as they're of other lengths.
+  // One line that opens what it's about, where it's about something.
+  line({ t, doc, follow, story }, key, { link, web, id }, words, px, color) {
+    const to = web ?? link,
+      goes = to ? follow(to, doc) : id ? (cx) => story(id, cx) : null,
+      el = text(t, words, px, color).id(key);
+    return goes ? el.map(lightsWords(t, key, { x: 8, y: 3 })).on_click((_e, cx) => goes(cx)) : el;
+  }
+  // Where to go on from here.
+  end({ t, doc, roadmap, follow }) {
+    return v_flex()
+      .items_start()
+      .gap(4)
+      .children(
+        roadmap ? [beyond("front-roadmap", "See what comes later on the roadmap", t, follow(roadmap, doc))] : [],
+      );
+  }
+  // Under the page as plain text, the way back. Each is read from its top (`toTop`), as they're of other lengths.
   // Where something else brought the text, like a find, that has its own way back.
-  turn(t, doc, isFront, toTop) {
-    const isText = !isFront;
-    if (isText && !this.isText(doc)) return null;
-    return hung(
-      textButton(
-        "front-text",
-        isText ? "Back to the front page" : "Read as plain text",
-        t,
-        (cx) => {
-          this.asText(!isText, cx);
-          toTop(cx);
-        },
-        null,
-        true,
-      ),
-    )
+  back(t, doc, toTop) {
+    if (!this.isText(doc)) return null;
+    return beyond("front-text", "Back to the front page", t, (cx) => {
+      this.asText(false, cx);
+      toTop(cx);
+    })
       .self_start()
       .text_color(t.muted);
   }

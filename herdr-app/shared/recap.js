@@ -1,24 +1,10 @@
-// The biggest things of a day and how they're set out, so a page of them reads like a year in review: one thing large, then a change of
-// size, a number or two with room around them, and everything else behind one line. tc-docs/today-day.js draws it. It draws nothing, reads
+// The biggest things of a day and the clean view of each one's picture, for the cards of Today (tc-docs/today-front.js). It draws nothing, reads
 // nothing and has no clock, and takes lines as shared/day-told.js has them, so a week or any other dates can be told by it too.
 
 import { isVideo } from "./markdown.js";
 import { headlineIn, seenOf } from "./today-front.js";
 
 export const MOST = 7; // As many big things as a page tells by itself.
-// The rows of a page, in the order they come, and again from the top on a page with more to show. Change the look here: to have every
-// picture beside its words, left and right in turn, keep the two `beside` rows alone.
-//   takes   how many things are in it
-//   shape   how wide a picture can be for its height, from and to, so none is cut in half or lost in an empty box
-//   across  how many pixels of its own it needs, so a small part of a screen isn't blown up
-export const ROWS = [
-  { id: "wide", takes: 1, shape: [1.4, 5], across: 1200 },
-  { id: "pair", takes: 2, shape: [0.5, 3] },
-  { id: "numbers" },
-  { id: "beside", takes: 1, shape: [0.5, 4] },
-  { id: "beside", takes: 1, shape: [0.5, 4], isTurned: true },
-  { id: "told", takes: 2 }, // Those with no picture.
-];
 
 // ---- a picture's clean view
 
@@ -125,53 +111,4 @@ export function aboutOf(headline, lines) {
     if (many >= SHARED && many > (best?.many ?? 0)) best = { line, many };
   }
   return best?.line ?? null;
-}
-
-// ---- how they're set out
-
-// Which row each of some things is in, as [{ id, isTurned, of }]: `sizeOf` gives its picture's [wide, high], or null for one to be told in
-// words. A row takes the first ones that suit it, one that finds none is left out, and `numbers` comes once.
-export function setOut(things, sizeOf, rows = ROWS) {
-  const left = things.map((one) => {
-      const size = sizeOf(one);
-      return { one, wide: size?.[0], shape: size && size[0] / size[1] };
-    }),
-    set = [];
-  const take = (suits, many) => {
-    const found = left.filter(suits).slice(0, many);
-    if (found.length < many) return null;
-    for (const one of found) left.splice(left.indexOf(one), 1);
-    return found.map(({ one }) => one);
-  };
-  for (let round = 0, before = -1; left.length && before !== left.length; round++) {
-    before = left.length;
-    for (const { id, takes, shape, across = 0, ...row } of rows) {
-      if (id === "numbers") {
-        if (!round) set.push({ id, of: [] });
-        continue;
-      }
-      const of = shape
-        ? take((one) => one.shape && one.wide >= across && one.shape >= shape[0] && one.shape <= shape[1], takes)
-        : (take((one) => !one.shape, takes) ?? take((one) => !one.shape, 1));
-      if (of) set.push({ id, ...row, of });
-    }
-  }
-  // Of a shape that suits no row, so its words are what's shown.
-  while (left.length) set.push({ id: "told", of: left.splice(0, 2).map(({ one }) => one) });
-  return set;
-}
-
-// ---- its numbers and its end
-
-const PROUD = 10; // A smaller number set large would only look empty.
-// One or two numbers to set large, each { n, says }: all that happened, and the most of one kind. `kinds` is DAY_KINDS (day-told.js).
-// `isCounted` is for a page whose headline is a count already.
-export function numbersOf({ all, counts, kinds, when = "today", isCounted = false }) {
-  if (all < PROUD) return [];
-  const [most] = kinds.filter(({ id }) => id !== "wrong").sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0)),
-    n = counts[most.id] ?? 0;
-  return [
-    { n: all, says: `things ${when}` },
-    ...(n >= PROUD && n < all && !isCounted ? [{ n, says: `of them ${most.many}` }] : []),
-  ];
 }

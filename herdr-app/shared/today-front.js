@@ -1,5 +1,5 @@
-// The front page of the doc called Today, as facts: what bin/today.mjs keeps for it in the file, in a comment no reader shows, and which of
-// it comes first at an hour of the day. tc-docs/today-front.js draws it. It calls nothing of Herdr's, so Node can test it and write it.
+// The front page of the doc called Today, as facts: what bin/today.mjs keeps for it in the file, in a comment no reader shows.
+// tc-docs/today-front.js draws it. It calls nothing of Herdr's, so Node can test it and write it.
 //
 // The file says the same in plain Markdown, so a phone, a session and a day before it need none of this. A file without it is drawn as any
 // other doc.
@@ -9,9 +9,7 @@ import { hash, imagesIn, plain } from "./markdown.js";
 
 export const STARTS = 5; // The hour a day begins at, as bin/today.mjs and the retro have it.
 const HOUR = 3_600_000;
-// How many stories it tells: a large one, and three small ones under it.
-export const SMALL = 3,
-  TOLD = 1 + SMALL;
+export const TOLD = 4; // How many stories it keeps, for a day nobody wrote lines for.
 
 // On a line of its own, and not always the last: a part someone wrote by hand can stand under it.
 const KEPT = /(?:\r?\n)*^<!-- today (\{.*\}) -->[ \t]*\r?$/gm;
@@ -48,6 +46,7 @@ export const withFront = (text, front) =>
 // ---- HQ's own parts
 
 export const AWAY = "While you were away",
+  BETTER = "Better now", // What's worth trying of what went live, each with a picture: the cards.
   TIP = "For you"; // The one thing a day's retro says to you.
 // The page and the writer recognize the same news across changes of date, counts and pictures elsewhere.
 export const OPENED_AWAY = "tc.docs.away";
@@ -144,8 +143,8 @@ export function sentencesIn(words, most) {
 
 // ---- while you were away
 
-const AWAY_LEAST = 45 * 60_000,
-  JUST = HOUR, // Words written this soon after you came back are about the time before that.
+export const AWAY_LEAST = 45 * 60_000;
+const JUST = HOUR, // Words written this soon after you came back are about the time before that.
   DAY = 24 * HOUR;
 // From when to when you were away, by the times you did something and when it was written: the quiet stretch it was written in, or the last one before
 // it for words written as you came back. It goes by how things stood at the writing, so a quiet hour after it changes nothing. Written just as you left,
@@ -182,40 +181,7 @@ export function leftOff(day, now = Date.now()) {
   return ago === 1 ? "Yesterday" : `You left off on ${ago < 7 ? DAYS[then.getDay()] : longDay(then)}`;
 }
 
-// Enough to fill the front page is one lead and its three smaller stories.
-export function earlyOn(front, phase, agents, changed) {
-  if (phase === "past" || front.stories.length >= TOLD) return "";
-  const live = front.went.length,
-    soFar = live
-      ? `${count(live, "change")} live`
-      : agents
-        ? `${count(agents, "agent")} at work`
-        : front.under_way
-          ? `${count(front.under_way, "request")} under way`
-          : "nothing live yet",
-    next = live ? "New changes appear here as they go live." : "Changes appear here as they go live.";
-  return `So far today: ${soFar}. ${next}${changed ? ` Updated ${clock(changed)}.` : ""}`;
-}
-// The same parts in the order they're read then: what happened, then what's next. Home has the day so far as a chart, so here only a day that's over has one. A part with nothing in it isn't drawn, and two in one row share it.
-export const ORDER = {
-  morning: ["lead", "stories", ["first", "way"], "day", "away", "decided", ["try", "read"]],
-  day: ["lead", "stories", "day", "away", "decided", ["try", "way"], "read"],
-  night: ["lead", "stories", "day", "away", ["way", "tomorrow"], "decided", ["try", "read"]],
-  past: ["lead", "stories", "day", "hours"],
-};
-
-// How many went live in each hour of a day, from the hour it begins, with their titles: 24 of { hour, titles }. `went` is [minutes in, title].
-export function hoursOf(went) {
-  const hours = Array.from({ length: 24 }, (_, i) => ({ hour: (STARTS + i) % 24, titles: [] }));
-  for (const [minutes, title] of went) hours[Math.floor(minutes / 60)]?.titles.push([minutes, title]);
-  return hours;
-}
 export const minutesIn = (at, began) => Math.floor((at - began) / 60_000);
-// The hour the most went live in, or null where that's no more than one.
-export function busiest(hours) {
-  const most = Math.max(...hours.map(({ titles }) => titles.length));
-  return most > 1 ? hours.find(({ titles }) => titles.length === most) : null;
-}
 
 // ---- while you slept
 

@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BRANCH, FILE, LINK, NAMES, REPO, boardQuestion, pictures, statements } from "./parts/tc-parts/worst-day.js";
 import { asksOf, entriesOf, linesIn } from "./shared/activity.js";
+import { hoursTold } from "./shared/day-hours.js";
 import { builtIn, dayTold } from "./shared/day-told.js";
 import { storiesWith } from "./shared/stories.js";
 
@@ -140,8 +141,10 @@ export function shopDay(scene, { began, picture, page }) {
       ...DAYS[scene],
     },
     lines = [];
-  let minutes = 150;
-  const at = () => new Date(began + (minutes += scene === "sixty" ? 13 : 24) * 60_000).toISOString(),
+  // From two in the night, as close together as brings it to the hour the scene is at.
+  const step = { sixty: 10, evening: 20, midday: 27, workday: 70, slow: 88 }[scene] ?? 24;
+  let minutes = -170;
+  const at = () => new Date(began + (minutes += step) * 60_000).toISOString(),
     add = (line) => lines.push({ at: at(), ...line });
   for (const [i, [area, more, shows]] of LIVE.slice(0, many.live).toReversed().entries()) {
     const by = area,
@@ -310,8 +313,23 @@ export function shopDay(scene, { began, picture, page }) {
       [...asks, ...entries].some(({ title }) => title.includes("parcel left")) ? page("parcel-dates/plan.md") : null,
   });
   const live = stories.filter(({ kind }) => kind === "shipped");
+  // The shop's owner was there in the morning, over lunch and since a while ago, and the print server fell over in the night.
+  const midnight = new Date(began).setHours(0, 0, 0, 0),
+    acts = [8, 8.4, 9.1, 9.6, 12, 12.5, 15.2, 15.8, 16.3].map((hour) => midnight + hour * 3_600_000),
+    now = Math.max(moment, midnight),
+    hours = hoursTold({
+      stories,
+      main,
+      shipped: entries.filter(({ kind }) => kind === "shipped"),
+      acts: acts.filter((at) => at <= now),
+      began: midnight,
+      now,
+    });
+  if (scene !== "slow")
+    hours.wrong.unshift({ at: 4 * 60 + 17, says: "The label printer lost its connection", id: "wrong-0" });
   return {
     day,
+    hours,
     stories: live
       .map((story) => ({ story, picture: shown(story) }))
       .toSorted((a, b) => Boolean(b.picture) - Boolean(a.picture) || b.story.at - a.story.at)

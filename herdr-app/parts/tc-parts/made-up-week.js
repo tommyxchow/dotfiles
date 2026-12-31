@@ -417,7 +417,7 @@ export function dayPage(isQuiet = false) {
       };
   const words = isQuiet
     ? "Nothing went live."
-    : "Nobody has to ask where their parcel is.\n\n## Worth trying now\n\n- [Open an old order](../nav-flicker/plan.md).\n- Press Help beside a full cart.\n\n## What I'd do tomorrow\n\n- Put the delivery date in the cart.";
+    : "Nobody has to ask where their parcel is.\n\n## Better now\n\n- [Every order says when its parcel left](../nav-flicker/plan.md). Open an old one to see it.\n\n## What I'd do tomorrow\n\n- Put the delivery date in the cart.";
   return {
     "today/plan.md": [
       withFront(`# Today, Friday, December 25\n\nVerdict: good, nothing for you\n\n${words}\n`, front),

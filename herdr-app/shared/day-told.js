@@ -1,5 +1,5 @@
 // The whole of a day, as facts: everything that went live, was built, decided, answered, reviewed, looked into or went wrong, under what it was
-// about, the biggest first and each once. bin/today-front.mjs keeps it in the doc called Today and tc-docs/today-day.js draws it. It
+// about, the biggest first and each once. bin/today-front.mjs keeps it in the doc called Today and tc-docs/today-front.js draws it. It
 // reads nothing and calls nothing of Herdr's, so a test, a command and any page can use it.
 //
 // Only words somebody wrote for the reader are told, and only those that make sense by themselves (stands-alone.js):
@@ -225,6 +225,42 @@ function failedIn(stories, began) {
       says: open.length ? (open.length === some.length ? "" : "Some have passed since.") : "All have passed since.",
     };
   });
+}
+
+// ---- for the chart of its hours (day-hours.js)
+
+// What broke, and not a push that failed its checks, a limit that ran out or the backup's own note.
+export const isBroken = (entry) =>
+  entry.kind === "wrong" && !isCi(entry) && !isLimit(entry) && !staysHere(entry) && standsAlone(entry.title);
+// The part of your work each entry was in, by its id, under the same names the day's lines stand under.
+export function placesOf(stories, main) {
+  const isOurs = hasPlaces(stories);
+  return new Map(
+    stories.flatMap(({ entries, place, repo }) =>
+      entries.map((entry) => [
+        entry.id,
+        placeFor({ place, repo: entry.repo ?? repo, area: areaOf([entry]) || areaOf(entries) }, { isOurs, main }),
+      ]),
+    ),
+  );
+}
+// What each entry that shipped came to, by its id, as { title, id }: the words of the request it was for, whose line it is then, or its own. One with
+// no words that make sense alone isn't there.
+export function shipSays(stories) {
+  const says = new Map();
+  for (const { entries, asks } of stories) {
+    const ships = entries.filter(({ kind }) => kind === "shipped");
+    for (const entry of ships) {
+      const own = entrySays(entry);
+      if (own.isSaid) says.set(entry.id, { title: own.title, id: entry.id });
+    }
+    for (const ask of asks.filter(({ stands }) => stands === "live")) {
+      const entry = shipFor(ask, ships),
+        its = askSays(ask);
+      if (entry && its.isSaid) says.set(entry.id, { title: its.title, id: ask.id });
+    }
+  }
+  return says;
 }
 
 // Finished work that waits on a branch, from the closing messages of the day that came to no entry: one for each session and branch, in

@@ -67,7 +67,7 @@
 //                                 live "<words>"` or `activity add shipped "<words>"`, and what has none is counted and stays in the log.
 //   activity today --pulls        the same, once GitHub said how the day's pull requests and reviews stand, where that's five minutes ago
 //   activity today -              puts words of yours in it, from stdin, as the doc has them: a TL;DR of at most four lines, and what's
-//                                 worth saying under "## Worth trying now", "## When you have a few minutes", "## For you",
+//                                 worth saying under "## Better now", "## When you have a few minutes", "## For you",
 //                                 "## What I'd do tomorrow", with its goal, and "## While you were away", which
 //                                 leads the page until it's read: each line with a picture of its own or
 //                                 the first in the doc it links. Both of the last two are still there the next morning when
@@ -183,6 +183,7 @@ import {
   rewordWith,
   staysHere,
 } from "../herdr-app/shared/day-told.js";
+import { hoursTold } from "../herdr-app/shared/day-hours.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
@@ -194,6 +195,7 @@ import {
   alone,
   keepNight,
   dayFrom,
+  midnightOf,
   daysKept,
   filled,
   headOf,
@@ -208,7 +210,7 @@ import {
   wroteIn,
 } from "./today.mjs";
 import { FRESH_MS, pullsToday } from "./pulls-today.mjs";
-import { awayOf, beforeFrom, frontOf, linkOf, pictureOf } from "./today-front.mjs";
+import { awayOf, beforeFrom, betterOf, frontOf, linkOf, pictureOf } from "./today-front.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, sameWords, titleIn, transcriptTail, typedByPerson } from "./transcript.mjs";
 
@@ -369,7 +371,7 @@ It exits 1 with nothing found and 2 when it couldn't look.`,
   today: `Writes the doc called Today again, with all the log knows of the day: what waits, what runs, and by what it was about
 everything that went live, was built, decided, answered, looked into or went wrong, with pictures. --pulls asks GitHub for the
 day's pull requests and reviews first. --behind says what's new since your own words, and exits 1 while they still hold.
-With - it takes HQ's words first: a **TL;DR** list, "## Worth trying now", "## When you have a few minutes",
+With - it takes HQ's words first: a **TL;DR** list, "## Better now", "## When you have a few minutes",
 "## What I'd do tomorrow" (Goal: then up to three steps like "1. Request 7: Check totals after review."),
 "## While you were away" and "## For you" (one tip). No part has a most, only the list, which has four lines.
 The list's first sentence is the page's headline, or while it's unread the first line of what happened while you were
@@ -1952,7 +1954,7 @@ function factsNow(now) {
       ...questions.map((ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.board) })),
       ...docs.map(({ path }) => ({ path })),
     ];
-  const began = dayFrom(now),
+  const began = midnightOf(now),
     asRow = ({ title, links = [] }) => ({ title, link: links.map(linkOn).find(Boolean) }),
     newest = (some) => some.toSorted((a, b) => b.went - a.went);
   const waits = [
@@ -1988,8 +1990,10 @@ function factsNow(now) {
     pictureOf: (story) => pictureOf(story, docsDir()),
     linkOf: (story) => linkOf(story, docsDir()),
   });
+  const shipped = shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => entry);
   return {
     acts,
+    better: (text) => betterOf(text, { day, asks: all, docs: docsDir() }),
     day: { ...day, ...(failed.length && { late: failed }) },
     waits,
     working: working.map(asRow),
@@ -2005,17 +2009,15 @@ function factsNow(now) {
         // Plain sessions may only log what they shipped. Keep a written plan across unattended days.
         here:
           here ||
-          acts.some((at) => at >= began && at <= now) ||
+          acts.some((at) => at >= dayFrom(now) && at <= now) || // Still up at midnight is the day before.
           (!acts.length && !before?.next && stories.some(({ at }) => at >= began && at <= now)),
         stories,
         day: { groups: day.groups, counts: day.counts, more: day.more, ...(failed.length && { late: failed }) },
-        shipped: shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => ({
-          at: entry.at,
-          title: entry.title,
-        })),
+        hours: hoursTold({ stories, main, shipped, acts, began, now }),
+        shipped: shipped.map(({ at, title }) => ({ at, title })),
         working: working.map((ask) => ({ ...asRow(ask), by: ask.by, number: ask.number })),
         waits: waits.length,
-        slept: sleptIn(acts, began, now),
+        slept: sleptIn(acts, dayFrom(now), now),
         began,
         before: before && { ...before, title: summaries.get(before.day)?.recap?.theme ?? before.title },
         docs: docsDir(),
@@ -2046,7 +2048,7 @@ async function readPulls(now) {
     had = pullsKept(day);
   // One that failed is asked again right away, as "Try again" on the page says.
   if (had && !had.failed && now - had.at < FRESH_MS) return;
-  const found = await pullsToday({ day, began: dayFrom(now), now, had });
+  const found = await pullsToday({ day, began: midnightOf(now), now, had });
   fs.mkdirSync(path.dirname(PULLS()), { recursive: true });
   fs.writeFileSync(`${PULLS()}.${process.pid}`, JSON.stringify(found));
   replaceFile(`${PULLS()}.${process.pid}`, PULLS());
@@ -2084,10 +2086,12 @@ function writeToday(now, words = null) {
       before = isBefore ? beforeFrom(was, previous, day, headOf(was)?.title) : previous?.before,
       head = facts.says || words !== null ? headOf(written) : null,
       away = wrote[AWAY] && awayOf(written, awayIn(facts.acts, wrote[AWAY], now), docsDir()),
+      better = facts.better(written),
       text = withFront(written, {
         ...facts.front(before, !starts && previous?.here),
         ...(head && { says: head }),
         ...(away && { away }),
+        ...(better && { better }),
         ...(Object.keys(wrote).length > 0 && { wrote }),
       });
     if (text !== was) {

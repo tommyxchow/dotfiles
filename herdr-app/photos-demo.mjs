@@ -108,10 +108,10 @@ const TODAY_WORDS = `**TL;DR**
 - The invoice date holds up work, so answer that first.
 - The menu stops jumping today: one review is left.
 
-## Worth trying now
+## Better now
 
-- [Open an old order](../parcel-dates/plan.md).
-- Press Help beside a full cart. The page opens next to it, and the cart stays.
+- [Every order says when its parcel left](../parcel-dates/plan.md). Open an old one to see the day and the hour.
+- Help opens beside the cart. Press it with a full cart, and nothing in it moves.
 
 ## When you have a few minutes
 
@@ -174,7 +174,7 @@ function today(home, put, scene) {
         { title: "The menu stops jumping when you sign in", link: page("nav-flicker/plan.md"), by: "nav-flicker" },
         { title: "Mail goes out from the shop's own address", by: "invoice-export" },
       ],
-      day: shopDay("midday", { began: dayFrom(Date.now()), picture, page }).day,
+      ...shopDay("midday", { began: dayFrom(Date.now()), picture, page }),
     },
     before = {
       day: theDay(Date.now() - 86_400_000),
@@ -188,6 +188,7 @@ function today(home, put, scene) {
     front = {
       stories,
       day: facts.day,
+      hours: facts.hours,
       went: WENT.map((minutes, i) => [minutes, stories[i % stories.length].title]),
       night: { from: 0, to: 0, shipped: 4, stories: stories.slice(1) },
       working: facts.working,
