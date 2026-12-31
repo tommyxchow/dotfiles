@@ -37,11 +37,12 @@ export const stillDown = () => host.state.shared["tc.words.typed"] ?? [];
 // The notes the Inbox keeps, whichever question they're for.
 export const notes = () =>
   Object.values(host.state.shared["tc.side.answers"].said).flatMap(({ note }) => (note ? [note] : []));
-// Herdr stops what runs too long on a busy computer. Here that's as `at(key, value)` is about to be saved, once, and then all goes on.
-export const stopsAt = (at) => {
-  host.refuseShared = (key) => {
+// Herdr stops what runs too long on a busy computer. Here that's as `at(key, value)` is about to be saved, or right after it with "afterShared", once, and
+// then all goes on.
+export const stopsAt = (at, stops = "refuseShared") => {
+  host[stops] = (key) => {
     if (!at(key)) return;
-    delete host.refuseShared;
+    delete host[stops];
     throw new Error(STOPPED);
   };
 };
@@ -80,3 +81,66 @@ export const hides = (panel) => {
     delete inbox.closeIfLeft;
   };
 };
+
+export const ASKS = "## 7. Which font?\n\n- **a. The old one:** it reads well.\n- **b. The new one:** it's wider.\n";
+export const docWith = (asks) => `# Pick a font\n\nVerdict: needs you: question 7\n\n${asks}`;
+export const docNotes = () =>
+  Object.values(host.state.shared["tc.docs.answers"] ?? {}).flatMap(({ said = {} }) =>
+    Object.values(said).flatMap(({ note }) => (note ? [note] : [])),
+  );
+// One doc that asks something, which Docs shows with the keyboard in its question's box after `opensDoc`, or in one for a comment. `disk` is what there is
+// of it: its `text`, or null with the file gone, whether looking for it and reading it `fails`, and how many `ms` that takes.
+export async function inADoc(it, page, isComment = false) {
+  const disk = { text: docWith(ASKS), fails: false, ms: 20 },
+    { exec, readTextFile } = host.state,
+    path = "/fake/home/.claude/plans/fonts.md";
+  host.state.exec = (command, ...more) =>
+    command === "node"
+      ? exec(command, ...more)
+      : it.answers(disk.ms, () => {
+          if (disk.fails) throw new Error("no shell");
+          const stdout = disk.text === null ? "" : `${it.now - 60_000} ${disk.text.length} ${path}`;
+          return { code: 0, stdout, stderr: "" };
+        });
+  host.state.readTextFile = async (one) => {
+    if (one !== path) return readTextFile(one);
+    if (disk.fails) throw new Error("busy");
+    return disk.text;
+  };
+  const { docs } = page.by;
+  const opensDoc = async () => {
+    if (!docs.view.docs?.length) await it.starts();
+    for (let i = 0; i < 8 && (!i || !docs.view.docs?.length); i++) await it.pass(4000); // The disk can be slow just then.
+    const { view, cx } = docs;
+    view.show(view.docs[0].key, cx);
+    await it.pass(700);
+    if (isComment && !view.comments.box) view.comments.open(view.doc(), 1);
+    const [note] = view.answers.notes.values();
+    if (!isComment) view.answers.writing = { key: note.key, question: note.q.key };
+    (isComment ? view.comments : note).input.focus();
+    cx.notify();
+    await it.pass(200);
+  };
+  return { disk, docs, opensDoc };
+}
+
+export const TEXT = "and tell them about it after that is done, ".repeat(4);
+// Types on, a key every 90 ms, till there's no box to type in or `most` are typed. Gives all that was typed.
+export const typesOn = async (it, typed, most = TEXT.length) => {
+  for (const letter of TEXT.slice(0, most)) {
+    if (!it.keyboard) break;
+    becomes(it, it.keyboard.box.value() + letter);
+    typed += letter;
+    await it.pass(90);
+  }
+  return typed;
+};
+// A doc with the box of its question open, or of a comment, and "Ship " typed in it and kept.
+export const inDoc = (does, isComment) =>
+  inWindow(async (it, page) => {
+    const its = await inADoc(it, page, isComment);
+    await its.opensDoc();
+    becomes(it, "Ship ");
+    await it.pass(1500);
+    await does(it, its);
+  });

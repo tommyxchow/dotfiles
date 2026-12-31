@@ -1,0 +1,81 @@
+// What you type in a doc's question box while Docs starts over and the doc changes: its question got other words, or its note a line from elsewhere.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ASKS, TEXT, becomes, docNotes, docWith, inADoc, inDoc, inWindow, typesOn } from "./last-key.mjs";
+import { host } from "./fake-host.mjs";
+
+for (const [what, from, to] of [
+  ["title", "Which font?", "**Which** font"],
+  ["choices", "it's wider", "it has more room"],
+])
+  for (const fails of [false, true])
+    test(`what you type in a doc's question box goes on with its question where its ${what} got other words meanwhile${fails ? ", which can't be read at first" : ""}`, () =>
+      inDoc(async (it, { disk }) => {
+        Object.assign(disk, { fails, ms: fails ? 20 : 3000, text: docWith(ASKS.replace(from, to)) });
+        it.after(3000, () => (disk.fails = false));
+        await it.starts();
+        await it.pass(20);
+        const typed = await typesOn(it, "Ship ");
+        assert.equal(typed.length, "Ship ".length + TEXT.length, "the keyboard went along");
+        await it.pass(3000);
+        assert.deepEqual([it.keyboard.box.value(), docNotes()], [typed, [typed]]);
+      }));
+
+test("what you type in a doc's question box is kept once beside what came from elsewhere meanwhile", () =>
+  inDoc(async (it, { disk }) => {
+    disk.ms = 3000;
+    await it.starts();
+    await it.pass(20);
+    const now = JSON.stringify(host.state.shared["tc.docs.answers"]);
+    host.state.shared["tc.docs.answers"] = JSON.parse(now.replaceAll('"Ship "', '"Ship it"'));
+    for (const letter of "today") {
+      becomes(it, it.keyboard.box.value() + letter);
+      await it.pass(90);
+    }
+    await it.pass(9000);
+    assert.deepEqual([docNotes(), it.keyboard.box.value()], [["Ship it\ntoday"], "Ship it\ntoday"]);
+  }));
+test("what you type in a doc's question box goes on with its note where a choice you didn't pick got other words", () =>
+  inDoc(async (it, { disk }) => {
+    const all = structuredClone(host.state.shared["tc.docs.answers"]);
+    for (const { said } of Object.values(all)) for (const answer of Object.values(said)) answer.pick = "a";
+    host.state.shared["tc.docs.answers"] = all;
+    await it.pass(100);
+    Object.assign(disk, { ms: 600, text: docWith(ASKS.replace("The new one", "The newer one")) });
+    await it.starts();
+    await it.pass(20);
+    for (const letter of "today") {
+      becomes(it, it.keyboard.box.value() + letter);
+      await it.pass(90);
+    }
+    await it.pass(4000);
+    assert.deepEqual([docNotes(), it.keyboard.box.value()], [["Ship today"], "Ship today"]);
+  }));
+// Two that ask the same can't always be told apart, but what's typed for one never goes into the other's note.
+test("what you type for the second of two questions that ask the same stays out of the first one's note, though its choices got other words", () =>
+  inWindow(async (it, page) => {
+    const { disk, docs, opensDoc } = await inADoc(it, page),
+      its = (kind, color) =>
+        `## Which font?\n\n- **a. The old ${kind}:** it's ${color}.\n- **b. The new ${kind}:** it's not.\n`,
+      goesTo = async (at) => {
+        const note = [...docs.view.answers.notes.values()][at];
+        docs.view.answers.writing = { key: note.key, question: note.q.key };
+        note.input.focus();
+        docs.cx.notify();
+        await it.pass(100);
+      };
+    disk.text = `# Pick a font\n\nVerdict: needs you: two questions\n\n${its("one", "red")}\n${its("two", "blue")}`;
+    await opensDoc();
+    await goesTo(0);
+    becomes(it, "Keep the old");
+    await it.pass(1500);
+    await goesTo(1);
+    becomes(it, "Ship ");
+    await it.pass(1500);
+    Object.assign(disk, { ms: 600, text: disk.text.replace("The new two", "The newer two") });
+    await it.starts();
+    await it.pass(20);
+    becomes(it, "Ship today");
+    await it.pass(5000);
+    assert.deepEqual(docNotes().sort(), ["Keep the old", "Ship today"]);
+  }));

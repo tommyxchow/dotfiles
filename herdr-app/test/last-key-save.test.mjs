@@ -12,6 +12,8 @@ import {
   isSomewhere,
   restarts,
   secondInbox,
+  docNotes,
+  inDoc,
 } from "./last-key.mjs";
 
 for (const ms of [0, 20, 400])
@@ -162,4 +164,15 @@ for (const next of ["the same sidebar", "the other window's", "one that just sta
       if (next.includes("started")) await it.starts();
       await it.pass(3000);
       assert.deepEqual([stillDown(), notes()], [[], ["A x\ny"]]);
+    }));
+for (const stops of ["refuseShared", "afterShared"])
+  test(`what you type in a doc's question box is kept once, with its save stopped right ${stops === "refuseShared" ? "before" : "after"} it`, () =>
+    inDoc(async (it) => {
+      stopsAt((key) => key === "tc.docs.answers", stops);
+      becomes(it, "Ship tod");
+      for (let i = 0; i < 300 && host[stops]; i++) await it.pass(5);
+      assert.ok(!host[stops], "it was stopped");
+      becomes(it, "Ship today");
+      await it.pass(3000);
+      assert.deepEqual(docNotes(), ["Ship today"]);
     }));

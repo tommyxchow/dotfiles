@@ -71,7 +71,6 @@ import { aboutOf } from "./about.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
 import {
-  addTo,
   askedAgain,
   cameBack,
   goneBack,
@@ -133,7 +132,7 @@ import { GOES_MS, NEXT, NO_FILL, Motion, checkOver, lit } from "./shared/motion.
 import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
-import { fieldSend, pencil } from "./shared/own-words.js";
+import { fieldSend, lastKept, pencil } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested, seenOver, typeSize, textStyle } from "./shared/look.js";
@@ -144,6 +143,7 @@ import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNa
 import { sendKeys } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
+import { adds, keepNote, noteKeyOf, noteOf } from "./note-store.js";
 import { hushed } from "./shared/quiet.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -995,17 +995,7 @@ export class Answers {
   }
   // What a question's box has in it: what's written for it and hasn't gone.
   boxed(doc, q) {
-    const answer = answersTo(doc).said[q.key];
-    return isOut(answer) ? "" : (answer?.note ?? "");
-  }
-  // A pick or a note for one that's with its session, which asks again until that has gone or is taken back. False for any other.
-  adds(doc, q, change) {
-    const { said } = answersTo(doc),
-      next = addTo(said[q.key], change);
-    if (!next) return false;
-    keepAnswers(doc, { said: { ...said, [q.key]: { ...next, asked: this.about(doc, q) } } });
-    if (!next.sent) askAgain(doc, false);
-    return true;
+    return noteOf(doc, q.key);
   }
   // Who has what was sent, as it's called now.
   holder(doc, answer) {
@@ -1360,6 +1350,7 @@ export class Answers {
             key: note.q.key,
             words: input.value(),
             read: note.read,
+            asked: knownBy(asSidebar(note.q)),
             held: this.stands?.(),
           };
         });
@@ -1405,14 +1396,22 @@ export class Answers {
     }
   }
 
-  // The note typed in as Docs was reloaded goes on. For a question that's gone meanwhile, what was kept stays with it.
+  // The note typed in as Docs was reloaded goes on, with its question written another way too. For one that's gone, what was kept stays with it.
   typeOn(doc, typed) {
+    const { was } = typed;
+    if (!sendUnderWay(doc)) reword(doc);
     this.ready(doc);
-    const { key, words: had } = typed.was,
+    const questions = questionsIn(doc),
+      at = noteKeyOf(doc, was),
+      // With no note there was nothing to go along. Two that ask the same can't be told apart.
+      alike = was.asked ? questions.filter((q) => isReworded(was.asked, asSidebar(q)) || isAlike(was.asked, q)) : [],
+      key = questions.some((q) => q.key === at) || was.words.trim() || alike.length !== 1 ? at : alike[0].key,
       note = this.notes.get(this.noteKey(doc, { key })),
       kept = this.boxed(doc, { key }),
-      isBehind = typed.input.value() === had && kept !== had; // It went, or was reworded elsewhere, meanwhile.
+      had = lastKept(was, kept),
+      isBehind = typed.input.value() === had && kept !== had; // It went, or was changed elsewhere, meanwhile.
     if (isBehind) setWords(typed.input, kept);
+    Object.assign(was, { key, words: isBehind ? kept : had, tried: null }); // For another start before the keyboard is back.
     if (note) {
       this.writing = { key: note.key, question: key };
       note.focused = keeps.has(typed);
@@ -1425,8 +1424,8 @@ export class Answers {
         if (words !== this.boxed(note.doc, { key }))
           Object.assign(note, {
             typed: Date.now(),
-            had: isBehind ? kept : had,
-            read: typed.was.read, // Its question can have other words since the reload.
+            had: was.words,
+            read: was.read, // Its question can have other words since the reload.
             filled: Boolean(words.trim()),
           });
       },
@@ -1489,20 +1488,20 @@ export class Answers {
   }
   keepNote(doc, q, note) {
     if (!note.typed) return;
-    const { read } = note;
-    note.typed = 0;
-    if (this.barSaid?.key === doc.key)
-      this.barSaid.said[q.key] = { ...this.barSaid.said[q.key], note: note.input.value() }; // As `pick` does.
-    const kept = answersTo(doc).said[q.key],
-      value = typedOver(kept?.sent ? null : kept?.note, note.had, note.input.value());
-    note.had = note.input.value();
-    if (this.adds(doc, q, { note: value, read })) return;
-    if (!kept?.sent) say(doc, q, { note: value, read, returned: false, asked: this.about(doc, q) });
-    // The sidebar sent the answer while this was being typed, so the note still has to go.
-    else if (value.trim() !== (kept.note ?? "").trim()) {
-      say(doc, q, { note: value, read, words: null, sent: null, back: false });
-      askAgain(doc);
-    }
+    const { read } = note,
+      words = note.input.value(),
+      had = lastKept({ words: note.had, tried: note.tried }, noteOf(doc, q.key));
+    if (this.barSaid?.key === doc.key) this.barSaid.said[q.key] = { ...this.barSaid.said[q.key], note: words }; // As `pick` does.
+    // Herdr can stop this on a busy computer. They count as typed until they're kept, and ones that were kept aren't added again.
+    const was = note.back?.was, // For whoever goes on with them after another reload.
+      over = (now) => {
+        const as = typedOver(now, had, words);
+        for (const one of [note, was]) if (one) one.tried = [...(one.tried ?? []), { as, words }].slice(-8);
+        return as;
+      };
+    keepNote(doc, q.key, { over, read, asked: knownBy(asSidebar(q)) });
+    if (was) Object.assign(was, { words, tried: null });
+    Object.assign(note, { typed: 0, had: words, tried: null });
   }
   // Lets go of an answer that stayed behind. As with a comment, its place says so until Undo or the doc is left, and that
   // follows its question as the answer would have.
@@ -1575,7 +1574,7 @@ export class Answers {
       return;
     this.failures.delete(doc.key);
     if (this.barSaid?.key === doc.key) this.barSaid.said[q.key] = { ...this.barSaid.said[q.key], pick }; // You just saw yourself do it.
-    if (this.adds(doc, q, { pick, read: readInDoc(asSidebar(q)) })) return;
+    if (adds(doc, q.key, { pick, read: readInDoc(asSidebar(q)) }, knownBy(asSidebar(q)))) return;
     say(doc, q, {
       pick,
       read: readInDoc(asSidebar(q)),
