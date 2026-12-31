@@ -8,7 +8,7 @@
 
 import { SEND_LIMIT } from "./doc-answers.js";
 import { CANT_TELL, chatAt, chatOnceUp, deliver, isHeld, isStillIn, isLate, onItsWay, waitsIn } from "./deliver.js";
-import { called, isHq } from "./hq.js";
+import { called, isHq } from "./session-name.js";
 import { panes, read, setShared, shared, spaces, terminals } from "./one-read.js";
 import { projectIn, projectOf, spaceOf } from "./projects.js";
 import { sessionName } from "./sessions.js";

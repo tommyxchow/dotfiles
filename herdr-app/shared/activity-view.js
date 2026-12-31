@@ -14,7 +14,7 @@ import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { hung, textButton } from "./buttons.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
-import { called, toldAs } from "./hq.js";
+import { called, toldAs } from "./session-name.js";
 import { linkTip } from "./link-says.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";

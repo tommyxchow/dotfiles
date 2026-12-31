@@ -9,7 +9,7 @@ import { terminals } from "./one-read.js";
 import { appIcon } from "./app-icon.js";
 import { hasMark } from "./program-mark.js";
 import { goToSession } from "./doc-session.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { textEm, textPx } from "./lines.js";
 import { ICON, TEXT } from "./look.js";
 import { END_MOST, pretty } from "./pretty.js";

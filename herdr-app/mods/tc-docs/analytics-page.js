@@ -63,7 +63,7 @@ import { clock, count, thousands } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { pressPage } from "./shared/docs-open.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { TEXT, typeSize, textStyle, titleLine } from "./shared/look.js";
 import { lights, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";

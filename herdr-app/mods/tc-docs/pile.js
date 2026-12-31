@@ -11,7 +11,7 @@ import { sessionFinder } from "./shared/doc-session.js";
 import { asksNow } from "./shared/docs-page.js";
 import { daysAgo, clock } from "./shared/format.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { state } from "./store.js";
 
 const RANK = { stopped: 0, working: 1, closed: 2 };

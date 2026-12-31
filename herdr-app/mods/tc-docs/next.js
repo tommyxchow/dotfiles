@@ -12,7 +12,7 @@ import { questionsIn, missedSome } from "./questions.js";
 import { ownAnswers, useWords } from "./shared/answer-text.js";
 import { asName, shownLetter } from "./shared/decision.js";
 import { count } from "./shared/format.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { plain } from "./shared/markdown.js";
 
 // A doc that says anywhere that something in it is for good, in the ways a writer puts it. One caught by

@@ -7,7 +7,7 @@ import { ANSWERS } from "./doc-answers.js";
 import { panes, read, terminals } from "./one-read.js";
 import { slash } from "./doc-paths.js";
 import { isToday } from "./docs-page.js";
-import { isHq } from "./hq.js";
+import { isHq } from "./session-name.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";
 

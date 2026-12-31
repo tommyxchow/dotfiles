@@ -10,7 +10,7 @@ import { toldKept } from "./tell.js";
 import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";
-import { isHq } from "./hq.js";
+import { isHq } from "./session-name.js";
 import { idleShells } from "./idle-shells.js";
 import { LISTENS } from "./own-keys.js";
 import { MOD } from "./pages.js";

@@ -74,7 +74,7 @@ import { LINE_HIGH, LINE_TALL, ROW, TEXT, textStyle } from "./shared/look.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { isHq } from "./shared/hq.js";
+import { isHq } from "./shared/session-name.js";
 import { terminals } from "./shared/one-read.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
 import {

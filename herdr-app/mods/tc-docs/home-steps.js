@@ -15,7 +15,7 @@ import { STEPS } from "./shared/steps.js";
 import { columnNames, columnsRoom, ringAt, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { RING, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { isLoud, taskWords, whoWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
 import { trade } from "./shared/row-end.js";

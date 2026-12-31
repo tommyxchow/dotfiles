@@ -38,7 +38,7 @@ import {
   take,
   writeDrafts,
 } from "./drafts.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 
 // Up to this many letters each key's words are kept at once. Reading more takes longer than a key may, so those wait for a pause.
 const AT_ONCE = 200_000,

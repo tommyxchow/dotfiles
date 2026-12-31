@@ -95,7 +95,7 @@ import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { HELD, NEXT, PICK, drawRow, isStill, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { changeIn } from "./shared/titles.js";
 import {
   TO_SESSION,

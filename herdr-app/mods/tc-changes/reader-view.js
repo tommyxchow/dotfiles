@@ -76,7 +76,7 @@ import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysAt } from "./shared/stays-down.js";
 import { chooses, copiesPlainly, pretty } from "./shared/pretty.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 

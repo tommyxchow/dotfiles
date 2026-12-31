@@ -24,7 +24,7 @@ import { tipOn } from "./tip.js";
 import { Waits } from "./waits.js";
 import { failSign } from "./notice.js";
 import { pretty } from "./pretty.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { pullSize } from "./work-rows.js";
 
 const FIX = "Fix it";

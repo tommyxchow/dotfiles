@@ -1,11 +1,11 @@
-// Tests for who.js, and for a session's name in plain words (titles.js and hq.js). Run: node --test herdr-app/shared/who.test.mjs
+// Tests for who.js, and for a session's name in plain words (titles.js and session-name.js). Run: node --test herdr-app/shared/who.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { host, loadMod } from "../test/fake-host.mjs";
 
 const { WORN, breedOf } = await loadMod("../shared/worn.js"),
   { plainly } = await loadMod("../shared/titles.js"),
-  { called, toldAs } = await loadMod("../shared/hq.js"),
+  { called, toldAs } = await loadMod("../shared/session-name.js"),
   { besides, breedAt, dressedAs, namesOf, putFirst, wearsAt, whoIs, wornIn } = await loadMod("../shared/who.js"),
   agent = { name: "Claude Code", key: "claude", agent: true },
   here = (...terminals) => {

@@ -3,7 +3,7 @@
 
 import { dayOf } from "./activity.js";
 import { toldKept } from "./tell.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { count, thousands } from "./format.js";
 import { MARKS } from "./work-states.js";
 

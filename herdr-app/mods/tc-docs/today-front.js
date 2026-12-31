@@ -12,7 +12,7 @@ import { isAbout } from "./shared/activity.js";
 import { isDrawn } from "./shared/worn.js";
 import { changeOf } from "./shared/work-rows.js";
 import { openChange } from "./shared/open-changes.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { startButton } from "./home-parts.js";
 import { Pointed, dayColumns, hue } from "./shared/charts.js";
 import { lengthOn } from "./shared/clip-mark.js";

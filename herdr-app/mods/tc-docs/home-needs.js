@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { machines, run, shared } from "herdr";
-import { isHq } from "./shared/hq.js";
+import { isHq } from "./shared/session-name.js";
 import { terminals } from "./shared/one-read.js";
 import { glow } from "./glow.js";
 import { answerRows } from "./answer-rows.js";

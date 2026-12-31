@@ -63,7 +63,7 @@ export const DOCS_ICONS = "mods/tc-docs";
 export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;
 // HQ while an agent runs in it. The label outlives the session, so a shell left behind there doesn't count.
-export { isHq } from "./shared/hq.js";
+export { isHq } from "./shared/session-name.js";
 export { nameOf, spoken } from "./shared/titles.js";
 // A session's last words, not Claude Code's count of the commands it left running.
 export const sayOf = (k) => {

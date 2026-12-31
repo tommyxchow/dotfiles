@@ -12,7 +12,7 @@ import { running } from "./shared/asked-now.js";
 import { switchPx, switcher } from "./shared/buttons.js";
 import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/session-name.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";

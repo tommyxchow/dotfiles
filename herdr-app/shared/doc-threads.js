@@ -2,7 +2,7 @@
 // first as `on.re`, so it's kept, waits and goes as they all do. Only what comes back is here, on its own, so nothing that arrives writes over
 // what you're typing.
 
-import { called, isHq } from "./hq.js";
+import { called, isHq } from "./session-name.js";
 import { read, shared, terminals, write } from "./one-read.js";
 import { sessionName } from "./sessions.js";
 import { dressedAs, wornIn } from "./who.js";

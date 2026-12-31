@@ -18,7 +18,7 @@ import { panelKeys, lightsWords } from "./motion.js";
 import { pretty } from "./pretty.js";
 import { tipOn } from "./tip.js";
 import { awayState, isAway } from "./tell-outside.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { accountOf, hqAccount, local } from "./account.js";
 import { terminals } from "./one-read.js";
 import { same } from "./lists.js";

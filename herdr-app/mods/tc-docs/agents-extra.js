@@ -5,7 +5,7 @@ import { dayOf } from "./shared/activity.js";
 import { openActivity } from "./shared/docs-open.js";
 import { clock } from "./shared/format.js";
 import { harnessOf } from "./shared/harness.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { foldArrow } from "./shared/motion.js";
 import { taskWords } from "./shared/names.js";
 import { terminals } from "./shared/one-read.js";

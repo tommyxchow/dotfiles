@@ -16,7 +16,7 @@ import { openActivity } from "./shared/docs-open.js";
 import { dayOf as dateOf, waitsFor, newestOnTop, unanswered } from "./shared/activity.js";
 import { after } from "./shared/asked-settled.js";
 import { clock, day, daysAgo } from "./shared/format.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
 import { LEAD_TALL, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";

@@ -17,7 +17,7 @@ import { hasMark } from "./program-mark.js";
 import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
 import { dressedAs } from "./who.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 
 export const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
 export const basename = (path) =>

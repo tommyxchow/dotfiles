@@ -10,7 +10,7 @@ import { fileOf, follow, linkName } from "./shared/activity-view.js";
 import { lowButton, textButton } from "./shared/buttons.js";
 import { day } from "./shared/format.js";
 import { sentences } from "./shared/gist.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { cardIcon, questionCard } from "./shared/inbox-cards.js";
 import { linkTip } from "./shared/link-says.js";
 import { textPx } from "./shared/lines.js";

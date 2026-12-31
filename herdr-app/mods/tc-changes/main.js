@@ -306,7 +306,7 @@ import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { earlier, giveBack, lendTo, reads, trying } from "./shared/carry-on.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";

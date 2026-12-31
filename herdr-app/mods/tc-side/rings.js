@@ -2,7 +2,7 @@
 // while another app is in front the system says it too. An agent stopped on a prompt has both already, from Herdr and tc-notice.
 
 import { focused, playSound, settings, window } from "herdr";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { isBack, tellOutside, wasAway } from "./shared/tell-outside.js";
 
 // The board, the docs and the answers already sent are each read a moment after Herdr starts, and nothing in them is new.

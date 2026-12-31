@@ -17,7 +17,7 @@ import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { ICON, LINE_HIGH, LINE_TALL, TEXT, typeSize, textStyle } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { fullBar } from "./full-bar.js";
-import { called, toldAs } from "./hq.js";
+import { called, toldAs } from "./session-name.js";
 import { wholeSentences } from "./last-words.js";
 import { openDoc } from "./docs-open.js";
 import { day } from "./format.js";

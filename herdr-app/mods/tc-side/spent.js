@@ -7,7 +7,7 @@ import { terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
 import { dayOf } from "./shared/activity.js";
 import { SPENT } from "./shared/spent.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { tell, wake } from "./shared/tell.js";
 import { nameOf } from "./parts.js";
 import { warn } from "./tc.js";

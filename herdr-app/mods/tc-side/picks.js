@@ -6,7 +6,7 @@ import { aloneNow, namesInCloud } from "./cloud.js";
 import { isWorkedOn, steadyAtWork } from "./shared/at-work.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
 import { DOZES } from "./shared/figure.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/session-name.js";
 import { asGrouped, shownPick } from "./shared/pick-rows.js";
 import { changeSays, picksNow } from "./shared/picked.js";
 import { tell, tellKept, told, toldKept } from "./shared/tell.js";

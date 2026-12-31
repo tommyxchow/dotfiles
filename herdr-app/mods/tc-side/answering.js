@@ -59,7 +59,7 @@ import {
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/doc-paths.js";
 import { logDecision } from "./shared/decided.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { capital, isHq, shownLetter } from "./shared/decision.js";
 import {

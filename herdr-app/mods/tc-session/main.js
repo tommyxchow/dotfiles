@@ -17,7 +17,7 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { openDoc } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, dress, isDark, lookOf } from "./shared/look.js";
 import { Motion } from "./shared/motion.js";

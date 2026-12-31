@@ -11,7 +11,7 @@ import { accountOf } from "./shared/account.js";
 import { appIcon } from "./shared/app-icon.js";
 import { shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, cardWidth, lookOf, textStyle } from "./shared/look.js";
 import { openMenu, shaded } from "./shared/open-menu.js";

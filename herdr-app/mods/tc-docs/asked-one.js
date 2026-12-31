@@ -9,7 +9,7 @@ import { fileOf, linkName } from "./shared/activity-view.js";
 import { hung, isTwice, textButton } from "./shared/buttons.js";
 import { workingInCloud } from "./shared/cloud-row.js";
 import { daysAgo } from "./shared/format.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/session-name.js";
 import { STALE_MS } from "./shared/home-data.js";
 import { LETTER } from "./shared/choice-letter.js";
 import { isHqsNow, isWorkedOn } from "./shared/at-work.js";

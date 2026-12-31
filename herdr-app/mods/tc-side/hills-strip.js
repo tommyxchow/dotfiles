@@ -26,7 +26,7 @@ import { told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { MARK, beatOf, bodyIn, drawnAs, figure, headOf } from "./hills-crew.js";
 import { STEP, HillsMoves, paceAt } from "./hills-moves.js";
 import { HQ_WEARS, isAnimal, isFlying } from "./shared/worn.js";

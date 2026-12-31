@@ -12,7 +12,7 @@ import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } fro
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
 import { hiddenRepos, hideRepo, showRepo } from "./shared/hidden-repos.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { openPage, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";

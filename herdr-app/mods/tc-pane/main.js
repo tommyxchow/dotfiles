@@ -24,7 +24,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
-import { isHq } from "./shared/hq.js";
+import { isHq } from "./shared/session-name.js";
 import { hasMark, programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";

@@ -107,7 +107,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { inboxAsks } from "./onward.js";
 import { isResting } from "./shared/at-rest.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/session-name.js";
 import { clock, count } from "./shared/format.js";
 import { PICKS_WAIT } from "./shared/lessons.js";
 import { textPx } from "./shared/lines.js";

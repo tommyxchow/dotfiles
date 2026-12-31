@@ -4,7 +4,7 @@
 import { focused } from "herdr";
 import { div } from "gpui-kit";
 import { whoHas } from "./failures.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { computer } from "./leave.js";
 import { hiddenRepos, repoName } from "./hidden-repos.js";
 import { isChangeShown, openChange } from "./open-changes.js";

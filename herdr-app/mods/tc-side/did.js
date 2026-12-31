@@ -12,7 +12,7 @@ import { notify } from "herdr";
 
 import { chatAt, deliver, hasArrived, SAID_MS } from "./shared/deliver.js";
 import { reads, takeOver } from "./shared/carry-on.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/session-name.js";
 import { terminals } from "./shared/lists.js";
 import { read, shared, write } from "./shared/one-read.js";
 import { checkIt, isChecked, noteOn } from "./shared/request-do.js";

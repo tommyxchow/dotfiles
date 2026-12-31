@@ -188,7 +188,7 @@ import { COPY_PX, copyMark } from "./shared/select.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { keptPage, pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
-import { called, toldAs } from "./shared/hq.js";
+import { called, toldAs } from "./shared/session-name.js";
 import { FACT, LEAVE, readFact } from "./shared/leave.js";
 import { closeBoxes, nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { PICKS_WAIT } from "./shared/lessons.js";

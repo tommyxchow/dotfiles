@@ -4,7 +4,7 @@
 
 import { focused } from "herdr";
 import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
-import { isHq } from "./hq.js";
+import { isHq } from "./session-name.js";
 import { idleShells } from "./idle-shells.js";
 import { read, spaces } from "./one-read.js";
 import { toldKept } from "./tell.js";

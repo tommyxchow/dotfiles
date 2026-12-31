@@ -2,7 +2,7 @@
 
 import { subject } from "./gist.js";
 import { day } from "./format.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 
 // Reads write nothing under .git, which the folder's watch would see.
 export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];

@@ -21,7 +21,7 @@ import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
 import { Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { paneName } from "./shared/tab.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq } from "./shared/session-name.js";
 import { dressedAs } from "./shared/who.js";
 
 // The sessions it lists: enough to find an old one, few enough to take in at once.

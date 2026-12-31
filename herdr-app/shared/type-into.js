@@ -6,7 +6,7 @@ import { closeOverlay, focused, layout, notify, openOverlay, run, settings } fro
 import { terminals } from "./one-read.js";
 import { heldPicture } from "./clip-image.js";
 import { goToSession } from "./doc-session.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { keyless } from "./send.js";

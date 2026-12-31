@@ -14,7 +14,7 @@ import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { hasMark, programMark } from "./program-mark.js";
 import { projectOf } from "./projects.js";
-import { called, isHq } from "./hq.js";
+import { called, isHq } from "./session-name.js";
 import { fallbackName, ownTitle } from "./titles.js";
 import { dressedAs, inLine, namesOf } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";

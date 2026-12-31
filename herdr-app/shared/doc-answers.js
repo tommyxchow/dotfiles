@@ -1,7 +1,7 @@
 // What was picked for each doc's questions, kept once, so the Docs page and the sidebar's
 // Inbox show the same answer and never send it twice.
 
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { read, write } from "./one-read.js";
 import { readForAll } from "./read-words.js";
 

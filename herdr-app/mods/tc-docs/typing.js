@@ -8,7 +8,7 @@ import { iconButton, solidButton } from "./shared/buttons.js";
 import { boxOf, inTheWay } from "./shared/deliver.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { named, namedPx, programAt } from "./shared/session-line.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { FLOAT_PAD, TEXT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
 export { typeInto } from "./shared/type-into.js";
 

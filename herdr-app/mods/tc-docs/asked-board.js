@@ -6,7 +6,7 @@
 import { newestOnTop, unanswered, waitsFor } from "./shared/activity.js";
 import { endOf } from "./shared/cloud-row.js";
 import { duration } from "./shared/format.js";
-import { isHq } from "./shared/hq.js";
+import { isHq } from "./shared/session-name.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { projectIn } from "./shared/projects.js";
 import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.js";

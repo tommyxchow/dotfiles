@@ -4,7 +4,7 @@
 // NAME_FIRST turns that round, so the two can be compared: `herdr-app do tc-docs.names=first`, and `names=task` puts it back. It goes with
 // everything under `isNameFirst` once one of them is picked.
 
-import { called, isHq } from "./hq.js";
+import { called, isHq } from "./session-name.js";
 import { inProject } from "./projects.js";
 import { read, terminals, write } from "./one-read.js";
 import { HQ_WEARS, WORN, breedOf, characterOf, coatOf, thingOf } from "./worn.js";

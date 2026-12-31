@@ -39,7 +39,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
 
 ## Its name, icon and animal
 
-- **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/hq.js`. The name
+- **A session's name is in plain words wherever a person reads it**, `calm-antivirus` as "Calm antivirus", through `called` in `shared/session-name.js`. The name
   itself stays in all that is sent, matched or searched, and `toldAs` is for words to an agent. `shared/who.js` puts the two names together: the task
   first with the character quiet beside it, where none of the task's words go for it. `do tc-docs.names=first` turns that round, and `names=task` puts it back.
   The agents list in the sidebar leaves the character out, since you seldom need it at a glance: its drawing is in the row, and the card has its name.

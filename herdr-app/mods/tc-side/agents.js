@@ -121,7 +121,7 @@ import {
 } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard, goalOf as leadOf } from "./shared/agent-card.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { appIcon } from "./shared/app-icon.js";
 import { agentIcon, rowAnimal } from "./shared/plays.js";
 import { asleep } from "./shared/figure.js";

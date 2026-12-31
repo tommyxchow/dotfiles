@@ -11,7 +11,7 @@ import { harnessIcon } from "./app-icon.js";
 import { byText } from "./by-text.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { REASON_LINES, asName, capital, pickSays, shownLetter } from "./decision.js";
-import { called } from "./hq.js";
+import { called } from "./session-name.js";
 import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
 import { choiceLines, RECOMMENDED } from "./choice-row.js";

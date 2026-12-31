@@ -6,7 +6,7 @@ import { ANSWERS, MOVED, goingAnywhere, keyNow, waitsOf } from "./doc-answers.js
 import { THREADS, answersOn, forgetGone, rootOf } from "./doc-threads.js";
 import { day } from "./format.js";
 import { hash, inShort as cutShort, plain } from "./markdown.js";
-import { isHq } from "./hq.js";
+import { isHq } from "./session-name.js";
 import { forgetCopy, read, shared, terminals, write } from "./one-read.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:

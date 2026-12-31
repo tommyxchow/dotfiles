@@ -474,7 +474,7 @@ import {
 } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { called } from "./shared/hq.js";
+import { called } from "./shared/session-name.js";
 import { fewOf, clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
