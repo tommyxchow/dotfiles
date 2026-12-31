@@ -1,12 +1,12 @@
-// Tests for what drives and sails by itself in the hills (town-road.js). Run: node --test herdr-app/mods/tc-side/town-road.test.mjs
+// Tests for what drives and sails by itself in the hills (hills-road.js). Run: node --test herdr-app/mods/tc-side/hills-road.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { RIM, TRAFFIC, carWheels, onWheel, trafficAt } = await import("./town-road.js");
-const { WHEELS } = await import("./town-sky.js");
-const { clearOf, placed } = await loadMod("tc-side/town-alive.js"),
-  { sceneOf } = await loadMod("tc-side/town-scene.js");
+const { RIM, TRAFFIC, carWheels, onWheel, trafficAt } = await import("./hills-road.js");
+const { WHEELS } = await import("./hills-sky.js");
+const { clearOf, placed } = await loadMod("tc-side/hills-alive.js"),
+  { sceneOf } = await loadMod("tc-side/hills-scene.js");
 const { DEEP_IN, FAR_OUT } = await import("../../draw-sky.mjs");
 const at = (hour, month = 11) => new Date(2026, month, 22, hour).getTime(),
   WIDTHS = [160, 200, 240, 320],

@@ -1,13 +1,13 @@
-// Tests for town-roam.js. Run: node --test herdr-app/mods/tc-side/town-roam.test.mjs
+// Tests for hills-roam.js. Run: node --test herdr-app/mods/tc-side/hills-roam.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { AT_SEA, OFTEN, Roam, SMALL, SPOTS, landIn, spotsIn } = await loadMod("tc-side/town-roam.js"),
-  { goesFar, trickAt, trickOf } = await loadMod("tc-side/town-tricks.js"),
-  { asideIn, cellsIn } = await loadMod("tc-side/town-scene.js"),
-  { LAND, ROAD, SEA, groundAt } = await loadMod("tc-side/town-bay.js"),
-  { SIZES } = await import("../../shared/town-sizes.js"),
+const { AT_SEA, OFTEN, Roam, SMALL, SPOTS, landIn, spotsIn } = await loadMod("tc-side/hills-roam.js"),
+  { goesFar, trickAt, trickOf } = await loadMod("tc-side/hills-tricks.js"),
+  { asideIn, cellsIn } = await loadMod("tc-side/hills-scene.js"),
+  { LAND, ROAD, SEA, groundAt } = await loadMod("tc-side/hills-bay.js"),
+  { SIZES } = await import("../../shared/hills-sizes.js"),
   { HQ_WEARS, LOOKS, isFlying } = await import("../../shared/worn.js");
 const WIDTHS = [240, 300, 368, 440, 576, 760],
   ROOM = 24, // What the pointer has to hit, at least.

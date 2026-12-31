@@ -2320,7 +2320,7 @@ test("what went live since you last opened the card has a dot, and the first car
 // Early in the afternoon, so neither the sky nor the date turns while a test steps ahead.
 const atOne = (t) => t.mock.timers.enable({ apis: ["Date"], now: new Date().setHours(13, 0, 0, 0) });
 // Three things that shipped today.
-const town = () => {
+const hills = () => {
   const noon = new Date().setHours(12, 0, 0, 0);
   return {
     log: [
@@ -2380,7 +2380,7 @@ test("a picture the sidebar finds for an entry has its thumbnail cut before its 
 });
 test("on a day with more than yesterday the card says so beside a rocket, which goes up as it opens and again on a press", async (t) => {
   atOne(t);
-  const { log } = town(),
+  const { log } = hills(),
     noon = new Date().setHours(12, 0, 0, 0),
     before = [24, 25, 48].map((hours) => shippedAt(`y${hours}`, noon - hours * 3_600_000, `fix: a ${hours}`)),
     { side, row, restOn, cx, pass, beat } = await sidebar({
@@ -2434,9 +2434,9 @@ const measured = ({ side, cx }, tall) => {
   ])
     find(side.render(cx), `${id}-size`).handlers.on_size_change({ height }, cx);
 };
-test("the small town stands at the sidebar's bottom however long the list is, with HQ and who runs now, and its houses open no card of the same town", async (t) => {
+test("the hills stand at the sidebar's bottom however long the list is, with HQ and who runs now, and a press on them opens no card of the same hills", async (t) => {
   atOne(t);
-  const list = town(),
+  const list = hills(),
     one = await sidebar({
       ...list,
       terminals: [hq, worker("nav"), rested("menu")],
@@ -2445,11 +2445,11 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
     { row, side, cx, settle, restOn } = one;
   measured(one, 900);
   row("hq-shipped");
-  assert.ok(row("town-pet-nav") && row("town-pet-menu"));
-  assert.ok(row("town-pet-hq"), "as at the head of Home's line");
-  localStorage.removeItem("town.said");
+  assert.ok(row("hills-pet-nav") && row("hills-pet-menu"));
+  assert.ok(row("hills-pet-hq"), "as at the head of Home's line");
+  localStorage.removeItem("hills.said");
   side.agents.strip.tick(cx, { log: [], scrolled: 0 });
-  assert.equal(text(row("town-says")), "I need you: 197");
+  assert.equal(text(row("hills-says")), "I need you: 197");
   // Minimized for a while, in which one shipped.
   one.fire();
   one.beat();
@@ -2459,24 +2459,24 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
   one.fire();
   t.mock.timers.tick(3000);
   one.beat();
-  assert.equal(text(row("town-says")), "1 shipped while you were away");
-  const { on_hover, on_click } = row("town-strip").handlers;
-  assert.deepEqual([on_hover, row("row-town-shipped"), typeof on_click], [undefined, null, "function"]);
-  assert.equal(style(find(side.render(cx), "town-strip-all"), "h"), 168);
+  assert.equal(text(row("hills-says")), "1 shipped while you were away");
+  const { on_hover, on_click } = row("hills-strip").handlers;
+  assert.deepEqual([on_hover, row("row-hills-shipped"), typeof on_click], [undefined, null, "function"]);
+  assert.equal(style(find(side.render(cx), "hills-strip-all"), "h"), 168);
 });
 
 // Herdr rounds a filled box out to whole pixels and cuts a drawn picture at the fraction, so where the panel ended on one the land was a pixel
 // narrower than the ground under the rings (Tommy, 12/28).
 test("the hills, the ground under the rings and their panel end on one whole pixel, at any zoom and width", async (t) => {
   atOne(t);
-  const { groundUnder } = await loadMod("tc-side/town-strip.js"),
+  const { groundUnder } = await loadMod("tc-side/hills-strip.js"),
     { FRAME, insideOf, sidePanel } = await loadMod("../shared/frame.js"),
     { div } = await import("gpui-kit");
   for (const pane_gaps of [true, false])
     for (const zoom of [1, 1.1, 1.25, 1.5, 2])
       for (const width of [355, 445.2, 462, 463]) {
-        const one = await sidebar({ ...town(), width, settings: { zoom }, layoutOptions: { pane_gaps } }),
-          land = find(one.side.render(one.cx), "town-strip-all"),
+        const one = await sidebar({ ...hills(), width, settings: { zoom }, layoutOptions: { pane_gaps } }),
+          land = find(one.side.render(one.cx), "hills-strip-all"),
           wide = insideOf(width),
           says = `${width} wide, zoom ${zoom}, gaps ${pane_gaps}`;
         assert.equal(style(land, "w"), wide, says);
@@ -2490,11 +2490,11 @@ test("the hills, the ground under the rings and their panel end on one whole pix
       }
 });
 
-test("a session Herdr says has an error, or is in no state we know, stands in the small town like any other", async (t) => {
+test("a session Herdr says has an error, or is in no state we know, stands in the small hills like any other", async (t) => {
   atOne(t);
   for (const status of ["error", "unknown"]) {
     const one = await sidebar({
-      ...town(),
+      ...hills(),
       terminals: [hq, worker("nav", { status }), rested("menu")],
       agents: [
         { ...rested("menu"), status, pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", seq: 2 },
@@ -2502,7 +2502,7 @@ test("a session Herdr says has an error, or is in no state we know, stands in th
     });
     measured(one, 900);
     one.row("hq-shipped");
-    assert.ok(one.row("town-pet-nav") && one.row("town-pet-menu"), status);
+    assert.ok(one.row("hills-pet-nav") && one.row("hills-pet-menu"), status);
   }
 });
 
@@ -2510,7 +2510,7 @@ test("a session in the hills says in a tooltip what it makes and how it stands, 
   atOne(t);
   // One of the land, since those of the sea are out in the bay, at the edge.
   const one = await sidebar({
-      ...town(),
+      ...hills(),
       terminals: [hq, worker("nav", { labels: { "tc.character": "wolf" } }), rested("menu")],
     }),
     { row, side, cx, settle, restOn } = one;
@@ -2523,30 +2523,30 @@ test("a session in the hills says in a tooltip what it makes and how it stands, 
   restOn("agent-nav");
   assert.match(text(row("agent-nav-inside")), /Fix the nav/, "the full card stays on its row");
   // Over whoever it's about there's a tooltip, with no more than who it is, what it's making and how it stands.
-  assert.match(row("town-pet-nav-face").tip, /^Nav\nFix the nav\nNothing new$/);
+  assert.match(row("hills-pet-nav-face").tip, /^Nav\nFix the nav\nNothing new$/);
   host.ran.length = 0;
-  row("town-pet-nav").handlers.on_click({}, { ...cx, stop_propagation() {} });
+  row("hills-pet-nav").handlers.on_click({}, { ...cx, stop_propagation() {} });
   const went = JSON.stringify(host.ran);
   host.ran.length = 0;
   row("agent-nav").handlers.on_click({}, { ...cx, stop_propagation() {} });
   assert.ok(went.includes("nav"));
   assert.equal(went, JSON.stringify(host.ran), "where a click on its row goes");
-  row("town-pet-nav").handlers.on_mouse_down({ position: { x: 5, y: 5 } }, { ...cx, stop_propagation() {} });
+  row("hills-pet-nav").handlers.on_mouse_down({ position: { x: 5, y: 5 } }, { ...cx, stop_propagation() {} });
   const [, menu] = host.ran.findLast(([name]) => name === "openOverlay");
   assert.deepEqual(menu.props.target, { address: "nav", doc: "C:/docs/nav/plan.md", pinned: false });
 });
 
-// Lays the sidebar out in `total` px, under `agents` px of agents, until nothing moves any more: the town takes its place first, and the list
-// has the rest. Says how high the town is, and how many rows of Activity there are over it.
+// Lays the sidebar out in `total` px, under `agents` px of agents, until nothing moves any more: the hills take their place first, and the list
+// has the rest. Says how high the hills are, and how many rows of Activity there are over it.
 const placeIn = (one, total, agents) => {
   const { side, cx, fire } = one,
-    townTall = (root) => style(find(root, "town-strip-all"), "h") ?? 0;
+    hillsTall = (root) => style(find(root, "hills-strip-all"), "h") ?? 0;
   let root;
   for (let i = 0; i < 6; i++) {
     root = side.render(cx);
     const size = (id, height) => find(root, `${id}-size`)?.handlers.on_size_change({ height }, cx);
     size("sheet-agents-part", total + TOP);
-    size("sheet-agents-room", total - townTall(root));
+    size("sheet-agents-room", total - hillsTall(root));
     size("agents-rows", agents);
     for (const { id, heading } of side.sections.laid) if (heading) size(id.replace(" ", "-"), 28);
     size("rows-activity", 28 * ((side.sections.fits?.activity ?? 7) + 1) + ROWS_END);
@@ -2554,41 +2554,41 @@ const placeIn = (one, total, agents) => {
     fire();
   }
   root = side.render(cx);
-  return { town: townTall(root), rows: side.sections.fits?.activity };
+  return { hills: hillsTall(root), rows: side.sections.fits?.activity };
 };
 const { TOP } = await loadMod("tc-side/top-heading.js"),
   ROWS_END = (await loadMod("tc-side/parts.js")).underRows("line"),
-  { HORIZON } = await loadMod("tc-side/town-strip.js"),
-  { airIn, leastAir, skyTall } = await loadMod("tc-side/town-sky.js");
+  { HORIZON } = await loadMod("tc-side/hills-strip.js"),
+  { airIn, leastAir, skyTall } = await loadMod("tc-side/hills-sky.js");
 const busyDay = () => {
   const now = Date.now(),
     log = Array.from({ length: 90 }, (_, i) => shippedAt(`s${i}`, now - (i + 1) * 60_000, `feat: thing ${i}`));
-  return { ...town(), log };
+  return { ...hills(), log };
 };
 
-test("the town keeps its place under a long Activity, which has fewer rows for it, and pressing for all of them doesn't push it out", async (t) => {
+test("the hills keep their place under a long Activity, which has fewer rows for them, and pressing for all of those doesn't push them out", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
     tall = placeIn(one, 1700, 520);
-  assert.equal(tall.town, 168);
+  assert.equal(tall.hills, 168);
   const list = 520 + 28 * (tall.rows + 1) + ROWS_END;
   const over = 1700 - 168 - airIn(1700);
   assert.ok(list < over && list > over - 3 * 28, `${tall.rows} rows end where its sky does`);
-  const sky = (one) => style(find(one.side.render(one.cx), "town-sky-room"), "h");
+  const sky = (one) => style(find(one.side.render(one.cx), "hills-sky-room"), "h");
   const { whole } = one.side.sections,
     free = whole - 168 - one.side.sections.placed(one.side.sections.look.above).at(-1).end;
   assert.ok(free >= airIn(whole));
-  assert.equal(sky(one), skyTall({ town: 168, horizon: HORIZON, free, whole }));
+  assert.equal(sky(one), skyTall({ hills: 168, horizon: HORIZON, free, whole }));
   assert.equal(text(one.row("activity-more")), `Show ${90 - tall.rows} more`);
   one.row("activity-more").handlers.on_click(null, one.cx);
   assert.equal(text(one.row("activity-more")), "Show fewer");
-  assert.equal(style(one.row("town-strip-all"), "h"), 168);
+  assert.equal(style(one.row("hills-strip-all"), "h"), 168);
 });
 
-test("however long the lists are the whole town keeps its place with its sky, and the lists scroll over it", async (t) => {
+test("however long the lists are the hills keep all of their place with their sky, and the lists scroll over it", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
-    sky = () => style(find(one.side.render(one.cx), "town-sky-room"), "h"),
+    sky = () => style(find(one.side.render(one.cx), "hills-sky-room"), "h"),
     was = globalThis.window.viewport_size;
   t.after(() => (globalThis.window.viewport_size = was));
   for (const [window, least] of [
@@ -2599,8 +2599,8 @@ test("however long the lists are the whole town keeps its place with its sky, an
     assert.equal(leastAir(window), least);
     for (const agents of [520, 1400, 6000]) {
       const { rows } = placeIn(one, 900, agents);
-      assert.equal(style(one.row("town-strip-all"), "h"), 168, `${agents} of agents at ${window}`);
-      assert.equal(style(one.row("town-room"), "h"), 168 + least);
+      assert.equal(style(one.row("hills-strip-all"), "h"), 168, `${agents} of agents at ${window}`);
+      assert.equal(style(one.row("hills-room"), "h"), 168 + least);
       assert.equal(sky(), 168 + least - HORIZON, "all of it over the land, down to nothing where the list ends");
       assert.equal(rows, 7, "Activity's rows don't go below what it always had");
     }
@@ -2612,10 +2612,10 @@ test("there are no hills only where the lists would have fewer than six rows, an
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
     { LIST_END } = await loadMod("tc-side/parts.js"),
     withRows = (count) => 168 + count * 28 + LIST_END;
-  assert.equal(placeIn(one, withRows(6), 440).town, 168);
-  assert.equal(placeIn(one, withRows(6) - 1, 440).town, 0);
-  assert.equal(placeIn(one, withRows(7), 440).town, 0, "a row more doesn't bring them back at once");
-  assert.equal(placeIn(one, withRows(10), 440).town, 168);
+  assert.equal(placeIn(one, withRows(6), 440).hills, 168);
+  assert.equal(placeIn(one, withRows(6) - 1, 440).hills, 0);
+  assert.equal(placeIn(one, withRows(7), 440).hills, 0, "a row more doesn't bring them back at once");
+  assert.equal(placeIn(one, withRows(10), 440).hills, 168);
 });
 
 test("the sky goes straight to where it ends as the list grows or shrinks, and is gone from behind rows you point at", async (t) => {
@@ -2652,22 +2652,22 @@ test("the sky goes straight to where it ends as the list grows or shrinks, and i
   sections.heights.set("rows activity", 91 * 28);
   sections.moved(one.cx);
   for (let i = 0; i < 4; i++) one.fire();
-  assert.equal(skies.at(-1), skyTall({ town: 168, horizon: HORIZON, free: 0, whole: 1700 }));
+  assert.equal(skies.at(-1), skyTall({ hills: 168, horizon: HORIZON, free: 0, whole: 1700 }));
 });
 
-test("a sidebar that opens again has the whole town at once where it fits, and not after two minutes", async (t) => {
+test("a sidebar that opens again has the whole hills at once where it fits, and not after two minutes", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
-  assert.ok(placeIn(one, 320, 440).town < 168);
+  assert.ok(placeIn(one, 320, 440).hills < 168);
   let fits = 320;
-  while (placeIn(await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }), fits, 440).town < 168) fits += 10;
-  assert.ok(placeIn(one, fits, 440).town < 168, "a little more room alone doesn't have it swing back and forth");
+  while (placeIn(await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }), fits, 440).hills < 168) fits += 10;
+  assert.ok(placeIn(one, fits, 440).hills < 168, "a little more room alone doesn't have it swing back and forth");
   // Folded for a while with nothing new, and open again.
   host.state.sidebarWidth = 48;
   one.side.render(one.cx);
   t.mock.timers.tick(60_000);
   host.state.sidebarWidth = 362;
-  assert.equal(placeIn(one, fits, 440).town, 168);
+  assert.equal(placeIn(one, fits, 440).hills, 168);
 });
 
 test("the hills fold away to a heading, Activity gets their room, folded they cost nothing, and one press brings them back", async (t) => {
@@ -2684,13 +2684,13 @@ test("the hills fold away to a heading, Activity gets their room, folded they co
       }
     };
   const open = placeIn(one, 1700, 520);
-  assert.ok(has("town-strip-all") && !has("town-shut"));
-  side.sections.foldTown(cx);
+  assert.ok(has("hills-strip-all") && !has("hills-shut"));
+  side.sections.foldHills(cx);
   assert.equal(localStorage.getItem("hills.folded"), "true");
-  assert.ok(has("town-strip-all") && has("town-shut"), "one goes over into the other");
+  assert.ok(has("hills-strip-all") && has("hills-shut"), "one goes over into the other");
   ends();
-  assert.ok(!has("town-strip-all") && has("town-shut"));
-  assert.ok(!has("town-sky-room"));
+  assert.ok(!has("hills-strip-all") && has("hills-shut"));
+  assert.ok(!has("hills-sky-room"));
   assert.equal(strip.shown, null);
   assert.ok(!strip.mayIdle(), "nothing there moves");
   const shut = placeIn(one, 1700, 520);
@@ -2698,11 +2698,11 @@ test("the hills fold away to a heading, Activity gets their room, folded they co
   // One press, turned around halfway and pressed again.
   const press = () => find(side.render(cx), "section-hills").handlers.on_click({}, cx);
   press();
-  assert.ok(has("town-strip-all"));
-  side.sections.foldTown(cx);
-  side.sections.foldTown(cx);
+  assert.ok(has("hills-strip-all"));
+  side.sections.foldHills(cx);
+  side.sections.foldHills(cx);
   ends();
-  assert.ok(has("town-strip-all") && !has("town-shut"));
+  assert.ok(has("hills-strip-all") && !has("hills-shut"));
   assert.equal(localStorage.getItem("hills.folded"), "false");
   // Started again while they're folded, the first draw has only the heading.
   const again = await sidebar({
@@ -2711,16 +2711,16 @@ test("the hills fold away to a heading, Activity gets their room, folded they co
       localStorageMore: { "hills.folded": "true" },
     }),
     first = again.side.render(again.cx);
-  assert.ok(!find(first, "town-strip-all") && find(first, "town-shut"));
+  assert.ok(!find(first, "hills-strip-all") && find(first, "hills-shut"));
   localStorage.setItem("hills.folded", "false");
   // However many agents there are over them, the heading that brings them back is there.
   localStorage.setItem("hills.folded", "true");
   placeIn(one, 555, 6000);
-  assert.ok(has("town-shut"));
+  assert.ok(has("hills-shut"));
   localStorage.setItem("hills.folded", "false");
   // In a sidebar too short for them there's no heading either.
-  assert.equal(placeIn(one, 320, 520).town, 0);
-  assert.ok(!has("town-shut"));
+  assert.equal(placeIn(one, 320, 520).hills, 0);
+  assert.ok(!has("hills-shut"));
 });
 
 test("hills that give way to the agents close from under the list instead of vanishing, and open as there's room again", async (t) => {
@@ -2730,17 +2730,17 @@ test("hills that give way to the agents close from under the list instead of van
     { sections, motion } = side;
   placeIn(one, 555, 440);
   const { form } = sections;
-  assert.equal(form, "town");
+  assert.equal(form, "hills");
   Object.assign(motion, { seenAt: Date.now(), back: 0 });
   const takes = (form) => {
     sections.take({ form, fits: {} }, cx);
     side.render(cx);
   };
-  const room = () => find(side.render(cx), "town-room"),
+  const room = () => find(side.render(cx), "hills-room"),
     tall = () => style(room(), "h");
   takes(null);
-  assert.ok(find(room(), "town-strip-all"), "they're still there to go");
-  assert.ok(!find(room(), "town-shut"), "with no heading, since nobody folded them");
+  assert.ok(find(room(), "hills-strip-all"), "they're still there to go");
+  assert.ok(!find(room(), "hills-shut"), "with no heading, since nobody folded them");
   for (let i = 0; i < 4 && motion.folds.has("hills"); i++) {
     t.mock.timers.tick(300);
     one.fire();
@@ -2756,9 +2756,9 @@ test("hills that give way to the agents close from under the list instead of van
     Object.assign(motion, { seenAt: Date.now(), back: 0 });
     Object.assign(sections, { form, gives: () => gives && { form: "shut" } });
     takes(null);
-    sections.foldTown(cx);
+    sections.foldHills(cx);
     side.render(cx);
-    assert.ok(find(room(), "town-strip-all"), gives ? "into their heading" : "with no room for a heading either");
+    assert.ok(find(room(), "hills-strip-all"), gives ? "into their heading" : "with no room for a heading either");
   }
   delete sections.gives;
   localStorage.removeItem("hills.folded");
@@ -2769,17 +2769,30 @@ test("hills that give way to the agents close from under the list instead of van
   assert.equal(room(), null);
 });
 
-test("a short sidebar with no town has none in the first draw after an update either", async (t) => {
+test("a short sidebar with no hills has none in the first draw after an update either", async (t) => {
   atOne(t);
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;
   const how = () => ({ ...busyDay(), terminals: [hq, worker("nav")] }),
     was = await sidebar(how());
-  const { town: high, rows } = placeIn(was, 320, 440);
+  const { hills: high, rows } = placeIn(was, 320, 440);
   assert.equal(high, 0);
   const { side, cx } = await sidebar(how());
-  assert.equal(find(side.render(cx), "town-strip-all"), null);
+  assert.equal(find(side.render(cx), "hills-strip-all"), null);
   assert.deepEqual([side.sections.fits.activity, side.agentsHeight, side.listHeight], [rows, 440, was.side.listHeight]);
+});
+
+test("the hills stay as high in the first draw after the update that gave them their name in the code", async (t) => {
+  atOne(t);
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const how = () => ({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    was = await sidebar(how());
+  const { hills: high } = placeIn(was, 1200, 440);
+  assert.equal(high, 168);
+  was.side.sections.form = "town"; // As the copy before it has it.
+  const { side, cx } = await sidebar(how());
+  assert.equal(style(find(side.render(cx), "hills-strip-all"), "h"), high);
 });
 
 test("after an update the sidebar's lists are where you'd scrolled them from the first draw", async (t) => {
@@ -2793,21 +2806,21 @@ test("after an update the sidebar's lists are where you'd scrolled them from the
   assert.equal(style(find(side.render(cx), "stays-down"), "top"), 130);
 });
 
-test("a session that ends and one that starts change neither the town nor Activity's rows", async (t) => {
+test("a session that ends and one that starts change neither the hills nor Activity's rows", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
-  // A row, and one alone in its group, whose heading goes with it. At every height round where the town gets small, and further up.
+  // A row, and one alone in its group, whose heading goes with it. At every height round where the hills get small, and further up.
   for (const session of [55, 89])
     for (const total of [770, 800, 830, 860, 890, 920, 1300, 1700]) {
       placeIn(one, total, 440);
       const more = placeIn(one, total, 440 + session),
         after = [440, 440 + session, 440, 440 + session].map((agents) => placeIn(one, total, agents));
-      for (const { town, rows } of after)
-        assert.deepEqual([town, rows], [more.town, more.rows], `${session}px in ${total}px`);
+      for (const { hills, rows } of after)
+        assert.deepEqual([hills, rows], [more.hills, more.rows], `${session}px in ${total}px`);
     }
 });
 
-test("room a session left is taken once it has been free for two minutes, so no gap stays over the town", async (t) => {
+test("room a session left is taken once it has been free for two minutes, so no gap stays over the hills", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
     before = placeIn(one, 1700, 440),
@@ -2820,7 +2833,7 @@ test("room a session left is taken once it has been free for two minutes, so no 
   assert.equal(placeIn(one, 1700, 440).rows, before.rows);
 });
 
-test("a draw that comes late doesn't take the town out", async (t) => {
+test("a draw that comes late doesn't take the hills out", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
     { side, cx, fire } = one;
@@ -2832,7 +2845,7 @@ test("a draw that comes late doesn't take the town out", async (t) => {
     side.sections.moved(cx);
     fire();
   }
-  assert.equal(placeIn(one, 420, 440).town, 168);
+  assert.equal(placeIn(one, 420, 440).hills, 168);
 });
 
 test("with several projects on the go each thing says its own, and a press on the count shows them all", async () => {
@@ -3477,7 +3490,7 @@ test("pull requests and Activity share a tall window evenly, a short one leaves 
     one = await sidebar({ ...day, prs: drafts(24) }),
     shown = () => findAll(one.side.render(one.cx), (n) => /^work-row-pr/.test(n.elementId ?? "")).length;
   const tall = placeIn(one, 1700, 520);
-  assert.equal(tall.town, 168);
+  assert.equal(tall.hills, 168);
   assert.ok(Math.abs(shown() - tall.rows) <= 1 && tall.rows > 7, `${shown()} and ${tall.rows}`);
   assert.equal(text(one.row("prs-more")), `Show ${24 - shown()} more`);
   const short = placeIn(one, 800, 440);

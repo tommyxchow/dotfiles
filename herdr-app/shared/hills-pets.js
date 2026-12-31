@@ -1,9 +1,9 @@
-// The hills' miniatures: every agent's animal and HQ's dragon as they stand on the land (town-crew.js), in its own blocks of 2px. One in the row at the
-// front is `near`, one up the hills is `far` and smaller, and one that flies is in the `air`. Each has one sheet with all its drawings, town-<animal>.svg, and shows a box of it,
-// so once that's read none is ever blank. herdr-app/pets.mjs has the rows they're made of, and town-sizes.js what's where.
+// The hills' miniatures: every agent's animal and HQ's dragon as they stand on the land (hills-crew.js), in its own blocks of 2px. One in the row at the
+// front is `near`, one up the hills is `far` and smaller, and one that flies is in the `air`. Each has one sheet with all its drawings, hills-<animal>.svg, and shows a box of it,
+// so once that's read none is ever blank. herdr-app/pets.mjs has the rows they're made of, and hills-sizes.js what's where.
 
 import { div, image } from "gpui-kit";
-import { SIZES } from "./town-sizes.js";
+import { SIZES } from "./hills-sizes.js";
 
 export const CELL = 2;
 const FAR_UP = 32; // Up from here one is far: past the row at the front, and before the first place on the land.
@@ -34,7 +34,7 @@ const cut = (file, { across, down }, [x, y, wide, tall], left, top, px) =>
     .h(tall * px)
     .overflow_hidden()
     .child(
-      image(`mods/tc-side/town-${file}.svg`)
+      image(`mods/tc-side/hills-${file}.svg`)
         .absolute()
         .left(-x * px)
         .top(-y * px)

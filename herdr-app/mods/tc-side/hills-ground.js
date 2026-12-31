@@ -2,9 +2,9 @@
 // last tufts come down from the top, and a few strokes lie between the computer's icon and the meters. Nothing is painted behind a number or a
 // ring, so what reads on the ground's plain color reads here. It never moves, and it's a view of its own (`footer`, in main.js), so the numbers'
 // own draws have nothing of it.
-import { chance, seasonOf } from "./town.js";
-import { SEASONS } from "./town-bay.js";
-import { CELL, Cells, mix, painted, pathsOf } from "./town-scene.js";
+import { chance, seasonOf } from "./hills-day.js";
+import { SEASONS } from "./hills-bay.js";
+import { CELL, Cells, mix, painted, pathsOf } from "./hills-scene.js";
 import { FOOT_OPEN, ROUND } from "./shared/folded.js";
 
 export const ROWS = FOOT_OPEN / CELL,

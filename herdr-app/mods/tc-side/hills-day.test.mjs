@@ -1,4 +1,4 @@
-// Tests for the Bay's hills (town.js, town-scene.js, town-crew.js). Run: node --test herdr-app/mods/tc-side/town.test.mjs
+// Tests for the Bay's hills (hills-day.js, hills-scene.js, hills-crew.js). Run: node --test herdr-app/mods/tc-side/hills-day.test.mjs
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,19 +6,19 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/town.js");
+const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/hills-day.js");
 const { lightAt, skyAt } = await import("../../shared/sky.js");
-const { SEA, fogAt, groundAt } = await loadMod("tc-side/town-bay.js"),
-  { BRIDGE, LIGHTS, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/town-city.js");
+const { SEA, fogAt, groundAt } = await loadMod("tc-side/hills-bay.js"),
+  { BRIDGE, LIGHTS, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/hills-city.js");
 const { HIGH, fogTimes, keptMore, moreOf, mix, oaksFor, outline, scene, sceneOf } =
-  await loadMod("tc-side/town-scene.js");
-const { livelierAt } = await loadMod("tc-side/town-alive.js");
-const { paceAt } = await loadMod("tc-side/town-moves.js");
-const { ROCKET, beatOf, drawnAs, figure, shapesOf } = await loadMod("tc-side/town-crew.js");
+  await loadMod("tc-side/hills-scene.js");
+const { livelierAt } = await loadMod("tc-side/hills-alive.js");
+const { paceAt } = await loadMod("tc-side/hills-moves.js");
+const { ROCKET, beatOf, drawnAs, figure, shapesOf } = await loadMod("tc-side/hills-crew.js");
 const { HQ_WEARS, LOOKS } = await import("../../shared/worn.js"),
   { HOLIDAYS } = await import("../../shared/holidays.js");
 const { lookOf } = await import("../../shared/animal-moves.js"),
-  { MOVES } = await loadMod("tc-side/town-tricks.js"),
+  { MOVES } = await loadMod("tc-side/hills-tricks.js"),
   { PETS, petFiles, posesOf } = await import("../../pets.mjs");
 const { poseOf } = await import("../../shared/figure.js");
 const { STEPS } = await import("../../shared/steps.js");
@@ -222,7 +222,7 @@ test("every animal stands out from all the land it's on, by its own colors or by
     PART = 0.45;
   const edges = LOOKS.flatMap((thing) => ["near", "far"].map((size) => [thing, size])).map(([thing, size]) => {
     const cells = new Map(),
-      source = readFileSync(new URL(`./town-${thing}.svg`, import.meta.url), "utf8");
+      source = readFileSync(new URL(`./hills-${thing}.svg`, import.meta.url), "utf8");
     assert.ok(source.includes(`fill="${RIM}" opacity="${String(PART).slice(1)}"`), thing);
     posesOf(thing, size).stands.forEach((row, y) =>
       [...row].forEach((own, x) => own !== "." && cells.set(`${2 * x} ${2 * y}`, PETS[thing].ink[own] ?? RIM)),
@@ -361,7 +361,7 @@ test("only at night the city has windows, and about every other second one goes 
 const HOURS = { night: 23, dawn: 8, day: 12, dusk: 17 },
   // The last are the fir's lights by day. In a narrow sidebar land hides nearly all of the fog, and only its edge moves.
   ALWAYS = ["glint", "lit"];
-const drives = ({ wheel }) => wheel.startsWith("cars-"); // Those have tests of their own (town-road.test.mjs).
+const drives = ({ wheel }) => wheel.startsWith("cars-"); // Those have tests of their own (hills-road.test.mjs).
 const kindsOf = (its) => [...new Set(its.slots.filter((one) => !drives(one)).map(({ wheel }) => wheel))].sort();
 
 test("something goes on in the hills at every hour and width, all of it in sight and none of it much", () => {
@@ -694,7 +694,7 @@ test("on any day each of them has the day's hat on, at both sizes, and none has 
       for (const size of one === HQ_WEARS ? ["near"] : ["near", "far"]) {
         const files = (as) =>
           findAll({ children: [figure(theme(), { state: "working", wears: one }, as, size)] }, (n) => n.arg).map(
-            ({ arg }) => arg.replace(/.*town-|\.svg/g, ""),
+            ({ arg }) => arg.replace(/.*hills-|\.svg/g, ""),
           );
         assert.equal(
           files("stands").length,

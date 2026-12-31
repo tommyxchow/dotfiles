@@ -1,10 +1,10 @@
-// The sky over the hills at the sidebar's bottom (town-scene.js), as facts: its colors by the hour, and how much of it is there from the
+// The sky over the hills at the sidebar's bottom (hills-scene.js), as facts: its colors by the hour, and how much of it is there from the
 // horizon up. It has no edge. It's strongest behind the hills and thins out until it's the sidebar's own color, where the list over it ends.
 //
 // It's a picture for each hour (herdr-app/draw-sky.mjs), as large as the room there is, since Herdr draws a picture once and then for
 // next to nothing, and a color that fades by itself over this far shows stripes on a dark screen.
 
-import { RIM, carWheels } from "./town-road.js";
+import { RIM, carWheels } from "./hills-road.js";
 
 // Each hour's color overhead, at the horizon under the sun, and at the horizon away from it.
 export const SKY = {
@@ -13,7 +13,7 @@ export const SKY = {
   day: ["#4c93cf", "#c9e6f0", "#c9e6f0"],
   dusk: ["#3f386f", "#ff9a52", "#a45c70"],
 };
-// Where the sun is: how far right of the middle, in shares of how high the sky is, and how wide it glows. The hills' own is at ORBS in town-bay.js.
+// Where the sun is: how far right of the middle, in shares of how high the sky is, and how wide it glows. The hills' own is at ORBS in hills-bay.js.
 export const GLOWS = { dawn: [-0.08, 0.75], dusk: [0.45, 0.8] };
 export const INK = "#10141c"; // By day a dark sidebar has it all this much calmer, or it would glare there.
 export const STAR = "#dfe6ff";
@@ -34,9 +34,9 @@ export const left = (up, isDeep = false) => (1 - within(up)) ** (isDeep ? 1.1 : 
 // it left to see. It stays out of the upper half, where a red light says that something needs you.
 const UNDER = 44,
   MOST = 0.5;
-export const skyTall = ({ town, horizon, free, whole, wide = 0 }) => {
-  const least = Math.max(town - horizon, Math.ceil(wide / WIDER));
-  return Math.round(Math.max(least, Math.min(whole * MOST - horizon, town - horizon + (free > 0 ? free + UNDER : 0))));
+export const skyTall = ({ hills, horizon, free, whole, wide = 0 }) => {
+  const least = Math.max(hills - horizon, Math.ceil(wide / WIDER));
+  return Math.round(Math.max(least, Math.min(whole * MOST - horizon, hills - horizon + (free > 0 ? free + UNDER : 0))));
 };
 // How much more sky than the hills' own the lists always leave it, by how high the window is, so however long they get it's still a painting that
 // fades and never land cut off across the water. In one 1080 high the rows need that room more. To have more or less of it, change these two.
@@ -47,7 +47,7 @@ export const leastAir = (window) =>
 // The room Activity leaves it by having fewer rows, in a sidebar so high.
 export const airIn = (whole) => Math.round(Math.max(0, Math.min(140, (whole - 560) * 0.12)));
 
-// The wheels behind what's alive in the hills (town-alive.js): how large each is and how far over its middle its slot is, in px. The large ones have
+// The wheels behind what's alive in the hills (hills-alive.js): how large each is and how far over its middle its slot is, in px. The large ones have
 // something on their rim that passes through.
 /** @type {Record<string, { size: number, far: number }>} */
 export const WHEELS = {

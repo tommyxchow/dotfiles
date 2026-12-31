@@ -11,7 +11,7 @@
 import { div, image } from "gpui-kit";
 import { lookOf, stillOf } from "./animal-moves.js";
 import { HEAD } from "./holidays.js";
-import { CELL as HILL, measured, petOf } from "./town-pets.js";
+import { CELL as HILL, measured, petOf } from "./hills-pets.js";
 import { inCoats } from "./worn.js";
 
 // How many cells `tall` it stands, how many `low`er it lies, where a day's hat sits, as the middle of its head and how far down that starts, and how far

@@ -1,17 +1,17 @@
-// Whoever stands on the hills' ground (town-strip.js): the agents of Home (shared/figure.js), each as a miniature of its animal in the land's own blocks
-// (town-pets.js), so it's a small creature on a hill and no giant beside a house. How it stands is told by the animal alone: one at work does what only it does,
+// Whoever stands on the hills' ground (hills-strip.js): the agents of Home (shared/figure.js), each as a miniature of its animal in the land's own blocks
+// (hills-pets.js), so it's a small creature on a hill and no giant beside a house. How it stands is told by the animal alone: one at work does what only it does,
 // one that waits looks round, one that needs you looks out at you under a red mark, one whose work went wrong sits, and the rest lie down and sleep.
 //
-// To change what an animal does, change its line in town-tricks.js. HQ's turns of its head are in GAZE, and the wave along its body goes on through them.
+// To change what an animal does, change its line in hills-tricks.js. HQ's turns of its head are in GAZE, and the wave along its body goes on through them.
 
 import { div } from "gpui-kit";
 import { appIcon } from "./shared/app-icon.js";
 import { frameOf, rippling } from "./shared/animal-moves.js";
 import { animalPose } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
-import { CELL, HEART, headIn, isPet, measured, petOf } from "./shared/town-pets.js";
-import { Cells, painted, pathsOf } from "./town-scene.js";
-import { MOVES } from "./town-tricks.js";
+import { CELL, HEART, headIn, isPet, measured, petOf } from "./shared/hills-pets.js";
+import { Cells, painted, pathsOf } from "./hills-scene.js";
+import { MOVES } from "./hills-tricks.js";
 
 const ICON = 16, // One past the last animal is its program's icon.
   HAT = 4 * CELL, // The most a day's hat goes over a head.
@@ -44,7 +44,7 @@ const listOf = ({ hq = false, wears, state }, as) =>
         : as === "stands" && state === "waiting"
           ? ROUND
           : null;
-// What one drawn `as` so has on, `at` ms on the town's clock or at rest without one, as { as, on, up } in cells: one of its drawings and how far that is from
+// What one drawn `as` so has on, `at` ms on the hills' clock or at rest without one, as { as, on, up } in cells: one of its drawings and how far that is from
 // where it stands, or null for one that holds still. It starts `late`, so two beside each other aren't in step.
 export function beatOf(pet, as, at, late = 0) {
   const list = listOf(pet, as);

@@ -35,9 +35,9 @@ import { inTheme } from "./shared/spot.js";
 import { ASKED, ELSE, resultOf, shippedAs } from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
 import { bare } from "./shared/titles.js";
-import { ROCKET, drawnRows } from "./town-crew.js";
-import { CELL } from "./town-scene.js";
-import { saysOf } from "./town.js";
+import { ROCKET, drawnRows } from "./hills-crew.js";
+import { CELL } from "./hills-scene.js";
+import { saysOf } from "./hills-day.js";
 
 export const SHIPPED_WIDTH = cardWidth.wide;
 const ROOM = SHIPPED_WIDTH - 2 * CARD_SIDE;

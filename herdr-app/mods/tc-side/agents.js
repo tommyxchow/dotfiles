@@ -160,8 +160,8 @@ import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
 import { addNote } from "./shared/add-note.js";
 import { SHIPPED_WIDTH, WhatShipped, shippedCard } from "./shipped-card.js";
-import { TownStrip, placeOf } from "./town-strip.js";
-import { dayIn } from "./town.js";
+import { HillsStrip, placeOf } from "./hills-strip.js";
+import { dayIn } from "./hills-day.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -535,7 +535,7 @@ export class AgentList {
     this.cards = new HoverCards();
     this.cards.covered = () => Boolean(this.leaveOpen);
     this.finished = new Finished();
-    this.strip = new TownStrip(); // The Bay's hills at the list's bottom.
+    this.strip = new HillsStrip(); // The Bay's hills at the list's bottom.
     this.day = null; // What today's count is beside the days' before, as { key, is } (countDay).
     this.shipped = new WhatShipped(); // What the card on today's count says.
     this.views = null; // each row's own (shared/row-views.js), set by the view
@@ -1258,8 +1258,8 @@ export class AgentList {
     this.day = { key, is: dayIn({ entries: log.entries, from }, shipped.length) };
     this.redraw(cx);
   }
-  // The town under the list (town-strip.js) as this `form`, as { high, points } and what's drawn in it from the back to the front, or null with none.
-  townAt(t, form, wide) {
+  // The hills under the list (hills-strip.js) as this `form`, as { high, points } and what's drawn in them from the back to the front, or null with none.
+  hillsAt(t, form, wide) {
     const { strip } = this,
       shipped = this.work?.shipped;
     strip.set(t, {
@@ -1316,7 +1316,7 @@ export class AgentList {
       ...this.dressed(this.everyone().map(as)),
     ];
   }
-  // All its figure goes by, in its row and card, on Home and in the town (shared/figure.js), so it sleeps in all of them or in none.
+  // All its figure goes by, in its row and card, on Home and in the hills (shared/figure.js), so it sleeps in all of them or in none.
   looksOf(k, status) {
     const work = this.work?.of(k) ?? {},
       state = this.marked(k, status),

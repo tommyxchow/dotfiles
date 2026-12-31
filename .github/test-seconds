@@ -34,7 +34,7 @@
 56 herdr-app/mods/tc-docs/scrolling-random-2.test.mjs
 56 plugins/tc/skills/hq/finished-workers-closes.test.sh
 55 herdr-app/try-ends.test.sh
-54 herdr-app/mods/tc-side/town.test.mjs
+54 herdr-app/mods/tc-side/hills-day.test.mjs
 54 herdr-app/photos-runs.test.sh
 53 plugins/tc/skills/hq/inbox-check.test.sh
 53 plugins/tc/skills/hq/restart.test.sh
@@ -93,7 +93,7 @@
 20 bin/docs-backup-retry.test.mjs
 20 bin/docs-backup-secrets.test.mjs
 20 bin/docs-backup-status.test.mjs
-20 herdr-app/mods/tc-side/town-strip.test.mjs
+20 herdr-app/mods/tc-side/hills-strip.test.mjs
 20 herdr-app/test/last-key-cut.test.mjs
 20 herdr-app/test/last-key-doc.test.mjs
 18 .claude/statusline-command.test.sh
@@ -114,7 +114,7 @@
 14 herdr-app/mods/tc-changes/focus-lines.test.mjs
 13 bin/activity-today.test.mjs
 13 bin/leak-check.test.mjs
-13 herdr-app/mods/tc-side/town-moves.test.mjs
+13 herdr-app/mods/tc-side/hills-moves.test.mjs
 13 herdr-app/test/last-key-tenth.test.mjs
 12 .claude/hooks/pipe-guard.test.sh
 12 bin/activity-branches.test.mjs
@@ -179,7 +179,7 @@
 4 herdr-app/in-linux.test.mjs
 4 herdr-app/mods/tc-docs/home-pictures.test.mjs
 4 herdr-app/mods/tc-docs/pins.test.mjs
-4 herdr-app/mods/tc-side/town-roam.test.mjs
+4 herdr-app/mods/tc-side/hills-roam.test.mjs
 4 herdr-app/shared/drawings-there.test.mjs
 4 herdr-app/shared/page-buttons.test.mjs
 4 install-turn.test.sh

@@ -29,7 +29,7 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   The Kitchen sink names one that's off by over 1.5px (`herdr-app/parts/corners.mjs`), so draw a new shape there in its box, lit.
   **Every big panel has the same corner on all four sides**, the sidebar, a page, a pane of a split, Files and Changes: `ROUND` in `folded.js`, 13px, the most Herdr rounds a pane. What's inside a
   panel gives way to that corner, never the other way round. The same check fails for two that stand beside each other and differ. Tommy, 12/28: "all borders ... ideally, probably should be consistent".
-  Herdr rounds a box by at most half its shorter side, so a flat one with a large corner is made higher and cut (`groundUnder` in `town-strip.js`).
+  Herdr rounds a box by at most half its shorter side, so a flat one with a large corner is made higher and cut (`groundUnder` in `hills-strip.js`).
   Then look at it at real size. What holds words says how tall a line is, or they sit up to a pixel high and the icon beside them looks low: `WORDS_TALL` from `look.js` for a bar with buttons, `LINE_TALL` at the top of a page, a card or a menu, and `LEAD_TALL` for words at 14.
 - **A square thing in a round box has its corners painted over in the color of what it stands on**, since Herdr cuts only along straight lines (`cornersOver` in `shared/page.js`). So `drawPiece` is told its
   `ground` wherever that isn't the page. The Kitchen sink names a corner that's another color than the ground beside it, dark and light.

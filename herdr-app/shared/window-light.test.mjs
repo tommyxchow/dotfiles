@@ -286,7 +286,7 @@ test("the sidebar's panel, the panes beside it and a picture over one start and 
 // its top ones and the page's beside them, to fit a bar in them.
 test("the sidebar's panel has one corner all round, the one a page beside it has, and so has the ground at its foot", async () => {
   const { FOOT_OPEN } = await import("./folded.js"),
-    { groundUnder } = await import("../mods/tc-side/town-strip.js"),
+    { groundUnder } = await import("../mods/tc-side/hills-strip.js"),
     { paint_path } = globalThis.window,
     corners = new Set();
   host.reset({ layoutOptions: { pane_gaps: true } });

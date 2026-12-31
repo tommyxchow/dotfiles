@@ -2,7 +2,7 @@
 // rim of a wheel far larger than the road is long (draw-sky.mjs draws it), and only what's under the road's own cells shows of it. So near its top
 // it goes by as good as straight, and one lane goes the other way by being at the foot of its wheel. No Herdr imports, since draw-sky.mjs reads it too.
 
-const CELL = 2, // As in town-scene.js.
+const CELL = 2, // As in hills-scene.js.
   ROUNDS = 6; // So many times the same cars come by in one turn of it.
 export const AGAIN = 156; // In cells: how far it is until the same car comes by again.
 export const RIM = (AGAIN * ROUNDS * CELL) / (2 * Math.PI); // From its middle to the road's, in px.

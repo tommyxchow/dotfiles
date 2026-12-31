@@ -47,9 +47,9 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
-import { drawGround, groundLook } from "./town-ground.js";
-import { GROUND, HORIZON, groundUnder, placeOf } from "./town-strip.js";
-import { airIn, leastAir, skyTall } from "./town-sky.js";
+import { drawGround, groundLook } from "./hills-ground.js";
+import { GROUND, HORIZON, groundUnder, placeOf } from "./hills-strip.js";
+import { airIn, leastAir, skyTall } from "./hills-sky.js";
 import {
   AgentList,
   agentCount,
@@ -172,7 +172,7 @@ const NAME_PAD = 8,
 // From there to the meters, over what's between two of them, or its arrow looks like a part of the first.
 const METERS_APART = 12;
 // How high the hills are at the sidebar's bottom as each of their forms: with the sky they always have, by how high the window is (`leastAir`).
-const hillsHigh = (form) => placeOf(form) + (form === "town" ? leastAir(windowTall()) : 0);
+const hillsHigh = (form) => placeOf(form) + (form === "hills" ? leastAir(windowTall()) : 0);
 // How far over and under the line under Spaces a press takes hold of it, which is the space its last row has under it, and less than the next
 // heading has over it.
 const GRIP = 6;
@@ -362,7 +362,7 @@ export default class SheetSide extends View {
       });
       this.agents.hasTimes = () => this.sections.cloud.rows.length + this.sections.reviews.rows.length > 0;
       this.agents.strip.turned = (cx) => {
-        const button = this.views.views.get("town-fold")?.entity;
+        const button = this.views.views.get("hills-fold")?.entity;
         if (button) cx.notify(button);
       };
       onList = this.onList = this.agents.onList = onView(cx);
@@ -705,7 +705,7 @@ export default class SheetSide extends View {
           free: floats(narrow),
           // A picture that's kept, so a number that changes draws none of it.
           meadow: (box) =>
-            this.views.part(t, "town-meadow", () => div().relative().size_full().children(drawGround(meadow)), box, {
+            this.views.part(t, "hills-meadow", () => div().relative().size_full().children(drawGround(meadow)), box, {
               look: groundLook(meadow),
             }),
         }),
@@ -1264,9 +1264,9 @@ export default class SheetSide extends View {
     }
   }
 
-  skyOver(t, town, tall, width) {
+  skyOver(t, hills, tall, width) {
     const room = div()
-      .id("town-sky-room")
+      .id("hills-sky-room")
       .absolute()
       .left(0)
       .bottom(HORIZON)
@@ -1275,13 +1275,13 @@ export default class SheetSide extends View {
       .overflow_hidden()
       .transition("height", SKY_GOES);
     return this.views
-      .part(t, "town-sky", () => town.sky(tall), room, { look: `${tall} ${town.look("sky")}` })
+      .part(t, "hills-sky", () => hills.sky(tall), room, { look: `${tall} ${hills.look("sky")}` })
       .child(
-        this.views.part(t, "town-falls", (t) => town.falls(t, tall), div().absolute().inset_0(), {
-          look: `${tall} ${town.look("falls")}`,
+        this.views.part(t, "hills-falls", (t) => hills.falls(t, tall), div().absolute().inset_0(), {
+          look: `${tall} ${hills.look("falls")}`,
         }),
       )
-      .children(town.lives("sky", tall));
+      .children(hills.lives("sky", tall));
   }
   // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody.
   ground(color, cx) {
@@ -1293,16 +1293,16 @@ export default class SheetSide extends View {
   }
   // The hills at the bottom, or their heading while they're folded away. `goes` is how they get from one to the other, and null once they're
   // away: then none of them is drawn, and nothing there has a timer.
-  hills(t, town, { isShut, givesWay, goes, sky, width }) {
+  hills(t, hills, { isShut, givesWay, goes, sky, width }) {
     const room = div()
-      .id("town-room")
+      .id("hills-room")
       .relative()
       .flex_none()
       .w(width)
       .h(hillsHigh(isShut ? "shut" : this.sections.form));
     const head = () =>
       div()
-        .id("town-shut")
+        .id("hills-shut")
         .absolute()
         .bottom(LIST_END)
         .left(8)
@@ -1312,34 +1312,34 @@ export default class SheetSide extends View {
             label: t.foreground,
             closed: true,
             icon: SECTION_ICONS.hills,
-            onClick: (cx) => this.sections.foldTown(cx),
+            onClick: (cx) => this.sections.foldHills(cx),
           }),
         );
-    if (!goes || !town) return room.child(head());
+    if (!goes || !hills) return room.child(head());
     const strip = div()
-      .id("town-strip-all")
+      .id("hills-strip-all")
       .absolute()
       .left(0)
       .bottom(0)
       .w(width)
-      .h(town.high)
-      .on_hover(town.points)
+      .h(hills.high)
+      .on_hover(hills.points)
       .on_mouse_move(({ bounds }) => (this.agents.strip.box = bounds))
       .children(
         // Each in a view of its own, so a step draws the fog, and neither the hills nor what can be pointed at.
         ["back", "fog", "front", "more", "crew", "fliers", "people"].flatMap((layer) => [
           // In this view and no other, or Herdr would lay out all of the sidebar at each step they turn.
-          ...(layer === "crew" ? town.lives("land") : []),
-          this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0(), {
-            look: town.look(layer),
+          ...(layer === "crew" ? hills.lives("land") : []),
+          this.views.part(t, `hills-${layer}`, hills[layer], div().absolute().inset_0(), {
+            look: hills.look(layer),
           }),
         ]),
       )
       .child(
         this.views.part(
           t,
-          "town-fold",
-          (t) => this.agents.strip.foldButton(t, () => this.onList((cx) => this.sections.foldTown(cx))),
+          "hills-fold",
+          (t) => this.agents.strip.foldButton(t, () => this.onList((cx) => this.sections.foldHills(cx))),
           div().absolute().top(0).right(0).size(40),
         ),
       );
@@ -1384,16 +1384,16 @@ export default class SheetSide extends View {
         form || (givesWay && this.motion.folds.has("hills"))
           ? this.motion.part("hills", "hills", Boolean(form) && !isShut, givesWay ? 0 : placeOf("shut"))
           : null,
-      town = this.agents.townAt(t, form && !isShut ? form : hillsGo ? this.sections.wasTown : null, width);
+      hills = this.agents.hillsAt(t, form && !isShut ? form : hillsGo ? this.sections.wasHills : null, width);
     Object.assign(this.sections, {
-      townHigh: hillsHigh,
+      hillsHigh: hillsHigh,
       airIn: (whole) => Math.max(0, airIn(whole) - leastAir(windowTall())),
       skyIn: (form, whole, free) =>
-        form === "town" ? skyTall({ town: hillsHigh(form), horizon: HORIZON, free, whole, wide: width }) : null,
+        form === "hills" ? skyTall({ hills: hillsHigh(form), horizon: HORIZON, free, whole, wide: width }) : null,
     });
-    this.ground((!isShut && !this.motion.folds.has("hills") && town?.foot) || null, cx);
-    lap("the town and what's under the list");
-    const sky = town ? this.sections.sky : null;
+    this.ground((!isShut && !this.motion.folds.has("hills") && hills?.foot) || null, cx);
+    lap("the hills and what's under the list");
+    const sky = hills ? this.sections.sky : null;
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
     const waiting = this.agentWait;
@@ -1458,10 +1458,10 @@ export default class SheetSide extends View {
             ? [
                 hillsGo.fades(
                   div()
-                    .id("town-sky-goes")
+                    .id("hills-sky-goes")
                     .absolute()
                     .inset_0()
-                    .child(this.skyOver(t, town, sky, width)),
+                    .child(this.skyOver(t, hills, sky, width)),
                 ),
               ]
             : [],
@@ -1563,7 +1563,7 @@ export default class SheetSide extends View {
             .when(Boolean(below), (el) => el.child(below)),
         )
         // Under the list and what's kept there, and never of its room, so it's there however long the list is.
-        .children(town || isShut ? [this.hills(t, town, { isShut, givesWay, goes: hillsGo, sky, width })] : [])
+        .children(hills || isShut ? [this.hills(t, hills, { isShut, givesWay, goes: hillsGo, sky, width })] : [])
         // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.
         .child(
           this.views.part(

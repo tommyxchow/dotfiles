@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the pictures of the sky over the hills at the sidebar's bottom (mods/tc-side/town-sky.js, which has its colors), one for each hour
+// Draws the pictures of the sky over the hills at the sidebar's bottom (mods/tc-side/hills-sky.js, which has its colors), one for each hour
 // and a calmer one of the bright hours for a dark sidebar, beside it, the wheels that turn behind what's alive there (`wheels`), and the animals on them
 // (pets.mjs). Run it after changing a color or a shape: `node herdr-app/draw-sky.mjs`. A test fails while they differ.
 //
@@ -13,8 +13,8 @@ import { markFiles } from "./steps-land.mjs";
 import { coatFiles } from "./coats.mjs";
 import { landPictures } from "./land-pictures.mjs";
 import { isCalmer, isDeep, skyFile } from "./shared/sky.js";
-import { onWheel } from "./mods/tc-side/town-road.js";
-import { CALMER, DEEP, GLOWS, INK, SKY, WHEELS, WIDER, left, turned, wheelFile } from "./mods/tc-side/town-sky.js";
+import { onWheel } from "./mods/tc-side/hills-road.js";
+import { CALMER, DEEP, GLOWS, INK, SKY, WHEELS, WIDER, left, turned, wheelFile } from "./mods/tc-side/hills-sky.js";
 
 export const TALL = 100,
   WIDE = TALL * WIDER;
@@ -101,7 +101,7 @@ export const pictures = () =>
 export const homePictures = () =>
   landPictures((light, size) => picture(light === "light" ? "day" : light, light !== "light", size));
 
-// The wheels that turn behind a slot in the hills (mods/tc-side/town-alive.js), as drawings, one color each. At the start its top is in the slot.
+// The wheels that turn behind a slot in the hills (mods/tc-side/hills-alive.js), as drawings, one color each. At the start its top is in the slot.
 // How strong a small one is all around: `rest`, and brighter toward each of `swells`, as { at, wide, most }, in degrees and in shares of whole.
 const SWELLS = {
   star: {

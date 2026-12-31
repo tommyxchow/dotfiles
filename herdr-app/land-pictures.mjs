@@ -1,19 +1,19 @@
 // The landscape Home's agents stand in (mods/tc-docs/home-land.js), as pictures in the blocks of 2px, the light and the colors of the sidebar's hills
-// (`HOURS` and `SEASONS` in mods/tc-side/town-bay.js), so the two are one place. `node herdr-app/draw-sky.mjs` makes them, and a test fails while they
+// (`HOURS` and `SEASONS` in mods/tc-side/hills-bay.js), so the two are one place. `node herdr-app/draw-sky.mjs` makes them, and a test fails while they
 // differ from this. One of each for every light:
 //
 //   land-view-<light>.png    what's far off behind the first row: the sky, a ridge with firs, fog, and at its right end the bay with San Francisco
-//                            beyond it, as town-city.js has it for the sidebar too.
+//                            beyond it, as hills-city.js has it for the sidebar too.
 //   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, which goes all
 //                            the way into the page's own color.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
 //
 // All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-hq.js).
 
-import { HOURS, SEASONS } from "./mods/tc-side/town-bay.js";
-import { BEACONS, ISLAND, LIGHTS as LIT, WALLS, cityOf, cityTop, lightsOnWater } from "./mods/tc-side/town-city.js";
-import { chance } from "./mods/tc-side/town-chance.js";
-import { INK, STAR } from "./mods/tc-side/town-sky.js";
+import { HOURS, SEASONS } from "./mods/tc-side/hills-bay.js";
+import { BEACONS, ISLAND, LIGHTS as LIT, WALLS, cityOf, cityTop, lightsOnWater } from "./mods/tc-side/hills-city.js";
+import { chance } from "./mods/tc-side/hills-chance.js";
+import { INK, STAR } from "./mods/tc-side/hills-sky.js";
 import { LAND_PICTURES, PONDS } from "./shared/sky.js";
 
 const CELL = 2,
@@ -84,7 +84,7 @@ const SEA = 20,
   CITY = WIDE - LAND_PICTURES.city,
   MOON = { x: CITY + 34, y: 45 };
 
-// The colors one light gives things, as the sidebar's hills have them (`seen` in town-scene.js).
+// The colors one light gives things, as the sidebar's hills have them (`seen` in hills-scene.js).
 function lightOf(name, calms = 1) {
   const dark = name !== "light",
     hour = dark ? name : "day",

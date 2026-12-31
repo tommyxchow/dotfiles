@@ -460,8 +460,8 @@ const UNFILMED = {
     'mods/tc-side/inbox.js transition "opacity"',
     "mods/tc-side/main.js swap t",
     'mods/tc-side/parts.js transition "opacity"',
-    'mods/tc-side/town-alive.js transition "opacity"',
-    'mods/tc-side/town-strip.js transition "opacity"',
+    'mods/tc-side/hills-alive.js transition "opacity"',
+    'mods/tc-side/hills-strip.js transition "opacity"',
     'mods/tc-tabs/strip-notice.js transition "opacity"',
   ],
   "nobody presses it: it's the hills, the pets and what they wear, which move by a clock of their own": [
@@ -472,9 +472,9 @@ const UNFILMED = {
     'mods/tc-docs/home-hq.js transition "top"',
     'mods/tc-docs/parade.js transition "left"',
     'mods/tc-side/shipped-card.js transition "top"',
-    'mods/tc-side/town-strip.js transition "left"',
-    'mods/tc-side/town-strip.js transition "top"',
-    "mods/tc-side/town-strip.js pop div(",
+    'mods/tc-side/hills-strip.js transition "left"',
+    'mods/tc-side/hills-strip.js transition "top"',
+    "mods/tc-side/hills-strip.js pop div(",
   ],
   "it's for something finished, sent or new, which comes by itself or once and can't be closed again": [
     "shared/landing.js sprung div(",

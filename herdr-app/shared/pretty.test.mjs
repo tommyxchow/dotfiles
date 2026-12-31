@@ -100,7 +100,7 @@ test("what's selected is handed on with the spaces and marks the doc has", () =>
     heard.every(({ drawn, text }) => drawn !== text),
     "and a page knows that it has to copy them itself",
   );
-  const own = "Ten\u00a0km from the old town";
+  const own = "Ten\u00a0km from the old hills";
   let kept;
   exactly((found) => (kept = found.text), own, neat(own))({ text: neat(own), range: { start: 0, end: own.length } });
   assert.equal(kept, own, "one the doc has itself stays");

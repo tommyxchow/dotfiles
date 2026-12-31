@@ -1,9 +1,9 @@
-// The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
-// (town-crew.js), HQ first, as they are on Home: one at work does what only its animal does, one that needs you calls, the rest lie down. Each thing
+// The Bay's hills at the sidebar's bottom (hills-scene.js), in a place of their own that's always as high, and on them the sessions that run now
+// (hills-crew.js), HQ first, as they are on Home: one at work does what only its animal does, one that needs you calls, the rest lie down. Each thing
 // that shipped today is an oak. The list over it gives way (`gives` in sections.js), and in a window too short for all of it nothing
-// is there. Something small always goes on in it: Herdr itself moves the cars, the ferry, the city's lights, the water, the clouds and the like (town-alive.js), whoever flies
+// is there. Something small always goes on in it: Herdr itself moves the cars, the ferry, the city's lights, the water, the clouds and the like (hills-alive.js), whoever flies
 // and the fog's edge creep, and now and then at night a star falls. All of it is livelier while the pointer rests there, and for a few seconds on
-// news (town-moves.js). The animals live on all of the land, and now and then one walks or does its trick (town-roam.js).
+// news (hills-moves.js). The animals live on all of the land, and now and then one walks or does its trick (hills-roam.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -27,19 +27,19 @@ import { tipOn } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
-import { MARK, beatOf, bodyIn, drawnAs, figure, headOf } from "./town-crew.js";
-import { STEP, TownMoves, paceAt } from "./town-moves.js";
+import { MARK, beatOf, bodyIn, drawnAs, figure, headOf } from "./hills-crew.js";
+import { STEP, HillsMoves, paceAt } from "./hills-moves.js";
 import { HQ_WEARS, isAnimal, isFlying } from "./shared/worn.js";
 import { asksFor } from "./shared/stalls.js";
-import { HOUSE, SEA, TREE, groundAt } from "./town-bay.js";
-import { clearOf, placed, slot, starSlots } from "./town-alive.js";
+import { HOUSE, SEA, TREE, groundAt } from "./hills-bay.js";
+import { clearOf, placed, slot, starSlots } from "./hills-alive.js";
 import { waterOf } from "./shared/animals.js";
-import { sizeAt } from "./shared/town-pets.js";
-import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./town-roam.js";
-import { CELL, HIGH, asideIn, cellsIn, fogOf, homeIn, keptMore, layer, mix, moreOf, scene } from "./town-scene.js";
+import { sizeAt } from "./shared/hills-pets.js";
+import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./hills-roam.js";
+import { CELL, HIGH, asideIn, cellsIn, fogOf, homeIn, keptMore, layer, mix, moreOf, scene } from "./hills-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
-import { STAR } from "./town-sky.js";
-import { chance, isNear } from "./town.js";
+import { STAR } from "./hills-sky.js";
+import { chance, isNear } from "./hills-day.js";
 
 const MOST = 17, // HQ and sixteen more.
   ROOM = 44, // For each at the front, with room for what it does.
@@ -61,8 +61,8 @@ const SAYS_TEXT = typeSize.small,
   ROW_UP = 20; // Nobody in the row at the front stands higher than that.
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
-// How high its place is as the "town", as its heading alone, or as nothing.
-export const placeOf = (form) => (form === "town" ? HIGH * CELL : form === "shut" ? ROW + LIST_END : 0);
+// How high its place is as the "hills", as its heading alone, or as nothing.
+export const placeOf = (form) => (form === "hills" ? HIGH * CELL : form === "shut" ? ROW + LIST_END : 0);
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -71,7 +71,7 @@ const SKY_ROOM = 9000, // Wider than the sky ever is, so its height alone says h
   STARS = 28,
   STAR_UP = 10; // From one to the next.
 // The color the ground goes on with under it, told to the sidebar's foot, or null with no ground there.
-export const GROUND = "tc.town.ground";
+export const GROUND = "tc.hills.ground";
 // That ground in the foot, on down to the sidebar's bottom and round its corners. It fades in once the hills are there and out as they fold, for which
 // it's `last` what it was. It has none of the cells the land over it has: under words they're noise, in the edge they looked like chips, and what's
 // painted isn't cut to a round corner. It's in a box that cuts it, as the hills are, or at 120% it ended a pixel past them.
@@ -80,7 +80,7 @@ export const groundUnder = (color, last, { wide, high, free, meadow = null }) =>
   last
     ? [
         div()
-          .id("town-grass")
+          .id("hills-grass")
           .absolute()
           .top(0)
           .left(0)
@@ -176,9 +176,9 @@ export function brief(line) {
   const cut = first.slice(0, LONGEST).replace(/[\s,]+\S*$/, "");
   return `${cut}…`;
 }
-// What there is to say, the most urgent first, each as a list of { key, who, says }. `who` is an address, or null for the town's. It's only what is so: what
+// What there is to say, the most urgent first, each as a list of { key, who, says }. `who` is an address, or null for the hills'. It's only what is so: what
 // one asks, the line it has in the list, or what shipped. One that's `isSoon` waits less for its turn, and one that's `isBrief` is said to its end also once
-// that line has changed. A key is said once a day. `day` is what `happens` in town.js made of today, `missed` how many shipped while you were away.
+// that line has changed. A key is said once a day. `day` is what `happens` in hills-day.js made of today, `missed` how many shipped while you were away.
 export const SAYINGS = [
   {
     isSoon: true,
@@ -252,7 +252,7 @@ export function sayingOf(told, said, rested) {
   return null;
 }
 
-// When it moves (town-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
+// When it moves (hills-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
 // many times an hour with several sessions at work, so there's a while between any two.
 const RESTS_FOR_MS = 150,
   LASTS_MS = 6000,
@@ -298,11 +298,12 @@ export const about = ({ name, address, making = null, state, since, line = null,
 
 const STANDS_FOR = 10_000, // How long after they're first there one that comes in walks. Till then they're only being read.
   STUCK_MS = 1500; // With no step for this long somebody on the way has lost the timer.
-const SAID = "town.said";
-export class TownStrip {
+const SAID = "hills.said",
+  WAS_SAID = "town.said"; // Until 2026-12-31, so nothing is said twice on the day of the update. This can go in January 2027.
+export class HillsStrip {
   constructor() {
     this.moreKept = keptMore();
-    this.moves = new TownMoves();
+    this.moves = new HillsMoves();
     this.roam = new Roam();
     this.strides = 0; // Which timer is theirs, when they last had a step, and since when they're there.
     this.strodeAt = -Infinity;
@@ -320,7 +321,7 @@ export class TownStrip {
     this.places = new Map();
     this.pets = [];
     this.form = null;
-    this.day = null; // What `dayIn` in town.js made of today.
+    this.day = null; // What `dayIn` in hills-day.js made of today.
     // Herdr keeps a loaded file through updates. The hills and callbacks waiting for them live only as long as this strip.
     this.scenes = new Map();
     this.shown = null; // The hills as they are, null until the first are made, and `under` them the ones they come in over.
@@ -426,13 +427,14 @@ export class TownStrip {
   }
   said(now) {
     try {
-      const { day, keys } = JSON.parse(localStorage.getItem(SAID));
+      const { day, keys } = JSON.parse(localStorage.getItem(SAID) ?? localStorage.getItem(WAS_SAID));
       if (day === dayOf(now)) return new Set(keys);
     } catch {}
     return new Set();
   }
   keep(now, keys) {
     localStorage.setItem(SAID, JSON.stringify({ day: dayOf(now), keys: [...keys] }));
+    localStorage.removeItem(WAS_SAID);
   }
 
   // With nobody at work nothing draws the sidebar for hours, so while an hour turns the hills for the next step of its light are made here, and the
@@ -550,7 +552,7 @@ export class TownStrip {
         star
           ? [
               div()
-                .id(`town-star-${star.nth}`)
+                .id(`hills-star-${star.nth}`)
                 .absolute()
                 .left(left + (star.isDown ? side * FALLS_BY.x : 0))
                 .top(top + (star.isDown ? FALLS_BY.y : 0))
@@ -762,7 +764,7 @@ export class TownStrip {
     }
   }
 
-  // All that `part` comes from but its clock, which has it drawn itself (town-moves.js), so it isn't drawn again with every draw of the list
+  // All that `part` comes from but its clock, which has it drawn itself (hills-moves.js), so it isn't drawn again with every draw of the list
   // over it: a press on a section drew all of it twice, 18 ms each time. `people` has no such thing, since a card is never to say what was.
   look(part, wide) {
     if (part === "people") return null;
@@ -790,7 +792,7 @@ export class TownStrip {
       .children(
         [...new Set([...was.keys(), ...is.keys()])].map((file) =>
           image(`mods/tc-side/${file}`)
-            .id(`town-sky-${file}`)
+            .id(`hills-sky-${file}`)
             .absolute()
             .top(-SKY_CUT)
             .h_full()
@@ -818,7 +820,7 @@ export class TownStrip {
       .filter(({ up }) => up < tall * 0.8)
       .map((one) => ({ ...one, part: 0.5 * (1 - one.up / tall) * (this.shown?.its.own ?? 1) }));
   }
-  // What Herdr moves by itself (town-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
+  // What Herdr moves by itself (hills-alive.js), which belongs in the sidebar's own view: the stars up in the "sky", and all the hills have. There's
   // none where they aren't there or under what lies over it. With less motion asked for there are only the cars, which stand.
   lives(where, wide, tall = 0) {
     const turns = !isStill();
@@ -828,7 +830,7 @@ export class TownStrip {
     if (where !== "sky") this.laid = { wide, now: laidOut(this.shown?.its, wide, over) };
     return [this.under?.its, this.shown?.its].filter(Boolean).map((its) =>
       div()
-        .id(`town-lives-${where}-${its.key}`)
+        .id(`hills-lives-${where}-${its.key}`)
         .absolute()
         .inset_0()
         .opacity(Number((its === this.shown.its) === this.isIn))
@@ -884,7 +886,7 @@ export class TownStrip {
       .overflow_hidden()
       .child(
         layer(its, fogOf(its, this.moves.seenBy("fog", t, this.moves.on ? 3 * STEP : STEP, { by: "road" })), wide)
-          .id("town-fog")
+          .id("hills-fog")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
       );
@@ -892,7 +894,7 @@ export class TownStrip {
   // `shipped(cx)` goes to all of what shipped.
   front(_t, wide, shipped) {
     return this.land("front", wide)
-      .id("town-strip")
+      .id("hills-strip")
       .when(this.shown?.shipped > 0, (el) => el.cursor_pointer().on_click((_e, cx) => shipped(cx)));
   }
   land(part, wide) {
@@ -900,7 +902,7 @@ export class TownStrip {
     const was = this.under?.its,
       comes = (its, isIn) =>
         layer(its, its[part], wide)
-          .id(`town-${part}-${its.key}`)
+          .id(`hills-${part}-${its.key}`)
           .opacity(isIn ? 1 : 0)
           .transition("opacity", COMES);
     return (
@@ -923,7 +925,7 @@ export class TownStrip {
       .overflow_hidden()
       .child(
         layer(its, moreOf(its, { lived: moves.lived, pace: paceAt(moves.glow), kept: this.moreKept }), wide)
-          .id("town-more")
+          .id("hills-more")
           .opacity(this.isIn || this.under ? 1 : 0)
           .transition("opacity", COMES),
       );
@@ -992,7 +994,7 @@ export class TownStrip {
                     : "flies-b",
             sways = goes || isStill() ? 0 : CELL * [0, 0, 1, 1, 1, 0][Math.floor(nth / 2) % 6];
           return div()
-            .id(`town-crew-${pet.address}`)
+            .id(`hills-crew-${pet.address}`)
             .absolute()
             .left(left)
             .bottom(up + sways)
@@ -1039,7 +1041,7 @@ export class TownStrip {
               .opacity(isDark(t) ? 0.34 : 0.2),
           ]),
       div()
-        .id(`town-crew-${pet.address}`)
+        .id(`hills-crew-${pet.address}`)
         .absolute()
         .left(left)
         .bottom(up + CELL * (now?.up ?? 0))
@@ -1058,8 +1060,8 @@ export class TownStrip {
       .top(FOLD.top)
       .right(FOLD.right) // Over the gear in the foot.
       .child(
-        trade(t, "town-fold", null, {
-          id: "town-fold",
+        trade(t, "hills-fold", null, {
+          id: "hills-fold",
           icon: "mods/tc-docs/chevron-down.svg",
           tip: "Hide the hills",
           does,
@@ -1142,7 +1144,7 @@ export class TownStrip {
       hit = this.hitOf(pet, wide),
       { left, wide: across } = hit,
       isUp = this.isUp(pet),
-      id = `town-pet-${address}`,
+      id = `hills-pet-${address}`,
       says = this.isSaid() ? this.saysAt(wide) : null,
       isBehind =
         says && left < says.left + says.px && says.left < left + across && hit.bottom < says.bottom + SAYS_HIGH,
@@ -1189,20 +1191,20 @@ export class TownStrip {
   sayAt(pet, wide) {
     const { up, size, isUp } = this.spot(pet, wide);
     if (isUp) return up - SAYS_HIGH - TAIL_HIGH - 2 * CELL; // Under one in the air, since the list is over it.
-    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf("town") - SAYS_HIGH - 2);
+    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf("hills") - SAYS_HIGH - 2);
   }
   // Whether something is said, by one that still stands there.
   isSaid() {
     return Boolean(this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)));
   }
-  // Over whoever says it, or over the town's middle.
+  // Over whoever says it, or over the hills' middle.
   saysAt(wide) {
     const { who, says } = this.bubble,
       pet = who ? this.pets.find(({ address }) => address === who) : null,
       px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((textPx(says, SAYS_TEXT) + 2 * SAYS_PAD + 2) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
       left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.round((spot?.x ?? wide / 2) - px / 2))),
-      bottom = pet ? this.sayAt(pet, wide) : placeOf("town") - SAYS_HIGH;
+      bottom = pet ? this.sayAt(pet, wide) : placeOf("hills") - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
   // A small bubble in the hills' own blocks, with its corners cut off and a tail down to whoever says it.
@@ -1215,16 +1217,16 @@ export class TownStrip {
       tail = pet ? CELL * Math.round((spot.x - left) / CELL) : 0;
     return (
       div()
-        .id("town-says")
+        .id("hills-says")
         .absolute()
         .left(left)
         .bottom(bottom)
         .w(px)
-        // What the town itself says is about what shipped, which a press on it opens.
-        .when(Boolean(pet), (el) => el.map(tipOn(t, "town-says", about(pet))))
+        // What the hills themselves say is about what shipped, which a press on it opens.
+        .when(Boolean(pet), (el) => el.map(tipOn(t, "hills-says", about(pet))))
         .child(
           pop(div(), up)
-            .id("town-says-in")
+            .id("hills-says-in")
             .on_hover((over) => {
               if (this.bubble) this.bubble.isRead = over;
             })

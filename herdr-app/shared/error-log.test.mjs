@@ -134,7 +134,7 @@ test("a cut-off draw says which of its named parts it was in, and a view of the 
   const at = disk(),
     cx = { notify() {}, timer: { after() {} } },
     lists = new Motion(),
-    crew = Object.assign(new Motion(), { own: { id: "town-people" } }),
+    crew = Object.assign(new Motion(), { own: { id: "hills-people" } }),
     doc = Object.assign(new Motion(), { own: { id: "doc-secret-plan.md" } }),
     says = () => Object.fromEntries(at.all().map(({ panel, trace }) => [panel.split(" ").at(-1), trace[0] ?? ""]));
   lists.drawing(cx, () => partOf("tc-side lists", "what's new", () => "rows"));
@@ -144,7 +144,7 @@ test("a cut-off draw says which of its named parts it was in, and a view of the 
   for (const motion of [lists, crew, doc]) motion.wasCut();
   await saveErrors();
   assert.match(says()[panelIn("")], /^after what's new \d+ms/);
-  assert.match(says().town, /^town-people/);
+  assert.match(says().hills, /^hills-people/);
   assert.doesNotMatch(JSON.stringify(at.all()), /secret/);
 });
 

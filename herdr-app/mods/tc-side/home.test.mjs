@@ -3719,7 +3719,7 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
     { side, cx, inbox, look } = await sidebarOf(asked("working"), { workers: [NAV()] });
   assert.equal(look().length, 1);
   const { turns } = turning(side.render(cx));
-  assert.equal(turns.filter(({ at }) => !/^(town-lives|alive)-/.test(at)).length, 1 + 2, "beside the agents' own");
+  assert.equal(turns.filter(({ at }) => !/^(hills-lives|alive)-/.test(at)).length, 1 + 2, "beside the agents' own");
   assert.deepEqual(dear(side.render(cx)), []);
   const nav = host.state.terminals.find(({ address }) => address === "nav");
   for (const status of ["blocked", "done", "idle"]) {
@@ -4746,7 +4746,7 @@ test("one that turns out to be HQ gives its character back, on its terminal too"
 
 test("what's alive in the hills turns in the sidebar's own view with nothing beside it that makes a turn dear", async () => {
   const { side, cx, look, later } = await sidebarOf([], { workers: [NAV()] });
-  const wheels = () => turning(side.render(cx)).turns.filter(({ at }) => /^(town-lives|alive)-/.test(at));
+  const wheels = () => turning(side.render(cx)).turns.filter(({ at }) => /^(hills-lives|alive)-/.test(at));
   for (let i = 0; i < 200 && !wheels().length; i++) {
     look();
     later();

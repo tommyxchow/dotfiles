@@ -375,11 +375,11 @@ async function waiters(t, all, { persist = false } = {}) {
     // How it stands in each place that draws it.
     stands: (address) => {
       const home = list.forHome().find((one) => one.address === address),
-        town = list.pets().find((one) => one.address === address);
+        hills = list.pets().find((one) => one.address === address);
       return {
-        state: [...new Set([home.state, town.state])].join(),
+        state: [...new Set([home.state, hills.state])].join(),
         group: home.group,
-        asleep: [...new Set([asleep(home), asleep(town), lies(list, address)])].join(),
+        asleep: [...new Set([asleep(home), asleep(hills), lies(list, address)])].join(),
       };
     },
   };
@@ -1513,7 +1513,7 @@ for (const kind of ["svg", "image"]) {
     assert.ok(find(card, "agent-t1") && find(card, "agent-t2"));
     if (kind === "image") {
       const animal = (el) => findAll(el, (node) => node.kind === "image")[0].arg;
-      assert.equal(animal(find(cell, "agents-face")), "mods/tc-side/town-wolf.svg");
+      assert.equal(animal(find(cell, "agents-face")), "mods/tc-side/hills-wolf.svg");
       assert.equal(animal(find(card, "agent-t1")), animal(find(cell, "agents-face")));
     }
     assert.equal(findAll(at("agents-counts"), (el) => el.tip || el.tipLayer).length, 0);
@@ -2529,8 +2529,8 @@ test("the rings in the list turn where a step of them is cheap, once each row is
     draw();
     for (const run of waits.splice(0)) run(cx);
   }
-  // Beside those in the hills, once they're made (town-alive.js).
-  assert.equal(turning(draw()).turns.filter(({ at }) => !/^(town-lives|alive)-/.test(at)).length, 3);
+  // Beside those in the hills, once they're made (hills-alive.js).
+  assert.equal(turning(draw()).turns.filter(({ at }) => !/^(hills-lives|alive)-/.test(at)).length, 3);
   assert.deepEqual(dear(draw()), []);
   const { drives, stuck } = bars(draw());
   assert.ok(

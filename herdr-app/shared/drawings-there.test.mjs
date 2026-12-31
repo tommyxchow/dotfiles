@@ -14,10 +14,10 @@ const { MOVES, frameOf } = await import("./animal-moves.js"),
   { moveOf, rowIcon } = await import("./plays.js"),
   { HQ_WEARS, LOOKS } = await import("./worn.js"),
   { character } = await loadMod("tc-docs/characters.js"),
-  { beatOf, drawnAs, figure } = await loadMod("tc-side/town-crew.js"),
-  { AT_SEA } = await loadMod("tc-side/town-roam.js"),
-  { SIZES } = await loadMod("../shared/town-sizes.js"),
-  { trickAt } = await loadMod("tc-side/town-tricks.js");
+  { beatOf, drawnAs, figure } = await loadMod("tc-side/hills-crew.js"),
+  { AT_SEA } = await loadMod("tc-side/hills-roam.js"),
+  { SIZES } = await loadMod("../shared/hills-sizes.js"),
+  { trickAt } = await loadMod("tc-side/hills-tricks.js");
 
 const { posesOf } = await import("../pets.mjs");
 

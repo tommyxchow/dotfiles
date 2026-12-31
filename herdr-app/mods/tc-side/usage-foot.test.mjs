@@ -1422,7 +1422,7 @@ test("each limit is noted for Analytics as it changes, and by one window only", 
 test("every word at the sidebar's foot reads right on the ground of any season and hour, and each ring shows, in light and in dark", async () => {
   const { readFileSync } = await import("node:fs"),
     { dress, contrast, isDark, mix, onGround, plainOf } = await import("../../shared/look.js"), // The one the panel has.
-    { sceneOf } = await loadMod("tc-side/town-scene.js"),
+    { sceneOf } = await loadMod("tc-side/hills-scene.js"),
     { METERS, Usage, colorOf } = await loadMod("tc-side/usage-foot.js");
   // A color's hue, and how much of it there is.
   const hueOf = (color) => {
@@ -1482,8 +1482,8 @@ test("the meadow under the numbers is a picture that's kept: another number draw
     { side, draw, cx, tasks } = await foot({ width: 455 }),
     shapes = () => findAll(draw(), (n) => n.calls?.length).length,
     before = shapes();
-  t.after(() => tell("tc.town.ground", null));
-  tell("tc.town.ground", "#86a352");
+  t.after(() => tell("tc.hills.ground", null));
+  tell("tc.hills.ground", "#86a352");
   // Only a handle, as Herdr gives one, so what's counted is the foot's own.
   cx.new = (View, props) => {
     const view = new View();
@@ -1492,7 +1492,7 @@ test("the meadow under the numbers is a picture that's kept: another number draw
   };
   draw();
   while (tasks.length) tasks.shift()(cx);
-  const own = side.views.views.get("town-meadow");
+  const own = side.views.views.get("hills-meadow");
   assert.ok(own, "it's a view of its own");
   const drawn = t.mock.method(own.entity.view, "render");
   // The ground's own box and its color, which were there before, and the box the picture is in.

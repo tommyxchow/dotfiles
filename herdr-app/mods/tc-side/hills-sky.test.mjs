@@ -1,10 +1,10 @@
-// Tests for town-sky.js and its pictures (draw-sky.mjs). Run: node --test herdr-app/mods/tc-side/town-sky.test.mjs
+// Tests for hills-sky.js and its pictures (draw-sky.mjs). Run: node --test herdr-app/mods/tc-side/hills-sky.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { TALL, WIDE, pictures, wheels } from "../../draw-sky.mjs";
 import { decodePng } from "../../settle.mjs";
-import { WHEELS, WIDER, airIn, skyTall } from "./town-sky.js";
+import { WHEELS, WIDER, airIn, skyTall } from "./hills-sky.js";
 
 const all = pictures();
 const alpha = ({ data }, x, y) => data[(y * WIDE + x) * 4 + 3];
@@ -45,7 +45,7 @@ test("the sky has no edge: nothing of it is left at its top, and no two rows of 
 });
 
 test("it fills the free room and never the sidebar's upper half, gives way to a long list, and is always as wide as the sidebar", () => {
-  const at = (how) => skyTall({ town: 168, horizon: 62, whole: 1600, ...how });
+  const at = (how) => skyTall({ hills: 168, horizon: 62, whole: 1600, ...how });
   assert.equal(at({ free: 0 }), 106, "under a long list it ends where the hills' own room does");
   assert.ok(at({ free: 140 }) > 106 + 140, "a hair of it lies under the last rows");
   assert.equal(at({ free: 1200 }) + 62, 800);

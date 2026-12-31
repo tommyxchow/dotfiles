@@ -1,7 +1,7 @@
-// Draws the hills at the sidebar's bottom (town-strip.js), and nothing else does. From
+// Draws the hills at the sidebar's bottom (hills-strip.js), and nothing else does. From
 // the back to the front there's the sky, the sea with a far city on it and the coast's hills running down to it, a dark ridge with firs, the fog
 // that spills over it, bare hills with oaks and a highway along the far one, and the ground whoever is at work stands on. What makes it the Bay is
-// all in town-bay.js: the colors by the hour and the season, and how everything lies. Each thing that shipped today is an oak on the hills.
+// all in hills-bay.js: the colors by the hour and the season, and how everything lies. Each thing that shipped today is an oak on the hills.
 //
 // Each shape is a list of runs of cells of 2px, so its edges are steps, and all of one color is one path. They're worked out once for a
 // width and a time and kept, so a draw only hands them over. Everything is counted in cells, from the middle and from the bottom up.
@@ -28,7 +28,7 @@ import {
   fogAt,
   groundAt,
   waves,
-} from "./town-bay.js";
+} from "./hills-bay.js";
 import {
   BEACONS,
   BRIDGE,
@@ -39,13 +39,13 @@ import {
   cityOf,
   cityTop,
   lightsOnWater,
-} from "./town-city.js";
-import { STARS, isLive, livelierAt, livesIn } from "./town-alive.js";
-import { drives, sails, trafficAt } from "./town-road.js";
-import { STEP } from "./town-moves.js";
+} from "./hills-city.js";
+import { STARS, isLive, livelierAt, livesIn } from "./hills-alive.js";
+import { drives, sails, trafficAt } from "./hills-road.js";
+import { STEP } from "./hills-moves.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
-import { CALMER, INK, STAR } from "./town-sky.js";
-import { chance, isTree, seasonOf } from "./town.js";
+import { CALMER, INK, STAR } from "./hills-sky.js";
+import { chance, isTree, seasonOf } from "./hills-day.js";
 
 export const CELL = 2; // In px.
 export const HIGH = 84;
@@ -201,7 +201,7 @@ const lightIn = (now) => {
 
 // All of it for a place `wide` cells wide, as { back, front }: lists of shapes, each { fill, runs } or { fill, line }, where a `fill` is a
 // color or two from its top to its bottom. The fog goes between them. The sky is only in it for
-// a card, whose corners are `round`. What Herdr itself keeps moving over it (town-alive.js) is left out of the drawing, and with `still` nothing is.
+// a card, whose corners are `round`. What Herdr itself keeps moving over it (hills-alive.js) is left out of the drawing, and with `still` nothing is.
 function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   const { is: hour, was, next, part } = lightAt(now),
     light = lightIn(now),
@@ -252,7 +252,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     middle = mix(zenith, end, 0.35),
     bends = Math.round(HIGH * 0.66);
   yield;
-  // Over the sidebar it's a picture behind all this (town-sky.js), and on a card it's whole up to its round corners.
+  // Over the sidebar it's a picture behind all this (hills-sky.js), and on a card it's whole up to its round corners.
   if (round) {
     back.push({ fill: [mix(zenith, INK, 0.3), middle], line: rounded(from, to, bends, round) });
     yield;
@@ -696,7 +696,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   // Whether a cell is in sight past the land. The headland's foot is at the water's far side, with more water before it.
   const isOut = (x, y) =>
     y >= Math.round(Math.max(ridge(x), domes(x), hills(x), ground(x))) && !(y >= FAR_FOOT && y < Math.round(far(x)));
-  // The windows over there that no hill hides. Nearly half go on and off by themselves (town-alive.js), and the rest are lit or dark all evening.
+  // The windows over there that no hill hides. Nearly half go on and off by themselves (hills-alive.js), and the rest are lit or dark all evening.
   const windows = [];
   if (hour === "night")
     for (const { x, up, seed, tone } of WINDOWS) {
@@ -775,7 +775,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       })
     : { slots: [], more: [] };
   yield;
-  // What drives and sails (town-road.js). With less motion asked for the cars stand on the road, on wheels that don't turn.
+  // What drives and sails (hills-road.js). With less motion asked for the cars stand on the road, on wheels that don't turn.
   const sees = (x, y) => isOut(x, y) && y >= near(x),
     moving = round
       ? []
@@ -855,7 +855,7 @@ export const painted = (paths) =>
 // The time each of the fog's layers is drawn at. They move one after another, a step apart, or all of its edge would go at once.
 const FOG_STEP = 3 * STEP;
 export const fogTimes = (at) => [0, 1, 2].map((i) => FOG_STEP * Math.floor((at + i * STEP) / FOG_STEP) - i * STEP);
-// The fog as the town's clock has it, over the back and behind the front.
+// The fog as the hills' clock has it, over the back and behind the front.
 export const fogOf = ({ from, aside, ridge, fog }, at) =>
   pathsOf(
     fogTimes(at).map((at, i) => {

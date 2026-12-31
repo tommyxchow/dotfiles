@@ -11,7 +11,7 @@ const { CHARACTERS, asleep, bodyOf, overhead, poseOf, reaches, reporterOf, signA
   { Motion } = await import("./motion.js"),
   { appIcon } = await import("./app-icon.js"),
   { character } = await loadMod("tc-docs/characters.js"),
-  { drawnAs, figure } = await loadMod("tc-side/town-crew.js");
+  { drawnAs, figure } = await loadMod("tc-side/hills-crew.js");
 const filesOf = (el) =>
   findAll({ children: [el] }, (n) => n.arg)
     .map(({ arg }) => /([\w-]+)\.svg$/.exec(arg)?.[1])
@@ -47,11 +47,11 @@ test("an agent is the same animal on Home and on the hills, whatever it does and
           const onSheet = state === "wrong" || state === "blocked";
           assert.ok(
             filesOf(onHome(th, agent)).some((name) =>
-              onSheet ? name === `town-${wears}` : name.startsWith(`animal-${wears}-`),
+              onSheet ? name === `hills-${wears}` : name.startsWith(`animal-${wears}-`),
             ),
             why,
           );
-          assert.ok(filesOf(onHills(th, agent, day.getTime())).includes(`town-${wears}`), why);
+          assert.ok(filesOf(onHills(th, agent, day.getTime())).includes(`hills-${wears}`), why);
           compared++;
         }
   }
@@ -70,7 +70,7 @@ test("HQ is its dragon on both too, with the day's hat on, whatever it runs", (t
         hats = wears.filter(({ isFace }) => !isFace);
       assert.ok(files.includes(`animal-dragon-${is}`), day.toDateString());
       assert.equal(files.length, 1 + hats.length);
-      assert.deepEqual(filesOf(onHills(th, hq)).sort(), [...hats.map(() => "town-hats"), "town-dragon"].sort());
+      assert.deepEqual(filesOf(onHills(th, hq)).sort(), [...hats.map(() => "hills-hats"), "hills-dragon"].sort());
     }
 });
 

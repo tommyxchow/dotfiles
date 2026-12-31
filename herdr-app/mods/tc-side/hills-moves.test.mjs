@@ -1,10 +1,10 @@
-// Tests for what moves in the sidebar's town (town-moves.js) and when. Run: node --test herdr-app/mods/tc-side/town-moves.test.mjs
+// Tests for what moves in the sidebar's hills (hills-moves.js) and when. Run: node --test herdr-app/mods/tc-side/hills-moves.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
 
-const { EASES, SLOW, STEP, TownMoves } = await loadMod("tc-side/town-moves.js");
-const { TownStrip } = await loadMod("tc-side/town-strip.js");
+const { EASES, SLOW, STEP, HillsMoves } = await loadMod("tc-side/hills-moves.js");
+const { HillsStrip } = await loadMod("tc-side/hills-strip.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
 const { tell } = await import("../../shared/tell.js");
 const { hush } = await import("../../shared/quiet.js");
@@ -41,7 +41,7 @@ function clocked(t, from = day(11)) {
 
 test("it eases into its pace from where it stood and to a stop where it is, turns around halfway, and at rest has no timer", (t) => {
   const { cx, timers, pass } = clocked(t),
-    moves = new TownMoves(),
+    moves = new HillsMoves(),
     goes = [];
   moves.views.fog = { view: {}, every: STEP, by: "at", there: () => true };
   const steps = (n) => {
@@ -80,7 +80,7 @@ test("it eases into its pace from where it stood and to a stop where it is, turn
 
 test("with nobody pointing at it only the fog goes on, a step every two seconds, and that goes over into all of it and back with no jump", (t) => {
   const { cx, timers, pass } = clocked(t),
-    moves = new TownMoves(),
+    moves = new HillsMoves(),
     drawn = { fliers: 0, more: 0 };
   let may = true;
   for (const [name, by] of Object.entries({ fliers: "road", more: "at" }))
@@ -131,7 +131,7 @@ test("with nobody pointing at it only the fog goes on, a step every two seconds,
 
 test("a view that has gone stops nothing else, and one that rests is drawn at rest also when a slide cut it short", (t) => {
   const { cx, timers, pass } = clocked(t),
-    moves = new TownMoves(),
+    moves = new HillsMoves(),
     drawn = [];
   const put = (name, more) => (moves.views[name] = { view: name, every: STEP, by: "at", there: () => true, ...more });
   put("fliers", { by: "road" });
@@ -159,7 +159,7 @@ test("a view that has gone stops nothing else, and one that rests is drawn at re
 
 test("a slide has it wait where it is with no draw, and once it may not move it stands still there", (t) => {
   const { cx, timers, pass } = clocked(t),
-    moves = new TownMoves();
+    moves = new HillsMoves();
   let may = true;
   moves.views.fog = { view: {}, every: STEP, by: "at", there: () => true };
   moves.go(cx, () => may);
@@ -182,7 +182,7 @@ test("a slide has it wait where it is with no draw, and once it may not move it 
 
 test("a clock whose timer went with its view starts again", (t) => {
   const { cx, timers, pass } = clocked(t),
-    moves = new TownMoves();
+    moves = new HillsMoves();
   moves.go(cx, () => true);
   timers.length = 0;
   pass(5000);
@@ -193,7 +193,7 @@ test("a clock whose timer went with its view starts again", (t) => {
 
 test("asked again after a freeze, before its late step has come, it still has one clock", (t) => {
   const { cx, timers, pass } = clocked(t),
-    moves = new TownMoves();
+    moves = new HillsMoves();
   moves.views.fog = { view: {}, every: STEP, by: "at", there: () => true };
   moves.go(cx, () => true);
   pass(1000);
@@ -207,7 +207,7 @@ test("asked again after a freeze, before its late step has come, it still has on
 });
 
 // The strip with a picture all the way in.
-function town(t, { pets = [], shipped = 1, hour = 13, wide = 480 } = {}) {
+function hills(t, { pets = [], shipped = 1, hour = 13, wide = 480 } = {}) {
   host.reset({ window: { visible: true } });
   let active = true;
   globalThis.window = { ...globalThis.window, is_window_active: () => active };
@@ -216,9 +216,9 @@ function town(t, { pets = [], shipped = 1, hour = 13, wide = 480 } = {}) {
   const clock = clocked(t, day(11, hour)),
     { cx } = clock,
     told = { shipped },
-    strip = new TownStrip(),
+    strip = new HillsStrip(),
     motion = new Motion();
-  const draw = (form = "town") => {
+  const draw = (form = "hills") => {
     const th = motion.on(theme(), cx);
     strip.set(th, { form, wide, pets, ...told, cx });
     return [strip.back(th, wide), strip.fog(th, wide), strip.front(th, wide, () => {}), strip.crew(th, wide)];
@@ -248,7 +248,7 @@ test("as much is drawn at rest as while it moves", (t) => {
         since: 0,
       },
     ],
-    one = town(t, { pets }),
+    one = hills(t, { pets }),
     parts = () => one.draw().map((el) => findAll(el, () => true).length),
     still = parts();
   one.strip.points(true, one.cx);
@@ -273,13 +273,13 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
       since: 0,
     },
   ];
-  const opens = town(t, { shipped: null });
+  const opens = hills(t, { shipped: null });
   opens.told.shipped = 48;
   opens.draw();
   opens.pass(1000);
   assert.equal(opens.strip.moves.on, false, "nor as the log is read, which is after the first hills");
   t.mock.restoreAll();
-  const ships = town(t);
+  const ships = hills(t);
   assert.equal(ships.strip.moves.on, false, "not as Herdr opens");
   ships.told.shipped = 2;
   ships.draw();
@@ -289,7 +289,7 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
   ships.pass(8000);
   assert.equal(ships.strip.moves.on, false);
   t.mock.restoreAll();
-  const ends = town(t, { pets }),
+  const ends = hills(t, { pets }),
     ending = () => {
       for (const state of ["working", "done"]) {
         pets[0] = { ...pets[0], state };
@@ -305,7 +305,7 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
   assert.ok(ending());
   t.mock.restoreAll();
   const hqs = [{ ...pets[0], hq: true }],
-    hq = town(t, { pets: hqs });
+    hq = hills(t, { pets: hqs });
   for (const state of ["working", "done"]) {
     hqs[0] = { ...hqs[0], state };
     hq.draw();
@@ -313,7 +313,7 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
   }
   assert.equal(hq.strip.moves.on, false, "HQ ends a turn at every message, which is no news");
   t.mock.restoreAll();
-  const hour = town(t);
+  const hour = hills(t);
   hour.pass(7 * 3_600_000);
   for (let i = 0; i < 3; i++) {
     hour.tick();
@@ -325,7 +325,7 @@ test("it moves for a few seconds as something ships, and as a session finishes, 
 });
 
 test("it moves while the pointer rests there, and not as it only passes", (t) => {
-  const { strip, cx, pass } = town(t);
+  const { strip, cx, pass } = hills(t);
   strip.points(true, cx);
   pass(50);
   strip.points(false, cx);
@@ -340,7 +340,7 @@ test("it moves while the pointer rests there, and not as it only passes", (t) =>
 });
 
 test("the pointer leaving doesn't cut short what something that shipped began, nor does that end what the pointer keeps up", (t) => {
-  const { strip, cx, pass } = town(t);
+  const { strip, cx, pass } = hills(t);
   strip.wakes(cx, "news");
   strip.points(true, cx);
   pass(2000);
@@ -353,7 +353,7 @@ test("the pointer leaving doesn't cut short what something that shipped began, n
 });
 
 test("with the pointer resting there it starts as soon as it may, and again after something stopped it", (t) => {
-  const { strip, cx, pass, tick, front, draw } = town(t);
+  const { strip, cx, pass, tick, front, draw } = hills(t);
   strip.scrolled = Date.now();
   strip.points(true, cx);
   pass(1000);
@@ -378,7 +378,7 @@ test("with the pointer resting there it starts as soon as it may, and again afte
 });
 
 test("one more that ships under a resting pointer doesn't stop it, and the Inbox's light has it ease to a stop", (t) => {
-  const { strip, cx, pass, tick, told, draw } = town(t),
+  const { strip, cx, pass, tick, told, draw } = hills(t),
     goes = [];
   strip.points(true, cx);
   pass(3000);
@@ -406,7 +406,7 @@ test("one more that ships under a resting pointer doesn't stop it, and the Inbox
 });
 
 test("a pointer that left without Herdr saying so, past the window's edge or onto a card, has it stop", (t) => {
-  const { strip, cx, pass, tick } = town(t);
+  const { strip, cx, pass, tick } = hills(t);
   let at = { x: 100, y: 850 };
   globalThis.window.mouse_position = () => at;
   strip.points(true, cx);
@@ -421,7 +421,7 @@ test("a pointer that left without Herdr saying so, past the window's edge or ont
 });
 
 test("nothing moves with less motion asked for, behind another window, where there is no room for them, or beside something else that does, and none starts in a slide or a scroll", (t) => {
-  const { strip, front, draw } = town(t);
+  const { strip, front, draw } = hills(t);
   assert.ok(strip.canMove() && strip.mayStart());
   for (const [why, can, set, back] of [
     ["less motion", false, () => setStill(true), () => setStill(false)],
@@ -448,7 +448,7 @@ test("what's alive in the hills goes on with no agent at work too, and with less
       since: 0,
     }),
     spun = (state, still = false) => {
-      const { strip, draw } = town(t, { pets: [pet(state)], hour: 23 });
+      const { strip, draw } = hills(t, { pets: [pet(state)], hour: 23 });
       setStill(still);
       draw();
       const all = [...strip.lives("land", 480), ...strip.lives("sky", 480, 700)],
@@ -490,7 +490,7 @@ test("what Herdr moves by itself is there at rest by day and at night, clear of 
     [13, false],
     [23, true],
   ]) {
-    const { strip, draw, cx } = town(t, { pets, hour }),
+    const { strip, draw, cx } = hills(t, { pets, hour }),
       land = () => turns(strip.lives("land", 480));
     const all = land();
     assert.ok(all.length > 15 && all.every(({ ms }) => ms > 5000), `${all.length}`);
@@ -498,7 +498,7 @@ test("what Herdr moves by itself is there at rest by day and at night, clear of 
     assert.ok(turns(strip.lives("sky", 480, 700)).every(({ bottom }) => bottom < 700 - 100));
     strip.bubble = { who: "b", name: "Nav flicker ", says: "is done" };
     const th = new Motion().on(theme(), cx),
-      says = findAll(strip.people(th, { wide: 480, open() {}, answer() {} }), (n) => n.elementId === "town-says")[0],
+      says = findAll(strip.people(th, { wide: 480, open() {}, answer() {} }), (n) => n.elementId === "hills-says")[0],
       fold = strip.foldButton(th, () => {}),
       boxes = [
         { left: style(says, "left"), bottom: style(says, "bottom"), wide: style(says, "w"), tall: 26 },
@@ -534,7 +534,7 @@ test("what Herdr moves by itself is there at rest by day and at night, clear of 
 
 // Tommy, 12/28: "cars are just like frozen in time". A full processor had stopped them, which it is most evenings.
 test("at rest the fog's edge goes on every two seconds, also with the processor full, and nothing else has a draw", (t) => {
-  const { strip, cx, pass, draw } = town(t),
+  const { strip, cx, pass, draw } = hills(t),
     drawn = [];
   for (const layer of ["fog", "more"]) {
     const th = new Motion().on(theme(), cx);
@@ -554,7 +554,7 @@ test("at rest the fog's edge goes on every two seconds, also with the processor 
 test("what the pointer adds is drawn a little stronger or fainter each time, whenever it comes, goes, is held up or loses the window", (t) => {
   for (let late = 0; late < SLOW; late += 330) {
     const { cx, pass } = clocked(t),
-      moves = new TownMoves(),
+      moves = new HillsMoves(),
       drawn = [];
     let may = true;
     moves.views.more = { view: "more", every: STEP, by: "road", rests: true, eases: true, there: () => true };
@@ -589,7 +589,7 @@ test("what the pointer adds is drawn a little stronger or fainter each time, whe
 
 test("clouds and birds are clear of the fold button at every width, and one that words lie over fades instead of vanishing", (t) => {
   for (const wide of [260, 300, 360, 400, 480, 560, 640]) {
-    const { strip } = town(t, { hour: 12, wide }),
+    const { strip } = hills(t, { hour: 12, wide }),
       drifts = () =>
         strip
           .lives("land", wide)
@@ -622,12 +622,12 @@ function fell({ strip, cx, pass }, ms, meanwhile = () => {}) {
 const HOUR = 60 * 60_000;
 
 test("at night a star falls once in a long while, draws nothing but its own bit of sky, and is gone in a second", (t) => {
-  const one = town(t, { hour: 21 }),
+  const one = hills(t, { hour: 21 }),
     { strip, cx, draw } = one,
     sky = () => {
       const th = new Motion().on(theme(), cx);
       th.motion.own = { entity: "sky" };
-      return findAll(strip.falls(th, 480, 700), (n) => n.elementId?.startsWith("town-star-"));
+      return findAll(strip.falls(th, 480, 700), (n) => n.elementId?.startsWith("hills-star-"));
     };
   assert.equal(sky().length, 0);
   const drawn = [];
@@ -647,8 +647,8 @@ test("at night a star falls once in a long while, draws nothing but its own bit 
 });
 
 test("no star falls by day, with less motion, in the middle of a scroll, on a full processor, or for the time nobody could see it", (t) => {
-  assert.equal(fell(town(t, { hour: 12 }), HOUR), 0);
-  const one = town(t, { hour: 21 }),
+  assert.equal(fell(hills(t, { hour: 12 }), HOUR), 0);
+  const one = hills(t, { hour: 21 }),
     { strip, cx, pass } = one;
   assert.equal(
     fell(one, HOUR / 2, () => setStill(true)),

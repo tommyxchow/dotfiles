@@ -1,4 +1,4 @@
-// What an animal does on the hills (town-crew.js, town-roam.js), each as a few of the drawings its sheet has (herdr-app/pets.mjs), `ms` long each. An entry is a
+// What an animal does on the hills (hills-crew.js, hills-roam.js), each as a few of the drawings its sheet has (herdr-app/pets.mjs), `ms` long each. An entry is a
 // drawing, or [drawing, how far on, how far up] in cells, and it's back where it stood at the end. No Herdr imports, so Node can test it.
 //
 // To change what one does, change its line. Its large self on Home has its own in shared/animal-moves.js.

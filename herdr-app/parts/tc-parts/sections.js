@@ -56,7 +56,7 @@ import { Pairs, PlainPairs, divider, pairName, pairRoom } from "./shared/pairs.j
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
-import { groundUnder } from "./side/town-strip.js";
+import { groundUnder } from "./side/hills-strip.js";
 import { Usage } from "./side/usage-foot.js";
 import { agents } from "./docs/home-cards.js";
 import { needs } from "./docs/home-needs.js";

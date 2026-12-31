@@ -53,7 +53,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | HQ's row, how many shipped today beside a rocket | `tc-side/agents.js`, `tc-side/shipped-card.js` | `home.md`, "Facts Home shares" |
 | Cloud, To review, Your PRs, Unpushed, Activity in the sidebar | `tc-side/sections.js`, `tc-side/cloud.js`, `tc-side/reviews.js` | `sidebar.md`, "To review, Your PRs and the cloud" |
 | Spaces | `tc-side/spaces.js` | `sidebar.md`, "Sections and their room" |
-| The hills, the town | `tc-side/town-scene.js`, `tc-side/town-strip.js`, `tc-side/town-bay.js` | `hills.md` |
+| The hills | `tc-side/hills-scene.js`, `tc-side/hills-strip.js`, `tc-side/hills-bay.js` | `hills.md` |
 | The rings at the bottom, the usage card | `tc-side/usage-foot.js`, `tc-side/meters.js` | `sidebar.md`, "The rings and the card at its foot" |
 | The folded sidebar | `tc-side/rail.js`, `shared/folded.js` | `sidebar.md`, "Folded" |
 | Home's headline, the cards that need you | `tc-docs/home-needs.js` | `home.md`, "What's on them" |

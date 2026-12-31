@@ -1,11 +1,11 @@
-// San Francisco across the water, with the Golden Gate Bridge on its left, in the hills at the sidebar's bottom (town-scene.js) and behind Home's first row
+// San Francisco across the water, with the Golden Gate Bridge on its left, in the hills at the sidebar's bottom (hills-scene.js) and behind Home's first row
 // (land-pictures.mjs), at the same size in both. It's far away: soft, low, and large only by being wide. Everything is in cells: `x` as the land's in
-// town-bay.js, and how far up from the water's far edge.
+// hills-bay.js, and how far up from the water's far edge.
 //
 // To change it: BRIDGE, HILLS, TOWERS and MAST are what stands there, WALLS their colors by day, and LIGHTS what's lit at night. To take the
 // city out, have `cityOf` give no shapes. No Herdr imports, so Node can draw it.
 
-import { chance } from "./town-chance.js";
+import { chance } from "./hills-chance.js";
 
 const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
 
@@ -153,7 +153,7 @@ export const BEACONS = [
   ...[0, 4].map((on) => ({ x: MAST.x + on, up: CELLS.mastTop, turned: 0 })),
   ...BRIDGE.towers.map((x) => ({ x: x + 1, up: BRIDGE.tall, turned: 0.5 })),
 ];
-// Which windows aren't in the city's drawing, since only those no hill hides are lit, and half of those go on and off (town-scene.js): some of downtown's.
+// Which windows aren't in the city's drawing, since only those no hill hides are lit, and half of those go on and off (hills-scene.js): some of downtown's.
 const turnsOn = ({ up, strong, seed }) => up > 1 && strong > 0.9 && chance(seed, 62) > 0.6;
 export const WINDOWS = CELLS.lights.filter(turnsOn);
 const STEADY = CELLS.lights.filter((one) => !turnsOn(one));

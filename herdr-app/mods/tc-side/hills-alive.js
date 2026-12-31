@@ -8,11 +8,11 @@
 // What the pointer adds comes with that clock (`livelierAt`), and goes with it.
 
 import { div, svg } from "gpui-kit";
-import { ORBS, SEA } from "./town-bay.js";
-import { WHEELS, wheelFile } from "./town-sky.js";
-import { chance } from "./town.js";
+import { ORBS, SEA } from "./hills-bay.js";
+import { WHEELS, wheelFile } from "./hills-sky.js";
+import { chance } from "./hills-day.js";
 
-const CELL = 2; // As in town-scene.js.
+const CELL = 2; // As in hills-scene.js.
 
 const WHITE = "#ffffff";
 // The light on the water, by the hour.
@@ -206,7 +206,7 @@ const CLOUDS = { dawn: "#fbd9c4", day: WHITE, dusk: "#ffd0a4" },
   CHORD = 92, // How far the birds go, in cells.
   SPARE = 10, // A sidebar can show as many cells less than these at either side.
   BESIDE = 22 + SPARE, // And what the button that folds it all takes at the right.
-  TOP = 84; // As in town-scene.js.
+  TOP = 84; // As in hills-scene.js.
 function cloudsIn({ hour, from, to, isDark }) {
   const long = Math.min(MOST_LONG, to - BESIDE - from);
   if (long < SHORT) return [];
@@ -315,7 +315,7 @@ export function slot({
     );
 }
 
-// A scene's slots in px, in a room `wide` px wide it's in the middle of (`layer` in town-scene.js). One that the room's edge would cut isn't there.
+// A scene's slots in px, in a room `wide` px wide it's in the middle of (`layer` in hills-scene.js). One that the room's edge would cut isn't there.
 export function placed({ from, to, slots }, wide) {
   const left = CELL * Math.round((wide / CELL - (to - from)) / 2) - from * CELL;
   return slots

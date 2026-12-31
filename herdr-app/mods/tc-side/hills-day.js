@@ -1,9 +1,9 @@
-// What the hours, the season and the day make of the Bay's hills (town-scene.js), as facts, with nothing drawn.
+// What the hours, the season and the day make of the Bay's hills (hills-scene.js), as facts, with nothing drawn.
 
 import { shippedOn } from "./shared/shipped.js";
 
 // Looks random, and comes out the same every time.
-export { chance } from "./town-chance.js";
+export { chance } from "./hills-chance.js";
 
 // Whether two lights are so near that going from one to the other shows nothing.
 const ORDER = ["night", "dawn", "day", "dusk"];

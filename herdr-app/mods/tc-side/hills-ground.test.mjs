@@ -1,10 +1,10 @@
-// Tests for town-ground.js. Run: node --test herdr-app/mods/tc-side/town-ground.test.mjs
+// Tests for hills-ground.js. Run: node --test herdr-app/mods/tc-side/hills-ground.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { NUMBERS, ROWS, groundOf } = await loadMod("tc-side/town-ground.js"),
-  { CELL, sceneOf } = await loadMod("tc-side/town-scene.js"),
+const { NUMBERS, ROWS, groundOf } = await loadMod("tc-side/hills-ground.js"),
+  { CELL, sceneOf } = await loadMod("tc-side/hills-scene.js"),
   { FOOT_IN, FOOT_OPEN, FOOT_TOP, ROUND } = await import("../../shared/folded.js"),
   { contrast } = await loadMod("../shared/look.js"),
   { RING } = await loadMod("tc-side/meters.js");

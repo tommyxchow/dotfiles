@@ -464,7 +464,7 @@ export class Motion {
     try {
       shows = this.shows?.() ?? null;
     } catch {} // The draw stopped anywhere, so what it says of itself can be half there.
-    const layer = /^town-[a-z]+$/.exec(this.own?.id)?.[0]; // One of ours, where another id can have a file's name in it.
+    const layer = /^hills-[a-z]+$/.exec(this.own?.id)?.[0]; // One of ours, where another id can have a file's name in it.
     shows = [layer, shows, gotTo(this.parts)].filter(Boolean).join("; ") || null;
     failed({ panel: [panel(), kindOf(this.own?.id)].filter(Boolean).join(" "), drawing: this.last, says: CUT, shows });
   }

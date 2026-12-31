@@ -135,16 +135,16 @@ const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before a section takes its room or gives it back.
 const SETTLE_MS = 150;
-// What the town under the list can be, the highest first: all of it with its sky, or nothing where the list would have fewer rows left than LEAST_ROWS.
-const FORMS = ["town", null],
+// What the hills under the list can be, the highest first: all of them with their sky, or nothing where the list would have fewer rows left than LEAST_ROWS.
+const FORMS = ["hills", null],
   LEAST_ROWS = 6,
   SHUT = ["shut", null]; // And folded away, as its heading alone.
 const HILLS = "hills";
-// How many more rows there has to be room for before the sections have more again, or the town is higher again: more than a session takes with the
+// How many more rows there has to be room for before the sections have more again, or the hills are higher again: more than a session takes with the
 // heading of a group it's alone in, so one that ends and one that starts change neither.
 const SPARE = 4;
 const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
-// Less than that is taken too once it has been free this long, or a gap would stay over the town.
+// Less than that is taken too once it has been free this long, or a gap would stay over the hills.
 const FREE_MS = 2 * 60_000;
 const OPENS_MS = 2000; // By then every row has said how tall it is, also on a busy computer.
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
@@ -288,14 +288,14 @@ export class Sections {
     this.listed = new Map(); // A section's id -> its rows as room.js takes them, while it's open.
     this.fits = null; // A section's id -> how many of them there's room for, once that's known.
     this.givesWay = false; // Whether they went or came for the rows' room by themselves, with no heading left or coming.
-    this.form = isFolded(HILLS) ? "shut" : "town"; // What the town under the list is, one of FORMS, and how high as that, which the view knows.
-    this.townHigh = (_form) => 0;
-    this.airIn = (_whole) => 0; // How much of a list so high the sections leave the sky over the town, which the view knows as well.
+    this.form = isFolded(HILLS) ? "shut" : "hills"; // What the hills under the list are, one of FORMS, and how high as that, which the view knows.
+    this.hillsHigh = (_form) => 0;
+    this.airIn = (_whole) => 0; // How much of a list so high the sections leave the sky over the hills, which the view knows as well.
     this.skyIn = (_form, _whole, _free) => null; // How high that is with so much free under the list, or null where there's none.
     this.sky = null; // The same as it is now.
     this.cameAt = -Infinity; // When the sidebar last unfolded. As it does, all the room there is is given out at once.
     this.freeAt = null; // Since when there's room nobody has taken.
-    this.whole = null; // How high the list is with the town under it, which the view measures: a room measured without it can be one draw old.
+    this.whole = null; // How high the list is with the hills under it, which the view measures: a room measured without it can be one draw old.
     this.pipeline = new Pipeline(
       cx,
       persist,
@@ -316,6 +316,7 @@ export class Sections {
     );
     if (!persist) return;
     takeOver("sections", this, ["kept", "form", "fits", "sky"], ["heights", "whole"]);
+    if (this.form === "town") this.form = "hills"; // What a copy from before 2026-12-31 hands over. This can go in January 2027.
     this.looked = { at: 0, kept: 0 };
     if (!since()) keepSince(JSON.parse(localStorage.getItem(SINCE) ?? "null"));
     cx.spawn((cx) => this.log.watch(cx));
@@ -1159,10 +1160,10 @@ export class Sections {
   }
 
   // Folds the hills under the list away to a heading, or brings them back, at once and not once the list has held still.
-  foldTown(cx) {
+  foldHills(cx) {
     const opens = isFolded(HILLS);
     localStorage.setItem(`${HILLS}.folded`, String(!opens));
-    if (!opens && this.form) this.wasTown = this.form; // On their way out for the rows' room, it's what they were.
+    if (!opens && this.form) this.wasHills = this.form; // On their way out for the rows' room, it's what they were.
     this.cameAt = Date.now();
     this.form = this.gives()?.form ?? null;
     this.givesWay = !this.form; // With no room for their heading either, they go as those do.
@@ -1436,8 +1437,8 @@ export class Sections {
     return this.below(scroll, above, room).join("|");
   }
 
-  // How the room is given out: what the town under the list is (`placeOf` in town-strip.js), and how many rows each section has of what that
-  // leaves (room.js). The town is whole however long the lists are, which scroll over it, and gone only where they'd have too few rows to be of use.
+  // How the room is given out: what the hills under the list are (`placeOf` in hills-strip.js), and how many rows each section has of what that
+  // leaves (room.js). The hills are whole however long the lists are, which scroll over it, and gone only where they'd have too few rows to be of use.
   // Folded, its heading is there for as long, since a press on that is what brings them back. One that shows all of its rows counts as if it
   // didn't, so a press for the rest moves nothing but what's under them. Null before anything was measured. Room that comes free is only taken
   // at once when it's more than SPARE, and else when it has been free for a while.
@@ -1460,9 +1461,9 @@ export class Sections {
       const form = forms.find((form) => {
           if (!form) return true;
           const more = forms.indexOf(form) < forms.indexOf(this.form) ? spare * ROW : 0;
-          return whole - this.townHigh(form) >= least + more;
+          return whole - this.hillsHigh(form) >= least + more;
         }),
-        fits = shares(lists, whole - this.townHigh(form) - (form === "shut" ? 0 : this.airIn(whole)) - others),
+        fits = shares(lists, whole - this.hillsHigh(form) - (form === "shut" ? 0 : this.airIn(whole)) - others),
         // One that had none yet takes its own at once.
         grown = lists.filter(({ id }) => this.shows(id) !== null && this.shows(id, fits) > this.shows(id)),
         by = grown.reduce((all, { id }) => all + this.shows(id, fits) - this.shows(id), 0);
@@ -1492,7 +1493,7 @@ export class Sections {
       this.motion &&
       !this.motion.catchingUp()
     ) {
-      if (!form) this.wasTown = this.form;
+      if (!form) this.wasHills = this.form;
       this.givesWay = true;
       this.motion.fold(HILLS, Boolean(form), cx, null, false, Boolean(form));
     }
@@ -1533,7 +1534,7 @@ export class Sections {
     look(cx, start);
   }
 
-  // How high the sky over the town is, from what's free under the rows as they're drawn now. So it waits until those are the ones there's room
+  // How high the sky over the hills is, from what's free under the rows as they're drawn now. So it waits until those are the ones there's room
   // for: worked out with the rows still to come, it would set off the wrong way. No row moves for it, so the pointer on them holds nothing.
   skyNow() {
     const { above } = this.look ?? {},
@@ -1542,7 +1543,7 @@ export class Sections {
     return this.skyIn(
       form,
       whole,
-      Math.max(0, Math.round(whole - this.townHigh(form) - (this.placed(above).at(-1)?.end ?? above))),
+      Math.max(0, Math.round(whole - this.hillsHigh(form) - (this.placed(above).at(-1)?.end ?? above))),
     );
   }
   settleSky(cx) {

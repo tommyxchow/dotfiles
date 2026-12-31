@@ -1,8 +1,8 @@
-// What makes the hills at the sidebar's bottom the Bay (town-scene.js draws them): their colors by the hour and the season, how the land lies,
+// What makes the hills at the sidebar's bottom the Bay (hills-scene.js draws them): their colors by the hour and the season, how the land lies,
 // the fog over the ridge, the oaks, the highway along the far hill and the city beyond the water. Another place would be a file like this one.
 // It's all in cells, from the middle and from the bottom up.
 
-import { SKY } from "./town-sky.js";
+import { SKY } from "./hills-sky.js";
 
 // The light of each hour. The sky from its top to where it ends, what the sun or the moon lights and what it doesn't, how much of its own color a
 // thing loses, what far things fade into, the fog and the sea. Then which side is in the `shades`, of a hill's left and right flank, the thin edge of light along
@@ -142,7 +142,7 @@ export const ROAD = {
   grass: (x) => Math.max(0, 1.3 - (x + 40) * 0.022),
 };
 
-// How the fog's upper edge lies in each of its three layers, `at` ms on the town's clock. It fills what's behind the near hills up to a level,
+// How the fog's upper edge lies in each of its three layers, `at` ms on the hills' clock. It fills what's behind the near hills up to a level,
 // so the ridge stands out of it, and pours over where that dips. It drifts and never comes or goes.
 const FOG = [
   { over: 0, part: 0.34, pace: 1.1 },

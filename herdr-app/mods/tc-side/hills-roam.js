@@ -1,18 +1,18 @@
-// Where the animals are on the hills (town-strip.js draws them there). Each has its place in the row at the front, which stays its own, and some are out on
+// Where the animals are on the hills (hills-strip.js draws them there). Each has its place in the row at the front, which stays its own, and some are out on
 // the land: by the house, under the oaks, and the small ones up the far hill. Those of the sea are out in the bay, and never walk: one dives and comes up where
 // it goes. HQ's dragon is always in the air, and so is the eagle while it works. Now and then one goes to another spot, or does what only it does
-// (town-tricks.js). One that needs you goes back to the row, in front of everybody, and is there till that's over.
+// (hills-tricks.js). One that needs you goes back to the row, in front of everybody, and is there till that's over.
 //
 // To change it: SPOTS is the land, SKY the air, OFTEN how much goes on. A walk is a straight line between two drawings, or two or three of them where that would
 // cross the highway (`wayTo`), and whoever is further back is drawn first. No Herdr imports, so Node can test it.
 
 import { HQ_WEARS, animalOf, isAnimal, isFlying } from "./shared/worn.js";
-import { LAND, ROAD, groundAt } from "./town-bay.js";
-import { chance } from "./town.js";
-import { farOf, goesFar, trickAt, trickOf } from "./town-tricks.js";
+import { LAND, ROAD, groundAt } from "./hills-bay.js";
+import { chance } from "./hills-day.js";
+import { farOf, goesFar, trickAt, trickOf } from "./hills-tricks.js";
 
 const CELL = 2;
-// Where one can stand, by its middle `x` in the cells of LAND (town-bay.js) and how far `up` its feet are. Two at once never overlap, as the pointer has 12 cells
+// Where one can stand, by its middle `x` in the cells of LAND (hills-bay.js) and how far `up` its feet are. Two at once never overlap, as the pointer has 12 cells
 // to hit for each, and the row at the front is under all of them. `isHill` is the far hill, past the highway, where only the small ones go. There's none before the highway from the tree
 // to the bend, where a body would lie over it. Where it `isSea` only those that live there are, and they're there before anywhere else.
 /** @type {Record<string, { x: number, up: number, isSea?: boolean, isHill?: boolean }>} */

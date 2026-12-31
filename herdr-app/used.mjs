@@ -32,7 +32,11 @@ export function sumOf(days) {
   const sum = {};
   for (const day of days)
     for (const [group, names] of Object.entries(day))
-      for (const [name, by] of Object.entries(names)) (sum[group] ??= {})[name] = (sum[group][name] ?? 0) + by;
+      for (const [was, by] of Object.entries(names)) {
+        // The hills' parts were the town's until 2026-12-31, and a day keeps the names it was counted under. This can go in February 2027.
+        const name = was.replace("tc-side town-", "tc-side hills-");
+        (sum[group] ??= {})[name] = (sum[group][name] ?? 0) + by;
+      }
   return sum;
 }
 

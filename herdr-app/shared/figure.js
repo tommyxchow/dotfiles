@@ -1,5 +1,5 @@
 // An agent's little figure, the same wherever it stands: on Home's cards and its five steps (tc-docs/characters.js, which moves it). On the hills at
-// the sidebar's bottom it's a miniature that goes by the same (tc-side/town-crew.js). Who it is (worn.js), what it does, the day's hat (holidays.js)
+// the sidebar's bottom it's a miniature that goes by the same (tc-side/hills-crew.js). Who it is (worn.js), what it does, the day's hat (holidays.js)
 // and when it's asleep are all decided here and nowhere else, so those can't drift apart. It holds nothing: the words beside it say which step its work is at.
 //
 // To change it: `poseOf` is what it does for each state, and DOZES how long until it falls asleep. A pose is a drawing in tc-docs, as in CHARACTERS.
