@@ -19,9 +19,11 @@ fake hc <<'EOF'
 case "$1" in
   ls)
     [ ! -f "$FAKE/hc.down" ] || exit 1
+    [ ! -f "$FAKE/terminals" ] || { cat "$FAKE/terminals"; exit 0; }
     if [ -f "$FAKE/run.odd" ] && [ -f "$FAKE/run" ]; then echo '{"terminals": [{"address": "t8", "name": "odd"}]}'
     else echo '{"terminals": [{"address": "t1", "name": "taken"}]}'; fi ;;
-  get) echo '{"pid": 4242}' ;;
+  get) if [ -f "$FAKE/gone" ]; then echo '{"state": "finished"}'; else echo '{"pid": 4242, "state": "live"}'; fi ;;
+  kill | rm) echo "$1 $2" >>"$FAKE/ended" ;;
   run)
     if [ -d "$HOME/.local/state/hq/starting" ]; then touch "$FAKE/reserved"; fi
     if [ -e "$FAKE/slow-start" ]; then
@@ -50,6 +52,7 @@ fake gh <<'EOF'
 #!/bin/bash
 [ "$1" != config ] || { [ ! -f "$FAKE/gh.old" ] && echo me; exit; }
 [ ! -f "$FAKE/gh.full" ] || { echo '{"message":"API rate limit exceeded for user ID 1."}'; exit 1; }
+case "$*" in *repos/*) echo "$*" >>"$FAKE/asked-gh"; cat "$FAKE/fork" 2>/dev/null || echo false; exit ;; esac
 echo me
 EOF
 # The load comes from $FAKE/load, as "<busy> <free>", and what can still be reserved from $FAKE/reservable, in each system's own shape, on
@@ -103,6 +106,9 @@ printf 'Goal: do "it" for $5.\n\n/usr/bin stays as written.\n' >"$tmp/brief.md"
 # go to $said and $code, and the words it gave hc to $ran.
 start() {
   rm -f "$tmp/run" "$tmp/priority"
+  # Every worker says whether it's screen work. The cases that are about that say so themselves.
+  case " $* " in *" --load "* | *" --reserve-opencode "* | *" --screen "* | *" --no-screen "* | *" --unsaid "*) ;; *) set -- --no-screen "$@" ;; esac
+  [ "$1" != --unsaid ] || shift
   said=$(cd "$tmp/app" && bash "$script" "$@" 2>&1)
   code=$?
   ran=$(cat "$tmp/run" 2>/dev/null)
@@ -281,7 +287,7 @@ start --in "$tmp/app" servers "$tmp/brief.md" high "g"
 case "$said" in *"(browser, docs)"*) ;; *) fail "it says which servers wait for a yes: $said" ;; esac
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "it still starts, and prints the address last: $code $said"
 case "$said" in *"It couldn't be opened"*"so tell them to open servers"*) ;; *) fail "with no window to open it in, HQ says where it is: $said" ;; esac
-mkdir "$tmp/hq" && cp "$script" "$tmp/hq/" && echo 'console.log("Open at the right of HQ:", ...process.argv.slice(2))' >"$tmp/hq/side.mjs"
+mkdir "$tmp/hq" && cp "$script" "$here/brief-words.md" "$tmp/hq/" && echo 'console.log("Open at the right of HQ:", ...process.argv.slice(2))' >"$tmp/hq/side.mjs"
 real_script=$script script="$tmp/hq/start-worker.sh"
 start --in "$tmp/app" servers "$tmp/brief.md" high "g"
 case "$said" in *"only Tommy can answer. Open at the right of HQ: open t9"*) ;; *) fail "it opens beside HQ: $said" ;; esac
@@ -465,7 +471,7 @@ rm -r "$worktrees/me-new"
 git -C "$tmp/app" branch me/new
 refused 1 "me/new is already there" "a branch that's taken" new "$tmp/brief.md" high g
 git -C "$tmp/app" branch -q -D me/new
-refused 2 "start-worker.sh [options]" "a missing goal" new "$tmp/brief.md" high
+refused 2 "start-worker.sh --screen|--no-screen [options]" "a missing goal" new "$tmp/brief.md" high
 touch "$tmp/hc.down"
 refused 1 "hc didn't answer" "no hc" new "$tmp/brief.md" high g
 rm "$tmp/hc.down"
@@ -529,6 +535,151 @@ case "$(jq -r '.params.argv[-1]' "$tmp/asked")" in
 esac
 [[ "$(jq -r '.params.argv[-1]' "$tmp/asked")" == *"~/.claude/references/testing.md"* ]] || fail "the second account gets the testing rules too"
 unset CLAUDE_CONFIG_DIR NODE_OPTIONS
+
+# Each worker says whether it's screen work, and a brief holds only the task: the standing words are added.
+last() { printf '%s\n' "$ran" | tail -1; }
+start --unsaid --in "$tmp/app" unsaid "$tmp/brief.md" high g
+[ "$code" = 2 ] && [ -z "$ran" ] || fail "neither --screen nor --no-screen starts nothing: $code $said"
+start --in "$tmp/app" --screen looks "$tmp/brief.md" high g
+[[ "$(last)" = *"references/ui.md"*"Mobbin"* ]] || fail "--screen adds the screen words: $(last)"
+start --in "$tmp/app" plain "$tmp/brief.md" high g
+[[ "$(last)" != *"references/ui.md"* && "$(last)" = *"Build what was asked"*"HQ reads your last message"* ]] || fail "--no-screen leaves them out and keeps the rest: $(last)"
+case "$(last)" in *"{when}"* | *"{doc}"* | *"{about}"* | *"{others}"* | *"{hq}"*) fail "a blank was left unfilled: $(last)" ;; esac
+
+# A repo of mine gets the word to push, and another's doesn't.
+[[ "$(last)" = *"red run comes back"*"this prompt is your authority to push"* ]] || fail "a repo of mine gets the push authority: $(last)"
+git -C "$tmp/app" remote add upstream "$tmp/blog.git"
+start --in "$tmp/app" forked "$tmp/brief.md" high g
+[[ "$(last)" != *"authority to push"* && "$said" = *"say in the brief what it may push"* ]] || fail "a fork gets none, and HQ is told: $said"
+git -C "$tmp/app" remote remove upstream
+git -C "$tmp/app" remote set-url origin https://github.com/someone-else/app.git
+start --in "$tmp/app" theirs "$tmp/brief.md" high g
+[[ "$(last)" != *"authority to push"* ]] || fail "someone else's repo gets no push authority"
+git -C "$tmp/app" remote set-url origin git@github.com:Me/app.git
+start --in "$tmp/app" ours "$tmp/brief.md" high g
+[[ "$(last)" = *"authority to push"* ]] || fail "my own repo on GitHub gets it, however the name is cased"
+theirs() { start --in "$tmp/app" "$1" "$tmp/brief.md" high g; [[ "$code" = 0 && "$(last)" != *"authority to push"* && "$(last)" != *"Push each"* && "$(last)" != *"a push lands"* ]] || fail "$2 gets no word to push: $code $(last)"; }
+git -C "$tmp/app" remote set-url origin work:someone-else/app.git
+theirs aliased "an address it can't read"
+git -C "$tmp/app" remote set-url origin git@ghe.example.com:me/app.git
+theirs elsewhere "my name on another host"
+git -C "$tmp/app" remote set-url origin "$tmp/app.git"
+git -C "$tmp/app" remote add company https://github.com/someone-else/app.git
+theirs company-remote "another remote that is someone else's"
+git -C "$tmp/app" remote remove company
+cp "$main/.git/config" "$tmp/config.was"
+printf '[remote "company"]\n\turl=https://github.com/someone-else/app.git\n' >>"$main/.git/config"
+theirs unspaced "a url written without spaces"
+cp "$tmp/config.was" "$main/.git/config"
+rm -f "$HOME/.local/state/hq/mine-repos"
+git -C "$tmp/app" remote set-url origin https://github.com/me/forked.git
+echo true >"$tmp/fork"
+theirs a-fork "a fork under my name"
+echo '{"message":"Not Found"}' >"$tmp/fork"
+git -C "$tmp/app" remote set-url origin https://github.com/me/unsure.git
+theirs unsure "a repo GitHub can't vouch for"
+rm "$tmp/fork" "$tmp/asked-gh"
+git -C "$tmp/app" remote set-url origin https://github.com/me/own.git
+start --in "$tmp/app" first-look "$tmp/brief.md" high g
+start --in "$tmp/app" second-look "$tmp/brief.md" high g
+[[ "$(last)" = *"Push each"*"authority to push"* ]] && [ "$(wc -l <"$tmp/asked-gh")" -eq 1 ] || fail "GitHub is asked once for a repo of mine: $(cat "$tmp/asked-gh")"
+git -C "$tmp/app" remote set-url origin "$tmp/app.git"
+
+# Nothing unproven carries the word to push: a plain folder can hold other people's clones, and git may not answer.
+mkdir -p "$tmp/parent" && git init -q "$tmp/parent/theirs" && git -C "$tmp/parent/theirs" remote add origin https://github.com/someone-else/app.git
+trust_both() { jq -n --arg a "$main" --arg b "$(cd "$tmp/parent" && { pwd -W 2>/dev/null || pwd; })" '{projects: {($a): {hasTrustDialogAccepted: true}, ($b): {hasTrustDialogAccepted: true}}}' >"$HOME/.claude.json"; }
+trust_both
+unproven() { [[ "$code" = 0 && "$(last)" != *"authority to push"* && "$said" = *"say in the brief what it may push"* ]] || fail "$1 gets no word to push: $code $said"; }
+start --in "$tmp/parent" plainly "$tmp/brief.md" high g
+unproven "a folder outside git"
+real_git=$(command -v git)
+printf '#!/bin/bash\ncase "$*" in *"config --get-regexp"*) [ ! -f "$FAKE/git.fails" ] || exit 3 ;; esac\nexec "%s" "$@"\n' "$real_git" >"$tmp/bin/git" && chmod +x "$tmp/bin/git"
+: >"$tmp/git.fails"
+start --in "$tmp/app" unanswered "$tmp/brief.md" high g
+unproven "a repo whose remotes git won't list"
+rm "$tmp/git.fails" "$tmp/bin/git"
+trust "$main" true
+
+# Others in this repo and their worktrees are read as it starts. HQ and other repos aren't named.
+jq -n --arg app "$tmp/app" --arg wt "$worktrees/me-nav" --arg blog "$tmp/blog" '{terminals: [
+  {address: "t1", name: "hq", agent: "claude-code", cwd: $app},
+  {address: "t2", name: "nav", agent: "claude-code", cwd: $wt},
+  {address: "t3", name: "server", agent: null, cwd: $app},
+  {address: "t4", name: "blogger", agent: "claude-code", cwd: $blog}]}' >"$tmp/terminals"
+start --in "$tmp/app" newcomer "$tmp/brief.md" high g
+[[ "$(last)" = *"Other sessions are in this repo: "*"nav"*"me-nav"* ]] || fail "it's told who else is here: $(last)"
+case "$(last)" in *blogger* | *"server ("* | *'`hq`'*) fail "only other agents of this repo: $(last)" ;; esac
+rm "$tmp/terminals"
+start --in "$tmp/app" alone "$tmp/brief.md" high g
+[[ "$(last)" != *"Other sessions are in this repo"* ]] || fail "alone, nothing is said of others"
+
+# An OpenCode worker, only where this computer's own notes say there is one.
+fake opencode <<'EOF'
+#!/bin/bash
+case "$2" in
+  session.create) printf '%s\n' "$4" >"$FAKE/oc.create"; [ ! -f "$FAKE/oc.fails" ] || exit 1; echo '{"data": {"id": "ses_1"}}' ;;
+  session.prompt) [ ! -f "$FAKE/oc.locks" ] || { unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL; git -C "$FAKE/app" worktree lock "$HOME/.herdr/worktrees/app/me-held"; exit 1; }; [ ! -f "$FAKE/oc.refuses" ] || { echo "model not found"; exit 1; }; printf '%s\n' "$6" >"$FAKE/oc.prompt" ;;
+  session.remove) echo "$4" >>"$FAKE/oc.removed" ;;
+esac
+EOF
+rm -f "$HOME/.local/state/hq/builders.md" "$tmp/oc.create"
+start --in "$tmp/app" --opencode maker/model-x mini "$tmp/brief.md" medium "g"
+[ "$code" = 1 ] && [ -z "$ran" ] && [ ! -e "$tmp/oc.create" ] || fail "without builders.md there is no OpenCode worker: $code $said"
+: >"$HOME/.local/state/hq/builders.md"
+start --in "$tmp/app" --opencode model-x mini "$tmp/brief.md" medium "g"
+[ "$code" = 1 ] && [ -z "$ran" ] || fail "a model is named with its provider: $code $said"
+HC_TERMINAL_ID=t77 start --opencode maker/model-x mini "$tmp/brief.md" medium "The menu opens"
+[ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "an OpenCode worker starts: $code $said"
+[[ "$said" = *ses_1* ]] || fail "HQ is told the session id: $said"
+jq -e '.model == {providerID: "maker", id: "model-x", variant: "medium"} and (.location.directory | endswith("me-mini"))' "$tmp/oc.create" >/dev/null || fail "its session: $(cat "$tmp/oc.create")"
+text=$(jq -r .text "$tmp/oc.prompt")
+[[ "$text" = '<hc from="hq">'*'Goal: do "it" for $5.'*"/usr/bin stays"*"</hc>" ]] || fail "its brief is HQ's words, as typed: $text"
+[[ "$text" = *"commit and stop without a review or push"*"Once HQ says Opus has read it and its findings are fixed, this prompt is your authority"* ]] || fail "it stops for Opus, and pushes after: $text"
+case "$text" in *"hc send t77"*) ;; *) fail "it reports to HQ's terminal: $text" ;; esac
+case "$text" in *"Push each"* | *"final review"* | *"never type into HQ"*) fail "nothing tells OpenCode to push before Opus read it, or not to report: $text" ;; esac
+case "$text" in *'wait-for --job'* | *"Question and plan tools"*) fail "it gets OpenCode's words, not Claude's: $text" ;; esac
+[[ "$ran" = *mini*-s*ses_1* && "$ran" = *'OPENCODE_CLI_CONFIG_CONTENT={"mini":{"tools":"show"}}'* ]] || fail "it opens in Mini with tool calls shown: $ran"
+case "$(uname -s)" in
+  MINGW* | MSYS*) grep -q "opencode" "$tmp/priority" 2>/dev/null || fail "on Windows OpenCode gives way to Tommy's window: $(cat "$tmp/priority" 2>/dev/null)" ;;
+esac
+: >"$tmp/oc.fails"
+start --opencode maker/model-x nope "$tmp/brief.md" medium "g"
+[ "$code" = 1 ] && [ -z "$ran" ] && [ ! -e "$worktrees/me-nope" ] && [ -z "$(git -C "$tmp/app" branch --list me/nope)" ] || fail "a session OpenCode refuses leaves nothing behind: $code $said"
+rm "$tmp/oc.fails"
+# A window that closed at once, or a brief OpenCode refuses, leaves nothing that works unseen.
+for how in gone oc.refuses; do
+  rm -f "$tmp/oc.prompt" "$tmp/ended" "$tmp/oc.removed"
+  : >"$tmp/$how"
+  start --opencode maker/model-x nope "$tmp/brief.md" medium "g"
+  [ "$code" = 1 ] && [ ! -e "$tmp/oc.prompt" ] && [ ! -e "$worktrees/me-nope" ] && grep -q "^rm t9" "$tmp/ended" && grep -q ses_1 "$tmp/oc.removed" || fail "$how leaves nothing behind: $code $said"
+  rm "$tmp/$how"
+done
+# A branch that brings OpenCode plugins would run them as it starts.
+git -C "$tmp/app" checkout -q -b brings-plugin origin/trunk && mkdir -p "$tmp/app/.opencode/plugins" && echo 1 >"$tmp/app/.opencode/plugins/x.js" &&
+  git -C "$tmp/app" add .opencode && git -C "$tmp/app" commit -q -m plugin && git -C "$tmp/app" checkout -q -
+start --from brings-plugin --opencode maker/model-x nope "$tmp/brief.md" medium "g"
+[ "$code" = 1 ] && [[ "$said" = *.opencode/plugins/x.js*--hooks* ]] || fail "a branch with OpenCode plugins waits for --hooks and names them: $code $said"
+# What an abandoned start couldn't clear is named, or the next try would stop at it unexplained.
+: >"$tmp/oc.locks"
+start --opencode maker/model-x held "$tmp/brief.md" medium "g"
+[ "$code" = 1 ] && [[ "$said" = *"still there"*me-held*me/held* ]] || fail "what's left behind is named: $code $said"
+rm "$tmp/oc.locks"
+git -C "$tmp/app" worktree unlock "$worktrees/me-held" && git -C "$tmp/app" worktree remove --force "$worktrees/me-held" && git -C "$tmp/app" branch -q -D me/held
+# A busy processor alone holds no OpenCode worker, and short memory still does.
+echo "95 60" >"$tmp/load"
+start --opencode maker/model-x busy-pc "$tmp/brief.md" medium "g"
+[ "$code" = 0 ] || fail "a busy processor alone starts an OpenCode worker: $code $said"
+echo "95 10" >"$tmp/load"
+start --opencode maker/model-x full-pc "$tmp/brief.md" medium "g"
+[ "$code" = 3 ] || fail "short memory holds it: $code $said"
+echo "20 60" >"$tmp/load"
+# An option for the other kind of worker is refused, not dropped.
+start --in "$tmp/app" --plan planned "$tmp/brief.md" high g
+[ "$code" != 0 ] && [ -z "$ran" ] || fail "--plan needs --opencode: $code $said"
+for option in "--model sonnet" --workflow "--cache 1h" --chrome --continue --shorten; do
+  start --in "$tmp/app" --opencode maker/model-x $option mixed "$tmp/brief.md" medium "g"
+  [ "$code" != 0 ] && [ -z "$ran" ] || fail "OpenCode takes no $option: $code $said"
+done
 
 # dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.
 for option in $(grep -oE -- '`--[a-z]+' "$here/references/dispatch.md" | tr -d '`' | sort -u); do

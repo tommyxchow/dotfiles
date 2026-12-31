@@ -22,23 +22,15 @@ OpenCode runs none of Claude Code's hooks, and its reminders are set another way
 
 ## Starting an OpenCode worker
 
-OpenCode sessions open in Mini by default. Use plain `opencode` for the full window. `start-worker.sh` launches only Claude workers, so do these steps yourself:
-
-1. Check room with `start-worker.sh --load` and name availability with `hc ls`. Make the worktree as `~/.claude/references/herdr-terminals.md` describes.
-2. Move any close under the worker's name in `closes/` and `closes/seen/` to `closes-archive/` (`mkdir -p` it), as `<name>-<when>.md` and `<name>-<when>_seen.md`, since both can exist.
-3. Create its session, which prints the id: `opencode api session.create -d '{"model":{"providerID":"<provider>","id":"<model>","variant":"<effort>"},"location":{"directory":"<worktree>"}}' | jq -r .data.id`. Write the path like `C:/Users/me/repo`, since backslashes from Git Bash end in HTTP 400. `opencode models` lists both names.
-4. When its plan will wait for my approval, add `"agent":"plan"` to that body, which blocks its edit tools. Its shell still runs, so the brief says to change no files before approval and to ask with its question tool, offering Approve and Change.
-5. Make its doc, `~/docs/<name>/plan.md`, with the goal as its title and the shape `~/.claude/references/docs.md` shows, unless its subject has one. The brief names it as the worker's one doc and says to read `docs.md` and keep the first sentence under "Where it stands" at what it's doing now.
-
-Reserve 20 seconds with `start-worker.sh --reserve-opencode <name>` (exit 3: wait and retry). In Bash, use `env` to show tool calls only for this worker, since `hc run` takes no environment:
-
 ```sh
-hc run --bg --outlive-parent --no-notify --name <name> --cwd <worktree> --label "tc.goal=<goal>" --label "tc.plan=~/docs/<name>/plan.md" -- "$(command -v env)" 'OPENCODE_CLI_CONFIG_CONTENT={"mini":{"tools":"show"}}' opencode mini -s <session id>
+bash <this skill's folder>/start-worker.sh --opencode <provider>/<model> --screen|--no-screen --repo <checkout> <name> <brief file> <effort> "<goal>"
 ```
+
+It works like a Claude start, only where `~/.local/state/hq/builders.md` is, opens the worker in Mini with tool calls shown, and says its session id for the board line. `opencode models` lists the names, and the effort is the model's variant. Add `--plan` when its plan will wait for my approval, which blocks its edit tools; the brief then says to change no files before approval and to ask with its question tool, offering Approve and Change. Use plain `opencode` for the full window.
 
 Post with `opencode api session.prompt --param sessionID=<id> -d "$(jq -n --arg t "$msg" '{text: $t}')"`. Check with `hc wait <t> --timeout 20` and `hc read <t> --lines 20`.
 
-In an OpenCode worker's brief, replace the background CI watch in step 5 of `dispatch.md` with `push-watch --expect <full-commit-hash> <branch> 480` in the foreground, using the checked commit and a shell timeout of 600000. Repeat with the same hash each time it says CI hadn't finished. OpenCode backgrounds commands after ten minutes at most. If the turn ends first, `finished-workers.sh` sees an idle worker and ends it while the watch is still running.
+If an OpenCode worker's turn ends while its own `push-watch` still runs, `finished-workers.sh` sees an idle worker and ends it.
 
 ## Reaching an OpenCode worker
 
@@ -50,4 +42,4 @@ Its question and permission cards are on its server too, so answer them there, a
 
 `tc-mini` in Mini and `tc-context` in the full window save each finished turn's last reply to `~/.local/state/hq/closes/<name>.md`, text only, or a one-line notice if it failed or stopped. Read it and move it to `closes/seen/` as `waits.md` says. OpenCode reports idle and never done, so `finished-workers.sh` counts an idle OpenCode worker with a close as finished unless its board line says a message is queued; keep "queued" on the line while one is. When there is no file, read the close from its server with `opencode api session.message.list --param sessionID=<id> --param order=desc --param type=assistant --param limit=1` and take only its `text` items, since reasoning and tool output would flood your context. Read its screen only when it is blocked.
 
-Under a Claude Code HQ, an OpenCode worker can't send a cross-session message, so it is the one worker that types into your terminal: in place of step 5 of `dispatch.md`'s never-type line, tell it in the dispatch message to report mid-task with `hc send <your address> "<note>"`, giving it your `$HC_TERMINAL_ID`, since your terminal may carry no `hc` name.
+Under a Claude Code HQ, an OpenCode worker can't send a cross-session message, so it is the one worker that types into your terminal, with the `hc send` line the script puts in its brief.

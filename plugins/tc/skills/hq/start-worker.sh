@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# HQ starts a Claude Code worker only after checking name, trust and capacity.
+# HQ starts a worker only after checking name, trust and capacity.
 # A manual start ignored a full computer (2026-12-21). Git Bash and macOS bash 3.2.
 #
-#   start-worker.sh [options] <name> <brief file> <effort> "<goal>"
+#   start-worker.sh --screen|--no-screen [options] <name> <brief file> <effort> "<goal>"
 #   start-worker.sh --load
 #   start-worker.sh --reserve-opencode <name>   check the name and reserve 20 seconds for an external start
 #   --version-name     allow a version at the end of the name, like zod-4
+#
+#   --screen           the work is on a screen, which adds the design words
+#   --no-screen        it isn't
+#   --opencode <provider/model>  an OpenCode worker, only where ~/.local/state/hq/builders.md is
+#   --plan             with --opencode, its plan waits for a yes, so it starts in the plan agent
 #
 #   --from <ref>       what the branch starts from, else origin's default branch
 #   --branch <branch>  else <GitHub user>/<name>
@@ -25,6 +30,7 @@
 #
 # Keep the existing doc or create plan.md with the goal as its title.
 #
+# A brief holds only the task. What every brief says is added from brief-words.md.
 # Prints the worker's address, like t7n. Exit 1 means nothing was started, 3
 # that the computer is full or a worker is starting, and 4 that hc didn't say, so look for it first.
 here="$(cd "$(dirname "$0")" && pwd -P)"
@@ -75,7 +81,7 @@ pause_reason() {
 # HQ's background jobs went, while a quarter of the memory was still free.
 min_reservable_mb=10000
 
-usage() { sed -n '/^#   start-worker/,/^# Prints/p' "$here/start-worker.sh" | sed '$d; s/^# \{0,3\}//' >&2; exit 2; }
+usage() { sed -n '/^#   start-worker/,/^# A brief holds/p' "$here/start-worker.sh" | sed '$d; s/^# \{0,3\}//' >&2; exit 2; }
 stop() { echo "start-worker: $1" >&2; exit "${2:-1}"; }
 
 windows=
@@ -148,7 +154,8 @@ has_room() {
     load="$load, but programs can still reserve $((reservable / 1000)) GB and a worker needs $((min_reservable_mb / 1000))"
     return 1
   fi
-  [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
+  # Its work runs on another computer's models and gives way to Tommy's window, so only memory holds an OpenCode one.
+  [ -n "$busy" ] && { [ -n "$opencode" ] || [ "$busy" -lt "$max_busy" ]; } && [ "${free:-100}" -ge "$min_free" ]
 }
 
 cloud_hint() {
@@ -161,6 +168,16 @@ cloud_hint() {
     *) return ;;
   esac
   printf ', or start-cloud.sh, for work that needs nothing from this computer'
+}
+
+# From gh's own settings, which asks nobody. An older sign-in may not have it there, and `gh api` puts GitHub's error where the
+# answer goes: with the hour's requests used up, that became a branch's name (2026-12-24).
+github_user() {
+  local user
+  user=$(gh config get -h github.com user 2>/dev/null </dev/null) || user=$(gh api user -q .login 2>/dev/null </dev/null) || user=
+  user=${user%$'\r'}
+  case "$user" in *[!A-Za-z0-9_-]*) user= ;; esac
+  printf '%s' "$user"
 }
 
 reserve() {
@@ -185,13 +202,17 @@ record_start() {
   echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
 }
 
-from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" cache=5m anyway="" its_hooks="" opencode="" version_name=""
+user="" from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" cache=5m anyway="" its_hooks="" reserving="" version_name="" screen="" opencode="" plan="" claude_only="" left=""
 while :; do
   case "$1" in
-    --from | --branch | --repo | --in | --doc | --model | --cache) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
+    --from | --branch | --repo | --in | --doc | --model | --cache | --opencode) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
-    --reserve-opencode) opencode=1; shift ;;
+    --reserve-opencode) reserving=1; shift ;;
+    --screen) screen=1; shift ;;
+    --no-screen) screen=0; shift ;;
+    --opencode) opencode=$2; shift 2 ;;
+    --plan) plan=1; shift ;;
     --version-name) version_name=1; shift ;;
     --load)
       clear_stale
@@ -207,20 +228,20 @@ while :; do
     --repo) repo=$2; shift 2 ;;
     --in) folder=$2; shift 2 ;;
     --doc) subject=$2; shift 2 ;;
-    --model) model=$2; shift 2 ;;
-    --chrome) chrome=1; shift ;;
-    --workflow) workflow=1; shift ;;
-    --continue) continue=1; shift ;;
-    --shorten) shorten=1; shift ;;
-    --cache) cache=$2; shift 2 ;;
+    --model) claude_only=$1; model=$2; shift 2 ;;
+    --chrome) claude_only=$1; chrome=1; shift ;;
+    --workflow) claude_only=$1; workflow=1; shift ;;
+    --continue) claude_only=$1; continue=1; shift ;;
+    --shorten) claude_only=$1; shorten=1; shift ;;
+    --cache) claude_only=$1; cache=$2; shift 2 ;;
     --anyway) anyway=1; shift ;;
     --hooks) its_hooks=1; shift ;;
     -*) usage ;;
     *) break ;;
   esac
 done
-if [ -n "$opencode" ]; then [ $# = 1 ] || usage
-else [ $# = 4 ] || usage; fi
+if [ -n "$reserving" ]; then [ $# = 1 ] || usage
+else [ $# = 4 ] && [ -n "$screen" ] || usage; fi
 name=$1
 [[ $name =~ ^[a-z0-9][a-z0-9-]{0,27}$ ]] || stop "\"$name\" has to be a lowercase slug of at most 28 characters"
 case "$name" in
@@ -228,7 +249,7 @@ case "$name" in
   *-*-*-*-*) stop "name what changes in four words or fewer" ;;
   *[0-9]) [ -n "$version_name" ] || stop "name what changes without a number at the end. For a version like zod-4, use --version-name" ;;
 esac
-if [ -n "$opencode" ]; then
+if [ -n "$reserving" ]; then
   reserve
   record_start ""
   exit 0
@@ -244,6 +265,15 @@ case "$subject" in */*.md) doc_name=${subject#*/} subject=${subject%%/*} ;; esac
 case "$doc_name" in .* | *[!A-Za-z0-9._\ -]*) stop "\"$doc_name\" has to be the name of a doc in ~/docs/$subject" ;; esac
 case "$subject" in "" | .* | *[!A-Za-z0-9._-]*) stop "\"$subject\" has to be the name of a folder in ~/docs" ;; esac
 message=$(cat "$brief" 2>/dev/null) && [ -n "$message" ] || stop "the brief $brief is empty or can't be read"
+[ -r "$here/brief-words.md" ] || stop "$here/brief-words.md, which every brief takes its standing words from, can't be read"
+[ -z "$plan" ] || [ -n "$opencode" ] || stop "--plan is for --opencode workers"
+if [ -n "$opencode" ]; then
+  [ -z "$claude_only" ] || stop "an OpenCode worker takes no $claude_only"
+  # Only a computer whose own notes name it has another provider's models.
+  [ -f "$state/builders.md" ] || stop "there is no $state/builders.md, so this computer has no OpenCode workers"
+  case "$opencode" in ?*/?*) ;; *) stop "--opencode takes the provider and the model, like provider/model" ;; esac
+  command -v opencode >/dev/null || stop "OpenCode isn't installed"
+fi
 
 [ -z "$folder" ] || [ -d "$folder" ] || stop "there is no folder $folder"
 [ -z "$folder" ] || repo=$folder
@@ -261,34 +291,51 @@ fi
 address_of_name() {
   hc ls --json 2>/dev/null </dev/null | jq -r --arg name "$name" '[.terminals[] | select(.name == $name) | .address][0] // "none"' | tr -d '\r'
 }
-live=$(address_of_name)
+# One look answers both whether the name is free and who else is in this repo, in any of its worktrees.
+trees=$main
+for file in "$git_dir"/worktrees/*/gitdir; do
+  [ -r "$file" ] && read -r path <"$file" && trees="$trees"$'\n'"${path%/.git}"
+done
+seen=$(hc ls --json 2>/dev/null </dev/null | jq -r --arg trees "$trees" --arg me "$HC_TERMINAL_ID" --arg name "$name" '
+  def plain: gsub("\\\\"; "/") | ascii_downcase | rtrimstr("/");
+  ($trees | split("\n") | map(rtrimstr("\r") | select(. != "") | {is: ., as: plain})) as $all
+  | ([.terminals[] | select(.name == $name) | .address][0] // "none"),
+    ([.terminals[]
+      | select((.state // "live") == "live" and .address != $me and .name != "hq" and .name != $name
+          and (.labels["tc.agent"] // "") != "hq" and (.agent // "" | test("^(claude|opencode|codex)")))
+      | ((.cwd // "") | plain) as $at
+      | ([$all[] | select(.as as $tree | $at == $tree or ($at | startswith($tree + "/")))] | max_by(.as | length)) as $tree
+      | select($tree != null) | "`\(.name // .address)` in \($tree.is)"]
+    | join(", "))' 2>/dev/null)
+seen=${seen//$'\r'/}
+live=${seen%%$'\n'*} others=""
+case "$seen" in *$'\n'*) others=${seen#*$'\n'} ;; esac
 [ -n "$live" ] || stop "hc didn't answer, so I can't tell whether the name is free"
 [ "$live" = none ] || stop "$live already has the name $name"
-# Messages go by Claude Code's own name, which a session outside hc, or one
-# renamed since, holds without hc knowing.
-list_sessions
-sessions=$(printf '%s' "$listed" | jq -r --arg name "$name" '[.[] | select(.name == $name) | .cwd // "a folder it does not name"][0] // "none"' 2>/dev/null | tr -d '\r')
-[ -n "$sessions" ] || stop "Claude Code didn't answer, so I can't tell whether the name is free"
-[ "$sessions" = none ] || stop "a live Claude Code session in $sessions already has the name $name, so messages could reach the wrong one"
+if [ -z "$opencode" ]; then
+  # Messages go by Claude Code's own name, which a session outside hc, or one
+  # renamed since, holds without hc knowing.
+  list_sessions
+  sessions=$(printf '%s' "$listed" | jq -r --arg name "$name" '[.[] | select(.name == $name) | .cwd // "a folder it does not name"][0] // "none"' 2>/dev/null | tr -d '\r')
+  [ -n "$sessions" ] || stop "Claude Code didn't answer, so I can't tell whether the name is free"
+  [ "$sessions" = none ] || stop "a live Claude Code session in $sessions already has the name $name, so messages could reach the wrong one"
 
-# Claude Code stops at a trust prompt in a folder it doesn't know, and that
-# prompt is Tommy's to answer.
-trusted=$(jq --arg p "$main" '($p | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) as $want
-  | any(.projects // {} | to_entries[]; (.key | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) == $want and .value.hasTrustDialogAccepted == true)' \
-  "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null) || trusted=
-trusted=${trusted%$'\r'}
-[ "$trusted" != false ] || stop "Claude Code doesn't trust $main yet. Ask Tommy to open it there once and trust it"
-[ "$trusted" = true ] || stop "I couldn't read whether Claude Code trusts $main. Check this account's .claude.json before starting a worker"
+  # Claude Code stops at a trust prompt in a folder it doesn't know, and that
+  # prompt is Tommy's to answer.
+  trusted=$(jq --arg p "$main" '($p | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) as $want
+    | any(.projects // {} | to_entries[]; (.key | ascii_downcase | gsub("\\\\"; "/") | rtrimstr("/")) == $want and .value.hasTrustDialogAccepted == true)' \
+    "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null) || trusted=
+  trusted=${trusted%$'\r'}
+  [ "$trusted" != false ] || stop "Claude Code doesn't trust $main yet. Ask Tommy to open it there once and trust it"
+  [ "$trusted" = true ] || stop "I couldn't read whether Claude Code trusts $main. Check this account's .claude.json before starting a worker"
+fi
 
+exec 4< <(git -C "${folder:-$main}" config --get-regexp '^remote\..*\.(push)?url$' 2>/dev/null; echo "exit $?")
 reserve
 
 if [ -z "$folder" ]; then
   if [ -z "$branch" ]; then
-    # From gh's own settings, which asks nobody. An older sign-in may not have it there, and `gh api` puts GitHub's error where the
-    # answer goes: with the hour's requests used up, that became a branch's name (2026-12-24).
-    user=$(gh config get -h github.com user 2>/dev/null </dev/null) || user=$(gh api user -q .login 2>/dev/null </dev/null) || user=
-    user=${user%$'\r'}
-    case "$user" in *[!A-Za-z0-9_-]*) user= ;; esac
+    user=$(github_user)
     [ -n "$user" ] || stop "GitHub didn't say who you are; name the branch with --branch"
     branch="$user/$name"
   fi
@@ -304,8 +351,10 @@ if [ -z "$folder" ]; then
     git -C "$main" rev-parse -q --verify "$known^{commit}" >/dev/null || known=HEAD
     git_hooks=$(git -C "$main" config core.hooksPath)
     case "$git_hooks" in "" | /* | "~"* | [A-Za-z]:*) git_hooks=.claude ;; esac
-    git -C "$main" diff --quiet "$known...$from" -- ":(top,icase).claude" ":(top,icase).mcp.json" ":(top,icase)${git_hooks#./}" 2>/dev/null ||
-      stop "$from changes .claude, .mcp.json or a git hook, which would run at once. Unless it's a branch Tommy's own sessions made, have Tommy read those first. Then start it with --hooks"
+    changed=$(git -C "$main" diff --name-only "$known...$from" -- ${opencode:+":(top,icase).opencode" ":(top,icase)opencode.json" ":(top,icase)opencode.jsonc"} ":(top,icase).claude" ":(top,icase).mcp.json" ":(top,icase)${git_hooks#./}" 2>/dev/null) ||
+      changed="files it couldn't compare"
+    [ -z "$changed" ] ||
+      stop "$from changes ${changed//$'\n'/, }, which would run at once. Unless it's a branch Tommy's own sessions made, have Tommy read those first. Then start it with --hooks"
   fi
   folder="$HOME/.herdr/worktrees/${main##*/}/$(printf '%s' "$branch" | tr / -)"
   # git makes the branch before it looks at the folder, so both are checked first
@@ -338,28 +387,86 @@ else
     "$goal" "$name" "$(LC_ALL=C date '+%I:%M%p' | sed 's/^0//' | tr '[:upper:]' '[:lower:]')" >"$doc" && wrote=1
   about="It only says that you just started."
 fi
-if [ -f "$doc" ]; then
-  message="$message
-
-Your one doc is ~/docs/$subject/$doc_name. $about It's on your card in Herdr and leads Tommy's Docs page, so the first sentence under \"Where it stands\" always says what you're doing now: change it when a step is done, never on a timer. ~/.claude/references/docs.md has the rest."
-else
+if [ ! -f "$doc" ]; then
   echo "start-worker: couldn't make $doc, so $name starts without a doc" >&2
 fi
-case "${CLAUDE_CONFIG_DIR%[/\\]}" in
-  *[/\\].claude2) message="$message
 
-To avoid permission prompts on this account, redirect long output to a file in your own scratchpad and read it there.
-Keep each command's output under 20,000 characters, and if a result says the full output was saved to a file, run the command again in parts and never open that file with a command, since that stops at a permission prompt.
-Put anything worth saving in your close instead of writing a memory note." ;;
-esac
+# The standing words: brief-words.md's sections that fit this worker, with their blanks filled.
+want=" all "
+[ ! -f "$doc" ] || want="$want doc "
+[ "$screen" != 1 ] || want="$want screen "
+if [ -n "$opencode" ]; then
+  want="$want opencode "
+  when="Once HQ says Opus has read it and its findings are fixed, "
+else
+  want="$want claude "
+  when="From the start, "
+  case "${CLAUDE_CONFIG_DIR%[/\\]}" in *[/\\].claude2) want="$want claude2 " ;; esac
+  # A turn that ends to wait would leave the cache to run out, and would wake HQ at each check-in.
+  [ "$cache" != 5m ] || want="$want cache "
+fi
+# Whether GitHub's repo "owner/name" is mine and no fork. A yes or no is kept, so GitHub is asked once for each repo.
+own_repo() {
+  local repo verdict fork said=""
+  case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  shopt -s nocasematch
+  [ ! -r "$state/mine-repos" ] || while read -r repo verdict; do
+    [[ $repo != "$1" ]] || said=${verdict%$'\r'}
+  done <"$state/mine-repos"
+  if [ -z "$said" ]; then
+    [ -n "$user" ] || user=$(github_user)
+    if [ -n "$user" ] && [[ ${1%/*} != "$user" ]]; then
+      said=no
+    elif [ -n "$user" ]; then
+      fork=$(gh api "repos/$1" --jq .fork 2>/dev/null </dev/null)
+      case "${fork%$'\r'}" in false) said=yes ;; true) said=no ;; esac
+    fi
+    [ -z "$said" ] || { mkdir -p "$state" && echo "$1 $said" >>"$state/mine-repos"; }
+  fi
+  shopt -u nocasematch
+  [ "$said" = yes ]
+}
+# A repo is mine when every remote is on this computer or is my own on github.com and no fork, with none called upstream.
+# Anything it can't tell for sure counts as someone else's, since mine carries the word to push.
+mine="" proven=1 found=""
+github='^(https://([^/@]*@)?|(ssh://)?git[@])github\.com[/:]([^/]+/[^/]+)/?$'
+while read -r key url <&4; do
+  url=${url%$'\r'}
+  case "$key" in exit) found=$url; continue ;; remote.upstream.*) proven= ;; esac
+  case "$url" in "" | /* | ./* | ../* | [A-Za-z]:[/\\]* | file:///*) continue ;; esac
+  [[ $url =~ $github ]] && own_repo "${BASH_REMATCH[4]%.git}" || proven=
+done
+exec 4<&-
+# The word to push is given only when all of it is proven: a repo, git's own answer (1 is no remote), and no address
+# that isn't mine. A plain folder proves nothing, since it can hold anyone's clones.
+if [ -n "$git_dir" ] && { [ "$found" = 0 ] || [ "$found" = 1 ]; } && [ -n "$proven" ]; then mine=1; fi
+if [ -n "$mine" ]; then
+  want="$want mine "
+  if [ -n "$opencode" ]; then want="$want opencode-ci "; else want="$want claude-ci "; fi
+else
+  echo "start-worker: this repo isn't one of yours by its remote, so say in the brief what it may push" >&2
+fi
+[ -z "$others" ] || want="$want others "
+words="" on=""
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    "## "*) case "$want" in *" ${line#\#\# } "*) on=1 ;; *) on= ;; esac ;;
+    *) [ -z "$on" ] || [ -z "$words$line" ] || words="$words${line%$'\r'}"$'\n' ;;
+  esac
+done <"$here/brief-words.md"
+while [[ $words = *$'\n' ]]; do words=${words%$'\n'}; done
+hq=$HC_TERMINAL_ID
+[ -n "$hq" ] || hq="HQ's terminal"
+# A & in a value would stand for the blank itself (bash 5.2).
+shopt -u patsub_replacement 2>/dev/null
+words=${words//\{doc\}/"~/docs/$subject/$doc_name"}
+words=${words//\{about\}/$about}
+words=${words//\{others\}/$others}
+words=${words//\{when\}/$when}
+words=${words//\{hq\}/$hq}
 message="$message
 
-Before you write or change a test, read ~/.claude/references/testing.md.
-Ask HQ any questions in your closing message. Question and plan tools are unavailable. Calls that need permission are denied, and 20 consecutive denials end the turn. Name each denied step and what it was for in your close. Never retry it another way."
-# A turn that ends to wait would leave the cache to run out, and would wake HQ at each check-in.
-[ "$cache" != 5m ] || message="$message
-
-Your chat is cached for five minutes. While tests, CI, an install or a helper you started still runs and you have nothing else to do, don't end your turn: run \`wait-for --job\` in the Bash tool with a timeout of 300000, and again until that job's notice arrives. If it will run well past an hour, write your plan and stop instead. Once you've sent your close, don't check in."
+$words"
 
 # Tools a builder doesn't use, Tommy's Chrome among them, since it checks screens
 # in a browser of its own. That takes about 17K tokens off every call (2.1.352).
@@ -387,14 +494,40 @@ settings="{\"remoteControlAtStartup\":false,\"permissions\":{\"denyInsteadOfProm
 labels=(--label "tc.goal=$goal")
 [ -z "$made" ] || labels+=(--label tc.step=plan)
 [ ! -f "$doc" ] || labels+=(--label "tc.plan=~/docs/$subject/$doc_name")
-# --disallowedTools takes a list, so a single-value flag follows it, or the brief
-# would be read as more tool names.
+# Only what this run made, so a second try can use the name. No worker ran there,
+# so any file in it is a checkout hook's.
+undo() {
+  local try=0
+  if [ -n "$made" ]; then
+    until git -C "$main" worktree remove --force "$folder" >/dev/null 2>&1 || [ "$((try += 1))" -ge 5 ]; do sleep 1; done
+    git -C "$main" branch -q -D "$branch" >/dev/null 2>&1 || left="; still there: $folder and the branch $branch, so clear both before you try again"
+  fi
+  [ -z "$wrote" ] || rm -f "$doc"
+  [ -z "$made_dir" ] || rmdir "$HOME/docs/$subject" 2>/dev/null
+}
+# Git Bash would rewrite what looks like a path in the words and the settings.
+asis() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$@"; }
 errors=$(mktemp)
 refresh_start
-started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc_run --bg --json --outlive-parent --no-notify \
-  --name "$name" --cwd "$folder" "${labels[@]}" \
-  claude --name "$name" --disallowedTools "$off" --settings "$settings" \
-  --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)
+if [ -n "$opencode" ]; then
+  # Its session first, then a window on it in Mini with tool calls shown, and only then the brief: nothing works
+  # where the window didn't open.
+  body=$(asis jq -nc --arg p "${opencode%%/*}" --arg m "${opencode#*/}" --arg v "$effort" --arg d "$folder" --arg plan "$plan" \
+    '{model: {providerID: $p, id: $m, variant: $v}, location: {directory: $d}} + (if $plan == "1" then {agent: "plan"} else {} end)')
+  session=$(asis opencode api session.create -d "$body" 2>"$errors" </dev/null | jq -r '.data.id // empty' 2>/dev/null | tr -d '\r')
+  [ -n "$session" ] || { why=$(cat "$errors"); rm -f "$errors"; undo; stop "OpenCode didn't make its session: ${why:-it gave no reason}$left"; }
+  program=$(command -v env)
+  [ -z "$windows" ] || program=$(cygpath -m "$program")
+  started=$(asis hc run --bg --json --outlive-parent --no-notify --name "$name" --cwd "$folder" "${labels[@]}" \
+    -- "$program" 'OPENCODE_CLI_CONFIG_CONTENT={"mini":{"tools":"show"}}' opencode mini -s "$session" 2>"$errors" </dev/null)
+else
+  # --disallowedTools takes a list, so a single-value flag follows it, or the brief
+  # would be read as more tool names.
+  started=$(asis hc_run --bg --json --outlive-parent --no-notify \
+    --name "$name" --cwd "$folder" "${labels[@]}" \
+    claude --name "$name" --disallowedTools "$off" --settings "$settings" \
+    --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)
+fi
 address=$(printf '%s' "$started" | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
 started="$started $(cat "$errors")"
 rm -f "$errors"
@@ -402,16 +535,40 @@ rm -f "$errors"
 [ -n "$address" ] || address=$(address_of_name)
 # An unanswered start may have succeeded. A definite refusal leaves the next start free.
 if [ "$address" != none ]; then
-  record_start "$name"
+  # OpenCode has no Claude name to wait for.
+  if [ -n "$opencode" ]; then record_start ""; else record_start "$name"; fi
 fi
-[ -n "$address" ] || stop "hc didn't say whether it started, so look for $name before you try again: $started" 4
+unsent=""
+[ -z "$session" ] || unsent=", and its brief wasn't sent to session $session"
+[ -n "$address" ] || stop "hc didn't say whether it started$unsent, so look for $name before you try again: $started" 4
 if [ "$address" = none ]; then
-  # Only what this run made, so a second try can use the name. No worker ran there,
-  # so any file in it is a checkout hook's.
-  [ -z "$made" ] || { git -C "$main" worktree remove --force "$folder" && git -C "$main" branch -q -D "$branch"; } >/dev/null 2>&1
-  [ -z "$wrote" ] || rm -f "$doc"
-  [ -z "$made_dir" ] || rmdir "$HOME/docs/$subject" 2>/dev/null
-  stop "hc didn't start it: $started"
+  undo
+  stop "hc didn't start it: $started$left"
+fi
+
+if [ -n "$opencode" ]; then
+  # Ends a start whose brief went nowhere, and says why.
+  abandon() {
+    hc kill "$address" >/dev/null 2>&1 </dev/null
+    hc rm "$address" >/dev/null 2>&1 </dev/null
+    asis opencode api session.remove --param "sessionID=$session" >/dev/null 2>&1 </dev/null
+    undo
+    stop "$1$left"
+  }
+  # Mini that can't start is gone within a moment. Two seconds is a guess.
+  sleep 2
+  state_now=$(hc get "$address" --json 2>/dev/null </dev/null | jq -r '.state // empty' 2>/dev/null | tr -d '\r')
+  [ "$state_now" = live ] || abandon "OpenCode's window closed as it opened, so its brief wasn't sent"
+  text=$(printf '<hc from="hq">\n%s\n</hc>' "$message")
+  body=$(asis jq -nc --arg t "$text" '{text: $t}')
+  why=$(asis opencode api session.prompt --param "sessionID=$session" -d "$body" 2>&1 </dev/null) ||
+    abandon "OpenCode didn't take the brief: ${why:0:500}"
+  # So a build or a test it runs gives way to the window Tommy is using. Its server runs them, not the window.
+  [ -z "$windows" ] || powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$here/lower-opencode.ps1")" </dev/null >/dev/null 2>&1 ||
+    echo "start-worker: $address runs, but its priority couldn't be lowered" >&2
+  echo "start-worker: its OpenCode session is $session" >&2
+  echo "$address"
+  exit 0
 fi
 
 # So a build or a test it runs gives way to the window Tommy is using.
