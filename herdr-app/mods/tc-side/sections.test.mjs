@@ -8442,6 +8442,9 @@ test("an idea in the log never counts in the Inbox", () =>
       },
       "inbox",
     );
+    // Its own look at the log comes a few turns after the board. Until then it has what the page before it had saved, if that was in time.
+    for (let i = 0; i < 1000 && !side.inbox.knows; i++) await new Promise((done) => setImmediate(done));
+    assert.ok(side.inbox.knows, "the log was read");
     const { open, requests } = side.inbox.answers();
     assert.deepEqual([open, requests.map(({ title }) => title)], [0, ["Pick the paint"]]);
   }));
