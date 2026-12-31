@@ -89,7 +89,7 @@ export class TabStrip {
     this.busy = () => false; // Whether one is being dragged, which would jump off the pointer if it took another width.
   }
 
-  // Shares `room` among `tabs`, each { id, name, want }, with how wide it is to say all it has. `open` is the open one's id, which stays in sight, or null while one is dragged, `of` what else the row goes by, like
+  // Shares `room` among `tabs`, each { id, name, want, stays }, with how wide it is to say all it has, and whether it has no ×. `open` is the open one's id, which stays in sight, or null while one is dragged, `of` what else the row goes by, like
   // its width, and `button` the room of the list of them all, once the row goes sideways.
   // Nothing changes width while the pointer is on the row or a swipe moves it. Then each keeps what it had, and a new one takes what's free. But
   // one that comes where another closed ends where that one did, so its × is under the pointer that closes one after another.
@@ -169,6 +169,7 @@ export class TabStrip {
       takes: new Map(tabs.map(({ id }, i) => [id, takes[i]])),
       cut: holds ? last.cut : new Set(tabs.filter((_, i) => takes[i] < wants[i] - NEAR).map(({ id }) => id)),
       closed,
+      stays: new Set(tabs.filter(({ stays }) => stays).map(({ id }) => id)),
     };
   }
   // How many closed before the ones in sight.
@@ -176,14 +177,14 @@ export class TabStrip {
     const now = new Set(tabs.map(({ id }) => id));
     return [...this.last.takes.keys()].slice(0, Math.floor(this.at)).filter((id) => !now.has(id)).length;
   }
-  // What each tab had, with one that comes where another closed in sight as wide as that one was.
+  // What each tab had, with one that comes where another closed in sight as wide as that one was, unless that had no × to press.
   replaced(tabs) {
     const { takes = new Map() } = this.last ?? {},
       now = new Set(tabs.map(({ id }) => id)),
       ids = [...takes.keys()],
       had = new Map(takes);
     for (const [i, id] of ids.entries()) {
-      if (now.has(id)) continue;
+      if (now.has(id) || this.last.stays.has(id)) continue;
       const next = i >= Math.floor(this.at) && ids.slice(i + 1).find((one) => now.has(one));
       this.cross.replaced(id, next);
       if (next && had.get(next) === takes.get(next)) had.set(next, takes.get(id));

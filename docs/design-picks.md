@@ -291,6 +291,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** The × on a short name's corner. Keeping space for the × or a mark on every tab, up to 11px more on short names, a hollow ring for a resting agent, a fade at rest, and a 240px limit. Putting the × over the picture closed tabs by accident. Putting it over a short name hid the name.
 - **Why:** The picture and name stay where they were. Pressing in the first 200ms after the × appears still opens the tab. A session keeps its usual second press or question before closing. Unsent comments keep their mark beside the × so you can still see how many before closing.
 - **Since:** 12/31, the × is at the right end of every tab, in both rows: "HQ gets a top right close button. I feel like that's like maybe too weird", and "usually we have to have the X on the right because it's ergonomic". So the × on a short name's corner lost. A name up to about four letters, like Docs, stays whole and its tab has 20px more at rest, so nothing moves under the pointer. The next few letters need less of that, and from about eight on a tab has none.
+- **Since, HQ stays** (12/31): "Maybe we should just make HQ like a permanent tab or something, and just make it unclosable". Its tab has no ×, the middle button and the keys say why, and its right-click menu has "Close HQ…", which asks. Lost: a pin or a lock on it, one more thing to look at all day.
 
 ### A doc's questions are under its tab
 

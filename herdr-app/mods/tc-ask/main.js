@@ -23,8 +23,11 @@ import { pretty } from "./shared/pretty.js";
 
 // Agents before the list scrolls. Half of the next one shows, which says there's more.
 const MOST = 5.5;
-// When the name takes the keyboard once more, as in Herdr's dialogs: the end of a double-click can take it away.
+// When the box takes the keyboard once more, as in Herdr's dialogs: the end of a double-click can take it away. A right-click menu that opened
+// it gives it back to the terminal behind as it closes, so a question takes it on its first draw too, or Enter and Escape would go to an agent.
 const FOCUS_AGAIN = 600;
+// Before this a press on Enter is the second half of a double one, in the menu that opened it, and answers nothing.
+const SLIP_MS = 300;
 // One still held down from what opened the box isn't an answer to it.
 const PRESSES = new Set(["enter", "space"]);
 const STEPS = { tab: 1, right: 1, down: 1, left: -1, up: -1 };
@@ -34,6 +37,7 @@ export default class Ask extends View {
     this.motion = new Motion();
     this.shown = false;
     this.handle = cx.focus_handle();
+    this.at = Date.now();
     this.scroll = ScrollHandle.new();
     const given = props() ?? {};
     if (given.close) {
@@ -55,13 +59,16 @@ export default class Ask extends View {
     if (checking()) return;
     cx.timer.after(NEXT, (cx) => {
       this.shown = true;
+      if (!this.input) this.back();
       cx.notify();
     });
-    if (this.input) cx.timer.after(FOCUS_AGAIN, () => this.back());
+    cx.timer.after(FOCUS_AGAIN, () => this.back());
   }
 
   back() {
-    if (this.on === "input" && !this.over) this.input.focus();
+    if (this.over) return;
+    if (!this.input) this.handle.focus();
+    else if (this.on === "input") this.input.focus();
   }
 
   // One press is one answer, however many come before the box is gone.
@@ -106,7 +113,7 @@ export default class Ask extends View {
       return div();
     }
     for (const one of it.agents) this.agents.set(one.pane, one);
-    const busy = it.agents.length > 0,
+    const busy = it.agents.length > 0 || it.hq,
       rows = [...this.agents.values()]
         .filter(({ pane }) => it.panes.includes(pane))
         .map((one) => ({ ...one, done: !it.agents.some(({ pane }) => pane === one.pane) })),
@@ -128,7 +135,7 @@ export default class Ask extends View {
       handle: this.handle,
       keys: (e) => {
         if (PRESSES.has(e.key)) {
-          if (!e.is_held) press[this.on]();
+          if (!e.is_held && Date.now() - this.at >= SLIP_MS) press[this.on]();
         } else if (STEPS[e.key]) this.move(stops, e.key === "tab" && e.modifiers?.shift ? -1 : STEPS[e.key]);
         else return false;
         return true;

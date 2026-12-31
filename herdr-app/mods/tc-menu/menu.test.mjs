@@ -307,6 +307,48 @@ test("Close pane, tab and space ask before they end an agent at work", async () 
   }
 });
 
+test("the way to end HQ is in its tab's and its pane's menu, and it always asks", async () => {
+  const hq = { name: "Claude Code", agent: true },
+    state = {
+      spaces: [{ id: "s1", name: "api", tabs: [{ id: "t1" }, { id: "t2" }] }],
+      panes: [
+        { pane: "p1", tab: "t1", terminal: "k1", program: hq },
+        { pane: "p2", tab: "t1", terminal: "k2", program: { shell: true } },
+      ],
+      terminals: [
+        { address: "k1", state: "live", status: "idle", program: hq, labels: { "tc.agent": "hq" } },
+        { address: "k2", state: "live" },
+      ],
+    };
+  for (const [tab, target, close] of [
+    ["pane", { pane: "p1", terminal: "k1" }, { close: "pane", id: "p1" }],
+    ["tab", { id: "t1" }, { close: "tab", id: "t1" }],
+  ]) {
+    const menu = await open({ tab, target }, state);
+    assert.equal(menu.names().at(-1), "Close HQ…");
+    menu.keys("up", "enter");
+    assert.deepEqual(
+      menu.ran().map(([name, { props }]) => [name, props]),
+      [["openOverlay", close]],
+    );
+  }
+  const beside = await open({ tab: "pane", target: { pane: "p2", terminal: "k2" } }, state);
+  assert.equal(beside.names().at(-1), "Close pane");
+  // Alone in its tab it takes that along, and closing its space is a way to end it too.
+  const alone = { ...state, panes: state.panes.slice(0, 1) };
+  for (const [tab, target, close] of [
+    ["pane", { pane: "p1", terminal: "k1" }, { close: "tab", id: "t1" }],
+    ["space", { id: "s1", git: null }, { close: "space", id: "s1" }],
+  ]) {
+    const menu = await open({ tab, target }, alone);
+    menu.keys("up", "enter");
+    assert.deepEqual(
+      menu.ran().map(([name, { props }]) => [name, props]),
+      [["openOverlay", close]],
+    );
+  }
+});
+
 test("Enter picks the row that was lit, though agents came in above it meanwhile", async () => {
   const menu = await open({ tab: "new" }, { knownAgents: [] });
   menu.keys("down", "down");

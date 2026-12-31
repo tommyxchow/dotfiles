@@ -541,6 +541,76 @@ test("a session with a pane closes as its pane does, and one without says what e
   );
 });
 
+test("HQ stays open whatever a × or a key does, and its tab's menu asks before it ends", () => {
+  const program = claude,
+    said = [],
+    setHq = (spaces, at, more = {}) => {
+      setUp(spaces, at);
+      Object.assign(
+        host.state.terminals.find(({ address }) => address === "k0"),
+        { name: "hq", program, state: "live", labels: { "tc.agent": "hq" }, ...more },
+      );
+      host.state.notify = ({ title, body }) => said.push(`${title}. ${body}`);
+    };
+  const KEPT = "HQ stays open. Right-click its tab to close it.";
+  for (const at of ["", "k0"])
+    for (const [spaces, own] of [
+      [two, {}],
+      [{ shop: { t1: "k0 k1", t2: "k2" } }, {}],
+      [{ shop: { t1: "k0" }, api: { t2: "k1" } }, {}],
+    ])
+      for (const close of [
+        () => closeTab("t1"),
+        () => closeTab("t1", true),
+        () => closePane("p-k0"),
+        () => closeSession("k0", true),
+        () => closeHere("tab.close"),
+        () => closeHere("pane.close"),
+        () => closeHere("space.close"),
+      ]) {
+        setHq(spaces, at, own);
+        assert.deepEqual([did(close), said.splice(0)], [[], [KEPT]], `${JSON.stringify(spaces)} ${close}`);
+      }
+
+  // With the keyboard in a window over it no pane is in front, and Herdr's own command would still close the one under it.
+  setHq(two, "k0");
+  for (const pane of host.state.panes) pane.focused = false;
+  assert.deepEqual([did(() => closeHere("pane.close")), said.splice(0)], [[], [KEPT]]);
+
+  setHq(two, "");
+  assert.deepEqual(
+    did(() => closeTab("t1", false, true)),
+    [{ close: "tab", id: "t1" }],
+  );
+  const { title, says, action, hq } = closing("tab", "t1");
+  assert.deepEqual(
+    [title, says, action, hq],
+    ["Close HQ?", "This ends HQ, and anything it started may end too.", "Close HQ", true],
+  );
+  assert.deepEqual(
+    did(() => removeWorktree("shop")),
+    [{ close: "worktree", id: "shop" }],
+    "nor does its worktree go without a word",
+  );
+  setHq({ shop: { t1: "k0 k1", t2: "k2" } }, "");
+  assert.equal(closing("tab", "t1").says, "This ends HQ and 1 other terminal, and anything it started may end too.");
+  assert.deepEqual(
+    did(() => closePane("p-k1")),
+    [["pane.close", { pane: "p-k1" }]],
+    "what's beside it closes as ever",
+  );
+
+  // One that was replaced, one that ended, and a shell where it ran.
+  for (const more of [
+    { labels: { "tc.agent": "hq-retired" } },
+    { state: "exited" },
+    { program: { name: "bash", shell: true } },
+  ]) {
+    setHq(two, "", more);
+    assert.deepEqual([did(() => closeTab("t1")), said], [[["tab.close", { id: "t1" }]], []], JSON.stringify(more));
+  }
+});
+
 test("a worker that opened itself beside HQ goes back when its pane is closed, and isn't ended", () => {
   setUp(two, "k2");
   host.state.panes.find((one) => one.terminal === "k2").pane = "side:k2:1";

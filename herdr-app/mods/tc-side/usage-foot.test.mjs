@@ -726,7 +726,13 @@ test("two or more that are done close together, through the sidebar's own Close 
 });
 
 test("the × ends a session at rest only on a second press, and asks where that ends work", async (test) => {
-  const sessions = [session("t1", { status: "working" }), session("t2"), session("t3")],
+  const hq = { name: "Claude Code", key: "claude", agent: true },
+    sessions = [
+      session("t1", { status: "working" }),
+      session("t2"),
+      session("t3"),
+      session("t4", { state: "live", program: hq, labels: { "tc.agent": "hq" } }),
+    ],
     tabs = [
       { id: "x", name: "1" },
       { id: "y", name: "2" },
@@ -738,7 +744,7 @@ test("the × ends a session at rest only on a second press, and asks where that 
       { pane: "p1", tab: "x", terminal: "t2" },
       { pane: "p2", tab: "x" },
     ],
-    held: { 1: 5e8, 2: 4e8, 3: 3e8 },
+    held: { 1: 5e8, 2: 4e8, 3: 3e8, 4: 2e8 },
   });
   let now = Date.now();
   test.mock.method(Date, "now", () => now);
@@ -749,6 +755,8 @@ test("the × ends a session at rest only on a second press, and asks where that 
     return host.ran.map(([what, args]) => (what === "openOverlay" ? args.props : [what, args]));
   };
   await card();
+  assert.ok(at("usage-t4"));
+  assert.equal(at("usage-t4-close"), null, "HQ stays");
   assert.deepEqual(press("t2"), []);
   assert.match(text(at("usage-t2")), /Press again to close/);
   assert.deepEqual(press("t2", 100), [], "a double click is one slip");
@@ -761,7 +769,7 @@ test("the × ends a session at rest only on a second press, and asks where that 
   host.state.terminals = host.state.terminals.filter((k) => k.address !== "t2");
   assert.deepEqual(
     rowsOf(at("ring-computer-inside")).map((row) => row.slice(0, 8)),
-    ["t1Workin", "t2Closed", "t3Finish"],
+    ["t1Workin", "t2Closed", "t3Finish", "t4With H"],
   );
   assert.equal(at("usage-t2-close"), null);
   assert.deepEqual(press("t1"), [{ close: "session", id: "t1" }]);

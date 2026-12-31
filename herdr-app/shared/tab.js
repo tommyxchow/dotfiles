@@ -14,7 +14,7 @@ import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { hasMark, programMark } from "./program-mark.js";
 import { projectOf } from "./projects.js";
-import { called } from "./hq.js";
+import { called, isHq } from "./hq.js";
 import { fallbackName, ownTitle } from "./titles.js";
 import { dressedAs, inLine, namesOf } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
@@ -158,6 +158,8 @@ export function tabFace(tab, panes, live) {
     // Whether its name is none that counts or spins: a page's, or an agent's that has no title yet.
     settled: !given && (program?.agent ? name === fallbackName(program) : Boolean(!program && pageOn(lead))),
     agent: Boolean(program?.agent),
+    // Whether HQ runs in it, which stays open, so its tab has no ×.
+    hq: own.some((pane) => pane.terminal && isHq(live.get(pane.terminal))),
     state,
     asks,
     others,

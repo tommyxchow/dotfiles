@@ -7,7 +7,7 @@ import { svg } from "gpui-kit";
 import { exec, focused, openOverlay, panes, readTextFile, run, spaces } from "herdr";
 import { setShared, terminals } from "./shared/one-read.js";
 import { apartRow, besideRows } from "./shared/beside.js";
-import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
+import { closePane, closeSpace, closeTab, holdsHq, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
@@ -35,6 +35,13 @@ const command = (label, icon, name, args, more) => ({
   go: () => run(name, args),
   ...more,
 });
+// HQ stays open whatever its × or a key would do, so this is the way to end it, and it asks first. No key is beside it, since none does.
+const closes = (what, label, name, args, go) =>
+  command(label, "x", name, args, {
+    line: true,
+    go,
+    ...(holdsHq(what, Object.values(args)[0]) && { label: "Close HQ…", hint: "" }),
+  });
 const worktree = (label, action, props, size, more) => ({
   id: `worktree-${action}`,
   label,
@@ -77,7 +84,7 @@ export function paneRows({ pane, terminal }) {
       command(`Send back to ${called(nameOf(parent) || parent.address, parent.address)}`, "terminal", "terminal.park", {
         terminal: term.address,
       }),
-    inTab && command("Close pane", "x", "pane.close", { pane }, { line: true, go: () => closePane(pane) }),
+    inTab && closes("pane", "Close pane", "pane.close", { pane }, () => closePane(pane, false, true)),
   ].filter(Boolean);
 }
 
@@ -204,7 +211,7 @@ export const readRows = ({ path }) => [
 export const tabRows = ({ id }) => [
   command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
   ...besideRows(id),
-  command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
+  closes("tab", "Close tab", "tab.close", { id }, () => closeTab(id, false, true)),
 ];
 
 // An open doc's tab, in the row over the page in `pane`.
@@ -265,7 +272,7 @@ export const spaceRows = ({ id }, git, branch = git && branchOf(id)) =>
     git && worktree("Open worktree", "open", { space: id }, OPENING),
     git === "linked" && worktree("Remove worktree", "remove", null, null, { go: () => removeWorktree(id) }),
     { id: "color", label: "Color", colors: true },
-    command("Close space", "x", "space.close", { id }, { line: true, go: () => closeSpace(id) }),
+    command("Close space", "x", "space.close", { id }, { line: true, go: () => closeSpace(id, true) }),
   ].filter(Boolean);
 
 export async function checkoutOf(id) {

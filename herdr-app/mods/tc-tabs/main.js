@@ -6,6 +6,7 @@
 // - A tab that isn't open can be dragged down off the row, onto a side of a pane, and goes on there beside it (shared/beside.js).
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js).
 // - The × closes a tab with a session in it on a second press, and says what that would lose (shared/close-twice.js).
+// - HQ's tab has no ×, and stays until its right-click menu closes it.
 // - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
 //   come here too (set-keys.mjs), so they ask as well.
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
@@ -170,6 +171,8 @@ const tailPx = (face, { zoomed }, squeeze) => (zoomed && !squeeze ? GAP + UNZOOM
 const around = (face, tab) => startPx() + (face.icon || face.state ? ICON + GAP : 0) + endOf(face, tab);
 // What's after its name.
 const endOf = (face, tab) => endPx() + tailPx(face, tab, false);
+// What its name takes. HQ stays open, so its tab has no × to make room for.
+const namedPx = (face, end, size) => (face.hq ? namePx(face.name, size) : besideName(face.name, end, size));
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
 const WHERE_MOST = 340,
   DOT = " · ",
@@ -592,7 +595,7 @@ export default class Tabs extends View {
       end = (squeeze ? pad : endPx()) + tailPx(face, tab, squeeze),
       most = wide - left - end,
       size = this.strip.labels.size(tab.id, face.name),
-      { least, cross } = besideCross(face.name, most, end, open, size),
+      { least, cross } = face.hq ? { least: most, cross: false } : besideCross(face.name, most, end, open, size),
       over = this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
       shown = !lifted && this.strip.cross.show(tab.id, over, cross && !this.drag.isOn);
     return {
@@ -603,7 +606,7 @@ export default class Tabs extends View {
       shown,
       size,
       room: shown ? least : most,
-      wants: besideName(face.name, end, size),
+      wants: namedPx(face, end, size),
     };
   }
 
@@ -810,7 +813,8 @@ export default class Tabs extends View {
       const face = faces.get(tab.id),
         { name, settled } = face,
         size = this.strip.labels.size(tab.id, name);
-      return { id: tab.id, name, settled, want: around(face, tab) + besideName(name, endOf(face, tab), size) };
+      const want = around(face, tab) + namedPx(face, endOf(face, tab), size);
+      return { id: tab.id, name, settled, want, stays: face.hq };
     };
     this.strip.fit(
       shown.map(wants),

@@ -1,7 +1,7 @@
 // Closes a tab, a pane or a space. One with an agent still working or waiting on your answer asks first, since closing ends its
 // session for good and its question with it, and so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
-// A space that holds only idle shells and our own pages is the exception, and closes at once.
+// A space that holds only idle shells and our own pages is the exception, and closes at once. HQ stays open until its tab's menu closes it.
 
 import { notify, openOverlay, panes, run, spaces } from "herdr";
 import { terminals } from "./one-read.js";
@@ -9,6 +9,7 @@ import { toldKept } from "./tell.js";
 import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";
+import { isHq } from "./hq.js";
 import { idleShells } from "./idle-shells.js";
 import { LISTENS } from "./own-keys.js";
 import { MOD } from "./pages.js";
@@ -61,7 +62,7 @@ export function closing(what, id, warned = false) {
         ...it,
         title: `Remove worktree “${short(it.name)}”?`,
         action: "Remove worktree…",
-        asks: it.agents.length > 0,
+        asks: it.agents.length > 0 || it.hq,
         whole: false,
         command: { overlay: removal(id) },
       }
@@ -80,6 +81,7 @@ export function closing(what, id, warned = false) {
     ? [pane]
     : all.filter((one) => (what === "space" ? tabs.some((tab) => tab.id === one.tab) : one.tab === id));
   const ends = own.filter((one) => one.terminal).length,
+    hq = own.some((one) => isHq(live.get(one.terminal))),
     agents = own.flatMap((one) => {
       const k = live.get(one.terminal),
         state = stateOf(k, k?.told ?? one.status, warned);
@@ -99,8 +101,9 @@ export function closing(what, id, warned = false) {
       limited &&
       `${limited > 1 ? `${limited}${n || waits ? "" : " agents"} are` : `one${n || waits ? "" : " agent"} is`} at the usage limit`,
     said = [work, need, stopped].filter(Boolean);
-  const loses =
-    ends < 2
+  const loses = hq
+    ? `This ends HQ${ends > 1 ? ` and ${count(ends - 1, "other terminal")}` : ""}, and anything it started may end too.`
+    : ends < 2
       ? said.length
         ? `Its agent ${n ? "is still working" : waits ? "needs you" : "is at its usage limit"}, and this ends it.`
         : ends
@@ -108,11 +111,12 @@ export function closing(what, id, warned = false) {
           : "Nothing is running in it."
       : `This ends ${count(ends, "terminal")}${said.length > 1 ? `. ${said[0][0].toUpperCase()}${said.slice(0, -1).join(", ").slice(1)}` : ""}${said.length ? `, and ${said.at(-1)}` : ""}.`;
   return {
-    title: `Close ${what} “${short(name)}”?`,
+    title: hq && what !== "space" ? "Close HQ?" : `Close ${what} “${short(name)}”?`,
     name,
     says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses,
-    action: last ? `Close ${what} and space` : `Close ${what}`,
-    asks: agents.length > 0 || last || what === "space",
+    action: `Close ${hq && what !== "space" ? "HQ" : what}${last ? " and space" : ""}`,
+    asks: agents.length > 0 || last || what === "space" || hq,
+    hq, // Whether it would end the live HQ.
     panes: own.map((one) => one.pane),
     agents,
     command:
@@ -141,7 +145,8 @@ function closingSession(address, warned) {
     name,
     says: `${state ? `It ${{ working: "is still working", waiting: "is at its usage limit" }[state] ?? "needs you"}, and this ends it.` : "This ends it."}${others ? " Anything it started may end too." : ""}`,
     action: "Close session",
-    asks: Boolean(state) || others,
+    asks: Boolean(state) || others || isHq(k),
+    hq: isHq(k),
     panes: [address],
     agents: state ? [{ ...agentIn(bare, k, state), bare: true }] : [],
     command: { name: "terminal.kill", args: { terminal: address } },
@@ -182,6 +187,13 @@ export function closeSession(address, warned) {
   if (pane && !goesBack(pane.pane)) closePane(pane.pane, warned);
   else close("session", address, { warned });
 }
+// Whether a tab, a pane or a session is the live HQ's, which has no × and says what ends it in its menu.
+export const holdsHq = (what, id) => {
+  const live = liveTerminals();
+  return what === "session"
+    ? isHq(live.get(id))
+    : panes().some((one) => one[what] === id && one.terminal && isHq(live.get(one.terminal)));
+};
 // Whether that puts a question before a ×: "now", "maybe" where a look at its shells decides (see `close`), or null. What one at rest
 // asks isn't in it, since the × says that itself.
 const asksOf = (it) => (!it?.asks ? null : it.whole && !it.agents.length && shellsIn(it) ? "maybe" : "now");
@@ -218,10 +230,13 @@ export async function look(asked, timer) {
   close(what, id, { looked: { idle, shells: shells?.join() } });
 }
 
-// `looked` is what the look just found. By then it can hold something else, and that is asked about. `warned` is a ×'s second press.
-const close = (what, id, { looked = null, warned = false } = {}) => {
+const hqStays = () => notify({ title: "HQ stays open", body: "Right-click its tab to close it.", level: "info" });
+// `looked` is what the look just found. By then it can hold something else, and that is asked about. `warned` is a ×'s second press, and
+// `menu` a pick from a right-click menu, the only way that ends HQ.
+const close = (what, id, { looked = null, warned = false, menu = false } = {}) => {
   const it = closing(what, id, warned);
   if (!it && (looked || what === "session")) return;
+  if (it?.hq && !menu) return hqStays();
   const busy =
     it &&
     SENDERS.find(
@@ -239,8 +254,8 @@ const close = (what, id, { looked = null, warned = false } = {}) => {
   else if (what === "session") run(it.command.name, it.command.args);
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
 };
-export const closeTab = (id, warned) => close("tab", id, { warned });
-export const closeSpace = (id) => close("space", id);
+export const closeTab = (id, warned, menu) => close("tab", id, { warned, menu });
+export const closeSpace = (id, menu) => close("space", id, { menu });
 // Herdr's own box asks before it removes a worktree, and says nothing of the agents that ends. So ours comes first where there
 // are any, and leads on to that one, which still warns of changes that would be lost.
 /** @returns {import("herdr").OverlaySpec} */
@@ -251,7 +266,7 @@ const removal = (id) => ({
   height: 260,
   props: { space: id, action: "remove" },
 });
-export const removeWorktree = (id) => close("worktree", id);
+export const removeWorktree = (id) => close("worktree", id, { menu: true });
 // A worker of HQ's that opened beside it to be answered (side.mjs in the hq skill names such a pane). Closing the pane puts the
 // worker back under HQ, since he never opened it, and what it's doing would end with it.
 const OPENED_ITSELF = "side:";
@@ -259,12 +274,12 @@ export const goesBack = (id) =>
   `${id}`.startsWith(OPENED_ITSELF) && panes().some((one) => one.pane === id && one.terminal);
 const aloneIn = (pane, all = panes()) => all.filter((one) => one.tab === pane.tab).length < 2;
 // Alone in its tab, a pane takes the tab with it, so that's what is asked about.
-export function closePane(id, warned) {
+export function closePane(id, warned, menu) {
   const all = panes(),
     pane = all.find((one) => one.pane === id);
   if (goesBack(id)) run("terminal.park", { terminal: pane.terminal });
-  else if (pane && aloneIn(pane, all) && closing("tab", pane.tab, warned)?.asks) closeTab(pane.tab, warned);
-  else close("pane", id, { warned });
+  else if (pane && aloneIn(pane, all) && closing("tab", pane.tab, warned)?.asks) closeTab(pane.tab, warned, menu);
+  else close("pane", id, { warned, menu });
 }
 
 // The same for what's in front of you, by Herdr's command.
@@ -278,5 +293,6 @@ export function closeHere(command) {
     "space.close": [closeSpace, space?.id],
   }[command];
   if (id) close(id);
+  else if (command === "pane.close" && holdsHq("tab", tab?.id)) hqStays();
   else run(command, {});
 }

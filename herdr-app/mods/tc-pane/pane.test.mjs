@@ -84,6 +84,34 @@ test("the × over a terminal asks first while its session works, and closes it o
   }
 });
 
+test("over HQ there's no ×, and over what's beside it there is", async () => {
+  const program = { name: "Claude Code", key: "claude", agent: true };
+  for (const [label, seen] of [
+    ["hq", false],
+    ["hq-retired", true],
+  ]) {
+    for (const [at, closes] of [
+      ["p", seen],
+      ["q", true],
+    ]) {
+      host.reset({
+        props: { pane: at },
+        panes: [
+          { pane: "p", tab: "t", terminal: "k", program },
+          { pane: "q", tab: "t", terminal: "j" },
+        ],
+        terminals: [{ address: "k", state: "live", program, labels: { "tc.agent": label } }],
+      });
+      const { default: Pane } = await loadMod("tc-pane/main.js"),
+        pane = new Pane();
+      pane.init(null, cx());
+      pane.hovered = true;
+      const drawn = pane.render();
+      assert.deepEqual([find(drawn, `ph-x-${at}`), find(drawn, `ph-z-${at}`)].map(Boolean), [closes, true], at);
+    }
+  }
+});
+
 test("over a page it's the page's own row, and a press gives the page the keyboard, but for Find, whose box takes it", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const doc = { key: "~/docs/plan.md", title: "The plan", name: "The plan", on: true, asks: false },

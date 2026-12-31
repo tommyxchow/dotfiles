@@ -14,7 +14,8 @@ const agents = (at, asks = []) => {
     report: asks.includes(name) ? { msg: `Push ${name}?` } : at.includes(name) ? { msg: `Busy with ${name}` } : null,
   }));
 };
-async function open(props, at = []) {
+// `since` is how long ago it opened.
+async function open(props, at = [], since = 1000) {
   host.reset({
     props: { overlay: "o1", ...props },
     spaces: [{ id: "s1", name: "shop", active: true, tabs: [{ id: "t1", active: true }, { id: "t2" }] }],
@@ -23,11 +24,13 @@ async function open(props, at = []) {
   agents(at);
   const { default: Ask } = await loadMod("tc-ask/main.js"),
     ask = new Ask(),
-    after = [];
+    after = [],
+    took = [];
   const cx = {
     focus_handle: () => ({
       focus() {
         InputState.focused = null;
+        took.push(1);
       },
       is_focused: () => true,
     }),
@@ -37,11 +40,13 @@ async function open(props, at = []) {
     timer: { after: (_ms, fn) => after.push(fn), every() {} },
   };
   ask.init(null, cx);
+  ask.at -= since;
   const draw = () => ask.render(cx);
   return {
     ask,
     draw,
     later: () => after.splice(0).forEach((fn) => fn(cx)),
+    took: () => took.splice(0).length,
     says: () => text(draw()),
     ran: () => host.ran,
     closed: () => host.state.closed ?? null,
@@ -90,6 +95,35 @@ test("while an agent is at work the keyboard starts on Cancel, the button is red
   const sure = await open(SPACE, ["hq"]);
   sure.keys("tab", "enter");
   assert.deepEqual(sure.ran(), [CLOSE]);
+});
+
+test("closing HQ is red and starts on Cancel, also while HQ is at rest", async () => {
+  const at = await open({ close: "tab", id: "t1" });
+  Object.assign(host.state.terminals[0], { state: "live", program: claude, labels: { "tc.agent": "hq" } });
+  assert.match(at.says(), /^Close HQ\?This ends HQ, and anything it started may end too\./);
+  assert.equal(at.red(), true);
+  at.keys("enter");
+  assert.deepEqual([at.ran(), at.closed()], [[], "o1"]);
+});
+
+test("the second of two quick presses on Enter in the menu before it closes nothing", async (t) => {
+  let now = 5000;
+  t.mock.method(Date, "now", () => now);
+  const at = await open(SPACE, [], 0);
+  for (const key of ["enter", "space"]) at.keys(key);
+  now += 299;
+  at.keys("enter");
+  assert.deepEqual([at.ran(), at.closed()], [[], null]);
+  now += 1;
+  at.keys("enter");
+  assert.deepEqual([at.ran(), at.closed()], [[CLOSE], "o1"]);
+});
+
+test("it takes the keyboard again once a menu that opened it is gone, or its keys would go to the terminal behind", async () => {
+  const at = await open(SPACE, ["hq"]);
+  at.took();
+  at.later();
+  assert.equal(at.took(), 2, "on its first draw, and once more");
 });
 
 test("removing a worktree names who is at work, and goes on to Herdr's own box only from its button", async () => {

@@ -143,6 +143,40 @@ test("the × is at the right end of every tab, and only a name of a few letters 
   }
 });
 
+test("HQ's tab has no × or room for one while it lives, and a middle press on it says why it stays", async () => {
+  const r = await open({ names: ["hq", "qa", "three"] }),
+    said = [];
+  host.state.notify = ({ title }) => said.push(title);
+  const wide = (id) => style(r.tab(id), "w"),
+    before = wide("hq");
+  host.state.terminals = [
+    { address: "k-hq", state: "live", status: "idle", program: claude, labels: { "tc.agent": "hq" } },
+  ];
+  assert.ok(before - wide("hq") >= 16, `${before} and ${wide("hq")}`);
+  r.row.motion.hovering("tab-hq")(true, r.cx);
+  assert.equal(find(r.tab("hq"), "close-hq"), null);
+  assert.ok(nameSeen(r.tab("hq")), "its name stays whole");
+  r.tab("hq").handlers["on_mouse_down middle"]({}, r.cx);
+  r.tab("hq").handlers["on_mouse_up middle"]({}, r.cx);
+  assert.deepEqual([r.ran("tab.close"), said], [[], ["HQ stays open"]]);
+  host.state.terminals[0].labels = { "tc.agent": "hq-retired" };
+  assert.ok(find(r.tab("hq"), "close-hq"), "one that was replaced closes like any other");
+  assert.equal(wide("hq"), before);
+});
+
+test("a tab that comes where HQ's was keeps its own width, since no × was under the pointer there", async () => {
+  const r = await open({ names: ["hq", "three", "four"] });
+  host.state.terminals = [
+    { address: "k-hq", state: "live", status: "idle", program: claude, labels: { "tc.agent": "hq" } },
+  ];
+  const own = style(r.tab("three"), "w");
+  r.bar().on_hover(true, r.cx);
+  r.row.motion.hovering("tab-hq")(true, r.cx);
+  r.tab("hq");
+  host.state.spaces = spacesOf(["three", "four"], "three");
+  assert.equal(style(r.tab("three"), "w"), own);
+});
+
 test("around a mark on a tab's picture is the color that tab has", async () => {
   const { seenOver } = await loadMod("../shared/look.js"),
     r = await open({ names: ["one", "two", "three"], active: "one", layoutOptions: { pane_gaps: false } }),

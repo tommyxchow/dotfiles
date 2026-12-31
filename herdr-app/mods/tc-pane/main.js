@@ -25,6 +25,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { BAR, SHOWS, stripDrawn } from "./shared/pages.js";
+import { isHq } from "./shared/hq.js";
 import { hasMark, programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -259,25 +260,30 @@ export default class Pane extends View {
               .child(stateName(st)),
           ),
         )
-        .when(this.hovered, (el) =>
-          el
-            .child(
-              this.button(t, `ph-r-${pane}`, "panel-right", "Split right", "pane.split", { direction: "right", pane }),
-            )
-            .child(
-              this.button(t, `ph-d-${pane}`, "panel-bottom", "Split down", "pane.split", { direction: "down", pane }),
-            )
-            .child(
-              this.button(
-                t,
-                `ph-z-${pane}`,
-                p.zoomed ? "minimize-2" : "maximize-2",
-                p.zoomed ? "Show all panes" : "Zoom",
-                "pane.zoom",
-                { pane },
-              ),
-            )
-            .child(this.closing(t, pane, Boolean(background))),
+        .when(
+          this.hovered,
+          (el) =>
+            el
+              .child(
+                this.button(t, `ph-r-${pane}`, "panel-right", "Split right", "pane.split", {
+                  direction: "right",
+                  pane,
+                }),
+              )
+              .child(
+                this.button(t, `ph-d-${pane}`, "panel-bottom", "Split down", "pane.split", { direction: "down", pane }),
+              )
+              .child(
+                this.button(
+                  t,
+                  `ph-z-${pane}`,
+                  p.zoomed ? "minimize-2" : "maximize-2",
+                  p.zoomed ? "Show all panes" : "Zoom",
+                  "pane.zoom",
+                  { pane },
+                ),
+              )
+              .children(isHq(terminal) ? [] : [this.closing(t, pane, Boolean(background))]), // HQ stays (shared/close-tab.js).
         )
     );
   }

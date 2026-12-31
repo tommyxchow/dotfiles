@@ -22,7 +22,7 @@ import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
 import { Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { paneName } from "./shared/tab.js";
-import { called } from "./shared/hq.js";
+import { called, isHq } from "./shared/hq.js";
 import { dressedAs } from "./shared/who.js";
 
 // The sessions it lists: enough to find an old one, few enough to take in at once.
@@ -416,7 +416,7 @@ export class HeavySessions {
               ],
         )
         .child(
-          k
+          k && !isHq(k) // HQ stays (close-tab.js), and has the room of a ×.
             ? iconButton(
                 `${id}-close`,
                 ENDS,
