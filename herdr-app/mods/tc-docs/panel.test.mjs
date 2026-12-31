@@ -9152,19 +9152,26 @@ test("Docs shows a lane's docs, a search in it too, with those of no project in 
   assert.match(text(find(draw(), `doc-${key("lost/plan.md")}`)), /in Everyday/);
 });
 
-test("a doc's row has its session's name in plain words, and none its title says already", async () => {
-  const row = async (title) => {
-    const { docs, draw, cx } = await open(
-      { "invoice-export/plan.md": `# ${title}\n\nText.\n` },
-      { terminals: [{ ...NAV_SESSION, name: "invoice-export" }] },
-    );
-    docs.showPage("docs", cx);
-    return text(find(draw(), `doc-${key("invoice-export/plan.md")}`));
+test("a doc's summary starts right under its title whoever wrote it, and its session is the animal before it and a name on its card", async () => {
+  const rowOf = async (terminals) => {
+    const p = await open({ "invoice-export/plan.md": "# Every one goes out\n\nText.\n" }, { terminals });
+    p.docs.showPage("docs", p.cx);
+    return { ...p, id: key("invoice-export/plan.md") };
   };
-  assert.match(await row("Every one goes out"), /Invoice export/);
-  assert.doesNotMatch(await row("Every one goes out"), /invoice-export/);
-  for (const title of ["How invoice-export went", "How the invoice export went"])
-    assert.doesNotMatch(await row(title), /Invoice export/);
+  const own = await rowOf([
+      {
+        ...NAV_SESSION,
+        name: "invoice-export",
+        program: { agent: true, icon: "icons/claude.svg", name: "Claude Code" },
+      },
+    ]),
+    none = await rowOf([]);
+  for (const { draw, id } of [own, none])
+    assert.equal(text(find(draw(), `says-${id}`)), "Text.", "nothing stands before the words");
+  assert.doesNotMatch(text(find(own.draw(), `doc-${own.id}`)), /Invoice export/);
+  assert.ok(find(own.draw(), `from-${own.id}`), "the animal, which goes to the session");
+  assert.ok(!find(none.draw(), `from-${none.id}`));
+  assert.match(text(restOn(own.docs.cards, `doc-${own.id}`, own.draw, own.cx)), /Invoice export/);
 });
 
 test("a doc whose project was looked up before has it from the first draw", async () => {
@@ -9495,10 +9502,7 @@ test("the docs of running agents lead the list, new until you open them, and say
   });
   host.state.shared["tc.docs.plans"] = [{ address: "t7", path: `${PLANS}/house.md`, title: "House", at: NOW }];
   const list = () => text(find(page.draw(), "docs-list"));
-  assert.match(
-    list(),
-    /In progress.*House.*New picture\u2003Drawing the third one\..*Unread.*Other.*Everything else.*Over/s,
-  );
+  assert.match(list(), /In progress.*House.*Drawing the third one\.1Unread.*Other.*Everything else.*Over/s);
   assert.equal(list().match(/House/g).length, 1, "and only there");
   const { state } = await loadMod("tc-docs/store.js"),
     mark = () => find(page.draw(), `mark-${key("house.md")}`),

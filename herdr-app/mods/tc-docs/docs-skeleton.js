@@ -139,7 +139,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
         ),
     );
   };
-  const row = ({ title, says, date, chip = 0, who = 0 }) => {
+  const row = ({ title, says, date, chip = 0, tail = 0 }) => {
     const two = tight && title > column - 66;
     return next(
       rowFrame(h_flex(), at)
@@ -165,14 +165,14 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
                 .child(bar(t, date, typeSize.ui, 22).flex_none().pt(4)),
             )
             .when(two, (e) => e.child(bar(t, title / 3, typeSize.body, 22)))
-            .when(!short && tight && chip + who > 0, (e) =>
+            .when(!short && tight && chip + tail > 0, (e) =>
               e.child(
                 h_flex()
                   .h(22)
                   .gap(6)
                   .items_center()
                   .when(chip > 0, (e) => e.child(block(t, chip, 20, 6)))
-                  .when(who > 0, (e) => e.child(bar(t, who, typeSize.ui, 22))),
+                  .when(tail > 0, (e) => e.child(bar(t, tail, typeSize.ui, 22).flex_none().ml_auto())),
               ),
             )
             .when(!short, (e) =>
@@ -180,8 +180,13 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
                 h_flex()
                   .h(20)
                   .gap(10)
-                  .when(who > 0 && !tight, (e) => e.child(bar(t, who, typeSize.ui, 20).flex_none()))
-                  .child(bar(t, says, typeSize.lead, 20)),
+                  .child(
+                    h_flex()
+                      .flex_1()
+                      .min_w(0)
+                      .child(bar(t, says, typeSize.lead, 20)),
+                  )
+                  .when(tail > 0 && !tight, (e) => e.child(bar(t, tail, typeSize.ui, 20).flex_none())),
               ),
             ),
         ),

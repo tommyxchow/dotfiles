@@ -213,6 +213,24 @@ test("a card that was up as an update went in is back at once, while the pointer
 });
 
 // Home's agents drew twice for each row the pointer only passed (2026-12-25).
+test("where each row waits for its own rest, the card that's up goes at the next row and nothing flashes on the way down", () => {
+  const r = rows();
+  r.cards.anew = true;
+  r.to("a");
+  r.pass(600);
+  assert.equal(r.up(), "about a");
+  for (const [id, from] of [
+    ["b", "a"],
+    ["c", "b"],
+  ]) {
+    r.to(id, from);
+    r.pass(300);
+    assert.equal(r.up(), "");
+  }
+  r.pass(300);
+  assert.equal(r.up(), "about c");
+});
+
 test("a row the pointer only crosses is drawn for nothing where that's asked for, and its card comes up as ever", () => {
   const drawsOf = (quiet) => {
     const r = rows();

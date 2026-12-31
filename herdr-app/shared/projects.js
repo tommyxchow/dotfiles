@@ -1,7 +1,7 @@
 // Which project a thing is from, for every page and the Inbox. A project is a repo, by the folder of its main checkout,
 // as the activity log names one. The sidebar works it out (tc-side/projects.js) and shares it, and the rest reads it here.
 // With one project on the go nothing says its name. From two on a row does where that tells you something, always as "in billing":
-// a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. A project is in a lane
+// a list leaves out the one most of its rows share (`usualIn`), and every hover card says it. A project is in a lane
 // (lanes.js), and what has none is Everyday, which a row says the same way. One switch over the pages (page-bar.js) shows all, a lane or one project.
 
 import { EVERYDAY, isLane, laneIn, lanesOf } from "./lanes.js";

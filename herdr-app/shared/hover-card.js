@@ -21,8 +21,8 @@ import { Tips, tipRoom } from "./tip.js";
 // one width, to the pixel.
 export const WIDTH = cardWidth.card;
 // Past the 8px a sidebar keeps beside its rows, and 4 more, as the card above a row keeps. Then how far it slides in.
-const BESIDE = 12,
-  OVER = 4,
+export const BESIDE = 12;
+const OVER = 4,
   RISE = 6;
 // As tall as one gets, about 22 lines, or half of a window that's taller than two of them, and the room it leaves above and below in a
 // shorter one. What says more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
@@ -190,6 +190,7 @@ export class HoverCards {
     this.keeps = () => false;
     this.covered = () => false; // A menu over the rows takes the pointer.
     this.still = false;
+    this.anew = false; // Whether the pointer has to rest on each row for its card, also with another one up: for a list you go down to read its rows.
     this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
     this.litBy = new Set(); // The cells its card lights (`lit`).
@@ -832,6 +833,7 @@ export class HoverCards {
       this.waits(id, part, cx);
       return;
     }
+    if (this.anew && this.warm && part === "row" && this.on !== null && this.on !== id && !takes) this.hide(cx);
     this.next = null;
     this.ending = false;
     this.turn++;

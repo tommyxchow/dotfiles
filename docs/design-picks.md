@@ -130,7 +130,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ![A row with one line under its title, beside the older row with up to three](design-picks/rows.webp)
 
-- **Won:** 166a, one line under the title. 167a, always the clock time. The session's name stood at the right end of that line until 12/24, and starts it since: a column of names by the time "feels weird and out of place now".
+- **Won:** 166a, one line under the title. 167a, always the clock time. Every summary starts right under its title since 12/31: "I feel like the second line especially is kind of hard to scan… it should be just a straight line down when I scan things". The session's name started that line from 12/24, and stood at its right end before. Now it's on the row's card, and its animal stands under the dot. The right end says only what some rows have: another project than most, and how many pictures are new.
 - **Lost:** up to three lines in mixed sizes and grays, small text on a line of its own, and "12m ago".
 - **Why:** three lines "feels a bit too much tbh and like the different colors font sizes and the different casings all look a bit too much too inconsistent noisy messy". One bare line was too little the day before: "all one line feels a bit too compact".
 - **Source:** 12/20, `docs-cards`, and 12/24, `row-order`. Live.
