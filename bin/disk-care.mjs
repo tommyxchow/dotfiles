@@ -21,8 +21,9 @@ import { hold, replaceFile } from "./replace-file.mjs";
 
 const DAY = 864e5,
   GB = 2 ** 30;
-// A count that takes longer is cut off and says so. The whole of it took about 6 minutes here with 2 million files.
-const MOST_MS = 15 * 60_000;
+// A count that takes longer is cut off and says so, and is no use a week later. It took 6 minutes here with 2 million files, and over 15 with
+// a big job beside it.
+const MOST_MS = 40 * 60_000;
 // A year of days, about 80 KB.
 const LINES = 400;
 // Tommy said on December 30 that nothing but finished work folders is deleted before a yes, so a limit counts only for what was
