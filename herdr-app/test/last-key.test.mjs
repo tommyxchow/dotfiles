@@ -269,3 +269,22 @@ for (const place of ["question 10", "request 1"])
           await it.pass(2500);
           assert.deepEqual(kept(), [`Call them. Mon${goesOn ? ", Tue" : ""}\nxyz`]);
         }));
+test("a space that reaches a box closed by itself is kept too, and an Enter adds no line", () =>
+  inWindow(async (it, page) => {
+    for (const panel of ["side", "docs"]) {
+      await opens(it, page, "request 1", panel);
+      becomes(it, "Call");
+      await it.pass(1500);
+      const { box } = it.keyboard;
+      (panel === "side" ? page.by.side.view.inbox : page.by.docs.view.home).notes.own.close(true);
+      for (const [words, kept] of [
+        ["Call ", "Call "],
+        ["Call \n", "Call "],
+      ]) {
+        box.set_value(words);
+        it.tells(box, "change", page.by[panel]);
+        assert.equal(host.state.shared["tc.asks.words"].drafts[1].words, kept);
+      }
+      await it.pass(1500);
+    }
+  }));

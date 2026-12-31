@@ -12,8 +12,5 @@ const { SEED, RUNS = SEED ? 1 : 8 } = process.env;
 rounds("on the board no word is lost, sent twice, or sent after it was taken back, whatever happens in between", {
   from: Number(SEED ?? 1),
   runs: Number(RUNS),
-  known: {
-    7: "sometimes a key that comes right as a request's note closes by itself throws and is dropped, also before columns scrolled. Its fix waits on tommyxchow/note-late-key",
-  },
   begins: (it, more) => begins(it, { ...more, asBoard: true, extra: MORE }),
 });

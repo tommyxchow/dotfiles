@@ -175,8 +175,9 @@ export class OwnWords {
   // A key that came for the box after it had closed by itself, before the window was drawn without it.
   strayed(cx) {
     const { input, ask, had, read, over } = this.stray,
-      words = input.value();
-    if (words.trim() === had.trim()) return;
+      words = input.value(),
+      isSame = (one, other) => one.replace(/\n+$/, "") === other.replace(/\n+$/, ""); // An Enter that came too late adds no line. A space is one of the text.
+    if (isSame(words, had) || (!words.trim() && !had.trim())) return;
     this.stray.had = words;
     this.answering.take(ask, words, had, read ?? this.answering.reading(ask), { over });
     this.redraw(cx);
