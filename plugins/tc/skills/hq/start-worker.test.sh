@@ -635,9 +635,9 @@ HC_TERMINAL_ID=t77 start --opencode maker/model-x mini "$tmp/brief.md" medium "T
 jq -e '.model == {providerID: "maker", id: "model-x", variant: "medium"} and (.location.directory | endswith("me-mini"))' "$tmp/oc.create" >/dev/null || fail "its session: $(cat "$tmp/oc.create")"
 text=$(jq -r .text "$tmp/oc.prompt")
 [[ "$text" = '<hc from="hq">'*'Goal: do "it" for $5.'*"/usr/bin stays"*"</hc>" ]] || fail "its brief is HQ's words, as typed: $text"
-[[ "$text" = *"commit and stop without a review or push"*"Once HQ says Opus has read it and its findings are fixed, this prompt is your authority"* ]] || fail "it stops for Opus, and pushes after: $text"
+[[ "$text" = *"commit and stop without a review or push"*"Once HQ says it's reviewed and its findings are fixed, this prompt is your authority"* ]] || fail "it stops for the review, and pushes after: $text"
 case "$text" in *"hc send t77"*) ;; *) fail "it reports to HQ's terminal: $text" ;; esac
-case "$text" in *"Push each"* | *"final review"* | *"never type into HQ"*) fail "nothing tells OpenCode to push before Opus read it, or not to report: $text" ;; esac
+case "$text" in *"Push each"* | *"final review"* | *"never type into HQ"*) fail "nothing tells OpenCode to push before the review, or not to report: $text" ;; esac
 case "$text" in *'wait-for --job'* | *"Question and plan tools"*) fail "it gets OpenCode's words, not Claude's: $text" ;; esac
 [[ "$ran" = *mini*-s*ses_1* && "$ran" = *'OPENCODE_CLI_CONFIG_CONTENT={"mini":{"tools":"show"}}'* ]] || fail "it opens in Mini with tool calls shown: $ran"
 case "$(uname -s)" in

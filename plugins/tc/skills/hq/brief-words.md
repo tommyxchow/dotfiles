@@ -42,7 +42,7 @@ Your chat is cached for five minutes. While tests, CI, an install or a helper yo
 
 ## opencode
 
-Keep going until each part is done or blocked, and report once, with the result and check for each. Test what would cost something to break, extending an existing test first. Once checks pass, commit and stop without a review or push: HQ starts the review and sends you the findings. Once HQ says Opus has read it, change the commit's `Checked:` line to say so. Mid-task, report a blocker with `hc send {hq} "<note>"`.
+Keep going until each part is done or blocked, and report once, with the result and check for each. Test what would cost something to break, extending an existing test first. Once checks pass, commit and stop without a review or push: HQ starts the review and sends you the findings. Once HQ says it's reviewed, change the commit's `Checked:` line to say who read it. Mid-task, report a blocker with `hc send {hq} "<note>"`.
 
 ## opencode-ci
 

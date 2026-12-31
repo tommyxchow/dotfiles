@@ -397,7 +397,7 @@ want=" all "
 [ "$screen" != 1 ] || want="$want screen "
 if [ -n "$opencode" ]; then
   want="$want opencode "
-  when="Once HQ says Opus has read it and its findings are fixed, "
+  when="Once HQ says it's reviewed and its findings are fixed, "
 else
   want="$want claude "
   when="From the start, "
