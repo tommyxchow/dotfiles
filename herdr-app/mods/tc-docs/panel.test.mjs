@@ -3026,6 +3026,22 @@ const KINDS_OF = {
   "stars/stars.md": "# What the stars say\n\nVerdict: good.\n\nMostly type.\n",
 };
 
+test("a doc's row says where its work stands beside its kind, and follows it", async () => {
+  const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }),
+    list = () => text(find(draw(), "docs-list")),
+    { path } = docs.docs.find(({ key }) => key.endsWith("nav/plan.md"));
+  assert.doesNotMatch(list(), /In review|Merged/);
+  for (const [stage, says] of [
+    ["review", "In review"],
+    ["merged", "Merged"],
+  ]) {
+    host.state.shared["tc.stages"] = { [path]: stage };
+    assert.match(list(), new RegExp(`Menus2Plan${says}`));
+  }
+  click(find(draw(), "view-kind"), cx);
+  assert.match(list(), /MenusMerged/, "also where the heading names the kind");
+});
+
 test("the last part switches between days and kinds, and keeps the pick", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }),
     list = (tree) => text(find(tree, "docs-list"));

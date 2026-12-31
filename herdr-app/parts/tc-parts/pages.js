@@ -33,6 +33,7 @@ import {
   recapped,
   withReport,
   sessions,
+  staged,
   week,
   worked,
 } from "./made-up-week.js";
@@ -464,6 +465,11 @@ const DOCS = {
   name: "Docs",
   parts: [
     part("List", [LIST, docs("Narrow", [390, 900], {}), docs("By kind", [640, 900], { does: ["view=kind"] })]),
+    part("List, with where the work of each stands", [
+      docs("By day", [640, 620], { world: () => staged() }),
+      docs("By kind", [640, 620], { world: () => staged(), does: ["view=kind"] }),
+      docs("Narrow", [390, 760], { world: () => staged() }),
+    ]),
     part("List, full and waiting", [
       docs("Far more than fits", [640, 900], { world: { pages: manyDocs() } }),
       docs("Still reading", [390, 900], { world: WAITS, like: () => LIST }),

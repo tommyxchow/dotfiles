@@ -123,6 +123,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 159, all three options joined. Docs worth reading lead, each has a colored chip, and a switch groups them by kind.
 - **Lost:** the kind as a plain word, and one flat list of everything unread. An icon per kind lost in an earlier round.
 - **Why:** "i like the colored chips tho too, and having an option to group or have that grouped view would be cool nice too. so maybe all combined then?" The redesign swapped the chip for a thin bar and a word, and I "kinda missed the before chips felt more readable". 261a settled it: the chips stay.
+- **And** (12/31): where the work stands is a plain word beside the chip, since a chip only names a kind. Posts got a kind of their own, in the lime between the plan's green and the guide's yellow.
 - **Source:** 12/20, `docs-cards`. Live.
 
 ### One quiet line under a title

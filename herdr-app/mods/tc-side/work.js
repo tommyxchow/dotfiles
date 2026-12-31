@@ -5,7 +5,10 @@ import { whoHas } from "./shared/failures.js";
 import { hc, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { isAgent } from "./shared/sessions.js";
-import { toldKept } from "./shared/tell.js";
+import { tellReaders, told, toldKept } from "./shared/tell.js";
+import { LINKS, linkKey } from "./shared/links.js";
+import { foundOf, lookUp } from "./shared/link-looks.js";
+import { STAGES, pullsOf, stagesOf } from "./shared/stages.js";
 import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { projectNamed } from "./projects.js";
@@ -118,6 +121,9 @@ export const goalOf = (k) => oneLine(k?.labels?.[GOAL_LABEL]);
 // What counts as something it finished, of what the log has.
 const FINISHED = new Set(["shipped", "read"]);
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
+const PULLS = "work.pulls", // The pull request of each doc's work (shared/stages.js).
+  LOOKED = { merged: "merged", closed: "closed", open: "review", "a draft": "testing" }, // In link-title.mjs's words.
+  ASKED = 5; // Pull requests asked about at a time, each a call to GitHub.
 const LABELS = "work.labels",
   LABELS_MOST = 100,
   START = new Set(["plan", "build"]);
@@ -173,6 +179,7 @@ export class Work {
     this.pipeline = pipeline;
     this.log = log;
     this.persist = persist;
+    this.plans = new Map(); // Each session's doc, by its address.
     this.words = new Map();
     this.opened = new Map();
     this.due = new Set();
@@ -185,6 +192,7 @@ export class Work {
     } catch {
       this.labels = new Map();
     }
+    this.asked = []; // The pull requests GitHub was asked about for a doc.
     try {
       this.pushed = new Map(JSON.parse(localStorage.getItem(PUSHED)) ?? []);
     } catch {
@@ -372,6 +380,51 @@ export class Work {
     if (!k || isHq(k)) return { did: k ? this.didToday(k) : [] };
     if (!this.found.has(k)) this.found.set(k, this.find(k));
     return this.found.get(k);
+  }
+  // Where the work of each doc stands, for Docs, looked at again when any of what it goes by has changed.
+  tellStages(cx) {
+    const from = () => [this.owned, this.plans, this.pipeline.found, told(LINKS), ...this.asked.map(foundOf)],
+      now = from();
+    if (!this.persist || (now.length === this.stagesFrom?.length && now.every((one, i) => one === this.stagesFrom[i])))
+      return;
+    const works = [...this.plans.values()].flatMap(({ address, path }) =>
+        path ? [{ path, row: this.owned.get(address) ?? null }] : [],
+      ),
+      merged = new Set(
+        Object.values(this.pipeline.found?.repos ?? {}).flatMap((repo) => (repo.merged ?? []).map(({ url }) => url)),
+      ),
+      open = new Map(
+        this.pipeline
+          .rows()
+          .flatMap((row) => [row, ...row.also])
+          .filter(({ number }) => number)
+          .map(({ url, review }) => [url, review === "draft" ? "testing" : "review"]),
+      );
+    const standsOf = (url) => {
+      if (open.has(url)) return open.get(url);
+      if (merged.has(url) || told(LINKS)?.get(linkKey(url))?.says === "merged") return "merged";
+      return LOOKED[foundOf(url)?.stands] ?? null;
+    };
+    // Kept by all windows together, so each time it's what they have now and not what this one had.
+    let was = new Map();
+    try {
+      was = new Map(JSON.parse(localStorage.getItem(PULLS)) ?? []);
+    } catch {
+      /* Then it starts anew. */
+    }
+    const pulls = pullsOf(was, works, standsOf);
+    if (pulls !== was) localStorage.setItem(PULLS, JSON.stringify([...pulls]));
+    const stages = stagesOf(pulls, works);
+    if (JSON.stringify(stages) !== JSON.stringify(toldKept(STAGES) ?? null)) tellReaders(STAGES, stages);
+    // One that's no longer among the open ones merged or was closed where nobody looks now, like in a repo with no session for a week.
+    if (this.pipeline.found && cx) {
+      this.asked = [...pulls.values()]
+        .filter(({ url, stands }) => !open.has(url) && !["merged", "closed"].includes(stands))
+        .map(({ url }) => url)
+        .slice(-ASKED);
+      for (const url of this.asked) lookUp(url, cx);
+    }
+    this.stagesFrom = from();
   }
   find(k) {
     const row = this.owned.get(k.address) ?? null,

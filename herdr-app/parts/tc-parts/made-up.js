@@ -207,6 +207,7 @@ export const KIND_DOCS = [
   ["docs/shop/nav", "Review of the nav"],
   ["docs/shop/nav", "Plan for the nav"],
   ["docs/shop/nav", "Report on the nav"],
+  ["docs/shop/nav", "Reply about the nav"],
   ["Developer/dotfiles/docs/nav", "How the nav works"],
   ["docs/shop/nav", "The nav"],
 ].map(([at, title]) => ({ ...doc("shop", `# ${title}\n`), key: `~/${at}.md`, task: null }));

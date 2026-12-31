@@ -17,6 +17,7 @@ export const KINDS = [
   { id: "review", one: "Review", many: "Reviews", color: "ansi5", ink: "ansi13" },
   { id: "plan", one: "Plan", many: "Plans", color: "ansi6", ink: "ansi14" },
   { id: "report", one: "Report", many: "Reports", color: "ansi2", ink: "ansi10" },
+  { id: "post", one: "Post", many: "Posts", color: ["ansi2", "ansi3"], ink: ["ansi10", "ansi11"] },
   { id: "guide", one: "Guide", many: "Guides", color: "ansi3", ink: "ansi11" },
   ...CUSTOM.kinds,
   // One that none of the rest fits says so, since a wrong label is worse than a vague one.
@@ -29,10 +30,28 @@ const REVIEW = /\b(?:reviews?|audits?|retro|checks?|triage|bugs|sweep|drive|call
 const PLAN = /\bplan\b/i,
   PLAN_PARTS =
     /^(?:where it stands|done when|out of scope|what gets built|what is left|acceptance|for the next session)\b/i;
+// Words to send to someone, by the file's whole name or one like "reply-to-sam", or by a title that opens with what it is. A plan has titles
+// like "Post on Enter" and "Reply to a comment in place", which are about posting, so a verb-like opening counts only with a colon or an article.
+const TO_SEND = "(?:post|reply|announcement|pr (?:body|text|description)|pull request (?:body|text|description))",
+  POST_FILE = new RegExp(
+    `^(?:drafts?|posts?|replies|(?:launch|release|blog|slack) (?:post|reply)|${TO_SEND}|reply to .+)$`,
+    "i",
+  ),
+  POST = new RegExp(
+    `^(?:drafts?:|(?:(?:a|the) )?(?:draft )?(?:\\w+ )?${TO_SEND}:|(?:a|the) (?:\\w+ )?${TO_SEND} (?:to|for|about|on)\\b|(?:a |the )?draft (?:of|for) (?:an? |the )?(?:\\w+ )?${TO_SEND}\\b|(?:slack|pr|pull request) (?:reply|post|text|body|description) (?:to|for|about|on)\\b)`,
+    "i",
+  ),
+  TO_SOMEONE = /^(?:a |the )?[Rr]eply to [A-Z]/; // "Reply to Sam", and not "Reply to a comment".
+// What a title says the doc is, and not what it's about: "Review of the menu", and not "Reviews show in the menu" or "Audit on every save".
+const NAMED = (words) => new RegExp(`^(?:(?:an?|the) )?(?:${words})(?: (?:of|into)\\b|:|\\s+\\d|$)`, "i"),
+  IS_RESEARCH = NAMED("research|survey|rankings?|references|second look"),
+  IS_REVIEW = NAMED("(?:code )?review|audit|retro|triage|findings");
 // A doc that links to this many pages on the web looked things up. Of 118 docs on 12/20, those with
 // as many that no word named were all research, and plans link to a few.
 const LOOKED_UP = 8;
 const links = (body) => new Set([...body.matchAll(/\]\((https?:\/\/[^)\s]+)/g)].map((m) => m[1])).size;
+
+const hasPlanParts = ({ blocks }) => blocks.some((b) => /^h[23]$/.test(b.kind) && PLAN_PARTS.test(b.text));
 
 function sorted(doc) {
   const parts = doc.key.split("/"),
@@ -47,15 +66,18 @@ function sorted(doc) {
   if (isToday(doc)) return "note"; // Whatever its file is called.
   if (isGuide(doc)) return "guide";
   if (isReport(doc) || /^report\b/i.test(doc.title)) return "report";
+  if (POST.test(doc.title) || TO_SOMEONE.test(doc.title)) return "post";
+  // The plan of a piece of work links to pages and says "checks" as often as any, so the guesses under this aren't for one that's called that.
+  if (/^plan$/i.test(file)) {
+    // "Which icons to use" is a question it answers, and "What broke is fixed" a piece of work, which has a plan's parts.
+    if ((ASKS.test(doc.title) && !hasPlanParts(doc)) || IS_RESEARCH.test(doc.title)) return "research";
+    return IS_REVIEW.test(doc.title) ? "review" : "plan";
+  }
+  if (POST_FILE.test(words[0])) return "post";
   if (ASKS.test(doc.title) || [...words, doc.title].some((s) => RESEARCH.test(s))) return "research";
   if ([...words, doc.title].some((s) => REVIEW.test(s))) return "review";
   if (links(doc.body) >= LOOKED_UP) return "research";
-  if (
-    PLAN.test(file) ||
-    PLAN.test(doc.title) ||
-    doc.key.includes("/.claude/plans/") ||
-    doc.blocks.some((b) => /^h[23]$/.test(b.kind) && PLAN_PARTS.test(b.text))
-  )
+  if (PLAN.test(file) || PLAN.test(doc.title) || doc.key.includes("/.claude/plans/") || hasPlanParts(doc))
     return "plan";
   return "note";
 }

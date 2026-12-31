@@ -3727,3 +3727,56 @@ test("the titles of every list of one-line rows look the same", async () => {
     assert.equal(look.color ?? theme().foreground, theme().foreground, words);
   }
 });
+
+test("the sidebar tells Docs where the work of each session's doc stands, and still knows once the session has closed", async () => {
+  const { toldKept } = await loadMod("../shared/tell.js"),
+    PLAN = "/docs/abc-12/plan.md",
+    pr = {
+      number: 41,
+      title: "Work on nav",
+      branch: "nav",
+      review: "draft",
+      ci: "passed",
+      url: "https://github.com/me/app/pull/41",
+      at: Date.now(),
+    },
+    shared = { "tc.docs.plans": [{ address: "nav", path: PLAN, title: "Nav" }] },
+    stage = async (more) => {
+      const page = await sidebar({ workers: [worker("nav")], shared, ...more });
+      page.side.render(page.cx);
+      page.side.sections.work.tellStages(page.cx);
+      return toldKept("tc.stages")?.[PLAN];
+    },
+    looks = (globalThis.tcLinkLooks ??= new Map());
+  assert.equal(await stage({ folders: { nav: { added: "+9" } } }), "building");
+  assert.equal(await stage({ prs: [pr] }), "testing");
+  assert.equal(await stage({ prs: [{ ...pr, review: "open" }] }), "review");
+  const kept = { "work.pulls": localStorage.getItem("work.pulls") },
+    gone = { workers: [], shared: {}, localStorageMore: kept };
+  assert.equal(await stage({ ...gone, merged: [pr] }), "merged");
+
+  // It merged where nobody looks any more, so GitHub is asked about that one.
+  looks.delete(pr.url);
+  assert.equal(await stage(gone), "review", "what it was, till there's an answer");
+  assert.ok(looks.has(pr.url), "asked");
+  for (const [stands, is] of [
+    ["open", "review"],
+    ["merged", "merged"],
+    ["closed", undefined],
+  ]) {
+    looks.set(pr.url, { at: Date.now(), waits: false, says: { kind: "pull", title: pr.title, stands } });
+    assert.equal(await stage(gone), is, stands);
+  }
+  looks.delete(pr.url);
+
+  // Another window's sidebar has kept one since this one began, and neither puts the other's out.
+  const one = await sidebar({ workers: [], shared: {} });
+  one.side.render(one.cx);
+  localStorage.setItem(
+    "work.pulls",
+    JSON.stringify([["/docs/other/plan.md", { url: `${pr.url}9`, stands: "review" }]]),
+  );
+  one.side.sections.work.tellStages(one.cx);
+  assert.deepEqual(toldKept("tc.stages"), { "/docs/other/plan.md": "review" });
+  looks.clear();
+});

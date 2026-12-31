@@ -212,6 +212,7 @@ import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { askPage } from "./ask-page.js";
 import { SHOW, madeOn } from "./shared/made-for-you.js";
+import { STAGES, stageSays } from "./shared/stages.js";
 import { hear, holdStill, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
@@ -574,6 +575,7 @@ const RESTED = 1000; // How long a page holds still before other sessions are to
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
 const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
+const TAG_GAP = 8; // Between a doc's kind and its stage.
 const BETWEEN = 10; // The space after whose doc it is, as on Home's cards.
 const SHAPE = "docs.shape";
 const PLACED = "docs.projects",
@@ -6473,10 +6475,7 @@ export default class Docs extends View {
   }
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
-    const beside = [
-      chip && textPx(aboutOf(doc).kind.one, typeSize.small) + 14,
-      many && figuresPx(many, typeSize.ui),
-    ].filter(Boolean);
+    const beside = [this.tagsPx(doc, chip), many && figuresPx(many, typeSize.ui)].filter(Boolean);
     return (
       this.wordsRoom() -
       less -
@@ -6498,7 +6497,7 @@ export default class Docs extends View {
   // A row's title with what's beside it: its chip, how many docs, the time. A tight pane cuts most titles
   // at one line, so there it takes two. `taken` is what the time and a button take of the first.
   // The chip's smaller word ends on the title's line, as the number does. Centered, it ends 2 pixels over it.
-  headed(t, title, { color, chip = null, many = null, right, taken, less = 0, found = false }) {
+  headed(t, title, { color, tags = null, many = null, right, taken, less = 0, found = false }) {
     const lowered = (el) => div().flex_none().relative().top(2).child(el),
       tight = this.tight(),
       room = this.wordsRoom() - less,
@@ -6516,9 +6515,9 @@ export default class Docs extends View {
             .min_w(0)
             .gap(10)
             .items_center()
-            .child(words(first, room - taken - (chip ? 100 : 0)))
+            .child(words(first, room - taken - (tags ? tags.px + 10 : 0)))
             .children(many ? [many] : [])
-            .children(chip && !tight ? [lowered(chip)] : []),
+            .children(tags && !tight ? [lowered(tags.el)] : []),
         )
         .children(right),
       ...(rest ? [h_flex().h(22).child(words(rest, room))] : []),
@@ -6678,13 +6677,13 @@ export default class Docs extends View {
   }
   rowShape({ docs, folder = null, at = docs[0].at, asks, works, day, chip }) {
     const doc = folder ? faceOf(docs, state()) : docs[0],
-      { kind, line, sign } = aboutOf(doc),
+      { line, sign } = aboutOf(doc),
       who = this.whosePx(this.whose(doc));
     return {
       title: drawnPx(this.titled(doc, true), typeSize.body),
       says: drawnPx(asks ? gist(doc) : works ? this.newsOf(doc) : line, typeSize.lead) + (sign && !asks ? SIGN_PX : 0),
       date: drawnPx(this.dated(at, day), typeSize.ui),
-      chip: chip ? drawnPx(kind.one, typeSize.small) + 14 : 0,
+      chip: this.tagsPx(doc, chip, drawnPx),
       who: Math.max(0, who - BETWEEN),
     };
   }
@@ -6762,6 +6761,44 @@ export default class Docs extends View {
       .child(kind.one);
   }
 
+  // Where a doc's work stands, in a word, which the sidebar tells (shared/stages.js), or null.
+  stageOf(doc) {
+    return stageSays(toldKept(STAGES)?.[doc.path]);
+  }
+  // A doc's kind and beside it its stage, as { el, px }, or null with neither. The stage is plain words, since a chip only ever names a kind.
+  // Under a heading that names the kind, without its `chip`, the stage is there alone. Merged is over, so it's fainter than the rest. In a
+  // tight pane whose doc it is comes right after, further off, or "Building Order dates" would read as one thing.
+  tags(/** @type {Drawn} */ t, doc, quiet = false, chip = true) {
+    const stage = this.stageOf(doc);
+    if (!chip && !stage) return null;
+    const el = h_flex()
+      .flex_none()
+      .h(20)
+      .gap(TAG_GAP)
+      .items_center()
+      .children(chip ? [this.chip(t, doc, quiet)] : [])
+      .children(
+        stage
+          ? [
+              div()
+                .text_size(typeSize.small)
+                .text_color(quiet || stage === stageSays("merged") ? lookOf(t).faint : t.muted)
+                .child(stage),
+            ]
+          : [],
+      )
+      .when(Boolean(stage) && this.tight(), (e) => e.mr(8));
+    return { el, px: this.tagsPx(doc, chip) };
+  }
+  tagsPx(doc, chip, px = textPx) {
+    const stage = this.stageOf(doc);
+    return (
+      (chip ? px(aboutOf(doc).kind.one, typeSize.small) + 14 : 0) +
+      (stage ? px(stage, typeSize.small) : 0) +
+      (chip && stage ? TAG_GAP : 0)
+    );
+  }
+
   // A worker's report is titled "Report: nav", and beside its chip or under its kind the word would be said twice.
   titled(doc, said) {
     if (said && isToday(doc)) return "Today"; // The day it's about is in its own heading.
@@ -6799,7 +6836,7 @@ export default class Docs extends View {
             h_flex()
               .gap(8)
               .items_center()
-              .child(this.chip(t, doc))
+              .child(this.tags(t, doc).el)
               .child(
                 div()
                   .text_color(t.dim)
@@ -6889,7 +6926,7 @@ export default class Docs extends View {
           .children(
             this.headed(t, this.titled(face, true), {
               color: quiet ? t.muted : t.foreground,
-              chip: this.chip(t, face, quiet),
+              tags: this.tags(t, face, quiet),
               taken: 90,
               // How many docs, as the headings say it, since the word would repeat down the list.
               many: this.facts(t)
@@ -6904,7 +6941,7 @@ export default class Docs extends View {
               carded: true,
               sign,
               row: `folder-${folder}`,
-              first: this.tight() ? [this.chip(t, face, quiet)] : [],
+              first: this.tight() ? [this.tags(t, face, quiet).el] : [],
             }),
           ),
       );
@@ -7323,6 +7360,7 @@ export default class Docs extends View {
     if (this.cards.holds(id)) return null;
     return JSON.stringify([
       docs.map(numberOf),
+      this.stageOf(docs[0]),
       this.whose(docs[0]),
       this.dated(at, day),
       this.across().column,
@@ -7357,7 +7395,8 @@ export default class Docs extends View {
         place || this.repliedOn(doc) || (asking || asks ? gist(doc) : works ? this.newsOf(doc) : aboutOf(doc).line),
       less = inside ? text - pad : 0,
       sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
-    const facts = this.dated(doc.at, day);
+    const facts = this.dated(doc.at, day),
+      tags = this.tags(t, doc, quiet, chip);
     const row = rowFrame(lit(t, `doc-${id}`, h_flex()), { pad, gap })
       .on_hover(this.hovering(`doc-${id}`))
       .cursor_pointer()
@@ -7383,7 +7422,7 @@ export default class Docs extends View {
           .children(
             this.headed(t, this.titled(doc, true), {
               color: quiet ? t.muted : t.foreground,
-              chip: chip ? this.chip(t, doc, quiet) : null,
+              tags,
               less,
               found: hit,
               taken: 66,
@@ -7408,7 +7447,7 @@ export default class Docs extends View {
               ...who,
               carded,
               sign,
-              first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [],
+              first: tags && this.tight() ? [tags.el] : [],
             }),
           ),
       );

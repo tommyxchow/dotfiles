@@ -23,11 +23,7 @@ test("a doc's kind comes from its file, its folder and its title", () => {
   assert.equal(kind(".claude/plans/quiet-otter.md", "# A shorter menu\n\nText."), "plan", "where plan mode writes");
   assert.equal(kind("docs/nav/notes.md", "# A shorter menu\n\n## Done when\n\nText."), "plan", "by its sections");
   assert.equal(kind("docs/nav/report-nav.md", "# Report: nav\n\nText."), "report");
-  assert.equal(
-    kind("docs/main-review/plan.md", "# The branch through December\n\nText."),
-    "review",
-    "its folder says more than the file",
-  );
+  assert.equal(kind("docs/main-review/notes.md", "# The branch through December\n\nText."), "review", "by its folder");
   assert.equal(kind("docs/retro/Retro 2026-12-16.md", "# Retro 2026-12-16\n\nText."), "review");
   assert.equal(kind("docs/stars/plan.md", "# What your stars say about your taste\n\nText."), "research");
   assert.equal(
@@ -35,6 +31,64 @@ test("a doc's kind comes from its file, its folder and its title", () => {
     "guide",
     "the repo's own docs, whatever they're named",
   );
+});
+
+test("a file called plan.md is a plan, unless its title says it's something else", () => {
+  const links = Array.from({ length: 10 }, (_, i) => `[Page ${i}](https://example.com/${i})`).join("\n");
+  assert.equal(kind("docs/abc-12/plan.md", `# ABC-12: checks on the order form\n\n${links}`), "plan");
+  assert.equal(
+    kind("docs/abc-12/notes.md", `# The order form\n\n${links}`),
+    "research",
+    "any other file still goes by them",
+  );
+  assert.equal(kind("docs/main-review/plan.md", "# The branch through December\n\nText."), "plan");
+  assert.equal(
+    kind("docs/form/plan.md", "# Reviews show on the order page\n\nText."),
+    "plan",
+    "what it's about, not what it is",
+  );
+  for (const [title, says] of [
+    ["Review of the order form", "review"],
+    ["A review of the order form", "review"],
+    ["Audit: the order form", "review"],
+    ["Retro 12/16", "review"],
+    ["Research: order forms", "research"],
+    ["A survey of order forms", "research"],
+    ["Which order form to use", "research"],
+    ["Report on the order form", "report"],
+    ["Draft: the order form is live", "post"],
+    ["Reply to Sam about the form", "post"],
+    ["Reply to a comment without leaving the form", "plan"],
+    ["Post to Slack when an order fails", "plan"],
+    ["Comment post on Enter", "plan"],
+    ["Draft for the new order form", "plan"],
+    ["Rankings on the order page", "plan"],
+    ["Audit on every save", "plan"],
+    ["Review for each order in the list", "plan"],
+  ])
+    assert.equal(kind("docs/form/plan.md", `# ${title}\n\nText.`), says, title);
+  const work = "# What broke on the order form is fixed\n\n## Where it stands\n\nText.";
+  assert.equal(kind("docs/form/plan.md", work), "plan", "a piece of work, by its sections");
+});
+
+test("a draft of a post, a reply or a pull request's text is a post", () => {
+  for (const [file, title] of [
+    ["post", "The order form is live"],
+    ["reply-to-sam", "About the form"],
+    ["replies", "About the form"],
+    ["pr-body", "What changed on the order form"],
+    ["launch-post", "The order form is live"],
+    ["draft-2026-12-16", "The order form is live"],
+    ["notes", "PR text for the order form"],
+    ["notes", "Slack reply about the order form"],
+    ["notes", "Draft post: the order form"],
+  ])
+    assert.equal(kind(`docs/form/${file}.md`, `# ${title}\n\nText.`), "post", `${file}, ${title}`);
+  for (const file of ["post-mortem", "threaded-replies", "sidebar-posts", "comment-reply", "reply-box"])
+    assert.equal(kind(`docs/form/${file}.md`, "# The order form\n\nText."), "note", file);
+  assert.equal(kind("docs/form/rules-draft.md", "# The new rules\n\nText."), "note", "a draft of something else");
+  for (const title of ["Posts load faster", "Draft orders keep their items", "Replies go under their comment"])
+    assert.equal(kind("docs/form/notes.md", `# ${title}\n\nText.`), "note", title);
 });
 
 test("a doc with no verdict or summary, as any session may write, still has a kind and a line", () => {

@@ -468,6 +468,7 @@ export default class SheetSide extends View {
             this.sections.work.ahead(cx);
             this.sections.work.tick(cx);
             this.sections.tellLinks();
+            this.sections.work.tellStages(cx);
             this.agents.countDay(cx);
             this.animals(cx);
             this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });

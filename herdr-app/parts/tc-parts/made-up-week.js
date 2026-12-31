@@ -331,6 +331,25 @@ export const docs = () => ({
   "x/plan.md": ["# X\n\nVerdict: good, nothing for you\n\nOne letter.\n", 9000],
   "tax/plan.md": ["# Round each country's tax its own way\n\nVerdict: with HQ\n\nHQ reads this first.\n", 60],
 });
+// Plans at each stage of their work, one whose title is far longer than its line, and a post with none.
+export const staged = () => {
+  const good = "\n\nVerdict: good, nothing for you\n\nThe order page says when a parcel left.\n",
+    all = {
+      "order-dates/plan.md": ["# The order page says when a parcel left", 5, "building"],
+      "gift/plan.md": ["# An order can be sent as a gift, with a card inside and no price on the slip", 34, "testing"],
+      "coupon/plan.md": ["# The total stays right after a coupon", 60, "review"],
+      "footer/plan.md": ["# The footer says this year", 90, "merged"],
+      "gift/post.md": ["# Orders can be gifts now", 95, null],
+    };
+  return {
+    pages: Object.fromEntries(Object.entries(all).map(([path, [title, ago]]) => [path, [`${title}${good}`, ago]])),
+    shared: {
+      "tc.stages": Object.fromEntries(
+        Object.entries(all).flatMap(([path, [, , stage]]) => (stage ? [[`${HOME}/docs/${path}`, stage]] : [])),
+      ),
+    },
+  };
+};
 // Far more of them than a page has room for, over weeks.
 export const manyDocs = () => ({
   ...docs(),
