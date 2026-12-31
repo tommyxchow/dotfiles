@@ -16,7 +16,7 @@ Each decision leads to the further decisions that depend on it. The **frontier**
 
 Ask the whole frontier in one round. A question whose answer depends on another question still open in this round belongs to the next round. Each round the user answers moves the frontier forward and makes askable the decisions that were waiting on those answers.
 
-A goal with no plan yet has no tree until its root is settled. Read the code the idea touches first, then make the first round the root: what done looks like, what is out, what would make it a failure even if it works, and the approach, as the real alternatives with your pick. Every later round hangs off those answers.
+A goal with no plan yet has no tree until its root is settled. Read the code the idea touches first, then make the first round the root: what done looks like, what is out, what would make it a failure even if it works, when and how often it gets used on an ordinary day, and the approach, as the real alternatives with your pick. Every later round hangs off those answers.
 
 ## What earns a question
 
