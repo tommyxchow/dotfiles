@@ -39,6 +39,8 @@ cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/"
 # What puts a worker beside HQ only notes it was asked, and says one is open while $STUB/side is there.
 echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/side-asked`, `${process.argv[2]}\n`);
 if (fs.existsSync(`${at}/side`)) { console.log("Open at the right of HQ: busy (t7w)"); }' >"$hq/side.mjs"
+# What holds the computer awake only notes it was started.
+echo 'echo "$*" >>"$STUB/holds"' >"$hq/hold-awake.sh"
 # The sessions I started myself: what $STUB/own says, once, and else that one runs while $STUB/own-runs is there.
 echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/own-asked`, `${process.argv[2]}\n`);
 if (fs.existsSync(`${at}/own`)) { console.log(fs.readFileSync(`${at}/own`, "utf8").trim()); fs.rmSync(`${at}/own`); }
@@ -179,7 +181,7 @@ state=${handoff%/*}
 [ "$part" = one-run ] || : >"$state/stay-awake"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/ls-fail "$stub"/end-at "$stub/bin/cat" "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$stub"/own "$stub"/own-runs "$stub"/own-fails "$stub"/own-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq"/own* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/holds "$HOME/.local/state/hq/hold" "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/ls-fail "$stub"/end-at "$stub/bin/cat" "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$stub"/own "$stub"/own-runs "$stub"/own-fails "$stub"/own-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq"/own* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
   if [ "$part" != sessions ]; then

@@ -55,6 +55,56 @@ bash "$hq/hq-wait.sh" >/dev/null
 [ "$(jq .after "$can_go" | tr -d '\r')" = 169 ] || { echo "FAIL  a wait that ends in the middle of HQ's turn should ask for the one after it, got: $(told)"; failed=1; }
 rm -f "$stub/sleep" "$can_go"
 
+# A wait HQ stops takes only its own hold with it, not one a later wait has taken over.
+reset
+children t7g nav 0 working >"$stub/ls"
+HQ_WATCH_EVERY=100 bash "$hq/hq-wait.sh" >/dev/null &
+wrapper=$!
+within 30 grep -q work "$state/hold" && within 30 started
+echo "1 work" >"$state/hold"
+kill "$wrapper"
+wait "$wrapper" 2>/dev/null
+[ "$(cat "$state/hold" 2>/dev/null)" = "1 work" ] || { echo "FAIL  a stopped wait removed a later wait's hold"; failed=1; }
+
+
+# While a child works the computer is held awake, and for the gap after. hold-awake.test.sh tries the holder itself.
+reset
+hold="$state/hold"
+holds() { [ "$(cut -d' ' -f2 "$hold" 2>/dev/null)" = "$1" ]; }
+children t7g nav 0 working >"$stub/ls"
+bash "$hq/hq-wait.sh" >/dev/null &
+wrapper=$!
+within 30 holds work || { echo "FAIL  a child at work should hold the computer awake, got: $(cat "$hold" 2>/dev/null)"; failed=1; }
+within 30 test -s "$stub/holds" || { echo "FAIL  nothing was started to hold it"; failed=1; }
+within 30 started
+kill "$wrapper"
+wait "$wrapper" 2>/dev/null
+[ ! -e "$hold" ] || { echo "FAIL  a wait HQ stopped left its hold: $(cat "$hold")"; failed=1; }
+reset
+children t7g nav 0 working >"$stub/ls"
+(within 30 started; children t7g nav 1 done >"$stub/ls"; echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children"}' >"$stub/news") &
+bash "$hq/hq-wait.sh" >/dev/null
+holds rest || { echo "FAIL  a wait that ends with news should leave the hold resting, for the gap, got: $(cat "$hold" 2>/dev/null)"; failed=1; }
+[ "$(wc -l <"$stub/holds" | tr -d ' ')" = 1 ] || { echo "FAIL  one wait should start one holder: $(cat "$stub/holds")"; failed=1; }
+reset
+children t7n menu 3 done t7p docs 2 blocked >"$stub/ls"
+(within 30 started; echo 'reason: done' >"$stub/news") &
+bash "$hq/hq-wait.sh" >/dev/null
+[ ! -e "$stub/holds" ] && [ ! -e "$hold" ] || { echo "FAIL  with no child at work nothing should hold the computer"; failed=1; }
+# With no battery it can't sleep before the work ends, since the wait holds it.
+reset
+echo 0258 >"$stub/sleep"
+children t7g nav 0 working >"$stub/ls"
+bash "$hq/hq-wait.sh" >/dev/null &
+wrapper=$!
+if case "$(uname -s)" in MINGW* | MSYS*) true ;; *) false ;; esac; then
+  wants '{"hq":"t4r","after":null,"busy":{"t7g":0},"sleeps":true}' "a computer with no battery is held, so it doesn't sleep early"
+fi
+within 30 started
+kill "$wrapper"
+wait "$wrapper" 2>/dev/null
+rm -f "$stub/sleep" "$can_go"
+
 
 reset
 (within 30 started; printf 'reason: done\nt3 nav-flicker\n' >"$stub/news") &

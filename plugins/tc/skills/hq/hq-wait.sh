@@ -383,24 +383,26 @@ away() {
 # one that stops coming counts as nothing after five minutes.
 can_go="$HOME/.local/state/hq/can-go.json"
 # sleeps: true when the computer sleeps by itself, "early" when it can do that
-# before HQ has seen that I left and holds it awake, so in the middle of the
-# work, and null when it isn't sure. While I need it awake, HQ keeps a file
+# in the middle of the work, which on battery it can, and null when it isn't sure. While I need it awake, HQ keeps a file
 # stay-awake (autopilot.md), which makes it false.
 sleeps() {
-  local after times
+  local after times battery
   [ -f "${can_go%/*}/stay-awake" ] && { echo false; return; }
   case "$(uname -s)" in
     # Its list ends with the time plugged in and the one on battery, which a
     # computer with no battery has too. With one, the sooner of the two counts.
     MINGW* | MSYS* | CYGWIN*)
       times=$(powercfg.exe //query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 2>/dev/null | tr -d '\r' | awk '/ 0x[0-9a-f]+$/ { print $NF }' | tail -n 2)
-      reg.exe query 'HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\PNP0C0A' >/dev/null 2>&1 || times=$(printf '%s\n' "$times" | head -n 1)
+      battery=1
+      reg.exe query 'HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\PNP0C0A' >/dev/null 2>&1 || { battery="" times=$(printf '%s\n' "$times" | head -n 1); }
       for times in $times; do
         times=$((times))
         [ "$times" -gt 0 ] || { after=null; break; }
         [ "$times" -ge "$away_after" ] || after='"early"'
         after=${after:-true}
-      done ;;
+      done
+      # With no battery the wait holds it while a child works, so it can't sleep before the work ends.
+      [ -n "$battery" ] || [ "$after" != '"early"' ] || after=true ;;
     # In minutes. Claude Code can hold it awake while it works, with caffeinate.
     Darwin) after=$(pmset -g 2>/dev/null | awk -v least="$away_after" '$1 == "sleep" { found = $2; held = /caffeinate/ } END { print (found == 0) ? "null" : (held || found * 60 >= least) ? "true" : "\"early\"" }') ;;
   esac
@@ -430,6 +432,26 @@ say_can_go() {
       then {next: {at: $written, address: $n[2], what: $n[3], when: $n[4], why: $n[5], until: ($n[6] | tonumber? // null)}}
       else {} end)' 2>/dev/null >"$can_go.$$"
   if [ -s "$can_go.$$" ]; then mv -f "$can_go.$$" "$can_go"; else rm -f "$can_go.$$"; fi
+}
+
+# While a child works the computer is held awake, by hold-awake.sh, which goes by what this writes and stays on a while
+# once nothing works, for the gap until HQ's next wait. Only the checker says so, beside the wait, so the wait starts no later.
+hold="$HOME/.local/state/hq/hold"
+holder=""
+# hold_awake <list>
+hold_awake() {
+  local status works=""
+  [ -d "${hold%/*}" ] || return 0
+  while read -r _ _ _ status; do case "$status" in working | starting) works=1 ;; esac done 2>/dev/null <"$1"
+  if [ -n "$works" ]; then
+    echo "$$ work" >"$hold"
+    : >"$made/held"
+    [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null && return 0
+    bash "$(dirname "$0")/hold-awake.sh" $$ "$hold" </dev/null >/dev/null 2>&1 &
+    holder=$!
+  elif [ -e "$made/held" ]; then
+    echo "$$ rest" >"$hold"
+  fi
 }
 
 # works <list>: whether any child in a children list can still bring news.
@@ -597,6 +619,7 @@ keep_since() {
 noting=""
 trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"
   [ -z "$noting" ] || { cp "$made/list-was" "$handoff"; cp "$made/answers-were" "$answers_told"; } 2>/dev/null
+  [ ! -e "$made/held" ] || { read -r by _ <"$hold" && [ "$by" != $$ ] || rm -f "$hold"; } 2>/dev/null
   cleanup; exit 143' TERM INT HUP
 
 # Here too, since a wait with nothing at work ends before its first check.
@@ -656,6 +679,7 @@ fi
 # wait within seconds, and hq-waits.sh stops counting it.
 (
   checks=.checks
+  hold_awake "$moved.now"
   show_side "$moved.now"
   while :; do
     waited=0
@@ -681,6 +705,7 @@ fi
       exit 0
     fi
     if children >"$moved.now"; then
+      hold_awake "$moved.now"
       take_up "$moved.now"
       changed "$before" "$moved.now" >"$moved"
       if [ -s "$moved" ]; then
@@ -920,5 +945,6 @@ keep_since
 [ ! -s "$silent" ] || { { tail -n 200 "$quiet_told" 2>/dev/null; cut -f1 "$silent"; } >"$quiet_told.new" && mv "$quiet_told.new" "$quiet_told"; }
 # One step for the rest, since from here a stop would come after the end.
 trap '' TERM INT HUP
+[ ! -e "$made/held" ] || echo "$$ rest" >"$hold"
 rm -rf "$slow-now" "$cloud-now" "$own-now" "$loose-now" "${made:?}"
 exit "$code"

@@ -23,6 +23,8 @@ working=$(node "$(dirname "$0")/own-sessions.mjs" outside 2>/dev/null </dev/null
 quiet=$(untouched)
 [ "${quiet:-0}" -ge 600 ] 2>/dev/null || stay "a key or the mouse was used in the last ten minutes, or that can't be read"
 
+# The wait's hold ends here, or it would keep the computer awake for a while after it wakes.
+rm -f "$state/hold"
 echo "Going to sleep."
 case "$(uname -s)" in
   Darwin) pmset sleepnow ;;
