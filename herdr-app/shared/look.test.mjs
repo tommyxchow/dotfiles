@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { ROLES, SPACES, codeColors, dress, inkOn, lookOf, onLane } from "./look.js";
+import { LOOKS, ROLES, SPACES, codeColors, dress, inkOn, lookOf, named, onLane } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -232,3 +232,36 @@ test("a distance typed in a panel is one of the steps in SPACES", () => {
     `${off.length} distances are off the scale, and ${OFF_SCALE} were. A new one is among these: \n${off.join("\n")}`,
   );
 });
+
+// Every view of every panel asks for it at each draw, half a millisecond each in Herdr's engine (2026-12-31), and it's the same till a color changes.
+test("the look is worked out once for as long as no color changes, and is right for each that does", () => {
+  const [[, dark], [, light]] = themes,
+    bare = Object.fromEntries(Object.entries(light).filter(([name]) => !(name in ROLES))); // Names no role, as Herdr's own.
+  for (const base of [dark, light, bare]) eachColor(base);
+});
+test("a theme that doesn't list its colors never wears another's look", () => {
+  const [[, dark], [, light]] = themes,
+    silent = (t) => new Proxy({}, { get: (_all, name) => (name === "look" ? undefined : t[name]) });
+  for (const t of [dark, light]) assert.equal(dress(silent(t)).hover, dress(t, LOOKS.approved(named(t))).hover);
+});
+function eachColor(base) {
+  const motion = { own: "a view's" },
+    on = (t) => Object.assign(Object.create(t), { motion }),
+    fresh = (t) => dress(t, LOOKS.approved(named(t))), // One that's handed its look is never kept.
+    same = (t, says) => {
+      const [is, was] = [dress(t), fresh(t)];
+      assert.deepEqual({ ...is, motion: null }, { ...was, motion: null }, says);
+      assert.deepEqual([is.hover, is.selected, is.pressed], [is.look.over, is.look.on, is.look.press], says);
+    };
+  assert.equal(dress(on(base)).look, dress(on({ ...base })).look, "kept");
+  assert.notEqual(dress(on(base)), dress(on(base)), "but each view has a theme of its own");
+  assert.equal(dress(on(base)).motion, motion);
+  const names = new Set([...Object.keys(base), ...Object.keys(ROLES), "tint", "unread_wash"]);
+  for (const name of names) {
+    if (typeof (base[name] ?? "") !== "string") continue;
+    same(on({ ...base, [name]: "#3f7a12" }), name);
+    same(on(base), `${name} is back`);
+    same(Object.assign(on(base), { [name]: "#a01255" }), `${name}, put on over the theme`);
+  }
+  same(dress(on(base)), "one that's dressed already");
+}

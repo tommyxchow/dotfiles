@@ -661,8 +661,29 @@ export const named = (t) => Object.assign(Object.create(t), rolesOf(t));
  * @param {T} t
  * @returns {T}
  */
-export const dress = (t, look = LOOK(named(t))) =>
-  Object.assign(named(t), { hover: look.over, selected: look.on, pressed: look.press, look });
+export const dress = (t, look = null) => Object.assign(Object.create(t), look ? wornBy(t, look) : keptFor(t));
+const wornBy = (t, look) => ({ ...rolesOf(t), hover: look.over, selected: look.on, pressed: look.press, look });
+// Every view of every panel is dressed at each draw, which took half a millisecond each in Herdr's engine (2026-12-31). It's the same until a
+// color changes, so it's kept by every color there is, whichever of them the look reads, and also what's put on over the theme. A few, since
+// a page's own theme can be dressed again.
+const worn = new Map(),
+  WORN = 8;
+function keptFor(t) {
+  let key = "";
+  for (const name in t) {
+    const value = t[name];
+    if (typeof value === "string") key += `${name} ${value}\n`;
+  }
+  // One that doesn't list its colors can't be told from another, so it's worked out each time. Nothing is put on over this one.
+  if (!key.includes("ansi0 ")) return wornBy(t, LOOK(named(t)));
+  let kept = worn.get(key);
+  if (!kept) {
+    kept = wornBy(t, LOOK(named(t)));
+    if (worn.size >= WORN) worn.delete(worn.keys().next().value);
+    worn.set(key, kept);
+  }
+  return kept;
+}
 export const lookOf = (t) => t.look ?? today(t);
 export const LOOKS = { approved, original, today };
 // Folded, the sidebar can be the frame itself (main.js sets chrome to canvas there). The usual press
