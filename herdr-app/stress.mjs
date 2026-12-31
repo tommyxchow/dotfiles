@@ -373,7 +373,9 @@ export const exec = (program, ...rest) => {
   const { execs } = globalThis.stress ?? {}, name = String(program).split(/[\\\\/]/).pop();
   if (globalThis.startsOnly && !globalThis.startsOnly.includes(name.replace(/\\.exe$/i, "").toLowerCase()))
     return Promise.reject(new Error(name + " isn't started here"));
-  if (execs) execs[name] = (execs[name] ?? 0) + 1;
+  // Which script too, since most are Node: "node" alone, 17 times in 22 seconds, said nothing of whose they were (2026-12-31).
+  const says = /^node(\\.exe)?$/i.test(name) ? \`node \${String(rest[0]?.[0]).split(/[\\\\/]/).pop()}\` : name;
+  if (execs) execs[says] = (execs[says] ?? 0) + 1;
   return herdr.exec(program, ...rest);
 };
 `;
