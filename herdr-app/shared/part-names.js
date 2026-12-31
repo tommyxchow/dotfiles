@@ -667,6 +667,7 @@ export const PARTS = {
     "ask-*": "One of the doc's questions, in the list under its tab",
     "also-*": "Another doc that waits, in the list under a tab",
     "tab-list-*": "An open doc, in the list of those that don't fit",
+    "pin-list-*": "A pinned doc, in the list of those past the first few",
     "pile-*": "A doc in the pile of those that wait",
   },
   "tc-menu": {
@@ -722,6 +723,7 @@ export const DOWN = {
     "pile-button": "The menu of docs that wait",
     "page-menu-button": "A page's menu: where pages open, and a doc's find, fonts, width and marks",
     "tab-list-button": "The menu of open docs that don't fit",
+    "pin-list-button": "The menu of more pinned docs",
     "row-menu-button": "A doc's menu",
     "session-menu-button": "The menu of sessions",
     "view-menu-button": "The menu of view options",

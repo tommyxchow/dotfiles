@@ -173,7 +173,7 @@ export class Menu {
   }
 
   // `face` is what the button shows before its chevron, or on its own in a square when `icon` is true, or as wide as it says. Each row is { id, label, action } and any
-  // of: `lead` (drawn in a 14px slot before every label of its group), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
+  // of: `lead` (drawn in a 14px slot before every label of its group, or as wide as the look's `lead` says), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
   // A row of a few choices that a picture says each, as a switch, has `choices` and `picked` as `switcher` has them, and `pick` in place of `action`.
@@ -184,10 +184,10 @@ export class Menu {
    *   tip?: unknown, under?: string, end?: unknown, here?: boolean, choices?: { id: string, label: string, icon?: string, tip?: unknown, off?: boolean }[],
    *   picked?: string, pick?: (id: string, cx) => void }} MenuRow
    * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null,
-   *   draws?: (() => unknown) | null, tall?: number }} MenuLook
+   *   draws?: (() => unknown) | null, tall?: number, lead?: number }} MenuLook
    */
   render(t, face, /** @type {MenuRow[]} */ rows, /** @type {MenuLook} */ look) {
-    const { width, tip, align = "left", icon = false, tint = null, draws = null, tall = 0 } = look;
+    const { width, tip, align = "left", icon = false, tint = null, draws = null, tall = 0, lead = ICON } = look;
     this.motion = t.motion;
     if (this.open && !this.placed) {
       this.placed = true;
@@ -230,10 +230,10 @@ export class Menu {
       .track_focus(this.handle)
       .on_open_change((open, cx) => this.setOpen(open, cx))
       .trigger(button)
-      .when(this.open, (e) => e.content(this.list(t, rows, width, at, draws?.())));
+      .when(this.open, (e) => e.content(this.list(t, rows, width, at, draws?.(), lead)));
   }
 
-  list(t, rows, width, at = { side: "below", sure: true }, drawn = null) {
+  list(t, rows, width, at = { side: "below", sure: true }, drawn = null, lead = ICON) {
     // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
     const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
     const { box, line, rim, faint, drop } = lookOf(t),
@@ -323,7 +323,7 @@ export class Menu {
                           .when(led.has(row), (e) =>
                             e.child(
                               h_flex()
-                                .w(14)
+                                .w(lead)
                                 .when(Boolean(row.under), (slot) => slot.h(LINE_HIGH))
                                 .flex_none()
                                 .items_center()

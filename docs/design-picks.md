@@ -298,6 +298,13 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** "original feels more polish consistent", so its one height, one gap and one shape stayed, and only the boxes went. **The principle:** a few edges that everything shares read as order, and a filled button may reach past its line, as Linear's does, as long as its icon is on it.
 - **Source:** 12/31, `quiet-top`. Live.
 
+### A pinned doc takes the room of an icon (12/31)
+
+- **Won:** A small tile right after Today, with a bit of the doc's own photo or its first letter. It has its name only while it's open, one press opens it, and past four the rest are behind a count. "i feel like the pinned tabs will take too much space and take up too much, more compact way perhaps? cuz im not always gonna seee pinned just reviist here and there you know"
+- **Lost:** One pin button with a count and a list: 62px less with eight pinned, but two presses for every visit and nothing to know a doc by. Icons alone with no letters, as browsers have them: VS Code tried that and went back, since they couldn't be told apart. A name cut to 80px, as VS Code has now, is three times as wide.
+- **Why:** What you come back to now and then needs to be found, not read. **The principle:** give room by how often something is read, and keep its place the same so your hand learns it.
+- **Source:** 12/31, `compact-pins`. Live, and HQ's pick until he says.
+
 ### A tab ends where its name does, and the × borrows its end (12/28, 12/29)
 
 - **Won:** The name gets the whole tab at rest, up to 400px, with as much room after it as before the picture: "still dont like how right side of tabs so much empty white space sometimes". How an agent is doing is on its picture's corner. Under the pointer the name gives up enough of its end to stand clear of the ×: "i dont like how hovering the tab the x is so close to the text". A doc alone has the row for its title. “I shouldn't be able to see that fade.” A cut name ends in dots. A name too short to give anything up stays whole.

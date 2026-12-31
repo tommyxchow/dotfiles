@@ -517,10 +517,14 @@ const UNFILMED = {
     'mods/tc-tabs/strip-notice.js transition "width"',
     "mods/tc-tabs/strip-notice.js pop h_flex(",
   ],
+  "it's in the row over a page, a view of its own that the probe doesn't see": [
+    'shared/page-bar.js transition "width"',
+  ],
   "it follows a drag, which has no two ends to press": [
     "shared/beside.js transition one",
     "shared/pairs.js transition side",
     'shared/tab-drag.js transition "left"',
+    'shared/tab-drag.js transition "width"',
     'shared/tab-strip.js transition "width"',
     'shared/tab-strip.js transition "left"',
     'mods/tc-docs/groups.js transition "left"',

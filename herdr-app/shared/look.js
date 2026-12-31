@@ -118,6 +118,10 @@ export const chartSize = { tall: 160, axis: 22, corner: 2 };
 export const ROW = 28;
 // A row of controls: 4px above and below them, and the 1px line under it.
 export const BAR = ROW + 8 + 1;
+// A pinned doc's picture or letter in its small tab, which leaves the same room on each side, and what's between the last of them and the first tab
+// with a name, so every gap there is 12px from edge to edge.
+export const PIN_TILE = 20,
+  PINS_APART = 4;
 // How high something stands off the page, by its shadow: the higher, the wider and softer. What's flat has none. Put one on
 // with `.map(raised.menu)`. They're Herdr's own shadows, so they stay as quiet in light as in dark.
 export const raised = {

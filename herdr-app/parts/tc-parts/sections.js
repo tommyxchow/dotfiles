@@ -1324,8 +1324,11 @@ const ROWS = {
             doc("b", "Words for the banner", { asks: true, questions: [], ask: "" }),
             doc("c", TASK),
           ],
-          kept = [doc("a", "Which date goes on an invoice", { on: true }), doc("b", TASK, { kept: true })],
+          kept = [doc("b", TASK, { kept: true }), doc("a", "Which date goes on an invoice", { on: true })],
           held = [doc("a", "Words for the banner", { on: true, kept: true }), doc("b", TASK, { unsent: true })],
+          many = [TASK, "Tax rules", "Tea shop hours", "Budget", "Sky"].map((title, i) =>
+            doc(`p${i}`, title, { kept: true, on: i === 1, news: i === 2, asks: i === 0, unsent: i === 4 }),
+          ),
           tools = { find: false, contents: false, beside: false, wide: false, font: null },
           pile = {
             rows: open.slice(0, 2).map(({ key, title, on }) => ({ key, title, name: LONG, why: "2 questions", on })),
@@ -1349,6 +1352,7 @@ const ROWS = {
           ["Nothing to go back to, and no doc", 420, v.made[2], own("home", { back: false })],
           ["Beside a pinned one", 640, v.made[3], own("docs", { docs: kept, tools })],
           ["On a pinned one, beside a comment not sent", 640, v.made[4], own("docs", { docs: held, tools })],
+          ["Five pinned, on the second", 640, v.made[6], own("docs", { docs: [...many, open[2]], tools })],
           ["On Today at night", 420, v.made[5], own("docs", { tools, today: { phase: "night", on: true } })],
         ].map(([says, w, bar, what]) => {
           bar.width = w;
@@ -1363,7 +1367,7 @@ const ROWS = {
         });
       },
       {
-        make: (cx) => [1, 2, 3, 4, 5, 6].map(() => new PageBar(cx)),
+        make: (cx) => [1, 2, 3, 4, 5, 6, 7].map(() => new PageBar(cx)),
         not: { over: "its buttons are the ones above", down: "its buttons are the ones above" },
       },
     ),

@@ -40,6 +40,11 @@ const STANDS = 3000;
 // after the last one. A turn of the wheel under a whole line is one of many, and any other goes on by a tab.
 const FOLLOW = { duration: 70, easing: "ease-out" },
   SETTLE = { duration: 180, easing: "ease-out" };
+// The room of a tab that isn't in the strip, its gap with it, in the same whole steps.
+export const inSteps = (px) => {
+  const step = STEP / (settings()?.zoom ?? 1);
+  return Math.ceil((px - NEAR) / step) * step;
+};
 const REST_MS = 110,
   NOTCH_MS = 60;
 // One swipe is one way, up or sideways, until a pause this long. How far past a whole tab still counts as a slip.
@@ -123,7 +128,7 @@ export class TabStrip {
       gone = closed && this.over ? this.goneBefore(tabs) : 0;
     if (gone) this.at = Math.max(0, this.at - gone);
     // Nor does the row slide back to fill its end as the last ones close.
-    this.stays = closed && this.over ? Math.min(this.at, tabs.length - 1) : 0;
+    this.stays = closed && this.over ? Math.max(0, Math.min(this.at, tabs.length - 1)) : 0;
     const sideways = tabs.length > 1 && (this.stays > 0 || sum(least) > all),
       active = tabs.findIndex(({ id }) => id === open);
     const share = (from, count, room) => {
@@ -171,6 +176,10 @@ export class TabStrip {
       closed,
       stays: new Set(tabs.filter(({ stays }) => stays).map(({ id }) => id)),
     };
+  }
+  // One that left for another place didn't close, so none takes its width.
+  left(id) {
+    this.last?.takes.delete(id);
   }
   // How many closed before the ones in sight.
   goneBefore(tabs) {

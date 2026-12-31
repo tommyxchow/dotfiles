@@ -5706,7 +5706,7 @@ const tabEnds = (el, key) =>
     .filter(([id]) => find(el, id))
     .map(([, name]) => name);
 
-test("a pin lets go of its tab where it was pressed, on the open tab and on another, and never turns into a ×", async (t) => {
+test("a pin lets go of its tab where it was pressed, on whichever doc is open, and never turns into a ×", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const { PageBar } = await loadMod("../shared/page-bar.js");
   host.reset({});
@@ -5761,12 +5761,20 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
   leaves("pintab-one");
   assert.deepEqual(tabEnds(draw(), "one"), ["×"], "then the × is back, and no pin");
 
+  // Only the open one has its name and pin. One that was pinned already gets them a moment after it's opened.
+  const opens = (key) => {
+    for (const doc of open) doc.on = doc.key === key;
+    draw();
+    t.mock.timers.tick(40);
+    draw();
+  };
   open[1].kept = true;
+  opens("two");
   press("pintab-two", "two");
   assert.deepEqual(
     [tabEnds(draw(), "two"), open[1].kept],
     [["pin"], false],
-    "another tab's lets go too, and is still there",
+    "the next one's lets go too, and is still there",
   );
   press("pintab-two", "two", 2);
   assert.equal(open[1].kept, true, "to be pinned again");
@@ -5775,21 +5783,15 @@ test("a pin lets go of its tab where it was pressed, on the open tab and on anot
   assert.deepEqual(tabEnds(draw(), "two"), ["×"]);
 
   // What's pinned keeps its pin beside the mark of what waits in it.
-  Object.assign(open[1], { kept: true, asks: true });
+  Object.assign(open[0], { kept: true });
+  Object.assign(open[1], { kept: true, asks: true, unsent: 2 });
   Object.assign(open[2], { kept: true, unsent: 2 });
-  row.motion.hovering("tab-three")(true, cx);
-  assert.deepEqual([tabEnds(draw(), "two"), tabEnds(draw(), "three")], [["pin"], ["pin"]]);
-  assert.equal(style(find(draw(), "pintab-two"), "text_color"), theme().muted);
-  row.motion.hovering("pintab-two")(true, cx);
-  assert.equal(
-    style(find(draw(), "pintab-two"), "text_color"),
-    theme().foreground,
-    "and it lights up under the pointer",
-  );
   row.motion.over.clear();
-  row.motion.hovering("tab-three")(true, cx);
-  Object.assign(open[0], { kept: true, asks: true });
-  assert.deepEqual(tabEnds(draw(), "one"), ["pin"], "and the open one that asks has no × either");
+  assert.deepEqual([tabEnds(draw(), "two"), tabEnds(draw(), "three")], [["pin"], []]);
+  assert.ok(find(draw(), "unsent-three"), "a small one still says what you haven't sent");
+  opens("three");
+  row.motion.over.clear();
+  assert.equal(style(find(draw(), "pintab-three"), "text_color"), theme().foreground);
   assert.ok(!pressed.some((does) => !does.startsWith("pin=")), pressed.join());
 
   // The second press of two on the × of a tab that went lands on the next one, and does nothing there if that's pinned.
@@ -5866,6 +5868,12 @@ async function dragged(docs) {
       room()["on_window_mouse_up left"](at(0), cx);
       draw(); // As it asks for.
     },
+    open: (key) => {
+      open = open.map((doc) => ({ ...doc, on: doc.key === key }));
+    },
+    close: (key) => {
+      open = open.filter((doc) => doc.key !== key);
+    },
     lifted: () => find(draw(), "tab-lifted"),
     settle: () => {
       for (const { fn } of waits.splice(0)) fn(cx);
@@ -5887,7 +5895,7 @@ test("a doc's tab is as wide as its name and what's at its end, so a short one's
   const long = "Verify customer emails before the first checkout of the day and after returns",
     r = await bar([{ key: "Today", kept: true, on: true }, { key: "FAQ" }, { key: "Checkout totals" }, { key: long }]),
     [today, faq, totals, most] = (r.draw(), r.wide());
-  assert.ok(today < 90, `${today}`);
+  assert.ok(today < 120, `${today}`);
   assert.ok(faq < totals && totals < most, `${faq}, ${totals}`);
   assert.equal(most, 400);
   assert.equal(style(r.tab("Today"), "justify_between"), undefined, "its pin isn't pushed to the far end");
@@ -5943,8 +5951,8 @@ test("only a pinned tab has a pin, or any room for one, and only a short name ha
       return names.map((key) => tabEnds(r.draw(), key).join());
     };
   assert.deepEqual(await ends(), ["×", "×", "×"]);
-  assert.deepEqual(await ends("Today"), ["pin", "×", "×"]);
-  assert.deepEqual(await ends("FAQ"), ["×", "pin", "×"], "the open one too");
+  assert.deepEqual(await ends("Today"), ["", "×", "×"], "a small one has room for neither");
+  assert.deepEqual(await ends("FAQ"), ["×", "pin", "×"], "the open one has its own");
   const { namePx } = await loadMod("../shared/tab-name.js"),
     r = await bar(names.map((key) => ({ key, on: key === "FAQ" })));
   r.draw();
@@ -5957,7 +5965,7 @@ test("only a pinned tab has a pin, or any room for one, and only a short name ha
 });
 
 test("letting go of the pin of a doc that asks moves neither the pin nor its name until the pointer has left", async () => {
-  for (const docs of [[{ key: "Hours", on: true }], [{ key: "Hours" }, { key: "FAQ", on: true }]]) {
+  for (const docs of [[{ key: "Hours", on: true }], [{ key: "Hours", on: true }, { key: "FAQ" }]]) {
     const r = await bar(docs.map((doc) => ({ ...doc, kept: true, asks: true }))),
       tab = () => {
         const el = find(r.draw(), "tab-Hours");
@@ -5973,7 +5981,7 @@ test("letting go of the pin of a doc that asks moves neither the pin nor its nam
 });
 
 test("a doc's tab holds its width as you open another, point at one, or pin it under the pointer", async () => {
-  const docs = [{ key: "Today", kept: true }, { key: "Late orders", on: true }, { key: "Delivery dates" }],
+  const docs = [{ key: "Today" }, { key: "Late orders", on: true }, { key: "Delivery dates" }],
     r = await bar(docs),
     was = (r.draw(), r.wide());
   r.row.motion.hovering("tab-Delivery dates")(true, r.cx);
@@ -5987,9 +5995,10 @@ test("a doc's tab holds its width as you open another, point at one, or pin it u
   }
   r.row.strip.hover(true, r.cx);
   r.row.press("pin=Late orders");
-  assert.deepEqual(r.wide(), was, "under the pointer");
-  r.row.strip.hover(false, r.cx);
-  assert.ok(r.wide()[1] > was[1], "the pin gets its own room after the pointer leaves");
+  r.draw();
+  const [pinned, ...others] = r.wide();
+  assert.ok(pinned > was[1], "the open one keeps its name as it's pinned, beside its tile and its pin");
+  assert.deepEqual(others, [was[0], was[2]], "under the pointer");
 });
 
 test("a doc's dot gives way to the ×, but a quick press still opens the doc", async (t) => {
@@ -6097,7 +6106,8 @@ test("a doc's tab dragged along the row lands there and stays, and a press that 
   assert.equal(r.row.drag.press, null);
 });
 
-test("pinned tabs stay together at the start, and none goes there while the pointer is on the row", async () => {
+test("pinned tabs stay together at the start, and none goes there while the pointer is on the row", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await dragged([{ key: "Late orders", kept: true }, { key: "b", on: true }, { key: "c" }, { key: "d" }]);
   // The only pinned one has nowhere to go, so it isn't picked up, and another goes no further than after it.
   r.down("Late orders", 50);
@@ -6106,7 +6116,7 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   r.drop();
   r.down("c", 300);
   r.move(10);
-  assert.equal(style(r.lifted(), "left"), r.from("b"));
+  assert.equal(style(r.lifted(), "left"), 0, "the first of its own");
   r.drop();
   assert.deepEqual([r.pressed, r.page()], [["place=c//b"], ["Late orders", "c", "b", "d"]]);
   r.settle();
@@ -6127,6 +6137,9 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   assert.deepEqual(r.names(), ["Late orders", "b", "c", "d"]);
   r.settle();
   r.settle();
+  r.open("Late orders");
+  r.draw();
+  t.mock.timers.tick(40);
   r.row.strip.hover(true, r.cx);
   click(find(r.draw(), "pintab-Late orders"), r.cx);
   assert.deepEqual(
@@ -6138,21 +6151,216 @@ test("pinned tabs stay together at the start, and none goes there while the poin
     "not under the pointer",
   );
   r.row.pressedPin = null;
-  assert.deepEqual(r.names(), ["Late orders", "b", "c", "d"], "nor beside its pin, on the row");
+  assert.deepEqual(pinsOf(r).shows, ["Late orders", "b"], "nor beside its pin, on the row");
   const before = r.takes("Late orders");
   r.row.strip.hover(false, r.cx);
   assert.deepEqual(r.names(), ["b", "Late orders", "c", "d"]);
   const freed = before - r.takes("Late orders");
   assert.deepEqual(
-    [...r.row.drag.slides.by],
+    [...r.row.drag.slides.by].filter(([key]) => r.names().includes(key)),
     [
       ["b", before],
-      ["Late orders", -r.takes("b")],
+      ["Late orders", -r.takes("b") - 4], // And past what's between the pinned ones and the rest.
       ["c", freed],
       ["d", freed],
     ],
     "it slides there",
   );
+});
+
+// The pinned docs of the row as they stand in it: a small one by its letter, the open one by its name, and what's behind the count.
+const pinsOf = (r) => {
+  const el = find(r.draw(), "pinned-docs");
+  return {
+    shows: r.row.stood.filter((key) => el && find(el, `tab-${key}`)),
+    named: r.row.stood.filter((key) => el && find(el, `tab-name-${key}`)),
+    more: el && find(el, "pin-list-button") ? text(find(el, "pin-list-button")) : null,
+  };
+};
+const pinnedDocs = (many, more = {}) =>
+  Array.from({ length: many }, (_, i) => ({ key: `p${i + 1}`, kept: true, ...more[`p${i + 1}`] }));
+
+test("only the open pinned doc has its name, and past a few the rest are behind their count, but for the open one", async () => {
+  const on = { on: true },
+    seen = async (many, more, others = [{ key: "a", on: !more }, { key: "b" }]) =>
+      pinsOf(await bar([...pinnedDocs(many, more), ...others]));
+  assert.deepEqual(await seen(1), { shows: ["p1"], named: [], more: null });
+  assert.deepEqual(await seen(3, { p2: on }), { shows: ["p1", "p2", "p3"], named: ["p2"], more: null });
+  // A fourth takes the room its count would.
+  assert.deepEqual((await seen(4)).shows, ["p1", "p2", "p3", "p4"]);
+  assert.deepEqual(await seen(5), { shows: ["p1", "p2", "p3"], named: [], more: "+2" });
+  assert.deepEqual(await seen(8, { p6: on }), { shows: ["p1", "p2", "p3", "p6"], named: ["p6"], more: "+4" });
+  assert.deepEqual(await seen(2, { p1: on }, []), { shows: ["p1", "p2"], named: ["p1"], more: null });
+});
+
+test("a pinned doc you leave keeps its name until the pointer is off the row, so what you pressed stays under it", async () => {
+  const r = await bar([...pinnedDocs(2, { p1: { on: true } }), { key: "a" }]),
+    wide = (key) => style(r.tab(key), "w");
+  assert.ok(wide("p1") > 28);
+  r.row.strip.hover(true, r.cx);
+  r.open("a");
+  const held = wide("p1");
+  assert.ok(held > 28, `${held}`);
+  r.row.strip.hover(false, r.cx);
+  assert.equal(wide("p1"), 28);
+});
+
+test("a pinned doc's name comes a moment after it's opened, once the doc is drawn, and at once with less motion", async (t) => {
+  const { setStill } = await import("../../shared/motion.js");
+  t.after(() => setStill(false));
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  for (const still of [false, true]) {
+    setStill(still);
+    const r = await bar([...pinnedDocs(2), { key: "a", on: true }]);
+    r.draw();
+    r.open("p1");
+    assert.deepEqual(pinsOf(r).named, still ? ["p1"] : []);
+    t.mock.timers.tick(40);
+    assert.deepEqual(pinsOf(r).named, ["p1"]);
+  }
+});
+
+test("pinned docs keep their place as the other tabs go sideways, and are tabs like the rest where there's no room for both", async () => {
+  const others = Array.from({ length: 12 }, (_, i) => ({ key: `t${i}`, on: i === 11 })),
+    r = await bar([...pinnedDocs(2), ...others], 600);
+  assert.deepEqual(pinsOf(r).shows, ["p1", "p2"]);
+  assert.ok(r.row.strip.at > 0);
+  r.row.room = 260;
+  assert.equal(find(r.draw(), "pinned-docs"), null);
+  r.row.room = 600;
+  assert.deepEqual(pinsOf(r).shows, ["p1", "p2"]);
+});
+
+test("small pinned docs are dragged among themselves, and the ones behind the count stay behind it", async () => {
+  const r = await dragged([...pinnedDocs(6), { key: "a", on: true }, { key: "b" }]);
+  r.down("p1", 14);
+  r.move(14 + 64);
+  r.drop();
+  assert.deepEqual([r.pressed, r.names().slice(0, 6)], [["place=p1//p4"], ["p2", "p3", "p1", "p4", "p5", "p6"]]);
+  r.settle();
+  r.settle();
+  r.down("p2", 14);
+  r.move(900);
+  r.drop();
+  assert.deepEqual([r.pressed.at(-1), pinsOf(r).shows], ["place=p2//p4", ["p3", "p1", "p2"]]);
+});
+
+test("a dropped tab stays where it was dropped, also when the page has kept it before the next draw", async () => {
+  const r = await dragged([{ key: "a", on: true }, { key: "b" }, { key: "c" }]);
+  r.row.strip.hover(true, r.cx);
+  r.down("a", 14);
+  r.move(900);
+  r.drop();
+  assert.deepEqual(
+    [r.page(), r.names()],
+    [
+      ["b", "c", "a"],
+      ["b", "c", "a"],
+    ],
+  );
+  assert.deepEqual(r.names(), ["b", "c", "a"], "and in the draw after");
+});
+
+test("a dropped tab beside pinned docs is where it was dropped before the page has kept it", async () => {
+  const r = await dragged([{ key: "p", kept: true }, { key: "a", on: true }, { key: "b" }]);
+  r.row.press = (does) => r.pressed.push(does); // The page takes a moment.
+  r.down("a", 14);
+  r.move(900);
+  r.drop();
+  assert.deepEqual([r.pressed, r.page(), r.names()], [["place=a//"], ["p", "a", "b"], ["p", "b", "a"]]);
+});
+
+test("a small pinned doc can't be dropped where it would go behind the count, and the open one can go anywhere", async () => {
+  const r = await dragged(pinnedDocs(6, { p6: { on: true } }));
+  assert.deepEqual(pinsOf(r).shows, ["p1", "p2", "p3", "p6"]);
+  r.down("p1", 14);
+  r.move(14 + 90);
+  r.drop();
+  assert.deepEqual([r.pressed, pinsOf(r).shows], [["place=p1//p4"], ["p2", "p3", "p1", "p6"]]);
+  r.settle();
+  r.settle();
+  r.down("p6", 14);
+  r.move(-900);
+  r.drop();
+  assert.equal(r.pressed.at(-1), "place=p6//p2");
+  // Nor by its menu.
+  const menu = await dragged(pinnedDocs(6, { p6: { on: true } }));
+  menu.draw();
+  assert.deepEqual(
+    [menu.row.sidesOf("p2"), menu.row.sidesOf("p3")],
+    [
+      ["p1", "p4"],
+      ["p2", null],
+    ],
+  );
+});
+
+test("closing the last tab beside pinned docs under the pointer leaves no button for what doesn't fit", async () => {
+  const r = await bar([...pinnedDocs(1, { p1: { on: true } }), { key: "a" }]);
+  r.draw();
+  r.row.strip.hover(true, r.cx);
+  r.close("a");
+  r.draw();
+  assert.ok(r.row.strip.fits);
+  assert.equal(r.row.strip.stays, 0);
+});
+
+test("a pinned doc dropped in a row with room for only the open doc stays there before the page has kept it", async () => {
+  const [a, b] = ["Which date goes on an invoice", "What an order says as its parcel leaves"],
+    r = await dragged([...pinnedDocs(2), { key: a, on: true }, { key: b }, { key: "c" }]);
+  r.row.room = 366;
+  r.draw();
+  assert.deepEqual(r.row.drag.ids.includes(b), false, "only the open one is there");
+  r.row.press = (does) => r.pressed.push(does); // The page takes a moment.
+  r.down("p1", 14);
+  r.move(900);
+  r.drop();
+  assert.deepEqual([r.pressed, r.names()], [["place=p1//"], ["p2", "p1", a, b, "c"]]);
+});
+
+test("a name that waits for its doc is forgotten once the row has no tabs", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const r = await bar([...pinnedDocs(2), { key: "a", on: true }]),
+    draw = (page, docs) =>
+      r.row.draw(
+        r.row.motion.on(theme(), r.cx),
+        { pane: "p", tab: "t" },
+        { page, docs, tools: null, back: false },
+        r.cx,
+      );
+  const docs = (on) =>
+    ["p1", "p2", "a"].map((key) => ({ key, name: key, path: key, title: key, on: key === on, kept: key !== "a" }));
+  draw("docs", docs("a"));
+  draw("docs", docs("p1"));
+  assert.ok(r.row.lateAt);
+  draw("home", []);
+  assert.equal(r.row.lateAt, null);
+});
+
+test("a small pinned doc has the dot of what needs you or is new, on its corner and by the count it's behind", async () => {
+  const { stateColor } = await loadMod("../shared/work-states.js"),
+    t = theme(),
+    r = await bar([
+      ...pinnedDocs(5, { p1: { news: true }, p2: { asks: true, news: true }, p5: { news: true } }),
+      { key: "a" },
+    ]),
+    dots = (id) =>
+      findAll(find(r.draw(), id), (n) => [t.unread, stateColor(t, "blocked")].includes(style(n, "bg"))).map((n) =>
+        style(n, "bg"),
+      );
+  assert.deepEqual(dots("tab-p1"), [t.unread]);
+  assert.deepEqual(dots("tab-p2"), [stateColor(t, "blocked")]);
+  assert.deepEqual(dots("tab-p3"), []);
+  assert.deepEqual(dots("pin-list-button"), [t.unread]);
+});
+
+test("letters tell pinned docs apart: one is enough until two start alike", async () => {
+  const { pinLetters } = await loadMod("../shared/pin-tile.js");
+  assert.deepEqual(pinLetters(["Your dream house", "Tax rules"]), ["Y", "T"]);
+  assert.deepEqual(pinLetters(["Tabs that fit", "Two weeks away", "garden"]), ["Tt", "Tw", "G"]);
+  assert.deepEqual(pinLetters(["Tax rules", "Tea room"]), ["Ta", "Te"]);
+  assert.deepEqual(pinLetters(["Plan", "Plan"]), ["P", "P"]);
+  assert.deepEqual(pinLetters(["🏠 Élan vital", "2027 budget", "🌊", ""]), ["É", "2", "", ""]);
 });
 
 test("a tab held against the end of a row that goes on stays in sight as the row moves under it", async () => {
@@ -6902,7 +7110,10 @@ test("a middle press on a pinned tab closes nothing and nudges its pin, once, an
       tab()["on_mouse_down middle"]({}, r.cx);
       tab()["on_mouse_up middle"]({}, r.cx);
     },
-    at = () => style(find(r.draw(), "pintab-a"), "left") ?? 0;
+    at = () =>
+      findAll(find(r.draw(), "tab-a"), (n) => n.calls?.some(([call]) => call === "left"))
+        .map((n) => style(n, "left"))
+        .reduce((most, px) => (Math.abs(px) > Math.abs(most) ? px : most), 0);
   assert.equal(at(), 0);
   middle("a");
   const seen = [at()];

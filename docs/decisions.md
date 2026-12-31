@@ -820,7 +820,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   so its × is under the pointer. Once the pointer leaves they share the room anew.
   A new name gets its room at once, unless the one before stood for under three
   seconds: then it waits as long, so one that counts up doesn't keep moving the
-  others.
+  others. A pinned doc is only as wide as an icon until it's open (2026-12-31),
+  since I go back to one now and then and don't need its name all day.
   It's Zed's row, with VS Code's way of giving in when room runs out and
   Chrome's of waiting for the pointer to leave.
 

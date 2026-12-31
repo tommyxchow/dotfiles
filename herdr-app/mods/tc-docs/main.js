@@ -332,6 +332,7 @@ import { sameParts } from "./same-parts.js";
 import { cutOf, inTop, leadEnd, topOrder } from "./tldr.js";
 import { PER, Updates, noStop, updatesByDay, shortNews, whenOf } from "./updates.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
+import { isPhoto, photoOf } from "./doc-photo.js";
 import { INSET as CORNER_INSET, Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
@@ -8280,6 +8281,12 @@ export default class Docs extends View {
         on: one === doc,
         kept: keeps.includes(one.key),
         unsent: one.hash ? unsentOn(one).length + openOn(one).length : 0,
+        // For its small tab, which has no name (shared/pin-tile.js).
+        ...(keeps.includes(one.key) &&
+          one.hash && {
+            photo: photoOf(one, (src) => this.images.get(`${one.key}|${src}`)),
+            news: one !== doc && statusOf(one, s) !== "read",
+          }),
         ...(one.hash && needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
       // Each tool is there or not, on or not. The list of sections is off while it's beside the text.
@@ -8727,12 +8734,10 @@ export default class Docs extends View {
   coverOf(doc) {
     if (this.covers?.of === doc.hash && this.covers.key === doc.key) return this.covers.at;
     const at = (src) => doc.blocks.findIndex((block) => block.kind === "image" && block.src === src),
-      // By its name before anyone has looked at it, so its room is there from the first draw.
-      isPhoto = (src) => {
-        const its = readyPicture(resolvePath(src, doc.path)),
-          copy = its && "path" in its ? its.path : "";
-        if (!/\.jpe?g$/i.test(src) && !/\.jpe?g$/i.test(copy)) return false;
-        return !its?.size || its.size.width >= 1.2 * its.size.height;
+      // Its room is there from the first draw, before anyone has looked at it.
+      isWide = (src) => {
+        const its = readyPicture(resolvePath(src, doc.path));
+        return isPhoto(doc, src) && (!its?.size || its.size.width >= 1.2 * its.size.height);
       },
       pick = () => {
         if (doc.cover) return at(doc.cover);
@@ -8741,7 +8746,7 @@ export default class Docs extends View {
           head = doc.blocks.findIndex(({ kind }, i) => i >= from && /^h[2-6]$/.test(kind));
         return isToday(doc) || doc.visits || isFirst || head < 0
           ? -1
-          : doc.blocks.findIndex(({ kind, src }, i) => i > head && kind === "image" && isPhoto(src));
+          : doc.blocks.findIndex(({ kind, src }, i) => i > head && kind === "image" && isWide(src));
       };
     this.covers = { key: doc.key, of: doc.hash, at: pick() };
     return this.covers.at;

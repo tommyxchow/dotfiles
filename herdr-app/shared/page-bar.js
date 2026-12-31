@@ -9,7 +9,7 @@ import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, onHeading } from "./changed.js";
-import { cornerDot } from "./news-dot.js";
+import { NEW, cornerDot, ringedDot, unreadDot } from "./news-dot.js";
 import { dragCursor } from "./drag-cursor.js";
 import { PLACES, closeHalf, onHalf, usual, whyNot } from "./open-page.js";
 import { TODAY } from "./docs-page.js";
@@ -20,26 +20,41 @@ import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { landingSlot } from "./landing.js";
 import { LINE, blankLeft } from "./ink.js";
-import { ICON, ROW, TEXT, dress, liftedTab, lookOf, nested, raised, typeSize, textStyle, LINE_TALL } from "./look.js";
+import {
+  ICON,
+  LINE_TALL,
+  PINS_APART,
+  PIN_TILE,
+  ROW,
+  TEXT,
+  dress,
+  liftedTab,
+  lookOf,
+  nested,
+  raised,
+  textStyle,
+  typeSize,
+} from "./look.js";
 import { uiFont } from "./interface-font.js";
 import { Menu } from "./menu.js";
-import { Motion, NO_FILL, isStill, lit, swap } from "./motion.js";
+import { HELD, Motion, NEXT, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { isMany, lanes, only, showOnly } from "./projects.js";
+import { pinLetters, pinTile } from "./pin-tile.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { at } from "./shapes.js";
 import { PRESSED_AT, SEARCH } from "./search.js";
 import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
-import { TabDrag, reordered } from "./tab-drag.js";
-import { isCut, namePx, tabName } from "./tab-name.js";
+import { SLIDE, TabDrag, reordered } from "./tab-drag.js";
+import { TabNames, isCut, namePx, tabName } from "./tab-name.js";
 import { CROSS_ROOM, besideCross, besideName } from "./tab-cross.js";
-import { NARROW, TabStrip } from "./tab-strip.js";
+import { NARROW, TAB_MOST, TabStrip, inSteps } from "./tab-strip.js";
 import { BAR_ROOM } from "./scroll-bar.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hear, tell, tellKept, toldKept } from "./tell.js";
-import { rowMark } from "./work-states.js";
+import { rowMark, stateColor } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
 export function sayBar(pane, bar) {
@@ -72,6 +87,12 @@ const SIDE = 10,
   MARKED = BESIDE_NAME + ICON,
   PIN_PAST = 6,
   PINNED = BESIDE_NAME - 2 + 20 - PIN_PAST;
+// The pinned docs are small ones right after Today, each a tile (pin-tile.js) with TILED clear around it, and only the open one has its name too.
+// From one more than FEW and its count on, the rest are behind that count, which is as wide as one of them.
+const FEW = 3,
+  TILED = (ROW - PIN_TILE) / 2,
+  NAMED = TILED + PIN_TILE + BESIDE_NAME, // Where the open one's name starts.
+  SEAM = "pins|docs"; // What's between them and the other tabs, among the places a tab can be dragged to.
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -82,6 +103,7 @@ const countPx = (many) => 20 + DOT + figuresPx(many, TEXT);
 const nextPx = (width) => (width < ARROWED ? ROW : 20 + 6 + ICON + textPx("Next", TEXT));
 const pilePx = (many, next, width, half) =>
   2 + APART + countPx(many) + (next ? 1 + nextPx(width) : 0) + (half ? PAST : 0);
+const isLit = (doc) => Boolean(doc.asks || doc.news);
 // The button for the open docs that don't fit.
 const morePx = (many, asks) => 18 + (asks ? DOT : 0) + textPx(`+${many}`, TEXT);
 export const isZoomed = (tab) =>
@@ -166,16 +188,25 @@ export class PageBar {
     this.ofDoc = false; // Whether it was last drawn over a doc.
     this.list = new Menu("tab-list", cx);
     this.pile = new Menu("pile", cx);
+    this.pinList = new Menu("pin-list", cx);
+    this.pinNames = new TabNames();
+    this.named = new Set(); // The pinned docs that have their name in the row,
+    this.pinKeys = null; // all of them as last drawn,
+    this.tucks = false; // whether some are behind their count,
+    this.pinTakes = new Map(); // how much each took,
+    this.lateAt = null; // and since when one waits for its own.
     this.strip = new TabStrip(cx);
     this.asks = new TabAsks(cx);
     this.asks.back = () => this.press("keys");
     this.drag = new TabDrag(this.strip, {
       tall: ROW,
       over: true,
+      apart: SEAM,
+      all: () => this.stood,
       // Before which doc it is now, since the page can have one the row leaves out. That's one of its own group: one of the other can still
       // stand among them here (`arrange`), and is somewhere else in the page. No path has the // between the two.
-      moves: (key, place, order) => {
-        const next = order.slice(place + 1).find((one) => this.pinned.has(one) === this.pinned.has(key));
+      moves: (key, _place, order) => {
+        const next = order.slice(order.indexOf(key) + 1).find((one) => this.pinned.has(one) === this.pinned.has(key));
         this.press(`place=${key}//${next ?? ""}`);
       },
       lifts: (cx) => this.asks.close(cx),
@@ -186,8 +217,16 @@ export class PageBar {
         this.asks.cards.reset();
         for (const part of ["tab-", "close-", "pintab-", "unsent-"]) this.motion.tips?.forget(part);
       },
-      span: (key) => this.spanOf(key),
+      span: (key) => {
+        const ids = this.drag.ids,
+          at = this.spanOf(key).map((place) => ids.indexOf(this.stood[place]));
+        if (!this.drag.isFixed(key)) return at;
+        // Among the pinned ones, no further than the last that shows, and a small one not where it would go behind the count.
+        const last = ids.findLastIndex((id, i) => i <= at[1] && this.drag.widths.get(id));
+        return [at[0], this.mayTuck(key) ? Math.min(last, FEW - 1) : last];
+      },
     });
+    this.holds = false; // Whether each tab stays where it is for now.
     this.stood = []; // The tabs' order as last drawn, by their docs,
     this.pinned = new Set(); // which of them are pinned,
     this.regroups = false; // and whether the page has another by now.
@@ -218,7 +257,8 @@ export class PageBar {
     this.watching ??= cx.timer.every(200, (cx) => {
       this.settlePin(cx);
       this.drag.look(LATE_MS, cx);
-      for (const one of [this.pages, this.projects, this.pageMenu, this.list, this.pile, this.asks])
+      if (this.lateAt && Date.now() - this.lateAt > LATE_MS) cx.notify(); // Its timer is lost.
+      for (const one of [this.pages, this.projects, this.pageMenu, this.list, this.pile, this.pinList, this.asks])
         one.closeIfLeft(cx);
     });
     const page = pageOf(bar.page),
@@ -236,6 +276,7 @@ export class PageBar {
       tabs = open.length > 0 && !(doc && width < BARE + (today ? TOOL : 0)),
       hasTabs = tabs || today;
     if (!tabs) {
+      this.pinKeys = this.lateAt = null;
       this.asks.only([]);
       this.strip.gone();
     }
@@ -247,7 +288,10 @@ export class PageBar {
     if (this.pageMenu.open && this.ofDoc && !doc) this.pageMenu.setOpen(false, null);
     this.ofDoc = Boolean(doc);
     if (this.pile.open && !(pile && doc)) this.pile.setOpen(false, null);
-    if (this.list.open && !tabs) this.list.setOpen(false, null);
+    if (!tabs) {
+      if (this.list.open) this.list.setOpen(false, null);
+      if (this.pinList.open) this.pinList.setOpen(false, null);
+    }
     // The least room the tools take is that of every one some open doc has, so going from one to another moves no tab.
     const least =
       !tabs || width < TIGHT || open.length < 2
@@ -601,21 +645,32 @@ export class PageBar {
   // the others in its list.
   docs(t, given, cx) {
     this.strip.labels.inFont(t);
+    this.pinNames.inFont(t);
     const { strip, asks, drag } = this,
-      open = this.arrange(given),
-      names = open.map((doc) => doc.name),
-      at = open.findIndex((doc) => doc.on),
-      room = this.room || Infinity;
+      all = this.arrange(given),
+      names = all.map((doc) => doc.name),
+      whole = this.room || Infinity;
+    const pinning = new Set(); // The docs that stand small before the tabs, the open one of them with its name.
     // Whether a tab's pin is in the place of its ×. One just let go stays until the pointer has left it, so the next press there undoes the
     // last and never closes the doc.
     const held = (doc) => doc.kept || this.pressedPin?.key === doc.key,
       tail = (doc) => (doc.unsent ? MARKED : 0) + (doc.asks ? MARKED : 0) + (held(doc) ? PINNED : 0),
+      labels = (doc) => (this.pinNames.sizes.has(doc.key) || pinning.has(doc) ? this.pinNames : strip.labels),
       // A pinned one has no ×, and the mark of unsent comments stays beside it.
       wants = (doc) => {
-        const size = strip.labels.size(doc.key, doc.name),
+        const size = labels(doc).size(doc.key, doc.name),
           end = SIDE + tail(doc) - (doc.unsent ? MARKED : 0);
         return 2 * SIDE + tail(doc) + (held(doc) ? namePx(doc.name, size) : besideName(doc.name, end, size));
       };
+    const { pins, takes: pinTakes, seam, hidden } = this.pinsIn(all, whole, held, wants, cx);
+    for (const doc of pins) {
+      pinning.add(doc);
+      strip.left(doc.key);
+    }
+    const open = all.slice(pins.length),
+      at = open.findIndex((doc) => doc.on),
+      fixed = pinTakes.reduce((sum, one) => sum + one, 0) + seam,
+      room = whole - fixed;
     strip.fit(
       open.map((doc) => ({ id: doc.key, name: doc.name, want: wants(doc) })),
       room,
@@ -627,21 +682,32 @@ export class PageBar {
       },
       cx,
     );
-    if (this.regroups) strip.waits = true;
+    // One that shrinks is let go of only once the pointer is off the row, or what was just pressed would move out from under it.
+    if (this.regroups || pins.some((doc) => this.named.has(doc.key) && !doc.on)) strip.waits = true;
     const { fits } = strip,
-      alone = open.length === 1 && !strip.last.closed, // The last one keeps its tab until the pointer has left, so its × is still under it.
+      alone = all.length === 1 && !pins.length && !strip.last.closed, // The last one keeps its tab until the pointer has left, so its × is still under it.
       solo = !fits && at >= 0 && strip.seen < 2 * (NARROW + GAP),
       title = alone || solo;
     const drawn = solo ? [open[at]] : open;
     if (this.list.open && (fits || solo)) this.list.setOpen(false, null);
+    if (this.pinList.open && !hidden.length) this.pinList.setOpen(false, null);
+    const pinTake = new Map(pins.map((doc, i) => [doc.key, pinTakes[i]]));
     drag.lay(
-      drawn.map((doc) => doc.key),
-      strip.last.takes,
+      [...pinTake.keys(), ...(pins.length ? [SEAM] : []), ...drawn.map((doc) => doc.key)],
+      new Map([...pinTake, [SEAM, seam], ...strip.last.takes]),
       cx,
+      pins.length && pins.length + 1,
     );
+    const letters = pinLetters(pins.map((doc) => (doc.photo ? "" : doc.name))),
+      tile = (doc, look) => pinTile(t, { photo: doc.photo, letters: letters[pins.indexOf(doc)] }, look);
     const { up } = drag;
-    const lists = (doc) => doc.asks || (solo && doc.on),
-      wide = (doc) => (title ? Math.min(room, wants(doc) + (solo && !doc.asks ? MARKED : 0)) : strip.wide(doc.key));
+    const lists = (doc) => doc.asks || (solo && doc.on && !pinning.has(doc)),
+      wide = (doc) =>
+        pinning.has(doc)
+          ? pinTake.get(doc.key) - GAP
+          : title
+            ? Math.min(room, wants(doc) + (solo && !doc.asks ? MARKED : 0))
+            : strip.wide(doc.key);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
       if (command === "close" && doc.kept) return this.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
@@ -659,13 +725,18 @@ export class PageBar {
     // A tab as the row has it and, `lifted`, as it is under the pointer, where it only looks the same.
     const tabOf = (doc, i, lifted = false) => {
       const id = `tab-${doc.key}`,
-        listed = lists(doc) && (solo || fits || strip.shows(i)),
-        boxed = doc.on && !alone && !solo,
+        pinned = pinning.has(doc),
+        small = pinned && !this.named.has(doc.key), // Its tile alone.
+        shows = pinned || solo || fits || strip.shows(i),
+        titled = title && !pinned,
+        listed = lists(doc) && shows,
+        boxed = doc.on && (pinned || (!alone && !solo)),
         plain = lifted || drag.isOn, // Nothing lights up or says anything while one is dragged.
-        lone = solo && doc.on && !doc.asks, // Its list has only the others.
+        lone = solo && doc.on && !doc.asks && !pinned, // Its list has only the others.
         after = SIDE + tail(doc) + (lone ? MARKED : 0),
-        most = wide(doc) - SIDE - after,
-        size = strip.labels.size(doc.key, doc.name),
+        starts = pinned ? NAMED : SIDE,
+        most = wide(doc) - starts - after,
+        size = labels(doc).size(doc.key, doc.name),
         kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
         { least, cross } = besideCross(most, after - kept),
         closes = cross && !held(doc),
@@ -673,19 +744,28 @@ export class PageBar {
         over = !lifted && strip.cross.show(doc.key, points, !plain && closes),
         named = over ? least : most;
       const { corner, rim, page } = lookOf(t),
-        tall = fits || solo ? ROW : 32 - BAR_ROOM;
+        tall = pinned || fits || solo ? ROW : 32 - BAR_ROOM;
+      const face = doc.on || doc.asks || lifted ? t.foreground : t.muted;
       const el = (
         plain
           ? h_flex().id(id).relative().rounded(corner)
-          : lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
+          : lit(t, id, h_flex(), { color: boxed ? NO_FILL : titled || small ? t.hover : lookOf(t).tab.over })
       )
         // The short pane header has 32px for the tab and its bar together.
         .relative()
         .h(tall)
-        .map((e) => (title ? e.min_w(0).w(wide(doc)) : strip.sized(e, wide(doc))))
+        .map((e) =>
+          pinned
+            ? drag.sized(e, doc.key, wide(doc), GAP)
+            : titled
+              ? e.min_w(0).w(wide(doc))
+              : strip.sized(e, wide(doc)),
+        )
         .flex_none()
-        .pl(SIDE)
-        .pr(over ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
+        .pl(pinned ? TILED : SIDE)
+        .pr(small ? TILED : over ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
+        // What's behind the edge comes out as it widens.
+        .when(pinned, (e) => e.overflow_hidden())
         .gap(BESIDE_NAME)
         .items_center()
         // A pin and the mark of unsent comments are right after its word, also in a tab with room to spare.
@@ -693,12 +773,12 @@ export class PageBar {
         .cursor_pointer()
         .text_size(TEXT)
         .map(textStyle.label)
-        .text_color(doc.on || doc.asks || lifted ? t.foreground : t.muted)
-        .when(!title, (e) => e.bg(boxed ? page : lifted ? liftedTab(t) : lookOf(t).tab.rest))
+        .text_color(face)
+        .when(!titled, (e) => e.bg(boxed ? page : lifted ? liftedTab(t) : small ? NO_FILL : lookOf(t).tab.rest))
         // Off the row, it has the edge of everything that floats.
         .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)))
         .when(!plain, (e) => e.hover((s) => s.text_color(t.foreground)))
-        .when(!lifted && !fits && !solo && !strip.moving && !strip.shows(i), (e) => e.invisible())
+        .when(!lifted && !shows && !strip.moving, (e) => e.invisible())
         .accessibility_label(doc.title)
         .when(!plain, (e) => e.on_mouse_move((_e, cx) => strip.onTab(id, this.motion, cx)))
         .on_click((_e, cx) => {
@@ -707,7 +787,7 @@ export class PageBar {
           else go("open", doc, cx);
         })
         .on_mouse_down("left", (e, cx) => {
-          if (!this.onButton && !title) {
+          if (!this.onButton && !titled) {
             drag.pressed(e, doc.key);
             cx.notify();
           }
@@ -738,17 +818,44 @@ export class PageBar {
             },
           );
         })
+        .when(small && !plain && !listed, (e) => e.map(tipOn(t, id, this.pinSays(doc))))
+        .when(pinned, (e) =>
+          e.child(
+            tile(doc, {
+              ink: this.motion.has(id) ? t.foreground : face,
+              grounds: [
+                t.background,
+                ...(boxed
+                  ? [page]
+                  : lifted
+                    ? [liftedTab(t)]
+                    : small
+                      ? this.motion.has(id) && !plain
+                        ? [t.hover]
+                        : []
+                      : [lookOf(t).tab.rest]),
+              ],
+            })
+              .relative()
+              .left(small && this.nudged?.key === doc.key ? this.nudged.px : 0)
+              .transition("left", NUDGE),
+          ),
+        )
+        // On its corner, as on any picture. The open one's dot is the arrow of its list.
+        .when(small && Boolean(doc.asks || doc.news), (e) => e.child(this.pinDot(t, doc)))
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
-        .child(
-          div()
-            .id(`tab-name-${doc.key}`)
-            .min_w(0)
-            .map((e) =>
-              plain || listed || (doc.name === doc.title && !isCut(doc.name, named, size))
-                ? e
-                : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, { cut: TEXT, px: Infinity })),
-            )
-            .map((e) => tabName(e, doc.name, named, size, { names, least, most })),
+        .when(!small, (e) =>
+          e.child(
+            div()
+              .id(`tab-name-${doc.key}`)
+              .min_w(0)
+              .map((e) =>
+                plain || listed || (doc.name === doc.title && !isCut(doc.name, named, size))
+                  ? e
+                  : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, { cut: TEXT, px: Infinity })),
+              )
+              .map((e) => tabName(e, doc.name, named, size, { names, least, most })),
+          ),
         )
         .children(
           [
@@ -760,12 +867,13 @@ export class PageBar {
                 .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
                 .child(svg(`${OWN}/message-square.svg`).size(ICON)),
             !over &&
+              !small &&
               (doc.asks
                 ? doc.on && listed
                   ? arrow(t.needs_words)
                   : place().justify_end().pr(1).child(rowMark(t, "blocked"))
                 : lone && listed && arrow(t.muted)),
-            held(doc) && this.pin(t, doc, plain).ml(-2),
+            held(doc) && !small && this.pin(t, doc, plain).ml(-2),
           ].filter(Boolean),
         )
         .when(closes && !plain, (e) =>
@@ -801,7 +909,12 @@ export class PageBar {
             el,
             plain
               ? null
-              : this.listOf(t, doc, isCut(doc.name, named, size), solo ? open.filter((other) => !other.on) : []),
+              : this.listOf(
+                  t,
+                  doc,
+                  small || isCut(doc.name, named, size),
+                  solo && !pinned ? open.filter((other) => !other.on) : [],
+                ),
             this.width - 16,
           )
         : div().id(`row-${id}`).flex_none().child(el);
@@ -809,10 +922,12 @@ export class PageBar {
     // Each in its place. The dragged one leaves its room behind, with a soft slot to say so.
     const placed = (doc) => {
       const away = up?.id === doc.key;
+      const pinned = pinning.has(doc);
       return drag
         .slot(doc.key)
-        .map((el) => strip.labels.measure(el, doc.key, doc.name, textStyle.label))
-        .when(!title, (e) => strip.sized(e, wide(doc) + GAP))
+        .map((el) => labels(doc).measure(el, doc.key, doc.name, textStyle.label))
+        .when(pinned, (e) => e.w(wide(doc) + GAP).transition("width", isStill() ? HELD : SLIDE))
+        .when(!title && !pinned, (e) => strip.sized(e, wide(doc) + GAP))
         .child(
           div()
             .when(away, (e) => e.opacity(0))
@@ -820,7 +935,20 @@ export class PageBar {
         )
         .when(away, (e) => e.child(landingSlot(t).inset_0()));
     };
-    asks.only(drawn.filter(lists).map((doc) => `tab-${doc.key}`));
+    // Off the row, on the row's own color, since the open one's fill is see-through.
+    const lifted = (docs) =>
+      docs
+        .filter((doc) => doc.key === up?.id)
+        .map((doc) =>
+          drag
+            .lifted()
+            .rounded(lookOf(t).corner)
+            .bg(t.background)
+            .map(raised.tip)
+            .child(tabOf(doc, open.indexOf(doc), true)),
+        );
+    const pinShows = pins.filter((doc) => !hidden.includes(doc));
+    asks.only([...pinShows, ...drawn].filter(lists).map((doc) => `tab-${doc.key}`));
     return (
       h_flex()
         .id("tab-room")
@@ -846,6 +974,35 @@ export class PageBar {
         .on_scroll_wheel((e, cx) => {
           if (!solo && !drag.press && strip.wheel(e, cx, settings().zoom ?? 1)) asks.close(cx);
         })
+        // Before what goes sideways, so they're always there to go back to. One that doesn't show keeps an empty slot, which it opens from.
+        .when(pins.length > 0, (e) =>
+          e.child(
+            h_flex()
+              .id("pinned-docs")
+              .relative()
+              .flex_none()
+              .children([
+                ...pins.map((doc) =>
+                  hidden.includes(doc)
+                    ? drag
+                        .slot(doc.key)
+                        .w(0)
+                        .transition("width", isStill() ? HELD : SLIDE)
+                    : placed(doc),
+                ),
+                ...lifted(pins),
+              ])
+              .when(hidden.length > 0, (e) =>
+                e.child(
+                  div()
+                    .flex_none()
+                    .mr(GAP)
+                    .child(this.restOfPins(t, hidden, tile)),
+                ),
+              )
+              .mr(PINS_APART - GAP), // The row has a gap of its own after it.
+          ),
+        )
         .child(
           h_flex()
             .id("open-docs")
@@ -864,20 +1021,8 @@ export class PageBar {
                   ? h_flex().id("open-strip").relative().min_w(0)
                   : strip.place(h_flex().id("open-strip")).flex_none()
                 )
-                  // The one off the row is last, so it's over the ones it passes, on the row's own color, since the open one's fill is see-through.
-                  .children([
-                    ...drawn.map(placed),
-                    ...drawn
-                      .filter((doc) => doc.key === up?.id)
-                      .map((doc) =>
-                        drag
-                          .lifted()
-                          .rounded(lookOf(t).corner)
-                          .bg(t.background)
-                          .map(raised.tip)
-                          .child(tabOf(doc, open.indexOf(doc), true)),
-                      ),
-                  ])
+                  // The one off the row is last, so it's over the ones it passes.
+                  .children([...drawn.map(placed), ...lifted(drawn)])
                   .when(!fits && !solo, (row) =>
                     h_flex()
                       .relative()
@@ -893,15 +1038,123 @@ export class PageBar {
     );
   }
 
+  // The pinned docs that stand small before the tabs, how much each takes with its gap, what's after them, and those behind their count. None
+  // does where that leaves the other tabs too little: then they're tabs like the rest, in one row or one list.
+  pinsIn(all, room, held, wants, cx) {
+    const none = { pins: [], takes: [], seam: 0, hidden: [] },
+      // One you let go of goes to the others once the pointer is off the row, and one pinned elsewhere meanwhile comes to these then.
+      stays = (doc) => held(doc) || (this.holds && this.pinTakes.has(doc.key)),
+      ends = all.findIndex((doc) => !stays(doc)),
+      pins = ends < 0 ? all : all.slice(0, ends),
+      others = all.slice(pins.length),
+      opens = new Set(
+        pins.filter((doc) => doc.on || (this.strip.over && this.named.has(doc.key))).map((doc) => doc.key),
+      ),
+      named = this.isLate(pins, opens, cx) ? new Set([...this.named].filter((key) => opens.has(key))) : opens;
+    this.named = new Set();
+    if (!pins.length) this.pinTakes = new Map();
+    for (const key of this.pinNames.sizes.keys())
+      if (!pins.some((doc) => doc.key === key)) this.pinNames.sizes.delete(key);
+    if (!pins.length) return none;
+    const hidden = pins.length > FEW + 1 ? pins.filter((doc, i) => i >= FEW && !named.has(doc.key)) : [],
+      small = (doc) => (hidden.includes(doc) ? 0 : inSteps(ROW + (doc.unsent ? MARKED : 0) + GAP)),
+      seam = (hidden.length ? morePx(hidden.length, hidden.some(isLit)) + GAP : 0) + (others.length ? PINS_APART : 0),
+      sum = (list) => list.reduce((some, one) => some + one, 0),
+      least = Math.min(sum(others.map((doc) => wants(doc) + GAP)), 2 * (NARROW + GAP) + ROW),
+      left = room - seam - least - sum(pins.map((doc) => (named.has(doc.key) ? 0 : small(doc)))),
+      each = left / Math.max(1, named.size);
+    if (each < (named.size ? NARROW : 0)) {
+      this.pinKeys = null; // Nothing to glide from.
+      this.pinTakes = new Map();
+      return none;
+    }
+    const had = this.strip.over ? this.pinTakes : new Map(); // Nor does one get narrower under the pointer.
+    const takes = pins.map((doc) => {
+      if (!named.has(doc.key)) return small(doc);
+      const its = Math.max(inSteps(wants(doc) - SIDE + NAMED + GAP), had.get(doc.key) ?? 0);
+      return Math.min(its, inSteps(Math.min(TAB_MOST, each) - GAP));
+    });
+    this.named = named;
+    this.tucks = hidden.length > 0;
+    this.pinTakes = new Map(pins.map((doc, i) => [doc.key, takes[i]]));
+    return { pins, takes, seam, hidden };
+  }
+  // The doc that opens is drawn at the same moment, which holds the window up for longer than the glide takes. So the names wait for that draw,
+  // and come at once where nothing glides: in a first draw, with a tab just pinned, or with less motion.
+  isLate(pins, opens, cx) {
+    const now = pins.map((doc) => doc.key),
+      had = this.pinKeys;
+    this.pinKeys = now;
+    const comes = [...opens].filter((key) => !this.named.has(key));
+    if (!comes.length || isStill() || !had?.length || comes.some((key) => !had.includes(key))) {
+      this.lateAt = null;
+      return false;
+    }
+    if (this.lateAt && Date.now() - this.lateAt >= NEXT) {
+      this.lateAt = null;
+      return false;
+    }
+    this.lateAt ??= Date.now();
+    cx.timer.after(NEXT, (cx) => cx.notify());
+    return true;
+  }
+  // The dot on a small one: red for what needs you, and blue for what's new since you read it.
+  pinDot(t, doc) {
+    // On the tile's corner, and as high as the one on Today beside it.
+    return ringedDot(t, TILED + PIN_TILE - 1, ROW / 2 - NEW, doc.asks ? { color: stateColor(t, "blocked") } : {});
+  }
+  pinSays({ title, news, unsent }) {
+    const under = [news && "New since you read it", unsent > 0 && `${count(unsent, "comment")} not sent`].filter(
+      Boolean,
+    );
+    return under.length ? { title, under: under.join(", ") } : title;
+  }
+  // The pinned docs past the first few.
+  restOfPins(t, hidden, tile) {
+    const asking = hidden.some((doc) => doc.asks),
+      isNew = hidden.some((doc) => doc.news);
+    return this.pinList.render(
+      t,
+      h_flex()
+        .gap(6)
+        .items_center()
+        .when(asking, (e) => e.child(rowMark(t, "blocked")))
+        .when(!asking && isNew, (e) => e.child(unreadDot(t)))
+        .child(`+${hidden.length}`),
+      hidden.map((doc) => ({
+        id: `pin-list-${doc.key}`,
+        label: doc.name,
+        lead: tile(doc, { grounds: [t.popover] }),
+        mark: doc.asks
+          ? rowMark(t, "blocked")
+          : doc.news
+            ? unreadDot(t)
+            : doc.unsent
+              ? svg(`${OWN}/message-square.svg`).size(ICON).text_color(t.muted)
+              : null,
+        action: () => this.press(`open=${doc.key}`),
+      })),
+      {
+        width: 340,
+        tip: count(hidden.length, "more pinned doc"),
+        icon: morePx(hidden.length, asking || isNew),
+        tint: lookOf(t).tab.rest,
+        lead: PIN_TILE,
+      },
+    );
+  }
+
   // The tabs in the order they're drawn: the page's, with the pinned ones first. While the pointer is on the row or on a pin just pressed
   // each stays where it is, and the pinned one slides to the others once it has left.
   arrange(open) {
-    const placed = this.drag.inOrder(open, (doc) => doc.key),
+    const dropped = this.drag.sent, // Also in the draw that finds the page has kept it, which forgets it.
+      placed = this.drag.inOrder(open, (doc) => doc.key),
       // Pinned from its menu or by Next, a tab goes to the others at once, since the pointer isn't on it.
       elsewhere = open.some((doc) => this.stood.includes(doc.key) && this.pinned.has(doc.key) !== Boolean(doc.kept)),
       holds = this.pressedPin || this.drag.press || (this.strip.over && !elsewhere);
+    this.holds = Boolean(!dropped && holds);
     let now = placed;
-    if (!this.drag.sent && holds) {
+    if (this.holds) {
       now = this.stood.map((key) => open.find((doc) => doc.key === key)).filter(Boolean);
       open.forEach((doc, i) => {
         if (!now.includes(doc)) now.splice(now.indexOf(open[i - 1]) + 1, 0, doc);
@@ -919,6 +1172,10 @@ export class PageBar {
     return this.pinned.has(key) ? [0, Math.max(many - 1, at)] : [Math.min(many, at), this.stood.length - 1];
   }
 
+  // Whether a pinned one would go behind the count past the first few.
+  mayTuck(key) {
+    return this.tucks && this.pinned.has(key) && !this.named.has(key);
+  }
   // Which doc it would stand before one place earlier and one later, for its menu: "" at the end, and null where it can't go.
   sidesOf(key) {
     const at = this.stood.indexOf(key),
@@ -927,7 +1184,10 @@ export class PageBar {
       const then = reordered(this.stood, key, place);
       return then.slice(place + 1).find((one) => this.pinned.has(one) === this.pinned.has(key)) ?? "";
     };
-    return [at > first ? next(at - 1) : null, at >= 0 && at < last ? next(at + 1) : null];
+    return [
+      at > first ? next(at - 1) : null,
+      at >= 0 && at < last && !(this.mayTuck(key) && at >= FEW - 1) ? next(at + 1) : null,
+    ];
   }
 
   // A slip off it and back in under PIN_SLIP looks is no leaving. Nor is it one while the pointer holds still: Herdr doesn't say it's on
