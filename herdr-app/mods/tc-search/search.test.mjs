@@ -448,10 +448,12 @@ test("an agent's animal is its icon, and is named only beside one that has no na
 });
 
 test("a command that ends something isn't first in the list next time", async () => {
-  const search = await open();
+  const search = await open({
+    spaces: [{ id: "s1", name: "shop", active: true, tabs: [{ id: "t1", active: true }, { id: "t2" }] }],
+  });
   search.type("close tab");
   search.enter();
-  assert.deepEqual([search.ran()[0][0], localStorage.getItem("recent")], ["tab.close", undefined]);
+  assert.deepEqual([search.ran()[0][0], localStorage.getItem("recent")], ["tc-tabs.look=tab t1", undefined]);
 });
 
 test("Close tab closes the one on screen, and asks before it ends an agent at work", async () => {
@@ -462,7 +464,8 @@ test("Close tab closes the one on screen, and asks before it ends an agent at wo
       search.enter();
       return search.ran()[0];
     };
-  assert.deepEqual(await close("idle"), ["tab.close", { id: "t1" }]);
+  // tc-tabs looks for words typed there first, and closes it (close-check.test.mjs).
+  assert.deepEqual(await close("idle"), ["tc-tabs.look=tab t1", undefined]);
   const [name, { props }] = await close("working");
   assert.deepEqual([name, props.close, props.id], ["openOverlay", "tab", "t1"]);
 });

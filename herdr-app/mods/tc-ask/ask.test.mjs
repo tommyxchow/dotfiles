@@ -5,11 +5,12 @@ import { find, host, loadMod, style, text } from "../../test/fake-host.mjs";
 
 const claude = { name: "Claude Code", icon: "claude.svg", agent: true };
 const NAMES = ["hq", "nav", "export"];
-// `at` is which of the three are at work.
+// `at` is which of the three are at work. None has a box to read here: close-check.test.mjs has those.
 const agents = (at, asks = []) => {
   host.state.agents = host.state.terminals = NAMES.map((name) => ({
     address: name,
     name,
+    program: { name: "pwsh", shell: true },
     status: asks.includes(name) ? "blocked" : at.includes(name) ? "working" : "done",
     report: asks.includes(name) ? { msg: `Push ${name}?` } : at.includes(name) ? { msg: `Busy with ${name}` } : null,
   }));

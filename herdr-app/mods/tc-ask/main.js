@@ -49,7 +49,7 @@ export default class Ask extends View {
       this.agents = new Map();
       this.handle.focus();
       this.kept = false; // Whether it stayed open after a press on Close.
-      if (given.close !== "worktree") this.look(given, cx);
+      this.look(given, cx);
     } else {
       this.on = "input";
       this.input = InputState.new({ value: given.name ?? "", placeholder: given.placeholder ?? "New name" });
@@ -74,7 +74,7 @@ export default class Ask extends View {
   // What closing it would lose. One in the middle of the window says already what works there, so it only looks for words typed there.
   look({ close, id, found, under }, cx) {
     this.check = new CloseCheck(close, id, found);
-    if (checking() || (under && found?.said.length) || !this.check.sessions().length) return;
+    if (checking() || (under ? found?.said.length : found) || !this.check.sessions().length) return;
     cx.spawn(async (cx) => {
       await (under ? this.check.look(cx) : this.check.read());
       cx.notify();
@@ -101,7 +101,7 @@ export default class Ask extends View {
       cx.notify();
     });
     cx.spawn(async (cx) => {
-      await this.check.read();
+      await this.check.readAgain();
       answer(cx);
     });
   }
@@ -195,10 +195,11 @@ export default class Ask extends View {
       else lines.unshift({ says: "Kept open, since it changed just now.", bad: true });
     }
     const stops = [...rows.map(({ pane }) => pane), "cancel", "close"];
-    // Enter closes it, except where that ends work, also work that starts while it's open. It never goes back to closing by
+    // Enter closes it, except where that ends work or loses words, also ones that come while it's open. It never goes back to closing by
     // itself, or an Enter meant for Cancel would close it, and once you've moved the ring it stays where you put it.
-    if (!stops.includes(this.on)) this.on = busy || under || this.on ? "cancel" : "close";
-    else if (busy && !this.moved) this.on = "cancel";
+    const loses = busy || unsent.length > 0;
+    if (!stops.includes(this.on)) this.on = loses || under || this.on ? "cancel" : "close";
+    else if (loses && !this.moved) this.on = "cancel";
     const press = {
       cancel: this.leave,
       close: go,

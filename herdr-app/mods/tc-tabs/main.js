@@ -4,7 +4,7 @@
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - A tab that isn't open can be dragged down off the row, onto a side of a pane, and goes on there beside it (shared/beside.js).
-// - The middle button closes a tab, in the row and in the list of all of them (hidden.js).
+// - The middle button closes a tab, in the row and in the list of all of them (hidden.js), and asks first where words are typed in it.
 // - The × of a tab with a session in it asks just under itself, and says what closing it would lose (shared/close-check.js).
 // - HQ's tab has no ×, and stays until its right-click menu closes it.
 // - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
@@ -67,9 +67,9 @@ import { SHOWS } from "./shared/pages.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { countPx, folderPath, liveTerminals, markedPicture, tabCount, tabFace, whereIn, worst } from "./shared/tab.js";
-import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
+import { LOOK, closeHere } from "./shared/close-tab.js";
 import { takeOver } from "./shared/carry-on.js";
-import { ASKING, CloseAsk, asksAbout } from "./shared/close-check.js";
+import { ASKING, CloseAsk, asksAbout, lookFirst } from "./shared/close-check.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
@@ -289,7 +289,7 @@ export default class Tabs extends View {
           }
           // Not waited for, so a key pressed meanwhile is heard.
           if (said.startsWith(LOOK)) {
-            look(said.slice(LOOK.length), cx.timer).catch((e) =>
+            lookFirst(said.slice(LOOK.length), cx.timer).catch((e) =>
               console.log(`tc-tabs: ${said} failed: ${e?.message ?? e}`),
             );
             continue;
@@ -886,14 +886,26 @@ export default class Tabs extends View {
           if (this.drag.isClick(id)) run("tab.select", { id });
         })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
-        .on_mouse_down("middle", (_e, cx) => {
+        .on_mouse_down("middle", (e, cx) => {
           this.cards.hide(cx);
           this.down(cx);
           this.middle = id;
+          // As low as the one its × opens, and with Close under the pointer.
+          this.under = e.bounds && {
+            ...e.bounds,
+            x: e.position.x,
+            width: 0,
+            height: e.bounds.height - (ROW - CROSS) / 2 + BELOW,
+          };
         })
         .on_mouse_up("middle", (_e, cx) => {
           cx.stop_propagation();
-          if (this.middle === id) closeTab(id);
+          if (this.middle === id)
+            this.closer.middle(id, this.under, cx, (cx) => {
+              this.cards.hide(cx); // As under a ×.
+              this.motion.over.clear();
+              this.motion.tips?.forget(`tab-${id}`);
+            });
           this.middle = null;
         })
         .on_mouse_down("right", (e, cx) => {

@@ -1,4 +1,6 @@
-// What a × that ends a session asks, just under itself: on a tab, over a pane and in the usage card. The question is drawn by mods/tc-ask,
+// What a × that ends a session asks, just under itself: on a tab, over a pane and in the usage card. A middle click on a tab asks there too,
+// and a key, a menu or a list in the middle of the window (`lookFirst`), but those only where there's something to lose: a session at rest
+// with an empty box closes at once. The question is drawn by mods/tc-ask,
 // which also has the one in the middle of the window for a key or a menu. Both read each session's box as the last thing before they
 // close, and stay open where anything isn't as they say. Herdr closes without looking, so what lands in the moment after that read is lost.
 
@@ -6,6 +8,7 @@ import { closeOverlay, settings } from "herdr";
 import { boxesOf } from "./deliver.js";
 import { wake } from "./tell.js";
 import { SOLID_MIN } from "./buttons.js";
+import { openDialog } from "./dialog.js";
 import {
   closePane,
   closeSession,
@@ -13,7 +16,10 @@ import {
   closesAs,
   closing,
   goesBack,
+  holdsSession,
+  look,
   paneAsks,
+  removeWorktree,
   sessionAsks,
   short,
   stillSends,
@@ -30,6 +36,10 @@ import { liveTerminals, paneName } from "./tab.js";
 
 // Past this nobody waits for the answer. The usual one is there in a second or two.
 const ANSWER_MS = 15_000;
+// How long a read of several boxes can take before the first of them is too old to go by, and how often it tries for a quicker one. A usual one
+// takes a third of a second.
+const FRESH_MS = 1000,
+  TRIES = 3;
 const HIDDEN = "Couldn't check for words typed there";
 const NAMED = 4; // The most sessions of one tab it names.
 export const UNDER = { width: 300, pad: 14, line: 20 };
@@ -38,6 +48,7 @@ const WAYS = {
   tab: [tabAsks, closeTab],
   pane: [paneAsks, closePane],
   session: [sessionAsks, closeSession],
+  worktree: [null, removeWorktree], // Only `lookFirst` asks about one.
 };
 
 // Where nobody could tell whether anything is lost.
@@ -47,6 +58,9 @@ const UNSURE = new Set(["hidden", "unsure", "nogit", "other", "away", "gone"]),
 // Only a box that was seen says what's in it. Any other may hold words, like one with something over it or that never got painted.
 const isHidden = (box) => box !== undefined && box !== "empty" && box !== "draft";
 
+// Whether its box can be read: an agent's on this computer.
+const canRead = ({ k }) => Boolean(k?.program?.agent) && !k.address.includes("/");
+
 // Each session it would end, with the pane it's in. A page ends none, nor does a terminal whose program has gone.
 function sessionsIn(what, id, live) {
   const isLive = (k) => !k || (k.state ?? "live") === "live";
@@ -55,7 +69,7 @@ function sessionsIn(what, id, live) {
     return k && isLive(k) ? [{ pane: panes().find((one) => one.terminal === id) ?? { terminal: id }, k }] : [];
   }
   const tabs =
-    what === "space" &&
+    (what === "space" || what === "worktree") &&
     new Set(
       spaces()
         .find((one) => one.id === id)
@@ -104,7 +118,7 @@ export class CloseCheck {
         address,
         k?.created_ms,
         k?.turn,
-        k?.told ?? k?.status,
+        (k?.told ?? k?.status) === "done" ? "idle" : (k?.told ?? k?.status), // You looked at it, and nothing else.
         k?.program?.key ?? k?.program?.name,
         k?.foreground?.pid,
         why,
@@ -124,6 +138,17 @@ export class CloseCheck {
       ({ address, k, why }) => (why === null && isShell(k)) || (why === "fresh" && this.boxes.get(address) === "empty"),
     );
   }
+  // Whether each is a shell or an agent whose box was read and is empty. Anything else has something to lose, or nobody could tell.
+  isBlank() {
+    return this.sessions().every(({ address, k }) => k && (isShell(k) || this.boxes.get(address) === "empty"));
+  }
+  // Reads the boxes, and says whether it can close with no question: nothing typed, and nothing else changed meanwhile. Close right after
+  // it, with no wait between.
+  async isSafe() {
+    const was = this.state();
+    await this.read();
+    return this.isBlank() && this.state() === was;
+  }
   async look(cx) {
     this.looking = true;
     const due = this.sessions()
@@ -138,20 +163,36 @@ export class CloseCheck {
   }
   boxed() {
     return this.sessions()
-      .filter(({ k }) => k?.program?.agent && !k.address.includes("/"))
+      .filter(canRead)
       .map(({ address }) => address);
   }
   // One out of sight is watched for up to 5 seconds, and the answer waits for the slowest. By then the others' is old, so those are read again.
+  // Where they never come together quickly, nobody can say that none got words meanwhile.
   async read() {
     let due = this.boxed(),
-      found = new Map();
+      found = new Map(),
+      tries = 0;
     while (due.length) {
-      const now = await boxesOf(due),
+      const at = Date.now(),
+        now = await boxesOf(due),
         seen = due.filter((address) => !isHidden(now.get(address)));
       found = new Map([...found, ...now]);
-      due = seen.length < due.length ? seen : [];
+      const isOld = seen.length > 1 && Date.now() - at > FRESH_MS;
+      if (isOld && ++tries === TRIES) {
+        for (const address of seen) if (found.get(address) === "empty") found.set(address, "unknown");
+        break;
+      }
+      due = isOld || seen.length < due.length ? seen : [];
     }
     this.boxes = found;
+  }
+  // The last read before a close. One that couldn't be read when the question was drawn and is empty now is no reason to ask again, so it
+  // counts as it was.
+  async readAgain() {
+    const was = this.boxes;
+    await this.read();
+    for (const [address, box] of this.boxes)
+      if (box === "empty" && isHidden(was.get(address))) this.boxes.set(address, was.get(address));
   }
   // One line for each, as { says, bad, unsure }, as many from the first draw on, so no button moves. `bad` is only for what is lost for sure.
   lines() {
@@ -193,9 +234,14 @@ export class CloseCheck {
     const own = this.sessions(),
       names = (list) => (own.length > 1 ? ` in ${list.map(({ name }) => short(name)).join(", ")}` : " there"),
       typed = own.filter(({ why }) => why === "typed"),
-      unknown = own.filter(({ address }) => isHidden(this.boxes.get(address)));
+      runs = own.filter(({ k }) => k?.program && !k.program.agent && !isShell(k)),
+      unknown = own.filter(
+        (one) =>
+          !runs.includes(one) && !isShell(one.k ?? {}) && (!canRead(one) || isHidden(this.boxes.get(one.address))),
+      );
     return [
       ...(typed.length ? [{ says: `Words typed${names(typed)}, not sent.`, bad: true }] : []),
+      ...(runs.length ? [{ says: `Something still running${names(runs)}.`, bad: true }] : []),
       ...(unknown.length ? [{ says: `Couldn't check for words typed${names(unknown)}.`, unsure: true }] : []),
     ];
   }
@@ -205,6 +251,29 @@ export class CloseCheck {
 export class CloseAsk {
   constructor() {
     this.quiet = null; // The one being looked into, before it's known whether it needs a question.
+    this.reading = new Set(); // The tabs a middle click is on its way to close. Several can be, one press after another.
+  }
+  // A middle click on a tab. `bounds` is where the question goes, and `leaving` as for `press`.
+  middle(id, bounds, cx, leaving = null) {
+    if (this.isLooking(id)) return;
+    const it = closing("tab", id),
+      asks = (cx) => {
+        leaving?.(cx);
+        askUnder("tab", id, bounds, check);
+      },
+      check = new CloseCheck("tab", id);
+    // `closeTab` says that HQ stays, and closes what has only shells and pages.
+    if (it?.hq || !holdsSession(it)) return closeTab(id);
+    if (stillSends(it)) return;
+    if (it.asks) return asks(cx);
+    this.reading.add(id);
+    cx.spawn(async (cx) => {
+      const isSafe = await check.isSafe();
+      this.reading.delete(id);
+      if (isSafe) closeTab(id, true);
+      else if (closing("tab", id)) asks(cx); // The press's own has ended by now.
+      cx.notify();
+    });
   }
   // `bounds` is the ×, in window px. `leaving` is for what would lie over the question or stay lit under it.
   press(pressed, on, bounds, cx, leaving = null) {
@@ -238,8 +307,24 @@ export class CloseAsk {
     });
   }
   isLooking(id) {
-    return this.quiet?.id === id;
+    return this.quiet?.id === id || this.reading.has(id);
   }
+}
+
+// What a key, a menu or a list does before it closes something (`handOver` in close-tab.js), as "tab t1". tc-tabs does it, which stays.
+// A second press while it reads is the same one.
+const firsts = new Map();
+export async function lookFirst(asked, timer) {
+  const [, what, id] = /^(\w+) (.+)$/.exec(asked);
+  if (!holdsSession(closing(what, id))) return look(asked, timer);
+  if (Date.now() - (firsts.get(asked) ?? 0) < ANSWER_MS) return;
+  firsts.set(asked, Date.now());
+  const check = new CloseCheck(what, id),
+    isSafe = await check.isSafe();
+  firsts.delete(asked);
+  if (isSafe) return WAYS[what][1](id, true);
+  const [its, on] = what === "worktree" ? [what, id] : closesAs(what, id);
+  if (closing(its, on)) openDialog({ close: its, id: on, found: { boxes: [...check.boxes] } });
 }
 
 // The light in the first pane's corner is above any popup, so it goes while a question is over it (tc-tabs/corner.js).

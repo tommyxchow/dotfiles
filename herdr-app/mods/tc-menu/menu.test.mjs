@@ -194,10 +194,11 @@ test("Remove worktree asks about an agent at work there before Herdr's own box o
       },
     );
     menu.click("menu-worktree-remove");
-    return menu.ran().map(([, spec]) => [spec.mod, spec.props]);
+    return menu.ran().map(([what, spec]) => (spec ? [spec.mod, spec.props] : what));
   };
   assert.deepEqual(await pressed("working"), [["tc-ask", { close: "worktree", id: "s1" }]]);
-  assert.deepEqual(await pressed("done"), [["worktree", { space: "s1", action: "remove" }]]);
+  // tc-tabs looks for words typed there first, and opens Herdr's (close-check.test.mjs).
+  assert.deepEqual(await pressed("done"), ["tc-tabs.look=worktree s1"]);
 });
 
 test("a space's color is picked by hand or by the arrow keys, and Escape folds the colors first", async () => {

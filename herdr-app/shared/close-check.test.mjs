@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 
-const { CloseAsk, asksAbout } = await loadMod("../shared/close-check.js");
+const { CloseAsk, asksAbout, lookFirst } = await loadMod("../shared/close-check.js");
+const { LOOK, closeHere, closePane, closeSession, closeSpace, closeTab, removeWorktree } =
+  await loadMod("../shared/close-tab.js");
 const { closeOverlay, setShared } = await import("../test/fake-modules/herdr.mjs");
 const claude = { name: "Claude Code", key: "claude", agent: true },
   shell = { name: "pwsh", key: "pwsh", shell: true };
@@ -100,6 +102,23 @@ function setUp(t, sessions, { stands = {}, boxes = {}, reads = () => {}, prompt 
     },
     key: (key) => find(draw(), "dialog-box").handlers.on_key_down({ key }, cx),
     beside: () => find(draw(), "menu-shade").handlers["on_mouse_down left"]({}, cx),
+    // Any other way to close something: `does` it, and has tc-tabs do the look it asks for.
+    async by(does, meanwhile = () => {}) {
+      host.ran = [];
+      // What a press is handed ends with it, as in `click`.
+      let isOver = false;
+      does(closer, { ...cx, notify: () => assert.ok(!isOver, "a redraw asked of a press that was over") });
+      isOver = true;
+      const heard = `tc-tabs.${LOOK}`;
+      for (const [said] of host.ran.filter(([command]) => command.startsWith(heard)))
+        lookFirst(said.slice(heard.length), cx.timer);
+      meanwhile();
+      await settle();
+      host.ran = host.ran.filter(([command]) => !command.startsWith(heard));
+      const spec = host.ran.filter(([command]) => command === "openOverlay").at(-1)?.[1];
+      if (spec) await open(spec.props);
+      return spec;
+    },
     async press(what = "tab", id = "t") {
       host.ran = [];
       closer.press(what, id, CROSS, cx);
@@ -444,6 +463,12 @@ test("a page beside it that's still sending is let finish, also where that began
     setShared("tc.docs.answers", {});
     t.mock.restoreAll();
   }
+  // The middle button says so too, and asks nothing first.
+  const at = setUp(t, [{ address: "nav", status: "working" }]);
+  host.state.panes.push({ pane: "d", tab: "t", mod: "tc-docs" });
+  sends();
+  assert.deepEqual([await at.by(middle), at.ran()], [undefined, []]);
+  setShared("tc.docs.answers", {});
 });
 
 test("a last read that finds no box, as under a menu, keeps it open", async (t) => {
@@ -656,4 +681,231 @@ test("in any order, nothing closes with words nobody said were there", async (t)
     t.mock.restoreAll();
   }
   assert.ok(closes > 40 && keeps > 40, `${closes} closed, ${keeps} stayed`);
+});
+
+// Every way to close a tab or a pane but its ×, which has the tests above.
+const middle = (closer, cx) => closer.middle("t", { ...CROSS, width: 0 }, cx, (cx) => cx.notify()),
+  WAYS = {
+    "the middle button": middle,
+    "the middle button in the list of tabs, and a tab's menu": () => closeTab("t", false, true),
+    "the key and the command for a tab": () => closeHere("tab.close"),
+    "the key and the command for a pane": () => closeHere("pane.close"),
+    "a pane's menu": () => closePane("p-nav", false, true),
+    "a session by its address": () => closeSession("nav"),
+  };
+const inFront = () => Object.assign(host.state.panes[0], { focused: true });
+
+test("however it's closed, one with words typed asks first and keeps them, and an empty one closes at once", async (t) => {
+  for (const [way, does] of Object.entries(WAYS)) {
+    for (const [box, words] of [
+      ["draft", /Words typed.*not sent\./],
+      ["editor", /Words typed.*not sent\./],
+      ["none", /Couldn't check for words typed there\./],
+      ["unknown", /Couldn't check for words typed there\./],
+    ]) {
+      const at = setUp(t, [{ address: "nav" }], { boxes: { nav: box } });
+      inFront();
+      assert.ok(await at.by(does), `${way}, ${box}`);
+      assert.deepEqual(at.ran(), [], `${way}, ${box}`);
+      assert.match(at.says(), words, `${way}, ${box}`);
+      at.pass(1000);
+      at.key("enter");
+      await settle();
+      assert.deepEqual([at.ran(), at.isShut()], [[], true], `Enter is Cancel: ${way}, ${box}`);
+    }
+    const at = setUp(t, [{ address: "nav" }]);
+    inFront();
+    assert.equal(await at.by(does), undefined, way);
+    assert.equal(at.ran().length, 1, way);
+    assert.deepEqual(at.looks, ["box"], `only its box is read, for speed: ${way}`);
+  }
+});
+
+test("words that come while the box is read keep it open, by the middle button and by a key", async (t) => {
+  for (const does of [middle, WAYS["the key and the command for a tab"]]) {
+    const boxes = {},
+      at = setUp(t, [{ address: "nav" }, { address: "api" }], {
+        boxes,
+        // The second is out of sight, so the first is read again, and by then has words.
+        reads: (address) => void (address === "api" && (boxes.nav = "draft")),
+      });
+    boxes.api = "none";
+    assert.ok(await at.by(does));
+    assert.deepEqual(at.ran(), []);
+    assert.match(at.says(), /Words typed.*not sent/);
+    // And one that went to work meanwhile.
+    const busy = setUp(t, [{ address: "nav" }], {
+      reads: () => void (host.state.terminals[0].status = host.state.agents[0].status = "working"),
+    });
+    assert.ok(await busy.by(does));
+    assert.deepEqual(busy.ran(), []);
+  }
+});
+
+test("nothing is waited for between the read of an empty box and the close", async (t) => {
+  for (const does of [middle, WAYS["the key and the command for a tab"]]) {
+    let late = null;
+    const at = setUp(t, [{ address: "nav" }], {
+      reads: () =>
+        setImmediate(() => setImmediate(() => (late = host.ran.filter(([what]) => what === "tab.close").length))),
+    });
+    await at.by(does);
+    assert.equal(late, 1);
+  }
+});
+
+test("a session on another computer and a program that still runs ask, since nobody can read what's typed there", async (t) => {
+  for (const [one, words] of [
+    [{ address: "vps/nav" }, /Couldn't check for words typed there/],
+    [{ address: "nav", program: { name: "vim", key: "vim" }, status: undefined }, /Something still running there/],
+    [{ address: "nav", program: undefined }, /Couldn't check for words typed there/],
+  ]) {
+    const at = setUp(t, [one], { boxes: { [one.address]: "empty" } });
+    assert.ok(await at.by(WAYS["the key and the command for a tab"]));
+    assert.match(at.says(), words);
+    assert.ok(await at.by(middle));
+    assert.deepEqual(at.ran(), []);
+  }
+});
+
+test("a middle click asks under its tab, where a key asks in the middle of the window", async (t) => {
+  const at = setUp(t, [{ address: "nav" }], { boxes: { nav: "draft" } });
+  assert.equal((await at.by(middle)).props.under, true);
+  assert.ok(asksAbout("t"));
+  at.gone();
+  const { kind, props } = await at.by(WAYS["the key and the command for a tab"]);
+  assert.deepEqual([kind, props.close, props.id, props.under], ["dialog", "tab", "t", undefined]);
+  at.click("ask-close");
+  await settle();
+  assert.deepEqual(at.ran(), CLOSED);
+  const busy = setUp(t, [{ address: "nav", status: "working" }]);
+  assert.equal((await busy.by(middle)).props.under, true, "one at work asks there too");
+});
+
+test("middle clicks on several tabs, one right after another, each close or ask", async (t) => {
+  const at = setUp(t, [{ address: "nav" }, { address: "api" }]);
+  host.state.spaces[0].tabs.push({ id: "v" });
+  host.state.panes[1].tab = "u";
+  const spec = await at.by((closer, cx) => {
+    for (const id of ["t", "u", "t"]) closer.middle(id, CROSS, cx);
+  });
+  assert.equal(spec, undefined);
+  assert.deepEqual(at.ran(), [
+    ["tab.close", { id: "t" }],
+    ["tab.close", { id: "u" }],
+  ]);
+});
+
+test("a whole space and a worktree say which words would go, and a worktree with none goes on to Herdr's box", async (t) => {
+  for (const [does, title] of [
+    [() => closeSpace("s", true), /^Close space/],
+    [() => removeWorktree("s"), /^Remove worktree/],
+  ]) {
+    const at = setUp(t, [{ address: "nav" }], { boxes: { nav: "draft" } });
+    await at.by(does);
+    await settle();
+    assert.match(at.says(), title);
+    assert.match(at.says(), /Words typed there, not sent\./);
+    assert.deepEqual(at.ran(), []);
+  }
+  const at = setUp(t, [{ address: "nav" }]);
+  const spec = await at.by(() => removeWorktree("s"));
+  assert.deepEqual([spec.mod, spec.props.action], ["worktree", "remove"]);
+});
+
+test("what changes while the box is read is asked about or let go, and a second press then is the same one", async (t) => {
+  for (const does of [middle, WAYS["the key and the command for a tab"]]) {
+    const turned = setUp(t, [{ address: "nav" }], { reads: () => void (host.state.terminals[0].turn = 2) });
+    assert.ok(await turned.by(does), "it took a turn, so what's in it isn't what you closed");
+    assert.deepEqual(turned.ran(), []);
+    const unknown = setUp(t, [{ address: "nav" }]);
+    host.state.terminals = host.state.agents = [];
+    assert.ok(await unknown.by(does), "a terminal nobody knows anything of");
+    assert.deepEqual(unknown.ran(), []);
+    const gone = setUp(t, [{ address: "nav" }], {
+      reads: () => void ((host.state.spaces = []), (host.state.panes = [])),
+    });
+    assert.equal(await gone.by(does), undefined, "it closed by itself");
+    const twice = setUp(t, [{ address: "nav" }], { boxes: { nav: "draft" } });
+    await twice.by((closer, cx) => [1, 2].forEach(() => does(closer, cx)));
+    assert.equal(twice.asked().length, 1);
+  }
+});
+
+test("a pane alone in its tab is asked about as that tab, and what was read isn't read again to ask", async (t) => {
+  const at = setUp(t, [{ address: "nav" }], { boxes: { nav: "draft" } });
+  inFront();
+  const { props } = await at.by(WAYS["the key and the command for a pane"]);
+  await settle();
+  assert.deepEqual([props.close, props.id, at.looks], ["tab", "t", ["box"]]);
+});
+
+test("the key for a pane never closes one it hasn't looked at, also with a session's window over the tab", async (t) => {
+  const key = WAYS["the key and the command for a pane"],
+    draft = { boxes: { nav: "draft" } };
+  // The keyboard is in that window, so no pane has it.
+  const one = setUp(t, [{ address: "nav" }], draft);
+  assert.ok(await one.by(key));
+  assert.deepEqual(one.ran(), []);
+  const said = [],
+    two = setUp(t, [{ address: "nav" }, { address: "api" }], draft);
+  host.state.notify = ({ title }) => said.push(title);
+  assert.equal(await two.by(key), undefined);
+  assert.deepEqual([two.ran(), said], [[], ["No pane was closed"]]);
+});
+
+test("a box read long before the slowest one is read again, and where all stay slow it asks", async (t) => {
+  for (const does of [middle, WAYS["the key and the command for a tab"]])
+    for (const [slow, isSafe] of [
+      [1, true],
+      [9, false],
+    ]) {
+      let rounds = 0;
+      const boxes = {},
+        at = setUp(t, [{ address: "nav" }, { address: "api" }], {
+          boxes,
+          reads: (address) => void (address === "api" && rounds++ < slow && at.pass(1500)),
+        });
+      assert.equal(!(await at.by(does)), isSafe);
+      assert.equal(at.ran().length, isSafe ? 1 : 0);
+      // And words that came to the first one meanwhile.
+      const typed = {},
+        late = setUp(t, [{ address: "nav" }, { address: "api" }], {
+          boxes: typed,
+          reads: async (address) => {
+            if (address !== "api") return;
+            await null;
+            if (!typed.nav) late.pass(1500);
+            typed.nav = "draft";
+          },
+        });
+      assert.ok(await late.by(does));
+      assert.match(late.says(), /Words typed.*not sent/);
+      assert.deepEqual(late.ran(), []);
+    }
+});
+
+test("one that you've now seen finish closes like any other at rest", async (t) => {
+  const at = setUp(t, [{ address: "nav", status: "done" }], {
+    reads: () => void (host.state.terminals[0].status = host.state.agents[0].status = "idle"),
+  });
+  assert.equal(await at.by(middle), undefined);
+  assert.deepEqual(at.ran(), AT_ONCE);
+});
+
+test("a box that couldn't be read and is empty by the press on Close closes, and one with words by then doesn't", async (t) => {
+  for (const does of [middle, WAYS["the key and the command for a tab"]])
+    for (const [now, closes] of [
+      ["empty", true],
+      ["draft", false],
+    ]) {
+      const at = setUp(t, [{ address: "nav" }], { boxes: { nav: "unknown" } });
+      await at.by(does);
+      await settle();
+      assert.match(at.says(), /Couldn't check for words typed there/);
+      at.boxes.nav = now;
+      at.click("ask-close");
+      await settle();
+      assert.deepEqual(at.ran(), closes ? CLOSED : []);
+    }
 });

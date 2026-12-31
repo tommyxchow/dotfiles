@@ -686,6 +686,7 @@ test("in dark the open tab has the fill it has in Docs, and one being dragged hi
 test("the middle button closes the tab it was pressed and let go on", async () => {
   const r = await open(),
     middle = (id, way) => r.tab(id).handlers[`on_mouse_${way} middle`](r.at(150), r.cx);
+  host.state.terminals = NAMES.map((tab) => ({ address: `k-${tab}`, state: "live", program: { shell: true } }));
   middle("two", "down");
   middle("three", "up");
   assert.deepEqual(r.ran("tab.close"), [], "slid off it");
@@ -994,7 +995,7 @@ test("Enter in the tab list follows the highlighted tab when an earlier one clos
     first = find(old, "hidden-tab-order-0").handlers;
   first["on_mouse_down middle"]({}, cx);
   first["on_mouse_up middle"]({}, cx);
-  assert.deepEqual(host.ran, [["tab.close", { id: "order-0" }]]);
+  assert.deepEqual(host.ran, [["tc-tabs.look=tab order-0", undefined]]); // The row does the look, and closes it.
   host.state.spaces[0].tabs.shift();
   const now = draw();
   assert.equal(style(find(now, "hidden-tab-order-15"), "bg"), theme().selected);

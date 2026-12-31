@@ -1,7 +1,8 @@
 // Closes a tab, a pane or a space. One with an agent still working or waiting on your answer asks first, since closing ends its
 // session for good and its question with it, and so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
-// A space that holds only idle shells and our own pages is the exception, and closes at once. HQ stays open until its tab's menu closes it.
+// Whatever holds more than shells has its boxes read first (lookFirst in close-check.js), and asks where words are typed in one or nobody
+// could tell. A space that holds only idle shells and our own pages closes at once. HQ stays open until its tab's menu closes it.
 
 import { notify, openOverlay, panes, run, spaces } from "herdr";
 import { terminals } from "./one-read.js";
@@ -194,6 +195,20 @@ function shellsIn({ space, panes: ids }) {
     ? null
     : [...here];
 }
+// Whether closing it ends anything but shells: a session, which can have words typed in it, or a program that still runs.
+export function holdsSession(it) {
+  const live = liveTerminals(),
+    all = panes();
+  return Boolean(
+    it?.panes.some((id) => {
+      const pane = all.find((one) => one.pane === id),
+        address = pane ? pane.terminal : id, // One with no pane goes by its own address.
+        k = live.get(address),
+        program = k?.program ?? pane?.program;
+      return address && (!k || isLive(k)) && !(program?.shell && !program.agent);
+    }),
+  );
+}
 // What closing this comes to, as [what, id]: a session in a pane closes as that does, and a pane alone in its tab takes the tab along.
 export function closesAs(what, id) {
   const pane = what !== "tab" && panes().find((one) => one[what === "session" ? "terminal" : what] === id);
@@ -226,7 +241,7 @@ export function sessionAsks(address) {
   return pane && !goesBack(pane.pane) ? paneAsks(pane.pane) : asksOf(closingSession(address, true));
 }
 
-// The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
+// A look takes up to a second or so, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
 // it there's no telling, so it asks. A second press during a look is the same question.
 export const LOOK = "look=";
 const looking = new Map(),
@@ -250,8 +265,8 @@ export async function look(asked, timer) {
 }
 
 const hqStays = () => notify({ title: "HQ stays open", body: "Right-click its tab to close it.", level: "info" });
-// `looked` is what the look just found. By then it can hold something else, and that is asked about. `warned` is a ×'s second press, and
-// `menu` a pick from a right-click menu, the only way that ends HQ.
+// `looked` is what the look at its shells just found. By then it can hold something else, and that is asked about. `warned` says its boxes
+// were read just now and had nothing in them, so never pass it without that (close-check.js). `menu` is a pick from a right-click menu, the only way that ends HQ.
 const close = (what, id, { looked = null, warned = false, menu = false } = {}) => {
   const it = closing(what, id, warned);
   if (!it && (looked || what === "session")) return;
@@ -261,6 +276,7 @@ const close = (what, id, { looked = null, warned = false, menu = false } = {}) =
   if (shells && !looked) handOver(what, id);
   else if (shells && looked.idle && looked.shells === shells.join()) run(it.command.name, it.command.args);
   else if (it?.asks) openDialog({ close: what, id });
+  else if (!warned && holdsSession(it)) handOver(what, id);
   else if (what === "worktree") openOverlay(removal(id));
   else if (what === "session") run(it.command.name, it.command.args);
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
@@ -277,7 +293,7 @@ const removal = (id) => ({
   height: 260,
   props: { space: id, action: "remove" },
 });
-export const removeWorktree = (id) => close("worktree", id, { menu: true });
+export const removeWorktree = (id, warned) => close("worktree", id, { warned, menu: true });
 // A worker of HQ's that opened beside it to be answered (side.mjs in the hq skill names such a pane). Closing the pane puts the
 // worker back under HQ, since he never opened it, and what it's doing would end with it.
 const OPENED_ITSELF = "side:";
@@ -297,7 +313,9 @@ export function closePane(id, warned, menu) {
 export function closeHere(command) {
   const space = spaces().find((one) => one.active),
     tab = space?.tabs.find((one) => one.active),
-    pane = panes().find((one) => one.focused && one.tab === tab?.id);
+    inTab = panes().filter((one) => one.tab === tab?.id),
+    // With a session's window over the tab no pane has the keyboard.
+    pane = inTab.find((one) => one.focused) ?? (inTab.length === 1 ? inTab[0] : null);
   const [close, id] = {
     "tab.close": [closeTab, tab?.id],
     "pane.close": [closePane, pane?.pane],
@@ -305,5 +323,7 @@ export function closeHere(command) {
   }[command];
   if (id) close(id);
   else if (command === "pane.close" && holdsHq("tab", tab?.id)) hqStays();
-  else run(command, {});
+  // Herdr's own, with nothing named, would close one with no look at what's typed in it.
+  else if (inTab.length)
+    notify({ title: "No pane was closed", body: "Click the one to close, then try again.", level: "info" });
 }
