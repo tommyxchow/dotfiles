@@ -118,7 +118,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   (2026-12-01), since Opus 5.5 defaults to `medium`. It is keyed to that model,
   so a newer Opus behind the `opus` alias starts at its own default until I
   pick again. Every other model runs at its own default, which keeps sessions
-  cheaper and faster, and the final review asks for `high` itself. Any other
+  cheaper and faster, and the review agents set their own. Any other
   `modelSettings` entry or top-level `effortLevel` or `autoCompactWindow` that
   appears is a
   `/effort`, `/model`, or `/autocompact` write-back; discard it unless I say
@@ -152,17 +152,27 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Read 2026-12-26, score and cost per task: Opus 5.6 has 58.7 at $1.44 on
   `low`, 58.9 at $1.62 on `medium` and 61.2 at $2.20 on `high`, and Sonnet 5.6
   has 49.1 at $0.74 on `medium` and 54.2 at $1.42 on `high`.
+  **Sonnet does more of the work (2026-12-30).** "I want to use Claude Sonnet
+  mostly ... Trying to be more mindful and balance of usage". It builds, at
+  `medium`, what has a clear brief and a check, and at `low` it does every review
+  that isn't `deep`. Opus keeps what `dispatch.md` step 3 lists. This replaced a
+  trial of six small Sonnet jobs from 2026-12-26, before it had its six. In a
+  public review benchmark Sonnet at `low` found 70.3% of known issues and Opus
+  at `low` 73.0% (from an upstream note, not checked here). Lookups stay on
+  Haiku, which costs less than Sonnet and does them.
+  **The retro judges it from 2027-01-13, after two weeks**, on two counts. What
+  reviewers cost is `token-spend 14`, "By helper". In the two weeks before, on
+  Opus, it was $2,271 for 1,197 reviews, $1.90 each and 16% of all spend. Bugs
+  passed are the digest's fixes of a change from the 48 hours before whose `Checked:`
+  line names a review, Sonnet's beside Opus's. Sonnet keeps the reviews if they
+  cost less and it passed no more bugs a review. Its builds are judged by cost
+  and rework, which is another round of a request or a fix within 48 hours.
   **Who builds is a setting of each computer (2026-12-29).** After a sync,
   HQ on another computer took my own PC's plan as its rule and asked for an
   OpenAI sign-in. So the shared files say Claude builds everything, and a
   computer with another plan or a trial says so in
-  `~/.local/state/hq/builders.md`, which no sync carries. The next two
-  paragraphs are my own PC's.
-  **On trial there since 2026-12-26: Sonnet at `medium` for small jobs a test can
-  prove.** Six of them are held against Opus workers on the same kind of work.
-  Sonnet stays if its jobs cost less, the review by Opus included, with no more
-  rework, which is another round of a request or a fix of its change within 48
-  hours. Else its part of that `builders.md` comes out.
+  `~/.local/state/hq/builders.md`, which no sync carries. The Astra paragraph
+  below is my own PC's.
   **Astra builds there, and Claude runs HQ and reads its work (2026-12-27), until
   that PC's OpenAI plan ends on January 27, 2027.** I ran HQ on GPT-6.3 Astra and GPT-6.2
   Sol in OpenCode for a day. They answered as fast as Opus, but I had to ask
@@ -171,8 +181,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   `~/docs/openai-hq/plan.md`. So "I basically only want to use Astra for focused
   coding tasks", and for the house's 3D, where OpenAI's models lead. `medium` is
   its best value on code, and `low` drops it from 45 to 23 on FrontierCode, where
-  Opus has about 54, which is why Opus reads last. The trial of Sonnet above
-  waits meanwhile, since Astra takes the same jobs. When the plan ends, this
+  Opus has about 54, which is why Opus reads last. When the plan ends, this
   paragraph goes with Astra's parts of that `builders.md`.
   The pairings also follow
   Anthropic's effort docs (2026-11-15): Haiku runs at
@@ -457,29 +466,32 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   definitions, 6.6K tokens in every session (measured with `/context` on
   2.1.352, 2026-12-17).
 
-- **`.claude/agents/reviewer.md` is the final review as a Claude Code agent.**
-  The installer links it into `~/.claude/agents`. It fixes what the `review`
-  skill otherwise asks the building session to remember: the session's model,
-  `high` effort, the `review` skill preloaded, and no Edit or Write tool.
+- **`.claude/agents/reviewer-quick.md` and `reviewer-deep.md` are the final review as Claude Code agents.**
+  The installer links them into `~/.claude/agents`. They fix what the `review`
+  skill otherwise asks the building session to remember: the model and effort
+  (Sonnet at `low` for `quick` and plain, Opus at `high` for `deep`), the `review`
+  skill preloaded, and no Edit or Write tool. There is no plain `reviewer`
+  (2026-12-30), so a builder can't get the wrong one by leaving the depth out.
   How deep a review goes and what is read again is one rule in the global
   file (2026-12-25): it replaced a count of rounds, since a 30-line change
   took as long to review as an 800-line one and two thirds of the time went
-  to second and later looks. A `quick` one keeps `high`: tried at `medium` on
-  two changes, it missed a slip anyone would see and saved a minute. It has no
-  body on purpose, since a body would replace Claude Code's own system
+  to second and later looks. A `quick` one ran at `high` until 2026-12-30: tried
+  at `medium` on two changes, it had missed a slip anyone would see and saved a
+  minute, so watch for that on Sonnet at `low`. Neither has a body, on
+  purpose, since a body would replace Claude Code's own system
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
   words. `.claude/agents/lookup.md` sits beside it for the global lookup list:
   read-only, no body, `model: haiku` at `high` effort, the level `hq` runs the
   cheapest model at. `.claude/agents/critic.md` is the cold look at a finished
-  screen (2026-12-05): the session's model at `high` effort, read-only, no
-  body. Its instructions live in `.claude/references/ui-done.md` under "The
-  critic", which every screen task already reads, so a plain session
+  screen (2026-12-05): Opus at `high` effort, since a Sonnet session may have
+  built it, read-only, no body. Its instructions live in
+  `.claude/references/ui-done.md` under "The critic", which every screen task already reads, so a plain session
   and OpenCode 2 get the same pass in words. Both `lookup` and `critic` set
   `omitClaudeMd: true` (2026-12-06), which saves about 27,000 tokens a run in
   this repo: each takes everything from its prompt, and that section
   tells the caller to hand the critic the repo's instruction file when it
-  holds the design language. The reviewer keeps the instruction files, since
-  it checks the change against them. It is not a skill, since it only
+  holds the design language. The reviewers keep the instruction files, since
+  they check the change against them. It is not a skill, since it only
   ever runs from that section, and it is not part of `uat`.
 
 - **`learn` is the learning skill (2026-12-12).** It runs a paced topic

@@ -72,7 +72,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; the hooks table below says what each one does) |
 | `git/hooks/pre-commit` | this repo's git hooks folder (warns of a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; `git/hooks/hook-target.sh` picks the folder, and skips one outside this repo; test: `bash git/hooks/pre-commit.test.sh`) |
 | `git/hooks/pre-push` | the same hooks folder (on a push to this public repo, runs `leak-check` over the pushed commits' authors, messages, file paths, and added lines and stops the push on a hit; other remotes pass; test: `bash git/hooks/pre-push.test.sh`) |
-| `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
+| `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer-quick` and `reviewer-deep` are the fresh-context final review, on Sonnet and Opus, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/themes/flexoki-neutral.json` | `~/.config/opencode/themes/flexoki-neutral.json` (the theme `cli.json` picks: Herdr's Flexoki surfaces with Flexoki's own hue scales, so OpenCode 2 matches the Herdr window in light and dark) |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |

@@ -28,7 +28,7 @@ Everything else looks at the whole screen for each check below. When someone els
 
 ## The critic
 
-**A critic looks at it cold, once per task.** One fresh context looks at the result after your own checks and their fixes, in the same turn as the code review, and before `uat` or the close. Skip it only when nothing looks different, and say so. Start the `critic` agent, or outside Claude Code a fresh subagent on the session's model, not a fork.
+**A critic looks at it cold, once per task.** One fresh context looks at the result after your own checks and their fixes, in the same turn as the code review, and before `uat` or the close. Skip it only when nothing looks different, and say so. Start the `critic` agent, which runs on the daily driver (Opus) whatever built the screen, or outside Claude Code a fresh subagent on it where you can choose, not a fork.
 
 **Hand it four things and nothing from the conversation.** Put everything but the screenshots in a text file.
 

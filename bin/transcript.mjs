@@ -58,10 +58,12 @@ export function landingIn(lines, { held, began }) {
       ),
     isReview = ({ message }) =>
       Array.isArray(message?.content) &&
-      message.content.some(({ type, input }) => type === "tool_use" && /^(tc:)?reviewer$/.test(input?.subagent_type));
+      message.content.some(
+        ({ type, input }) => type === "tool_use" && /^(tc:)?reviewer(-quick|-deep)?$/.test(input?.subagent_type),
+      );
   return {
     resumed: first(held, /"kind":\s*"(human|peer)"/, isGo),
-    reviewed: first(began, /"subagent_type":\s*"(tc:)?reviewer"/, isReview),
+    reviewed: first(began, /"subagent_type":\s*"(tc:)?reviewer(-quick|-deep)?"/, isReview),
   };
 }
 

@@ -159,6 +159,15 @@ export function sessionLabel(meta, id) {
   return `${folder} ${localDay(meta.start).slice(5)} ${clock(meta.start)}`;
 }
 
+// The kind of helper a subagent's transcript belongs to, from the note beside it.
+function helperKind(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")).agentType ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 // `ids` keeps it to those sessions and their subagents, which is far quicker than reading every one.
 export function report({ projectsDir, days, now = Date.now(), ids = null }) {
   const since = windowStart(days, now);
@@ -172,6 +181,7 @@ export function report({ projectsDir, days, now = Date.now(), ids = null }) {
   const byDay = new Map();
   const byModel = new Map();
   const bySession = new Map();
+  const byHelper = new Map();
   const metas = new Map();
   const bump = (map, key, call) => {
     if (!map.has(key)) map.set(key, newTotal());
@@ -181,6 +191,7 @@ export function report({ projectsDir, days, now = Date.now(), ids = null }) {
   for (const { file, id, main } of files) {
     if (!metas.has(id)) metas.set(id, {});
     const meta = metas.get(id);
+    let kind = null;
     for (const line of fileLines(file)) {
       if (main && (!meta.cwd || line.startsWith('{"type":"agent-name"') || line.startsWith('{"type":"custom-title"'))) {
         try {
@@ -212,7 +223,16 @@ export function report({ projectsDir, days, now = Date.now(), ids = null }) {
       if (!bySession.has(id)) bySession.set(id, { ...newTotal(), sub: newTotal() });
       const session = bySession.get(id);
       add(session, call);
-      if (!main) add(session.sub, call);
+      if (!main) {
+        add(session.sub, call);
+        if (!kind) {
+          const label = helperKind(file);
+          if (!byHelper.has(label)) byHelper.set(label, { ...newTotal(), runs: 0 });
+          kind = byHelper.get(label);
+          kind.runs += 1;
+        }
+        add(kind, call);
+      }
       if (!meta.start || ts < meta.start) meta.start = ts;
     }
   }
@@ -225,6 +245,7 @@ export function report({ projectsDir, days, now = Date.now(), ids = null }) {
     total,
     byDay: [...byDay].map(([label, t]) => ({ label, ...t })).sort((a, b) => a.label.localeCompare(b.label)),
     byModel: [...byModel].map(([label, t]) => ({ label, ...t })).sort(byCost),
+    byHelper: [...byHelper].map(([label, t]) => ({ label, ...t })).sort(byCost),
     bySession: sessions.sort(byCost),
   };
 }
@@ -278,6 +299,10 @@ export function render(data, top = 10) {
   }
   lines.push("", "By model");
   for (const m of data.byModel) lines.push(row(m.label, m));
+  if (data.byHelper.length) {
+    lines.push("", "By helper");
+    for (const h of data.byHelper) lines.push(row(h.label, h, `  ${h.runs} runs`));
+  }
   const shown = data.bySession.slice(0, top);
   const rest = data.bySession.slice(top);
   lines.push("", header(`By session (top ${shown.length} of ${data.bySession.length})`, "    sub"));

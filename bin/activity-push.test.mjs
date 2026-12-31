@@ -239,8 +239,8 @@ test("a closing message says when the one before it got its go, and when its fir
   const lines = [
     message(-60, { kind: "human" }),
     agent(-30, "critic"),
-    agent(-20, "tc:reviewer"),
-    agent(-10, "reviewer"),
+    agent(-20, "reviewer-quick"),
+    agent(-10, "reviewer-deep"),
   ];
   const close = () => {
     writeFileSync(file, lines.join("\n"));

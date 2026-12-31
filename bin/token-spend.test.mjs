@@ -321,7 +321,7 @@ test("runs separates session repeats, resumed reviewers and later checks of a fi
   const review = (session, name, ...looks) => {
     write(`${session}.jsonl`, []);
     const file = `${session}/subagents/agent-${name}`;
-    write(`${file}.meta.json`, [{ agentType: "tc:reviewer" }]);
+    write(`${file}.meta.json`, [{ agentType: name === "later" ? "reviewer-deep" : "reviewer-quick" }]);
     write(
       `${file}.jsonl`,
       looks.flatMap(([start, end, command, result]) => {
@@ -524,6 +524,31 @@ test("a subagent's calls roll up under its session, with their share", () => {
   close(dollars(session.units), 0.08);
   close(dollars(session.sub.units), 0.02);
   assert.match(render(data), /repo 12-06 9:05am .* 25%$/m);
+});
+
+test("each kind of helper shows how many ran and what they cost", () => {
+  const { dir, write } = projects();
+  const usage = { input_tokens: 1000, output_tokens: 100 };
+  const helper = (name, agentType, model) => {
+    write(
+      `s1/subagents/agent-${name}.jsonl`,
+      response({ id: name, ts: new Date(NOW).toISOString(), model, usage }),
+      NOW,
+    );
+    if (agentType) write(`s1/subagents/agent-${name}.meta.json`, JSON.stringify({ agentType }), NOW);
+  };
+  write("s1.jsonl", response({ id: "main", ts: new Date(NOW).toISOString(), usage }), NOW);
+  helper("a", "reviewer-quick", "claude-sonnet-5-6");
+  helper("b", "reviewer-quick", "claude-sonnet-5-6");
+  helper("c", "reviewer-deep", "claude-opus-5-6");
+  helper("d", null, "claude-opus-5-6");
+  const data = report({ projectsDir: dir, days: 1, now: NOW });
+  const kinds = Object.fromEntries(data.byHelper.map((kind) => [kind.label, kind]));
+  assert.deepEqual(Object.keys(kinds).sort(), ["reviewer-deep", "reviewer-quick", "unknown"]);
+  assert.equal(kinds["reviewer-quick"].runs, 2);
+  close(dollars(kinds["reviewer-quick"].units), 0.006);
+  close(dollars(kinds["reviewer-deep"].units), 0.006);
+  assert.match(render(data), /By helper\n.*reviewer-quick .* 2 runs/s);
 });
 
 test("the by-day, by-model, and by-session totals each add up to the total", () => {

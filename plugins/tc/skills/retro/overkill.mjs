@@ -180,8 +180,8 @@ function reviews(window) {
   for (const { file, id, main } of listTranscripts(path.join(os.homedir(), ".claude", "projects"), window.since)) {
     if (main) continue;
     try {
-      if (JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")).agentType !== "reviewer")
-        continue;
+      const { agentType } = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
+      if (!/^reviewer(-quick|-deep)?$/.test(agentType)) continue;
       const lines = fs
         .readFileSync(file, "utf8")
         .split("\n")

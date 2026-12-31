@@ -260,7 +260,7 @@ function fixedTarget(command) {
 function reviewer(file) {
   try {
     const meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
-    return /^(tc:)?reviewer$/.test(meta.agentType);
+    return /^(tc:)?reviewer(-quick|-deep)?$/.test(meta.agentType);
   } catch {
     return null;
   }
