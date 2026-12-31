@@ -53,16 +53,21 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
+  closeSync,
   copyFileSync,
   cpSync,
   existsSync,
+  ftruncateSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -253,6 +258,54 @@ async function measure(home, ask) {
   } finally {
     rmSync(file, { force: true });
   }
+}
+
+// Check before starting the recorder and again on the handle we write, in case the file changed during filming.
+function filmNotes(file, timing) {
+  const notes = file.replace(/\.mp4$/i, ".json"),
+    was = lstatSync(notes, { throwIfNoEntry: false }),
+    conflict = new Error(`${notes} already exists. Pick a new film name.`);
+  if (!was) {
+    if (timing) writeFileSync(notes, timing, { flag: "wx" });
+    return;
+  }
+  if (!was.isFile() || was.nlink !== 1) throw conflict;
+  const fd = openSync(notes, "r+");
+  try {
+    const text = readFileSync(fd, "utf8");
+    try {
+      if (!Array.isArray(JSON.parse(text)?.marks)) throw conflict;
+    } catch {
+      throw conflict;
+    }
+    if (timing) {
+      const bytes = Buffer.from(timing);
+      let at = 0;
+      while (at < bytes.length) at += writeSync(fd, bytes, at, bytes.length - at, at);
+      ftruncateSync(fd, at);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export async function filmStep({ file, part, acts, texts, seconds }, startRecording, actOf) {
+  filmNotes(file);
+  mkdirSync(dirname(resolve(file)), { recursive: true });
+  const { stop, began } = await startRecording({ part, file });
+  const marks = [];
+  try {
+    for (const [i, act] of acts.entries()) {
+      marks.push({ at: Date.now() - began, step: texts[i] });
+      if (act.name === "wait") await new Promise((done) => setTimeout(done, act.seconds * 1000));
+      else await actOf(act)?.();
+    }
+    await new Promise((done) => setTimeout(done, seconds * 1000));
+  } finally {
+    await stop();
+  }
+  filmNotes(file, JSON.stringify({ part, marks }, null, 2));
+  return marks;
 }
 
 export function savePng(file, png) {
@@ -602,24 +655,15 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       now = withLook(was, step);
     return JSON.stringify(now) === JSON.stringify(was) ? null : () => writeFileSync(file, JSON.stringify(now, null, 2));
   };
-  const film = async ({ file, part, acts, texts, seconds }) => {
-    const handle = String(await point("handle")).trim();
-    mkdirSync(dirname(resolve(file)), { recursive: true });
-    const { stop, began } = await record({ handle, part, file });
-    const marks = [];
-    try {
-      for (const [i, act] of acts.entries()) {
-        marks.push({ at: Date.now() - began, step: texts[i] });
-        if (act.name === "wait") await new Promise((done) => setTimeout(done, act.seconds * 1000));
-        else await actOf(act)?.();
-      }
-      await new Promise((done) => setTimeout(done, seconds * 1000));
-    } finally {
-      await stop();
-    }
+  const film = async (step) => {
+    const { file, part } = step,
+      marks = await filmStep(
+        step,
+        async (options) => record({ ...options, handle: String(await point("handle")).trim() }),
+        actOf,
+      );
     last = null;
     pressed = Date.now();
-    writeFileSync(file.replace(/\.mp4$/i, ".json"), JSON.stringify({ part, marks }, null, 2));
     for (const line of saysOf(await jumpsIn(file), { part, marks })) console.log(`  ${line}`);
   };
 

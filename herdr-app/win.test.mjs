@@ -9,7 +9,7 @@ import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng } from "./settle.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { cut, goesOn, putIn, savePng, stepOf, withLook } from "./win.mjs";
+import { cut, filmStep, goesOn, putIn, savePng, stepOf, withLook } from "./win.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -74,6 +74,48 @@ test("a step is read whole, and one with something missing or misspelled is refu
     "open tc-nothing",
   ])
     assert.ok(stepOf(bad).error, bad);
+});
+
+test("filming the same name twice replaces only the film's own timings", async () => {
+  const dir = tempFolder("film"),
+    timing = join(dir, "other.json"),
+    record = () => ({ began: Date.now(), stop() {} });
+  for (const action of ["click 3,4", "click 4,5"]) {
+    const step = stepOf(`film ${join(dir, "other.MP4")} for 0: ${action}`, "win32");
+    await filmStep(step, record, () => () => {});
+    const { marks } = JSON.parse(readFileSync(timing, "utf8"));
+    assert.deepEqual(
+      marks.map(({ step }) => step),
+      [action],
+    );
+  }
+});
+
+test("a film refuses unrelated JSON before recording and checks again when recording stops", async () => {
+  const dir = tempFolder("film"),
+    manifest = join(dir, "package.json"),
+    step = stepOf(`film ${join(dir, "package.mp4")} for 0: wait 0.01`, "win32");
+  for (const content of ["{}", "null", "not JSON", '{"marks":42}']) {
+    writeFileSync(manifest, content);
+    await assert.rejects(
+      filmStep(step, () => assert.fail("started recording")),
+      /Pick a new film name/,
+    );
+    assert.equal(readFileSync(manifest, "utf8"), content);
+  }
+  writeFileSync(manifest, '{"marks":[]}');
+  let stopped = false;
+  await assert.rejects(
+    filmStep(step, () => ({
+      began: Date.now(),
+      stop() {
+        stopped = true;
+        writeFileSync(manifest, "{}");
+      },
+    })),
+  );
+  assert.ok(stopped);
+  assert.equal(readFileSync(manifest, "utf8"), "{}");
 });
 
 test("a film has the steps it's of, and one of them that's wrong or can't be filmed refuses it all", () => {
