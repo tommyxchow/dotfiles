@@ -958,8 +958,8 @@ export class TodayFront {
       )
       .children(cornersOver(t))
       .child(boxEdge(t))
-      .children(lengthOn(found, wide, 8))
-      .when(wide >= SIGNED, signed(t, key, open, clip));
+      .children(lengthOn(found, wide, lookOf(t).box, 0))
+      .when(wide >= SIGNED, signed(t, key, open, clip, lookOf(t).box));
   }
   // A story's words, which lead to its doc, or to its place in Activity where it has none.
   words({ t, doc, follow, story }, id, one, el) {

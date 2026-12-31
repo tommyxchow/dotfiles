@@ -55,12 +55,13 @@ export const pairOf = (t, id, links, found, wide) =>
 // flat one, which stands in its middle, so nothing moves.
 export function peek(t, id, link, picture) {
   const { corner, line } = lookOf(t),
+    round = corner - 2,
     frame = div()
       .flex_none()
       .w(PEEK)
       .h(PEEK_HIGH)
       .overflow_hidden()
-      .rounded(corner - 2)
+      .rounded(round)
       .border_1()
       .border_color(line)
       .bg(t.background);
@@ -77,8 +78,8 @@ export function peek(t, id, link, picture) {
       .pt(Math.max(0, (PEEK_HIGH - 2 - high) / 2))
       .relative()
       .child(drawn({ image: forTheme(picture, t).path, width: wide, high }))
-      .children(lengthOn(picture, wide, 4)),
+      .children(lengthOn(picture, wide, round)),
     undefined,
-    { clip: picture.clip ?? null },
+    { clip: picture.clip ?? null, round },
   );
 }

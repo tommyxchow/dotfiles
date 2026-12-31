@@ -18,7 +18,7 @@ import { iconButton } from "./shared/buttons.js";
 import { lengthOf } from "./shared/clip-length.js";
 import { FLOAT_TALL, floatCorner } from "./shared/float-bar.js";
 import { figures } from "./shared/figures.js";
-import { FLOAT_PAD, TEXT, dress, lookOf, mix, raised, shortCorner } from "./shared/look.js";
+import { FLOAT_PAD, TEXT, dress, inCorner, lookOf, mix, raised } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
 import { ringedDot } from "./shared/ringed.js";
 import { openOrSay } from "./shared/open-file.js";
@@ -32,7 +32,7 @@ const PIECE_MS = (1000 * PIECE) / FPS,
   RUN_MS = 15_000, // With a Linux behind the window a run ends after 25 seconds, so it takes several (where.js).
   HOME = () => appHome().replace(/\\/g, "/"),
   SCRIPT = "tc-docs/clip.mjs";
-export const INSET = 8; // As the buttons in the corner and the names of a pair.
+export const INSET = 8; // How far in the controls are, a bar with the corners of every bar that floats.
 const PLAY = 64,
   CHIP = 24,
   TELLS = 240, // The least its controls are wide with the time in them.
@@ -282,19 +282,21 @@ export const atFoot = (bar, { left = INSET, right = INSET, bottom = INSET } = {}
 export const LIFT = FLOAT_TALL + INSET;
 // How long it is, and where a press takes you when that isn't here.
 const saysOf = (clip) => spaced(clip.seconds && lengthOf(clip.seconds), !playsHere(clip) && "Opens in your player");
-const chip = (t, words) =>
-  h_flex()
+const chip = (t, words) => {
+  const { gap, corner } = inCorner(lookOf(t).corner);
+  return h_flex()
     .absolute()
-    .left(INSET)
-    .bottom(INSET)
+    .left(gap - 1) // It's placed inside the picture's line.
+    .bottom(gap - 1)
     .h(CHIP)
     .px(8)
     .items_center()
-    .rounded(shortCorner(t, CHIP))
+    .rounded(corner)
     .bg(t.popover)
     .text_size(TEXT)
     .text_color(t.foreground)
     .child(figures(words, TEXT));
+};
 
 export class Clip extends View {
   init({ own }, cx) {

@@ -338,7 +338,7 @@ function pictured(t, { file }, { path, light, size, clip = null }, close, room) 
             .h(high)
             .rounded(corner - 1),
         )
-        .children(lengthOn({ clip }, wide, 8)),
+        .children(lengthOn({ clip }, wide, corner)),
       (cx) => {
         close(cx);
         showFile({ file, drawn: { path, light, size, clip }, alt: "" });
@@ -437,7 +437,7 @@ export function shippedCard(
                       .h(Math.max(1, Math.round(small.size.height * scale)))
                       .rounded(corner),
                   )
-                  .children(lengthOn(small, Math.round(small.size.width * scale))),
+                  .children(lengthOn(small, Math.round(small.size.width * scale), corner, 0)),
               ),
           );
         })

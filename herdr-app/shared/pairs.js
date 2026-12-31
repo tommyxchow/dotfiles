@@ -13,7 +13,7 @@ import { forTheme } from "./doc-images.js";
 import { dragCursor } from "./drag-cursor.js";
 import { Presses } from "./edges.js";
 import { textPx } from "./lines.js";
-import { LINE_TALL, TEXT, lookOf, nested, raised, shortCorner } from "./look.js";
+import { LINE_TALL, TEXT, inCorner, lookOf, nested, raised } from "./look.js";
 import { literal, resolvePath } from "./markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./page.js";
 import { isStill, loadedIn } from "./motion.js";
@@ -27,7 +27,7 @@ const HANDLE = 40, // As the arrows of a group.
   STILL = 3, // A hand's shake, which would cut off the way to a press.
   LINE = 2;
 const NAME = 24,
-  INSET = 8, // As the buttons in the corner.
+  INSET = 8, // How far the handle stays from either end, and the names from a video's controls.
   CORNER = 88, // What the buttons in the corner take.
   APART = 24;
 // The line, its handle and the names are one light thing in both themes, so none of them passes for part of a screenshot. The shade is
@@ -78,25 +78,28 @@ const handleAt = (x, wide) => {
 const keyOf = (group) => group.names.get(group.first);
 
 // `lift` px up, over what's at the foot, like a video's controls.
-export const pairName = (t, key, name, side, room, lift = 0) =>
-  h_flex()
+export const pairName = (t, key, name, side, room, lift = 0) => {
+  const { gap, corner } = inCorner(lookOf(t).corner),
+    inset = lift ? INSET : gap - 1; // Placed inside the picture's line.
+  return h_flex()
     .id(`pair-name-${key}-${side}`)
     .absolute()
-    .bottom(INSET + lift)
-    .map((e) => (side ? e.right(INSET) : e.left(INSET)))
+    .bottom(inset + lift)
+    .map((e) => (side ? e.right(inset) : e.left(inset)))
     .h(NAME)
     .px(8)
     .items_center()
-    .rounded(shortCorner(t, NAME))
+    .rounded(corner)
     .border_1()
     .border_color(SHADE)
     .bg(PALE)
     .text_size(TEXT)
     .text_color(INK)
     .whitespace_nowrap()
-    .opacity(room < textPx(name, TEXT) + 18 + 2 * INSET ? 0 : 1)
+    .opacity(room < textPx(name, TEXT) + 18 + 2 * inset ? 0 : 1)
     .transition("opacity", 120)
     .child(name);
+};
 
 // In the enlarged view these dimensions are only the part of the picture still on screen.
 export function divider(key, x, wide, high, dragged, down, moves = (el, _side) => el, corner = 0) {

@@ -25,6 +25,8 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
 
 - **What's inside a rounded box takes its corner from `nested(outer, gap)` in `look.js`**: the box's corner less that gap, the box's line counted. One further
   in than the box's own corner keeps its own, and a button that's in several places looks the same in all of them.
+  What sits in the corner of a picture, like Enlarge, Play, a video's time or the names of a pair, takes its place and its corner from `inCorner(round)`, with the
+  picture's own corner: half of that is the gap and half its own, so all of them on one picture are as far in (Tommy, 12/31: "that gap nested roundedness rule").
   The Kitchen sink names one that's off by over 1.5px (`herdr-app/parts/corners.mjs`), so draw a new shape there in its box, lit.
   **Every big panel has the same corner on all four sides**, the sidebar, a page, a pane of a split, Files and Changes: `ROUND` in `folded.js`, 13px, the most Herdr rounds a pane. What's inside a
   panel gives way to that corner, never the other way round. The same check fails for two that stand beside each other and differ. Tommy, 12/28: "all borders ... ideally, probably should be consistent".

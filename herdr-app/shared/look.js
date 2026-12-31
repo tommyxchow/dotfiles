@@ -137,6 +137,14 @@ const RADIUS = 7,
 // The corner of something `gap` inside a box whose own is `outer`, so the two curves run level. The gap is from edge to edge, the
 // box's line counted, and it's the same over it, under it and at its end, or no corner fits. Further in than the box's own corner, a thing keeps its own.
 export const nested = (outer, gap) => Math.max(0, outer - gap);
+// Where something small sits in the corner of a picture whose own corner is `outer`, like a button or how long a video is, as { gap, corner }. Half of
+// that corner is the gap and the rest its own, so the space runs even round the curve and nothing small turns into a ball. Everything
+// on one picture asks here, so what's in its other corners sits alike. Where it's placed inside the picture's line, that comes off the gap.
+const CORNER_LEAST = 3; // Less touches the edge, or looks square beside every other button.
+export const inCorner = (outer) => {
+  const gap = Math.max(CORNER_LEAST, Math.floor(outer / 2));
+  return { gap, corner: Math.max(CORNER_LEAST, nested(outer, gap)) };
+};
 // The corner of what's shorter than a row, like a chip or a small button: as if it stood in the middle of one, so its curve runs level with
 // the row's whatever its height.
 export const shortCorner = (t, tall) => Math.round(nested(lookOf(t).corner, Math.max(0, ROW - tall) / 2));

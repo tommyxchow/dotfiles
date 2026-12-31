@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { copyPicture } from "./shared/clip-image.js";
-import { dress, lookOf, raised } from "./shared/look.js";
+import { dress, inCorner, lookOf, raised } from "./shared/look.js";
 import { sourceOf } from "./doc-pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { Motion, checkOver } from "./shared/motion.js";
@@ -15,7 +15,8 @@ import { Motion, checkOver } from "./shared/motion.js";
 const hasPixels = (path) => /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(path ?? "");
 const DONE_MS = 1500; // As long as the check on Docs' other copy buttons.
 const LEAST = 120; // A picture smaller than this either way is a badge or an icon, and the button would cover it.
-export const INSET = 8; // How far the button is from the picture's corner.
+// How far in from a picture's line its buttons are, and what goes in its other corners.
+export const cornerIn = (t) => inCorner(lookOf(t).corner).gap - 1;
 
 // One for each page. A picture is { id, path, file }: `path` is Herdr's own copy, which is what's on
 // screen, and `file` the picture in the doc's folder. `back` gives the page the keyboard. What's copied is the whole picture, also where a
@@ -131,7 +132,8 @@ export class Pictures {
     },
   ) {
     const t = dress(theme),
-      { corner, rim } = lookOf(t),
+      { rim } = lookOf(t),
+      { corner } = inCorner(lookOf(t).corner),
       { id } = picture,
       big = Math.min(wide, high ?? wide) >= LEAST,
       button = big && this.button(t, picture, corner - 1, name, run);
@@ -150,8 +152,8 @@ export class Pictures {
           h_flex()
             .id(`copy-at-${id}`)
             .absolute()
-            .top(INSET)
-            .right(INSET)
+            .top(cornerIn(t))
+            .right(cornerIn(t))
             .rounded(corner)
             .border_1()
             .border_color(rim)

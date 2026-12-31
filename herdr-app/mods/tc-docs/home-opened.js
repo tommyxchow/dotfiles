@@ -152,8 +152,8 @@ const INSET = 8,
 // `own` is its id among the cards that open, and `width` how wide what it opens on is. Gives { more, wide, head } as hover-card.js takes them.
 export function openedCard(t, agent, view, own, width, shown = (agent) => agent) {
   const { address } = agent,
-    { box } = lookOf(t);
-  const drawn = view.pictures.framed(t, agent, "big", PICTURE_OPENED, nested(box, INSET + 1)),
+    round = nested(lookOf(t).box, INSET + 1);
+  const drawn = view.pictures.framed(t, agent, "big", PICTURE_OPENED, round),
     big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null,
     wide = big ? OPENED : Math.min(CARD_MOST, Math.max(CARD_LEAST, width));
   // Its jobs go on under your eyes. A run that comes once the card is up is in the next one.
@@ -187,7 +187,7 @@ export function openedCard(t, agent, view, own, width, shown = (agent) => agent)
       .flex_none()
       .px(INSET)
       .pt(INSET)
-      .child(opens(t, `opened-${address}`, view.pictures.whole(agent), big.el, (cx) => view.cards.hide(cx))),
+      .child(opens(t, `opened-${address}`, view.pictures.whole(agent), big.el, (cx) => view.cards.hide(cx), { round })),
   };
   return { more, wide, head };
 }

@@ -333,7 +333,7 @@ import { cutOf, inTop, leadEnd, topOrder } from "./tldr.js";
 import { PER, Updates, noStop, updatesByDay, shortNews, whenOf } from "./updates.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
 import { isPhoto, photoOf } from "./doc-photo.js";
-import { INSET as CORNER_INSET, Pictures } from "./pictures.js";
+import { Pictures, cornerIn } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
@@ -597,9 +597,9 @@ const ICON = "mods/tc-docs",
 const stepNames = (srcAt) =>
   [-1, 1].map((by) => `${by < 0 ? "Previous" : "Next"} ${isVideo(srcAt(by)) ? "video" : "image"}`);
 // Where a video's frame is in the window, edge and all, from where the buttons in its corner are.
-const aroundButton = ({ x, y, width }, wide, high) => {
+const aroundButton = (t, { x, y, width }, wide, high) => {
   const zoom = settings().zoom ?? 1,
-    off = CORNER_INSET + 2; // Its own edge, and the one of what the buttons are in.
+    off = cornerIn(t) + 2; // Its own edge, and the one of what the buttons are in.
   return {
     x: x + width + (off - wide - 2) * zoom,
     y: y - off * zoom,
@@ -11506,7 +11506,7 @@ export default class Docs extends View {
           wide,
           high,
           opens: set.index >= 0 && known?.size && opens,
-          from: (at) => this.pressOn(aroundButton(at, wide, high)),
+          from: (at) => this.pressOn(aroundButton(t, at, wide, high)),
         },
       );
     }

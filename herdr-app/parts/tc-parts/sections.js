@@ -3586,7 +3586,12 @@ const LIGHT = {
         path = `mods/tc-docs/light-${name}.svg`,
         small = (wide, clip) => {
           const high = Math.round((wide * height) / width);
-          return div().relative().w(wide).h(high).child(image(path).w(wide).h(high)).child(clipLength(clip, wide));
+          return div()
+            .relative()
+            .w(wide)
+            .h(high)
+            .child(image(path).w(wide).h(high).rounded(6))
+            .child(clipLength(clip, wide, 6, 0));
         };
       const wide = READING / 2,
         high = Math.round((wide * height) / width),
@@ -3595,12 +3600,20 @@ const LIGHT = {
         [
           "On a question, a request or a page of Files",
           h_flex().child(
-            playsBig(t, "sky-big", div().w(wide).h(high).child(image(path).w(wide).h(high)), {
-              path,
-              size: { width, height },
-              clip,
-              wide,
-            }),
+            playsBig(
+              t,
+              "sky-big",
+              div()
+                .w(wide)
+                .h(high)
+                .child(image(path).w(wide).h(high).rounded(lookOf(t).corner)),
+              {
+                path,
+                size: { width, height },
+                clip,
+                wide,
+              },
+            ),
           ),
         ],
         ["In a group", small(64, clip)],

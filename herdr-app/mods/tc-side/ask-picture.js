@@ -8,7 +8,7 @@ import { AskCopies } from "./shared/ask-copies.js";
 import { lengthOn } from "./shared/clip-mark.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { bigPicture } from "./shared/ask-picture.js";
-import { ICON, lookOf, nested, raised } from "./shared/look.js";
+import { ICON, inCorner, lookOf, raised } from "./shared/look.js";
 import { pictureBlock } from "./shared/page.js";
 
 // How tall it can be, so the choices under it stay in sight: less of a window that's short, as one with a larger interface is.
@@ -31,6 +31,7 @@ export class AskPictures extends AskCopies {
     const id = `ask-picture-${name}`,
       up = bigPicture() === of,
       { corner, line, rim } = lookOf(t),
+      sign = inCorner(corner),
       tall = (globalThis.window?.viewport_size?.().height ?? 1080) / (settings().zoom ?? 1);
     const scale = Math.min(1, (room - 2) / size.width, Math.max(LEAST, Math.min(MOST, tall * PART)) / size.height),
       wide = Math.round(size.width * scale),
@@ -74,17 +75,17 @@ export class AskPictures extends AskCopies {
             .h(high)
             .rounded(corner - 1),
         )
-        .children(lengthOn({ clip }, wide, 4))
+        .children(lengthOn({ clip }, wide, corner))
         .when(this.over === id, (el) =>
           el.child(
             h_flex()
               .absolute()
-              .top(4)
-              .right(4)
+              .top(sign.gap - 1) // It's placed inside the picture's line.
+              .right(sign.gap - 1)
               .size(ICON + 8)
               .items_center()
               .justify_center()
-              .rounded(nested(corner, 4))
+              .rounded(sign.corner)
               .border_1()
               .border_color(rim)
               .bg(t.popover)

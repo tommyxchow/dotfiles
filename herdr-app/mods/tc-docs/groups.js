@@ -517,7 +517,7 @@ export class Groups {
                 .bg(t.selected)
                 .child((copy ? image(copy).rounded(lookOf(t).corner - 4) : div()).w(wide - 2).h(high - 2)),
             )
-            .children(clip ? [clipLength(clip, wide)] : [])
+            .children(clip ? [clipLength(clip, wide, lookOf(t).corner - 3, -1)] : [])
             .children(
               comment ? [badge(t, svg("mods/tc-docs/message-square-fill.svg").size(10).text_color(t.foreground))] : [],
             )

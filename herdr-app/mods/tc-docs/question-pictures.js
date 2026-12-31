@@ -107,7 +107,7 @@ export class QuestionPictures extends AskCopies {
                       .w(wide)
                       .h(tall)
                       .rounded(corner - 1),
-                    ...lengthOn(it, wide, 8),
+                    ...lengthOn(it, wide, corner),
                   ]
                 : [],
             ),
