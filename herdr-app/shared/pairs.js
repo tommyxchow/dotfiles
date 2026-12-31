@@ -10,6 +10,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { showPair } from "./ask-picture.js";
 import { forTheme } from "./doc-images.js";
+import { dragCursor } from "./drag-cursor.js";
 import { Presses } from "./edges.js";
 import { textPx } from "./lines.js";
 import { LINE_TALL, TEXT, lookOf, nested, raised, shortCorner } from "./look.js";
@@ -311,7 +312,8 @@ export class Pairs {
         .when(dragged, (e) =>
           e
             .on_window_mouse_move((e, cx) => this.move(group, wide, rests, e, cx))
-            .on_window_mouse_up("left", (_e, cx) => this.up(group, rests, cx)),
+            .on_window_mouse_up("left", (_e, cx) => this.up(group, rests, cx))
+            .when(this.drag.moved, (e) => e.child(dragCursor("sideways"))),
         )
         .child(
           layer(t, after, x, plays?.sides)

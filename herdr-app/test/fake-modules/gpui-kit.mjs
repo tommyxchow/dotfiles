@@ -7,6 +7,7 @@
 // The recorded data behind an element, for the test helpers: `children` and `id`
 // read through the element itself are the builder methods.
 import { existsSync } from "node:fs";
+import { hand } from "../hands.mjs";
 import { lit } from "../lit-rows.mjs";
 import { pressable } from "../named-parts.mjs";
 import { presses, tipped } from "../needless-tips.mjs";
@@ -127,6 +128,7 @@ export function element(kind, arg) {
               node.handlers[prop] = args.at(-1);
               if (prop === "on_click") presses(node);
               pressable(node, prop, args[0]);
+              if (prop === "on_click" || (prop === "on_mouse_down" && args[0] === "left")) hand(node);
               if (args.length > 1) node.handlers[`${prop} ${args[0]}`] = args[1];
               return proxy;
             };

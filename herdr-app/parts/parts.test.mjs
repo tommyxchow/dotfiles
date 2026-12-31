@@ -110,6 +110,7 @@ test("what the kitchen sink takes from a shared part is still there, since it op
 const NOT_ALONE = {
   measureFonts: "invisible samples laid out off screen to measure the current font",
   dragBar: "unseen, under a scroll bar",
+  dragCursor: "unseen, over the whole window while something is dragged",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",

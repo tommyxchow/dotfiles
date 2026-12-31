@@ -10,6 +10,7 @@ import { panes, spaces } from "./one-read.js";
 import { iconButton, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, onHeading } from "./changed.js";
 import { cornerDot } from "./news-dot.js";
+import { dragCursor } from "./drag-cursor.js";
 import { PLACES, closeHalf, onHalf, usual, whyNot } from "./open-page.js";
 import { TODAY } from "./docs-page.js";
 import { fieldDoor } from "./field.js";
@@ -30,7 +31,7 @@ import { at } from "./shapes.js";
 import { PRESSED_AT, SEARCH } from "./search.js";
 import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
-import { TabDrag } from "./tab-drag.js";
+import { TabDrag, reordered } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
 import { CROSS_ROOM, besideCross, besideName } from "./tab-cross.js";
 import { NARROW, TabStrip } from "./tab-strip.js";
@@ -725,10 +726,14 @@ export class PageBar {
           cx.stop_propagation();
           asks.close(cx);
           strip.covered(this.motion, cx);
+          const sides = this.sidesOf(doc.key);
           openMenu(
             e.position,
-            { width: 170, height: menuTall(2) },
-            { tab: "doc", target: { key: doc.key, pinned: Boolean(doc.kept), pane: this.pane } },
+            { width: 170, height: menuTall(2 + sides.filter((one) => one !== null).length) },
+            {
+              tab: "doc",
+              target: { key: doc.key, pinned: Boolean(doc.kept), pane: this.pane, back: sides[0], on: sides[1] },
+            },
           );
         })
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
@@ -835,7 +840,7 @@ export class PageBar {
             this.middle = null;
           });
         })
-        .when(drag.isOn, (e) => e.cursor_grabbing())
+        .when(drag.isOn, (e) => e.child(dragCursor("grabbing")))
         .on_scroll_wheel((e, cx) => {
           if (!solo && !drag.press && strip.wheel(e, cx, settings().zoom ?? 1)) asks.close(cx);
         })
@@ -912,6 +917,17 @@ export class PageBar {
     return this.pinned.has(key) ? [0, Math.max(many - 1, at)] : [Math.min(many, at), this.stood.length - 1];
   }
 
+  // Which doc it would stand before one place earlier and one later, for its menu: "" at the end, and null where it can't go.
+  sidesOf(key) {
+    const at = this.stood.indexOf(key),
+      [first, last] = this.spanOf(key);
+    const next = (place) => {
+      const then = reordered(this.stood, key, place);
+      return then.slice(place + 1).find((one) => this.pinned.has(one) === this.pinned.has(key)) ?? "";
+    };
+    return [at > first ? next(at - 1) : null, at >= 0 && at < last ? next(at + 1) : null];
+  }
+
   // A slip off it and back in under PIN_SLIP looks is no leaving. Nor is it one while the pointer holds still: Herdr doesn't say it's on
   // what came under it as the tab before closed.
   settlePin(cx) {
@@ -960,6 +976,7 @@ export class PageBar {
         .flex_none()
         .items_center()
         .justify_center()
+        .cursor_pointer()
         // Not by `hover`, which its picture doesn't hear.
         .text_color(this.motion.has(id) || (kept && on) ? t.foreground : kept ? t.muted : t.dim)
         .accessibility_label(kept ? "Unpin" : "Pin")

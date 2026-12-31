@@ -193,9 +193,16 @@ export function besideRows(id) {
     go: () => rowDoes("beside", id, pane, side),
   }));
 }
+// Whether a tab has another before it and after it in its row.
+export const tabSides = (id) => {
+  const tabs = spaces().find((one) => one.tabs.some((tab) => tab.id === id))?.tabs ?? [],
+    at = tabs.findIndex((tab) => tab.id === id);
+  return [at > 0, at >= 0 && at < tabs.length - 1];
+};
 export const tabMenu = (id) => {
-  const sides = besideRows(id).length;
-  return { width: 240, height: menuTall(2 + sides + (sides > 1 ? HEADING : 0)) };
+  const sides = besideRows(id).length,
+    moves = tabSides(id).filter(Boolean).length;
+  return { width: 240, height: menuTall(2 + moves + sides + (sides > 1 ? HEADING : 0)) };
 };
 // For a pane of a split. You go along with it, as with a tab you open.
 export function apartRow(pane) {

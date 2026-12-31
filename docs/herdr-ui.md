@@ -83,5 +83,6 @@ When Tommy says how something should look or feel from now on, or picks between 
 | The light, the gaps, the frame, an edge you drag | `shared/window-light.js`, `shared/frame.js`, `shared/edges.js` | `window.md` |
 | Something that moves, fades or folds | `shared/motion.js` | `motion.md` |
 | Bars while something loads, a scroll bar | `shared/skeleton.js`, `shared/scroll-bar.js` | `pages.md`, "On every page" |
+| The cursor while something is dragged | `shared/drag-cursor.js` | `window.md`, "The frame" |
 
 No screen of its own: what a draw may cost is in `speed.md`, memory and installs in `installs.md`, the type check, where programs run and what ends the whole window in `code.md`, Herdr with no screen in `cloud-session.md`, and what a copy of this repo changes for itself in `customizing.md`.

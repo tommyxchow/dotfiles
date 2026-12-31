@@ -63,7 +63,7 @@ import { takeOver } from "./shared/carry-on.js";
 // line over Close (11px), and the padding and border on each side. Its
 // worktree rows follow git as this list's do: none outside a repo, New and Open in one,
 // Copy branch name as well in a checkout, and Remove in a linked worktree; before git has answered (`undefined`), the tallest.
-const menuHeight = (g) => menuTall(g === null ? 3 : g === undefined || g.linked ? 7 : 6);
+const menuHeight = (g, moves) => menuTall(moves + (g === null ? 3 : g === undefined || g.linked ? 7 : 6));
 
 // Between a row's icon, its name and what follows, as an agent row's.
 const GAP = 8;
@@ -283,6 +283,8 @@ export class SpaceList {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.outside = false; // Whether a dragged one is off the list, where no row hears the pointer.
+    this.listed = []; // The rows as last listed.
     this.area = undefined; // Where the part is, from a move over it, for a space's menu to stay inside.
     this.alone = false; // Whether there's only one, on this computer: `rows` says so.
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
@@ -649,7 +651,9 @@ export class SpaceList {
   // Agents part below; beside the rail, which is too narrow for it. `area` is the part's
   // box, which main.js keeps.
   menu(w, press, g) {
-    const width = 216;
+    const width = 216,
+      sides = this.sidesOf(w.id),
+      tall = menuHeight(g, sides.filter(Boolean).length);
     const zoom = settings().zoom ?? 1;
     const row = press?.bounds;
     const at =
@@ -658,17 +662,42 @@ export class SpaceList {
       popupSpot(
         { x: press.position.x, y: row.y, width: 0, height: row.height },
         this.area,
-        { width: width * zoom, height: menuHeight(g) * zoom },
+        { width: width * zoom, height: tall * zoom },
         { gap: 4 * zoom, inset: 8 * zoom },
       );
     // Tall enough for the colors, which open inside it.
     openMenu(
       at,
-      { width, height: menuHeight(g) + ROW + 4 },
-      { tab: "space", target: { id: w.id, git: g && (g.linked ? "linked" : "main") } },
+      { width, height: tall + ROW + 4 },
+      { tab: "space", target: { id: w.id, git: g && (g.linked ? "linked" : "main"), back: sides[0], on: sides[1] } },
       undefined,
       { spot: Boolean(at) },
     );
+  }
+
+  // Whether one is being dragged, and not only pressed.
+  holds() {
+    return this.pressed !== null && (this.outside || this.over !== this.pressed);
+  }
+  // Every move in the window while one is pressed: whether the pointer is off the list's box.
+  dragged({ local_position: at, bounds }, cx) {
+    if (this.pressed === null || !at || !bounds) return;
+    const outside = at.x < 0 || at.y < 0 || at.x > bounds.width || at.y > bounds.height;
+    if (outside === this.outside) return;
+    this.outside = outside;
+    cx.notify();
+  }
+  // The spaces it can trade places with, one before it and one after it: on its own computer, and a worktree only among its repo's.
+  sidesOf(id) {
+    const own = this.listed.find((r) => r.w.id === id),
+      like = this.listed.filter(
+        (r) =>
+          (r.w.machine ?? null) === (own?.w.machine ?? null) &&
+          r.tree === own?.tree &&
+          (!r.tree || r.g.repo === own.g.repo),
+      ),
+      at = like.indexOf(own);
+    return own ? [like[at - 1]?.w.id ?? null, like[at + 1]?.w.id ?? null] : [null, null];
   }
 
   orderingDue(now, ms) {
@@ -733,7 +762,7 @@ export class SpaceList {
       }
       this.ordering.machines = [...moved];
     }
-    return out.filter((r) => this.shown.has(r.w.id));
+    return (this.listed = out.filter((r) => this.shown.has(r.w.id)));
   }
 
   // What spaces come to while they're folded away (shared/folded-says.js): the agents in them, as a folded group of agents has them. With none it's
@@ -992,6 +1021,7 @@ export class SpaceList {
         .gap(GAP)
         .items_center()
         .rounded(lookOf(t).corner)
+        .cursor_pointer()
         .text_color(t.dim)
         .map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner }))
         .hover((s) => s.text_color(t.foreground))
@@ -1229,6 +1259,7 @@ export class SpaceList {
       .justify_center()
       .rounded(lookOf(t).corner)
       .when(on, (el) => el.bg(t.selected))
+      .map((el) => (this.holds() ? el.cursor_grabbing() : el.cursor_pointer()))
       .map(lights(t, `space-${w.id}`, on ? picked(t) : {}))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) =>
@@ -1246,6 +1277,7 @@ export class SpaceList {
       .on_mouse_down("left", () => {
         this.pressed = w.id;
         this.over = w.id;
+        this.outside = false;
       })
       .on_mouse_move((_e, cx) => {
         if (this.pressed === null) return;

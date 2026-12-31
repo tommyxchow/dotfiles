@@ -4,6 +4,7 @@
 
 import { div } from "gpui-kit";
 import { layout, settings } from "herdr";
+import { dragCursor } from "./drag-cursor.js";
 import { HERDRS_REACH } from "./edges.js";
 import { FRAME } from "./folded.js";
 import { SIDEBAR, boundedWidth, findNode, resizeSidebar, withinWindow } from "./sidebar.js";
@@ -37,7 +38,8 @@ export function sidebarGrip(width, top, free) {
           const px = Math.round(held.px + (e.position.x - held.x) / zoom);
           held.now = resizeSidebar(withinWindow(px, zoom), held.sidebar, held.now);
         })
-        .on_window_mouse_up("left", (_e, cx) => letGo(cx)),
+        .on_window_mouse_up("left", (_e, cx) => letGo(cx))
+        .child(dragCursor("column")),
     );
 }
 function letGo(cx) {

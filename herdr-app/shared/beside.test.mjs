@@ -7,6 +7,8 @@ const { OffRow, besideRows, doJob, landsOn, letGo, offRow, putBack, takeOff } = 
 const { stripUp } = await import("./edges.js");
 const { PASTE } = await loadMod("../shared/paste.js");
 const { paneRows, tabRows } = await loadMod("tc-menu/items.js");
+// The rows of a tab's menu that show it beside the open pane.
+const toBeside = (id) => tabRows({ id }).filter((row) => row.id.startsWith("beside"));
 const { setStill } = await import("./motion.js");
 const { dress } = await loadMod("../shared/look.js");
 const { theme } = await import("../test/fake-modules/herdr.mjs");
@@ -176,7 +178,7 @@ test("only a name you gave a tab goes along with it, and Files is called Files a
     const there = open();
     host.state.spaces[0].tabs[1] = { id: "linux", name, named: true };
     host.state.panes[1].program = program;
-    tabRows({ id: "linux" })[1].go(there.cx);
+    toBeside("linux")[0].go(there.cx);
     await there.done();
     return there.ran[0].slice(4);
   };
@@ -202,19 +204,19 @@ test("a name you gave a tab of Docs or a split tab comes back with the pane it w
   };
   const docs = open({ tabs: ["work", "linux", "docs"], panes: [{ pane: "p-docs", tab: "docs", mod: "tc-docs" }] });
   host.state.spaces[0].tabs[2] = { id: "docs", name: "Reading", named: true };
-  tabRows({ id: "docs" })[1].go(docs.cx);
+  toBeside("docs")[0].go(docs.cx);
   await docs.done();
   assert.deepEqual(await apartArgs(docs, "p-docs"), ["apart", "p-docs", "Reading"]);
   // Once it has a tab again, that one's name counts.
   host.state.spaces[0].tabs.push({ id: "new", name: "Docs", named: true });
-  tabRows({ id: "new" })[1].go(docs.cx);
+  toBeside("new")[0].go(docs.cx);
   await docs.done();
   assert.deepEqual(await apartArgs(docs, "p-docs"), ["apart", "p-docs"]);
 
   const split = open({ panes: [{ pane: "p-more", tab: "linux", terminal: "t-more" }] });
   host.state.panes[2].program = { name: "Claude Code", agent: true };
   host.state.spaces[0].tabs[1] = { id: "linux", name: "Release", named: true };
-  tabRows({ id: "linux" })[1].go(split.cx);
+  toBeside("linux")[0].go(split.cx);
   await split.done();
   assert.deepEqual(await apartArgs(split, "p-linux"), ["apart", "p-linux"]);
   host.state.panes = host.state.panes.filter((one) => one.pane !== "p-linux");
@@ -225,7 +227,7 @@ test("a name you gave a tab of Docs or a split tab comes back with the pane it w
   for (const name of ["Old", "New"]) {
     host.state.panes.find((one) => one.pane === "p-linux").tab = "linux";
     host.state.spaces[0].tabs[1] = { id: "linux", name, named: true };
-    tabRows({ id: "linux" })[1].go(later.cx);
+    toBeside("linux")[0].go(later.cx);
     await later.done();
     host.state.panes = host.state.panes.filter((one) => one.pane !== "p-more");
   }
@@ -259,7 +261,7 @@ test("a tab isn't offered beside itself, nor on another computer, and a page not
   assert.deepEqual(besideRows("work"), []);
   const away = open({ space: { machine: "attic" }, panes: [{ pane: "p-2", tab: "work", terminal: "t-2" }] });
   assert.equal(away.took(), false);
-  assert.deepEqual(labels(tabRows({ id: "linux" })), ["Rename", "Close tab"]);
+  assert.deepEqual(labels(tabRows({ id: "linux" })), ["Rename", "Move left", "Close tab"]);
   assert.ok(!labels(paneRows({ pane: "p-2", terminal: "t-2" })).includes("Move to its own tab"));
 
   // Pulled far down all the same, it says why, and goes nowhere.
@@ -302,13 +304,13 @@ test("a tab isn't offered beside itself, nor on another computer, and a page not
 
 test("a tab's menu shows it beside the pane you're in, and a pane of a split goes back to a tab and you with it", async () => {
   const there = open(),
-    rows = tabRows({ id: "linux" });
-  assert.equal(rows[1].title, "Show beside this tab");
+    rows = toBeside("linux");
+  assert.equal(rows[0].title, "Show beside this tab");
   assert.deepEqual(
-    rows.slice(1, 5).map((row) => row.label),
+    rows.map((row) => row.label),
     ["To the right", "To the left", "Above", "Below"],
   );
-  rows[4].go(there.cx);
+  rows[3].go(there.cx);
   await there.done();
   assert.deepEqual(there.ran, [["beside", "linux", "p-work", "bottom"]]);
 
@@ -324,13 +326,13 @@ test("a tab's menu shows it beside the pane you're in, and a pane of a split goe
 test("a zoomed pane shows the tab that went beside it, and a move that fails says why and leaves the zoom", async () => {
   const zoomed = [{ pane: "p-docs", tab: "work", mod: "tc-docs", zoomed: true }];
   const good = open({ panes: zoomed });
-  tabRows({ id: "linux" })[1].go(good.cx);
+  toBeside("linux")[0].go(good.cx);
   await good.done();
   assert.deepEqual(good.ran[0].slice(2), ["p-docs", "right"]);
   assert.deepEqual(host.ran.at(-1), ["pane.zoom", { pane: "p-docs" }]);
 
   const bad = open({ panes: zoomed, sent: { code: 1, stderr: "That tab has closed.\n" } });
-  tabRows({ id: "linux" })[1].go(bad.cx);
+  toBeside("linux")[0].go(bad.cx);
   await bad.done();
   assert.ok(!host.ran.some(([command]) => command === "pane.zoom"));
   assert.deepEqual(bad.notes, [{ title: "Couldn't move it", body: "That tab has closed.", level: "error" }]);

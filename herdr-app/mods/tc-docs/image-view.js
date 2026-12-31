@@ -22,6 +22,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, settings, window } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
+import { dragCursor } from "./shared/drag-cursor.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
@@ -611,10 +612,9 @@ export class ImageView {
     }
   }
 
-  wheel(e, cx) {
+  wheel(e, cx, at = this.at(e) ?? this.middle()) {
     if (!this.size) return;
-    const { modifiers: m = {}, delta_lines: lines } = e,
-      at = this.at(e) ?? this.middle();
+    const { modifiers: m = {}, delta_lines: lines } = e;
     const ui = settings().zoom ?? 1,
       pinching = m.control || m.platform,
       // Shift turns the wheel sideways, which Windows and macOS have done by now for most mice.
@@ -709,6 +709,11 @@ export class ImageView {
     const { corner, box, rim } = lookOf(t); // The corners and edge every menu has.
     const shape = (phase !== "back" && size && marks?.shape) || null,
       holds = this.drag?.kind ? this.drag : null,
+      // What the whole window shows once a drag is under way. Ink says nothing more after its press, so it has that from there.
+      dragged =
+        this.sliding || this.drag?.moved || this.drag?.shape === "ink"
+          ? lookOfDrag(this.sliding ? "slide" : this.drag, Boolean(inside))
+          : null,
       hand = phase !== "back" && Boolean(size) && ((this.handOn() && this.hand.seen) || Boolean(this.drag?.grasped));
     // A drag can end over any of them.
     this.pen = marks?.pen ?? null;
@@ -828,6 +833,21 @@ export class ImageView {
                         : this.drag
                           ? e.cursor_grabbing()
                           : e.cursor_grab(),
+              )
+              .when(Boolean(dragged), (e) =>
+                e
+                  .on_window_mouse_up(this.drag?.by ?? "left", (e, cx) => {
+                    if (this.drag?.by !== "middle") this.release(e, cx, back, marks);
+                    else if (this.ungrasp("middle")) cx.notify();
+                  })
+                  .child(
+                    dragCursor(dragged, (e) =>
+                      e.on_scroll_wheel((e, cx) => {
+                        cx.stop_propagation();
+                        this.wheel(e, cx, this.drag?.last);
+                      }),
+                    ),
+                  ),
               );
     const pictured = () => [this.below, path].filter(Boolean).map((one) => filling(one, corner));
     // Its controls stay in sight however much of it is past the edges, and clear of the bar. They're away while you mark it, so no spot is under them.
@@ -1380,6 +1400,21 @@ export class ImageView {
   }
 }
 
+// The same for the whole window, while a hand pans the picture, or draws on it, or moves or resizes an area.
+const lookOfDrag = (drag, inside) =>
+  drag === "slide"
+    ? "sideways"
+    : drag.kind === "draw"
+      ? "crosshair"
+      : drag.kind
+        ? !drag.handle
+          ? "move"
+          : drag.handle[0] === drag.handle[1]
+            ? "falling"
+            : "rising"
+        : inside || drag.grasped
+          ? "grabbing"
+          : null;
 // The pointer over an area, or over the handle at that end of it.
 const gripped = (el, handle) =>
   !handle ? el.cursor_move() : handle[0] === handle[1] ? el.cursor_nwse_resize() : el.cursor_nesw_resize();

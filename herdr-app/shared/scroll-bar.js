@@ -3,6 +3,7 @@
 import { Background, div } from "gpui-kit";
 import { Scrollbar, ScrollHandle, v_virtual_list } from "gpui-base";
 import { checking } from "herdr";
+import { dragCursor } from "./drag-cursor.js";
 import { LIT, Motion, NEXT, UNLIT } from "./motion.js";
 import { at as part, box, solid } from "./shapes.js";
 import { cut } from "./page-edge.js";
@@ -79,7 +80,6 @@ export function sideThumb(t, id, left, width, held, press) {
     .left(left)
     .w(width)
     .h(BAR_ROOM)
-    .cursor_pointer()
     .on_mouse_down("left", (e, cx) => {
       cx.stop_propagation();
       press(e, cx);
@@ -94,7 +94,8 @@ export function sideThumb(t, id, left, width, held, press) {
         .hover((s) => s.opacity(1))
         .active((s) => s.opacity(1))
         .child(line(HELD, t.muted)),
-    );
+    )
+    .when(held, (el) => el.child(dragCursor("arrow")));
 }
 
 // What the rows of a menu or a card keep free at their right while they scroll, for the bar: with the box's own 4px it's the

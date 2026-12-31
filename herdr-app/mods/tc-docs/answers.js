@@ -2172,6 +2172,7 @@ export class Answers {
       ? []
       : [
           lit(t, `change-${q.key}`, h_flex(), { radius: nested(lookOf(t).box, 8), color: t.selected })
+            .cursor_pointer()
             .flex_none()
             .h(28)
             .px(8)

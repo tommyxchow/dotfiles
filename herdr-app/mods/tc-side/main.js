@@ -25,6 +25,7 @@
 
 import { COLUMN } from "./shared/agent-card.js";
 import { saveComments } from "./shared/doc-comments.js";
+import { dragCursor } from "./shared/drag-cursor.js";
 import { SPENT } from "./shared/spent.js";
 import { Spent } from "./spent.js";
 import { View, div, svg } from "gpui-kit";
@@ -944,7 +945,8 @@ export default class SheetSide extends View {
           .h(1)
           .bg(t.picked)
           .opacity(held || this.motion.has(id) ? 1 : 0),
-      );
+      )
+      .when(held, (el) => el.child(dragCursor("row")));
   }
   dragSpaces(e, cx) {
     if (!this.grabbed) return;
@@ -1032,8 +1034,12 @@ export default class SheetSide extends View {
         })
         .on_window_mouse_move((e, cx) => {
           if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
+          this.spaces.dragged(e, cx);
           this.dragSpaces(e, cx);
         })
+        .when(this.spaces.holds(), (el) =>
+          this.spaces.outside ? el.child(dragCursor("grabbing")) : el.cursor_grabbing(),
+        )
         .on_window_mouse_up("left", (_e, cx) => this.dropSpaces(cx))
         .when(!narrow, (el) =>
           el.child(

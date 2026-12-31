@@ -161,6 +161,30 @@ test("an open doc's tab has a menu that pins or unpins it and closes it", async 
   assert.deepEqual(pinned.ran(), [], "a pinned one stays until it's unpinned");
 });
 
+// Each is what a drag does, for whoever can't drag.
+test("tabs, open docs and spaces move by their menus, only where there's a place to go", async () => {
+  const tabs = ["t1", "t2", "t3"].map((id) => ({ id })),
+    state = { spaces: ["s1", "s2", "s3"].map((id) => ({ id, tabs: id === "s1" ? tabs : [] })) };
+  const middle = await open({ tab: "tab", target: { id: "t2" } }, state);
+  assert.deepEqual(middle.names(), ["Rename", "Move left", "Move right", "Close tab"]);
+  middle.click("menu-tab-on");
+  assert.deepEqual(middle.ran(), [["tab.move", { id: "t2", by: 1 }]]);
+  assert.deepEqual((await open({ tab: "tab", target: { id: "t3" } }, state)).names(), [
+    "Rename",
+    "Move left",
+    "Close tab",
+  ]);
+  // A doc goes before another, or to the row's end.
+  const doc = await open({ tab: "doc", target: { key: "b", pane: "p1", back: "a", on: "" } });
+  assert.deepEqual(doc.names(), ["Pin", "Move left", "Move right", "Close tab"]);
+  doc.click("menu-doc-on");
+  assert.deepEqual(doc.ran(), [["tc-docs.to=p1 press=place=b//", undefined]]);
+  const space = await open({ tab: "space", target: { id: "s2", git: null, back: "s1", on: null } }, state);
+  assert.deepEqual(space.names(), ["Rename", "Move up", "Color", "Close space"]);
+  space.click("menu-space-back");
+  assert.deepEqual(space.ran(), [["space.move", { id: "s2", index: 1 }]]);
+});
+
 test("a tab's menu renames and closes it", async () => {
   const menu = await open({ tab: "tab", target: { id: "t1" } });
   assert.deepEqual(menu.names(), ["Rename", "Close tab"]);

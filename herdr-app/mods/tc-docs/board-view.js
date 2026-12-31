@@ -20,6 +20,7 @@ import { div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
+import { dragCursor } from "./shared/drag-cursor.js";
 import { day, dayAt } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
 import { PICTURE } from "./shared/request-pictures.js";
@@ -801,7 +802,8 @@ function drawStrip(t, view, all, { left, room, beyond, each, scroll, inOwn }) {
         e
           .cursor_grabbing()
           .on_window_mouse_move((e, cx) => strip.drags(e, cx, zoom))
-          .on_window_mouse_up("left", (_e, cx) => strip.up(cx)),
+          .on_window_mouse_up("left", (_e, cx) => strip.up(cx))
+          .when(strip.drag.moved, (e) => e.child(dragCursor("grabbing"))),
       )
       .child(
         div()

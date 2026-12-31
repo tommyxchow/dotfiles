@@ -123,6 +123,7 @@ import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { isCut, namePx, tabName } from "./shared/tab-name.js";
 import { CROSS_ROOM, besideCross, besideName } from "./shared/tab-cross.js";
+import { dragCursor } from "./shared/drag-cursor.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { BAR_ROOM } from "./shared/scroll-bar.js";
@@ -655,6 +656,7 @@ export default class Tabs extends View {
       this.strip
         .sized(h_flex().id(`tab-${tab.id}`), wide)
         .relative()
+        .cursor_pointer()
         .items_center()
         .flex_none()
         .text_size(TEXT)
@@ -1104,7 +1106,7 @@ export default class Tabs extends View {
         .when(!apart(), (el) =>
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
         )
-        .when(drag, (el) => el.cursor_grabbing())
+        .when(drag, (el) => el.child(dragCursor("grabbing")))
         .on_size_change(({ width, height }, cx) => {
           this.rowHeight = height;
           if (width === this.rowWidth) return;
@@ -1143,6 +1145,7 @@ export default class Tabs extends View {
                   .items_center()
                   .justify_center()
                   .rounded(lookOf(t).corner)
+                  .cursor_pointer()
                   .text_color(t.muted)
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
                   .active((s) => s.bg(t.pressed))

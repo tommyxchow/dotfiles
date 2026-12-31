@@ -95,6 +95,7 @@ export default class Pane extends View {
       .relative()
       .p(3)
       .rounded(shortCorner(t, 20))
+      .cursor_pointer()
       .text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .active((s) => s.bg(t.pressed))
