@@ -116,21 +116,21 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ## Lists and rows
 
-### What to read leads, and a colored chip names the kind
+### What to read leads, and one gray word says what a doc is
 
 ![The three homepage options, all picked and joined](design-picks/homepage.webp)
 
 - **Won:** 159, all three options joined. Docs worth reading lead, each has a colored chip, and a switch groups them by kind. 12/31, 38a: that switch is in ⋯ now, as Group docs, since it's pressed about once a month.
 - **Lost:** the kind as a plain word, and one flat list of everything unread. An icon per kind lost in an earlier round.
 - **Why:** "i like the colored chips tho too, and having an option to group or have that grouped view would be cool nice too. so maybe all combined then?" The redesign swapped the chip for a thin bar and a word, and I "kinda missed the before chips felt more readable". 261a settled it: the chips stay.
-- **And** (12/31): where the work stands is a plain word beside the chip, since a chip only names a kind. Posts got a kind of their own, in the lime between the plan's green and the guide's yellow.
+- **The chips went** (12/31): "lowkey chips feel off weirde now idk. too much in there in the middle too much noise or something". 54 of the newest 60 docs are plans, so nearly every chip said the same. A row has one gray word before its time at most: where its work stands while that's under way, else its kind, and a plan says nothing. The colors stay on the headings by kind. Posts got a kind of their own, in the lime between the plan's green and the guide's yellow.
 - **Source:** 12/20, `docs-cards`. Live.
 
 ### One quiet line under a title
 
 ![A row with one line under its title, beside the older row with up to three](design-picks/rows.webp)
 
-- **Won:** 166a, one line under the title. 167a, always the clock time. Every summary starts right under its title since 12/31: "I feel like the second line especially is kind of hard to scan… it should be just a straight line down when I scan things". The session's name started that line from 12/24, and stood at its right end before. Now it's on the row's card, and its animal stands under the dot. The right end says only what some rows have: another project than most, and how many pictures are new. The kinds stand in one column before the times, and a doc that changed since I read it says what's new first.
+- **Won:** 166a, one line under the title. 167a, always the clock time. Every summary starts right under its title since 12/31: "I feel like the second line especially is kind of hard to scan… it should be just a straight line down when I scan things". The session's name started that line from 12/24, and stood at its right end before. Now it's on the row's card, and its animal stands under the dot. The right end says only what some rows have: another project than most, and how many pictures are new. The words before the times end on one edge, and a doc that changed since I read it says what's new first.
 - **Lost:** up to three lines in mixed sizes and grays, small text on a line of its own, and "12m ago".
 - **Why:** three lines "feels a bit too much tbh and like the different colors font sizes and the different casings all look a bit too much too inconsistent noisy messy". One bare line was too little the day before: "all one line feels a bit too compact".
 - **Source:** 12/20, `docs-cards`, and 12/24, `row-order`. Live.
@@ -387,7 +387,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 260a, today's heading with the totals moved to the right edge and no line. 262a, "Nothing needs you" at full size with a bolder check.
 - **Lost:** 185a's big count with a line running across, and its arc in a small card. The other options lost too: the big count with no line, and a count of what shipped under the all-clear.
 - **Why:** "still just not really a fan of that header with border/divider thing you're doing in various places". On the arc: "i kinda like miss the checkmark tho a bit maybe?"
-- **Also won:** 261a, a filled chip for a doc's kind. A chip means a kind and nothing else, so the number beside a title stays plain text.
+- **Also won:** 261a, a filled chip for a doc's kind, until 12/31, when the chips went. The number beside a title stays plain text.
 - **Source:** 12/21, `style-sheet/before-after.md`. Live in the sidebar and in Docs.
 
 ### An arc and a bookshelf were too much

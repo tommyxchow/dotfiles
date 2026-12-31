@@ -2633,7 +2633,7 @@ test("a task's folder opens on its docs and stays open after a reload, and what 
   assert.match(list(), /Everything elseToday3/, "the one day under it has the count, so it isn't said twice");
   assert.match(
     text(find(draw(), folder)),
-    /^Nav plan2Plan.*Text\.$/,
+    /^Nav plan2\d+:.*Text\.$/,
     "a folder is named by its newest doc, with how many it has and what that one says",
   );
   assert.equal(find(draw(), `many-${PLANS}/nav`).tip, undefined, "a tooltip would only say it again");
@@ -3167,20 +3167,25 @@ const KINDS_OF = {
   "stars/stars.md": "# What the stars say\n\nVerdict: good.\n\nMostly type.\n",
 };
 
-test("a doc's row says where its work stands beside its kind, and follows it", async () => {
+test("a doc's row says one word before its time: where its work stands while that's under way, else its kind, and a plan nothing", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }),
     list = () => text(find(draw(), "docs-list")),
     { path } = docs.docs.find(({ key }) => key.endsWith("nav/plan.md"));
-  assert.doesNotMatch(list(), /In review|Merged/);
+  assert.doesNotMatch(list(), /In review|Merged|Plan/);
+  assert.match(list(), /What the stars sayResearch/);
   for (const [stage, says] of [
     ["review", "In review"],
-    ["merged", "Merged"],
+    ["merged", ""],
   ]) {
     host.state.shared["tc.stages"] = { [path]: stage };
-    assert.match(list(), new RegExp(`Menus2${says}Plan`));
+    assert.match(list(), new RegExp(`Menus2${says}\\d+:`));
   }
+  const word = find(draw(), "docs-list"),
+    [kind] = findAll(word, (n) => text(n) === "Research" && style(n, "text_color"));
+  assert.equal(style(kind, "bg") ?? style(kind, "rounded"), undefined, "with no box");
+  host.state.shared["tc.stages"] = { [path]: "review" };
   docs.runCommand("press=view=kind", cx);
-  assert.match(list(), /MenusMerged/, "also where the heading names the kind");
+  assert.match(list(), /MenusIn review/, "also where the heading names the kind");
 });
 
 test("the ⋯ over the list groups its last part by day or by kind, and keeps the pick", async () => {
@@ -9991,7 +9996,7 @@ test("a doc that changed since you read it says what's new first in the list, an
   assert.doesNotMatch(card, /opens on hover|Checking it|Every row/, "nor what its row says");
 });
 
-test("the kinds on the page start at one edge, however long a row's time is", async () => {
+test("a word stands right before its own time, however long another row's time is", async () => {
   const { docs, draw } = await open(KINDS_OF, { ...here, shared: readAll }),
     DAY = 86400000,
     found = (of, name) =>
@@ -9999,14 +10004,10 @@ test("the kinds on the page start at one edge, however long a row's time is", as
   // Today's "3:40pm", and "Mon 3:40pm" in the week's.
   docs.docs.forEach((doc, i) => (doc.at = NOW - [0, 0, 3][i] * DAY));
   docs.unfolded.add("day:Last 7 days");
-  assert.equal(new Set(found(/^(Plan|Research|Report)$/, "w")).size, 1);
-  const wide = docs.timesOf([NOW - 3 * DAY]);
-  assert.ok(wide > docs.timesOf([NOW]));
-  assert.deepEqual(
-    found(/^(\w{3} )?\d+:\d\d[ap]m$/, "min_w"),
-    [wide, wide],
-    "a row for the nav folder, and one for the stars",
-  );
+  assert.deepEqual(found(/^(Research|Report)$/, "w"), [], "each is only as wide as it is");
+  const [nav, stars, ...others] = found(/^(\w{3} )?\d+:\d\d[ap]m$/, "min_w");
+  assert.deepEqual([stars, others], [nav, []], "a row for the nav folder, and one for the stars");
+  assert.ok(nav < 60, "no row keeps room for another's longer time");
 });
 
 test("a card shows the top of a tall picture as wide as the card, and a small one whole", async () => {

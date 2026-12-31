@@ -1508,7 +1508,11 @@ const ROWS = {
       ["Small", letterBox(t, "l4", "b", false, SMALL_LETTER)],
     ]),
     part("Kind of doc", (t) =>
-      KIND_DOCS.map((doc) => [aboutOf(doc).kind.many, DocsMod.prototype.chip.call(null, t, doc)]),
+      // A plan says nothing, as most docs are one.
+      KIND_DOCS.map((doc) => [
+        aboutOf(doc).kind.many,
+        DocsMod.prototype.tag.call(DocsMod.prototype, t, doc)?.el ?? div(),
+      ]),
     ),
     part("Git", (t) => [
       ...["A", "M", "D", "R", "U"].map((status) => [status, div().text_color(statusColor(status, t)).child(status)]),
