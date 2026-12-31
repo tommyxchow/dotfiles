@@ -81,7 +81,7 @@ export function statusWords(
   t,
   id,
   { state, steps, since = null, began = null, quiet = "" },
-  { width = STATUS_PX, now = Date.now(), mark = true } = {},
+  { width = STATUS_PX, now = Date.now(), mark = true, turned = false } = {},
 ) {
   const byStep = whereIn(steps, state),
     { name, isOn } = byStep ?? { name: stateName(state) ?? "", isOn: false },
@@ -106,7 +106,7 @@ export function statusWords(
             .w(MARK)
             .flex_none()
             .justify_center()
-            .children([stateMark(t, state)].filter(Boolean)),
+            .children(turned ? [] : [stateMark(t, state)].filter(Boolean)),
         ),
       )
       // Quieter than the agent's name, so a list reads down its names.
@@ -126,7 +126,12 @@ export function statusWords(
 }
 
 // Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
-export const statusBlock = (t, id, { state, steps, since, began, now }, { width = STATUS_PX, line = 18 } = {}) =>
+export const statusBlock = (
+  t,
+  id,
+  { state, steps, since, began, now },
+  { width = STATUS_PX, line = 18, turned = false } = {},
+) =>
   v_flex()
     .id(`status-block-${id}`)
     .w(width)
@@ -135,14 +140,14 @@ export const statusBlock = (t, id, { state, steps, since, began, now }, { width 
       h_flex()
         .h(line)
         .items_center()
-        .child(statusWords(t, id, { state, steps, since, began }, { width, mark: !steps })),
+        .child(statusWords(t, id, { state, steps, since, began }, { width, mark: !steps, turned })),
     )
     .when(Boolean(steps), (el) =>
       el.child(
         h_flex()
           .h(line)
           .items_center()
-          .child(stepLine(t, id, steps, now, width)),
+          .child(stepLine(t, id, steps, now, width, { ring: !turned })),
       ),
     );
 
@@ -333,13 +338,12 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
     );
 }
 
-// The ring that turns, alone on the place `stepLine` has it, or null where nothing works. Herdr turns one cheaply only in a panel's own view, so a
-// list whose rows are views of their own draws this over each row. `held` is the ring as it stands while rows pass each other.
-export function stepRing(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES, held = false } = {}) {
+// Where `stepLine` has the ring that turns, as { x, px }, its middle from the line's left and how wide it is, or null while nothing turns there.
+export function ringAt(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
   const size = large ? LARGE : SMALL,
     { on, isHere } = marksOf(steps, now),
     shipped = !steps.some((step) => step.at === "now");
-  if (isStill() || !canTurn(t)) return null;
+  if (isStill()) return null;
   // Asked whatever the state, so work that starts on a new step is known to have come from another. Meanwhile the row's own ring slides there.
   const walking = (t.motion?.walks?.(`turns-${room}-${id}`, shipped ? "shipped" : on, policy) ?? HELD) !== HELD;
   if (now !== "working" || !isHere) return null;
@@ -347,12 +351,23 @@ export function stepRing(t, id, steps, now, room = ROW_PX, { large = false, poli
     t.motion.drawAfter((policy.delay ?? 0) + policy.duration);
     return null;
   }
-  return div()
-    .id(`turns-${room}-${id}`)
-    .absolute()
-    .left(middleOf(on, room, size) - size.now / 2)
-    .top((size.box - size.now) / 2)
-    .child(turningRing(stateColor(t, now), size.now, held));
+  return { x: middleOf(on, room, size), px: size.now, top: (size.box - size.now) / 2 };
+}
+
+// The ring that turns, alone on the place `stepLine` has it, or null where nothing works. Herdr turns one cheaply only in a panel's own view, so a
+// list whose rows are views of their own draws this over each row. `held` is the ring as it stands while rows pass each other.
+export function stepRing(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES, held = false } = {}) {
+  if (!canTurn(t)) return null;
+  const at = ringAt(t, id, steps, now, room, { large, policy });
+  return (
+    at &&
+    div()
+      .id(`turns-${room}-${id}`)
+      .absolute()
+      .left(at.x - at.px / 2)
+      .top(at.top)
+      .child(turningRing(stateColor(t, now), at.px, held))
+  );
 }
 
 // The right end of an agent's first line: its five steps in `room` px, or with none known its state's mark alone, where the last of the five would be.
@@ -397,9 +412,10 @@ function ciMark(t, el, state, { size, ink, green, plain, icon, quiet }) {
   return el.bg(color).child(icon(`mods/tc-side/${sign}.svg`, ink));
 }
 
+export const columnsRoom = (column) => (STEPS.length - 1) * column + LARGE.box;
 // The large ones in a table: every mark is at the left of its column, `column` px wide, and `columnNames` has each name centered
 // over it. `each` can add to a step's own place, like a tooltip, since a mark alone is small to point at.
-export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each = null } = {}) {
+export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each = null, turned = false } = {}) {
   return div()
     .relative()
     .w(STEPS.length * column)
@@ -409,7 +425,7 @@ export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each 
       h_flex()
         .h(tall)
         .items_center()
-        .child(stepLine(t, id, steps, now, (STEPS.length - 1) * column + LARGE.box, { large: true })),
+        .child(stepLine(t, id, steps, now, columnsRoom(column), { large: true, ring: !turned })),
     )
     .when(Boolean(each), (el) =>
       el.children(

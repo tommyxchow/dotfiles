@@ -204,7 +204,7 @@ const CELLS = {
       ? words(t, `doing-${row.id}`, says, column).text_color(row.state === "wrong" ? stateWords(t, "wrong") : t.muted)
       : div(),
   // Its state in the words its card has, and then its step.
-  step: (t, row, column) => {
+  step: (t, row, column, { turned }) => {
     const name = stepBesideState(row),
       loud = row.state === "blocked" || row.state === "wrong",
       says = stateName(row.state) ?? "",
@@ -218,7 +218,7 @@ const CELLS = {
           .w(ICON)
           .flex_none()
           .justify_center()
-          .children([stateMark(t, row.state, true)].filter(Boolean)),
+          .children(turned ? [] : [stateMark(t, row.state, true)].filter(Boolean)),
       )
       .child(
         words(t, `step-${row.id}`, says, { wide: column.wide - ICON - 6 }).text_color(
@@ -304,6 +304,23 @@ function headings(t, columns, sort, pick) {
     );
 }
 
+// Where the page turns the ring of each row at work, from the corner of the table. Over the rows are the headings, 28 high, a group by its project
+// takes 36 (20 and its room), and a row is 1 more than `high` for the rule over it.
+function turningIn(groups, byProject, columns, high) {
+  const at = columns.findIndex(({ id }) => id === "step"),
+    x = columns.slice(0, at).reduce((sum, { wide }) => sum + wide + GAP, 0) + ICON / 2,
+    spots = [];
+  let top = 28;
+  for (const group of groups) {
+    if (byProject) top += 36;
+    for (const agent of group.agents) {
+      if (agent.state === "working") spots.push({ key: `work-${agent.address}`, x, y: top + 1 + high / 2 });
+      top += 1 + high;
+    }
+  }
+  return Object.assign(spots, { high: top });
+}
+
 export function table(t, view) {
   const { crew, at, clicks } = view,
     now = Date.now(),
@@ -316,7 +333,9 @@ export function table(t, view) {
     groups = inGroups({ ...crew, was: sorted(crew.was, sort, crew.at) }, view.byProject, sort),
     two = !columns.some(({ id }) => id === "doing"),
     compact = !columns.some(({ id }) => id === "project"),
-    { rule } = lookOf(t);
+    { rule } = lookOf(t),
+    high = two ? TALL_TWO + 18 : compact ? TALL_TWO : TALL;
+  view.turns?.spot("table", () => turningIn(groups, view.byProject, columns, high), t.motion?.cx);
   const pick = (id, cx) => {
     const { id: by, down } = pressed(sort, id);
     localStorage.setItem(SORT, `${by} ${down ? "down" : "up"}`);
@@ -339,12 +358,20 @@ export function table(t, view) {
               .border_color(rule)
               .child(
                 pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
-                  .h(two ? TALL_TWO + 18 : compact ? TALL_TWO : TALL)
+                  .h(high)
                   .gap(GAP)
                   .items_center()
                   .children(
                     columns.map((column) =>
-                      cell(column).child(CELLS[column.id](t, row, column, { now, says, compact, under })),
+                      cell(column).child(
+                        CELLS[column.id](t, row, column, {
+                          now,
+                          says,
+                          compact,
+                          under,
+                          turned: view.turns?.has(`work-${row.id}`),
+                        }),
+                      ),
                     ),
                   ),
               );

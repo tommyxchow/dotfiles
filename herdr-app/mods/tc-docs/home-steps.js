@@ -12,9 +12,9 @@ import { textPx } from "./shared/lines.js";
 import { leftOut, placeOf } from "./shared/projects.js";
 import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
-import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
+import { columnNames, columnsRoom, ringAt, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
+import { RING, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
 import { isLoud, taskWords, whoWords } from "./shared/names.js";
 import { inLine, namesOf } from "./shared/who.js";
@@ -55,7 +55,7 @@ const MEDIUM = 1.04; // How much wider the weight of a name is than plain words,
 const AFTER_STEPS = 16; // Between the last column and how it stands, so the two don't touch.
 // A mark under each of the table's columns, joined. A skipped one says why on hover, Shipped what CI came to, and the one it's at how long it's been. With no step known it says so,
 // since five empty marks would read as none of them done. Its state's mark goes with its words, clear of all five headings.
-const stepsOf = (t, row, step, now) =>
+const stepsOf = (t, row, step, now, turned) =>
   !row.steps
     ? h_flex()
         .w(STEPS.length * step)
@@ -66,13 +66,34 @@ const stepsOf = (t, row, step, now) =>
         .child("No steps")
     : stepColumns(t, row.id, row.steps, now, step, {
         tall: 20,
+        turned,
         each: ({ name, at, why, ci }, cell) => {
           const says = ci?.says ?? (at === "now" ? row.time : why && { title: `${name} skipped`, under: why });
           return cell.when(Boolean(says), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, says)));
         },
       });
 
-function line(t, row, columns, table, room, clicks) {
+// Where the page turns the ring of a row at work, from the corner of all the rows. `row` is its top there.
+function turningIn(t, row, top, columns, table, room) {
+  if (stepState(row.state, row.wrong) !== "working") return null;
+  const key = `work-${row.id}`,
+    lead = room - statusPx(room);
+  if (row.steps) {
+    const at = table
+      ? ringAt(t, row.id, row.steps, "working", columnsRoom(columns.step), { large: true })
+      : ringAt(t, row.id, row.steps, "working", statusPx(room));
+    // The table's line is at the middle of the row, the other's is the second of its two, 18 high each.
+    const y = top + (table ? TABLE_ROW / 2 : (TABLE_ROW - 36) / 2 + 27);
+    return at && { key, x: (table ? columns.name : lead) + at.x, y, px: at.px };
+  }
+  if (!table) return { key, x: lead + 7, y: top + TABLE_ROW / 2 }; // Before its words, in a slot 14 wide.
+  // Before what it says now, or under its icon where there's no room for that column.
+  if (columns.who > 0)
+    return { key, x: columns.name + STEPS.length * columns.step + AFTER_STEPS - ICON / 2 - 8, y: top + TABLE_ROW / 2 };
+  return { key, x: ICON / 2, y: top + (TABLE_ROW - 38) / 2 + 29 }; // The second line: 20, then 18.
+}
+
+function line(t, row, columns, table, room, clicks, turned = false) {
   const [stands, color] = nowOf(t, row),
     who = clicks.says(row.id) ?? stands,
     app = rowAnimal(t, { ...row.app, wears: row.wears }, row),
@@ -89,7 +110,7 @@ function line(t, row, columns, table, room, clicks) {
     where = cut && row.place ? row.place : row.where;
   const quiet = columns.who > 0 ? t.muted : color === t.muted ? t.dim : color;
   // Use the space before Now, or under the app icon on a narrower row, without shortening either line.
-  const mark = table && !row.steps && stateMark(t, row.state);
+  const mark = table && !row.steps && (turned ? div().size(RING) : stateMark(t, row.state));
   const marked = (words) =>
     mark
       ? h_flex()
@@ -173,12 +194,12 @@ function line(t, row, columns, table, room, clicks) {
     )
     .child(
       table
-        ? stepsOf(t, row, columns.step, at)
+        ? stepsOf(t, row, columns.step, at, turned)
         : statusBlock(
             t,
             row.id,
             { state: row.state, steps: row.steps, since: sinceOf(row), began: row.stepBegan, now: at },
-            { width: statusPx(room) },
+            { width: statusPx(room), turned },
           ),
     )
     .when(columns.who > 0, (e) =>
@@ -198,7 +219,7 @@ function line(t, row, columns, table, room, clicks) {
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
-export function steps(t, { crew, at, clicks, byProject, usual }) {
+export function steps(t, { crew, at, clicks, byProject, usual, turns }) {
   const rowOf = (agent, grouped) => {
       const project = agentProject(agent),
         place = !grouped && placeOf(project, false, usual),
@@ -206,7 +227,24 @@ export function steps(t, { crew, at, clicks, byProject, usual }) {
       return { ...agent, id: agent.address, where: place, place, hidden };
     },
     table = at.main >= TABLE_AT,
-    columns = table ? columnsOf(at.main) : { who: 0 };
+    columns = table ? columnsOf(at.main) : { who: 0 },
+    groups = inGroups(crew, byProject),
+    between = at.short ? SECTION_SHORT : SECTION;
+  const spots = () => {
+    const found = [];
+    let top = table ? 28 : 0; // The columns' names and the room under them.
+    for (const group of groups) {
+      top += 20; // Its heading.
+      for (const agent of group.agents) {
+        const one = turningIn(t, rowOf(agent, group.name), top, columns, table, at.main);
+        if (one) found.push(one);
+        top += TABLE_ROW;
+      }
+      top += between;
+    }
+    return Object.assign(found, { high: top - between });
+  };
+  turns?.spot("steps", spots, t.motion?.cx);
   return section(
     "steps",
     v_flex()
@@ -224,13 +262,16 @@ export function steps(t, { crew, at, clicks, byProject, usual }) {
       .child(
         v_flex()
           .when(table, (el) => el.pt(8))
-          .gap(at.short ? SECTION_SHORT : SECTION)
+          .gap(between)
           .children(
-            inGroups(crew, byProject).map((group) =>
+            groups.map((group) =>
               v_flex()
                 .child(groupHeading(t, group))
                 .children(
-                  group.agents.map((agent) => line(t, rowOf(agent, group.name), columns, table, at.main, clicks)),
+                  group.agents.map((agent) => {
+                    const row = rowOf(agent, group.name);
+                    return line(t, row, columns, table, at.main, clicks, turns?.has(`work-${row.id}`));
+                  }),
                 ),
             ),
           ),

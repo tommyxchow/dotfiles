@@ -6,6 +6,7 @@
 // line of the five steps (home-hq.js).
 
 import { div } from "gpui-kit";
+import { settings } from "herdr";
 import { h_flex, v_flex } from "gpui-base";
 import { goalOf } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -15,9 +16,9 @@ import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { inOnly, placeOf, projectOf } from "./shared/projects.js";
 import { TEXT, lookOf, textStyle } from "./shared/look.js";
-import { HELD, isStill, lifted, lit } from "./shared/motion.js";
-import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf } from "./shared/steps-view.js";
-import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
+import { HELD, LIFT, isStill, lifted, lit } from "./shared/motion.js";
+import { CHECKED_MS, STEPS_H, middleOf, ringAt, stepLine, whenOf } from "./shared/steps-view.js";
+import { LIVE, RING, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { WALK, character } from "./characters.js";
 import { reaches } from "./shared/figure.js";
 import { isLoud, nameRed, taskWords, whoWords } from "./shared/names.js";
@@ -25,6 +26,7 @@ import { namesOf } from "./shared/who.js";
 import { cloudAgents, cloudDoing, homeOf, inCloud, restSays } from "./home-cloud.js";
 import { hqCard } from "./home-hq.js";
 import { menuOf, openedCard } from "./home-opened.js";
+import { LOADED } from "./home-rings.js";
 import {
   agentProject,
   goTo,
@@ -66,7 +68,7 @@ const BESIDE = 9; // Between it and the words, which an animal is a little wider
 const CLEAR = 3; // Between its feet and the mark, which can stand a px over the line's box, or an × reads as part of them.
 
 // It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
-function walk(t, agent, room, view) {
+function walk(t, agent, room, view, turned = false) {
   const { address, steps, state, wrong } = agent,
     { size, under } = walkerOf(agent),
     body = hasMark({ ...agent.app, wears: agent.wears });
@@ -100,7 +102,7 @@ function walk(t, agent, room, view) {
           .absolute()
           .left(0)
           .bottom(0)
-          .child(stepLine(t, address, steps, stepState(state, wrong), room, { policy: WALK })),
+          .child(stepLine(t, address, steps, stepState(state, wrong), room, { policy: WALK, ring: !turned })),
       ),
     )
     .child(
@@ -317,18 +319,32 @@ function card(
                 .min_w(0),
         )
         // The step it stands on has its mark, and one agent has one ring.
-        .children([steps ? null : stateMark(t, state)].filter(Boolean))
         .children(
-          isSaid
+          steps ? [] : [view.turns?.has(id) ? div().size(RING).flex_none() : stateMark(t, state)].filter(Boolean),
+        )
+        // How wide what's said after the mark comes out places the ring the page turns there.
+        .children(
+          isSaid && !since
             ? []
             : [
-                div()
+                h_flex()
+                  .id(`tail-${LOADED}-${address}`)
                   .flex_none()
-                  .text_color(stateWords(t, state, t.muted))
-                  .child(stateName(state)),
+                  .gap(6)
+                  .on_size_change((size, cx) => view.turns?.measured(id, size.width / (settings().zoom ?? 1), cx))
+                  .children(
+                    isSaid
+                      ? []
+                      : [
+                          div()
+                            .flex_none()
+                            .text_color(stateWords(t, state, t.muted))
+                            .child(stateName(state)),
+                        ],
+                  )
+                  .when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))),
               ],
-        )
-        .when(Boolean(since), (e) => e.child(div().flex_none().text_color(lookOf(t).faint).child(since))),
+        ),
     )
     .when(Boolean(over), (e) =>
       e.child(
@@ -370,7 +386,7 @@ function card(
         .absolute()
         .left(AGENT_X)
         .bottom(AGENT_Y)
-        .child(walk(t, agent, width - 2 * AGENT_X, view)),
+        .child(walk(t, agent, width - 2 * AGENT_X, view, view.turns?.has(id))),
     )
     .when(Boolean(picture), (e) =>
       e.child(
@@ -470,6 +486,45 @@ function reads(view, agents) {
   view.pictures.want(agents, view.looks.cx);
   view.looks.want(agents, ({ address }) => view.cards.live(`home-${address}`) || view.cards.live(`crew-${address}`));
 }
+// Where the page turns the ring of each card at work, from the corner of all the cards, which stand in groups under a heading 20 high and 8 over
+// its own. `wides` and `tall` are each card's, across all groups. What an open card shows lies over the rows above or under its own, and a ring
+// would be drawn over that too, so while one is open only its row turns.
+function turningIn(t, view, groups, { across, wides, tall, laid }) {
+  const spots = [],
+    between = view.at.short ? SECTION_SHORT : SECTION;
+  let top = 0,
+    nth = 0,
+    opened = null; // The top of the row with a card open.
+  for (const agents of groups) {
+    let row = top + 20 + 8;
+    for (let i = 0; i < agents.length; i++, nth++) {
+      const agent = agents[i],
+        col = i % across,
+        id = `agent-${agent.address}`,
+        high = 2 * AGENT_Y + tall[nth];
+      if (col === 0 && i > 0) row += 2 * AGENT_Y + tall[nth - across] + AGENT_GAP;
+      const left = wides.slice(nth - col, nth).reduce((sum, wide) => sum + wide, 0) + col * AGENT_GAP;
+      if (view.cards.live(`home-${agent.address}`)) opened = row;
+      if (stepState(agent.state, agent.wrong) !== "working") continue;
+      const lift = t.motion?.has(`${id}-lift`) ? LIFT : 0;
+      if (agent.steps) {
+        const at = ringAt(t, agent.address, agent.steps, "working", wides[nth] - 2 * AGENT_X, { policy: WALK }),
+          end = row + high - AGENT_Y - STEPS_H; // The top of its steps' line, at the bottom of the card.
+        if (at) spots.push({ key: id, row, x: left + AGENT_X + at.x, y: end + at.top + at.px / 2 - lift, px: at.px });
+      } else {
+        const said = !laid[nth].isSaid || Boolean(sinceOf(agent, Date.now(), laid[nth].timed)),
+          tail = said ? view.turns.tails.get(id) : 0,
+          x = left + wides[nth] - AGENT_X - (tail ? tail + 6 : 0) - RING / 2;
+        if (tail !== undefined) spots.push({ key: id, row, x, y: row + AGENT_Y + LINE / 2 - lift });
+      }
+    }
+    if (agents.length) top = row + 2 * AGENT_Y + tall[nth - 1] + between;
+  }
+  return Object.assign(
+    spots.filter(({ row }) => opened === null || row === opened),
+    { high: top - between },
+  );
+}
 // The cards of each group, as wide in all of them, so they stand in the same columns.
 function grids(t, view, sections) {
   const { at } = view,
@@ -508,6 +563,8 @@ function grids(t, view, sections) {
         .rounded(lookOf(t).box)
         .bg(lookOf(t).card),
   );
+  const cut = { across, wides, tall, laid };
+  view.turns?.spot("cards", () => turningIn(t, view, groups, cut), t.motion?.cx);
   // One agent, or two where three fit, still fill the row.
   return groups.map((group) => h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(all.splice(0, group.length)));
 }

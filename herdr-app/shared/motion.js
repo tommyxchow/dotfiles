@@ -118,8 +118,8 @@ const CATCH_UP_MS = 3000;
 // How long a walk's policy stays past its end, since Herdr can start one late on a busy computer.
 const LATE_MS = 200;
 // How far a card or a menu travels as it comes, and a card as the pointer lifts it.
-const RISE = 6,
-  LIFT = 2;
+const RISE = 6;
+export const LIFT = 2;
 // Herdr animates a change and not a start, so what arrives is drawn a step away first. Two frames.
 export const NEXT = 32;
 // When a regular fold has finished opening, including its first draw and time to measure.

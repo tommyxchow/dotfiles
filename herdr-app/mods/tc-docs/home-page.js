@@ -336,11 +336,13 @@ export class HomePage {
         .concat(
           TIMELINE,
           [HOME, AGENTS].map((id) => `bar-${id}`),
+          "agents-head",
         ),
     );
     this.views.reserve = 1; // The next project's requests need a fresh view even when the page has no time left.
     if (cx) this.views.ahead(cx); // So each part has a draw of its own from the first one on.
     this.rings = new HomeRings((then) => this.onPage(then));
+    this.turns = new HomeRings((then) => this.onPage(then)); // The Agents page's.
     this.animals = new Map(); // Each drawing's top and bottom, counted up from the landscape's bottom.
     this.round = new Round();
     this.parts = new Map();
@@ -470,6 +472,7 @@ export class HomePage {
       this.rings.look(cx); // The page's bar moves it too, and says nothing.
       this.followFold(cx);
     }
+    if (id === AGENTS) this.turns.look(cx);
     // Times to go and the day's strip move on by the minute. Nobody pressed anything, so it waits its turn, and its parts come a few at a time.
     const minute = Math.floor(Date.now() / 60_000);
     if ((minute !== this.minute || this.isStale() !== this.staleDrawn) && hasRoom(motion)) {
@@ -1222,67 +1225,74 @@ export class HomePage {
     // One that waits on you is never out of sight without a word, whichever lane is shown.
     const stuck = view.team.filter(({ state }) => state === "blocked"),
       away = elsewhere(stuck, agentProject);
-    const both =
-        textPx("Agents", at.headline) +
-        24 +
-        textPx(START, TEXT) +
-        20 +
-        (any ? 24 + byProjectPx() + switchPx(VIEWS.map((one) => one.label)) : 0),
-      fits = both + 18 + textPx(stands, LEAD) <= room,
-      beside = this.rest.keep("agents-beside", fits, room),
-      line =
-        stands &&
-        div()
-          .id("agents-stand")
-          .min_w(0)
-          .when(beside, (e) => e.truncate())
-          .text_size(LEAD)
-          .text_color(t.muted)
-          .child(pretty(stands));
-    const name = div()
-        .flex_none()
-        .text_size(at.headline)
-        .line_height(1.2)
-        .map(textStyle.title)
-        .text_color(t.foreground)
-        .child("Agents"),
-      pick = h_flex()
-        .items_center()
-        .gap(12)
-        .flex_none()
-        .child(startButton(t))
-        .when(any, (el) =>
-          el.child(projectButton(t, view)).child(
-            switcher("agents-view", VIEWS, shown.id, t, (id, cx) => {
-              this.pick(id);
-              cx.notify();
-            }),
+    const head = (t) => {
+      const mine = this.within(t, view); // Its presses draw the page, where its own `cx` would draw the heading alone.
+      const both =
+          textPx("Agents", at.headline) +
+          24 +
+          textPx(START, TEXT) +
+          20 +
+          (any ? 24 + byProjectPx() + switchPx(VIEWS.map((one) => one.label)) : 0),
+        fits = both + 18 + textPx(stands, LEAD) <= room,
+        beside = this.rest.keep("agents-beside", fits, room),
+        line =
+          stands &&
+          div()
+            .id("agents-stand")
+            .min_w(0)
+            .when(beside, (e) => e.truncate())
+            .text_size(LEAD)
+            .text_color(t.muted)
+            .child(pretty(stands));
+      const name = div()
+          .flex_none()
+          .text_size(at.headline)
+          .line_height(1.2)
+          .map(textStyle.title)
+          .text_color(t.foreground)
+          .child("Agents"),
+        pick = h_flex()
+          .items_center()
+          .gap(12)
+          .flex_none()
+          .child(startButton(t))
+          .when(any, (el) =>
+            el.child(projectButton(t, mine)).child(
+              switcher("agents-view", VIEWS, shown.id, t, (id) =>
+                mine.onPage((cx) => {
+                  this.pick(id);
+                  cx.notify();
+                }),
+              ),
+            ),
           ),
-        ),
-      says = line ? [line] : [],
-      across = () => h_flex().gap(24).items_center().justify_between();
-    // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
-    const head = beside
-      ? across()
-          .child(
-            h_flex()
-              .items_baseline()
-              .gap(18)
-              .min_w(0)
-              .child(name)
-              .children(says.map((el) => onHeadline(el, at.headline))),
-          )
-          .child(pick)
-      : both <= room
-        ? v_flex().gap(4).child(across().child(name).child(pick)).children(says)
-        : v_flex()
-            .gap(12)
-            .items_start()
-            .child(v_flex().gap(4).min_w(0).child(name).children(says))
-            .child(pick.flex_wrap().max_w(room));
+        says = line ? [line] : [],
+        across = () => h_flex().gap(24).items_center().justify_between();
+      // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
+      return beside
+        ? across()
+            .child(
+              h_flex()
+                .items_baseline()
+                .gap(18)
+                .min_w(0)
+                .child(name)
+                .children(says.map((el) => onHeadline(el, at.headline))),
+            )
+            .child(pick)
+        : both <= room
+          ? v_flex().gap(4).child(across().child(name).child(pick)).children(says)
+          : v_flex()
+              .gap(12)
+              .items_start()
+              .child(v_flex().gap(4).min_w(0).child(name).children(says))
+              .child(pick.flex_wrap().max_w(room));
+    };
     // Only the Steps table reaches into the margins, where there's room for it to gain by. Its switch and the other sections stay put.
     const draw = (part) => {
-      if (part !== steps || at.full - room < WIDER_LEAST) return this.part(t, under, part, cx);
+      // The agents have their rings turned over them, by the box that's as wide as they are.
+      const turned = (el) => (el && part === shown.draw ? this.turns.over(t, part.name, el) : el);
+      if (part !== steps || at.full - room < WIDER_LEAST) return turned(this.part(t, under, part, cx));
       const wide = this.part(t, { ...under, at: { ...at, main: at.full } }, part, cx);
       return (
         wide &&
@@ -1291,42 +1301,53 @@ export class HomePage {
           .ml(at.edge - at.left)
           .w(at.full)
           .flex_none()
-          .child(wide)
+          .child(turned(wide))
       );
     };
+    const apart = at.short ? 12 : 20,
+      named = [hqRow, shown.draw, background, cloudRows, finished],
+      // What's over the agents is measured as one, which says where they start.
+      [hq, drawn, ...rest] = named.map(draw),
+      below = [...rest, this.part(t, under, loose, cx, ON_AGENTS)].filter(Boolean),
+      // The heading has a view of its own: its switch fades under the pointer, and beside a ring that turns, that has Herdr lay out the whole page.
+      top = [
+        this.views.part(t, "agents-head", head, div().w_full().flex_none()),
+        ...(away
+          ? [
+              h_flex().child(
+                hung(
+                  awayButton(
+                    t,
+                    "agents-elsewhere",
+                    `${away} ${here(stuck, agentProject).length === stuck.length - 1 ? "needs" : "need"} you`,
+                  ),
+                ),
+              ),
+            ]
+          : []),
+      ];
+    this.turns.at = {
+      top: view.top,
+      gap: 0,
+      height: view.height,
+      from: () => this.scrolls.get(AGENTS).offset().y,
+      parts: ["agents-over", shown.draw.name],
+    };
+    const column = (...children) => v_flex().w(room).flex_none().children(children.filter(Boolean)),
+      // While the bars are up they stand for HQ's row too.
+      waits = Boolean(waiting.wait && !waiting.wait.over),
+      over = column(v_flex().gap(apart).pb(apart).children(top), !waits && hq && v_flex().pb(SECTION).child(hq)),
+      lower = column(waits && hq, drawn, ...below).gap(SECTION);
     return v_flex()
       .w(room)
-      .gap(at.short ? 12 : 20)
-      .child(head)
-      .when(Boolean(away), (page) =>
-        page.child(
-          h_flex().child(
-            hung(
-              awayButton(
-                t,
-                "agents-elsewhere",
-                `${away} ${here(stuck, agentProject).length === stuck.length - 1 ? "needs" : "need"} you`,
-              ),
-            ),
-          ),
-        ),
-      )
+      .flex_none()
+      .child(this.turns.over(t, "agents-over", over))
       .child(
-        v_flex()
-          .gap(SECTION)
-          .children(
-            [
-              ...[hqRow, shown.draw, background, cloudRows, finished].map(draw),
-              this.part(t, under, loose, cx, ON_AGENTS),
-            ].filter(Boolean),
-          )
-          .map((el) =>
-            waiting.wait
-              ? waiting.wait
-                  .around("work-loading", el, () => rowBars(t, { pad: 0, rows: 3, tall: 2 * LINE_HIGH }))
-                  .when(!waiting.wait.over, (rows) => rows.h(6 * LINE_HIGH))
-              : el,
-          ),
+        waiting.wait
+          ? waiting.wait
+              .around("work-loading", lower, () => rowBars(t, { pad: 0, rows: 3, tall: 2 * LINE_HIGH }))
+              .when(!waiting.wait.over, (rows) => rows.h(6 * LINE_HIGH))
+          : lower,
       );
   }
 
@@ -1369,7 +1390,7 @@ export class HomePage {
         id === AGENTS && this.byProject, // On Home only the agents section changes. Its own news covers that.
         only(),
       ].join(" "),
-      together: id === HOME ? this.rings.changed().map((part) => this.viewId(part)) : [],
+      together: (id === HOME ? this.rings : this.turns).changed().map((part) => this.viewId(part)),
     });
   }
   whole(
@@ -1472,6 +1493,7 @@ export class HomePage {
       height,
       top,
       rings: id === HOME ? this.rings : null,
+      turns: id === AGENTS ? this.turns : null,
       animals: this.animals,
       ...told,
       work,
@@ -1668,6 +1690,7 @@ export class HomePage {
           .track_scroll(scroll)
           .on_mouse_down("left", () => this.releaseRequest())
           .on_scroll_wheel((_e, cx) => {
+            if (id === AGENTS) return this.turns.soon(cx);
             if (id !== HOME) return;
             this.releaseRequest();
             if (this.fold || this.requestRoom) cx.timer.after(NEXT, (cx) => this.followFold(cx));

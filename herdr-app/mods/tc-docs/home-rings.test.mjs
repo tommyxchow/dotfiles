@@ -285,3 +285,17 @@ test("on a board the working column's name has its ring where the columns stand,
   assert.ok(!rings.has("board-name-working") && rings.has("one"), "only what went sideways");
   it.from = 0;
 });
+
+// Herdr rounds each row to whole pixels of the screen, so a part that only works its rows out comes out a little off, more the further down.
+test("a ring placed by working out the rows goes by how tall the part really came out", () => {
+  const rings = new HomeRings((then) => then()),
+    cx = { notify() {}, timer: { after() {} } };
+  rings.at = { top: 0, gap: 0, height: 2000, from: () => 0, parts: ["table"] };
+  rings.spot("table", () => Object.assign([{ key: "row", x: 8, y: 800 }], { high: 1000 }), cx);
+  rings.tall.set("table", 990);
+  rings.look(cx);
+  assert.deepEqual(
+    rings.on.map(({ y }) => y),
+    [792],
+  );
+});

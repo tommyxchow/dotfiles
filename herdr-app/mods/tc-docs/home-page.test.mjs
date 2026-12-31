@@ -21,6 +21,7 @@ import {
 } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { ringsIn } from "../../test/rings.mjs";
+import { dear, turning } from "../../test/turning.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -225,7 +226,13 @@ test("Today has its hours from the first draw, and nothing it would have to make
 });
 
 test("Agents reserves the first session rows before the sidebar knows who is working", async () => {
-  const page = await mod({ ...shared(CLEAR, null), justBegan: true });
+  const hq = { address: "t9", state: "live", labels: { "tc.agent": "hq" }, program: { ...claude, agent: true } };
+  const page = await mod({
+    ...shared(CLEAR, null),
+    justBegan: true,
+    terminals: [hq],
+    agents: [{ address: "t9", pane: "hq-pane" }],
+  });
   const advance = workTimers(page);
   delete host.state.shared[WORK];
   page.it.workWait.wait = null;
@@ -236,6 +243,7 @@ test("Agents reserves the first session rows before the sidebar knows who is wor
   advance(400);
   advance();
   assert.ok(page.at("work-loading-bars"));
+  assert.ok(find(page.at("work-loading"), "agents-hq"), "the bars stand for HQ's row too");
   host.state.shared[WORK] = { ...work(), at: Date.now() };
   assert.ok(page.at("work-loading-bars"));
   advance();
@@ -3113,6 +3121,69 @@ test("the Agents page has every agent under a heading by how it stands, in the s
     assert.deepEqual(heads(it), ["Waiting1"], view);
     host.state.shared["tc.home.work"] = { at: Date.now(), ...work([agent("waits", "waiting", { group: "working" })]) };
     assert.deepEqual(heads(it), ["Working1waiting"], view);
+  }
+});
+
+// "the spinners on the homepage are frozen" (Tommy, 12/25 and 12/30). In a view of its own a ring that turns has the whole page laid out at each step,
+// so the Agents page draws them over its parts, as Home does.
+test("each agent at work has one ring that turns in Cards, Steps and Table, over the parts and never in one", async () => {
+  const { setStill } = await import("../../shared/motion.js"),
+    all = [
+      agent("steps", "working"),
+      agent("none", "working", { steps: null, since: Date.now() }),
+      agent("over", "done"),
+    ];
+  for (const [view, width, rings] of [
+    ["cards", 1490, 3],
+    ["steps", 1920, 3],
+    ["steps", 800, 3],
+    ["table", 1920, 2], // The finished one has a check there.
+  ]) {
+    const page = await mod({ page: "agents", ...shared(CLEAR, work(all)), width, height: 1800 }),
+      { turns } = page.it,
+      said = () => `${view} at ${width}`;
+    localStorage.setItem("agents.view", view);
+    page.draw();
+    const sizes = (el) => findAll(el, (n) => n.handlers?.on_size_change && /^tail-/.test(n.elementId ?? ""));
+    for (const part of turns?.at.parts ?? []) turns.tall.set(part, 300);
+    const tails = sizes(page.draw());
+    assert.equal(tails.length, view === "cards" ? 1 : 0, said());
+    for (const el of tails) {
+      assert.match(el.elementId, /^tail-\d+-/, "Herdr says no size for an id it knew before a reload");
+      el.handlers.on_size_change({ width: 60 }, page.cx);
+    }
+    turns?.look(page.cx);
+    const drawn = page.draw(),
+      spun = turning(drawn).turns;
+    assert.deepEqual(spun.map(({ at, within }) => [at.startsWith("turns-") || at, within]).length, 2, said());
+    assert.deepEqual(dear(drawn), [], said());
+    // The rows of a wide Steps table reach past the page's column, and their rings with them.
+    if (view === "steps" && width === 1920) assert.equal(turning(find(drawn, "steps-wide")).turns.length, 2);
+    assert.equal(ringsIn(drawn), rings, `${said()}: one an agent, so no still one under those that turn`);
+    setStill(true);
+    try {
+      turns?.look(page.cx);
+      const still = page.draw();
+      assert.deepEqual(turning(still).turns, [], `${said()}: with less motion`);
+      assert.equal(ringsIn(still), rings, said());
+    } finally {
+      setStill(false);
+    }
+  }
+});
+
+// The heading is a view of its own, and a row's own `cx` draws only the row.
+test("a press on the Agents page's heading draws the whole page", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("works", "working")])) });
+  let ran = 0;
+  page.it.onPage = (press) => {
+    ran++;
+    press(page.cx);
+  };
+  for (const id of ["agents-view-steps", "agents-by-project"]) {
+    const before = ran;
+    page.click(id);
+    assert.ok(ran > before, id);
   }
 });
 

@@ -8,10 +8,10 @@ import { div, svg } from "gpui-kit";
 import { settings } from "herdr";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
-import { stateMark } from "./shared/work-states.js";
+import { stateColor, stateMark, turningRing } from "./shared/work-states.js";
 
 // In each box's id: Herdr doesn't say the size of one it knew before a reload.
-const LOADED = Date.now();
+export const LOADED = Date.now();
 const RING = 12,
   // The middle of a mark is this far in from the edge of its column, on either side.
   IN = 7;
@@ -43,6 +43,8 @@ export class HomeRings {
     this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
     this.tall = new Map(); // How tall each part is, by its name.
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
+    this.given = new Set(); // The parts `spot` was told of.
+    this.tails = new Map(); // By a ring's key, see `measured`.
     this.glints = new Map(); // Where the light on a part's ponds is, each { key, up, left } from its end.
     this.waits = Infinity; // When it looks next.
     this.told = []; // What `changed` compares with.
@@ -51,6 +53,19 @@ export class HomeRings {
     this.at = null; // Where the page is, as { top, gap, height, from() }.
     this.aimAt = null; // How far down the page the request it goes to is, at the last look, or null while that can't be told.
     this.follow = null;
+  }
+  // The rings of a part that isn't laid line by line: `make` gives them, each { key, x, y, px } from its corner, with `px` across where one isn't a
+  // mark's own size. With `high` on them, how tall the rows they were worked out by come to.
+  spot(part, make, cx) {
+    this.given.add(part);
+    this.spots.set(part, make);
+    this.soon(cx);
+  }
+  // How wide what stands after a mark came out, which says where the mark is.
+  measured(key, wide, cx) {
+    if (this.tails.get(key) === wide) return;
+    this.tails.set(key, wide);
+    this.soon(cx);
   }
   // Starts a part's draw. What it gives puts one thing under the last, with those of its marks that turn, each { key, mid, left, under }: `mid` is
   // how far its middle is under the thing's top, `left` is how far in its column starts, for one before the words, and `under` the ids of what
@@ -114,7 +129,7 @@ export class HomeRings {
           .join("\n"),
       { told, on } = this;
     this.told = on;
-    return [...this.parts.keys()].filter((part) => keys(told, part) !== keys(on, part));
+    return [...new Set([...this.parts.keys(), ...this.given])].filter((part) => keys(told, part) !== keys(on, part));
   }
   has = (key) => this.on.some((ring) => ring.key === key && !ring.isGlint);
   // One look for all that asks at once, and only one that finds a change draws the page.
@@ -154,8 +169,12 @@ export class HomeRings {
       if (tall === undefined) return found;
       const spots = this.spots.has(part) ? this.spots.get(part)(-under) : [];
       this.waitsFor ||= spots === null;
-      for (const { key, x, y } of spots ?? [])
-        if (under + y - RING / 2 >= top / 2 && under + y + RING / 2 <= height) found.push({ part, key, x, y });
+      // Rows worked out come to `high`. Herdr rounds each to the screen's pixels, so a ring goes by how tall the part came out.
+      const grown = spots?.high ? tall / spots.high : 1;
+      for (const { key, x, y: worked, px = RING } of spots ?? []) {
+        const y = worked * grown;
+        if (under + y - px / 2 >= top / 2 && under + y + px / 2 <= height) found.push({ part, key, x, y, px });
+      }
       for (const one of this.glints.get(part) ?? []) {
         const y = under + tall - one.up;
         if (y >= top / 2 && y <= height) found.push({ part, ...one, isGlint: true });
@@ -180,7 +199,8 @@ export class HomeRings {
       }
       under += tall + gap;
     }
-    return found;
+    // With less motion none turns, and each mark stays in its line.
+    return isStill() ? found.filter(({ isGlint }) => isGlint) : found;
   }
   // How far the part's bottom is from the window's top. Null until it's there and measured.
   endOf(name) {
@@ -227,17 +247,17 @@ export class HomeRings {
       .children(
         this.on
           .filter((ring) => ring.part === part && !ring.isGlint)
-          .map(({ key, up, left, x, y }) =>
+          .map(({ key, up, left, x, y, px = RING }) =>
             div()
               .id(`turns-${key}`)
               .absolute()
               .map((e) =>
                 x !== undefined
-                  ? e.left(x - RING / 2).top(y - RING / 2)
+                  ? e.left(x - px / 2).top(y - px / 2)
                   : (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)).bottom(up - RING / 2),
               )
-              .size(RING)
-              .child(stateMark(t, "working")),
+              .size(px)
+              .child(px === RING ? stateMark(t, "working") : turningRing(stateColor(t, "working"), px)),
           ),
       );
   }
