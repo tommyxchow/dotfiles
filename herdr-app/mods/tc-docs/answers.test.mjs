@@ -1322,6 +1322,127 @@ test("a doc moved during its send is marked sent where it went, and can't be sen
   assert.equal(kept.sending, null);
 });
 
+for (const how of ["opening another doc", "closing the page", "Send"])
+  test(`words typed in a doc that moved are kept with it by ${how}, also before the next draw`, async () => {
+    const page = await open(),
+      { docs, cx, files, sent } = page,
+      was = "~/.claude/plans/picks.md",
+      now = "~/.claude/plans/moved.md";
+    files["other.md"] = "# Other\n\nWords.\n";
+    await docs.load(cx);
+    await page.click(page.choice(0, "a"));
+    page.type(0, "Half a thought");
+    files["moved.md"] = files["picks.md"];
+    delete files["picks.md"];
+    await docs.load(cx);
+    if (how === "Send") await docs.answers.send(docs.doc(), cx);
+    else if (how === "closing the page") docs.close();
+    else docs.show("~/.claude/plans/other.md", cx);
+    await settle();
+    const kept = host.state.shared["tc.docs.answers"],
+      said = kept[now].said[page.q[0]];
+    assert.equal(said.note, "Half a thought");
+    assert.notEqual(kept[was]?.said[page.q[0]]?.note, "Half a thought");
+    assert.equal(Boolean(said.sent), how === "Send");
+    assert.equal(sent.filter((args) => args.join(" ").includes("Half a thought")).length, how === "Send" ? 1 : 0);
+  });
+
+test("a Send has the choice and the words from before and after a move the page hasn't read yet", async () => {
+  const page = await open(),
+    { docs, cx, sent } = page,
+    { write } = await import("./shared/one-read.js"),
+    was = "~/.claude/plans/picks.md",
+    now = "~/.claude/plans/moved.md";
+  page.type(0, "Half a thought");
+  const all = host.state.shared["tc.docs.answers"];
+  write("tc.docs.answers", { ...all, [now]: all[was] });
+  write("tc.docs.moved", { [was]: now }); // As another page saw it.
+  await page.click(page.choice(0, "b"));
+  await docs.answers.send(docs.doc(), cx);
+  await settle();
+  const words = sent.map((args) => args.join(" ")).join("\n");
+  assert.match(words, /20b/);
+  assert.match(words, /Half a thought/);
+});
+
+test("at random: words typed in a doc that moves are kept with it or sent, whatever you press between", async () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const { random } = await import("../../random.mjs"),
+      next = random(seed),
+      under = (n) => Math.floor(next() * n),
+      page = await open(),
+      { docs, cx, files, sent } = page,
+      OTHER = "~/.claude/plans/other.md",
+      typed = new Map(),
+      did = [];
+    let at = "~/.claude/plans/picks.md",
+      read = true, // Whether the page has the doc where it is.
+      moves = 0;
+    const name = (key) => key.slice(key.lastIndexOf("/") + 1),
+      all = () => host.state.shared["tc.docs.answers"],
+      isHere = () => docs.doc()?.key !== OTHER,
+      load = async () => {
+        await docs.load(cx);
+        read = true;
+      };
+    files["other.md"] = "# Other\n\nWords.\n";
+    await load();
+    const second = new docs.constructor();
+    second.init(null, cx);
+    await settle();
+    const acts = {
+      type() {
+        if (!isHere()) return;
+        page.draw();
+        const q = page.q[under(2)],
+          note = [...docs.answers.notes.values()].find((one) => one.q.key === q),
+          words = `words ${did.length} of ${seed}`;
+        if (!note) return;
+        note.input.set_value(words);
+        note.input.listeners.change({}, cx);
+        typed.set(q, words);
+      },
+      async pick() {
+        const id = page.choice(under(2), "ab"[under(2)]);
+        if (isHere() && find(page.draw(), id)) await page.click(id);
+      },
+      async move() {
+        const to = `~/.claude/plans/moved-${++moves}.md`;
+        files[name(to)] = files[name(at)];
+        delete files[name(at)];
+        at = to;
+        // The page reads it itself, or another page does first.
+        if (under(2)) return load();
+        await second.load(cx);
+        read = docs.docs.some((doc) => doc.key === at);
+      },
+      load,
+      // Leaving in the moment a page has only heard of a move isn't here: its words stay behind.
+      go: () => read && docs.show(isHere() ? OTHER : at, cx),
+      rest() {
+        for (const note of docs.answers.notes.values()) if (note.typed) note.typed -= 60_000;
+        docs.answers.rest(docs.doc());
+        docs.answers.tick(docs.doc());
+      },
+      send: () => isHere() && docs.answers.send(docs.doc(), cx),
+    };
+    for (let i = 0; i < 25; i++) {
+      const what = Object.keys(acts)[under(7)];
+      did.push(what);
+      await acts[what]();
+      await settle();
+    }
+    await load();
+    docs.close();
+    const went = sent.map((args) => args.join(" ")).join("\n");
+    for (const [q, words] of typed)
+      assert.ok(
+        all()[at]?.said[q]?.note === words || went.includes(words),
+        `seed ${seed}: "${words}" is gone after ${did.join(", ")}`,
+      );
+  }
+});
+
 test("the × of a page on half the window doesn't close it while its answers are going", async () => {
   const send = slow(),
     page = await open({

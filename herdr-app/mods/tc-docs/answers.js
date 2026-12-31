@@ -1495,6 +1495,9 @@ export class Answers {
 
   // Every mod draws again when shared state changes, so a note is kept once the typing rests.
   keepNotes(doc, rested = 0) {
+    // The page can have the doc where it moved to since the last draw, and its words would stay behind under the old name. Until the page has it
+    // there, they stay with the choices you press meanwhile, or a Send would leave one of the two out.
+    if (keyNow(doc.key) === doc.key) this.move();
     for (const q of questionsIn(doc)) {
       const note = this.notes.get(this.noteKey(doc, q));
       if (note?.typed && (!rested || isDue(note, rested))) this.keepNote(doc, q, note);
