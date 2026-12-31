@@ -1,22 +1,18 @@
-// The land the agents stand in on Home (home-agents.js): one landscape with the light, the colors and the blocks of the sidebar's hills, and no box around it. Each
-// row of steps is a ridge of its own with the names on the ground under it, and what's far off, the sky, the firs and the water, is behind the first. It comes
-// out of the page at its top and its sides and goes back into it at its foot. Between the agents is what each step is known by: a plan on a board, a house's
-// frame, a lookout, a gate, crates and a boat on the water. All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, so
-// none of it is worked out here and none of it moves.
+// The land the agents stand in on Home (home-agents.js): one landscape with the light, the colors and the blocks of the sidebar's hills. Each row of steps
+// is a ridge of its own with the names on the ground under it, and what's far off, the sky, the firs and the water, is behind the first. The ground is solid
+// from one ridge to the next, and ends on the column's own edges with a card's corners at its foot. Only the sky goes into the page, at its top.
+// Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. All of it is
+// pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, so none of it is worked out here and none of it moves.
 
 import { div, image } from "gpui-kit";
-import { isDark } from "./shared/look.js";
-import { across, at, box, down, solid } from "./shared/shapes.js";
+import { isDark, lookOf } from "./shared/look.js";
+import { at, box, down, footTips, solid } from "./shared/shapes.js";
 import { waterOf } from "./shared/animals.js";
 import { LAND_PICTURES, PONDS, landsOf, lightAt } from "./shared/sky.js";
 
 const { wide: WIDE, view: VIEW, ridge: RIDGE, city: CITY } = LAND_PICTURES,
   CELL = 2;
-// How far it goes past the column at either side, where it's on its way into the page.
-export const PAST = 36;
-const OVER = 28, // The same at its top, where there's no room for the whole sky.
-  UNDER = 20, // The most of it that goes on under the card, before what's next on the page.
-  SIDE = 72, // And how far that goes on over the column at either side, under whoever stands there.
+const SOFT = 28, // How far down the sky comes out of the page where a short one has no room for all of it.
   NEXT = 260, // Each row has another part of the ridge.
   SHADE = 28, // How wide the shadow under one is.
   STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
@@ -28,7 +24,7 @@ export const MARKS = {
   review: { wide: 16, high: 28, past: 8 },
   uat: { wide: 28, high: 24, past: 12 },
   "to-ship": { wide: 24, high: 18, past: 12 },
-  shipped: { wide: 20, high: 16, past: 24, isWater: true },
+  shipped: { wide: 20, high: 16, past: 40, isWater: true },
 };
 export const pastOf = (id) => MARKS[id]?.past ?? 0,
   roomPast = (id) => (MARKS[id]?.isWater ? MARKS[id].past : (MARKS[id]?.wide ?? 0));
@@ -60,20 +56,18 @@ export function ponds(t, all, now = Date.now()) {
 // Where the light moves on each pond, from its middle and its feet: over water nobody is in.
 export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
 // Whether what ends at `x` in the first row is over San Francisco, whose lights are too much to read a word on.
-export const isOverCity = (x, room, past = PAST) => x > room + past - CELL * CITY;
-// The landscape in a card `room` px wide, `past` px wider at each side and `tall` high. `rows` are { foot } for each row, how far down the card its ridge's foot is.
-// `steps` are { id, x, w, row } for each step's place, in the card's px, and `shades` { x, feet } of whoever stands on it. It has `sides` where the page
-// goes on beside it, and in a narrow pane it goes from one edge to the other.
-export function land(t, rows, steps, { room, tall, shades = [], sides = true, past = PAST, now = Date.now() }) {
+export const isOverCity = (x, room) => x > room - CELL * CITY;
+// The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its ridge's foot is.
+// `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
+export function land(t, rows, steps, { room, tall, shades = [], now = Date.now() }) {
   const dark = isDark(t),
     lights = lightsOf(t, now),
-    wide = room + 2 * past,
     first = rows[0].foot;
   const drawn = (name, shift, top, { up, down = 0 }) =>
     lights.map(([light, part]) =>
       image(`mods/tc-docs/land-${name}-${light}.png`)
         .absolute()
-        .left(wide - WIDE + shift)
+        .left(room - WIDE + shift)
         .top(top)
         .w(WIDE)
         .h(CELL * (up + down))
@@ -92,43 +86,25 @@ export function land(t, rows, steps, { room, tall, shades = [], sides = true, pa
         .h(high),
     ];
   };
-  const piece = (id, top, high) => div().id(id).absolute().left(-past).top(top).w(wide).h(high).overflow_hidden();
-  const over = first - CELL * VIEW.up, // How much of the sky there's no room for.
-    clear = at(t.background, 0),
-    ends = Math.min(rows.at(-1).foot + CELL * RIDGE.down, tall + UNDER);
+  const piece = (id, top, high) => div().id(id).absolute().left(0).top(top).w(room).h(high).overflow_hidden();
+  const over = first - CELL * VIEW.up;
   return [
     // It's behind the first ridge, and ends before the ground there is see-through.
     piece("crew-view", 0, first - STANDS).children(drawn("view", 0, over, VIEW)),
     ...(over < 0
-      ? [piece("crew-view-top", 0, OVER).child(solid(box(0, 0, wide, OVER, 0), down(t.background, clear)))]
+      ? [
+          piece("crew-view-top", 0, SOFT).child(
+            solid(box(0, 0, room, SOFT, 0), down(t.background, at(t.background, 0))),
+          ),
+        ]
       : []),
     ...rows.map(({ foot }, i) => {
       const top = foot - CELL * RIDGE.up;
-      return piece(`crew-land-${i}`, top, Math.min(CELL * (RIDGE.up + RIDGE.down), ends - top)).children(
-        drawn("ridge", (i * NEXT) % Math.max(1, WIDE - wide), 0, RIDGE),
+      return piece(`crew-land-${i}`, top, Math.min(CELL * (RIDGE.up + RIDGE.down), tall - top)).children(
+        drawn("ridge", (i * NEXT) % Math.max(1, WIDE - room), 0, RIDGE),
       );
     }),
-    // The picture ends by itself, but under a row with only names it has less room for that.
-    piece("crew-land-end", ends - 2 * UNDER, 2 * UNDER).child(
-      solid(box(0, 0, wide, 2 * UNDER, 0), down(clear, t.background)),
-    ),
-    ...(sides
-      ? [
-          // A pixel past the land at each side, or rounding can leave a line of it uncovered.
-          { left: -past - 1, fill: across(t.background, clear) },
-          { left: room - SIDE, fill: across(clear, t.background) },
-        ]
-      : []
-    ).map(({ left, fill }, i) =>
-      div()
-        .id(`crew-land-side-${i}`)
-        .absolute()
-        .left(left)
-        .top(0)
-        .w(past + SIDE + 1)
-        .h(ends)
-        .child(solid(box(0, 0, past + SIDE + 1, ends, 0), fill)),
-    ),
+    ...footTips(lookOf(t).box, t.background),
     ...shades.map(({ x, feet }) =>
       div()
         .absolute()

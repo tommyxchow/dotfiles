@@ -146,7 +146,6 @@ const NOT_ALONE = {
   OffRow: "over the whole window, only while a tab is dragged off its row",
   enlarges: "over a picture, only while a pointer is on it",
   firstIcon: "the icon of each row and heading in the sidebar's Lists",
-  topTips: "the round top of a pane under another, laid over its strip",
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   focusRing: "around each kind of text box, which are there with the keyboard in them",
   flare: "there only as something that failed comes in",

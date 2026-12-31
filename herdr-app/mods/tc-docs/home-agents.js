@@ -8,7 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
-import { GLINTS, MARKS, PAST, POND, isOverCity, land, pastOf, ponds, roomPast } from "./home-land.js";
+import { GLINTS, MARKS, POND, isOverCity, land, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -59,7 +59,7 @@ const OVER = 6,
   ASIDE = 7,
   EDGE = 8;
 // The sky over the names of the first steps, but on a short page.
-const AIR = 40;
+const AIR = 76;
 // The most rows a step stands in while all five are beside each other.
 const ROWS_MOST = 4;
 // How much further a title is from the names over it than from its own place, so it reads as what's under it.
@@ -440,8 +440,8 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
     );
 }
 
-// Over what its step is known by, which for one with nobody at the water is the boat, whose water goes on past the last place's end.
-function title(t, { id, name, x, y, w, all, project }, inside, first, past) {
+// Over what its step is known by, which for one with nobody at the water is the boat, whose water goes on toward the land's end.
+function title(t, { id, name, x, y, w, all, project }, inside, first) {
   if (project)
     return h_flex()
       .id(`hill-${id}`)
@@ -469,7 +469,7 @@ function title(t, { id, name, x, y, w, all, project }, inside, first, past) {
   const wide = Math.ceil(textPx(name, SMALL)) + 2,
     over = x + w < inside ? (POND - wide) / 2 : 0,
     left = !all.length && MARKS[id]?.isWater ? x + Math.max(0, Math.round(w - wide - over)) : x;
-  const isOver = y === first && isOverCity(AGENT_X + left + wide, inside + 2 * AGENT_X, past);
+  const isOver = y === first && isOverCity(AGENT_X + left + wide, inside + 2 * AGENT_X);
   return h_flex()
     .id(`crew-step-${id}`)
     .absolute()
@@ -506,8 +506,7 @@ export function bareLand(t, view, room, was) {
       ? { ...was, places: [], titles: was.titles.map(({ n, ...one }) => ({ ...one, all: { length: n } })) }
       : laidIn(standsAt([]), inside, lineOf()),
     over = above(short),
-    tall = over + line.tall + EDGE,
-    past = pastIt(view);
+    tall = over + line.tall + EDGE;
   return {
     tall,
     el: div()
@@ -515,7 +514,7 @@ export function bareLand(t, view, room, was) {
       .relative()
       .w(room)
       .h(tall)
-      .children(groundOf(t, view, room, line, { over, tall, past }))
+      .children(groundOf(t, view, room, line, { over, tall }))
       .child(
         div()
           .absolute()
@@ -523,20 +522,19 @@ export function bareLand(t, view, room, was) {
           .top(over)
           .w(inside)
           .h(line.tall)
-          .child(stepsOn(t, view, line, inside, past)),
+          .child(stepsOn(t, view, line, inside)),
       ),
   };
 }
 // As Home first opens, before its pictures are read (home-skeleton.js).
 const fadesIn = (el, its) =>
   its ? el.opacity(its.shows).transition("opacity", { ...FADE, delay: its.delay ?? 0 }) : el;
-const stepsOn = (t, view, line, inside, past) =>
+const stepsOn = (t, view, line, inside) =>
   fadesIn(div().id("land-steps").absolute().inset_0(), view.firstLand?.steps).children(
-    line.titles.map((step) => title(t, step, inside, line.titles[0].y, past)),
+    line.titles.map((step) => title(t, step, inside, line.titles[0].y)),
   );
-const pastIt = ({ at }) => Math.min(PAST, at.two ? at.gap / 2 : at.edge);
 // `shades` are of whoever stands on it.
-const groundOf = (t, view, room, line, { over, tall, past, shades = [] }) => {
+const groundOf = (t, view, room, line, { over, tall, shades = [] }) => {
   const row = lineOf();
   return land(
     t,
@@ -544,11 +542,10 @@ const groundOf = (t, view, room, line, { over, tall, past, shades = [] }) => {
     line.titles.map(({ id, x, y, w }) => ({
       id,
       x: AGENT_X + x,
-      w: x + w < room - 2 * AGENT_X ? w : w + AGENT_X + 8, // The water at the end goes on past the column's edge.
+      w: x + w < room - 2 * AGENT_X ? w : w + 8, // The water at the end goes on toward the land's edge.
       row: line.rows.indexOf(y + TITLE),
     })),
-    // With a column beside it the page ends halfway to that.
-    { room, tall, past, sides: view.at.two || view.at.edge > PAST, shades },
+    { room, tall, shades },
   );
 };
 
@@ -567,8 +564,7 @@ export function hqCard(t, view, room, doing) {
     speaks = (agent) => view.crew.spoke?.has(agent.address) ?? hasWords(agent),
     line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0, speaks),
     over = above(view.at.short),
-    tall = over + line.tall + EDGE,
-    past = pastIt(view);
+    tall = over + line.tall + EDGE;
   view.keepsLand?.(layOf(line, { room, short: view.at.short, grouped: Boolean(view.byProject) }));
   for (const { agent, y } of line.places) {
     const id = `crew-${agent.address}`,
@@ -588,7 +584,7 @@ export function hqCard(t, view, room, doing) {
     .top(over)
     .w(inside)
     .h(line.tall)
-    .child(stepsOn(t, view, line, inside, past))
+    .child(stepsOn(t, view, line, inside))
     .when(Boolean(grouped), (el) =>
       el.children(
         line.titles
@@ -712,7 +708,6 @@ export function hqCard(t, view, room, doing) {
       groundOf(t, view, room, line, {
         over,
         tall,
-        past,
         // Whoever swims has a pond there instead.
         shades: isBare
           ? []

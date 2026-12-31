@@ -40,7 +40,7 @@ export const skiesOf = ({ sky: { was, next, part }, dark }) =>
 // The pictures of Home's landscape (tc-docs/home-land.js, drawn by herdr-app/land-pictures.mjs): how wide, in px, and how many cells of 2px each goes up over
 // the foot of the row it's for and down under it.
 // `city` is how many cells from the right end San Francisco starts.
-export const LAND_PICTURES = { wide: 1400, city: 136, view: { up: 60 }, ridge: { up: 28, down: 54 } };
+export const LAND_PICTURES = { wide: 1400, city: 136, view: { up: 78 }, ridge: { up: 28, down: 90 } };
 // Which of them show, and how much of each, as the lights of the hours go over into one another like the skies do.
 export const landsOf = ({ was, next, part }) =>
   /** @type {[string, number][]} */ ([[was, Math.min(1, 5 * (1 - part))], ...(part ? [[next, part]] : [])]);

@@ -2,10 +2,10 @@
 // (`HOURS` and `SEASONS` in mods/tc-side/hills-bay.js), so the two are one place. `node herdr-app/draw-sky.mjs` makes them, and a test fails while they
 // differ from this. One of each for every light:
 //
-//   land-view-<light>.png    what's far off behind the first row: the sky, a ridge with firs, fog, and at its right end the bay with San Francisco
+//   land-view-<light>.png    what's far off behind the first row: the sky, which goes into the page at its top, a ridge with firs, fog, and at its right end the bay with San Francisco
 //                            beyond it, as hills-city.js has it for the sidebar too.
-//   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, which goes all
-//                            the way into the page's own color.
+//   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, solid down
+//                            to the next one.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
 //
 // All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-agents.js).
@@ -77,12 +77,17 @@ const FAR = (x) =>
   RIDGE = (x) => 27 + wave(x, [3.2, 160, 0.55], [2, 57, 0.1], [0.8, 23, 0]) - 20 * coast(x - 22),
   HILLS = (x) => 17 + wave(x, [2.6, 118, 0.2], [1.4, 43, 0.5]) - 6 * coast(x - 30);
 const CREST = (x) => 10 + wave(x, [0.9, 195, 0], [0.5, 82, 0.3]);
-// How many cells under its top the ground is all page.
-const SINKS = 58;
+// How many cells under its top the ground has the color it keeps, and how far that one goes into the dark, or toward white, so gray words read on it.
+const SINKS = 26,
+  QUIET = { night: 0.1, dawn: 0.34, day: 0.34, dusk: 0.34, light: 0.7 },
+  // How much light a dark window's ground has. It gets darker in its own green: gone into the dark like what's far off, it was a gray card.
+  GROUND = { night: 0.94, dawn: 0.36, day: 0.33, dusk: 0.46 },
+  // And how much of its own color it keeps in a light that has nearly none of it: in a red sun grass is brown.
+  KEEPS = { dusk: 0.5 };
 const SEA = 20,
   // Where the city's `x` of 0 is, so all of it but its last houses is clear of where the picture fades out.
   CITY = WIDE - LAND_PICTURES.city,
-  MOON = { x: CITY + 34, y: 45 };
+  MOON = { x: CITY + 34, y: 59 }; // Clear of the steps' names, in a narrow pane too.
 
 // The colors one light gives things, as the sidebar's hills have them (`seen` in hills-scene.js).
 function lightOf(name, calms = 1) {
@@ -228,7 +233,11 @@ function oaks(put, list, body, bright) {
 }
 
 function ridgeOf(name) {
-  const { hour, dark, seen, of, ...light } = lightOf(name),
+  const { hour, dark, seenIn, of, ...light } = lightOf(name),
+    seen = (color, ...how) =>
+      between(seenIn(color, ...how), rgb(color), dark ? (KEEPS[hour] ?? 0) : 0).map(
+        (n) => n * (dark ? GROUND[hour] : 1),
+      ),
     its = canvas(ridge.up, ridge.down),
     { put } = its;
   // Behind it a lower hill with its oaks, in the mist that lies in the hollow between the two.
@@ -256,7 +265,8 @@ function ridgeOf(name) {
     }
   oaks(put, clumps, body, bright);
   const crest = between(seen(grass, 0, false), seen(dry, 0), light.lamps ? 0.7 : 0.8),
-    low = between(seen(grass, 0), seen(grass, 0, false), dark ? 0.45 : 0.2);
+    low = between(seen(grass, 0), seen(grass, 0, false), dark ? 0.45 : 0.2),
+    foot = between(low, dark ? [0, 0, 0] : [255, 255, 255], QUIET[name]);
   for (let x = 0; x < WIDE; x++) {
     const edge = CREST(WIDE - 1 - x),
       top = Math.round(edge);
@@ -266,12 +276,19 @@ function ridgeOf(name) {
       put(
         x,
         y,
-        between(crest, low, within(down / 11)),
-        // On a light window half of it is gone by the first name, 12 cells down, or gray words would be hard to read on it.
-        (1 - soft(within((down - 3) / SINKS)) ** 0.62) * (dark ? 1 : 1 - 0.55 * soft(within((down - 2) / 9))),
+        // On a light window it's nearly there by the first name, 12 cells down.
+        between(between(crest, low, within(down / 11)), foot, soft(within((down - 2) / (dark ? SINKS : 11)))),
       );
     }
     put(x, top - 1, of(light.rim), hour === "night" ? 0.14 : 0.2);
+  }
+  // Loose strokes of grass, as in the sidebar's near meadow, so it's ground all the way down and no panel. Faint, for the words on them.
+  for (let i = 0; i < 520; i++) {
+    const at = chance(i, 31) * WIDE,
+      y = -5 - Math.floor(chance(i, 32) * (ridge.down - 6)),
+      isLit = chance(i, 33) > 0.4;
+    for (let on = 0; on < 3 + chance(i, 34) * 7; on++)
+      put(at + on, y, isLit ? crest : between(foot, seen(oak, 0, false), 0.5), dark ? 0.16 : 0.14);
   }
   for (let x = 0; x < WIDE; x += 2)
     if (chance(x, 12) > 0.6) {

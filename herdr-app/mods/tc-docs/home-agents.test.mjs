@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { nightTurns } from "../../shared/sun.js";
 import { find, findAll, host, kids, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { contrast } from "../../shared/look.js";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
@@ -367,45 +368,69 @@ test("the rows are one landscape with one sky, and each ridge's ground goes down
   }
 });
 
-test("the land goes past the column on both sides, also on the widest page, and never past a narrow pane", async () => {
+test("the land ends on the column's own edges, with its pictures under all of it and only round corners at its foot", async () => {
   const { SECTIONS } = await import("./home-page.js"),
-    { side } = SECTIONS;
-  SECTIONS.side = [];
+    { side } = SECTIONS,
+    all = [1800, 1490, 1100, 340].map((width) => [width, side]);
   try {
-    for (const [width, past] of [
-      [1800, 36],
-      [340, 20],
-    ]) {
+    for (const [width, beside] of [...all, [1800, []]]) {
+      SECTIONS.side = beside;
       const page = await home([agent("one")], { width }),
-        row = page.at("crew-land-0"),
-        wide = style(row, "w");
-      assert.equal(style(row, "left"), -past);
-      if (width === 1800) assert.equal(wide, 1296 + 72);
-      for (const image of [...pictures(row), ...pictures(page.at("crew-view"))]) {
-        const left = style(image, "left");
-        assert.ok(left <= 0 && left + style(image, "w") >= wide, nameOf(image));
+        ground = page.at("agents-land"),
+        room = style(ground, "w"),
+        pieces = findAll(ground, (n) => /^crew-(view|land-\d+)$/.test(n.elementId ?? ""));
+      for (const piece of pieces) {
+        assert.deepEqual([style(piece, "left"), style(piece, "w")], [0, room], `${piece.elementId} at ${width}`);
+        for (const image of pictures(piece)) {
+          const left = style(image, "left");
+          assert.ok(left <= 0 && left + style(image, "w") >= room, nameOf(image));
+        }
       }
+      const last = pieces.at(-1);
+      assert.equal(
+        style(last, "top") + style(last, "h"),
+        style(ground, "h"),
+        `the ground goes down to its foot at ${width}`,
+      );
     }
   } finally {
     SECTIONS.side = side;
   }
 });
 
-test("the land ends with the page's column where another stands beside it, and before what's next under it", async () => {
-  for (const width of [1100, 1490]) {
-    const page = await home([agent("one")], { width }),
-      { gap } = layoutOf(width, 1200),
-      row = page.at("crew-land-0"),
-      side = page.at("crew-land-side-1");
-    assert.equal(style(row, "left"), -gap / 2);
-    assert.equal(style(row, "left") + style(row, "w") - style(page.at("agents-land"), "w"), gap / 2, `at ${width}`);
-    // The fade covers a pixel more, since one that ended with the land left a line of it bare by rounding.
-    assert.equal(style(side, "left") + style(side, "w"), style(row, "left") + style(row, "w") + 1);
-    assert.equal(style(page.at("crew-land-side-0"), "left"), style(row, "left") - 1);
+test("the sky never ends in a line at its top: all of it is there, or it comes out of the page", async () => {
+  for (const [height, hasRoom] of [
+    [1200, true],
+    [500, false],
+  ]) {
+    const page = await home([agent("one")], { height }),
+      top = Math.min(...pictures(page.at("crew-view")).map((n) => style(n, "top")));
+    assert.equal(top >= 0, hasRoom, `at ${height}: ${top}`);
+    assert.equal(Boolean(page.at("crew-view-top")), !hasRoom);
   }
-  const low = await home([agent("one")], { width: 340 }),
-    end = low.at("crew-land-end");
-  assert.equal(style(end, "top") + style(end, "h") - style(low.at("agents-land"), "h"), 20);
+});
+
+test("gray and red words read on the ground at every hour, wherever a stroke of grass is under them", () => {
+  const themes = { dark: "tidy-dark", light: "tidy-light" },
+    seen = new Map();
+  for (const { name, its } of homePictures().filter(({ name }) => /ridge/.test(name))) {
+    const { colors } = JSON.parse(
+        readFileSync(
+          new URL(`../../themes/${themes[/light/.test(name) ? "light" : "dark"]}.json`, import.meta.url),
+          "utf8",
+        ),
+      ),
+      from = 2 * (LAND_PICTURES.ridge.up + 9); // Where the first name starts, 18px under their feet.
+    for (const words of ["muted", "error_words"]) {
+      let least = Infinity;
+      for (let at = 4 * its.width * from; at < its.data.length; at += 4 * 2) {
+        const under = `#${its.data.subarray(at, at + 3).toString("hex")}`;
+        if (!seen.has(colors[words] + under)) seen.set(colors[words] + under, contrast(colors[words], under));
+        least = Math.min(least, seen.get(colors[words] + under));
+      }
+      assert.ok(least >= 4.5, `${words} on ${name}: ${least.toFixed(2)}`);
+    }
+  }
 });
 
 test("Home has the sidebar's hour on a dark window, one going over into the next, and always daylight on a light one", () => {
@@ -759,7 +784,10 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
     if (pond) continue;
     const most = (y) => Math.max(...Array.from({ length: width }, (_, x) => data[4 * (y * width + x) + 3]));
     assert.ok(most(0) <= 2, `${name} has an edge at its top`);
-    if (/ridge/.test(name)) assert.ok(most(height - 1) <= 4, `${name} has an edge at its foot`);
+    if (!/ridge/.test(name)) continue;
+    // Solid from the names on, or the page would show through.
+    for (let at = 4 * width * 2 * ridge.up + 3; at < data.length; at += 4)
+      if (data[at] !== 255) assert.fail(`${name} is see-through`);
   }
 });
 
