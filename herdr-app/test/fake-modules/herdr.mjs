@@ -202,7 +202,7 @@ export const commands = () => host.state.commands ?? [];
 export const fonts = () => host.state.fonts ?? ["Allo TT", "Allo TT Tabular", "Nordwand Mono", "JetBrains Mono"];
 export const knownAgents = async () => host.state.knownAgents ?? [];
 export const placement = () => null;
-export const setWindowTitle = () => {};
+export const setWindowTitle = (title) => void (host.titles ??= []).push(title);
 export const setBadge = () => {};
 export const playSound = () => {
   host.sounds = (host.sounds ?? 0) + 1;

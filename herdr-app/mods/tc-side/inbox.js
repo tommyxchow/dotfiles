@@ -9,7 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { Waits, rowBars } from "./shared/waits.js";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { focused, layout, machines, readTextFile, run, settings, window } from "herdr";
+import { focused, layout, machines, readTextFile, run, setWindowTitle, settings, window } from "herdr";
 import { agents, terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
@@ -465,6 +465,7 @@ export class Inbox {
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
     this.named = new Map(); // The picks a push named, with when (picked.js).
     this.news = new Map(); // When each session last said what it did, by its name.
+    this.titled = null; // How many the window's title says. Not known at first, since it stays as the copy before a reload had it.
     this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
     this.opensPast = localStorage.getItem(OPEN) === "true"; // And Decided, as you left it.
     this.pastPressed = false; // From the press that opens it to the draw that has its rows.
@@ -598,7 +599,9 @@ export class Inbox {
         this.answering.bringBack(groups);
         this.holds();
         if (!loading() && this.board !== undefined) {
-          this.ring();
+          const answers = this.answers();
+          this.ring(answers);
+          this.titles(answers);
           this.sayRests();
           if (findNode(layout(), SIDEBAR.id)?.hidden) this.lightsAlone(cx);
         }
@@ -3282,8 +3285,18 @@ export class Inbox {
     ];
   }
   // What came in since the last look, which is also taken while the window is out of sight.
-  ring() {
-    this.rings.look(this.comes(this.answers()), asksSame);
+  ring(answers) {
+    this.rings.look(this.comes(answers), asksSame);
+  }
+  // The window's title, for the taskbar and Alt+Tab: the number at the heading, or Herdr's own name with none. It's also right behind another
+  // app, where you'd read it.
+  titles(answers) {
+    if (loading() || this.board === undefined) return; // Nothing is known to wait yet.
+    const { open, requests } = answers,
+      many = open + requests.length;
+    if (many === this.titled) return;
+    this.titled = many;
+    setWindowTitle(many ? count(many, "needs you", "need you") : null);
   }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
   celebrate(cx) {
@@ -3318,7 +3331,10 @@ export class Inbox {
     const stands = [needs, ...items.map(({ key }) => key)].join("|");
     if (stands === this.stands) return;
     this.stands = stands;
-    cx.timer.after(0, () => this.turned());
+    cx.timer.after(0, () => {
+      this.titles(answers);
+      this.turned();
+    });
   }
   // With the whole sidebar hidden nothing here is drawn, and the row of tabs still has the light.
   lightsAlone(cx) {

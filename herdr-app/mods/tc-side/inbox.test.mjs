@@ -38,6 +38,27 @@ test("one tool notice above the questions clears without a board edit", async ()
   assert.doesNotMatch(lines(), /Atlas needs/);
 });
 
+test("the window's title says how many things need you, by the Inbox's own number, and is set only as that changes", async () => {
+  const nav = "- 10. nav-menu: menu look (a, pick: three sections / b: one list).",
+    rule = "- 9. hq: save the rule (pick a: yes).",
+    boards = ["", nav, `${nav}\n${rule}`, ""];
+  let at = 0;
+  host.titles = [];
+  const { inbox, cx, ticks } = await open({
+      terminals: [{ address: "t1", state: "live", program: claude, labels: { "tc.agent": "hq" } }],
+      readTextFile: async (path) => (path.endsWith("/board.md") ? `## Needs you\n${boards[at]}\n` : null),
+    }),
+    tick = () => ticks.filter(({ ms }) => ms === 5000).forEach((one) => one(cx));
+  tick();
+  assert.deepEqual(host.titles, [null], "whatever the copy before a reload had it say");
+  for (at = 1; at < boards.length; at++) {
+    await inbox.load({ ...cx, sleep: async () => {} }); // A board that lacks a question is read twice.
+    tick();
+    tick();
+  }
+  assert.deepEqual(host.titles, [null, "1 needs you", "2 need you", null]);
+});
+
 test("without a new HQ file confirmed tool warnings last a day", async () => {
   let checkedAt = Date.now();
   const { inbox, cx, ticks } = await open({
