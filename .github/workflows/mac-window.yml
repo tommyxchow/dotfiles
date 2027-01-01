@@ -2,7 +2,7 @@ name: mac window
 
 # Our panels in the real Herdr window on a Mac, as pictures. A session starts it for a screen change with
 # `herdr-app/photos.sh mac <screen>`, which waits and brings them home, and it takes them all once a night.
-# Never on a push, since GitHub has few Macs. When none is free at night, the sidebar knows that isn't a failure. A name that starts with "mac" is one github-tests.mjs doesn't take for a line.
+# Never on a push, since GitHub has few Macs. github-tests.mjs checks queued jobs by runner label and ignores the ones waiting for a Mac.
 on:
   workflow_dispatch:
     inputs:

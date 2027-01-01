@@ -43,7 +43,6 @@ jobs:
         timeout-minutes: 18
         env:
           AT_ONCE: 4 # Most of a suite's time here is waiting, so four take little longer each than two.
-          BEFORE: ${{ github.event.before }}
 
   # With no Mac free for 15 minutes, GitHub gives up and calls the whole run failed,
   # and continue-on-error doesn't change that for a job that never started. So this
