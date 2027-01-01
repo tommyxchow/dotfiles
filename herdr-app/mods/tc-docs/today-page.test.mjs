@@ -1660,6 +1660,15 @@ test("a recap of any days has what was decided and what's open of each project, 
   assert.equal(p.docs.arriving.section, "#decided");
   assert.equal(p.docs.frontOn(p.docs.doc(p.its)), false);
 });
+test("a long title is whole on a recap's card and among its small things", async () => {
+  const long =
+      "A parcel that leaves late says so by itself on the order, in an email, on the card in the shop's window and on the last receipt the till printed",
+    [card] = RANGED.better,
+    small = ["b", "c", "d", "e"].map((id) => ({ id, title: `Plant ${id} has a page`, picture: shot(id) })),
+    words = async (better) => text((await ranged({ ...RANGED, better })).draw());
+  assert.ok((await words([{ ...card, title: long }, ...small.slice(0, 2)])).includes("the till printed"), "a card");
+  assert.ok((await words([card, ...small, { id: "f", title: long }])).includes("the till printed"), "a small thing");
+});
 test("on a recap the way back to the top is there once you're down, beside the rows where there's room", async () => {
   const p = await ranged(),
     top = () => find(p.draw(), "to-top"),

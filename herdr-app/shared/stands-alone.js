@@ -75,9 +75,13 @@ const WORK = "fix|fixes|commits?|patch|follow-up|refactor|rework|PR|pull request
       `(?:the|an?) [\\w-]+ (?:${WORK})(?= (?:is|are|was|were|has|have|went|landed)\\b)`, // "The footer fix is in".
       "(?:the|this|that) (?:changes?|rest|others?)(?= (?:is|are|was|were|has|have|went|goes|go|came|works?|also|now|in|on|for|to)\\b)",
       "\\w+ (?:it|them)", // "Press it", "Now it".
+      "each(?= (?:has|is|was|can(?! of)|gets|shows|says)\\b)", // Of what? "Each order has" says.
+      "(?:open|unfold|press|click|drag|point at|rest on) one(?! of\\b)",
     ].join("|")})\\b`,
     "i",
   ),
+  // "Tonight's orders" were another night's by then.
+  ITS_DAY = /\b(?:tonight|this (?:morning|afternoon|evening))\b/i,
   // What does it isn't said: "Has a page of its own", "Makes the cart open at once". "Links open in a tab" has one.
   NO_ONE = /^(?:is|are|was|were|has|had|can|could|will|would|does|did|went|came|got)\b/i,
   TO_WHAT = /^\w+ (?:the|a|an|your|its|their|every|what|when|where|which|who|how|why|whether|one|two|three|\d+)\b/i,
@@ -93,6 +97,11 @@ export function readsLater(words) {
   const said = (words ?? "").trim(),
     its = said.replace(AT_ITS_END, "");
   if (!/\S\s+\S/.test(its) || COMMIT.test(its) || (its !== said && its.split(/\s+/).length < LEAST)) return null;
-  const leans = GOES_ON.test(its) || POINTS_BACK.test(its.replace(/\.$/, "")) || isByNumber(its) || saysNotWhat(its);
+  const leans =
+    GOES_ON.test(its) ||
+    POINTS_BACK.test(its.replace(/\.$/, "")) ||
+    isByNumber(its) ||
+    ITS_DAY.test(its) ||
+    saysNotWhat(its);
   return leans ? null : its;
 }

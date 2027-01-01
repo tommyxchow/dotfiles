@@ -80,6 +80,7 @@ const CARDS = 5,
   NEXT = 3; // and of what comes next where there's no schedule.
 const CARD = "front-card"; // What the pointer is on, where that's a card.
 const READS = 760; // As wide as a line is read at.
+const WHOLE = 8; // Lines the longest title takes in the narrowest card. A recap has all of it, since nobody knows the rest weeks later.
 
 const set = (words) => pretty(curly(words));
 export const text = (t, words, px, color = t.foreground) =>
@@ -1044,7 +1045,7 @@ export class TodayFront {
   // What's better now: its picture, what it is, and what you can do. A press anywhere on it opens it.
   // `beside` has its words at the picture's side, for a lone one.
   card(on, one, i, wide, beside = false, high = Math.round(wide * SHAPE)) {
-    const { t, doc, follow, story } = on,
+    const { t, front, doc, follow, story } = on,
       id = `${CARD}-${i}`,
       isLit = Boolean(one.number) && this.lit([one]) !== null,
       to = one.web ?? one.link,
@@ -1086,13 +1087,17 @@ export class TodayFront {
               .gap(4)
               .when(Boolean(goes), lightsWords(t, `${id}-words`, { x: 8, y: 4 }))
               .when(isLit, (el) => el.bg(t.selected))
-              .child(text(t, within(one.title, typeSize.intro, words, 3), typeSize.intro).map(textStyle.title))
+              .child(
+                text(t, within(one.title, typeSize.intro, words, front.range ? WHOLE : 3), typeSize.intro).map(
+                  textStyle.title,
+                ),
+              )
               .children(one.says ? [text(t, within(one.says, typeSize.lead, words, 3), typeSize.lead, t.muted)] : []),
           ),
       );
   }
   small(on, small, wide) {
-    const { t } = on;
+    const { t, front } = on;
     return v_flex()
       .w(wide)
       .flex_none()
@@ -1104,7 +1109,7 @@ export class TodayFront {
             on,
             `front-small-${i}`,
             one,
-            text(t, within(one.title, typeSize.lead, wide, 2), typeSize.lead, t.muted),
+            text(t, within(one.title, typeSize.lead, wide, front.range ? WHOLE : 2), typeSize.lead, t.muted),
           ),
         ),
       );
