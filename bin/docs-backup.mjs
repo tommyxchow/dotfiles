@@ -365,7 +365,7 @@ function passedOver(files, lines, stop) {
         else if (out && !isPackage) stop(out, LINKS_BACK);
       } else if (stat?.isDirectory()) {
         const real = fs.realpathSync.native(at);
-        if (roots.some((root) => root === real || root.startsWith(real.replace(/[\\/]?$/, path.sep))))
+        if (roots.some((root) => relativeTo(real, root) !== undefined))
           return (
             isPackage ||
             stop(about[0], "links to a folder with a whole backup folder in it; remove the link or the line")
@@ -408,12 +408,23 @@ function linkTarget(at) {
     return path.resolve(path.dirname(at), fs.readlinkSync(at));
   }
 }
+// A local drive and a share can still spell the same folder differently
+// after realpath. Compare the folders themselves, in both directions.
+function relativeTo(root, target) {
+  const folder = fs.statSync(root, { bigint: true, throwIfNoEntry: false });
+  if (!folder?.isDirectory()) return;
+  let file = "";
+  for (let at = target; ; at = path.dirname(at)) {
+    const stat = fs.statSync(at, { bigint: true, throwIfNoEntry: false });
+    if (stat && stat.dev === folder.dev && stat.ino === folder.ino) return file;
+    if (path.dirname(at) === at) return;
+    file = file ? `${path.basename(at)}/${file}` : path.basename(at);
+  }
+}
 function backupName(target) {
-  // The target is resolved. Resolve the root too: a home can have two
-  // paths, for example through a junction or a Windows short name.
   for (const { tree, branch } of PARTS_HERE()) {
-    const file = path.relative(fs.realpathSync.native(tree), target).split(path.sep).join("/");
-    if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) continue;
+    const file = relativeTo(fs.realpathSync.native(tree), target);
+    if (file === undefined) continue;
     if (branch !== "state" || !file || STATE.some((root) => touches(root, file)))
       return file ? `${branch}/${file}` : branch;
   }
@@ -431,11 +442,20 @@ function checkLeftOut({ preview = false } = {}) {
     lines = [...requested, ...removed],
     rules = rulesNow(),
     files = listedFiles(lines),
+    guarded = [...lines, "docs/phone"],
     links = [];
+  if (!lines.length) {
+    const at = path.join(PARTS[0].tree, "phone");
+    if (entry(at)?.isSymbolicLink()) files.push({ name: "docs/phone", at, why: "a link" });
+  }
   const whichLine = (line) =>
-    numbers.has(line) ? `left-out line ${numbers.get(line)}` : "a line taken off the left-out list";
+    numbers.has(line)
+      ? `left-out line ${numbers.get(line)}`
+      : line === "docs/phone"
+        ? "the phone folder"
+        : "a line taken off the left-out list";
   for (const { name, at, why } of files) {
-    if (why !== "a link" || !lines.some((line) => touches(line, name))) continue;
+    if (why !== "a link" || !guarded.some((line) => touches(line, name))) continue;
     let target;
     try {
       target = linkTarget(at);
@@ -444,15 +464,15 @@ function checkLeftOut({ preview = false } = {}) {
       throw error;
     }
     const real = backupName(target);
-    // The old line still protects copies during the send that replaces it
-    // with the real path. The link itself can stay on disk.
-    for (const line of lines) {
+    if (phone(name) && PARTS_HERE().some(({ tree }) => relativeTo(target, fs.realpathSync.native(tree)) !== undefined))
+      throw new Error(`the phone folder ${LINKS_BACK}, so nothing was sent`);
+    for (const line of guarded) {
       if (!real || !touches(line, name)) continue;
       const resolved = throughLink(line, name, real);
-      if (removed.includes(line) && requested.some((current) => covers(current, resolved))) continue;
+      if (requested.some((current) => covers(current, resolved))) continue;
       throw new Error(`${whichLine(line)} ${LINKS_BACK}, so nothing was sent`);
     }
-    links.push([name, target]);
+    links.push([name, target, real]);
   }
   const stop = (line, what) => {
     throw new Error(`${whichLine(line)} ${what}, so nothing was sent`);
