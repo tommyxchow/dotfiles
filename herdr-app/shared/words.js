@@ -222,7 +222,9 @@ export class Words {
       if (marks[own[i]] & (TITLE | NAMED)) this.titled.add(own[i]);
       marks[own[i]] = 0;
     }
-    const now = { ...thing, no, own: its, sides, from: this };
+    // Search asks only whether a pair occurred. Long pages often repeat a phrase many times.
+    const pairs = sides.length > own.length ? new Int32Array(new Set(sides)) : sides;
+    const now = { ...thing, no, own: its, sides: pairs, from: this };
     this.things.set(thing.key, now);
     this.all[no] = now;
     this.when[no] = whenOf(now.at, no);

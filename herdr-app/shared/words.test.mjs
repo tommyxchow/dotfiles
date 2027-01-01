@@ -116,6 +116,17 @@ test("words side by side come before the same words far apart", () => {
   assert.deepEqual(titles(words, "raised lanes"), ["Together", "Apart"]);
 });
 
+test("a repeated phrase takes one place per distinct pair and is found at either end", () => {
+  const words = made([["Page", `first/line ${"bread oven ".repeat(1000)}last/word`]]);
+  assert.ok(words.all[0].sides.length <= 8, "repeated pairs are stored once");
+  for (const phrase of ["first/line", "bread/oven", "oven/bread", "last/word"]) {
+    assert.deepEqual(titles(words, phrase), ["Page"]);
+    assert.equal(look(phrase, [words]).isWhole, true);
+  }
+  assert.equal(look("last/line", [words]).isWhole, false);
+  assert.deepEqual(titles(words, "last/line"), ["Page"], "partial matches still show");
+});
+
 test("a number is found whole, and what hangs together stays together", () => {
   const words = made([
     ["Day", "Tested on 12/17"],
