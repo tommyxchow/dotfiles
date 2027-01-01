@@ -46,6 +46,7 @@ decide() {
 }
 
 plain="Write the merge as one plain command with the PR's number, like \`gh pr merge 12 --squash\`, in a call of its own"
+unclear="Couldn't tell which repo to check from the folder or a variable. Run the merge from a known folder or name the repo and PR, like \`gh pr merge 12 -R owner/repo --squash\`."
 
 # unparsed <ask or refuse> <why>: with no parse to go on, only text that looks
 # like a PR merge, or has gh as a word of its own before "merge", counts, since the
@@ -81,6 +82,8 @@ while IFS= read -r line; do
     first=false
   elif [ "$line" = indirect ]; then
     refuse "This merge uses an indirect command, so the PR can't be checked safely. $plain."
+  elif [ "$line" = unknown-repo ]; then
+    refuse "$unclear"
   else
     merges+=("$line")
   fi
@@ -122,10 +125,12 @@ for merge in "${merges[@]}"; do
       GH_HOST=* | GH_REPO=* | GH_TOKEN=* | GITHUB_TOKEN=* | GH_ENTERPRISE_TOKEN=* | GITHUB_ENTERPRISE_TOKEN=* | GH_CONFIG_DIR=*) env_words+=("$word") ;;
     esac
   done
-  # A cd to a folder that isn't there fails, so the merge never runs from it;
-  # the session's folder is the best guess left.
+  # A missing folder may be created by an earlier command. Don't guess its repo.
   dir=$(resolve "$cwd" "$cd_dir") || exit 1
-  [ -d "$dir" ] || dir="$cwd"
+  if [ ! -d "$dir" ]; then
+    [[ ( -n "$repo" && -n "$pr" ) || $pr =~ ^https?://[^/]+/[^/]+/[^/]+/pull/[0-9]+ ]] || refuse "$unclear"
+    dir="$cwd"
+  fi
   if [ -z "$pr" ]; then name="the current branch's PR"; else name="PR $pr"; fi
   if [ "$pr" = "?" ]; then
     refusals+=("couldn't tell which PR \`gh pr merge\` names, since it's a variable, so it couldn't check the body for a migration or release step. $plain")

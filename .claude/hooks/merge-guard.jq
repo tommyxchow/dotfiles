@@ -69,6 +69,7 @@ def given:
       | ($w | command_name) as $name
       | if ($w | length) == 0 or ($name | IN("export", "local", "declare", "typeset", "readonly")) then
           (if ($w | length) == 0 then $cmd else $w[1:] | map(unquote) end)[]
+          | select($name != "export" or contains("="))
           | capture("^(?<n>[A-Za-z_][A-Za-z0-9_]*)(?<plain>=[^$]*$)?") | if .plain then .n else .n | twice end
         elif $w[0] | startswith("((") then $w[0] | names | twice
         elif $name == "let" then $w[1:][] | names | twice
@@ -111,14 +112,18 @@ def indirect($name; $words; $mutation):
        or (test("/pulls/[^/ ]+/merge\\b") and test("(-X|--method)[= ]?PUT\\b"; "i")))
   else any($words[1:] | pr_merge, api_merge; true) end;
 
-def calls:
-  commands({cd: "", lost: false, env: [], vars: {}})[],
+def calls($given):
+  commands({cd: "", lost: false, env: [], vars: {}};
+    # Moving to the root keeps the same repo, even when that repo is unknown.
+    if .word == "\"$(git rev-parse --show-toplevel)\"" then "."
+    else (if .word | contains("$") then known($given; .vars) else .vars end) as $vars
+    | .word | unquote | expand($vars) end)[],
   # commands treats a bare $name as a PowerShell assignment. Also check
   # it as a possible command, without expanding or running its value.
   (select(contains("$")) | items[] | .cmd // empty | unwrap(infinite)
    | select(.w[0] // "" | test("^\\$(env:)?[a-z_][a-z0-9_]*$"; "i")));
 
-# Each merge as {args, repo, cd, env}. The repo comes from a GH_REPO=
+# Each merge as {args, repo, cd, lost, env}. The repo comes from a GH_REPO=
 # in front of it or exported earlier in the command, since gh reads that
 # variable too; a bare GH_REPO=x; isn't exported, so gh never sees it. env is
 # every env word gh gets whose value is known, like GH_HOST. PATH stays out, since
@@ -128,22 +133,23 @@ def calls:
 # may hold the word merge or the address. Read only from the last value given,
 # its PR is unknown.
 def merges($mutation):
-  (if contains("$") then [given] else [] end) as $given
-  | calls
+  (if contains("$") or contains("export") then [given] else [] end) as $given
+  | calls($given)
   | if (.w[:3] | map(unquote | ascii_downcase)) == ["cmd", "/c", "gh"] then .w = .w[2:] else . end
   | (.w | map(unquote)) as $words
   | ($words | command_name | ascii_downcase) as $name
   | if indirect($name; $words; $mutation) then {indirect: true}
     else select($name == "gh" or (.w | command_name) == "gh")
   | .vars as $set
-  | (if any(.w[]; contains("$")) then known($given; $set) else $set end) as $vars
+  | (if any(.w[], .env[]; contains("$")) then known($given; $set) else $set end) as $vars
   | (.w[1:] | map(expand($vars))) as $w
   | (.w[1:] | map(expand($set))) as $last
   | ($w | map(unquote) | join(" ") | capture("(^| )--hostname[= ](?<host>\\S+)") // null) as $at
+  | .env |= map(if test("^GH_(REPO|HOST)=") then expand($vars) else . end)
   | {args: first(($w | pr_merge, api_merge), ($last | pr_merge, api_merge | ["$"] + map(select(IN("-h", "--help", "--disable-auto")))),
-                 ($w | map(unquote) | pr_merge, api_merge)), cd,
+                 ($w | map(unquote) | pr_merge, api_merge)), cd, lost,
      repo: ([.env[] | select(startswith("GH_REPO=")) | .[8:]] | last // ""),
-     env: (.env | with_env([$at | values | "GH_HOST=" + .host]) | map(select((test("[$`]") or startswith("PATH=")) | not)))} end;
+     env: (.env | with_env([$at | values | "GH_HOST=" + .host]))} end;
 
 # The PR a merge names and its repo, or null for --disable-auto, which turns
 # auto-merge off, and --help, which merge nothing. A spare word that is still a
@@ -180,7 +186,10 @@ if $mode == "parse" then
      | join_lines | strip_heredocs | merges($mutation)
      | if .indirect then "indirect" else
        . as $merge | target | select(. != null)
-     | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($merge.env | join("\u001e"))" end),
+     | if (.repo | test("[$`]")) or any($merge.env[]; test("^GH_HOST=.*[$`]"))
+           or ($merge.lost and (.repo == "" or .pr == "") and (.pr | test("^https?://[^/]+/[^/]+/[^/]+/pull/[0-9]+") | not)) then "unknown-repo"
+       else ($merge.env | map(select((test("[$`]") or startswith("PATH=")) | not))) as $env
+       | "\($merge.cd)\u001f\(.pr)\u001f\(.repo)\u001f\($env | join("\u001e"))" end end),
     "end"
 else
   fromjson

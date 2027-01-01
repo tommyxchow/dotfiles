@@ -20,6 +20,7 @@ cat >"$tmp/bin/gh" <<'EOF'
 echo "$PWD :: $* :: host=$GH_HOST${GIT_EXEC_PATH+ other=git}${BASH_ENV+ other=bash}" >>"$FAKE_GH/log"
 pr=current
 [ "$3" != "--json" ] && [ "$3" != "--repo" ] && pr="$3"
+case "$pr" in http://*/pull/*|https://*/pull/*) pr=${pr##*/} ;; esac
 if [ -f "$FAKE_GH/bodies/$pr.slow" ]; then
   for _ in $(seq 300); do [ ! -e "$FAKE_GH/let-go" ] || break; sleep 0.2; done
   echo "finished $pr" >>"$FAKE_GH/log"
@@ -118,7 +119,7 @@ expect_ask 'git push && gh pr merge 7 && gh pr merge 1'      'PR 1'             
 expect_refusal 'gh pr merge 1; gh pr merge "$pr"'            'one plain command'        "with a step to judge and one to fix, it refuses first"
 case "$(run 'gh pr merge 1; gh pr merge "$pr"')" in *'## Migration'*) echo "FAIL  a refusal says only what to fix"; failed=1 ;; esac
 expect_ask "bash -c 'gh pr merge 1 --squash'"                'PR 1'                     "a merge inside bash -c is checked"
-expect_refusal 'gh pr merge 8 --squash'                          'Could not resolve'        "a failed gh asks and says why"
+expect_refusal 'gh pr merge 8 --squash'                          'Could not resolve'        "a failed gh refuses and says why"
 expect_refusal 'gh pr merge "$pr" --squash'                      'variable'                 "a PR in a variable asks"
 # A variable counts only when the command plainly gives it one value, or the guard would read another PR's body.
 for command in 'pr=7; for pr in 1 3; do gh pr merge "$pr"; done' 'pr=7; while read -r pr; do gh pr merge $pr; done <list' \
@@ -245,7 +246,7 @@ else
 fi
 
 # A gh that stalls is left to finish, since it may be renewing the sign-in, and neither it nor a second one is waited for.
-LIMIT=1 expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
+LIMIT=1 expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit refuses"
 ! grep -q 'finished 9' "$tmp/log" || { echo "FAIL  the guard waits only up to the limit, not until gh is done"; failed=1; }
 touch "$tmp/let-go"; started=$SECONDS
 until grep -q 'finished 9' "$tmp/log" || [ $((SECONDS - started)) -gt 30 ]; do sleep 0.2; done
@@ -280,7 +281,9 @@ expect_view 'GH_HOST=ghe.example.com gh pr merge 7'           'host=ghe.example.
 expect_view 'env GH_HOST=ghe.example.com gh pr merge 7'       'host=ghe.example.com'      "an env word after env is passed"
 expect_view 'export GH_HOST=ghe.example.com && gh pr merge 7' 'host=ghe.example.com'      "an exported env word is passed"
 expect_view 'GH_HOST="ghe.example.com" gh pr merge 7'         'host=ghe.example.com$'     "a quoted env value is unquoted"
-expect_view 'GH_HOST=$h gh pr merge 7'                        'host=$'                    "an env value in a variable isn't passed as text"
+expect_view 'h=ghe.example.com; GH_HOST=$h gh pr merge 7'     'host=ghe.example.com$'     "a known host is passed"
+expect_view 'GH_REPO=x/y; export GH_REPO; gh pr merge 7'      'pr view 7 --repo x/y'     "a separate export passes the assigned repo"
+expect_view 'GH_HOST=ghe.example.com; export GH_HOST; gh pr merge 7' 'host=ghe.example.com$' "a separate export passes the assigned host"
 expect_view 'GH_HOST=ghe.example.com true && gh pr merge 7'   'host=$'                    "an env word on another command isn't passed"
 
 # What a command sets could start another program, and this runs before anyone has said yes to it, so only what says which
@@ -335,13 +338,28 @@ expect_view 'true && cd sub && gh pr merge 7'                 '/repo/sub ::'    
 expect_view 'cd sub; gh pr merge 7'                           '/repo/sub ::'              "a cd ended with ; is followed"
 expect_view 'pushd sub && gh pr merge 7'                      '/repo/sub ::'              "pushd is followed"
 expect_view 'pushd sub && popd && gh pr merge 7'              '/repo ::'                  "popd undoes pushd"
-expect_view 'cd sub && cd "$d" && gh pr merge 7'              '/repo/sub ::'              "a cd to a variable keeps the last known folder"
-expect_view 'cd sub && cd - && gh pr merge 7'                  '/repo/sub ::'              "cd - keeps the last known folder"
+: >"$tmp/log"
+for command in 'cd sub && cd "$d" && gh pr merge 7' 'cd sub && cd - && gh pr merge 7' \
+  'd=sub; for d in other; do cd "$d"; gh pr merge 7; done' 'd=sub; [ -f x ] && d=other; cd "$d"; gh pr merge 7' \
+  'cd "$d" && cd "$(git rev-parse --show-toplevel)" && gh pr merge 7' 'cd "$d" && gh pr merge https://github.com/o/r/issues/7' \
+  'cd missing && gh pr merge 7' 'cd "$d"; cd sub; gh api -XPUT repos/{owner}/{repo}/pulls/7/merge' \
+  'GH_HOST=$h gh pr merge 7' 'GH_REPO=$r gh pr merge 7' 'gh pr merge 7 -R "$r"' 'cd "$d"; gh pr merge'; do
+  expect_refusal "$command" 'repo' "an unknown destination stops the merge"
+done
+TOOL=PowerShell expect_refusal 'Set-Location $d; gh pr merge 7' 'repo' "an unknown PowerShell folder stops the merge"
+[ ! -s "$tmp/log" ] || { echo "FAIL  an unclear merge asked gh about another repo"; failed=1; }
+expect_view 'cd "$d" && gh pr merge 7 -R someone/app' 'pr view 7 --repo someone/app' "an explicit repo settles the target"
+expect_view 'cd "$d" && gh pr merge https://github.com/o/r/pull/7 --squash' 'pr view https://github.com/o/r/pull/7 --json' "a PR link settles the target"
+expect_view 'cd missing && gh pr merge http://ghe.example.com/x/y/pull/7' 'pr view http://ghe.example.com/x/y/pull/7 --json' "a PR link also works when the folder is missing"
+expect_view 'cd "$(git rev-parse --show-toplevel)" && gh pr merge 7' '/repo :: pr view 7' "going to the repo root keeps the repo"
+expect_view 'cd sub && cd "$(git rev-parse --show-toplevel)" && gh pr merge 7' '/repo/sub :: pr view 7' "the root is in the repo reached by the previous cd"
+expect_view "cd \"\$d\" && cd '$tmp/repo/other' && gh pr merge 7" '/repo/other ::' "an absolute folder settles the target"
+expect_quiet 'cd "$d" && gh pr merge --help' "help needs no repo"
+expect_quiet 'cd "$d" && gh pr view 7 --json mergeable' "a read needs no merge check"
 expect_view 'gh pr merge 7 && cd sub'                         '/repo ::'                  "a cd after the merge doesn't count"
 expect_view '(cd sub) && gh pr merge 7'                       '/repo ::'                  "a cd inside a subshell ends with it"
 expect_view "cd \"$tmp/repo/other\" && gh pr merge 7"         '/repo/other ::'            "an absolute cd is followed"
 case "$(run 'gh pr merge 7' "$tmp/nowhere")" in *'"deny"'*) ;; *) echo "FAIL  a merge from a folder that isn't there is refused, not read from another"; failed=1 ;; esac
-expect_view 'cd missing && gh pr merge 7'                     '/repo ::'                  "a cd to a folder that isn't there falls back to the session's"
 expect_view "bash -c 'cd sub && gh pr merge 7'"               '/repo/sub ::'              "a cd inside bash -c is followed"
 expect_view 'cd sub && gh pr merge 7 && cd ../other && gh pr merge 1' '/repo/other :: pr view 1' "each merge reads its own folder"
 grep -q -- '/repo/sub :: pr view 7' "$tmp/log" || { echo "FAIL  the first of two merges reads its own folder: $(cat "$tmp/log")"; failed=1; }

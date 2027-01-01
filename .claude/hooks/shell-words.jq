@@ -123,8 +123,9 @@ def set_vars($words):
 # it, and the variables set before it.
 # A `cd` or export inside a subshell ends with it, and `popd` undoes `pushd`. A
 # shell's `-c` script or a heredoc a shell reads is walked the same way.
-# $start is {cd, lost, env, vars}.
-def commands($start):
+# $start is {cd, lost, env, vars}. A guard can read a folder or exported
+# variable more strictly than just taking the last assignment.
+def commands($start; read_target):
   reduce (items(true)[] | select(.cmd or .paren)) as $it ($start + {saved: [], pushed: [], out: []};
     if $it.paren == "(" then .saved += [{cd, lost, env, vars}]
     elif $it.paren == ")" then (if (.saved | length) > 0 then . + .saved[-1] | .saved |= .[:-1] else . end)
@@ -135,7 +136,8 @@ def commands($start):
       | [$cmd[0:(($cmd | length) - ($w | length))][] | env_word] as $set
       | (.env | with_env($set)) as $env
       | ($w | command_name) as $name
-      | ($w[1:] | map(select(. == "-" or (startswith("-") | not))) | .[0] // "~" | unquote | expand($vars)) as $to
+      | ($w[1:] | map(select(. == "-" or (startswith("-") | not))) | .[0] // "~") as $word
+      | ({word: $word, vars: $vars} | read_target) as $to
       | {cd, lost} as $here
       | (if ($to | test("[$`]")) or $to == "-" then {cd, lost: true}
          else {cd: ($to | onto($here.cd)), lost: (.lost and ($to | test("^(/|~|[A-Za-z]:)") | not))} end) as $next
@@ -144,7 +146,10 @@ def commands($start):
         elif $move | IN("pushd", "push-location") then .pushed += [$here] | . + $next
         elif $move | IN("popd", "pop-location") then (if (.pushed | length) > 0 then . + .pushed[-1] | .pushed |= .[:-1] else . end)
         elif $name == "export" then
-          [$w[1:][] | env_word] as $new | .env |= with_env($new) | .vars |= set_vars($new)
+          [$w[1:][] | env_word] as $new
+          | [$w[1:][] | unquote | select(test("^[A-Za-z_][A-Za-z0-9_]*$") and $vars[.] != null)
+             | . + "=" + ({word: ("$" + .), vars: $vars} | read_target)] as $exported
+          | .env |= with_env($exported + $new) | .vars |= set_vars($new)
         elif ($w | length) == 0 then .vars |= set_vars($set)
         # PowerShell's `$env:GH_REPO = "o/r"`, then its `$repo = "C:/x"`.
         elif $w[0] | test("^\\$env:[A-Za-z_][A-Za-z0-9_]*(=|$)"; "i") then
@@ -154,7 +159,9 @@ def commands($start):
           .vars |= set_vars([$w | join(" ") | capture("^\\$(?<n>\\w+)\\s*=\\s*(?<v>.*)$") | "\(.n)=\(.v | unquote)"])
         elif $name | shell_name then
           {cd, lost, env: $env, vars: .vars} as $inner
-          | .out += [$w | shell_script | select(. != null) | join_lines | strip_heredocs | commands($inner)[]]
+          | .out += [$w | shell_script | select(. != null) | join_lines | strip_heredocs | commands($inner; read_target)[]]
         else .out += [{w: $w, cd, lost, env: $env, vars: .vars}] end
     end)
   | .out;
+
+def commands($start): commands($start; .vars as $vars | .word | unquote | expand($vars));
