@@ -385,6 +385,12 @@ test("a named shot uses the live tab row and viewport, even with stale restore b
   paint(600, 300, 120, 100);
   check("sidebar", 120, 300);
   check("tabs", 480, 100);
+  const doc = join(home, "shots.md");
+  writeFileSync(doc, "# Tabs\n\n![The tab row](<part here.png>)\n");
+  const checked = spawnSync(process.execPath, [join(here, "../plugins/tc/skills/uat/picture.mjs"), "--check", doc], {
+    encoding: "utf8",
+  });
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
   const refuse = () => {
     const refused = join(home, "refused.png");
     assert.equal(run(`shot ${refused} sidebar`).status, 1);

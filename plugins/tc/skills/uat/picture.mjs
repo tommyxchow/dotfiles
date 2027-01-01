@@ -3,7 +3,7 @@
 // standard asks for, so every session's look the same and none lays out its own.
 //
 //   node picture.mjs <spec.mjs> <out.png> [phone]
-//   node picture.mjs --check <doc.md>   lists missing or unstamped pictures by line, and what
+//   node picture.mjs --check <doc.md>   lists missing pictures and unstamped sheets by line, and what
 //                                      the doc breaks of docs.md's shape (doc-shape.mjs)
 //
 // `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
@@ -875,11 +875,22 @@ function chunk(body) {
   return Buffer.concat([length, body, sum]);
 }
 
-const stamp = chunk(Buffer.from("tEXtSoftware\0picture.mjs"));
+const stamps = new Map(
+  ["picture.mjs", "walk.mjs", "measure.mjs", "kitchen-page.mjs", "win.mjs"].map((name) => [
+    name,
+    chunk(Buffer.from(`tEXtSoftware\0${name}`)),
+  ]),
+);
+const stamp = stamps.get("picture.mjs");
 
 function afterHeader(png, ...chunks) {
   const first = 33; // After the header every PNG starts with.
   return Buffer.concat([png.subarray(0, first), ...chunks, png.subarray(first)]);
+}
+
+// Keep the producer in the file so moving or renaming a tool's picture is safe.
+export function toolPng(png, name) {
+  return afterHeader(png, stamps.get(name));
 }
 
 // Keep the note first: Docs recognizes light copies by its position. Other callers add notes to raw photos.
@@ -891,10 +902,25 @@ export function withNote(png, note, ...extra) {
 function hasStamp(png) {
   if (png.toString("latin1", 0, 8) !== "\x89PNG\r\n\x1a\n") return false;
   for (let at = 8; at + 12 <= png.length; at += 12 + png.readUInt32BE(at)) {
-    if (png.subarray(at, at + stamp.length).equals(stamp)) return true;
-    if (png.toString("ascii", at + 4, at + 8) === "IEND") break;
+    const kind = png.toString("ascii", at + 4, at + 8);
+    if (kind === "IEND") break;
+    if (kind === "tEXt")
+      for (const mark of stamps.values()) if (png.subarray(at, at + mark.length).equals(mark)) return true;
   }
   return false;
+}
+
+// A PNG alone can't tell a render from a sheet. The author identifies a
+// standalone original in its caption. A comparison still needs its producer.
+function original(bytes, caption, file, paired) {
+  if (!/^(before|after):/i.test(caption) && /\bbefore\b.*\bafter\b/i.test(caption)) return false;
+  if (/\b(comparison|options|side[ -]by[ -]side|sheet)\b/i.test(caption)) return false;
+  if (/\.jpe?g$/i.test(file)) return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!paired && !/^(?:photo|render):/i.test(caption)) return false;
+  if (bytes.toString("latin1", 0, 8) !== "\x89PNG\r\n\x1a\n") return false;
+  // A drawing whose stamp was lost still has its panel positions in the first note.
+  const note = bytes.toString("latin1", 37, 100);
+  return !(note.startsWith("iTXtherdr\0\0\0\0\0") && note.includes('"panels":'));
 }
 
 // Without the Docs reader, check local Markdown images outside fenced and inline code.
@@ -927,15 +953,24 @@ async function checkDoc(doc) {
     process.exitCode = 1;
   }
   for (const i of outsideCode(lines, null, true)) {
-    for (const [, , angle, src] of imagesIn(lines[i])) {
+    const images = Array.from(imagesIn(lines[i]), ([, alt, angle, src]) => {
       const name = (angle ?? src).trim();
-      const file = resolvePath(name, from);
+      return { name, caption: alt.trim(), file: resolvePath(name, from) };
+    });
+    // Docs overlays the two originals itself. Neither is a composed sheet.
+    const paired =
+      images.length === 2 &&
+      images.every(({ file }) => file && !file.startsWith("//") && /\.(png|jpe?g|mp4|m4v|mov|webm|mkv)$/i.test(file)) &&
+      path.relative(images[0].file, images[1].file) !== "" &&
+      images.some(({ caption }) => /^before:/i.test(caption)) &&
+      images.some(({ caption }) => /^after:/i.test(caption));
+    for (const { name, caption, file } of images) {
       if (!file || file.startsWith("//") || !/\.(png|jpe?g)$/i.test(file)) continue;
       const png = await readFile(file).catch((error) => {
         if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
         throw error;
       });
-      if (png && hasStamp(png)) continue;
+      if (png && (hasStamp(png) || original(png, caption, file, paired))) continue;
       console.log(`${i + 1}: ${name} (${png ? "no stamp" : "missing"})`);
       process.exitCode = 1;
     }

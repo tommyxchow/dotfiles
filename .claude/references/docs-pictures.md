@@ -4,7 +4,7 @@ Look here when you add one. Numbers are a live chart. Screens and diagrams are p
 
 ## Pictures
 
-- **One photo or render I look at for itself** stands alone at the column's full width, with its caption as text under it. Save it at least 1,900 pixels wide, and a render 2,560. Show Blender renders at native 4K (3,840 pixels wide). Keep smaller tests private. One sheet of several is only for options compared at a glance, and `picture.mjs` makes it, never a layout you make up.
+- **One photo or render I look at for itself** stands alone at the column's full width, with its caption as text under it. For an original PNG, start the alt text with `Photo:` or `Render:` so the check can tell it from a sheet. The check takes a JPEG on trust unless its caption describes a comparison. It can't tell what the pixels show. Save a photo at least 1,900 pixels wide, and a render 2,560. Show Blender renders at native 4K (3,840 pixels wide). Keep smaller tests private. One sheet of several is only for options compared at a glance, and `picture.mjs` makes it, never a layout you make up.
 - **Show the latest version of each view first.** Link to earlier comparisons. Keep pinned originals together at the end and check that each comment still opens on the right picture.
 - **Before adding a batch of pictures or videos**, check how much space `~/docs` will use. At 3 GiB or more, flag the size and look for duplicates. Keep originals and ask before deleting anything.
 - **A before and after are a pair**, two files on one line, both the same size: `![Before: what was wrong](a.png) ![After: what it does now](b.png)`. Docs lays them over each other with a line I drag.

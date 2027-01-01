@@ -24,6 +24,7 @@ import path from "node:path";
 import { setTimeout as rest } from "node:timers/promises";
 import { gather, holdStill, inkIn, looksOf, mark, scrollThrough, untilStill, watchMoves } from "./measure-page.js";
 import { isMain, launchChrome } from "./walk.mjs";
+import { toolPng } from "./picture.mjs";
 
 // Tommy's 4K at a scale of 1, whole and split down its middle, and a phone, whose px are drawn finer.
 const SIZES = [
@@ -897,7 +898,7 @@ async function picture(cdp, page, fresh, where, { out, size, theme, long }) {
   const file = path.join(out, `${page.file}-${where.replace(" ", "-")}.png`);
   await inTheme(cdp, theme);
   await run(cdp, mark, marks);
-  await writeFile(file, Buffer.from(await shoot(cdp, size, long), "base64"));
+  await writeFile(file, toolPng(Buffer.from(await shoot(cdp, size, long), "base64"), "measure.mjs"));
   await run(cdp, () => document.getElementById("measure-marks")?.remove());
   for (const one of fresh) one.file = file;
 }

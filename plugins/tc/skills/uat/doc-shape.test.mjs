@@ -6,7 +6,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
+import { photo, shades } from "../../../../bin/docs-pictures.fixture.mjs";
+import { pageIn, redrawn } from "../../../../herdr-app/kitchen-page.mjs";
 import { shapeOf } from "./doc-shape.mjs";
+import { toolPng, withNote } from "./picture.mjs";
+import { serveOutput } from "./walk.mjs";
 
 const words = (many) => Array(many).fill("word").join(" ");
 const doc = ({ stands = "It's live on Windows. A Mac is untried.", top = "", rest = "## Details\n\nOne part." } = {}) =>
@@ -100,6 +104,102 @@ test("picture.mjs --check prints what a doc breaks, and exits 1 for it", () => {
   assert.match(stdout, /^\d+: 6 main sections/);
   writeFileSync(file, doc());
   assert.deepEqual([check().status, check().stdout], [0, ""]);
+});
+
+test("Before and After on one line need two distinct local pictures", () => {
+  const dir = ownTemp("doc-pair-");
+  const file = path.join(dir, "plan.md");
+  writeFileSync(path.join(dir, "a.png"), photo(24, 16, shades));
+  writeFileSync(
+    path.join(dir, "b.png"),
+    photo(24, 16, (x, y) => shades(x + 1, y)),
+  );
+  const check = (rest) => {
+    writeFileSync(file, doc({ rest }));
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("picture.mjs", import.meta.url)), "--check", file],
+      { encoding: "utf8" },
+    );
+    assert.equal(stderr, "");
+    return [status, stdout.trim().replace(/\r/g, "")];
+  };
+  const before = "![Before: the row wraps after two words](a.png)";
+  assert.deepEqual(check(`${before} ![After: it fits](b.png)`), [0, ""]);
+  assert.deepEqual(check(before), [1, "11: a.png (no stamp)"]);
+  assert.deepEqual(check(`${before} ![After: same](./a.png)`), [1, "11: a.png (no stamp)\n11: ./a.png (no stamp)"]);
+  assert.deepEqual(check(`${before} ![Before: more](b.png)`), [1, "11: a.png (no stamp)\n11: b.png (no stamp)"]);
+  assert.deepEqual(check(`${before} ![After: gone](lost.png)`), [1, "11: lost.png (missing)"]);
+});
+
+test("the doc check accepts originals and the recorder's sheet, but flags a handmade comparison", async () => {
+  const dir = ownTemp("doc-media-");
+  const png = photo(24, 16, shades);
+  writeFileSync(path.join(dir, "woods.png"), png);
+  // The checker reads only the JPEG signature, not the pixels.
+  const jpeg = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
+  writeFileSync(path.join(dir, "hill.jpg"), jpeg);
+  writeFileSync(path.join(dir, "comparison.jpg"), jpeg);
+  writeFileSync(path.join(dir, "marked.png"), toolPng(png, "measure.mjs"));
+  writeFileSync(path.join(dir, "diagram.png"), withNote(png, { panels: [], marks: [] }));
+  writeFileSync(
+    path.join(dir, "pair.png"),
+    photo(48, 16, (x, y) => shades(x % 24, y)),
+  );
+  const kitchen = redrawn(
+    pageIn({ said: path.join(dir, "missing.json") }),
+    { drawn: [{ id: "tab", dark: png, light: png }], order: ["tab"], sections: [], hashes: {} },
+    dir,
+  );
+  const { url, close } = await serveOutput(dir);
+  try {
+    const result = await fetch(`${url}upload/contact-sheet.png`, { method: "POST", body: png });
+    assert.equal(result.status, 204);
+  } finally {
+    close();
+  }
+  const file = path.join(dir, "plan.md");
+  const images = [
+    "![Photo: woods](woods.png)",
+    "![Render: woods](woods.png)",
+    "![A hill](hill.jpg)",
+    "![Before: the path after rain](hill.jpg)",
+    "![Before and after](comparison.jpg)",
+    "![Walk](contact-sheet.png)",
+    "![Measured](marked.png)",
+    `![A tab](${kitchen.parts.tab.picture}.png)`,
+    `![A tab](${kitchen.parts.tab.picture}-light.png)`,
+    "![Before and after](pair.png)",
+    "![Options](comparison.jpg)",
+    "![Photo: before and after](diagram.png)",
+    "![Render: woods](diagram.png)",
+    "![The same rows at twice the size](pair.png)",
+    "![Photo: lost](missing.png)",
+  ];
+  writeFileSync(file, doc({ rest: images.join("\n") }));
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("picture.mjs", import.meta.url)), "--check", file],
+    {
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stdout
+      .trim()
+      .replace(/^\d+: /gm, "")
+      .split(/\r?\n/),
+    [
+      "comparison.jpg (no stamp)",
+      "pair.png (no stamp)",
+      "comparison.jpg (no stamp)",
+      "diagram.png (no stamp)",
+      "diagram.png (no stamp)",
+      "pair.png (no stamp)",
+      "missing.png (missing)",
+    ],
+  );
 });
 
 test("notes that open with their day are a log from the third on, and a day anywhere else isn't one", () => {

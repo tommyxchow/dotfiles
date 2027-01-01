@@ -826,6 +826,8 @@ const COMPOSED_FRAME = /^frames\/\d{6}\.jpg$/;
 
 // Serves the frames to the processing page and takes its uploads, on loopback only.
 export async function serveOutput(outDir) {
+  // picture.mjs uses this module's Chrome helpers, so load it once both are ready.
+  const { toolPng } = await import("./picture.mjs");
   const server = http.createServer(async (req, res) => {
     // Any site open in a browser can send requests here, so only this page's own count.
     const own = `127.0.0.1:${server.address().port}`;
@@ -856,7 +858,8 @@ export async function serveOutput(outDir) {
     ) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
-      await writeFile(path.join(outDir, name), Buffer.concat(chunks));
+      const bytes = Buffer.concat(chunks);
+      await writeFile(path.join(outDir, name), name === "contact-sheet.png" ? toolPng(bytes, "walk.mjs") : bytes);
       res.writeHead(204).end();
       return;
     }

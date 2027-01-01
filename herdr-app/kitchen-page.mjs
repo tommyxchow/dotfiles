@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { decodePng, encodePng } from "./settle.mjs";
-import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
+import { toolPng, withNote } from "../plugins/tc/skills/uat/picture.mjs";
 
 const hashOf = (...parts) =>
   parts.reduce((sum, part) => sum.update(part).update("\0"), createHash("sha1")).digest("hex");
@@ -298,6 +298,12 @@ export function framed(was, now, theme) {
   return encodePng(b);
 }
 
+// Docs finds the light copy by its note, which must come first.
+const pair = (dark, light) => [
+  toolPng(dark, "kitchen-page.mjs"),
+  withNote(toolPng(light, "kitchen-page.mjs"), { theme: "light" }),
+];
+
 // What the page is after a drawing. `drawn` is each part of the sections drawn, in their order, as { id, name, says, section, sectionNot, not, dark,
 // light }, the last two its pictures as bytes, and `order` is every part there is. What didn't draw keeps its old picture.
 export function redrawn(page, { drawn, order, hashes, sections, at: drawnAt, commit, repo }, folder) {
@@ -308,7 +314,7 @@ export function redrawn(page, { drawn, order, hashes, sections, at: drawnAt, com
   for (const { id, name, says, section, sectionNot, not, dark, light } of drawn) {
     const at = (name) => ["", "-light"].map((end) => join(folder, `${name}${end}.png`)),
       was = page.parts[id]?.picture ?? null,
-      pictures = [dark, withNote(light, { theme: "light" })]; // The note is what Docs knows a picture's light copy by.
+      pictures = pair(dark, light);
     const slug = id
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
@@ -325,7 +331,7 @@ export function redrawn(page, { drawn, order, hashes, sections, at: drawnAt, com
             ? ["dark", "light"].map((theme, i) => framed(readFileSync(at(was)[i]), pictures[i], theme))
             : [],
         mark = dim && bright && `${slug}-framed-${hashOf(dim, bright).slice(0, 10)}`;
-      if (mark) [dim, withNote(bright, { theme: "light" })].forEach((it, i) => writeFileSync(at(mark)[i], it));
+      if (mark) pair(dim, bright).forEach((it, i) => writeFileSync(at(mark)[i], it));
       changed.push({ id, was, ...(mark && { framed: mark }) });
     }
     parts[id] = { name, says, section, sectionNot, not, picture: file };
