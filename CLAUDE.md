@@ -48,12 +48,13 @@ Node tests and shell suites that cover the changed files on GitHub's free
 computers. A change under `.claude/hooks` also runs all hook tests on one
 Windows runner there, even for a Windows-only fix. A test file the push adds or
 edits runs on a Windows runner there too, and so do three quick tests that use a
-test helper it changes, as far as they fit in the time. It also fails when a JS
+test helper it changes, as far as they fit in the time. Run it once per push, beside your own look. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
-leak check has read it. When it can't use GitHub, as with uncommitted
-edits or in a fork, it stops and says why. To run locally on purpose, use
-`.github/linux-tests.sh here changed`. If hooks changed, also run
+leak check has read it. When it can't use GitHub, it stops and says why: run the
+one or two test files you touched with `node --test`. `.github/linux-tests.sh here changed` runs eight test files at once on
+this computer and slows every other session, so it's only for when GitHub stays
+down, or in a fork. If hooks changed, also run
 `.github/run-tests.sh hooks` on Windows. For a Windows-only change outside those
 hooks, run `.github/run-tests.sh changed` instead, which stays on Windows. A
 session landing several branches runs every Node test once, with
