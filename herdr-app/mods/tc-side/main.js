@@ -103,6 +103,7 @@ import { textPx } from "./shared/lines.js";
 import { measureFonts } from "./shared/interface-font.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
+import { tendDocs } from "./docs-start.js";
 import { BEAT_MS, asksFor, beat, counts, job, laps, partOf, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { tendPieces } from "./shared/read-ahead.js";
@@ -361,6 +362,7 @@ export default class SheetSide extends View {
       this.usage = new Usage(cx, persist);
       this.spent = new Spent(cx, persist);
       if (persist) {
+        cx.timer.after(0, () => tendDocs()); // As soon as the window can answer status.
         cx.timer.every(CLEAR_MS, () => clearBetween());
         cx.timer.every(BEAT_MS, () => beat());
         cx.timer.every(ERRORS_MS, (cx) => {
@@ -368,6 +370,7 @@ export default class SheetSide extends View {
           saveDraws();
           tendEngine(cx);
           tendPieces(cx);
+          tendDocs();
         });
       }
     }

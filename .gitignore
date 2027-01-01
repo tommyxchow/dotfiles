@@ -5,6 +5,8 @@ __pycache__/
 # `herdr-app check` writes editor type files into the mod folder it loads.
 /herdr-app/mods/*/gpui-kit.d.ts
 /herdr-app/mods/*/jsconfig.json
+# A visible save asks Herdr to load a missing panel again.
+/herdr-app/mods/tc-docs/start.json
 # What .github/type-check.sh has it write, new each time.
 /herdr-app/types/
 # Claude Code writes its own type files into a mod it loads.

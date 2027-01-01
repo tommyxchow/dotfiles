@@ -952,6 +952,7 @@ export default class Docs extends View {
     this.inSidebar = SIDEBAR_PARTS.includes(props()?.part);
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
+      globalThis.tcDocsStarted = true; // The sidebar must never retry a load once any copy started in this engine.
       if (!this.inSidebar) {
         void clearOldSends(cx);
         bindCopy(cx);
