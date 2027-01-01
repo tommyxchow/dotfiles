@@ -36,6 +36,8 @@
 //   one space, which the sidebar has no list of, they leave some room for where that works.
 // - A notice is said in the empty stretch between the tabs and Files and Changes, in place of those (strip-notice.js, Herdr's is a card in
 //   the bottom right corner).
+// - The last button before the window's own takes a still of the window to comment on (shared/stills.js). It's there at every width, so it's
+//   always in the same place.
 // - A double click on an edge you can drag, the sidebar's, the side panel's or one between panes, puts it back to its first size
 //   (shared/edges.js). It's heard here since this row is always there.
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its icon.
@@ -108,7 +110,7 @@ import {
   navStop,
   onFill,
 } from "./shared/nav-button.js";
-import { NOTICES } from "./shared/notices.js";
+import { NOTICES, notices, saysOf } from "./shared/notices.js";
 import { leaveChange } from "./shared/open-changes.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear, tell, told } from "./shared/tell.js";
@@ -121,6 +123,9 @@ import { dragCursor } from "./shared/drag-cursor.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { BAR_ROOM } from "./shared/scroll-bar.js";
+import { TAKING, agentsHere, isTaking, takeStill, unsentStills } from "./shared/stills.js";
+import { ANSWERS } from "./shared/doc-answers.js";
+import { COMMENTS } from "./shared/doc-comments.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
 import { FRAME, ROUND, TOP_IN, TOP_ROW } from "./shared/folded.js";
@@ -159,9 +164,12 @@ const GAP = ICON_GAP;
 // starts with (ink.js), and every other tab is made the same way.
 const firstAt = () => (apart() ? TOP_IN : 4),
   startPx = () => LINE - firstAt();
-// Between Files and Changes and the window's own buttons.
-const CLEAR = 6;
+// Between our buttons and the window's own. The last of ours has no word, so any closer it reads as one of those.
+const CLEAR = 14;
 const UNZOOM = 12;
+// A still takes about half a second. One that takes longer than this shows its button held down until it's there.
+const SLOW_MS = 400,
+  STILL = TALL + NAV_GAP;
 // What it has beside its name: as much after it as before its picture, in every state. The last letter has a pixel of its own beside it.
 const endPx = () => startPx() - 1;
 const tailPx = (face, { zoomed }, squeeze) => (zoomed && !squeeze ? GAP + UNZOOM : 0) + countPx(face);
@@ -301,6 +309,7 @@ export default class Tabs extends View {
             if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
             else if (`${LISTENS}.${said}` === PASTE) pasteHere();
             else if (said === MOVES_TAB) doJob(cx);
+            else if (/^still(?:=\d+)?$/.test(said)) this.still(cx, said.slice("still=".length));
             else if (said.startsWith(COUNT)) setCounting(said.slice(COUNT.length));
           } catch (e) {
             console.log(`tc-tabs: ${command ?? said} failed: ${e?.message ?? e}`);
@@ -312,7 +321,7 @@ export default class Tabs extends View {
       this.drag.emptied(cx, !offRow());
       cx.notify();
     });
-    hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS, LIGHT, ASKING], (cx) => cx.notify());
+    hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS, LIGHT, ASKING, TAKING, COMMENTS, ANSWERS], (cx) => cx.notify());
     hear(this, cx, [TAB_AGENTS, SPENT], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);
@@ -418,6 +427,13 @@ export default class Tabs extends View {
     openMenu(this.under, size, given, mod, { gap: 4 });
   }
 
+  // A still to comment on, and from a failure's notice with what that said, by its id.
+  still(cx, id = null) {
+    const one = id && notices().find((notice) => String(notice.id) === id),
+      { title, body } = one ? saysOf(one) : {};
+    cx.spawn(() => takeStill(one ? [title, body].filter(Boolean).join("\n") : null));
+    cx.timer.after(SLOW_MS, (cx) => cx.notify());
+  }
   button(t, id, icon, label, action, { size = ROW, round = false, keys = [] } = {}) {
     const el = lit(t, id, div(), { radius: round ? size / 2 : lookOf(t).corner })
       .size(size)
@@ -780,7 +796,7 @@ export default class Tabs extends View {
     const rowWidth = (this.rowWidth ?? Infinity) / zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + CLEAR : 0;
     const restore = sidebar?.hidden ? 28 : 0;
-    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
+    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - STILL - restore - 28 < 90;
     // With the sidebar there, nothing is before the first tab, and it stands where the pane does.
     const first = Boolean(shown.length) && !restore && !lightsPadding;
     const sheetAt = lone ? FRAME : 0, // Where the page's sheet starts.
@@ -797,7 +813,7 @@ export default class Tabs extends View {
         : TOP_IN,
       right = (apart() ? FRAME : 0) + (compact ? 4 : lastIn);
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
-    const allRoom = rowWidth - left - right - restore - captionWidth - 28;
+    const allRoom = rowWidth - left - right - restore - captionWidth - STILL - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const mySides = PANEL_SIDES.filter(([id]) => enabled.includes(id)),
       sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, 0);
@@ -1039,7 +1055,8 @@ export default class Tabs extends View {
       noticeRoom =
         rest + grab + (panelLabels && !labelled ? panelWidths - iconWidths : 0) - (strapped ? MORE : 0) - 2 * APART,
       // What follows it in the row, up to the window's side, which its card lines up with.
-      after = 2 * APART + (strapped ? MORE : 0) + (panelLabels || panelIcons ? sidesPx(labelled) : 0) + captions,
+      after =
+        2 * APART + (strapped ? MORE : 0) + (panelLabels || panelIcons ? sidesPx(labelled) : 0) + STILL + captions,
       notice = this.notice.draw(t, noticeRoom, { end: after, top: (findNode(root, "tabs")?.size?.px ?? 46) + 4 });
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
@@ -1075,6 +1092,43 @@ export default class Tabs extends View {
             .map(tipOn(t, id, labelled || fades ? null : label)), // Not while its name still fades.
         );
     };
+    const waiting = unsentStills(),
+      stillPress = (cx) => this.still(cx),
+      stillLabel = "Comment on this window";
+    const stillButton = () =>
+      div()
+        .relative()
+        .flex_none()
+        .child(navStop(t, "still", div().absolute().inset_0(), { label: stillLabel, press: stillPress }))
+        .child(
+          navButton(t, "still", {
+            width: TALL,
+            on: isTaking(SLOW_MS),
+            down: (button, e, cx) => {
+              this.down(cx);
+              if (button !== "right") return;
+              this.under = e.bounds;
+              this.hang({ width: 250, height: menuTall(agentsHere().length + 2) }, { tab: "stills" });
+            },
+          })
+            .accessibility_label(stillLabel)
+            .on_click((_e, cx) => stillPress(cx))
+            .when(waiting > 0, (el) => el.text_color(t.focus))
+            .child(
+              navFace(t, "still", {
+                icon: `mods/tc-docs/message-area${waiting ? "-fill" : ""}.svg`,
+                name: stillLabel,
+                left: (TALL - ICON) / 2,
+                fades: null,
+              }),
+            )
+            .map(
+              tipOn(t, "still", {
+                title: stillLabel,
+                under: waiting ? `${count(waiting, "comment")} not sent yet` : null,
+              }),
+            ),
+        );
     // Its button stays however many tabs there are, on room lent by the stretch beside it, and only its words give way to a notice.
     // With one space its words get that too, since they move the window as well when dragged.
     const lent = Math.max(0, Math.min((place ? WHERE_MOST : 0) + MORE - rest, grab - grabLeast));
@@ -1236,7 +1290,12 @@ export default class Tabs extends View {
             .flex_none()
             .items_center()
             .gap(2)
-            .when(sides.length > 0, (el) => el.child(h_flex().relative().gap(NAV_GAP).children(sides.map(panelButton))))
+            .child(
+              h_flex()
+                .relative()
+                .gap(NAV_GAP)
+                .children([...sides.map(panelButton), stillButton()]),
+            )
             .when(w?.buttons, (el) =>
               el.child(
                 h_flex()

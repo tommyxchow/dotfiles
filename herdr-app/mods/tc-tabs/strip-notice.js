@@ -8,6 +8,7 @@
 //   moves, and resting on it says the rest.
 // - Where a failure's words would be cut, they open in a card under the row (mods/tc-notice/card.js) as it comes, and with a press on it here
 //   after that. Over the tabs, they'd cover one.
+// - A failure has a button that takes a still of the window with its words already in the comment (shared/stills.js).
 // - A press runs its action, like opening what it's about, and puts it away.
 
 import { div, svg } from "gpui-kit";
@@ -19,9 +20,12 @@ import { ICON, ROW, TEXT } from "./shared/look.js";
 import { FAILED, GONE_MS, HELD, NO_FILL, isStill, lights, pop } from "./shared/motion.js";
 import {
   cardIsUp,
+  COMMENT_TIP,
   closeCard,
+  commentOn,
   dropNotice,
   flare,
+  isFailure,
   isLit,
   isShort,
   lightUp,
@@ -92,7 +96,7 @@ export class StripNotice {
       dropNotice(one.id);
       this.closing.delete(one.id);
       this.left.delete(one.id);
-      for (const part of ["notice", "notice-close", "notice-copy"]) this.motion.over.delete(part); // Herdr doesn't say the pointer left what goes away under it.
+      for (const part of ["notice", "notice-close", "notice-comment", "notice-copy"]) this.motion.over.delete(part); // Herdr doesn't say the pointer left what goes away under it.
       cx.notify();
     } else if (this.up !== one.id) {
       if (this.drawn !== one.id) return cx.notify(); // Drawn once where it comes from, or it would just be there.
@@ -139,7 +143,7 @@ export class StripNotice {
     const [mark, color] = markOf(one),
       shut = cardIsUp(one.id),
       wide = titlePx + (body ? GAP + textPx(body, TEXT) : 0),
-      around = 2 + 2 * PAD + ICON + GAP + ROW + (command ? 130 : 0) + (more ? 34 : 0),
+      around = 2 + 2 * PAD + ICON + GAP + ROW + (isFailure(one) ? ROW : 0) + (command ? 130 : 0) + (more ? 34 : 0),
       // Only its title is left of a failure that has been read. One with a button has nothing to lose.
       narrowing = this.narrowing?.id === one.id,
       short = !small && !command && isShort(one.id),
@@ -234,7 +238,27 @@ export class StripNotice {
               ),
             ),
           )
-          .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close", navCorner(t))),
+          .child(
+            h_flex()
+              .flex_none()
+              .when(isFailure(one), (el) =>
+                el.child(
+                  iconButton(
+                    "notice-comment",
+                    "mods/tc-docs/message-area.svg",
+                    true,
+                    t,
+                    (cx) => {
+                      cx.stop_propagation();
+                      commentOn(one);
+                    },
+                    COMMENT_TIP,
+                    navCorner(t),
+                  ),
+                ),
+              )
+              .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close", navCorner(t))),
+          ),
       );
   }
 }

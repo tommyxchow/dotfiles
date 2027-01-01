@@ -189,6 +189,19 @@ repo_git add -A && repo_git commit -m two
 printf 'new\n' > "$side/back.js"
 repo_git add -A && repo_git commit -m three
 dropped="$(run)"
+(
+  export HERDR_APP_DIR="$tmp/says-which" PATH="$tmp/bin:$PATH"
+  mkdir -p "$tmp/snapshot"
+  snapshot_herdr_app "$tmp/snapshot" && copy_herdr_app_mods
+  [ "$(cat "$HERDR_APP_DIR/commit.txt")" = "$(git -C "$DOTFILES" rev-parse HEAD)" ] || exit 1
+  # Where the window has to be opened again first, no panel goes in, so it's still the one from before.
+  echo before > "$HERDR_APP_DIR/commit.txt"
+  echo old > "$HERDR_APP_DIR/mods/tc-side/main.js"
+  node() { case "$*" in *--room*) return 3 ;; *) command node "$@" ;; esac; }
+  mkdir -p "$tmp/snapshot-later"
+  snapshot_herdr_app "$tmp/snapshot-later" && copy_herdr_app_mods
+  [ "$(cat "$HERDR_APP_DIR/commit.txt")" = before ] && [ "$(cat "$HERDR_APP_DIR/mods/tc-side/main.js")" = old ]
+) > "$tmp/which.log" 2>&1 || { echo "FAIL  Herdr's folder says which commit the panels are from: $(cat "$tmp/which.log")"; failed=1; }
 for file in old.js was.js; do
   if [ -e "$installed/$file" ] || ! printf '%s\n' "$dropped" | grep -qF "PRUNE $installed/$file "; then
     echo "FAIL  $file is removed, and said so, once the repo drops it; got:"

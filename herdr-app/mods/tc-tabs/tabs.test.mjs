@@ -413,7 +413,7 @@ test("a session alone in its tab says where it works beside the tabs, which give
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
   assert.equal(says(), "api\u00a0\u00a0nav", "there's room for a notice too, which can be there for long");
-  row.rowWidth = 680;
+  row.rowWidth = 714;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
   dropNotice(notices()[0].id);

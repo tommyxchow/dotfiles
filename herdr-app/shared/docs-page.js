@@ -1,9 +1,10 @@
 // What tc-docs and tc-side's Inbox section agree on.
 
 // Where the Docs page's docs are, under the home folder: each task's own folder in `~/docs`, then
-// where Claude Code's plan mode writes, then this repo's. Each is read with the folders right
+// where Claude Code's plan mode writes, the stills of this window, then this repo's. Each is read with the folders right
 // inside it, and no deeper, since what is below those is pictures and scratch files.
-export const DOC_FOLDERS = ["docs", ".claude/plans", "Developer/dotfiles/docs"];
+export const STILLS_FOLDER = ".local/state/herdr-stills";
+export const DOC_FOLDERS = ["docs", ".claude/plans", STILLS_FOLDER, "Developer/dotfiles/docs"];
 
 const fold = (p) => (/^[a-z]:/i.test(p) ? p.toLowerCase() : p);
 // The folder of its own a doc sits in, "" for one right in a docs folder, and null for a file
@@ -23,6 +24,9 @@ export function taskOf(path, home) {
 export const TODAY = "~/docs/today/plan.md",
   ROADMAP = "~/docs/roadmap/plan.md"; // What HQ plans past today, for those who keep one.
 export const isToday = ({ key }) => key === TODAY;
+// The one doc with every still of the window you comment on (stills.js). It isn't in ~/docs, which is backed up off this PC.
+export const STILLS = `~/${STILLS_FOLDER}/stills.md`;
+export const isStills = ({ key }) => key === STILLS;
 // A day before it, as `activity today --day` writes it to be opened.
 export const isEarlierDay = ({ key }) => /^~\/\.local\/state\/today\/\d{4}-\d\d-\d\d\.md$/.test(key);
 

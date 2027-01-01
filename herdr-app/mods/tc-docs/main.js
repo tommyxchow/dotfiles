@@ -127,6 +127,7 @@ import {
   HEARD_MS,
   LET_GO,
   readAlone,
+  readFresh,
   areReady,
   recallMarks,
   linesAbove,
@@ -316,6 +317,9 @@ import {
   shutForPaste,
   shutPicture,
   strayed,
+  keepStand,
+  standNow,
+  takeWords,
   takesKeys,
 } from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
@@ -332,6 +336,7 @@ import {
   unsentOn,
 } from "./shared/doc-comments.js";
 import { addReply, answersOn, markSeen, nameReplies, replyIn } from "./shared/doc-threads.js";
+import { setWords } from "./shared/caret-in-sight.js";
 import { BUBBLE } from "./shared/comments.js";
 import { INSET as CONTROLS_INSET, Clips, LIFT, atFoot } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
@@ -577,6 +582,7 @@ import { watchFolder } from "./shared/where.js";
 import { spaced } from "./shared/spaced.js";
 
 const TICK = 200,
+  SENT_HERE = 1000, // How long its box can take to go after a send that was over at once, as a copy is.
   READ = 30000,
   READ_SHORT = 10000,
   AT_END = 5000,
@@ -1309,6 +1315,13 @@ export default class Docs extends View {
           }
       }
     }
+    if (this.onlyPicture?.still) {
+      this.docs = null; // The list has its doc from before this still.
+      this.askedAt = Date.now();
+      cx.spawn((cx) => this.openStill(cx));
+      cx.timer.every(TICK, (cx) => this.aloneTick(cx));
+      return;
+    }
     if (this.onlyPicture && !this.onlyPicture.doc) {
       cx.spawn((cx) => this.openAlone(cx));
       cx.timer.every(TICK, (cx) => this.aloneTick(cx));
@@ -1491,7 +1504,7 @@ export default class Docs extends View {
       if (!areReady(doc)) this.recall(doc, cx); // As after it's marked unread again, when its marks go by another version.
       this.answers.tick(doc);
       this.seeReplies(doc, cx);
-      if (this.comments.tick(doc)) asksFor("a comment's box in a doc", cx);
+      if (this.tickComments(doc)) asksFor("a comment's box in a doc", cx);
       else if (this.answers.heard(doc)) asksFor("a session that began on answers", cx);
     }
     this.freeKeys();
@@ -5375,7 +5388,7 @@ export default class Docs extends View {
       this.glide.stop();
     }
     if (e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") {
-      if (this.onlyPicture && !this.doc()) return; // There's nothing under it to search.
+      if (this.onlyPicture && (!this.doc() || this.onlyPicture.still)) return; // There's nothing under it to search.
       if (this.onlyPicture?.pair) {
         const page = pairPage(),
           id = this.onlyPicture.overlay;
@@ -11374,10 +11387,46 @@ export default class Docs extends View {
     this.zoomed.file = found ? file : `${appHome().replace(/\\/g, "/")}/${drawn.path}`;
     cx.notify();
   }
+  // A still of the window, whose doc is only read as it is now. Where that never comes, the list is read as for any picture (`loadAgain`).
+  async openStill(cx) {
+    const doc = await readFresh(this.onlyPicture.doc.key, () => cx.sleep(1)).catch(() => null);
+    if (!doc || this.docs) return;
+    // What took it made this copy too, as large as the file, so there's nothing to wait for.
+    const { src, copy, size } = this.onlyPicture.still;
+    this.images.set(`${doc.key}|${src}`, { hash: doc.hash, path: copy, size, reading: false });
+    this.wholes.set(copy, {});
+    this.docs = [doc];
+    this.readList = true;
+    this.aloneTick(cx);
+  }
   // Herdr ends this copy without a word, so what plays in it is ended first, or it's still being made for nobody.
   shutAlone() {
     this.clips.leave();
     shutPicture();
+  }
+  // Where you are in a still, said at each tick, so an update that loads this again goes on in the same place.
+  sayStand() {
+    const { set } = this.zoomed,
+      { src } = set.doc.blocks[set.index] ?? {},
+      { box } = this.comments,
+      open = this.writesOn(this.zoomed) ? { id: box.id, spot: box.on.spot, wasSent: this.isSent(box.id) } : null;
+    if (src) keepStand({ src, shape: this.marking.on ? this.marking.shape : null, open });
+  }
+  isSent(id) {
+    return this.comments.asShown(this.doc()).some((c) => c.id === id && c.sent);
+  }
+  standAgain({ src, shape, open }, doc, cx) {
+    const at = this.commentedAt(this.zoomed),
+      { comments } = this;
+    if (shape) this.holdTool(shape, cx);
+    if (!open || !at || doc.blocks[at.index].src !== src) return; // Its picture can have gone.
+    const { id, spot, wasSent } = open,
+      { list, drafts } = commentsOn(doc);
+    if (this.isSent(id) && !wasSent) return; // It went as this loaded, and words typed now aren't a change to it.
+    if ([...list, ...drafts].some((c) => c.id === id)) this.openPin(id);
+    // With no word in it yet it's kept nowhere else.
+    else
+      this.writeOver(this.zoomed, at, () => (spot ? comments.pin(doc, at.index, spot) : comments.open(doc, at.index)));
   }
   aloneTick(cx) {
     if (!isUp(props()?.overlay)) {
@@ -11401,7 +11450,14 @@ export default class Docs extends View {
     menu?.closeIfLeft(cx);
     if (!doc) return;
     if (!this.zoomed) {
-      const { index, pair, pin } = this.onlyPicture;
+      const { pair, pin, still } = this.onlyPicture,
+        left = still && standNow(), // It was loaded again, with an update.
+        placeIn = (src) => doc.blocks.findIndex((block) => block.src === src),
+        index = !still
+          ? this.onlyPicture.index
+          : left && placeIn(left.src) >= 0
+            ? placeIn(left.src)
+            : placeIn(still.src);
       if (doc.blocks[index]?.kind !== "image") {
         this.shutAlone();
         return;
@@ -11420,9 +11476,19 @@ export default class Docs extends View {
         if (pin) this.openPin(pin);
         else if (pair.tool) this.pickTool(pair.tool, cx);
       }
+      if (still) {
+        if (left) this.standAgain(left, doc, cx);
+        else this.pickTool("box", cx);
+        const words = takeWords();
+        if (words && this.writesOn(this.zoomed) && !this.comments.input.value()) {
+          this.comments.typed(words);
+          setWords(this.comments.input, words);
+        }
+      }
       cx.notify();
     }
-    if (this.comments.tick(doc)) cx.notify();
+    if (this.tickComments(doc)) cx.notify();
+    if (this.onlyPicture.still) this.sayStand();
     sayUnsent(
       this.comments.waiting(doc).some(({ on, text }) => on.kind === "image" && text.trim()) ||
         (this.writesOn(this.zoomed) && this.comments.input.value().trim() !== "") ||
@@ -11465,13 +11531,14 @@ export default class Docs extends View {
     )
       this.readImage(view, cx);
     view?.wear(t);
+    if (view) view.uncaptioned = Boolean(this.onlyPicture.still); // What a still's says is for the session. You were just there.
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
     return div()
       .w(this.onlyPicture.width)
       .h(this.onlyPicture.height)
       .relative()
       .when(apart(), (el) => el.rounded(ROUND))
-      .bg(pictureShade(t))
+      .bg(this.onlyPicture.still ? t.background : pictureShade(t)) // The window behind a still is the same picture, and would show double.
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(
         v_flex()
@@ -11830,7 +11897,7 @@ export default class Docs extends View {
       },
     ];
   }
-  // A press on one of them. It ends the other, whose words wait as a draft.
+  // A press on one of them. It ends the other, whose words wait as a draft. `goesOn` is the comment to open, in place of one on all of it.
   pickTool(shape, cx) {
     const view = this.zoomed,
       at = view && this.commentedAt(view);
@@ -11841,10 +11908,13 @@ export default class Docs extends View {
       return;
     }
     if (this.writesOn(view)) this.shutBox();
+    this.holdTool(shape, cx);
+    if (shape !== "ink") this.writeAll(view, at, cx);
+  }
+  holdTool(shape, cx) {
     this.marking = { on: true, shape };
     this.clips.hold(true);
     if (shape === "ink") this.pen ??= this.penOut(cx);
-    else this.writeAll(view, at, cx);
   }
   // It stays on after a comment and on the next picture, until its button, Escape, or the picture closing ends it. The words in an open box wait as a draft.
   stopMarking() {
@@ -12134,6 +12204,7 @@ export default class Docs extends View {
     view.writes = comments.box?.id;
     view.phase = "open"; // The page is drawn while it grows, and has the box too.
     if (top < first.index) first.from = view.from = null; // What's written above it moves the place it would fly back to.
+    if (this.onlyPicture?.still) this.sayStand(); // An update can come before the next tick.
   }
   boxOver(t) {
     const doc = this.doc(),
@@ -12159,12 +12230,26 @@ export default class Docs extends View {
         ),
     };
   }
+  // A box whose comment was sent from elsewhere ends in here, and forgets that it had the keyboard, which is then nobody's. Without it then, you've
+  // gone on somewhere else, and it stays there.
+  tickComments(doc) {
+    const wrote = this.writesOn(this.zoomed),
+      hadKeys = this.comments.focused,
+      changed = this.comments.tick(doc);
+    if (wrote && !this.comments.box) {
+      if (hadKeys) this.handle.focus();
+      this.zoomed.writes = null;
+    }
+    return changed;
+  }
   // The box over a picture can go with no press here: sent from another page, or its doc gone. The page takes the keyboard
   // back then, unless someone has gone on somewhere else with it.
   freeKeys() {
     const view = this.zoomed;
     if (!view?.writes || this.writesOn(view)) return;
-    if (this.comments.focused) this.handle.focus();
+    // A send pressed here blurs its box a moment after, and then nothing has the keyboard, so Escape went nowhere.
+    const { busy, told } = this.answers;
+    if (this.comments.focused || busy || Date.now() - told?.at < SENT_HERE) this.handle.focus();
     view.writes = null;
   }
   // A drag that came to nothing took the keyboard from the box that's open, so it goes back there.
@@ -12173,6 +12258,7 @@ export default class Docs extends View {
   }
   shutBox() {
     this.comments.shut(true);
+    if (this.zoomed) this.zoomed.writes = null;
     this.handle.focus();
   }
   // Escape, Back and a press beside the picture end what's on top: an area being drawn, then a pin's box, whose words wait as a draft, then
@@ -12180,6 +12266,13 @@ export default class Docs extends View {
   backOut(cx, close = () => this.closeImage(cx)) {
     if (this.zoomed.letGo(cx)) {
       this.writeOn();
+      return;
+    }
+    // A still opens with its tool on, so with nothing typed there's nothing to end before it.
+    const rests = this.writesOn(this.zoomed) ? this.writesOnAll(this.zoomed) && !this.comments.box.text.trim() : true;
+    if (rests && this.onlyPicture?.still && this.marking.on && this.marking.shape !== "ink") {
+      this.stopMarking();
+      close();
       return;
     }
     if (this.writesOn(this.zoomed) && !this.writesOnAll(this.zoomed)) this.shutBox();

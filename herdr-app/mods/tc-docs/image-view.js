@@ -135,6 +135,7 @@ export class ImageView {
     this.under = null; // The page's own copy, { path, light }, which shows while Herdr opens the whole one.
     this.size = size;
     this.alt = alt;
+    this.uncaptioned = false; // For one whose caption isn't for you to read.
     this.id = id;
     this.clip = clip; // What's known of a video, whose first frame the picture is.
     this.player = null; // What plays it: { parts(room), toggle(), press() }, as of the last draw.
@@ -648,7 +649,7 @@ export class ImageView {
 
   // What the caption takes of the pane's width, and its lines.
   caption(room) {
-    const words = plain(this.alt ?? ""),
+    const words = this.uncaptioned ? "" : plain(this.alt ?? ""),
       wide = Math.min(CAPTION, room.width - 2 * EDGE);
     return {
       words,

@@ -6,7 +6,7 @@ import { openSession } from "./session-window.js";
 import { ANSWERS } from "./doc-answers.js";
 import { panes, read, terminals } from "./one-read.js";
 import { slash } from "./doc-paths.js";
-import { isToday } from "./docs-page.js";
+import { isStills, isToday } from "./docs-page.js";
 import { isHq } from "./session-name.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";
@@ -61,6 +61,8 @@ export function sessionFinder() {
       // Today is HQ's, whichever day its session began, and with none running it's nobody's.
       if (isToday(doc)) return hq ? { name: named(hq) || "hq", address: hq.address } : null;
       const from = asked[doc.key]?.from;
+      // So are the stills of this window, unless you picked a session for them.
+      if (isStills(doc) && !from) return hq ? { name: named(hq) || "hq", address: hq.address } : null;
       const sure = (from && byAddress.get(from.address)) || byPlan(doc.path);
       const found = sure || hereByName(task),
         isKnown = sure || (found?.created_ms && doc.at > found.created_ms && isOnly(task));

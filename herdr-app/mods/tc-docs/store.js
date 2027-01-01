@@ -266,6 +266,14 @@ export async function readAlone(key, wait) {
     return null; // The list says what's wrong with it.
   }
 }
+// One as its file is this moment, for a still that was just put in it (stills.js): the last list has the doc from before that.
+export async function readFresh(key, wait) {
+  await loadLines();
+  const rest = paced(wait, FIRST),
+    doc = await readKnown({ path: slash(home()) + key.slice(1), at: Date.now() }, rest);
+  if (doc) await marksReady(doc, rest);
+  return doc;
+}
 // A Markdown file outside the docs folders, read to be shown without joining them. It's here to be read, so it asks nothing.
 // How many lines of its file stand over a doc's body, for a link to one of them.
 export function linesAbove({ path, text = parsed.get(path)?.text, body }) {

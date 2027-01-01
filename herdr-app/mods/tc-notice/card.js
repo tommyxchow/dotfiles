@@ -14,9 +14,12 @@ import {
   cardIsLit,
   cardSeen,
   cardIsUp,
+  COMMENT_TIP,
   closeCard,
+  commentOn,
   dropNotice,
   flare,
+  isFailure,
   markOf,
   notices,
   saysOf,
@@ -151,6 +154,21 @@ export class NoticeCard {
                 ),
             ),
           ),
+      )
+      .when(isFailure(one), (el) =>
+        el.child(
+          iconButton(
+            "notice-comment",
+            "mods/tc-docs/message-area.svg",
+            true,
+            t,
+            (cx) => {
+              cx.stop_propagation();
+              commentOn(one);
+            },
+            COMMENT_TIP,
+          ),
+        ),
       )
       .child(
         iconButton(

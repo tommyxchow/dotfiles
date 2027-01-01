@@ -9037,6 +9037,350 @@ for (const when of ["just before its picture opens", "while its picture is up"])
     shutPicture(false);
   });
 
+test("a still opens ready for a comment, with a failure's words in the box, and keeps them through a reload", async () => {
+  const { showStill, shutPicture } = await loadMod("../shared/ask-picture.js"),
+    key = "~/.claude/plans/looks.md",
+    still = { src: "two.png", copy: "docs-ready/two.png", size: { width: 2000, height: 1000 } },
+    files = { "looks.md": "# Looks\n\nVerdict: good, nothing for you.\n\n![Taken then](two.png)\n" },
+    { cx } = await open(files, { focused: { tab: "t1", pane: "p1" } });
+  showStill(key, still, "Couldn't send\nIt stopped answering\n");
+  const [, spec] = host.ran.findLast(([name]) => name === "openOverlay"),
+    props = {
+      ...spec.props,
+      width: 1200,
+      height: 900,
+      overlay: `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}`,
+    },
+    opened = async () => {
+      host.state.props = props;
+      const page = new (await loadMod("tc-docs/main.js")).default();
+      page.init({}, cx);
+      page.height = 900;
+      await settle();
+      page.aloneTick(cx);
+      page.render(cx);
+      return page;
+    };
+  const page = await opened();
+  assert.equal(page.zoomed?.path ?? page.images.get(`${key}|two.png`)?.path, still.copy);
+  assert.equal(page.comments.input.value(), "Couldn't send\nIt stopped answering\n");
+  assert.equal(page.zoomed.alt, "Taken then");
+  assert.equal(find(page.render(cx), "zoomed-caption"), null, "what it says of itself is for the session");
+  page.comments.input.set_value("Couldn't send\nIt stopped answering\nAgain today");
+  page.comments.input.listeners.change({}, cx);
+  assert.match((await opened()).comments.input.value(), /Again today$/);
+  shutPicture(false);
+});
+
+// A still of the window as the button opens it, in a copy of Docs of its own. `reload` is what an update of the panel does.
+async function stillUp() {
+  const { showStill, shutPicture } = await loadMod("../shared/ask-picture.js"),
+    { commentsOn } = await loadMod("../shared/doc-comments.js"),
+    key = "~/.claude/plans/looks.md",
+    size = { width: 2000, height: 1000 },
+    { cx } = await open(
+      {
+        "looks.md": "# Looks\n\nVerdict: good, nothing for you.\n\n![New](two.png)\n\nBetween.\n\n![Old](one.png)\n",
+      },
+      { focused: { tab: "t1", pane: "p1" } },
+    );
+  showStill(key, { src: "two.png", copy: "docs-ready/two.png", size });
+  const [, spec] = host.ran.findLast(([name]) => name === "openOverlay"),
+    overlay = `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}`,
+    tick = (page) => {
+      page.aloneTick(cx);
+      page.render(cx);
+    },
+    opened = async () => {
+      host.state.props = { ...spec.props, width: 1200, height: 900, overlay };
+      const page = new (await loadMod("tc-docs/main.js")).default();
+      page.init({}, cx);
+      page.height = 900;
+      await settle();
+      for (const name of ["one", "two"])
+        page.images.set(`${key}|${name}.png`, {
+          hash: page.docs?.[0].hash,
+          path: `docs-ready/${name}.png`,
+          size,
+          reading: false,
+        });
+      tick(page);
+      return page;
+    };
+  return {
+    cx,
+    key,
+    tick,
+    page: await opened(),
+    reload(page) {
+      tick(page);
+      return opened();
+    },
+    loads: opened,
+    types(page, words) {
+      page.comments.input.set_value(words);
+      page.comments.input.listeners.change({}, cx);
+    },
+    steps(page) {
+      page.stepImage(1, cx);
+      tick(page);
+    },
+    kept: () => commentsOn({ key }),
+    // Each comment's words, and where its area begins.
+    said() {
+      const { list, drafts } = commentsOn({ key });
+      return [...list, ...drafts].map(({ text, on }) => [text, on.spot?.area?.[0] ?? null]).sort();
+    },
+    shut: () => shutPicture(false),
+  };
+}
+const AREA = { area: [200, 100, 600, 300], shape: "box" },
+  OTHER = { area: [900, 500, 1200, 700], shape: "box" };
+
+const STOOD = {
+  "in the box of an area": async ({ page, types, reload, said }) => {
+    page.putSpot(AREA);
+    types(page, "This gap");
+    const next = await reload(page);
+    assert.equal(next.comments.input.value(), "This gap");
+    assert.deepEqual(next.comments.box.on.spot.area, AREA.area);
+    types(next, "This gap is too wide");
+    assert.deepEqual(said(), [["This gap is too wide", 200]]);
+  },
+  "with ink and no word yet, and then some": async ({ page, cx, types, reload, said }) => {
+    page.pickTool("ink", cx);
+    page.putSpot({ ink: [AREA.area], area: AREA.area });
+    const next = await reload(page);
+    assert.ok(next.comments.box.on.spot.ink);
+    assert.equal(next.marking.shape, "ink");
+    types(next, "This gap");
+    const last = await reload(next);
+    types(last, `${last.comments.input.value()} is too wide`);
+    assert.deepEqual(
+      said().map(([text]) => text),
+      ["This gap is too wide"],
+    );
+  },
+  "on an older still": async ({ page, types, steps, reload, said }) => {
+    steps(page);
+    types(page, "This gap");
+    const next = await reload(page),
+      { doc, index } = next.zoomed.set;
+    assert.equal(doc.blocks[index].src, "one.png");
+    types(next, `${next.comments.input.value()} is too wide`);
+    assert.deepEqual(said(), [["This gap is too wide", null]]);
+  },
+  "back in the first of two areas": async ({ page, types, reload, said }) => {
+    page.putSpot(AREA);
+    types(page, "First");
+    const { id } = page.comments.box;
+    page.putSpot(OTHER);
+    types(page, "Second");
+    page.openPin(id);
+    const next = await reload(page);
+    types(next, `${next.comments.input.value()} more`);
+    assert.deepEqual(said(), [
+      ["First more", 200],
+      ["Second", 900],
+    ]);
+  },
+  "on an area with no word yet": async ({ page, types, reload, said }) => {
+    page.putSpot(AREA);
+    types(page, "First");
+    page.putSpot(OTHER);
+    const next = await reload(page);
+    assert.equal(next.comments.input.value(), "");
+    types(next, "Second");
+    assert.deepEqual(said(), [
+      ["First", 200],
+      ["Second", 900],
+    ]);
+  },
+  "in one that was added": async ({ page, types, reload, kept }) => {
+    page.putSpot(AREA);
+    types(page, "Added");
+    page.comments.add(page.doc());
+    const [{ id }] = kept().list;
+    page.openPin(id);
+    const next = await reload(page);
+    assert.deepEqual([next.comments.box.id, next.comments.input.value()], [id, "Added"]);
+  },
+  "in an area that was marked a moment before it": async ({ page, types, tick, loads, said }) => {
+    page.putSpot(AREA);
+    types(page, "First");
+    tick(page);
+    page.putSpot(OTHER);
+    types(page, "Sec");
+    const next = await loads();
+    types(next, `${next.comments.input.value()}ond`);
+    assert.deepEqual(said(), [
+      ["First", 200],
+      ["Second", 900],
+    ]);
+  },
+  "with Draw on and nothing drawn": async ({ page, cx, reload }) => {
+    page.pickTool("ink", cx);
+    const { marking, comments } = await reload(page);
+    assert.deepEqual([marking.on, marking.shape, comments.box], [true, "ink", null]);
+  },
+  "with no tool on": async ({ page, reload }) => {
+    page.stopMarking();
+    const { marking, comments } = await reload(page);
+    assert.deepEqual([marking.on, comments.box], [false, null]);
+  },
+};
+for (const [where, check] of Object.entries(STOOD))
+  test(`a reload opens a still where you were, ${where}`, async () => {
+    const still = await stillUp();
+    await check(still);
+    still.shut();
+  });
+
+// Whatever you did before it, a reload changes nothing you'd see: the picture, the tool, the box and its words, and what's kept.
+test("at random, a reload leaves a still as it was, and never opens what has been sent", async () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { page: first, cx, key, tick, reload, loads, types, steps, kept, shut } = await stillUp(),
+      { keepComments } = await loadMod("../shared/doc-comments.js"),
+      did = [];
+    let page = first,
+      turn = seed * 7919,
+      word = 0;
+    const random = (n) => (turn = (turn * 48271) % 2147483647) % n,
+      pick = (some) => some[random(some.length)],
+      open = () => (page.writesOn(page.zoomed) ? page.comments.box : null),
+      sent = (all) => all.map((c) => (c.sent ? c : { ...c, sent: 5, to: "t1" })),
+      goes = () => {
+        const { list, drafts } = kept(),
+          said = drafts.filter((d) => d.text.trim());
+        keepComments(
+          { key },
+          { list: sent([...list.filter((c) => !said.some((d) => d.id === c.id)), ...said]), drafts: [] },
+        );
+      },
+      stands = () => {
+        const { set } = page.zoomed,
+          { on, shape } = page.marking,
+          box = open(),
+          { list, drafts } = kept();
+        return {
+          src: set.doc.blocks[set.index].src,
+          tool: on ? shape : null,
+          box: box && { words: box.text, area: box.on.spot?.area ?? null },
+          said: [...list, ...drafts.filter((d) => d.text.trim())].map(({ id, text }) => `${id} ${text}`).sort(),
+        };
+      };
+    const step = {
+      area: () => page.putSpot(pick([AREA, OTHER])),
+      types: () => open() && types(page, `${open().text}w${word++} `),
+      pin: () => {
+        const { doc, index } = page.zoomed.set,
+          pin = pick(page.comments.pinsOn(doc, index));
+        if (pin) page.openPin(pin.id);
+      },
+      adds: () => open()?.text.trim() && page.comments.add(page.doc()),
+      shuts: () => open() && page.shutBox(),
+      tool: () => page.pickTool(pick(["box", "ink"]), cx),
+      steps: () => steps(page),
+      back: () => page.stepImage(-1, cx),
+      goes,
+    };
+    for (let i = 0; i < 25; i++) {
+      const name = pick(Object.keys(step));
+      await step[name]();
+      did.push(name);
+      tick(page);
+      if (random(3)) continue;
+      const was = stands();
+      page = await reload(page);
+      assert.deepEqual(stands(), was, `seed ${seed} after ${did.join(", ")}`);
+      did.push("reload");
+      // It can go to its session as the panel loads.
+      const { list, drafts } = kept(),
+        waits = [...list.filter((c) => !c.sent), ...drafts].some((c) => c.id === open()?.id && c.text.trim());
+      if (random(4) || !waits) continue;
+      tick(page);
+      goes();
+      page = await loads();
+      assert.equal(open(), null, `seed ${seed}: a sent one opened after ${did.join(", ")}`);
+      did.push("sent as it loaded");
+    }
+    shut();
+  }
+});
+
+test("a picture never takes the keyboard from where you went, nor fails where its doc lost all pictures", async () => {
+  const { page, key, types, tick, shut } = await stillUp(),
+    { keepComments } = await loadMod("../shared/doc-comments.js"),
+    focuses = () => host.ran.filter(([name]) => name === "page.focus").length;
+  page.putSpot(AREA);
+  types(page, "This gap");
+  page.comments.focused = true;
+  tick(page);
+  const had = focuses();
+  page.comments.focused = false; // You pressed Send in the Inbox.
+  page.answers.busy++; // One of its own is still on its way.
+  keepComments({ key }, { list: [], drafts: [] });
+  tick(page);
+  assert.equal(page.comments.box, null);
+  assert.equal(focuses(), had);
+  page.zoomed.set.index = -1;
+  assert.doesNotThrow(() => page.aloneTick(page.cx));
+  shut();
+});
+
+test("Send in a picture leaves the picture with the keyboard, though the send blurs its box", async () => {
+  const { page, types, tick, kept, shut } = await stillUp(),
+    focuses = () => host.ran.filter(([name]) => name === "page.focus").length;
+  page.putSpot(AREA);
+  types(page, "This gap");
+  tick(page);
+  const had = focuses();
+  page.answers.busy++; // Its own send, pressed here.
+  page.comments.take(page.doc());
+  tick(page);
+  assert.equal(page.comments.box, null);
+  assert.equal(kept().drafts.length, 0);
+  assert.equal(focuses(), had + 1);
+  shut();
+});
+
+test("one Escape leaves a still with nothing typed in it, and words or a tool you picked take one more", async () => {
+  const cases = {
+    "just opened": [() => {}, 1],
+    "sent, with no box": [({ page }) => page.comments.shut(), 1],
+    "words in the box": [({ page, types }) => types(page, "This gap"), 2],
+    "Draw picked": [({ page, cx }) => page.pickTool("ink", cx), 2],
+  };
+  for (const [name, [first, presses]] of Object.entries(cases)) {
+    const still = await stillUp(),
+      { page, cx, said } = still;
+    first(still);
+    let closed = 0;
+    for (let i = 1; !closed && i < 5; i++) page.backOut(cx, () => (closed = i));
+    assert.equal(closed, presses, name);
+    assert.equal(said().length, name === "words in the box" ? 1 : 0, name);
+    still.shut();
+  }
+});
+
+test("once the comment you were typing on a picture has gone to its session, Escape still closes the picture", async () => {
+  const { page, key, types, tick, shut } = await stillUp(),
+    { keepComments } = await loadMod("../shared/doc-comments.js"),
+    focuses = () => host.ran.filter(([name]) => name === "page.focus").length;
+  page.putSpot(AREA);
+  types(page, "This gap");
+  page.comments.focused = true;
+  tick(page);
+  const had = focuses();
+  keepComments({ key }, { list: [], drafts: [] });
+  tick(page);
+  assert.equal(page.comments.box, null);
+  assert.equal(focuses(), had + 1, "the picture has the keyboard");
+  tick(page);
+  assert.equal(focuses(), had + 1, "and takes it once");
+  shut();
+});
+
 test("a question's picture, opened from the Inbox, is the picture view alone, and closing it leaves the docs that were open as they were", async () => {
   const body =
       "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n",

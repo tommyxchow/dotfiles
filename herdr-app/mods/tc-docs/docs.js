@@ -23,7 +23,7 @@ import { scaleFor } from "./shared/chart-math.js";
 import { cutOf, inTop, quotedIn, tldrOf, topOf, topOrder, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { newReplies } from "./shared/doc-comments.js";
-import { DOC_FOLDERS, isToday } from "./shared/docs-page.js";
+import { DOC_FOLDERS, isStills, isToday } from "./shared/docs-page.js";
 import { blankFront, frontIn } from "./shared/today-front.js";
 import { day } from "./shared/format.js";
 import { BARE_ASK, SAYS, paragraphEnd, verdictAt } from "./shared/verdict.js";
@@ -659,6 +659,7 @@ export const isUnopened = (doc, state) =>
   doc.at > state.since &&
   !doc.repeats &&
   !isToday(doc) &&
+  !isStills(doc) && // You took them.
   !isGuide(doc) &&
   !isReport(doc);
 // How its mark stands in a list. What counts as unread goes by `statusOf`.

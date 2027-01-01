@@ -24,6 +24,8 @@ const none = {
   keys: false,
   pasted: false,
   full: false,
+  words: null,
+  left: null,
 };
 const up = (globalThis[Symbol.for("tc.ask-picture")] ??= { ...none });
 const windowSize = () => {
@@ -112,6 +114,24 @@ export const showPair = (pair, doc = null, index = null, pin = null, page = null
     doc,
     page,
   );
+// A still of the window, over all of it, which opens ready for a comment. `still` is { src, copy, size }: its file's name in the doc, wherever
+// that puts it by then, and the copy Herdr draws.
+// `words` begin the comment, once: the window outlives an update of its panel, which would put them in again.
+export function showStill(key, still, words = null) {
+  openBig(key, 0, 0, { doc: { key }, still });
+  up.words = words;
+}
+export const takeWords = () => {
+  const { words } = up;
+  up.words = null;
+  return words;
+};
+// Where you are in it, for its page to open again there after an update: `src` is the picture's in the doc, `shape` the tool that's on, or null,
+// and `id` and `spot` the open box's.
+export const standNow = () => up.left;
+export const keepStand = (left) => {
+  up.left = left;
+};
 export const pairSource = () => up.source;
 // Only the page that opened it is covered, even with the same doc in another pane.
 export const pairPage = () => up.page;
@@ -119,10 +139,11 @@ function openBig(of, left, card, picture, source = null, page = null) {
   shutPicture(false);
   up.source = source;
   const zoom = settings().zoom ?? 1,
+    full = Boolean(picture.pair || picture.still),
     { width, height } = windowSize(),
-    top = picture.pair ? 0 : apart() ? panesAt() : px("tabs", 46),
-    past = (id) => (!picture.pair && apart() ? px(id, FRAME) : 0),
-    from = left + (picture.pair || apart() ? 0 : 1);
+    top = full ? 0 : apart() ? panesAt() : px("tabs", 46),
+    past = (id) => (!full && apart() ? px(id, FRAME) : 0),
+    from = left + (full || apart() ? 0 : 1);
   // `at` is in the window's own pixels, and the size isn't.
   const id = openOverlay({
     mod: "tc-docs",
@@ -148,7 +169,7 @@ function openBig(of, left, card, picture, source = null, page = null) {
     pane: here?.pane ?? null,
     terminal: here?.shown ?? here?.terminal ?? null,
     card: card > 0,
-    full: Boolean(picture.pair),
+    full,
   });
   if (up.full) wake(FULL_PICTURE);
 }

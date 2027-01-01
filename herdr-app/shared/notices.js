@@ -3,7 +3,7 @@
 // What the row has no room to say opens in a card under it, which is tc-notice again (mods/tc-notice/card.js).
 
 import { div } from "gpui-kit";
-import { closeOverlay, openOverlay, settings } from "herdr";
+import { closeOverlay, openOverlay, run, settings } from "herdr";
 import { FLARE } from "./motion.js";
 import { wake } from "./tell.js";
 
@@ -53,6 +53,11 @@ export function saysOf(one) {
     command: login ? `hc machine login ${login}` : null,
   };
 }
+
+// What a press on a failure's Comment button asks of the row of tabs, which goes on when a card closes (shared/stills.js).
+export const COMMENT_TIP = "Comment on this";
+export const commentOn = (one) => run(`tc-tabs.still=${one.id}`);
+export const isFailure = (one) => one.level === "error";
 
 // The light on something that failed, in its own color, which goes out once and for good when it's `seen`. Under its words.
 export const flare = (t, one, seen, radius) =>

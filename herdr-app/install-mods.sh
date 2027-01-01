@@ -7,6 +7,7 @@ MODS_FROM="$DOTFILES"
 # was never listed. A commit can't change, so there is nothing to lock or wait for. With autocrlf on,
 # as Git for Windows sets it, archive would write Windows line endings. A copy of the repo with no Git
 # history is installed from the folder itself.
+HERDR_COMMIT="" # Which commit that is, while it's a commit.
 snapshot_herdr_app() {
   local why commit
   command -v herdr-app >/dev/null 2>&1 && [ -e "$DOTFILES/.git" ] || return 0
@@ -16,6 +17,7 @@ snapshot_herdr_app() {
     return 0
   fi
   MODS_FROM="$1"
+  HERDR_COMMIT="$commit"
   if [ -n "$(git -C "$DOTFILES" --no-optional-locks status --porcelain -- herdr-app fonts 2>/dev/null)" ]; then
     printf "  WARN  herdr-app or fonts has edits that aren't committed, so the panels were installed without them; commit them and run this again\n"
   fi
@@ -544,6 +546,8 @@ copy_herdr_app_mods() {
     read_into files "$aside/$name.files"
     move_herdr_files "$aside/$name" "$to"
   done
+  # For a still of the window, which says what it's of (mods/tc-tabs/still.mjs). While a panel is held back the window isn't that commit yet.
+  if [ -n "$ready" ] && [ -z "$held" ]; then printf '%s\n' "$HERDR_COMMIT" > "$HERDR_APP_DIR/commit.txt"; fi
   for name in $ready; do
     to="$HERDR_APP_DIR/mods/$name"
     drop_herdr_pieces "$name"

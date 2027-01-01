@@ -1,18 +1,20 @@
 // What each menu lists, as data. A row is { id, label, icon, go } and any of: `hint` (dim words at its end), `line` (a
-// divider over it), `title` (a small heading over it), `off` (there to be read, not picked), and `digit` (the number
+// divider over it), `title` (a small heading over it), `picked` (the one in use, with a check), `off` (there to be read, not picked), and `digit` (the number
 // key that picks it). `icon` is the name of one in tc-docs, an icon's path or a drawn one. `copies` are words it copies
 // instead of doing anything.
 
 import { svg } from "gpui-kit";
 import { exec, openOverlay, panes, readTextFile, run, spaces } from "herdr";
-import { focused, setShared, terminals } from "./shared/one-read.js";
+import { focused, setShared, shared, terminals } from "./shared/one-read.js";
 import { apartRow, besideRows, tabSides } from "./shared/beside.js";
 import { closePane, closeSpace, closeTab, holdsHq, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/open-page.js";
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
 import { hiddenRepos, hideRepo, showRepo } from "./shared/hidden-repos.js";
-import { called } from "./shared/session-name.js";
+import { DOC_LIST } from "./shared/docs-page.js";
+import { called, isHq } from "./shared/session-name.js";
+import { agentsHere, sendStillsTo, stillsGoTo, stillsPath, unsentStills } from "./shared/stills.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { openPage, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
@@ -97,6 +99,31 @@ export function strapRows({ pane }) {
     cwd && { ...copies("Copy folder path", cwd), line: true },
     branch && { ...copies("Copy branch name", branch), id: "copy-branch", line: !cwd },
   ].filter(Boolean);
+}
+
+// The button that takes a still of the window: the doc they're all in, and who gets what you say on them.
+export function stillRows(t) {
+  const now = stillsGoTo(),
+    // The list of docs can be a moment behind the first one.
+    some = unsentStills() > 0 || (shared(DOC_LIST) ?? []).some(({ path }) => path === stillsPath()),
+    agents = agentsHere().sort((a, b) => Number(isHq(b)) - Number(isHq(a)));
+  return [
+    {
+      id: "stills-open",
+      label: "Open Comments on Herdr",
+      icon: "mods/tc-docs/file-text.svg",
+      go: () => openDoc(stillsPath()),
+      ...(!some && { off: true, hint: "none yet" }),
+    },
+    ...agents.map((k, i) => ({
+      id: `stills-to-${k.address}`,
+      label: called(isHq(k) ? "HQ" : nameOf(k) || k.address, k.address),
+      icon: programMark(k.program ?? {}, ICON, t.foreground),
+      go: () => sendStillsTo(k),
+      ...(!i && { line: true, title: "Comments go to" }),
+      ...(k === now && { picked: true }),
+    })),
+  ];
 }
 
 // An agent's row in the sidebar.

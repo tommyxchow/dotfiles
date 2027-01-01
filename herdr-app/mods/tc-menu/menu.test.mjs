@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, focus_handle, host, loadMod, text, saidNow } from "../../test/fake-host.mjs";
 
+const { STILLS } = await loadMod("../shared/docs-page.js");
 const SPACE = { id: "s1", active: true, folder: "/code/api", tabs: [{ id: "t1" }] };
 const PANE = { pane: "p1", tab: "t1", terminal: "k1", cwd: "/code/api", focused: true };
 const agent = (key, installed = true) => ({ key, name: key, icon: `${key}.svg`, tint: true, installed, run: [key] });
@@ -552,4 +553,24 @@ test("Open on GitHub goes to the browser, also where a press on the row opens th
     menu.click(`menu-${tab}-open`);
     assert.deepEqual(menu.ran(), [["browser", url]]);
   }
+});
+
+test("a right click on the comment button opens what's there, also right after the first, and checks who gets them", async () => {
+  const live = { state: "live", program: { agent: "claude", name: "claude" } },
+    terminals = [
+      { address: "t1", labels: { "tc.agent": "hq" }, ...live },
+      { address: "t2", labels: { "tc.agent": "Nav flicker" }, ...live },
+    ],
+    opened = (shared = {}) => open({ tab: "stills" }, { terminals, shared }),
+    picked = (menu) =>
+      ["t1", "t2"].filter((id) => findAll(find(menu.draw(), `menu-stills-to-${id}`), isCheck).length === 1),
+    isCheck = (n) => n.kind === "svg" && /check\.svg$/.test(n.arg);
+  const none = await opened();
+  assert.equal(none.names()[0], "Open Comments on Herdrnone yet");
+  assert.deepEqual(picked(none), ["t1"]);
+  const one = { id: "a", on: { kind: "doc" }, text: "Too tight" },
+    some = await opened({ "tc.docs.comments": { [STILLS]: { list: [one], drafts: [] } } });
+  assert.equal(some.names()[0], "Open Comments on Herdr");
+  some.click("menu-stills-to-t2");
+  assert.deepEqual(picked(await opened(host.state.shared)), ["t2"]);
 });
