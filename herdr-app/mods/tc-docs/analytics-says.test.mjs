@@ -20,6 +20,10 @@ const {
   waitsOn,
   waitsSay,
   whenSays,
+  workNext,
+  workNote,
+  workSays,
+  workWhen,
 } = await loadMod("../mods/tc-docs/analytics-says.js");
 
 const NOW = new Date(2026, 11, 25, 16, 40).getTime(); // A Friday.
@@ -230,4 +234,99 @@ test("completed waits say when they began even for unique names, unless the time
     waitsIn(span, ({ name }) => name.toUpperCase()).map(({ began }) => began),
     ["Thursday at 9:10am", "Thursday at 9:10am", "Wednesday at 9:10am", undefined],
   );
+});
+
+// ---- what the agents used
+
+const at = (daysAgo, hour = 9) => new Date(2026, 11, 25 - daysAgo, hour).getTime();
+const work = (rows, more = {}) => ({
+  ...week(),
+  work: { rows: rows.map(([id, share, was = null]) => ({ id, share, was })), days: 7, plan: null, ...more },
+});
+
+test("one sentence says how much of the plan went, since when, and what used the most", () => {
+  const rows = [
+      ["reviews", 0.41],
+      ["workers", 0.35],
+    ],
+    since = (from, now = NOW) => workSays(work(rows, { plan: { used: 59, from } }), now);
+  assert.equal(
+    since(at(3)),
+    "Since Tuesday your agents used 59% of the plan. Reviews were the largest part this week.",
+  );
+  assert.equal(since(at(0)), "Today your agents used 59% of the plan. Reviews were the largest part this week.");
+  assert.match(since(at(7, 20)), /^Since last Friday /);
+  assert.match(since(at(0), at(-1)), /^Since Friday /, "looked at a day after it was counted");
+  assert.match(since(at(3), at(-5)), /^Reviews were/, "that week of the plan is over");
+  assert.equal(workSays(work(rows), NOW), "Reviews were the largest part of what your agents used this week.");
+  assert.equal(workSays(work([["hq", 1]]), NOW), "HQ was all that your agents used this week.");
+  assert.equal(
+    workSays(work([["own", 1]], { plan: { used: 4, from: at(1) } }), NOW),
+    "Since Thursday your agents used 4% of the plan. Your chats were all of it this week.",
+  );
+  const month = { ...numbers(NOW, 28), work: work(rows).work };
+  assert.equal(workSays(month, NOW), "Reviews were the largest part of what your agents used this month.");
+  assert.match(workSays({ ...week(), work: { waits: "reading" } }, NOW), /still being counted/);
+});
+
+test("a kind says what it was the week before, and nothing where that isn't known", () => {
+  const note = (share, was) => workNote({ share, was }, week());
+  assert.equal(note(0.41, 0.32), "up from 32%");
+  assert.equal(note(0.32, 0.41), "down from 41%");
+  assert.equal(note(0.321, 0.318), "as last week");
+  assert.equal(note(0.004, 0.02), "down from 2%");
+  assert.equal(note(0.02, 0.004), "up from under 1%");
+  assert.equal(note(0.1, 0), "none last week");
+  assert.equal(note(0.1, null), null);
+  assert.equal(workNote({ share: 0.41, was: 0.32 }, week(), true), "was 32%", "where there's little room");
+  assert.equal(workNote({ share: 0.41, was: null }, week(), true), null);
+});
+
+test("what to change next is said only when a kind beside the work grew a lot or passed the work itself", () => {
+  const next = (rows, more) => workNext(work(rows, more));
+  assert.equal(
+    next([
+      ["reviews", 0.5],
+      ["workers", 0.3],
+      ["own", 0.15],
+      ["helpers", 0.05],
+    ]),
+    "To change next: have small fixes reviewed together, since reviews used more than the work itself.",
+  );
+  assert.equal(
+    next([
+      ["workers", 0.7, 0.85],
+      ["hq", 0.3, 0.15],
+    ]),
+    "To change next: start HQ in a fresh chat more often, since it went from 15% to 30%.",
+  );
+  assert.match(
+    next([
+      ["workers", 0.6, 0.9],
+      ["helpers", 0.25, 0.05],
+      ["reviews", 0.15, 0.05],
+    ]),
+    /other helpers went from 5% to 25%/,
+  );
+  const quiet = [
+    ["workers", 0.7, 0.72],
+    ["reviews", 0.3, 0.28],
+  ];
+  assert.equal(next(quiet), null);
+  assert.equal(next([["workers", 1, 0.5]]), null, "more of the work itself is nothing to change");
+  const much = [
+    ["reviews", 0.6],
+    ["workers", 0.4],
+  ];
+  assert.ok(next(much, { days: 3 }));
+  assert.equal(next(much, { days: 2 }), null, "two days are too few to go by");
+  assert.equal(workNext({ ...week(), work: { waits: "reading" } }), null);
+});
+
+test("a count says when it's from only once it's old", () => {
+  const counted = (ago) => workWhen(NOW - ago, NOW);
+  assert.equal(counted(9 * 60_000), null);
+  assert.equal(counted(2 * 3_600_000), "counted at 2:40pm");
+  assert.equal(counted(24 * 3_600_000), "counted yesterday at 4:40pm");
+  assert.equal(counted(3 * 24 * 3_600_000), "counted on December 22 at 4:40pm");
 });

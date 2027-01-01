@@ -54,6 +54,20 @@ const chatsOf = (now, many, dollars, hour = 9) => {
 };
 const usual = (low, mid, high) => ({ low, mid, high });
 
+// What kind of work used how much of those parts, `reviewed` of the helpers' for reviews, and `last` the shares of the week before.
+const workOf = (now, parts, { reviewed = 0.6, last = {}, plan = null } = {}) => {
+  const used = Object.fromEntries(parts.map(({ id, values }) => [id, sum(values)])),
+    all = sum(Object.values(used)),
+    kinds = { ...used, reviews: used.helpers * reviewed, helpers: used.helpers * (1 - reviewed) };
+  return {
+    rows: Object.entries(kinds)
+      .map(([id, n]) => ({ id, share: n / all, was: last[id] ?? null }))
+      .sort((a, b) => b.share - a.share),
+    days: parts[0].values.length,
+    plan: plan && { used: plan, from: (Math.floor(now / 3_600_000) - 98) * 3_600_000 }, // As the ring has it in the private windows (stand-ins.mjs).
+  };
+};
+
 // The private reply on the same made-up dates as the two saved periods.
 export function modelReply(now, make = numbers) {
   const astra = "gpt-6.3-astra",
@@ -238,6 +252,10 @@ export function numbers(now, many = 7) {
       others: { many: 38 * weeks, dollars: dollars - 1226 * Math.sqrt(weeks) },
       unpriced: false,
     },
+    work: workOf(now, parts, {
+      last: { workers: 0.57, reviews: 0.12, helpers: 0.1, hq: 0.16, own: 0.05 },
+      plan: many === 7 ? 41 : null,
+    }),
     ships: {
       days: took,
       at: took.map((list, i) => list.map((_, nth) => liveAt(days[i], nth))),
@@ -288,6 +306,7 @@ export function first(now) {
         : { id, value, usual: null, stands: null, waits: midnight(now, -25) },
     ),
     usage: { waits: "reading" },
+    work: { waits: "reading" },
     ships: {
       days: [[], [], [], [], [], [40], [75, 31]],
       at: [[], [], [], [], [], [liveAt(midnight(now, 1), 0)], [0, 1].map((nth) => liveAt(midnight(now, 0), nth))],
@@ -343,6 +362,17 @@ export function heavy(now) {
       })),
       others: { many: 1204, dollars: all.usage.others.dollars * 40 },
       unpriced: true,
+    },
+    // Reviews passed the work itself, and one kind is next to nothing.
+    work: {
+      ...all.work,
+      rows: [
+        { id: "reviews", share: 0.512, was: 0.004 },
+        { id: "workers", share: 0.31, was: 0.58 },
+        { id: "helpers", share: 0.126, was: 0 },
+        { id: "hq", share: 0.049, was: 0.049 },
+        { id: "own", share: 0.003, was: 0.4 },
+      ],
     },
     ships: {
       ...all.ships,
