@@ -230,6 +230,8 @@ test("what's meant is let be by what it's called, and each line in that list say
     assert.ok(["line", "upright", "box", "button", "between", "column", "hole"].includes(kind) && id instanceof RegExp);
     assert.ok(why.length > 20, `${id} has its reason`);
   }
+  const table = (by) => ({ kind: "line", id: "section-table", part: "home-page: Agents, Table", by, says: "" });
+  assert.deepEqual(unmeant([table(5), table(8)]), [table(8)], "the z of one asleep, and no more than that");
   const gap = (id, by, part = "p") => ({ kind: "between", id, by, part, says: "" }),
     meant = [{ kind: "between", id: /^row-/, by: 8, part: /^p/, why: "" }];
   const left = [gap("other", 8), gap("row-1", 14), gap("row-1", 8, "q"), { ...gap("row-1", 8), kind: "box" }];
