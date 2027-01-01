@@ -1,7 +1,11 @@
 // The day as a picture, on Today: a lane for each part of your work with a column for each half hour, the hours you were around behind them, a number
-// over each thing that's told under it, and what broke or has a set time ahead under the hours. shared/day-hours.js has what's on it and how it's said.
+// over each thing that's told under it, and what broke under the hours. shared/day-hours.js has what's on it and how it's said.
 //
 // What went wrong stands only under the hours, never through the lanes, so its red never meets a number or a bar.
+//
+// Under the hours too, and on the same ones, is what's ahead (shared/plan-hours.js), a row each: about when in the lanes' own column, what it is in the room
+// the morning leaves, and its bar after Now. So what happened is over the hours and what's planned under them. A guess is a thin bar that fades
+// out between when it may end and when it likely has, and a set time a sharp mark with its time in full.
 
 import { h_flex } from "gpui-base";
 import { div } from "gpui-kit";
@@ -18,10 +22,10 @@ import {
   saysTime,
 } from "./shared/day-hours.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { LINE_TALL, SMALL_TALL, lookOf, mix, typeSize, textStyle, tallAt } from "./shared/look.js";
+import { LINE_TALL, SMALL_TALL, TEXT, lookOf, mix, typeSize, textStyle, tallAt } from "./shared/look.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
-import { paint, pathOf } from "./shared/shapes.js";
+import { across, at as alpha, paint, pathOf } from "./shared/shapes.js";
 
 export const CHART = "front-hours";
 const LANE = 28,
@@ -32,6 +36,11 @@ const LANE = 28,
   AXIS = 30, // The hours under them.
   LABEL = 18, // One row of what broke.
   LABEL_MOST = 300,
+  ROW = 28, // One thing ahead, as tall as a lane,
+  STACKED = 48, // or with its bar under its words, where the morning leaves them no room.
+  WORDS = 340, // As little room as words get beside their bar.
+  OVER_PLAN = 10, // What's ahead starts this far under the hours.
+  BAR = 10, // Its bar, half as tall as what went live gets.
   EVERY = 6; // Hours between two that are named.
 const set = (words) => pretty(curly(words));
 const small = (words, color) =>
@@ -63,17 +72,37 @@ export function pinsAt(middles, room) {
 }
 
 // How tall it all is, for the page's guess before it's measured.
-export const chartTall = ({ lanes }) => PINS + lanes.length * LANE + AXIS + LABEL + 40;
+export const chartTall = ({ lanes }, plan) =>
+  PINS + lanes.length * LANE + AXIS + LABEL + 40 + (plan?.rows.length ?? 0) * ROW;
+
+// What the pointer is on among what's ahead, beside the numbers of the columns.
+const PLAN = "plan:";
+export const planOver = (over, plan) =>
+  typeof over === "string" ? (plan?.rows.find(({ id }) => PLAN + id === over) ?? null) : null;
 
 // `hours` are the day's (`hoursIn`), `cards` those told under it (`placed`), `now` in minutes or null for a day that's over, `over` the column the pointer is on
-// and `point(column, cx)` says so. `open(id, cx)` shows that hour in Activity.
-export function dayChart(t, { hours, cards, now, room, over, point, open }) {
-  const { lanes, here, wrong, ahead } = hours,
-    long = lengthOf(hours, now),
+// and `point(column, cx)` says so. `open(id, cx)` shows that hour in Activity. `plan` is what's ahead (`planOn` in today-front.js) or null, and `goTo(row, cx)`
+// opens what one of it is about.
+export function dayChart(t, { hours, cards, now, room, over, point, open, plan = null, goTo }) {
+  const { lanes, here, wrong } = hours,
+    ahead = plan ? [] : hours.ahead, // Each has a row of its own there.
+    planRows = plan?.rows ?? [],
+    long = lengthOf(
+      { ...hours, ahead: [...hours.ahead, ...planRows.flatMap(({ high }) => (high ? [{ at: high }] : []))] },
+      now,
+    ),
     columns = (long * 60) / HALF,
     name =
-      Math.min(NAMES, Math.max(...lanes.map(({ name }) => textPx(name, typeSize.small)), 0), Math.round(room * 0.3)) +
-      12,
+      Math.min(
+        NAMES,
+        Math.max(
+          0,
+          ...[...lanes.map(({ name }) => name), ...planRows.map(({ when }) => when)].map((one) =>
+            textPx(one, typeSize.small),
+          ),
+        ),
+        Math.round(room * 0.3),
+      ) + 12,
     plot = room - name,
     step = plot / columns,
     x = (minute) => name + Math.round((Math.min(minute, long * 60) / (long * 60)) * plot),
@@ -130,7 +159,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open }) {
     nowPx = textPx("Now", typeSize.small),
     isFree = ({ left, px }) => !marks.some((mark) => mark.x > left - 5 && mark.x < left + px + 5),
     // Beside its line, where nothing has happened yet, or among the hours where the day has no room left.
-    isBeside = now !== null && x(now) + 8 + nowPx <= room,
+    isBeside = now !== null && lanes.length > 0 && x(now) + 8 + nowPx <= room,
     nowNamed =
       now === null || isBeside
         ? null
@@ -144,9 +173,56 @@ export function dayChart(t, { hours, cards, now, room, over, point, open }) {
       pinned.map((card) => name + Math.round((columnOf(card.at) + 0.5) * step)),
       room,
     ),
+    planTop = foot + rows * LABEL + OVER_PLAN,
+    isStacked = now !== null && x(now) - name < WORDS,
+    tall = isStacked ? STACKED : ROW,
+    timed = planRows.filter(({ kind, from }) => kind !== "none" && from !== undefined).length,
+    first = Math.max(
+      0,
+      planRows.findIndex(({ from }) => from !== undefined),
+    ),
+    // The lines of the hours go on between the bars, and not where nothing has a time.
+    planLines =
+      isStacked || !timed
+        ? []
+        : [
+            ...named
+              .map((_one, i) => x(i * EVERY * 60))
+              .filter((left) => left > x(now) + 2)
+              .map((left) => [left, lookOf(t).over]),
+            [x(now), t.dim],
+          ],
+    planned = [
+      ...planLines.map(([left, color]) =>
+        div()
+          .absolute()
+          .left(left)
+          .top(planTop + first * tall)
+          .w(1)
+          .h(timed * tall)
+          .bg(color),
+      ),
+      ...planRows.map((row, i) =>
+        planRow(t, row, {
+          top: planTop + i * tall,
+          tall,
+          name,
+          room,
+          x,
+          now,
+          isStacked,
+          isOver: over === PLAN + row.id,
+        }),
+      ),
+    ],
     has = (column) => many.some((counts) => counts[column]) || marks.some((mark) => columnOf(mark.at) === column),
     columnAt = (e) => {
       if (!e.bounds?.width || !e.local_position) return null;
+      const y = (e.local_position.y * room) / e.bounds.width;
+      if (planRows.length && y >= planTop) {
+        const row = planRows[Math.floor((y - planTop) / tall)];
+        return row ? PLAN + row.id : null;
+      }
       const column = Math.floor(((room * e.local_position.x) / e.bounds.width - name) / step);
       return column >= 0 && has(column) ? column : null;
     };
@@ -155,7 +231,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open }) {
     .relative()
     .flex_none()
     .w(room)
-    .h(foot + rows * LABEL)
+    .h(planRows.length ? planTop + planRows.length * tall : foot + rows * LABEL)
     .when(over !== null, (el) => el.cursor_pointer())
     .children(
       here.map(([from, to]) =>
@@ -170,7 +246,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open }) {
       ),
     )
     .children(
-      over === null
+      typeof over !== "number"
         ? []
         : [
             div()
@@ -241,13 +317,116 @@ export function dayChart(t, { hours, cards, now, room, over, point, open }) {
       ]),
     )
     .children(pinned.map(({ number }, i) => at(lefts[i], 0, pin(t, number))))
+    .children(planned)
     .on_hover((isOver, cx) => {
       if (!isOver) point(null, cx);
     })
     .on_mouse_move((e, cx) => point(columnAt(e), cx))
     .on_click((_e, cx) => {
-      if (over !== null) open(columnId(hours, over), cx);
+      const row = planOver(over, plan);
+      point(null, cx); // A press leads away, where no leaving is heard.
+      if (row) goTo(row, cx);
+      else if (over !== null) open(columnId(hours, over), cx);
     });
+}
+// One thing ahead: about when, what it is, and its bar or its mark. Stacked, the words have a line of their own and the rest is under them.
+function planRow(
+  t,
+  { says, when, kind, from, low, high, under, yours, isMany },
+  { top, tall, name, room, x, now, isStacked, isOver },
+) {
+  const hasBar = from !== undefined,
+    left = isStacked ? 0 : name,
+    words = (isStacked || !hasBar ? room : x(now) - 12) - left, // Up to the line of Now, which never runs through them.
+    line = Math.round((ROW - 20) / 2),
+    middle = isStacked ? ROW + 6 : tall / 2,
+    // What one with no time waits for stands where its bar would be, or its time.
+    waits = !hasBar && under ? under : null,
+    color = yours ? t.needs_words : t.muted,
+    time =
+      isStacked && waits
+        ? small(set(waits), color).w(room).truncate()
+        : small(when, kind === "set" ? t.foreground : t.muted),
+    body = (el, color) => el.text_size(TEXT).line_height(LINE_TALL).text_color(color);
+  return (
+    div()
+      .absolute()
+      .left(0)
+      .top(top)
+      .w(room)
+      .h(tall)
+      // Each has a faint line, as the lanes have, since its bar can be far from its words.
+      .children(hasBar && !isStacked ? [div().absolute().left(name).right(0).bottom(0).h(1).bg(lookOf(t).over)] : [])
+      // Under its words there is no one line of Now to run through, so each has its piece of it.
+      .children(
+        hasBar && isStacked
+          ? [
+              div()
+                .absolute()
+                .left(x(now))
+                .top(middle - 9)
+                .w(1)
+                .h(18)
+                .bg(t.dim),
+            ]
+          : [],
+      )
+      .children(
+        isOver
+          ? [div().absolute().left(-8).right(-8).top(0).bottom(0).rounded(lookOf(t).corner).bg(lookOf(t).over)]
+          : [],
+      )
+      .child(at(0, isStacked ? middle - NAME / 2 : line + 2, time))
+      .child(
+        at(
+          left,
+          line,
+          h_flex()
+            .w(words)
+            .gap(12)
+            .child(body(div().min_w(0).truncate(), isMany ? t.muted : t.foreground).child(set(says)))
+            .children(
+              waits && !isStacked
+                ? [
+                    body(
+                      div()
+                        .flex_none()
+                        .max_w(Math.round(words * 0.5))
+                        .truncate(),
+                      color,
+                    ).child(set(waits)),
+                  ]
+                : [],
+            ),
+        ),
+      )
+      .children(
+        !hasBar
+          ? []
+          : kind === "set"
+            ? [setMark(t, x(from), middle)]
+            : [guessBar(t, kind, x(from), x(low), x(high), middle)],
+      )
+  );
+}
+const setMark = (t, left, middle) =>
+  div()
+    .absolute()
+    .left(left - 1)
+    .top(middle - 7)
+    .w(2)
+    .h(14)
+    .rounded(1)
+    .bg(t.foreground);
+// Whole up to when half of such work is still going, and gone where most has ended.
+function guessBar(t, kind, from, low, high, middle) {
+  const left = from + (kind === "now" ? 1 : 2),
+    wide = Math.max(12, high - left),
+    color = kind === "now" ? mix(t.background, t.working, 0.75) : mix(t.background, t.foreground, 0.4);
+  return paint(
+    pathOf([{ x: left, y: middle - BAR / 2, w: wide, h: BAR, r: 2 }]),
+    across(color, alpha(color, 0), Math.min(0.8, Math.max(0, (low - left) / wide)), 1),
+  );
 }
 const marksIn = ({ wrong, ahead }, column) => [...wrong, ...ahead].filter((one) => columnOf(one.at) === column);
 const columnId = (hours, column) => {
@@ -257,7 +436,7 @@ const columnId = (hours, column) => {
 
 // The line over it: the day's count, or what the half hour under the pointer had.
 // `isCounted` is for a page whose headline is that count already.
-export function chartSays(t, { hours, over, room, isCounted }) {
+export function chartSays(t, { hours, over, room, isCounted, plan = null }) {
   const line = (words, color) =>
     div()
       .min_w(0)
@@ -267,15 +446,31 @@ export function chartSays(t, { hours, over, room, isCounted }) {
       .text_color(color)
       .child(set(words));
   const row = h_flex().w(room).min_w(0).gap(8).min_h(LINE_TALL);
-  if (over !== null) {
+  const ahead = planOver(over, plan);
+  if (ahead)
+    return row
+      .child(line(ahead.says, t.foreground).flex_none().max_w(room))
+      .children(ahead.more ? [line(ahead.more, t.muted)] : []);
+  if (typeof over === "number") {
     const some = inColumn(hours.lanes, over),
       [mark] = marksIn(hours, over),
       its = some.length ? columnSays(some) : mark && { time: saysTime(mark.at), says: mark.says };
     if (its) return row.child(line(its.time, t.muted).flex_none()).child(line(its.says, t.foreground).flex_1());
   }
-  return row
-    .child(
-      line(isCounted ? "Each mark is something that went live." : countSays(liveIn(hours)), t.foreground).flex_none(),
-    )
-    .children(hours.here.length ? [line("Shaded: you were around.", t.muted)] : []);
+  const count = isCounted ? "Each green mark went live." : countSays(liveIn(hours)),
+    notes = plan?.note
+      ? [plan.note]
+      : [
+          hours.here.length ? "Shaded: you were around." : null,
+          plan?.rows.some(({ high }) => high) ? "Fading: a guess." : null,
+        ].filter(Boolean);
+  // A note with no room for all of it stays out, and one that says why nothing starts is cut instead.
+  let left = room - textPx(count, typeSize.lead);
+  const shown = notes.filter((words) => {
+    const needs = Math.ceil(textPx(words, typeSize.lead)) + 10;
+    if (!plan?.note && needs > left) return false;
+    left -= needs;
+    return true;
+  });
+  return row.child(line(count, t.foreground).flex_none()).children(shown.map((words) => line(words, t.muted)));
 }

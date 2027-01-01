@@ -184,7 +184,8 @@ import {
   staysHere,
 } from "../herdr-app/shared/day-told.js";
 import { hoursTold } from "../herdr-app/shared/day-hours.js";
-import { aheadOf, comingOf, scheduleIn } from "../herdr-app/shared/schedule.js";
+import { tookIn } from "../herdr-app/shared/plan-hours.js";
+import { aheadOf, comingOf, scheduleIn, workOf } from "../herdr-app/shared/schedule.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import { AWAY, OPENED_AWAY, STARTS, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
@@ -1992,7 +1993,16 @@ function factsNow(now) {
   });
   const shipped = shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => entry),
     planned = scheduleNow(),
-    coming = planned && comingOf(planned, { now, away: fs.existsSync(stateDir("hq", "autopilot")) }),
+    isHq = (flag) => fs.existsSync(stateDir("hq", flag)),
+    coming = planned && comingOf(planned, { now, away: isHq("autopilot") }),
+    // How long HQ's finished jobs took, which is what the chart's times go by.
+    work =
+      planned &&
+      workOf(planned, {
+        took: tookIn(ifThere(() => fs.readFileSync(stateDir("hq", "model-jobs.jsonl"), "utf8"), "")),
+        away: isHq("autopilot"),
+        held: isHq("holding"),
+      }),
     asLines = (some = []) => some.map(({ says, under }) => ({ title: under ? `${says}. ${under}` : says }));
   return {
     acts,
@@ -2022,7 +2032,7 @@ function factsNow(now) {
           ...hoursTold({ stories, main, shipped, acts, began, now }),
           ...(planned && { ahead: aheadOf(planned, { now, midnight: began }) }),
         },
-        coming,
+        planned: work,
         shipped: shipped.map(({ at, title }) => ({ at, title })),
         working: working.map((ask) => ({ ...asRow(ask), by: ask.by, number: ask.number })),
         waits: waits.length,

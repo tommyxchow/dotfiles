@@ -8,7 +8,8 @@ import { BRANCH, FILE, LINK, NAMES, REPO, boardQuestion, pictures, statements } 
 import { asksOf, entriesOf, linesIn } from "./shared/activity.js";
 import { hoursTold } from "./shared/day-hours.js";
 import { builtIn, dayTold } from "./shared/day-told.js";
-import { aheadOf, comingOf } from "./shared/schedule.js";
+import { tookIn } from "./shared/plan-hours.js";
+import { aheadOf, comingOf, workOf } from "./shared/schedule.js";
 import { storiesWith } from "./shared/stories.js";
 
 // Both the photographer and presses have a shop and an HQ board. Use their own PNG makers.
@@ -68,9 +69,10 @@ const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, 
     ],
     ...["The shop in French", "A page for each grower", "Subscriptions for soil"].map((says) => ["later", says]),
   ].map(([part, says, waits, why], i) => ({
-    name: `plan-${i}`,
+    name: waits?.job === "mail" ? "gift-cards" : `plan-${i}`,
     part,
     says,
+    start: { brief: "a.md", effort: i % 3 ? "high" : "medium", model: "opus" },
     ...(waits && { waits }),
     ...(why && { why }),
   })),
@@ -79,7 +81,51 @@ const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, 
     { name: "copy", says: "The shop is copied", at: plannedAt(1, 15, 23), every: "day" },
   ],
   PLAN = { lines: [...WORK, ...TIMES], done: [] },
-  QUIET_PLAN = { lines: [WORK[1]], done: [] };
+  QUIET_PLAN = { lines: [WORK[1]], done: [] },
+  // As many as HQ has on its fullest day, the longest words and a chain of three among them, and one on a job that waits on you itself.
+  FULL_PLAN = {
+    lines: [
+      ...WORK.slice(0, -3),
+      ...[
+        "The mail template says the shop's name once, also in a mail client that shows nothing but plain text",
+        "A plant's page loads before its photos do",
+        "Every price has its tax beside it",
+        "The size guide opens at the right size",
+        "Two people can pack one order",
+        "The winter sale ends by itself",
+        "A parcel that came back is counted once",
+        "Old links to the blog still work",
+        "The label printer says when it's out of paper",
+        "Reviews with a photo come first",
+        "The grower's own name is on each plant",
+        "Search finds a plant by its color",
+        "A customer sees what they bought before",
+        "The shop's hours change with the season",
+        "Coupons say when they end",
+        "The cart remembers pots that go with a plant",
+      ].map((says, i) => ({
+        name: i ? `full-${i}` : "mail",
+        part: i < 8 ? "today" : "tonight",
+        says,
+        start: { brief: "a.md", effort: i % 2 ? "high" : "medium", model: i % 5 ? "opus" : "sonnet" },
+        ...([3, 4].includes(i) && { waits: { on: "job", job: `full-${i - 1}` } }),
+        ...(i === 5 && { waits: { on: "job", job: "plan-2" } }),
+      })),
+      ...WORK.slice(-3),
+      ...TIMES,
+    ],
+    done: [],
+  },
+  // How long 20 such jobs took, as HQ notes each down.
+  TOOK = {
+    ...tookIn(
+      [64, 41, 97, 38, 120, 72, 55, 88, 150, 47, 81, 66, 104, 59, 210, 35, 92, 76, 112, 69]
+        .map((min, i) => JSON.stringify({ min, built: "claude-opus-5-6", effort: i % 2 ? "high" : "medium" }))
+        .join("\n"),
+    ),
+    miss: 43, // What it was on a real day.
+  },
+  planFor = (scene) => (["begun", "two"].includes(scene) ? QUIET_PLAN : scene.startsWith("full") ? FULL_PLAN : PLAN);
 
 const LIVE = [
   ["orders", "The order page says when a parcel left. The day and the time, under the parcel's number.", "parcel"],
@@ -154,6 +200,10 @@ const DAYS = {
   slow: { live: 2, fixes: 1, hq: true },
   begun: { live: 1, hq: false },
   midday: { live: 5, fixes: 2, picks: 2, reviewed: 1, mine: 1, fixed: 1, read: 1, hq: true },
+  two: { live: 4, fixes: 1, hq: true },
+  "full-morning": { live: 4, fixes: 2, hq: true },
+  "full-day": { live: 9, fixes: 3, picks: 3, wrong: 1, hq: true },
+  "full-night": { live: 14, fixes: 5, picks: 4, hq: true },
   evening: { live: 12, fixes: 4, picks: 4, reviewed: 2, mine: 2, wrong: 1, fixed: 1, read: 2, answered: 1, hq: true },
 };
 export const DAY_SCENES = Object.keys(DAYS);
@@ -174,7 +224,18 @@ export function shopDay(scene, { began, looked, picture, page }) {
     },
     lines = [];
   // From two in the night, as close together as brings it to the hour the scene is at.
-  const step = { sixty: 10, evening: 20, midday: 27, workday: 70, slow: 88 }[scene] ?? 24;
+  const step =
+    {
+      sixty: 10,
+      evening: 20,
+      midday: 27,
+      workday: 70,
+      slow: 88,
+      two: 45,
+      "full-morning": 18,
+      "full-day": 18,
+      "full-night": 18,
+    }[scene] ?? 24;
   let minutes = -170;
   const at = () => new Date(began + (minutes += step) * 60_000).toISOString(),
     add = (line) => lines.push({ at: at(), ...line });
@@ -359,11 +420,12 @@ export function shopDay(scene, { began, looked, picture, page }) {
     });
   if (scene !== "slow")
     hours.wrong.unshift({ at: 4 * 60 + 17, says: "The label printer lost its connection", id: "wrong-0" });
-  hours.ahead = aheadOf(PLAN, { now: looked, midnight });
+  hours.ahead = aheadOf(planFor(scene), { now: looked, midnight });
   return {
     day,
     hours,
-    coming: scene === "slow" ? null : comingOf(scene === "begun" ? QUIET_PLAN : PLAN, { now: looked }),
+    coming: scene === "slow" ? null : comingOf(planFor(scene), { now: looked }),
+    planned: scene === "slow" ? null : workOf(planFor(scene), { took: scene === "begun" ? null : TOOK }),
     stories: live
       .map((story) => ({ story, picture: shown(story) }))
       .toSorted((a, b) => Boolean(b.picture) - Boolean(a.picture) || b.story.at - a.story.at)

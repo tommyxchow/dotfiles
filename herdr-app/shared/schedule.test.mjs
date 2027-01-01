@@ -156,9 +156,9 @@ test("an appointment stands at its time until then, and a daily one at its next"
       { name: "noon", says: "Over", at: at(12) },
     ),
     ahead = (now) => aheadOf(its, { now, midnight: at(0) }).map(({ id, at }) => [id, at]);
-  assert.deepEqual(ahead(at(15)), [["mac", 17 * 60]]);
-  assert.deepEqual(ahead(at(17)), [], "it has begun");
-  assert.deepEqual(ahead(at(19)), [["sweep", 25 * 60 + 18]], "the night is on the chart from the evening on");
+  const night = ["sweep", 25 * 60 + 18];
+  assert.deepEqual(ahead(at(15)), [["mac", 17 * 60], night], "the night that ends the day is on its chart too");
+  assert.deepEqual(ahead(at(17)), [night], "it has begun");
   assert.equal(timeOf(its.lines[0], at(1, 18)), at(1, 18, 23));
   assert.equal(timeOf(its.lines[3], at(15)), at(12), "a single one that's over stays, so it can be seen as missed");
 });

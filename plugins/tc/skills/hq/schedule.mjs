@@ -35,9 +35,6 @@ const here = path.dirname(fileURLToPath(import.meta.url)),
   ROADMAP = path.join(home, "docs/roadmap/plan.md"),
   // By its whole path, since a plain "bash" can be the one of Windows' own Linux.
   BASH = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
-  // Workers at once, however free the computer looks: fewer while Tommy is at it, so his window stays quick. Eleven ran at 1:58am 12/31, one's tests took
-  // 11 GB, and HQ's own jobs were killed.
-  MOST = { here: 5, away: 7 },
   LOOKS = 60_000,
   AGAIN = 45_000, // After a start that found no room.
   LONGEST = 6 * 60 * 60_000,
@@ -300,7 +297,12 @@ export async function run(its = {}) {
         console.log("Nothing is left that can start by itself.");
         return 0;
       }
-      if (!line || !now || isHeld() || now.busy >= Number(process.env.MOST || (isAway() ? MOST.away : MOST.here))) {
+      if (
+        !line ||
+        !now ||
+        isHeld() ||
+        now.busy >= Number(process.env.MOST || (isAway() ? list.AT_ONCE.away : list.AT_ONCE.here))
+      ) {
         await world.rest(LOOKS);
         continue;
       }

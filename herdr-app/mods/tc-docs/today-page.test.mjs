@@ -770,7 +770,7 @@ test("a new computer and its first hour each give a way on, never a loading prom
   assert.match(q.words(), /Totals are rounded once/);
   assert.doesNotMatch(q.words(), /Example/);
   q.front.at = "past";
-  assert.doesNotMatch(q.words(), /The day so far|Totals are rounded once/);
+  assert.doesNotMatch(q.words(), /See all in Activity|Totals are rounded once/);
 });
 
 test("ten minutes of Today at rest ask for no draws and send no redraws to other panels", async () => {
@@ -813,7 +813,7 @@ test("Today opens with its headline, the hours, the things worth trying and what
   assert.deepEqual(p.rows(), ["head", "needs", "hours", "cards", "work"]);
   assert.match(
     p.words(),
-    /Nobody has to ask.*The day so far.*Open an old order.*Small things.*The footer says this year.*You decided/,
+    /Nobody has to ask.*The day.*Open an old order.*Small things.*The footer says this year.*You decided/,
   );
   assert.match(text(find(p.draw(), "front-decided")), /3 more in Activity.*Which side\?.*The left/);
   assert.doesNotMatch(p.words(), /Verdict|TL;DR|Better now/);
@@ -1071,39 +1071,104 @@ test("Tomorrow comes at night, without the writer's labels, and the roadmap has 
   assert.equal(p.docs.active, "~/docs/roadmap/plan.md");
 });
 
-test("what HQ's schedule has next is in two lists, tonight's first once it's evening, without what has begun", async () => {
-  const line = (id, under) => ({ id, says: `Do ${id}`, ...(under && { under }) }),
-    coming = {
-      today: [line("place", "Waits on you: pick one"), line("shop"), line("menu")],
-      tonight: [line("tax", "After “Do menu”")],
-      more: 9,
+test("the chart goes on past now with HQ's schedule: what runs, what's next, a set time, and what has none", async () => {
+  const real = Date.now,
+    now = new Date(2026, 11, 22, 13, 5).getTime(),
+    midnight = new Date(now).setHours(0, 0, 0, 0),
+    line = (id, more) => ({ id, says: `Do ${id}`, part: "today", ...more }),
+    work = {
+      lines: [
+        line("shop", { started: now - 1_200_000 }),
+        line("place", { waits: { on: "you" }, under: "Waits on you: pick one", why: "Two people asked" }),
+        line("menu"),
+        line("tax", { part: "tonight", waits: { on: "job", job: "menu" }, under: "After “Do menu”" }),
+      ],
+      later: 9,
+      took: { all: Array(20).fill(60), kinds: {}, miss: 30 },
     },
-    roadmap = { key: "~/docs/roadmap/plan.md", path: `${HOME}/docs/roadmap/plan.md` },
-    open = async (coming) => {
-      const p = await openFront({ ...FRONT, coming });
-      p.docs.docs = [...p.docs.docs, { ...p.docs.doc("~/docs/tax/plan.md"), ...roadmap }];
-      return p;
+    ahead = [
+      { at: 17 * 60, says: "The carrier's prices change", id: "carrier" },
+      { at: 12 * 60, says: "It was earlier", id: "past" },
+    ],
+    hours = {
+      began: midnight,
+      lanes: [{ name: "Shop", its: [[600, "It went live", "a"]] }],
+      here: [],
+      wrong: [],
+      ahead,
+    },
+    roadmap = { key: "~/docs/roadmap/plan.md", path: `${HOME}/docs/roadmap/plan.md` };
+  Date.now = () => now;
+  try {
+    const p = await openFront({ ...FRONT, hours, planned: work }),
+      hq = { address: "t1", state: "live", labels: { "tc.agent": "hq" }, program: { agent: "claude" } };
+    p.front.at = null;
+    p.docs.docs = [...p.docs.docs, { ...p.docs.doc("~/docs/tax/plan.md"), ...roadmap }];
+    host.state.terminals = [hq];
+    host.state.shared["tc.home.work"] = {
+      at: now,
+      agents: [{ name: "shop", state: "working", task: "Orders", born: now - 1_200_000 }],
     };
-  const p = await open(coming);
-  host.state.shared["tc.home.work"] = { at: Date.now(), agents: [{ name: "shop", state: "working", task: "Orders" }] };
-  const words = p.words();
-  assert.match(words, /Do place.*Waits on you: pick one.*Do menu/);
-  assert.match(words, /Do tax.*After “Do menu”/);
-  assert.match(words, /9 more on the roadmap/);
-  assert.doesNotMatch(words, /Do shop|Up next|what comes later/, "one that has begun is under way");
-  await p.click("front-roadmap");
-  assert.equal(p.docs.active, roadmap.key);
-  // Only the hour decides which is first.
-  const { comingIn } = await loadMod("tc-docs/today-front.js"),
-    first = (hour, more) =>
-      comingIn({ coming: { ...coming, ...more } }, "day", [], new Date(2026, 11, 22, hour).getTime()).parts[0].name;
+    const words = p.words();
+    assert.match(
+      words,
+      /no time yet.*Do place.*Waits on you: pick one.*now to around 2pm.*Do shop.*soon.*Do menu.*5pm.*The carrier.s prices change.*this evening.*Do tax.*9 more with no time yet, on the roadmap/,
+    );
+    assert.doesNotMatch(words, /It was earlier|Up next|HQ is off/);
+    // A row opens what it's about, and the line over the chart says more of the one the pointer is on.
+    p.front.pointed.to("plan:tax", p.cx, "front-hours");
+    assert.match(p.words(), /Do tax.*After “Do menu”\. Such work takes about 1 hour\./);
+    await p.click("front-hours");
+    assert.equal(p.docs.active, roadmap.key);
+    p.docs.show(TODAY, p.cx);
+    assert.doesNotMatch(p.words(), /Such work takes/, "the pointer went with the page");
+    await p.click("front-roadmap");
+    assert.equal(p.docs.active, roadmap.key);
+    p.docs.show(TODAY, p.cx);
+    // While you read, what's planned stays put, and it's brought up to date once you've stopped.
+    host.state.shared["tc.home.work"] = { at: now, agents: [] };
+    p.front.touch();
+    assert.match(p.words(), /now to around 2pm.*Do shop/);
+    Date.now = () => now + 181_000;
+    host.state.shared["tc.home.work"].at = Date.now();
+    assert.doesNotMatch(p.words(), /now to around 2pm/);
+    p.front.pointed.leave("plan:tax", p.cx, "front-hours");
+    // Nobody starts anything without HQ, so nothing has a time then.
+    host.state.terminals = [];
+    assert.match(p.words(), /HQ is off, so nothing new starts/);
+    assert.doesNotMatch(p.words(), /soon|this evening/);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a night with more than the chart has rows for says how many more and until when, and loses none", async () => {
+  const { planOn } = await loadMod("tc-docs/today-front.js"),
+    now = new Date(2026, 11, 22, 17, 5).getTime(),
+    midnight = new Date(now).setHours(0, 0, 0, 0),
+    lines = Array.from({ length: 25 }, (_, i) => ({ id: `j${i}`, says: `Do ${i}`, part: "today" })),
+    took = { all: Array(20).fill(60), kinds: {}, miss: 30 },
+    of = (planned, way = []) => planOn({ planned }, "day", way, { midnight, now });
+  const { rows, more } = of({ lines, later: 4, took }),
+    rest = rows.at(-1);
+  assert.equal(rows.length, 12);
+  assert.match(rest.says, /^And 14 more/);
+  assert.ok(rest.high >= 22 * 60, "its bar goes on to where the last of them ends");
+  assert.equal(more, 4, "those have a row, so only what's for later is the roadmap's alone");
+  // With nothing measured there are no times, and what doesn't fit is the roadmap's.
+  const plain = of({ lines, later: 4, took: null });
+  assert.ok(plain.rows.every(({ from, when }) => from === undefined && when === "today"));
+  assert.equal(plain.rows.length + plain.more, 29);
+  // One that began since the page was written is at work, and not among what's next as well.
+  const begun = of({ lines: lines.slice(0, 2), later: 0, took }, [{ id: "j0", title: "Do 0", born: now }]);
   assert.deepEqual(
-    [first(8), first(17), first(18), first(2)],
-    ["Rest of today", "Rest of today", "Tonight", "Tonight"],
+    begun.rows.map(({ id, kind }) => [id, kind]),
+    [
+      ["j0", "now"],
+      ["j1", "next"],
+    ],
   );
-  assert.equal(first(14, { away: true }), "Tonight");
-  assert.equal(comingIn({ coming }, "past", []), null, "a page of an earlier day has no plan ahead");
-  assert.match((await open({ today: [], tonight: [], more: 3 })).words(), /See what comes later on the roadmap/);
+  assert.equal(begun.more, 0);
 });
 
 test("what's still wrong is under the headline, also on a day with nothing live yet", async () => {
@@ -1177,9 +1242,9 @@ test("yesterday's page, before today's is written, has its hours with no Now", a
   const real = Date.now;
   try {
     Date.now = () => midnight + 12 * 3_600_000;
-    assert.match(p.words(), /The day so far.*Now/);
+    assert.match(p.words(), /The day.*Now/);
     Date.now = () => midnight + 33 * 3_600_000;
-    assert.doesNotMatch(p.words(), /The day so far|Now/);
+    assert.doesNotMatch(p.words(), /Now/);
   } finally {
     Date.now = real;
   }

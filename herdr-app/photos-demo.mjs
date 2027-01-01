@@ -189,6 +189,7 @@ function today(home, put, scene) {
       stories,
       day: facts.day,
       hours: facts.hours,
+      planned: facts.planned,
       went: WENT.map((minutes, i) => [minutes, stories[i % stories.length].title]),
       night: { from: 0, to: 0, shipped: 4, stories: stories.slice(1) },
       working: facts.working,
@@ -230,6 +231,10 @@ function today(home, put, scene) {
       begun: [9, 20],
       midday: [12, 15],
       evening: [22, 15],
+      two: [17, 5],
+      "full-morning": [9, 5],
+      "full-day": [17, 5],
+      "full-night": [23, 5],
     }[scene];
     updated = new Date(2026, 11, 22, hour, minute).getTime();
     const its = shopDay(scene, { began: new Date(2026, 11, 22, 5).getTime(), looked: updated, picture, page }),
@@ -1141,7 +1146,7 @@ else if (first.startsWith("today-")) {
       mkdirSync(join(state, "docs/roadmap"), { recursive: true });
       writeFileSync(
         join(state, "docs/roadmap/plan.md"),
-        "# What comes next in the shop\n\nVerdict: good, nothing for you\n",
+        `# What comes next in the shop\n\nVerdict: good, nothing for you\n\n## Where it stands\n\n${"The shop gets its spring look first, and every page after it.\n\n".repeat(12)}## The rest of today and tonight\n\n1. Plants that don't travel well say so before you pay\n2. The search finds a plant by its old name\n`,
       );
     }
   } else process.stdout.write(pageText);

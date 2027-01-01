@@ -1,7 +1,8 @@
 // What's planned, in one list that HQ works from and you read: plugins/tc/skills/hq/schedule.mjs keeps it in ~/.local/state/hq/schedule.json, Today
 // draws it (tc-docs/today-front.js), and the Roadmap's lists are written from it. It reads nothing and calls nothing of Herdr's.
 //
-// It has two kinds of line, as anyone's calendar does. Work has a place in an order and no time, since an order can be kept and a guessed hour can't.
+// It has two kinds of line, as anyone's calendar does. Work has a place in an order and no time of its own: about when it runs is worked out for
+// the chart on Today (plan-hours.js), from how long such work took, and is never written down here.
 // What has a time, `at`, is an appointment: a reminder, a check, a limit that resets.
 //
 // { name, says, part, waits, why, start, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where `on` is
@@ -18,7 +19,10 @@ export const PARTS = ["today", "tonight", "later"],
 const HOUR = 60,
   EVENING = 18, // From when tonight's work leads and may start.
   KEPT = 40, // How many finished lines stay.
-  SHOWN = 5; // Of one part on Today.
+  SHOWN = 5; // Of one part in the text of Today.
+// Workers at once, however free the computer looks: fewer while Tommy is at it, so his window stays quick. Eleven ran at 1:58am 12/31, one's tests took
+// 11 GB, and HQ's own jobs were killed.
+export const AT_ONCE = { here: 5, away: 7 };
 
 export const EMPTY = { lines: [], done: [] };
 const isText = (one) => typeof one === "string" && one.trim() !== "",
@@ -153,10 +157,38 @@ export function comingOf(its, { now, away = false }) {
     more = PARTS.reduce((sum, part) => sum + all[part].length, 0) - today.length - tonight.length;
   return today.length || tonight.length || more ? { today, tonight, more, ...(away && { away }) } : null;
 }
-// The appointments still ahead on the page's day, for its chart. Past midnight they're on it only from the evening on, since the chart gets
-// longer for them.
+// The same for its chart (plan-hours.js), in HQ's order and with what has begun: { lines, later, away, held, took }, each line { id, says, part, waits, under,
+// why, kind, started }. `later` is how many only the Roadmap has, `held` while no new work starts, and `took` what such work took (`tookIn`).
+const ON_CHART = 40; // More than a night's work.
+export function workOf({ lines }, { took, away = false, held = false }) {
+  const some = lines.filter((line) => !isTimed(line) && (line.started || line.part !== "later")),
+    isLater = new Set(lines.filter((line) => !some.includes(line)).map(({ name }) => name));
+  return {
+    lines: some.slice(0, ON_CHART).map((line) => {
+      const { name, says, part, waits, why, start, started } = line,
+        under = started ? "" : waitSays(line, lines);
+      return {
+        id: name,
+        says,
+        part,
+        ...(waits && { waits: { on: waits.on, job: waits.job, ...(isLater.has(waits.job) && { never: true }) } }),
+        ...(under && { under }),
+        ...(why && { why }),
+        ...(start && { kind: kindOf(start.model, start.effort) }),
+        ...(started && { started }),
+      };
+    }),
+    later: lines.filter((line) => isQueued(line) && line.part === "later").length + Math.max(0, some.length - ON_CHART),
+    took,
+    ...(away && { away }),
+    ...(held && { held }),
+  };
+}
+// "opus high", of a model's whole name or the short one a line has.
+export const kindOf = (model, effort) => `${/opus|sonnet|haiku|fable/.exec(model ?? "")?.[0] ?? "other"} ${effort}`;
+// The appointments still ahead on the page's day, for its chart, which goes on to where that day ends.
 export function aheadOf(its, { now, midnight }) {
-  const until = (24 + (isNight(now) ? STARTS : 0)) * HOUR;
+  const until = (24 + STARTS) * HOUR;
   return timed(its, now)
     .filter(({ at, own }) => at > now && !own)
     .map(({ at, says, name }) => ({ at: minutesFrom(midnight, at), says, id: name }))

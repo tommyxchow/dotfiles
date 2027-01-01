@@ -414,6 +414,27 @@ export function dayPage(isQuiet = false) {
         day,
         waits: 2,
         before,
+        planned: {
+          lines: [
+            { id: "gift", says: "An order can be sent on a day you choose", part: "today" },
+            {
+              id: "long",
+              says: SENTENCE,
+              part: "tonight",
+              waits: { on: "job", job: "gift" },
+              under: "After the gifts",
+            },
+            {
+              id: "photo",
+              says: "Which photo leads?",
+              part: "today",
+              waits: { on: "you" },
+              under: "Waits on you: pick one",
+            },
+          ],
+          later: 4,
+          took: { all: [40, 55, 60, 75, 90], kinds: {}, miss: 30 },
+        },
       };
   const words = isQuiet
     ? "Nothing went live."
