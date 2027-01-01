@@ -23,7 +23,9 @@ const FILES = {
 };
 const DAYS = Array.from({ length: 10 }, (_, i) => ({ day: `2026-12-${24 - i}`, title: `December ${24 - i}` }));
 
-const { dress } = await loadMod("../shared/look.js");
+const { dress } = await loadMod("../shared/look.js"),
+  { columnOf } = await loadMod("tc-docs/today-front.js"),
+  { TO_TOP } = await loadMod("../shared/float-bar.js");
 
 let opened = 0;
 async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
@@ -1667,6 +1669,32 @@ test("on a recap the way back to the top is there once you're down, beside the r
   p.docs.isDown = () => true;
   assert.ok(top());
   assert.match(JSON.stringify(placed()[0]), /1200/);
+});
+test("on a recap the way back to the top has a margin of its own, so it's never over the words", async () => {
+  const p = await ranged(),
+    { docs } = p,
+    bar = () => find(p.draw(), `float-${p.its}`),
+    words = () => {
+      const row = findAll(p.draw(), (el) => el.elementId === "front-row-head").length > 0,
+        { left, column } = docs.across(docs.doc(p.its)),
+        place = columnOf(docs.width, TO_TOP);
+      return row ? place.left + place.room : left + column;
+    };
+  docs.isDown = () => true;
+  for (const isText of [false, true]) {
+    if (isText) docs.todayFront.linkTo(docs.doc(p.its));
+    for (const width of [300, 400, 560, 700, 923, 1064, 1100, 1200, 1500, 2400]) {
+      docs.width = width;
+      assert.equal(docs.frontOn(docs.doc(p.its)), !isText);
+      const end = words(),
+        at = bar(),
+        middle = style(at, "left") + style(at, "w") / 2;
+      // The bar is 38 wide, what lights up under the words reaches 8 past them, and the scroll bar has the last 8.
+      assert.ok(middle - 19 >= end + 4 && middle + 19 <= width - 8, `${isText ? "its text" : "its page"} at ${width}`);
+    }
+    docs.width = 200;
+    assert.equal(bar(), null, "a sliver has no room for it");
+  }
 });
 test("a recap made anew while you're on it is drawn at once", async () => {
   const p = await ranged(),

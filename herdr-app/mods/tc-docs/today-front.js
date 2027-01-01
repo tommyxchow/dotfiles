@@ -56,7 +56,14 @@ import {
   tomorrowIn,
 } from "./shared/today-front.js";
 
-export const WIDE = 1040; // As wide as the page gets.
+const WIDE = 1040; // As wide as the page gets.
+// Where its words are in a page `width` wide, which has `keep` at its right for what floats there.
+export function columnOf(width, keep = 0) {
+  const pad = width < 700 ? 24 : 40,
+    right = Math.max(pad, keep),
+    room = Math.min(WIDE, width - pad - right);
+  return { left: Math.min(Math.round((width - room) / 2), width - room - right), room };
+}
 const STACKS = 720, // Narrower than this, what stands side by side goes one under another.
   PART = 48, // Between two parts, and between the two in one row.
   GAP = 24, // Between two cards in a row of three.
@@ -543,11 +550,11 @@ export class TodayFront {
 
   // `on` is the page's own: { width, height, y, zoom, goes, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
   // checked, again, decided, cx }, with what's true right now (`liveOn`). A recap of any days has `parts(this, on)`, more of them for after its cards
-  // (range-front.js), `corner`, what stands at the end of its first line, and `ends(this, on)`, what ends the words under its headline.
+  // (range-front.js), `corner`, what stands at the end of its first line, `ends(this, on)`, what ends the words under its headline, and `keep`, the margin
+  // at its right for the way back to the top.
   draw(t, doc, held, on) {
-    const pad = on.width < 700 ? 24 : 40,
-      { front, phase } = held,
-      room = Math.min(WIDE, on.width - 2 * pad),
+    const { front, phase } = held,
+      { left: from, room } = columnOf(on.width, on.keep),
       isPast = phase === "past",
       { way = [], needs = [] } = on,
       // Worked out once for as long as the page is drawn from the same, since a pointer that moves over it draws it again.
@@ -646,7 +653,7 @@ export class TodayFront {
       .w_full()
       .flex_none()
       .pt(on.top)
-      .pl(Math.round((on.width - room) / 2))
+      .pl(from)
       .child(
         v_flex()
           .w(room)

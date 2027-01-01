@@ -191,7 +191,7 @@ import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isRange, isToday } from "./shared/docs-page.js";
-import { WIDE as FRONT_WIDE, TodayFront, lineOf, liveOn } from "./today-front.js";
+import { TodayFront, columnOf, lineOf, liveOn } from "./today-front.js";
 import { copyRange, openSays, rangeParts } from "./range-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
@@ -549,6 +549,7 @@ import {
   FLOAT_GAP,
   FLOAT_TALL,
   FLOAT_UP,
+  TO_TOP,
   findSteps,
   floatBar,
   floatCorner,
@@ -667,7 +668,8 @@ const BAR = 12,
 // one row of the bar over the page. Under FLAT that bar would leave less than two lines to read, so it waits.
 const TIGHT = 560,
   SHORT = 400,
-  FLAT = 150;
+  FLAT = 150,
+  LEAST_TOP = 280; // The least a recap has before its words need the margin the way back to the top is in.
 const TOP = 52,
   SHORT_TOP = 20; // Above a page's title.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading and a verdict, 18 for small
@@ -3227,6 +3229,11 @@ export default class Docs extends View {
       }
     });
   }
+  // The margin a recap of any days keeps at its right, so the way back to the top never covers a word. A sliver has none to give, and there it's
+  // only on the keys.
+  topRoom(doc) {
+    return doc && isRange(doc) && this.width >= LEAST_TOP ? TO_TOP : 0;
+  }
   // Where a doc's bar and the arrows beside it are: the bar in the middle of the text's column, and the arrows in the margins, as far from the
   // words on both sides, so they never cover any. In a pane with no margins to speak of there are none, and the keys and `nextRow` go on.
   foot(across, doc) {
@@ -3899,16 +3906,19 @@ export default class Docs extends View {
   across(doc = null) {
     const width = this.width,
       pad = this.tight() ? 24 : width < 700 ? 36 : 40,
-      beside = OUTLINE + OUTLINE_GAP;
+      keep = this.topRoom(doc),
+      gap = Math.max(OUTLINE_GAP, keep),
+      beside = OUTLINE + gap;
     // On both sides of a doc's text, and of what is wider than that, there's always room for a comment's button and the
     // scrollbar, or the button would be under the bar. In a narrow pane the button is slim enough for the usual margin.
     const edge = doc && !this.tight() ? EDGE : pad,
+      right = Math.max(edge, keep),
       widens = width - 2 * edge > TEXT,
       sections = doc && !this.frontOn(doc) ? headings(doc.blocks) >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
       // The text fills the pane up to the list, and a wide picture or table takes the list's place too, which steps aside.
       const outlined = sections && width >= 1000,
-        column = width - (outlined ? pad + beside : edge) - edge;
+        column = width - (outlined ? pad + beside : right) - edge;
       return {
         left: edge,
         column,
@@ -3917,19 +3927,19 @@ export default class Docs extends View {
         past: width - 2 * edge - column,
         covers: true,
         clear: column,
-        list: edge + column + OUTLINE_GAP,
+        list: edge + column + gap,
         sections,
         outlined,
         widens,
       };
     }
-    const full = Math.min(COLUMN, width - 2 * edge),
+    const full = Math.min(COLUMN, width - edge - right),
       column = doc ? Math.min(TEXT, full) : full;
     const outlined = sections && width >= COLUMN + beside + 2 * pad;
     // Beside its outline a doc starts where the list does. With no outline it's in the middle.
     const left = outlined
       ? Math.min(Math.round((width - full) / 2), width - pad - beside - column)
-      : Math.round((width - column) / 2);
+      : Math.min(Math.round((width - column) / 2), width - right - column);
     // A wide picture or table grows as far on both sides, so it stays centered on the text. The list is at the far side of
     // the pane, so there's room for that before it, and the two never meet. In a very wide pane it stays within reach.
     const past = outlined ? Math.min(OUTLINE_AWAY, width - pad - beside - left - column) : width - edge - left - column;
@@ -3952,7 +3962,7 @@ export default class Docs extends View {
       reach,
       past,
       ...looks,
-      list: left + column + past + OUTLINE_GAP,
+      list: left + column + past + gap,
       sections,
       outlined,
       widens,
@@ -11049,7 +11059,17 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
-      .children(this.floats(t, doc, now, across))
+      .children(
+        this.floats(
+          t,
+          doc,
+          now,
+          across,
+          isRange(doc)
+            ? { left: left + column, column: (across.outlined ? across.list : this.width) - left - column }
+            : null,
+        ),
+      )
       .children(this.quoteButton(t, doc));
     lap("a doc, what's around its parts");
     return page;
@@ -11156,9 +11176,8 @@ export default class Docs extends View {
     this.noteRoom = noteRoom(across.left);
     this.asks = this.answers.shown(doc);
     this.standings = this.answers.standings(doc, false);
-    const pad = this.width < 700 ? 24 : 40,
-      room = Math.min(FRONT_WIDE, this.width - 2 * pad),
-      left = Math.round((this.width - room) / 2),
+    const keep = this.topRoom(doc),
+      { left, room } = columnOf(this.width, keep),
       [anchor] = this.anchors(doc);
     const live = this.liveToday(held);
     this.todayFront.live = JSON.stringify(live);
@@ -11179,6 +11198,7 @@ export default class Docs extends View {
       ...(held.front.range && {
         parts: rangeParts,
         ends: openSays,
+        keep,
         ...(held.front.range.of + held.front.range.many > 0 && {
           corner: copyRange(t, this.copies.at(`range-${doc.key}`, held.front.range.copy)),
         }),
@@ -11284,9 +11304,9 @@ export default class Docs extends View {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
     const takes = doc.visits
-        ? ROW + 2 * FLOAT_PAD
-        : commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD,
-      fits = Boolean(margin) && !writes && margin.column >= takes + 2 * FLOAT_UP,
+        ? TO_TOP
+        : commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD + 2 * FLOAT_UP,
+      fits = Boolean(margin) && !writes && margin.column >= takes,
       { left, column } = fits ? margin : this.foot(across, doc),
       room = column - 2 * FLOAT_PAD - 2,
       was =
@@ -11354,6 +11374,7 @@ export default class Docs extends View {
         corner,
       );
     // On a page that's only here to be read it's alone, and there only once there's a way back.
+    if (isRange(doc) && !fits) return [];
     if (doc.visits) return this.isDown() ? bar([floatRow().child(top())]) : [];
     const hidden = !now && !this.tooFlat(doc) && !this.highlighted(doc) ? this.stopsIn(doc) : NOTHING,
       told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the switch in it is about, showing or not.

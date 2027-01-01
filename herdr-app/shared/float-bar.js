@@ -12,6 +12,8 @@ import { tipRoom } from "./tip.js";
 // How far it is over the page's end, and how tall it is with one row in it.
 export const FLOAT_UP = 14,
   FLOAT_TALL = ROW + 2 * FLOAT_PAD + 2;
+// The margin a page keeps for one with only the way back to the top in it, so that never covers a word.
+export const TO_TOP = ROW + 2 * FLOAT_PAD + 2 * FLOAT_UP;
 // Around words in it, so they start at one line in every row.
 export const FLOAT_WORDS = 8;
 // What sits side by side in it. Two filled buttons are as far apart as they are from the bar's own edge, so the space around

@@ -33,6 +33,8 @@ The day, the week and the month, what an entry says, and the charts. A page of [
     the number beside one leads to all of it in the page's text. One is made anew at each press, and a file goes a week after it was made.
   - **What's open is said at the top**: how many requests are ends the line under the headline, as a link to the first list of them. Pull requests in review aren't in that number. What's still
     wrong comes right after the cards, over all projects, and only in the page's text is it first under "Still open" of its own.
+  - **The way back to the top has a margin of its own** at the right of a recap (`TO_TOP` in `shared/float-bar.js`), on its page and in its text, so it's never over a word. A pane under 280
+    wide has none to give, and there only the keys go back.
   - **What has no words that make sense alone is only counted**, as on Today, and the text says how many there were. `readsLater` in `shared/stands-alone.js` asks more of them than a day does, since
     nobody has the day in mind any more: "It opens at once", "The fix for the footer" or a hash is no line here, whoever wrote it, and the next biggest thing has its card. Requests and pull requests are as the log and the kept pages have them, so a
     pull request that merged on a day with no page kept can still say "In review".
