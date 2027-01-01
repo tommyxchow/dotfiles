@@ -1,1 +1,1 @@
-{"at":1798798529244,"step":"build","since":1798797324999,"done":["plan"],"waits":true,"says":"Waiting on a first timing run on GitHub"}
+{"at":1798800288487,"step":"uat","since":1798800288487,"done":["plan","build"],"waits":true,"says":"Timing the split tests on GitHub's computers"}
