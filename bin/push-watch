@@ -27,15 +27,26 @@
 # command boundary could otherwise leave a successful push with no CI verdict.
 {
 kept= verdict=
+ended="The watch ended. Report NO RESULT and why."
 trap '
   status=$?
   [ -z "$kept" ] || rm -rf "${kept:?}"
   if [ "$status" = 0 ] && [ -z "$verdict" ]; then
-    echo "NO RESULT: push-watch stopped before it could report a verdict." >&2
+    echo "NO RESULT: push-watch stopped before it could report a verdict. $ended" >&2
     exit 3
   fi
 ' EXIT
-finish() { echo "$2" || exit 3; verdict=1; exit "$1"; }
+finish() {
+  local line=$2 links=
+  if [ "$1" = 3 ]; then
+    # Keep the run links together at the end of the verdict.
+    [[ -n "$urls" && $line == *"$urls" ]] && links=$urls
+    line="${line%"$links"} $ended$links"
+  fi
+  echo "$line" || exit 3
+  verdict=1
+  exit "$1"
+}
 
 usage="usage: push-watch [--expect <full-commit-hash>] [<branch> [deadline-seconds=1500]]"
 began=$(date +%s)

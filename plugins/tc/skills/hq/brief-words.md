@@ -50,7 +50,7 @@ Watch CI after a push with `push-watch --expect <full-commit-hash> <branch> 480`
 
 ## claude-ci
 
-Watch CI with `push-watch` in the background. Send your close once the push has landed and the install has run, with CI as still running, then end your turn without waiting: the watch wakes you when CI ends. A red run is yours to fix forward or revert, and a green one needs only a line.
+Watch CI with `push-watch` in the background. Close after the push and install, then end your turn without waiting. Say you're watching CI only while the watch runs. When it ends it wakes you. Report the verdict, including why it says `NO RESULT`. Fix or revert a red run.
 
 Push each small fix as soon as it's checked, or a few that touch the same spot together, and small fixes that need a review before the push share one push.
 

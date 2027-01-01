@@ -116,7 +116,7 @@ watch_main() (
   git() {
     case "$1" in
       rev-parse|symbolic-ref|ls-tree|remote) command git "$@" ;;
-      ls-remote) return 2 ;;
+      ls-remote) return "${remote_status:-2}" ;;
       push) echo "$*" >"$tmp/sent"; return 1 ;;
       *) return 1 ;;
     esac
@@ -124,6 +124,9 @@ watch_main() (
   . "$watch"
 )
 sha=$(git -C "$tmp/repo" rev-parse HEAD)
+out=$(remote_status=1 watch_main --expect "$sha" main 2>&1)
+[[ $? == 3 && ${out##*$'\n'} == "NO RESULT: couldn't reach origin"*'The watch ended. Report NO RESULT and why.'* && ! -e "$tmp/sent" ]] ||
+  { echo "FAIL  an unreadable remote should tell the session the watch ended: $out"; failed=1; }
 out=$(watch_main main 2>&1)
 [[ $out == *"Blocked: "* && ! -e "$tmp/sent" ]] || { echo "FAIL  the watcher let a moving main through: $out"; failed=1; }
 out=$(watch_main --expect 1111111111111111111111111111111111111111 main 2>&1)
