@@ -56,14 +56,18 @@ const pond = (lights, which, { x, feet, isLeft = false }) => {
 };
 // Whose pond is the other way round, or several beside each other are one stamp. The boat's is too, whose right end is where the grass ends.
 const REEDS_LEFT = new Set(["whale", "octopus"]);
-// The ponds of `whoever` lives in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { animal, x, feet }: its middle, and
-// where its drawing ends.
-export function ponds(t, whoever, now = Date.now()) {
+// The ponds of `whoever` lives in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { key, animal, x, feet }: whose it
+// is, its middle, and where its drawing ends. They go along with who they're for, at the same `pace`, or a pond lay empty at the end of its animal's walk.
+export function ponds(t, whoever, { now = Date.now(), pace = null } = {}) {
   const lights = lightsOf(t, now),
-    all = whoever.map((one) => ({ ...one, isLeft: REEDS_LEFT.has(one.animal) }));
+    all = whoever.map((one) => ({ ...one, isLeft: REEDS_LEFT.has(one.animal) })),
+    goes = (which, one) =>
+      pond(lights, which, one).map((el, i) =>
+        pace ? el.id(`pond-${which}-${one.key}-${lights[i][0]}`).transition("left", pace).transition("top", pace) : el,
+      );
   return {
-    under: all.flatMap((one) => pond(lights, waterOf(one.animal), one)),
-    over: all.filter(({ animal }) => waterOf(animal) === "swims").flatMap((one) => pond(lights, "over", one)),
+    under: all.flatMap((one) => goes(waterOf(one.animal), one)),
+    over: all.filter(({ animal }) => waterOf(animal) === "swims").flatMap((one) => goes("over", one)),
   };
 }
 // Where something grows on the meadow, as { kind, x, top, w, h }: one in each patch of it where no box of `taken` is, and none stands on the path, though a crown may hide
@@ -222,8 +226,9 @@ function hillsIn(lights, room, top, high) {
   ];
 }
 // The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its feet stand.
-// With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
-export function land(t, rows, steps, { room, tall, shades = [], open = false, now = Date.now() }) {
+// With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { key, x, feet }
+// of whoever stands on it, which go along with them at their `pace`.
+export function land(t, rows, steps, { room, tall, shades = [], pace = null, open = false, now = Date.now() }) {
   const dark = isDark(t),
     lights = lightsOf(t, now),
     first = rows[0].foot;
@@ -294,8 +299,9 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
           ]),
         ),
       ),
-    ...shades.map(({ x, feet }) =>
+    ...shades.map(({ key, x, feet }) =>
       div()
+        .when(Boolean(pace), (el) => el.id(`shade-${key}`).transition("left", pace).transition("top", pace))
         .absolute()
         .left(x - SHADE / 2)
         .top(feet - CELL)

@@ -105,6 +105,34 @@ test("a ring's middle is where its line says, at its start or its end", () => {
   );
 });
 
+test("with your requests as a timeline none of the list's rings is left beside a row it isn't about, also as you go back", () => {
+  const { rings } = page(),
+    cx = { timer: { after() {} } },
+    motion = Object.assign(new Motion(), { cx }),
+    turns = (el) => findAll(el, (n) => /^turns-/.test(n.elementId ?? "")).map((n) => n.elementId),
+    as = (way) => turns(rings.over({ working: "#fc0" }, "asked", div(), 0, way)),
+    draws = (high) => {
+      const put = rings.lay("asked", motion, -8);
+      return put("group", div(), [{ key: "group", mid: 14 }]).handlers.on_size_change({ width: 800, height: high }, cx);
+    };
+  as("list");
+  draws(80);
+  rings.look();
+  assert.deepEqual(as("list"), ["turns-group"]);
+  assert.deepEqual(as("timeline"), [], "gone with the first draw of the other");
+  assert.ok(!rings.has("group"), "so its line has its own mark");
+  rings.look();
+  assert.deepEqual(as("timeline"), [], "nor back before that's measured");
+  draws(200);
+  rings.look();
+  assert.equal(rings.on.at(-1).up, 200 - 8 - 14);
+  as("list");
+  const put = rings.lay("asked", motion, -8);
+  put("group", div(), [{ key: "group", mid: 14 }]);
+  rings.look();
+  assert.equal(rings.on.at(-1).up, 80 - 8 - 14, "the list's own height, which Herdr doesn't say again");
+});
+
 test("none turns out of sight or under the bar at the top, and each is back as you scroll to it", () => {
   const { it, rings, keys } = page({ from: 0, height: 300 });
   // They're at 90 + 300 - 124 and - 92 down the page, and 90 + 300 + 32 + 200 - 94.
