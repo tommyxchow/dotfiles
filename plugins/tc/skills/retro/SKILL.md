@@ -63,7 +63,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 
 **The loop.** Once the trend line is written, `better.mjs [date]` says how well the day turned out and names one number to work on. Find its cause, and make one change that should bring it down the first pick. Each earlier change or rule it says didn't help is a pick that takes it back. Where `~/.local/state/hq/builders.md` or dotfiles' `docs/decisions.md` has you judge a model, count as it says. The numbers judge the setup, never the user.
 
-**Answered choices.** A kind of question it marks `BUILD THESE WITHOUT ASKING` becomes a pick to build that kind from then on, marked `ask`. Each such choice still goes on the board as a `(live now)` question with its why, which the Inbox lists under "Decided for you", where one press changes it. Never for what the global ask list names.
+**Answered choices.** A kind of question it marks `BUILD THESE WITHOUT ASKING` becomes a pick to build that kind from then on, marked `dispatch`. Each such choice still goes on the board as a `(live now)` question with its why, which the Inbox lists under "Decided for you", where one press changes it. Never for what the global ask list names.
 
 **HQ, autopilot and the retro itself**, judged from the transcripts, never by asking HQ:
 
@@ -75,7 +75,7 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 
 **Look flaws.** For each one the user named that day, say which check should have seen it first (the kitchen sink for what can be measured, the critic, or HQ's look-over) and why it didn't. The smallest change to that check is a pick, the first time too.
 
-**Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. List only what `.claude/CLAUDE.md`, `.claude/references/ui.md` and the parts beside it, and `docs/design-picks.md` in dotfiles don't say yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and name what you left out as a one-off. Each is a pick marked `ask`. Dotfiles is public, so nothing from work goes into a proposed line.
+**Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. List only what `.claude/CLAUDE.md`, `.claude/references/ui.md` and the parts beside it, and `docs/design-picks.md` in dotfiles don't say yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and name what you left out as a one-off. Each is a pick marked `dispatch`. Dotfiles is public, so nothing from work goes into a proposed line.
 
 **Outdated notes.** Check those saved notes against what the day shipped and the user decided, and list each one it finished, replaced, or contradicted, leaving out any you can't prove. HQ corrects these itself, so they are not picks.
 
@@ -88,8 +88,8 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 Mark every pick with one of three routes, so HQ never has to judge it again:
 
 - **`cut`**: it takes away something overdone, in a repo of the user's, and one revert brings it back. HQ sends it to a worker without asking, and the user sees one plain line in Activity. Never use it for anything that protects data, security, permissions, or approvals, anything the user uses or sees, or anything they chose by name. Those are `ask`.
-- **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, a false flag in a check, or new wording for an existing instruction rule. HQ sends it to a worker as written, without asking, and the user can veto it after.
-- **`ask`**: anything the global ask list names (a new dependency, reversing something the user chose, taking away something they use, acting on something live outside the repo), a new hook or script, a gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
+- **`dispatch`**: what you recommend, inside a repo of the user's, like a bug fix, a missing test, a small script, or a rule, new or reworded. This is the default. HQ sends it to a worker as written, without asking, and the recap says what changed and how to undo it.
+- **`ask`**: anything the global ask list names, like what is hard to undo, spending, a new dependency, reversing something the user chose, taking away something they use, or acting on something live outside the repo. Also permissions and sign-ins, and a new hook or a gate that could block the user's own sessions. HQ brings it to the user as a numbered question.
 
 ## Write
 

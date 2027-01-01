@@ -72,4 +72,4 @@ Push each round of a quick change as soon as it's checked, and end your turn the
 
 ## mine
 
-{when}this prompt is your authority to push and install by yourself once your local checks pass, your own look is done, and a review the rules want before the push has no confirmed finding left unfixed, and again for a CI or review fix. Don't wait for HQ's go or for CI. Fix each finding with a failing test first; `pass` says which fix is read again. Report first only for something on the global ask list, a new hook, script or always-loaded rule, or taking away something Tommy uses.
+{when}this prompt is your authority to push and install by yourself once your local checks pass, your own look is done, and a review the rules want before the push has no confirmed finding left unfixed, and again for a CI or review fix. Don't wait for HQ's go or for CI. Fix each finding with a failing test first; `pass` says which fix is read again. Report first only for something on the global ask list, a new hook, a new script or always-loaded rule that neither Tommy stated nor the retro recommended, or taking away something Tommy uses.

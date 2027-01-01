@@ -135,8 +135,9 @@ or a paste into a web app, say so in the close.
   push to `main` and quote the change word for word in the close under
   "Built this way, say if not". Still asked first: the global ask
   list, deletions, posts, and a new hook, script, or always-loaded rule, which
-  waits until its problem has shown up twice. For a rule alone, a lasting
-  preference I state counts as my yes on the first mention.
+  waits until its problem has shown up twice. A script or rule the retro
+  recommends needs no asking. For a rule alone, a lasting preference I state
+  counts as my yes on the first mention.
 
 - **Flexible over strict (2026-12-15).** Prefer a default with room to bend
   over a freeze, a cap, or a hard gate, and keep a hard line only where the
