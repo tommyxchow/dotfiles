@@ -88,6 +88,12 @@ export const MEANT = [
   { kind: "line", id: /^(view-week|card-spent)-/, why: "the foot of a chart, whose hours stand close under it" },
   {
     kind: "line",
+    id: /^section-table$/,
+    by: 5,
+    why: "the z over an animal that sleeps in the Agents table, where the animal and the words of each row have as much room over them as under",
+  },
+  {
+    kind: "line",
     id: /^changes$/,
     part: /^changes-page: Commenting on lines/,
     why: "code starts right under a file's bar, and code can't be read in the photos",
