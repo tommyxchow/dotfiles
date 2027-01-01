@@ -101,9 +101,10 @@ import { homeSky } from "./home-sky.js";
 import { scrollAnchor } from "./shared/page.js";
 import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { HEAD as HEAD_TALL, MELTS } from "./shared/page-edge.js";
-import { down, standsAt, staysAt } from "./shared/stays-down.js";
+import { down, goesFree, standsAt, staysAt } from "./shared/stays-down.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor, laps, partOf } from "./shared/stalls.js";
+import { topLine, topWords } from "./home-top-line.js";
 
 export const HOME = "home",
   AGENTS = "agents";
@@ -188,6 +189,7 @@ function newsOf(part, view, minute) {
 }
 // And the rest are lists. What each says is worked out with the page, by `part(view)`, so an empty one has no view. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
 const isList = (part) => !OWN.has(part) && !APART.has(part);
+const TOP_LINE = "home-top"; // The view of the slim line (home-top-line.js).
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
 const ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
@@ -306,6 +308,8 @@ export class HomePage {
   // `log` is the activity log, which the Activity page reads too, `onPage` runs a press as if on the page (row-views.js), and `cx` can
   // make views, as in the page's `init`. `gaveUp` is told as the box for your own words lets the keyboard go.
   constructor(log, onPage = (_run, _how) => {}, cx = null, gaveUp = () => {}) {
+    this.headlineEnds = Infinity; // How far down the page, and whether that was scrolled by at the last look.
+    this.wasPast = false;
     this.log = log;
     /** @type {{ had: number, now?: number } | null} */
     this.lentDays = null; // How many days of it there were before Home asked for more, and how many it asked for.
@@ -461,7 +465,10 @@ export class HomePage {
     this.pictures.tick(cx);
     if (id === HOME) {
       const headline = this.views.views.get(needs.name);
-      if (headline && leaveChanged(this.asks)) cx.notify(headline.entity);
+      if (headline && leaveChanged(this.asks)) {
+        cx.notify(headline.entity);
+        if (!this.atTop(true)) cx.notify(); // The line at the top says it too.
+      }
       this.rings.look(cx); // The page's bar moves it too, and says nothing.
       this.followFold(cx);
     }
@@ -481,6 +488,16 @@ export class HomePage {
       part = this.had.get(agents.name)?.any && this.views.views.get(agents.name)?.entity,
       isOld = /^(home|crew)-/.test(on ?? "") && heard !== quiets();
     if (part && (isOld || (this.saysDrawn && this.saysDrawn !== saysNow(homeData(WORK))))) cx.notify(part);
+  }
+  // Whether the headline is scrolled by, and then one slim line says it at the top. Only that line is drawn again as it comes or goes.
+  isPast() {
+    return this.scrolls.get(HOME).offset().y > this.headlineEnds;
+  }
+  followTop(cx) {
+    const line = this.views.views.get(TOP_LINE);
+    if (!line || this.isPast() === this.wasPast) return;
+    this.wasPast = this.isPast();
+    cx.notify(line.entity);
   }
   // Whether someone sees the room over Home's headline.
   atTop(looking) {
@@ -1649,6 +1666,8 @@ export class HomePage {
         this.fold = null;
       else fold.y = y;
     }
+    const slim = id === HOME ? topWords(view.needs, at.main) : null;
+    if (id === HOME) this.headlineEnds = top + Math.ceil(at.headline * headlineLine);
     const { main, summary, split } = id === HOME ? this.home(t, view, cx, anchor) : { main: this.agents(t, view, cx) };
     const el = div()
       .relative()
@@ -1741,6 +1760,29 @@ export class HomePage {
           ),
       )
       .children(summary ? [summary] : [])
+      .children(
+        slim
+          ? [
+              this.views.part(
+                t,
+                TOP_LINE,
+                (t) =>
+                  this.isPast()
+                    ? topLine(t, slim, {
+                        left: at.left,
+                        width: split ?? width,
+                        up: () => {
+                          goesFree(scroll);
+                          scroll.scroll_to_item(0);
+                        },
+                      })
+                    : div(),
+                div().absolute().top(0).left(0),
+                { look: JSON.stringify([slim, at.left, split ?? width, this.isPast()]) },
+              ),
+            ]
+          : [],
+      )
       .child(
         div()
           .absolute()

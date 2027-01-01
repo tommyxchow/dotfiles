@@ -660,6 +660,7 @@ export const PARTS = {
     "pintab-*": "Unpin a doc's tab",
     "closed-*": "Open a doc you closed",
     "go-home": "Home, in the bar over a page",
+    "home-top-line": "Home: what needs you, at the top once you scrolled",
     "page-name": "A page's name: to its front, or the menu of pages when it's up",
     "view-day": "Docs' list: by day",
     "view-kind": "Docs' list: by kind",

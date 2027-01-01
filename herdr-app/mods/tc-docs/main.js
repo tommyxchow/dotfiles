@@ -12709,6 +12709,7 @@ export default class Docs extends View {
   }
   // Drawn again only as the page leaves its top or is back there, or gets another width or theme.
   followEdge(cx) {
+    if (this.here() === HOME) cx.timer.after(0, (cx) => this.home.followTop(cx));
     const key = JSON.stringify([this.isDown(), this.width, theme(), this.frontSays()]);
     if (key === this.edgeKey) return;
     this.edgeKey = key;

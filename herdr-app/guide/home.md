@@ -48,6 +48,7 @@ The two pages about today: what each section is and which file draws it. A page 
 
 ## Facts Home shares
 
+- **The headline stays as one slim line once it's scrolled by** (`home-top-line.js`, 1/1): the same words, from `headlineOf`, with who's stuck where that fits. Only when something needs you, and never the cards.
 - **"You can go"** on Home and in HQ's row is one rule, `shared/leave.js`. HQ's `hq-wait.sh` writes which sessions it listens
   for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
   words away. With no HQ nothing is said. The optional `next` in that file adds what to see and why for up to an hour, until that work ships or closes. The estimate needs a future cutoff in `until`, in Unix seconds. A finished wait with nobody at work points to Activity.
