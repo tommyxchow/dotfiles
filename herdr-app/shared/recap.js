@@ -96,11 +96,6 @@ export const wordsOf = (words) =>
       .filter((word) => !LITTLE.has(word))
       .map((word) => word.replace(/s$/, "")),
   );
-// Whether some words go on about what a headline says, and don't start on something else.
-export const goesOn = (headline, words) => {
-  const its = wordsOf(headline);
-  return [...wordsOf(words)].some((word) => its.has(word));
-};
 const SHARED = 3;
 // The line a headline somebody wrote is about: the one that shares the most words with it, or null where none shares enough to be sure.
 export function aboutOf(headline, lines) {

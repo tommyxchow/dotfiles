@@ -819,6 +819,9 @@ test("Today opens with its headline, the hours, the things worth trying and what
   assert.doesNotMatch(p.words(), /Verdict|TL;DR|Better now/);
   await p.click("front-card-0");
   assert.equal(p.docs.active, "~/docs/nav/plan.md");
+  const withoutLink = await openFront({ ...FRONT, better: [better[1]] });
+  await withoutLink.click("front-card-0");
+  assert.equal(withoutLink.docs.active, "activity");
 });
 
 test("a card's number is the one over the chart, and one that's in no hour has none", async () => {

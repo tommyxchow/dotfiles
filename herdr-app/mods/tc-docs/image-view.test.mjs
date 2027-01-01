@@ -88,36 +88,22 @@ test("drag the comparison by either edge of its handle even when zoomed, and pan
   assert.match(text(find(draw(), "zoomed-bar")), /300 × 200/);
 });
 
-test("one cut to a box starts as that part of it, opens up as it grows, and ends as the box again", () => {
+test("a picture grows from its place in the doc and returns to it", () => {
   const from = { x: 100, y: 200, width: 300, height: 150 },
-    crop = { left: 0, top: 0, width: 300, height: 600 },
     view = new ImageView(
-      { path: "/a.png", size: { width: 600, height: 1200 }, alt: "", from, crop, phase: "placed" },
+      { path: "/a.png", size: { width: 1200, height: 600 }, alt: "", from, phase: "placed" },
       () => {},
     );
-  const boxes = () => {
+  const box = () => {
     const drawn = view.draw(dress(theme()), { width: 1000, height: 900 }, "mods/tc-docs", () => {}, {});
-    return ["zoomed-picture", "zoomed-crop"].map((id) =>
-      ["left", "top", "w", "h"].map((side) => style(find(drawn, id), side)),
-    );
+    return ["left", "top", "w", "h"].map((side) => style(find(drawn, "zoomed-picture"), side));
   };
-  const home = [
-    [100, 200, 300, 150],
-    [0, 0, 300, 600],
-  ];
-  assert.deepEqual(boxes(), home);
+  const home = [from.x, from.y, from.width, from.height];
+  assert.deepEqual(box(), home);
   view.phase = "growing";
-  const [place, whole] = boxes();
-  assert.deepEqual(whole, [0, 0, place[2], place[3]], "all of it");
-  assert.equal(place[3] / place[2], 2, "in its own shape");
+  const [, , width, height] = box();
+  assert.ok(width > from.width);
+  assert.equal(width / height, 2);
   view.phase = "back";
-  assert.deepEqual(boxes(), home);
-  view.from = null; // Its place has moved, so it only fades.
-  assert.equal(
-    find(
-      view.draw(dress(theme()), { width: 1000, height: 900 }, "x", () => {}, {}),
-      "zoomed-crop",
-    ),
-    null,
-  );
+  assert.deepEqual(box(), home);
 });

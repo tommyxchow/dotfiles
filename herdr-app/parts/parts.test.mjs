@@ -120,7 +120,6 @@ const NOT_ALONE = {
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "Unseen, outOfSight": "around the parts of a doc that are drawn only to learn how tall they are, where nothing shows",
   "DeadLinks, deadLines, wavy": "under a link in a doc that leads nowhere, and a mistake in Files",
-  signed: "over a large picture of Today, on the page Today",
   "softly, softMark, softMarks, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
   "oldLabel, readThrough": "the folded summary and the removed heading in What changed in a doc",
   "zs, dressed": "on the figures of Home's page and the hills",

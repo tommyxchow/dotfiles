@@ -22,17 +22,6 @@ import { sentencesIn } from "./today-front.js";
 import { spaced } from "./spaced.js";
 import { wordsOf } from "./recap.js";
 
-// Every kind a line can be, in the order the day counts them: what several of the day's are called.
-export const DAY_KINDS = [
-  { id: "live", many: "live" },
-  { id: "built", many: "waiting to merge" },
-  { id: "wrong", many: "still wrong" },
-  { id: "decided", many: "decisions" },
-  { id: "reviewed", many: "reviews" },
-  { id: "answered", many: "answers" },
-  { id: "read", many: "looked into" },
-  { id: "fixed", many: "problems fixed" },
-];
 export const REVIEWS = "Reviews",
   MAIN = 2; // From this score on a line is one of the day's own, and under it a small one.
 const SAYS = 150, // As long as the line under a title gets.

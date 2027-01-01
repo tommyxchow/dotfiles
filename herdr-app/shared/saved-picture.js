@@ -117,16 +117,6 @@ export function enlarges(t, id, el, press, { small = false, clip = null, round =
 // That sign alone, over what has it in a `relative` box that says it's pointed at by `id`. `press(cx)` is for one that does something by itself.
 export const enlargeSign = (t, id, small = false, press = null) =>
   shy(t, id, enlargeMark(t, id, markIn(t, small), press));
-// The same where it's always there, on a page whose pictures don't look like something to press, with what a press does as the picture's tooltip.
-// The tooltip takes the presses on the sign it stands by, so it opens the picture too.
-export const signed = (t, id, open, clip, round) => {
-  const mark = markIn(t, true, round);
-  return (el) =>
-    el
-      .accessibility_label(clip ? "Play" : "Enlarge")
-      .map(tipOn(t, id, clip ? "Play" : "Enlarge", { topRight: { ...mark, open }, below: true }))
-      .child(enlargeMark(t, id, mark, null, clip ? PLAY : undefined));
-};
 function enlargeMark(t, id, { inset, size, corner }, press = null, sign = "mods/tc-docs/maximize-2.svg") {
   return h_flex()
     .id(`${id}-mark`)

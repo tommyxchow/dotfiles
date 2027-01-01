@@ -11591,10 +11591,8 @@ export default class Docs extends View {
       );
   }
 
-  // Where the picture is that's pressed, and which part of it shows there (`crop`), for one its card cuts.
-  pressOn(bounds, crop = null) {
+  pressOn(bounds) {
     this.pressed = bounds;
-    this.crop = crop;
   }
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
   // `set` is { doc, blocks, index }: the page the picture is from and its place there.
@@ -11603,9 +11601,7 @@ export default class Docs extends View {
       const group = groupAt(set.doc, set.index);
       if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index);
     }
-    const flies = Boolean(cx && found.size),
-      crop = flies && this.pressed ? this.crop : null;
-    this.crop = null;
+    const flies = Boolean(cx && found.size);
     this.closeImage();
     this.pictures.over = null; // Herdr doesn't say the pointer left it.
     this.comments.over = this.copies.over = null;
@@ -11630,8 +11626,7 @@ export default class Docs extends View {
     this.zoomed = new ImageView(
       {
         ...found,
-        crop,
-        from: flies ? this.placeOf(this.pressed, crop ? 0 : 1) : null,
+        from: flies ? this.placeOf(this.pressed) : null,
         phase: flies ? "placed" : "open",
       },
       () => this.handle.focus(),
@@ -11640,7 +11635,7 @@ export default class Docs extends View {
     if (set) {
       const { doc, index } = set,
         room = groupAt(doc, index) && this.pictureBox(doc, index, this.across(doc));
-      this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from, crop } };
+      this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from } };
     }
     this.pressed = null;
     this.handle.focus();
@@ -12350,12 +12345,7 @@ export default class Docs extends View {
         size: null,
         alt: next.block.alt,
         id: back ? set.first.id : beside ? `${set.doc.key}|${next.index + 1}` : null,
-        crop: back ? set.first.crop : null,
-        from: back
-          ? set.first.from
-          : beside && !set.first.crop && set.first.from && size
-            ? this.groups.placeIn(set.first, size)
-            : null,
+        from: back ? set.first.from : beside && set.first.from && size ? this.groups.placeIn(set.first, size) : null,
       },
       () => this.handle.focus(),
     );
@@ -12556,15 +12546,15 @@ export default class Docs extends View {
       });
     });
   }
-  // Where a pressed picture is in the pane, inside its edge of 1px or none. A press says where it is in the window.
-  placeOf(at, edge) {
+  // Where a pressed picture is in the pane, inside its 1px edge. A press says where it is in the window.
+  placeOf(at) {
     if (!at || !this.pane) return null;
     const zoom = settings().zoom ?? 1;
     return {
-      x: (at.x - this.pane.x) / zoom + edge,
-      y: (at.y - this.pane.y) / zoom + edge,
-      width: at.width / zoom - 2 * edge,
-      height: at.height / zoom - 2 * edge,
+      x: (at.x - this.pane.x) / zoom + 1,
+      y: (at.y - this.pane.y) / zoom + 1,
+      width: at.width / zoom - 2,
+      height: at.height / zoom - 2,
     };
   }
   // A small picture in the page would peek out behind the same one centered over it.

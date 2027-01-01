@@ -33,7 +33,7 @@ import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
 import { divider, larger, pairName } from "./shared/pairs.js";
 import { plain } from "./shared/markdown.js";
-import { boxEdge, cornersOver, noPicture, pictureBlock } from "./shared/page.js";
+import { boxEdge, noPicture, pictureBlock } from "./shared/page.js";
 import { cut } from "./shared/page-edge.js";
 import { ringedDot } from "./shared/ringed.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -124,11 +124,7 @@ export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
-  // `crop` is for a place that shows a part of it: { left, top, width, height } of all of it, from that place's corner. It opens up as it grows.
-  constructor(
-    { path, light = null, size, alt, id = null, from = null, crop = null, phase = "open", clip = null },
-    focus,
-  ) {
+  constructor({ path, light = null, size, alt, id = null, from = null, phase = "open", clip = null }, focus) {
     this.path = path;
     this.dark = path;
     this.light = light;
@@ -140,7 +136,6 @@ export class ImageView {
     this.clip = clip; // What's known of a video, whose first frame the picture is.
     this.player = null; // What plays it: { parts(room), toggle(), press() }, as of the last draw.
     this.from = from;
-    this.crop = crop;
     this.phase = phase;
     this.focus = focus;
     this.set = null;
@@ -769,8 +764,6 @@ export class ImageView {
         : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
     const edge = cut(t);
     const across = (side) => div().id(`zoomed-${side}`).absolute().left(place.x).w(place.width).h(1).bg(edge);
-    const crop = this.from && this.crop, // What it's cut to is only where it's from.
-      inner = crop && (home ? crop : { left: 0, top: 0, width: place.width, height: place.height });
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms),
       shade = (el) => faded(el, home),
       // Ease into the trip too: drawing the page underneath can cost the first frame, which
@@ -876,24 +869,7 @@ export class ImageView {
                 .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
                 .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner, moves)))
                 .when(Boolean(playing), (e) => e.on_hover(playing.hover))
-                .when(!crop && !this.pair, (e) => e.children([...pictured(), ...moves(0)]))
-                .when(Boolean(crop && !this.pair), (e) =>
-                  e
-                    .overflow_hidden()
-                    .child(
-                      moving(div().id("zoomed-crop").absolute())
-                        .left(inner.left)
-                        .top(inner.top)
-                        .w(inner.width)
-                        .h(inner.height)
-                        .children([...pictured(), ...moves(0)]),
-                    )
-                    .child(
-                      faded(div().id("zoomed-crop-edge").absolute().inset_0().size_full(), !home)
-                        .children(cornersOver(t))
-                        .child(boxEdge(t)),
-                    ),
-                )
+                .when(!this.pair, (e) => e.children([...pictured(), ...moves(0)]))
                 .when(!inside && !home, (e) =>
                   e.child(
                     boxEdge(t)
