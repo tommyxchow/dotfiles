@@ -183,6 +183,12 @@ test("thirty days of five models keep their daily totals and give the page seven
   writeFileSync(join(chats, "one.jsonl"), answers.join("\n") + "\n");
   const result = analyze({ home, now: NOW, page: true });
   assert.deepEqual(result.jobs, { week: [], month: [] });
+  for (const span of ["week", "month"])
+    assert.equal(
+      JSON.parse(readFileSync(join(home, `.local/state/analytics/${span}.json`), "utf8")).usage.unpriced,
+      true,
+      "GPT's answers have no price, so the dollars say some are missing",
+    );
   for (const [span, days] of [
     ["week", 7],
     ["month", 28],

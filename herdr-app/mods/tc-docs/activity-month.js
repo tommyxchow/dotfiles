@@ -15,7 +15,7 @@ import {
 import { ENDED_MS } from "./shared/activity-view.js";
 import { CardParts } from "./shared/hover-card.js";
 import { figures } from "./shared/figures.js";
-import { longDay } from "./shared/format.js";
+import { count, longDay } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL, stepsBack } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
@@ -25,7 +25,7 @@ import { askIn, isHere, namesKey, only, projectIn } from "./shared/projects.js";
 import { storiesSoon, wordsOn } from "./shared/stories.js";
 import { readdir } from "./shared/where.js";
 import { stateWords } from "./shared/work-states.js";
-import { strengths } from "./home-grid.js";
+import { firstMonday, strengths } from "./home-grid.js";
 import { countsOf } from "./activity-week.js";
 import { byDay, digestOf, monthStart, togetherOf, weeksIn } from "./month-days.js";
 
@@ -221,10 +221,20 @@ export class Month {
 
   // How green each day of these weeks is, from 0 to 4: by its commits, or by what shipped where nobody counted those.
   shades(weeks, days = this.came?.days ?? new Map()) {
-    const commits = this.commits(),
-      by = ({ day, is }) => (is === "ahead" ? 0 : ((commits.size ? commits.get(day) : days.get(day)?.shipped) ?? 0)),
+    const by = ({ day, is }) => (is === "ahead" ? 0 : this.cameTo(day, days)),
       strength = strengths(weeks.map((week) => ({ days: week.map((one) => ({ count: by(one) })) })));
     return (one) => strength(by(one));
+  }
+  cameTo(day, days = this.came?.days ?? new Map()) {
+    const commits = this.commits();
+    return (commits.size ? commits.get(day) : days.get(day)?.shipped) ?? 0;
+  }
+  // What its green stands for, in words, for the small month, which has no room for a key.
+  greenOf(day) {
+    const n = this.cameTo(day),
+      isCommits = this.commits().size > 0;
+    if (!this.isCounted() || (isCommits && day < dayOf(firstMonday(Date.now())))) return null;
+    return isCommits ? count(n, "commit") : `${n} shipped`;
   }
   // Whether each day before today has been counted, so one with no green had little in it.
   isCounted() {

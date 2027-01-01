@@ -1,5 +1,5 @@
 // Activity by the week and by the month, beside its days (activity-page.js). A week says what each day was about in a few plain words, with a strip
-// of how busy its hours were at the right, or over them where there's no room. A press on a day goes to it, and one on its arrow or its hours unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
+// of how busy its hours were at the right, or over them where there's no room. A press on a day's name goes to it, and one on its words, its arrow or its hours unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
 // activity-week.js and month-days.js work them out. A day's bars are one drawing with nothing to press in it, and what follows the pointer is a small view over it.
 
 import { madeOn } from "./shared/made-for-you.js";
@@ -119,6 +119,7 @@ const daysOf = (calendar) => ({
     calendar.month.recall();
     return calendar.month.isCounted() ? calendar.month.shades(weeks) : () => 0;
   },
+  says: (day) => calendar.month.greenOf(day),
 });
 
 export class Calendar {
@@ -806,7 +807,7 @@ export class Calendar {
         (goes
           ? lit(t, to, words)
               .cursor_pointer()
-              .on_click(() => this.page.onPage((cx) => this.open(start, cx)))
+              .on_click(() => this.page.onPage((cx) => (opens ? press(cx) : this.open(start, cx))))
           : words
         )
           // The strip beside them has a tooltip of its own.

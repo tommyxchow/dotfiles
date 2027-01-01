@@ -468,7 +468,11 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
       ],
       effort: effort((id) => kindOf(id) === "hq"),
       ...mostUsed([...bySession], state.sessions),
-      unpriced: starts.some((start) => state.days[dayOf(start)]?.unpriced),
+      // OpenCode's answers, like GPT's, are only tokens here, so a day with any is missing some too.
+      unpriced: starts.some((start) => {
+        const day = state.days[dayOf(start)];
+        return Boolean(day?.unpriced || Object.values(day?.models ?? {}).some(({ units }) => units === null));
+      }),
     };
   }
 

@@ -394,6 +394,9 @@ export class AnalyticsPage {
       faster = one("faster", span.ships, (...on) => this.faster(...on)),
       longest = one("longest", span.steps !== undefined, (...on) => this.longest(...on)),
       waits = one("waits", span.waits, (...on) => this.waits(...on));
+    // With little to compare with it's mostly empty lines, so it goes last until there's more.
+    const thin = span.normal.filter(({ value, usual }) => value !== null && usual).length * 2 < span.normal.length,
+      [first, last] = thin ? [[], normal] : [normal, []];
     const column = (...parts) => v_flex().w(room).flex_none().gap(44).children(parts.flat());
     if (![normal, usage, faster, longest, waits].some((part) => part.length))
       return this.words(
@@ -405,9 +408,9 @@ export class AnalyticsPage {
       ? h_flex()
           .items_start()
           .gap(80)
-          .child(column(normal, usage, longest))
+          .child(column(first, usage, longest, last))
           .child(column(faster, waits))
-      : column(normal, usage, faster, longest, waits);
+      : column(first, usage, faster, longest, waits, last);
   }
   words(t, says, under) {
     return v_flex()

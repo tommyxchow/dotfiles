@@ -17,8 +17,8 @@ The day, the week and the month, what an entry says, and the charts. A page of [
   All counts the day's stories, and a kind its single entries, so one session's three changes are 1 in All and 3 in Shipped.
 - **Activity's week and month**: `activity-calendar.js` draws the switch and the week, and `activity-month.js` the month. What they say is worked
   out in `activity-week.js`, `month-days.js` and `shared/spans.js`, which Node tests. That happens at a press or in a timer and never in a draw,
-  since a day can have sixty sessions. A day says the same in both: `digestOf` in `month-days.js` picks its biggest stories. In the week a press on a day
-  goes to it, and one on its arrow or its hours unfolds its sessions. The month keeps its older days in local storage, so raise `KEPT_AS` when a day's words are picked another way. To take a view
+  since a day can have sixty sessions. A day says the same in both: `digestOf` in `month-days.js` picks its biggest stories. In the week a press on a day's
+  name goes to it, and one on its words, its arrow or its hours unfolds its sessions. The month keeps its older days in local storage, so raise `KEPT_AS` when a day's words are picked another way. To take a view
   out, drop its line in `VIEWS`.
 - **The day in a few words** on top is the first line HQ wrote in Today (`activity today -`), or a line from `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
   that says what happened while I was away. Its first sentence is the day's headline. With none written, on a day with under five stories, or once two

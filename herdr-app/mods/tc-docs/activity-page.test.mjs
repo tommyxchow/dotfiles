@@ -1974,7 +1974,7 @@ test("a day with a recap and nothing in its list doesn't say that nothing happen
   assert.deepEqual(lines(page), ["A day of restWritten 11:40pm"]);
 });
 
-test("the week and the month say a day by its recap, and a press on the week's words goes to that day", async () => {
+test("the week and the month say a day by its recap, a press on the week's words unfolds who worked when, and one on its name goes to that day", async () => {
   const page = await open([
     { id: "a", by: "nav", title: "Totals add up", minutes: 5 },
     { id: "b", by: "docs", title: "The menu closes", minutes: 20 },
@@ -1992,7 +1992,12 @@ test("the week and the month say a day by its recap, and a press on the week's w
   );
   assert.equal(calendar.month.days().get(dayName(1)).says, RECAP.theme);
   assert.deepEqual(calendar.said.get(dayName(2)).lead, ["The bar is calm"], "one with none is as it was");
+  const opens = calendar.said.get(dayName(1)).opens;
   await page.click(`activity-to-${dayName(1)}`);
+  assert.equal(calendar.view, opens ? "week" : "day");
+  calendar.view = "week";
+  page.draw();
+  await page.click(`activity-on-${dayName(1)}`);
   assert.equal(text(page.at("activity-date-button")), "Yesterday");
   assert.match(lines(page)[0], /^Invoices got their totals right/);
 });
@@ -3953,4 +3958,18 @@ test("a recap that couldn't be made says so, and only the last one asked for cou
   answers[1]({ code: 1, stdout: "", stderr: "No log" });
   await settle();
   assert.deepEqual([failed, calendar.recap.making], [1, null]);
+});
+
+test("resting on a day in the small month says what its green stands for", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 15).getTime() });
+  const page = await open(MANY, { today: true }),
+    { calendar } = page.docs.activity;
+  page.docs.showPage("activity", page.cx);
+  assert.equal(calendar.month.greenOf("2026-12-02"), null, "nothing while the days before aren't counted");
+  localStorage.setItem("commits", JSON.stringify({ days: { "2026-12-02": { app: 1204 }, "2026-12-03": { app: 1 } } }));
+  assert.equal(calendar.month.greenOf("2026-12-02"), "1,204 commits");
+  assert.equal(calendar.month.greenOf("2026-12-03"), "1 commit");
+  assert.equal(calendar.month.greenOf("2026-12-04"), "0 commits");
+  assert.equal(calendar.month.greenOf("2026-08-01"), null, "nobody counted the commits of a day that far back");
+  localStorage.removeItem("commits");
 });
