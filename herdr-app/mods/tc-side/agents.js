@@ -27,7 +27,7 @@
 // - A helper has the same row, its icon under its parent's name, one step in per level,
 //   with no tree lines. One that is a plain program, like a shell, takes the name line alone.
 // - Pinned agents lead the list, under a heading of their own.
-// - The folded sidebar has a count for each state in place of Herdr's icon for each agent (rail.js), and this list in a card beside it.
+// - The folded sidebar has one ring with how many are at work in place of Herdr's icon for each agent (rail.js), and this list in a card beside it.
 // - Text, rows, corners and icons take the sizes our mods share (shared/look.js). Red and amber
 //   words are the theme's brighter ones (ansi9, ansi11), which read better in light mode, and the
 //   added-lines count takes the darker of its two greens (shared/status.js).
@@ -2077,15 +2077,6 @@ export class AgentList {
       this.byAddr,
       (k) => this.work?.of(k).row?.state,
     );
-  }
-
-  // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
-  face(t, { ordered }) {
-    const a = ordered[0]?.agent;
-    return a
-      ? (rowAnimal(t, withAnimal(a.program, a.address), this.looksOf(this.byAddr.get(a.address), a.status)) ??
-          svg("mods/tc-docs/terminal.svg").size(ICON).text_color(t.dim))
-      : null;
   }
 
   // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one

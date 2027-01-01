@@ -189,54 +189,27 @@ test("a meter each for the limit, CPU and RAM, amber from where it runs high, an
   assert.deepEqual(await metersOf({ machine: null }), ["limit", "cpu none", "memory none"]);
 });
 
-// How tall the window is, for what goes by it.
-const inWindow = async (height, check) => {
-  const was = globalThis.window.viewport_size;
-  globalThis.window.viewport_size = () => ({ width: 1000, height });
-  try {
-    return await check();
-  } finally {
-    globalThis.window.viewport_size = was;
-  }
-};
-
-test("folded they're all there, one under the other with their numbers", async () => {
-  assert.deepEqual(await metersOf({ width: 48, machine: { busy: 83, memory: 71 } }), ["limit", "cpu high", "memory"]);
-  const { at } = await foot({ width: 48 });
-  assert.deepEqual(
-    ["limit", "cpu", "memory"].map((id) => text(at(`ring-${id}`))),
-    ["62%", "23%", "71%"],
-  );
+test("folded there's one, for what's furthest over where something runs high, with no number", async () => {
+  const folded = (machine) => metersOf({ width: 48, machine });
+  assert.deepEqual(await folded({ busy: 23, memory: 71 }), ["limit"]);
+  assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
+  assert.equal(text((await foot({ width: 48 })).at("usage")), "");
 });
 
-test("folded in a short window there's one, for what's furthest over where something runs high", () =>
-  inWindow(657, async () => {
-    const folded = (machine) => metersOf({ width: 48, machine });
-    assert.deepEqual(await folded({ busy: 23, memory: 71 }), ["limit"]);
-    assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
-    await inWindow(658, async () => assert.equal((await folded({ busy: 23, memory: 71 })).length, 3));
-  }));
-
-test("the one ring a short window has room for opens both parts, whichever it is", () =>
-  inWindow(657, async () => {
-    for (const machine of [
-      { busy: 23, memory: 71 },
-      { busy: 83, memory: 97 },
-    ]) {
-      const { card } = await foot({ width: 48, machine }),
-        says = text(await card());
-      for (const part of ["Claude limits", "This computer", "CPU", "RAM"]) assert.ok(says.includes(part), part);
-    }
-    // With no limits known there's the computer alone.
-    const { card } = await foot({ width: 48, sessions: [session("t1", {})] }),
+test("the folded sidebar's one ring opens both parts, whichever it is", async () => {
+  for (const machine of [
+    { busy: 23, memory: 71 },
+    { busy: 83, memory: 97 },
+  ]) {
+    const { card } = await foot({ width: 48, machine }),
       says = text(await card());
-    assert.ok(says.includes("This computer") && !/limits|budget/.test(says));
-    await inWindow(658, async () => {
-      const { card } = await foot({ width: 48 });
-      assert.ok(!text(await card()).includes("Claude limits"), "with room for all, each has its own");
-      assert.ok(!text(await card("limit")).includes("This computer"));
-    });
-  }));
+    for (const part of ["Claude limits", "This computer", "CPU", "RAM"]) assert.ok(says.includes(part), part);
+  }
+  // With no limits known there's the computer alone.
+  const { card } = await foot({ width: 48, sessions: [session("t1", {})] }),
+    says = text(await card());
+  assert.ok(says.includes("This computer") && !/limits|budget/.test(says));
+});
 
 test("the rings alone are taken to be as wide as they're drawn, so a computer's name isn't cut for them", async () => {
   const { RING } = await loadMod("tc-side/meters.js"),
@@ -313,7 +286,7 @@ test("with two the row says as much as it has room for: names and numbers, then 
   // Another computer's long name is cut before the numbers go.
   const spaces = [{ id: "s", name: "app", active: true, tabs: [], machine: "customer-email-staging-build-server" }];
   assert.equal((await says(455, { spaces }))[0], "62%23%71%");
-  assert.equal((await says(48))[0], "62%23%71%");
+  assert.equal((await says(48))[0], "");
   // And never for the meters' names, which show at a width the sidebar has where there are two meters.
   const two = { sessions: [session("t1")] };
   assert.deepEqual(await says(455, two), ["CPU23%RAM71%", computer]);
@@ -366,9 +339,9 @@ test("the foot's first and last icons are on the lists' lines, and folded it has
     cells = findAll(folded, (el) =>
       /^(ring-(limit|cpu|memory)|sheet-machines|sheet-settings)$/.test(el.elementId ?? ""),
     ).map((el) => style(el, "h"));
-  assert.deepEqual(cells, [46, 46, 46, 32, 32]);
+  assert.deepEqual(cells, [32, 32, 32]);
   assert.equal(
-    blocksTall(true)["sidebar-footer"] - (cells.reduce((sum, h) => sum + h, 0) + 4),
+    blocksTall(true)["sidebar-footer"] - (cells.reduce((sum, h) => sum + h, 0) + 2),
     (48 - 40) / 2,
     "as far from the window's edge as from its sides",
   );
@@ -485,35 +458,34 @@ test("a window reads what another one has read, reads nothing while it can't be 
   assert.equal(ran.length, 3);
 });
 
-for (const width of [480, 48])
-  test(`the first CPU and RAM readings replace bars in the same slots at ${width}px`, async () => {
-    let answer;
-    const { at } = await foot({
-      width,
-      readTextFile: (path) =>
-        path.endsWith("herdr-machine.json")
-          ? new Promise((done) => {
-              answer = done;
-            })
-          : Promise.resolve(null),
-    });
-    const slots = () =>
-      ["cpu", "memory"].map((id) => {
-        const ring = at(`ring-${id}`);
-        const value = width === 48 ? kids(ring).at(-1) : kids(kids(ring).at(-1)).at(-1);
-        const size = width === 48 ? style(value, "h") : style(value, "w");
-        assert.ok(size > 0);
-        return [style(ring, "h"), style(ring, "w"), size];
-      });
-    const before = slots();
-    assert.match(text(at("usage")), width === 480 ? /^Claude62%CPURAM$/ : /^62%$/);
-    for (const id of ["cpu", "memory"]) assert.ok(at(`usage-${id}-bar`), id);
-    answer(JSON.stringify({ at: Date.now(), busy: 0, memory: 100 }));
-    await settle();
-    assert.deepEqual(slots(), before);
-    assert.match(text(at("usage")), width === 480 ? /CPU0%RAM100%/ : /0%100%/);
-    for (const id of ["cpu", "memory"]) assert.equal(at(`usage-${id}-bar`), null);
+test("the first CPU and RAM readings replace bars in the same slots", async () => {
+  let answer;
+  const { at } = await foot({
+    width: 480,
+    readTextFile: (path) =>
+      path.endsWith("herdr-machine.json")
+        ? new Promise((done) => {
+            answer = done;
+          })
+        : Promise.resolve(null),
   });
+  const slots = () =>
+    ["cpu", "memory"].map((id) => {
+      const ring = at(`ring-${id}`);
+      const value = kids(kids(ring).at(-1)).at(-1);
+      const size = style(value, "w");
+      assert.ok(size > 0);
+      return [style(ring, "h"), style(ring, "w"), size];
+    });
+  const before = slots();
+  assert.match(text(at("usage")), /^Claude62%CPURAM$/);
+  for (const id of ["cpu", "memory"]) assert.ok(at(`usage-${id}-bar`), id);
+  answer(JSON.stringify({ at: Date.now(), busy: 0, memory: 100 }));
+  await settle();
+  assert.deepEqual(slots(), before);
+  assert.match(text(at("usage")), /CPU0%RAM100%/);
+  for (const id of ["cpu", "memory"]) assert.equal(at(`usage-${id}-bar`), null);
+});
 
 test("without Node, or with nothing measured, the ring still stands, and the card says so", async () => {
   const { at, card } = await foot({ machine: null });
@@ -803,7 +775,7 @@ test("the card says what the whole computer is doing, two bars a row, and leaves
 
 // Tommy, 12/28: "I don't like how the bottom left tooltips that CPU and RAM open their own things ... It should be one unit".
 test("CPU and RAM are one thing to point at and to press, with one card, and going from one to the other over the gap changes nothing", async () => {
-  for (const width of [480, 300, 48]) {
+  for (const width of [480, 300]) {
     const { side, draw, at, looks, ran, cx } = await foot({ width, vitals: {} }),
       { cards } = side.usage,
       pair = at("ring-computer");

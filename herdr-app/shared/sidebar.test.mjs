@@ -105,25 +105,24 @@ test("the sidebar redraws when the window clips or reveals its edge, without res
   assert.deepEqual(host.ran, []);
 });
 
-test("folded, the foot's block is as tall as three rings, or one in a short window", async () => {
-  const { blocksTall, pageCell, ringsFit } = await import("./folded.js"),
+test("folded in a short window the pages' cells get closer, and the foot stays as tall", async () => {
+  const { blocksTall, pageCell } = await import("./folded.js"),
     was = globalThis.window.viewport_size;
   let least = 0;
-  while (!ringsFit(least)) least++;
-  assert.ok(pageCell(least) < pageCell(900), "the pages' cells are the first to give way");
-  assert.ok(blocksTall(true, least).pages < blocksTall(true, 900).pages);
-  assert.ok(least <= 662, "a window as short as one in use has all three");
+  while (pageCell(least) < pageCell(900)) least++;
+  assert.ok(least <= 662, "a window as short as one in use has them whole");
+  const [short, whole] = [least - 1, least].map((window) => blocksTall(true, window));
+  assert.ok(short.pages < whole.pages);
+  assert.equal(short["sidebar-footer"], whole["sidebar-footer"]);
   const at = (height, px) => {
-    host.reset({ layout: { children: [{ id: "sidebar-footer", size: { px } }] } });
+    host.reset({ layout: { children: [{ id: "pages", size: { px } }] } });
     globalThis.window.viewport_size = () => ({ width: 1000, height });
     fitBlocks(48);
     return host.ran.map(([, { px }]) => px);
   };
-  const [one, three] = [least - 1, least].map((window) => blocksTall(true, window)["sidebar-footer"]);
-  assert.ok(one < three);
   try {
-    assert.deepEqual([at(least, one), at(least - 1, three)], [[three], [one]]);
-    assert.deepEqual([at(least, three), at(least - 1, one)], [[], []], "nothing is asked for twice");
+    assert.deepEqual([at(least, short.pages), at(least - 1, whole.pages)], [[whole.pages], [short.pages]]);
+    assert.deepEqual([at(least, whole.pages), at(least - 1, short.pages)], [[], []], "nothing is asked for twice");
   } finally {
     globalThis.window.viewport_size = was;
   }

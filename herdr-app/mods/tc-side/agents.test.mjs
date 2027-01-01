@@ -1505,7 +1505,7 @@ async function folded(list, more) {
 }
 
 for (const kind of ["svg", "image"]) {
-  test(`when all agents need you, the folded ${kind} names Agents and only the Inbox counts them`, async () => {
+  test(`when all agents need you, the folded ring has no ${kind} and only the Inbox counts them`, async () => {
     const { DEFAULT_SIDEBAR_WIDTH } = await import("../../shared/folded.js"),
       program = { ...claude, icon: "icons/claude.svg" },
       agents = ["refund", "tax"].map((title, i) => agent(`t${i + 1}`, "blocked", { title, program })),
@@ -1515,7 +1515,12 @@ for (const kind of ["svg", "image"]) {
         shared: kind === "image" ? { "tc.side.animals": { t1: "wolf", t2: "lion" } } : {},
       }),
       cell = at("agents-counts");
-    assert.equal(findAll(find(cell, "agents-face"), (el) => el.kind === kind).length, 1);
+    assert.ok(find(cell, "agents-ring"));
+    assert.equal(
+      findAll(cell, (el) => el.kind === kind).length,
+      0,
+      "no animal at rest, and no ring that says work goes on",
+    );
     assert.equal(text(cell), "");
     assert.equal(text(at("answer-count")), "2");
     assert.equal(list(), null);
@@ -1525,8 +1530,7 @@ for (const kind of ["svg", "image"]) {
     assert.ok(find(card, "agent-t1") && find(card, "agent-t2"));
     if (kind === "image") {
       const animal = (el) => findAll(el, (node) => node.kind === "image")[0].arg;
-      assert.equal(animal(find(cell, "agents-face")), "mods/tc-side/hills-wolf.svg");
-      assert.equal(animal(find(card, "agent-t1")), animal(find(cell, "agents-face")));
+      assert.equal(animal(find(card, "agent-t1")), "mods/tc-side/hills-wolf.svg");
     }
     assert.equal(findAll(at("agents-counts"), (el) => el.tip || el.tipLayer).length, 0);
     const before = host.ran.length;
@@ -1626,7 +1630,7 @@ test("folded with no agents, a change to Agents has its dot on the heading's ico
   assert.equal(at("agents-counts"), null, "with no agents and nothing new there's no cell");
   host.state.shared["tc.changed"] = { agents: [{ key: `1-${Date.now()}`, number: 1, title: "Groups" }] };
   assert.ok(at("changed-agents-rail"));
-  assert.ok(at("agents-face"));
+  assert.ok(at("agents-ring"));
   over(true);
   assert.match(text(list()), /No agents/);
   at("changed-agents-rail-popover").handlers.on_open_change(true, cx);
@@ -1720,36 +1724,10 @@ const starts = (row) => {
   );
 };
 
-test("folded, the counts are all as tall, with room for the number under each, and the card starts where they do", async () => {
-  const { BETWEEN, COUNT_CELL } = await import("../../shared/folded.js"),
-    { at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "idle")]),
-    counts = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
-  assert.ok(counts.length > 1);
-  assert.deepEqual(new Set(counts.map((n) => style(n, "h"))), new Set([COUNT_CELL]));
-  assert.equal(style(at("agents-counts"), "gap"), BETWEEN);
-  over(true);
-  starts(at("row-agents-counts"));
-});
-
-test("folded, the counts stand closer where the window is short, and the card still starts where they do", async () => {
-  const { BETWEEN, CELL, GROUP, LETTERS_LEAST } = await import("../../shared/folded.js"),
-    { side, at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "done")]),
-    tall = () => {
-      const all = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
-      return [all.length, ...new Set(all.map((n) => style(n, "h")))];
-    },
-    room = (px) =>
-      Object.assign(side.split, {
-        alone: false,
-        inbox: 33,
-        spaces: 200,
-        total: 33 + LETTERS_LEAST + px + GROUP,
-      });
-  const [many] = tall();
-  room(many * (CELL + BETWEEN) - BETWEEN);
-  assert.deepEqual(tall(), [many, CELL], "all they want");
-  room(many * (24 + BETWEEN) - BETWEEN);
-  assert.deepEqual(tall(), [many, 24]);
+test("folded, the ring is a cell under the Inbox's, and the list starts where it does", async () => {
+  const { CELL } = await import("../../shared/folded.js"),
+    { at, over } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "idle")]);
+  assert.equal(style(at("agents-counts"), "h"), CELL);
   over(true);
   starts(at("row-agents-counts"));
 });
@@ -1867,17 +1845,15 @@ test("a cut in the middle of making rows leaves those rows ready for the retry",
   assert.ok(find(draw(), "agent-t1"));
 });
 
-test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async (t) => {
-  const { COUNT_CELL } = await import("../../shared/folded.js"),
-    { side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "wrong")], {
-      props: { part: "lists" },
-      sidebarWidth: 300,
-    });
+test("the draw that folds draws the strip once, however long the Inbox was open", async (t) => {
+  const { side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "wrong")], {
+    props: { part: "lists" },
+    sidebarWidth: 300,
+  });
   draw();
   Object.assign(side.split, { total: 640, inbox: 440, spaces: 120 });
   host.state.sidebarWidth = 48;
-  const counts = findAll(draw(), (n) => /^count-/.test(n.elementId ?? ""));
-  assert.deepEqual([counts.length > 1, ...new Set(counts.map((n) => style(n, "h")))], [true, COUNT_CELL]);
+  draw();
   host.state.sidebarWidth = 480;
   draw();
   const render = t.mock.method(side.rail, "render");
@@ -1962,32 +1938,19 @@ test("going to another tab draws Spaces, and the Inbox only when a doc it could 
   assert.deepEqual(both({ after: cutOff }), ["inbox", "spaces"], "a draw that never ended shows nothing new");
 });
 
-test("on a Mac every count and the button under them fit in the shortest window with all three rings", async () => {
-  const { BETWEEN, CELL, LETTERS_LEAST, blocksTall } = await import("../../shared/folded.js"),
-    was = globalThis.window.viewport_size,
-    all = ["working", "wrong", "waiting", "done", "shipped"].map((status, i) => agent(`t${i}`, status)),
-    { side, at } = await folded(all, {
+test("on a Mac the strip's ring and the button under it fit in the shortest window the pages are whole in", async () => {
+  const { BETWEEN, CELL, GROUP, LETTERS_LEAST, blocksTall, pageCell } = await import("../../shared/folded.js"),
+    { side, at } = await folded([agent("t1", "working")], {
       window: { platform: "macos", titlebar: "none", fullscreen: false, visible: true },
     });
   host.state.layout = { id: "root", traffic_lights: [15, 19], children: [{ id: "sidebar", size: { px: 48 } }] };
-  const { foldedTall } = await loadMod("../shared/sidebar.js"),
-    three = blocksTall(true)["sidebar-footer"];
-  let window = 500;
-  globalThis.window.viewport_size = () => ({ width: 1000, height: window });
-  try {
-    while (blocksTall(true, foldedTall())["sidebar-footer"] < three) window++;
-    const total = window - 45 - blocksTall(true, foldedTall()).pages - three;
-    Object.assign(side.split, { alone: false, total, inbox: CELL + BETWEEN, spaces: 200 });
-    const cells = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? "")),
-      tall = cells.length * (style(cells[0], "h") + BETWEEN) - BETWEEN;
-    assert.ok(at("sheet-agents-expand"));
-    // A hold on HQ and a section can each add a row. With more than that they scroll (rail.test.mjs).
-    const most = 7 * (15 + BETWEEN) - BETWEEN;
-    for (const px of [tall, most])
-      assert.ok(CELL + BETWEEN + LETTERS_LEAST + px + CELL + BETWEEN <= total, `${px} in ${total}`);
-  } finally {
-    globalThis.window.viewport_size = was;
-  }
+  assert.ok(at("sheet-agents-expand"));
+  assert.equal(side.split.counts, 2 * (CELL + GROUP));
+  let window = 400;
+  while (pageCell(window) < CELL) window++;
+  const { pages, "sidebar-footer": foot } = blocksTall(true, window);
+  // The button's own room comes off the window before it's asked (`foldedTall`).
+  assert.ok(45 + pages + LETTERS_LEAST + CELL + BETWEEN + CELL + GROUP + foot <= window);
 });
 
 test("folding in a short window takes the column's height from the blocks that window has", async () => {

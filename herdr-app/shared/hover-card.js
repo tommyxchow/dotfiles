@@ -746,7 +746,7 @@ export class HoverCards {
     this.warm = false;
     this.up = false;
     this.coming = null; // The row whose card is on its way up.
-    this.next = this.box = this.played = null;
+    this.next = this.box = this.played = this.crossing = null;
     this.pressed = this.ending = this.deaf = false;
     this.place.clear();
     this.turn++;
@@ -995,6 +995,22 @@ export class HoverCards {
   // How soon the control's words can take the place of a card that's up, or null with none in their way.
   clears() {
     return this.warm && this.yields() && this.over.size ? PASSING + GONE_MS : null;
+  }
+
+  // The pointer came onto the empty part between the rows of one strip, or went off it. What's up stays for `ms` there, which is enough to
+  // cross it, so the next row's takes its place and nothing closes only to open again. With nothing up it opens nothing.
+  crosses(on, cx, ms) {
+    const id = this.on;
+    if (!on) {
+      if (id !== null) this.leave(id, "between", cx);
+      return;
+    }
+    if (!this.warm || id === null) return;
+    this.enter(id, "between", cx);
+    const crossing = (this.crossing = {});
+    cx.timer.after(ms, (cx) => {
+      if (this.crossing === crossing) this.leave(id, "between", cx);
+    });
   }
 
   // Counts from here how long the pointer has rested: on the row, for its card to open, or on a control in it, for the card

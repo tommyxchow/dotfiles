@@ -27,7 +27,7 @@ import { warn } from "./warn.js";
 import { addNote } from "./shared/add-note.js";
 import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, PEEK_MS, RING_CELL, ringsFit } from "./shared/folded.js";
+import { BETWEEN, CELL, PEEK_MS } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { distance, RAIL_W, ROW, TEXT, lookOf, mix, plainOf, ringColor, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
@@ -129,7 +129,6 @@ const BESIDE = 5,
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
-const UNDER_LINE = 13;
 // From the row's line to the meters, so their card stands clear of the line.
 const ABOVE = 8,
   BESIDE_EDGE = 8; // And from the sidebar's own, inside which it stands.
@@ -411,8 +410,7 @@ export class Usage {
     return wide(all, this.shows);
   }
 
-  // `narrow` is the folded sidebar, where they're one under the other, each with its number. In a
-  // short window there's a cell for one: the one furthest over where it runs high, else the first. Its card then has both parts.
+  // `narrow` is the folded sidebar, which has a cell for one: the one furthest over where it runs high, else the first. Its card has both parts.
   draw(t, { narrow }) {
     this.cards.open = narrow ? PEEK_MS : this.openWait;
     const now = Date.now(),
@@ -432,17 +430,8 @@ export class Usage {
         one.used,
         this.cards.live(this.cards.on) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx),
       );
-    const fits = ringsFit(foldedTall());
     // No tooltip: the card is there first, and it names each.
-    const cell = (one) =>
-      v_flex()
-        .w(RAIL_W)
-        .h(fits ? RING_CELL : CELL)
-        .items_center()
-        .justify_center()
-        .gap(1)
-        .child(ring(one))
-        .children(fits ? [this.number(t, one, typeSize.meter).h(UNDER_LINE).line_height(`${UNDER_LINE}px`)] : []);
+    const cell = (one) => v_flex().w(RAIL_W).h(CELL).items_center().justify_center().child(ring(one));
     // What's pointed at and pressed as one, with the rings in it: `id`, and what its card has.
     const control = ([id, ones, inside]) => {
       const rings = ones.map((one) => {
@@ -451,9 +440,7 @@ export class Usage {
         }),
         el = (
           narrow
-            ? v_flex()
-                .h(ones.length * ((fits ? RING_CELL : CELL) + BETWEEN) - BETWEEN)
-                .gap(BETWEEN)
+            ? v_flex().h(CELL)
             : h_flex()
                 .h(ROW)
                 .pl(PAD)
@@ -485,7 +472,7 @@ export class Usage {
           .gap(distance.groups)
           .children([limits.length && plan(), computer()].filter(Boolean)),
       controls = (
-        narrow && !fits
+        narrow
           ? [[COMPUTER, [most ?? all[0]], both]]
           : [
               [PLAN, all.filter(({ id }) => id === LIMIT.id), plan],
@@ -528,12 +515,7 @@ export class Usage {
   number(t, { id, used, high }, px) {
     // The foot is always on screen. A still bar needs no timer or redraw while the computer is busy.
     if (used === null && !this.tried)
-      return wordBar(
-        plainOf(t) === t ? t : { selected: t.dim },
-        figuresPx("88%", px),
-        px,
-        px === TEXT ? WORDS : UNDER_LINE,
-      )
+      return wordBar(plainOf(t) === t ? t : { selected: t.dim }, figuresPx("88%", px), px, WORDS)
         .id(`usage-${id}-bar`)
         .flex_none();
     return div()

@@ -17,7 +17,7 @@
 // arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
 // the one our panels' headers open (shared/menu.js), with the button's glyphs, under its button
 // with their right edges lined up (Herdr's agents mod draws it at the pointer, across the
-// terminals); the folded sidebar has no headings, a count for each state in place of an icon for each agent, and an icon for each section, and pointing at any opens its rows (rail.js); all of it is drawn in our look (shared/look.js); Inbox, Spaces and Agents are one block of the
+// terminals); the folded sidebar has the Inbox's number and one ring with how many agents are at work in place of an icon for each agent, and pointing at either opens its list (rail.js); all of it is drawn in our look (shared/look.js); Inbox, Spaces and Agents are one block of the
 // layout, so that what is under a fold moves with it (Herdr has a block for each), with the line that drags Spaces
 // drawn here, and Spaces takes the height its rows need, up to where a drag left it (sidebar.js); no row of Inbox or Agents moves while the pointer is on either (sidebar.js); what the agents list and Inbox know is shared with the Home page (home.js); the line shown with no agents sits in a status header's slot, its first line
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
@@ -132,7 +132,6 @@ import {
   FOOT_UNDER,
   GLYPH,
   GROUP,
-  UNDER_INBOX,
   PEEK_MS,
 } from "./shared/folded.js";
 import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
@@ -1213,7 +1212,7 @@ export default class SheetSide extends View {
       }),
     );
   }
-  // The folded sidebar's: a count for each state, and the list itself beside it while they're pointed at (rail.js).
+  // The folded sidebar's: one ring, and the list itself beside it while that's pointed at (rail.js).
   agentRail(t, cx) {
     this.ground(null, cx);
     this.wasRail = true;
@@ -1230,24 +1229,19 @@ export default class SheetSide extends View {
     // macOS keeps the window's own buttons where the fold button is, so there's one down here.
     const ends = lightsRoom() > 0,
       { split } = this,
-      rooms = () => `${split.spacesMost()} ${split.facesRoom()}`,
-      most = rooms();
+      most = split.spacesMost();
     const cell = this.rail.render(t, {
       counts: agents.counts(at),
-      // With no agents at all, what's new of them still needs a mark for its dot.
-      face:
-        agents.face(t, at) ??
-        (railHasChange(t, "agents") ? icon(SECTION_ICONS.agents, GLYPH).text_color(t.muted) : null),
-      holding: Boolean(shared(HOLDING)) && at.list.some((a) => agents.isHq(a)),
+      isThere: at.ordered.length > 0 || railHasChange(t, "agents"),
       cells: sections.cells(),
       list: (id, width) => (id === AGENTS ? this.agentsCard(t, at) : sections.inCard(t, id, width)),
       unfold: (id) => {
         if (id !== AGENTS) sections.opensAt(id);
         toggleSidebar();
       },
-      roomFor: (tall, close) => split.countsRoom(tall, GROUP + (ends ? CELL + GROUP : 0), close),
     });
-    if (this.persist && rooms() !== most) cx.timer.after(0, (cx) => this.told(cx));
+    split.counts = (cell ? CELL : 0) + GROUP + (ends ? CELL + GROUP : 0);
+    if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
     const lists = sections.listsActivity();
     putList("activity", lists ? { cards: this.rail.cards, id: ACTIVITY_LIST } : null);
     return v_flex()
@@ -1258,13 +1252,12 @@ export default class SheetSide extends View {
       .min_h(0)
       .items_center()
       .pb(GROUP)
-      .gap(GROUP)
       .text_size(TEXT)
       .line_height(LINE_TALL)
-      .justify_end()
       .children(
         [
           cell,
+          this.rail.middle(),
           ends && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
           lists &&
             this.rail.hung(t, "activity", pageTop("activity") - this.partTop(), () =>

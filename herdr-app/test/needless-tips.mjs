@@ -65,7 +65,7 @@ const drawsIcon = (node, top = true) => {
 };
 // Its words are elsewhere: the sidebar's usage, and the folded one's sections and Inbox, open their card as the pointer rests on them. A small
 // picture of a group is the picture itself, and its name is under the large one.
-const NAMED_ELSEWHERE = /^(ring-|rail-|inbox-face-|group-to-|answer-clear$)/;
+const NAMED_ELSEWHERE = /^(ring-|rail-|group-to-|answer-clear$)/;
 export const unnamed = (one) =>
   !one.tip &&
   !bare(said(one)) &&
@@ -81,7 +81,7 @@ export const presses = onceDrawn((one) => {
     id === "turn-on" ||
     id === "turn-back" ||
     (id === "page-activity" && width(one) === 40) || // In the folded strip, where its list has the name at its top.
-    (id === "agents-counts" && one.children.some((child) => child.elementId === "agents-face"))
+    id === "agents-counts"
   ) {
     // Hover opens a card instead of a tooltip. Its button still needs a name.
     if (!one.calls.some(([call, [label]]) => call === "accessibility_label" && label?.trim())) nameless.add(id);

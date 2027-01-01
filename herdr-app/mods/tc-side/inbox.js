@@ -81,7 +81,7 @@ import { foldOf, requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
 import { OUT_PX, openOut, outArrow, outLast } from "./shared/outward.js";
-import { cloudCard, cloudMark, inPlace, programOf } from "./shared/cloud-row.js";
+import { cloudCard, cloudMark, inPlace } from "./shared/cloud-row.js";
 import { Clicks } from "./shared/work-rows.js";
 import { TURNS, isPutAway, start } from "./shared/request-do.js";
 import { RequestWords } from "./shared/request-words.js";
@@ -91,8 +91,7 @@ import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-ro
 import { namedIn, reportedIn } from "./shared/picked.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
-import { CELL, GLYPH, PEEK_MS, UNDER_INBOX } from "./shared/folded.js";
-import { FACE, FACE_CELL, MORE_TALL, askersOf, facesIn, inboxTall } from "./shared/askers.js";
+import { BETWEEN, CELL, GLYPH, PEEK_MS } from "./shared/folded.js";
 import { slash } from "./shared/doc-paths.js";
 import { openList, openTour } from "./shared/open-page.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
@@ -478,11 +477,6 @@ export class Inbox {
     this.settled = new Settled(); // Those you settled just now, here or on Home.
     this.dealt = new Set(); // The numbers of all that are finished.
     this.todo = null; // The number of the one that's open.
-    this.askers = []; // Who waits on you, as they stand under the folded sidebar's number (askers.js).
-    this.faces = { shown: 0, more: 0, tall: 0 }; // And how many of them it had room for.
-    this.facing = null; // The one the pointer is on there,
-    this.faced = null; // and once it has rested, the one whose rows the list beside it lights.
-    this.turnsToFace = false; // Until that list has scrolled to them.
     this.given = []; // Every answer in the same days of the log, to tell which of those you've answered.
     this.answered = []; // Every one of the last days.
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
@@ -1776,13 +1770,9 @@ export class Inbox {
       this.reads.tall()
     );
   }
-  // Folded, what its cell has under it.
-  underCell() {
-    return UNDER_INBOX;
-  }
-  // How tall it is folded, with who waits on you under its number.
+  // How tall it is folded: its cell, and what's between that and the agents' ring.
   foldedNeed() {
-    return inboxTall(this.faces) + this.underCell();
+    return CELL + BETWEEN;
   }
   // How tall it ends up, which Spaces makes way for.
   need() {
@@ -2136,7 +2126,7 @@ export class Inbox {
       this.split.light = 0;
       this.railed = Boolean(cell);
       this.needs(cx);
-      return part.when(this.railed, (el) => el.items_center().pb(this.underCell()).child(cell));
+      return part.when(this.railed, (el) => el.items_center().pb(BETWEEN).child(cell));
     }
     motionOf(t)?.forget(CARD_LIST);
     // First, since what's under the last row goes by whether it's there. It goes by the sessions and lays rows of its own.
@@ -2484,114 +2474,6 @@ export class Inbox {
     );
   }
 
-  // Each thing that waits on you, by its row in the list and whose it is. Its project doesn't matter, as it doesn't to the number over them.
-  waitRows(answers) {
-    const groupOf = new Map(answers.groups.flatMap((group) => group.asks.map((ask) => [ask, group]))),
-      asked = toldKept(DOC_QUESTIONS) ?? [],
-      whose = (path, name, address) => {
-        const its = this.owner(path, name, address);
-        return {
-          key: its.address ?? its.name.toLowerCase(),
-          name: called(its.name, its.address),
-          app: hasMark(its.app) ? its.app : null,
-        };
-      };
-    return [
-      ...[answers.only, ...answers.stopped].filter(Boolean).map(({ address, name, app = null, row }) => ({
-        row: `stopped ${address}`,
-        who: { key: address, name, app: row ? withAnimal(programOf(row), address) : hasMark(app) ? app : null },
-      })),
-      ...answers.waiting.map((ask) => {
-        const group = groupOf.get(ask);
-        return { row: rowOf(group, ask), who: whose(ask.path, ask.who, ask.boardKey ? null : group.to.address) };
-      }),
-      ...answers.requests.map((ask) => ({ row: requestKey(ask), who: whose(null, ask.by || "HQ") })),
-      ...answers.docs.map((doc) => {
-        const to = asked.find(({ path }) => path === doc.path)?.to;
-        return { row: `doc ${doc.path}`, who: whose(doc.path, to?.name, to?.address) };
-      }),
-    ];
-  }
-  // Those with room under the number, one under the other. Resting on one has the list beside it light what it asks, and a press opens that.
-  facesUnder(t, answers) {
-    this.askers = askersOf(this.waitRows(answers), this.askers, this.over);
-    this.faces = facesIn(this.askers.length, this.split.facesRoom());
-    const { shown, more, tall } = this.faces;
-    const face = (who) => {
-      const id = `inbox-face-${who.key}`;
-      return h_flex()
-        .id(id)
-        .w(RAIL_W)
-        .h(FACE_CELL)
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded(lookOf(t).corner)
-        .cursor_pointer()
-        .accessibility_label(`${who.name} waits on you`)
-        .map(lights(t, id))
-        .on_hover((on, cx) => this.faceTo(on ? who.key : null, who.key, cx))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          this.openFace(who, cx);
-        })
-        .child(appIcon(who.app, FACE, t));
-    };
-    return {
-      tall,
-      kids: [
-        ...this.askers.slice(0, shown).map(face),
-        ...(more
-          ? [
-              h_flex()
-                .h(MORE_TALL)
-                .flex_none()
-                .items_center()
-                .map(textStyle.label)
-                .text_size(typeSize.small)
-                .text_color(t.needs_words)
-                .child(figures(`+${more}`, typeSize.small)),
-            ]
-          : []),
-      ],
-    };
-  }
-  // A pointer on its way to the list crosses others, so one counts only once it has rested. Its rows stay lit as long again after it has gone.
-  faceTo(key, from, cx) {
-    if (!key && this.facing !== from) return;
-    this.facing = key;
-    cx.timer.after(PEEK_MS, (cx) => {
-      if (this.facing !== key || this.faced === key || !this.card.open) return;
-      Object.assign(this, { faced: key, turnsToFace: key !== null });
-      cx.notify();
-    });
-  }
-  // Does what a press on its first row does: goes to one that stopped, and opens what one asks. The rest it shows, lit.
-  openFace({ key, rows: [first] }, cx) {
-    if (!first) return this.showCard(true, cx);
-    const answers = this.answers(),
-      stopped = [answers.only, ...answers.stopped].find((one) => one && `stopped ${one.address}` === first);
-    if (stopped) {
-      const { row, address } = stopped;
-      this.peeks.sweeps(); // Or the list would come back over where you went, as the pointer hasn't moved.
-      return this.leave(cx, () => (row ? this.cloudClicks.press(row, cx, goTo) : goTo(address)));
-    }
-    this.showCard(true, cx);
-    this.faced = key;
-    const found = answers.groups
-      .flatMap((group) => group.asks.map((ask) => ({ group, ask })))
-      .find(({ group, ask }) => rowOf(group, ask) === first);
-    if (found && opens(found.ask)) this.openAsk(found, cx);
-    else {
-      this.card.first = this.answering.opened = null; // It had opened the first question, which is somebody else's.
-      this.reveal = first;
-    }
-  }
-  // The rows of the one that's rested on, for the list to light.
-  facedRows() {
-    return this.card.open ? (this.askers.find(({ key }) => key === this.faced)?.rows ?? []) : [];
-  }
-
   // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
   // was never sent is left. Pointing at it opens them beside it, and a press does with the keyboard in there, to stay. Once nothing waits
   // the same heading tells whether it's clear. Even with no count the list can have rows.
@@ -2621,8 +2503,7 @@ export class Inbox {
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
     if (card.peek && !peeks.shows(PEEK) && peeks.hand.last?.id !== PEEK) this.shut();
-    const comes = !card.open && peeks.shows(PEEK);
-    if (comes)
+    if (!card.open && peeks.shows(PEEK))
       Object.assign(card, {
         open: true,
         peek: true,
@@ -2633,12 +2514,6 @@ export class Inbox {
         folds: false,
       });
     this.cards.standIn(card.peek ? peeks : null);
-    const more = names.length ? this.facesUnder(t, answers) : null;
-    if (!more) Object.assign(this, { askers: [], faces: facesIn(0, 0) });
-    if (!card.open) this.faced = null;
-    else if (comes) Object.assign(this, { faced: this.facing, turnsToFace: this.facing !== null }); // In the list's first draw, with no second one.
-    if (this.turnsToFace && this.facedRows().length) this.reveal = this.facedRows()[0];
-    this.turnsToFace = false;
     let rows = card.open ? this.rows(t, cardAs(), true, cx) : null;
     if (
       card.open &&
@@ -2659,7 +2534,7 @@ export class Inbox {
       change = railChange(t, "inbox", peeks, card.open ? t.popover : names.length ? countFill : t.chrome);
     let cell;
     if (names.length) {
-      cell = railCell(t, "answer-count", "", count, card.open && grown(t), more)
+      cell = railCell(t, "answer-count", "", count, card.open && grown(t))
         .accessibility_label(`${TITLE}: ${firstFew(names)}`)
         .when(!card.open, (el) => el.bg(countFill));
     } else if (answers.late.length && !card.open) {
@@ -2812,14 +2687,12 @@ export class Inbox {
   // `over` hears the pointer on it while that alone has it open, and `up` is whether it's all the way in.
   answerCard(t, rows, cx, { over = null, up = this.card.up } = {}) {
     const { card, split } = this,
-      most = grownRoom(Math.min(split.spaces, split.spacesMost())) - ROW - 2 * CARD_PAD,
-      high = inboxTall(this.faces);
+      most = grownRoom(Math.min(split.spaces, split.spacesMost())) - ROW - 2 * CARD_PAD;
     if (this.reveal) this.scrollTo(cx, card.rows.scroll);
     return grownCard(
       t,
       pop(v_flex(), up, { left: -6 })
         .id("answer-card-inside")
-        .min_h(high)
         // A press takes the keyboard to what tracks it, and while it's only pointed at that stays in the terminal.
         .when(!card.peek, (el) => el.track_focus(card.handle))
         .on_hover((on, cx) => {
@@ -2836,7 +2709,6 @@ export class Inbox {
             if (pastes(e, cx)) this.showCard(false, cx);
           }),
         ),
-      high,
     )
       .child(this.heading(t, cardAs(), true))
       .child(card.rows.draw(t, "answer-card-list", most, rows));
@@ -3110,7 +2982,6 @@ export class Inbox {
       missed.push(this.lay("top-end", rowsEnd("top", next)));
     }
     let drafts;
-    const lit = all ? this.facedRows() : [];
     const waits = (ask) => (drafts ??= new Set(answers.groups.flatMap((one) => this.answering.waiting(one)))).has(ask);
     const lines = (draw) => ({ under: null, open: true, draw: () => [draw()] }),
       listed = drawn.flatMap(({ item, open, done }, i) => {
@@ -3158,9 +3029,7 @@ export class Inbox {
                           ? this.comments(t, talk, room, done)
                           : this.doc(t, doc, now, room - this.lead + ICON, done);
               try {
-                const el = its().when(all && lit.includes(item.key), (row) =>
-                  row.rounded(lookOf(t).corner).bg(t.hover),
-                );
+                const el = its();
                 this.notShown.delete(item.key);
                 return el.when(ends.has(item.key), (row) => row.mb(ends.get(item.key)));
               } catch (e) {

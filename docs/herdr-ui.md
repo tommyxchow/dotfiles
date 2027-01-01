@@ -56,7 +56,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | The hills | `tc-side/hills-scene.js`, `tc-side/hills-strip.js`, `tc-side/hills-bay.js` | `hills.md` |
 | The rings at the bottom, the usage card | `tc-side/usage-foot.js`, `tc-side/meters.js` | `sidebar.md`, "The rings and the card at its foot" |
 | The made-up Herdr, the strip at its foot, its page of parts | `herdr-app/parts/tc-mock/`, `herdr-app/parts/tc-live/` | `trying.md`, "Where to look at a change" |
-| The folded sidebar | `tc-side/rail.js`, `shared/folded.js`, `shared/askers.js` | `sidebar.md`, "Folded" |
+| The folded sidebar | `tc-side/rail.js`, `shared/folded.js` | `sidebar.md`, "Folded" |
 | Home's headline, the cards that need you | `tc-docs/home-needs.js` | `home.md`, "What's on them" |
 | Today on Home, the day by its hours and its numbers | `tc-docs/home-today.js`, `tc-docs/home-day.js` | `home.md`, "What's on them" |
 | Your requests, Finished, the list and the board | `tc-docs/home-asked.js`, `tc-docs/asked-one.js`, `tc-docs/asked-landed.js`, `tc-docs/board-view.js` | `home.md`, "What's on them"; `board.md` |

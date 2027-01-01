@@ -1,6 +1,6 @@
 // How the folded sidebar is laid out: icons, numbers and letters in cells of one size, one under the other, in groups with one gap
-// between them and no lines: the pages, the spaces if there are two, and how things stand, which is the Inbox's number or check, how
-// many agents are in each state and the sections under them. A group that isn't there takes no room at all. No Herdr imports, so
+// between them and no lines: the pages, the spaces if there are two, how things stand, which is the Inbox's number or check over a ring
+// with how many agents are at work, and at the foot the usage ring, the computer and Settings. A group that isn't there takes no room at all. No Herdr imports, so
 // Node can read it.
 
 import { CUSTOM } from "./custom.js";
@@ -24,10 +24,6 @@ export const LINE = 16,
 // How tall the row over a page is, and the strip over each pane of a split, so all of them are on one line with the sidebar's first heading (parts.js,
 // `FIRST_TOP`).
 export const PANE_STRIP = 32;
-// How tall a cell is with a number under its icon, which stands as the ones under the foot's rings do.
-export const COUNT_CELL = 40;
-// Under the Inbox's cell, whose number is in it. So it's a step of the counts away from the first of them, as they're one group.
-export const UNDER_INBOX = COUNT_CELL - CELL + BETWEEN;
 // How long the pointer rests on anything in the strip before it says what it is, by a tooltip or by its list. Sooner than elsewhere, since an
 // icon here has no words beside it.
 export const PEEK_MS = 200;
@@ -41,7 +37,7 @@ export const panelId = ({ mod }) => `panel-${mod}`;
 const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelId(panel), tall(panel)]));
 // Open, there's nothing in the pages' part, and this is as thin as Herdr makes one. The top row is as much less tall than the row of
 // tabs, so the Inbox starts level with the top edge of the pane beside it (make-layout.mjs).
-export const PAGES_TOP = 3,
+export const PAGES_TOP = 0,
   PAGES_OPEN = 1;
 // How tall the first row of a sheet is with gaps, the page names' in the sidebar and the tabs' in the page, and how far a button in it is from the
 // sheet's top, and the first one from its side: what's left of the row over a button of `ROW` in look.js, which a layout can't read.
@@ -54,32 +50,22 @@ export const FOOT_IN = 10,
   FOOT_TOP = 4,
   FOOT_OPEN = FOOT_TOP + 28 + FOOT_IN; // `ROW` in look.js, which a layout can't read.
 export const FOOT_UNDER = 4;
-// The five pages, with search over them. In a window with no room for all of it at that height their cells are the first to get shorter, so with
-// the fifth page the rings are still there in each window they were in with four.
+// The five pages, with search over them. In a window with no room for all of it their cells get shorter.
 const SHORT_CELL = 26,
-  pagesTall = (cell) => PAGES_TOP + 6 * (cell + BETWEEN) - BETWEEN + GROUP,
-  foot = (rings) => rings + BETWEEN + stacked(2) + FOOT_UNDER;
-// A ring with its number under it, which is taller than a cell.
-export const RING_CELL = 46;
-// Folded, the foot has all three of its rings down to a window where what says how things stand, over it, still fits five rows as
-// close as ones in a list, with the Inbox's cell and one space. In a shorter one a single ring stands for all three. It goes by the window
-// and not by how much of that there is, or the rings would come and go.
-const ROW_TOP = 45,
-  CLOSE = 24,
-  RINGS = 3 * RING_CELL + 2 * BETWEEN;
+  pagesTall = (cell) => PAGES_TOP + 6 * (cell + BETWEEN) - BETWEEN + GROUP;
+// Under the pages come the spaces' letters, as many as there's room for, and then how things stand: the Inbox's cell and the agents' ring.
+const ROW_TOP = 45;
 export const LETTERS_LEAST = CELL + 2 * GROUP;
-const fits = (window, cell) =>
-  window >= ROW_TOP + pagesTall(cell) + CELL + BETWEEN + LETTERS_LEAST + 5 * CLOSE + foot(RINGS);
-export const pageCell = (window) => (fits(window, CELL) ? CELL : SHORT_CELL);
-export const ringsFit = (window) => fits(window, SHORT_CELL);
-const FOLDED = { pages: pagesTall(CELL), "sidebar-footer": foot(RINGS), ...panels(() => 0) },
-  CLOSER = { ...FOLDED, pages: pagesTall(SHORT_CELL) },
-  SHORT = { ...CLOSER, "sidebar-footer": foot(CELL) },
+const FOOT = stacked(3) + FOOT_UNDER; // The usage ring, the computer and Settings.
+export const pageCell = (window) =>
+  window >= ROW_TOP + pagesTall(CELL) + LETTERS_LEAST + stacked(2) + GROUP + FOOT ? CELL : SHORT_CELL;
+const FOLDED = { pages: pagesTall(CELL), "sidebar-footer": FOOT, ...panels(() => 0) },
+  SHORT = { ...FOLDED, pages: pagesTall(SHORT_CELL) },
   OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
 const FLOATING = { ...OPEN, "sidebar-footer": FOOT_OPEN + FRAME };
 // `window` is how tall the window is, which the pages and the foot mind.
 // With gaps the open sidebar is a panel in the window's frame (frame.js), and what's left under it is the foot's.
 export const blocksTall = (folded, window = Infinity, gaps = false) => {
   if (!folded) return gaps ? FLOATING : OPEN;
-  return !ringsFit(window) ? SHORT : pageCell(window) < CELL ? CLOSER : FOLDED;
+  return pageCell(window) < CELL ? SHORT : FOLDED;
 };

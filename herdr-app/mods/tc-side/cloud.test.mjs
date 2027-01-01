@@ -587,9 +587,13 @@ test("one that waits on you has its dot however narrow it is, and over its folde
 
 test("the folded sidebar counts them all, and the Inbox has those that wait on you", async () => {
   const count = async (kept) => {
-    const { row } = await sidebar({ kept, width: 48 }),
-      line = row("count-cloud");
-    return line && text(line);
+    const { row, side, cx } = await sidebar({ kept, width: 48 }),
+      ring = row("row-agents-counts");
+    if (!ring) return null;
+    ring.handlers.on_hover(true, cx);
+    side.rail.cards.warm = true;
+    const button = row("rail-cloud");
+    return button && text(button);
   };
   assert.equal(await count([session("lists", 42), session("types", 7)]), "2");
   assert.equal(await count([session("lists", 42, { state: "needs" }), session("types", 7)]), "2");
@@ -614,32 +618,23 @@ test("folded marks and counts read on the frame with Pane gaps, including under 
     );
     host.state.theme = { ...rest, ...colors };
     const t = dress(theme()),
-      rail = row("rail-cells"),
-      inks = (id) =>
-        findAll(find(rail, `count-${id}`), (n) => style(n, "text_color")).map((n) => style(n, "text_color")),
-      pressed = (id) => style(find(rail, `${id}-lit`), "active")({ bg: (color) => color }),
-      [working] = inks("working"),
-      [done] = inks("done"),
-      [shipped] = inks("shipped"),
-      [cloud] = inks("cloud"),
-      [, failed] = inks("wrong");
-    if (name === "dark")
-      assert.deepEqual([working, done, shipped, cloud], [t.working, t.look.steps.done, t.finished, t.muted]);
-    const down = pressed("agents-counts");
-    assert.equal(pressed("rail-cloud"), down);
+      ring = row("agents-counts"),
+      ink = (el) => findAll(el, (n) => style(n, "text_color")).map((n) => style(n, "text_color"))[0],
+      working = ink(row("agents-ring")),
+      count = style(row("count-working"), "text_color"),
+      failed = style(row("agents-failed"), "bg"),
+      down = style(find(ring, "agents-counts-lit") ?? row("agents-counts-lit"), "active")({ bg: (color) => color });
+    if (name === "dark") assert.deepEqual([working, count, failed], [t.working, t.foreground, t.wrong]);
     assert.notEqual(down, t.hover);
     for (const ground of [t.canvas, seenOver(t.canvas, t.hover), seenOver(t.canvas, down)]) {
       for (const [what, color, least] of [
         ["Working", working, 3],
-        ["Finished", done, 3],
-        ["Shipped", shipped, 3],
-        ["Cloud and its count", cloud, 4.5],
-        ["Failed count", failed, 4.5],
+        ["How many", count, 4.5],
+        ["Failed", failed, 3],
       ]) {
         const ratio = contrast(color, ground);
         assert.ok(ratio >= least, `${what} on ${ground}: ${ratio}`);
       }
-      assert.ok(contrast(done, ground) < contrast(shipped, ground));
     }
   }
 });
@@ -692,7 +687,6 @@ test("the folded Inbox opens each cloud prompt and keeps a local one with the sa
       storage: { "cloud.folded": "true" },
     });
   assert.equal(text(row("answer-count")), "3");
-  assert.equal(text(row("count-cloud")), "2");
   assert.equal(text(row("count-working")), "1");
   row("answer-count").handlers.on_click({}, cx);
   assert.ok(row("stopped-t1"));
@@ -713,9 +707,10 @@ test("the folded Inbox opens each cloud prompt and keeps a local one with the sa
     ["t1"],
   );
   assert.equal(home.items[0].from, "Refund");
-  row("row-rail-cloud").handlers.on_hover(true, cx);
+  row("row-agents-counts").handlers.on_hover(true, cx);
   side.rail.cards.warm = true;
-  find(row("rail-cloud-beside"), "work-cloud-session_tax").handlers.on_click({}, cx);
+  row("rail-cloud").handlers.on_click({}, cx);
+  find(row("agents-counts-beside"), "work-cloud-session_tax").handlers.on_click({}, cx);
   assert.equal(opened.at(-1), kept[1].url);
   assert.equal(opened.length, 3);
 });

@@ -164,7 +164,7 @@ const CARD = cardWidth.wide;
 const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, prs: 5, pushes: 5, folder: 5, activity: RECENT_STORIES };
 // And in the folded sidebar's card, which has the whole height of the window.
 const CARD_MOST = 12;
-// The ones that say how many they are on the folded sidebar's strip.
+// The ones whose button in the folded sidebar's list says how many they are.
 const COUNTED = new Set([CLOUD.id, REVIEWS.id]);
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
@@ -509,7 +509,7 @@ export class Sections {
     };
   }
 
-  // Which of them the folded sidebar has a cell for, in the same order, each with its icon. A number stands there only where it's worth a
+  // Which of them have a button in the folded sidebar's list, in the same order, each with its icon. A number stands there only where it's worth a
   // glance: `count` is of those that failed, red with their icon, or that need you, or how many wait for your review or run in the cloud.
   cells() {
     const cells = this.groups().map(({ id, name, rows }) => {

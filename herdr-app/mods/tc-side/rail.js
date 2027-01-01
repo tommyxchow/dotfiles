@@ -1,180 +1,199 @@
-// The foot of the folded sidebar's strip, over the rings: how many agents are in each state, and under them a cell for each section the open
-// sidebar has under its agents, by the icon its heading has there. It stands on the rings, so who waits on you has the room over it (inbox.js). Activity's is the page's own button (strip-list.js). Pointing at one opens what it stands for beside it, as the open sidebar has it, and each
-// row there opens its own card beside that. The Inbox counts what needs you here and in the cloud. The cloud's own cell opens
-// the whole section.
+// What the folded sidebar says of the work: one ring under the Inbox's number, with how many agents are at it inside. Pointing at it opens the
+// list the open sidebar has beside it, the agents and then the sections under them, and each row there opens its own card beside that. Each
+// section has a button at the list's top, with its count, which goes to it. Activity's list opens from its page's own button (strip-list.js).
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { scrollBar } from "./shared/scroll-bar.js";
-import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs } from "./parts.js";
-import { SECTION_ICONS } from "./section-icons.js";
+import { h_flex, v_flex } from "gpui-base";
+import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs, underRows } from "./parts.js";
 import { listRoom, railWidth } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { railChange } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
-import { BETWEEN, CELL, COUNT_CELL, GLYPH, GROUP, PEEK_MS, stacked } from "./shared/folded.js";
-import { ICON, RAIL_W, ROW, TEXT, lookOf, onRail, textStyle, typeSize } from "./shared/look.js";
-import { lights, pop } from "./shared/motion.js";
-import { stateColor, stateMark } from "./shared/work-states.js";
+import { CELL, PEEK_MS } from "./shared/folded.js";
+import { ICON, RAIL_W, ROW, distance, lookOf, onRail, textStyle, typeSize } from "./shared/look.js";
+import { NEXT, lights, pop } from "./shared/motion.js";
+import { onFill } from "./shared/nav-button.js";
+import { NEW, ringedMark, unreadDot } from "./shared/news-dot.js";
+import { tipOn } from "./shared/tip.js";
+import { stateColor, stateName } from "./shared/work-states.js";
 
-// Worst first, as the list is, each with the mark it has there.
-const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
-// How tall the line with a number is, as small as it can be around its digits.
-const NUMBER = 14;
-// The least a row can be, its mark with a hair around it.
-const LINE = ICON + 1;
-// How close they stand to keep every space's letter in sight: still a row's worth to point at.
-const CLOSE = 24;
+// As wide as the usage ring at the strip's foot, so there is one size of ring.
+const RING = 24,
+  NOBODY = 6; // A dot where nobody is at work. An empty ring was the largest thing on a quiet strip, and looked like a box to tick.
+// What the ring says, the first of these there is. With neither it is a small gray dot: nobody is at work.
+const SAYS = [
+  ["working", "mods/tc-side/ring-count.svg"],
+  ["waiting", "mods/tc-side/ring-dots.svg"],
+];
+// How long a list waits for the pointer in the strip's empty middle: a slow hand's way across it in a tall window, and then it's in the way.
+const CROSSES_MS = 800;
 export const AGENTS = "agents-counts",
   ACTIVITY_LIST = "rail-activity";
 
 export class Rail {
   constructor(split) {
     this.split = split;
-    this.scroll = ScrollHandle.new();
     this.cards = new HoverCards(undefined, PEEK_MS);
     this.cards.nextTo(split.strip);
-    // Each list stays where it was scrolled to. They're all made here, since Herdr makes nothing that scrolls in the middle of a draw.
-    this.rows = Object.fromEntries([AGENTS, ...Object.keys(SECTION_ICONS)].map((name) => [name, new CardRows()]));
+    this.went = null; // The section its button went to, lit while the list is up.
+    // The rows it opens with after that, which start at their top: Herdr scrolled back to none of them when asked to as it closed or opened. Made on
+    // the press, and the ones before are let go at the next.
+    this.fresh = this.old = null;
+    // Made here, since Herdr makes nothing that scrolls in the middle of a draw.
+    this.rows = Object.fromEntries([AGENTS, ACTIVITY_LIST].map((id) => [id, new CardRows()]));
   }
 
-  // `counts` are the agents by state, `face` is the first one's picture, and `holding` whether HQ starts nothing new. `cells` are the
-  // sections, as { id, icon, isWrong, count } (sections.js). `list(id, width)` draws one's card, the agents' by `AGENTS`, as its heading and its rows ({ top, rows }), and
-  // `unfold(id)` opens the sidebar there. Null with nothing at all.
-  // `roomFor` takes how tall they'd be together, as they are and standing closer, and says how tall they may be, or null where that isn't known.
-  render(theme, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall, _close) => null }) {
-    const idle = counts.idle ?? 0,
-      rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
-    const agents = Boolean(rows.length || idle || face);
-    const crew = Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0),
-      many = crew + cells.length,
-      numbers = rows.length + cells.filter(({ count }) => count > 0).length;
-    // The agents' counts are one thing to the pointer, and each section one of its own, so they're two groups.
-    const apart = crew && cells.length ? GROUP : 0;
-    this.tall = many && stacked(many) + numbers * (COUNT_CELL - CELL) + apart;
-    const room = roomFor(this.tall, Math.min(this.tall, many * (CLOSE + BETWEEN) + apart));
-    if (!many) return null;
-    const t = onRail(theme);
-    // Every icon is on the strip's middle line, at one size, and its number is under it, as the rings at the foot have theirs, so nothing moves
-    // sideways as a count comes, goes or gets a digit. In a window with no room for that the number is at the icon's corner.
-    const under = room === null || room >= this.tall,
-      cell = under ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room - apart + BETWEEN) / many) - BETWEEN)),
-      tall = under ? this.tall : many * (cell + BETWEEN) - BETWEEN,
-      glyph = Math.min(GLYPH, cell);
-    const number = (count, color) =>
-      div()
-        .h(NUMBER)
-        .line_height(`${NUMBER}px`)
-        .text_size(typeSize.small)
-        .map(textStyle.label)
-        .text_color(color)
-        .child(figures(count, typeSize.small));
-    const row = (id, mark, count = null) =>
-      v_flex()
-        .id(`count-${id}`)
-        .relative()
-        .h(under && count ? COUNT_CELL : cell)
-        .w_full()
+  // `counts` are the agents by state, and `isThere` whether there's any, or something new about them. `cells` are the sections, as
+  // { id, name, icon, isWrong, count } (sections.js). `list(id, width)` draws one's rows, the agents' by `AGENTS`, as its heading and
+  // its rows ({ top, rows }), and `unfold(id)` opens the sidebar there. Null with nothing at all.
+  render(theme, { counts, isThere = false, cells = [], list, unfold }) {
+    // After one of its buttons it opens at the agents again. Else it stays where it was scrolled to.
+    if (this.went && !this.cards.shows(AGENTS)) {
+      this.went = null;
+      [this.old, this.rows[AGENTS], this.fresh] = [this.rows[AGENTS], this.fresh, null];
+    }
+    const many = Object.values(counts).some(Boolean);
+    if (!many && !cells.length && !isThere) return null;
+    const t = onRail(theme),
+      [state, mark] = SAYS.find(([id]) => counts[id]) ?? [],
+      // Only what failed has a mark of its own. What needs you does so in the Inbox's red, so a glance has one place to go.
+      hasFailed = Boolean(counts.wrong) || cells.some(({ isWrong }) => isWrong),
+      says = ["wrong", "working", "waiting"]
+        .filter((id) => counts[id])
+        .map((id) => `${counts[id]} ${stateName(id).toLowerCase()}`);
+    const cell = h_flex()
+      .id(AGENTS)
+      .relative()
+      .h(CELL)
+      .items_center()
+      .justify_center()
+      .role("button")
+      .accessibility_label(`Agents${says.length ? `: ${says.join(", ")}` : ""}, expand sidebar`)
+      .child(
+        h_flex()
+          .id("agents-ring")
+          .relative()
+          .size(RING)
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .child(
+            state
+              ? svg(mark).absolute().inset_0().size(RING).text_color(stateColor(t, state))
+              : div().size(NOBODY).rounded_full().bg(t.dim),
+          )
+          .children(
+            state
+              ? [
+                  div()
+                    .id(`count-${state}`)
+                    .relative()
+                    .map(textStyle.label)
+                    .line_height(`${RING}px`)
+                    .text_color(t.foreground)
+                    .child(figures(counts[state], typeSize.small)),
+                ]
+              : [],
+          )
+          .children(
+            hasFailed
+              ? [
+                  // Under the one for a change, at the ring's upper corner.
+                  ringedMark(
+                    RING - NEW / 2,
+                    RING - NEW / 2,
+                    NEW,
+                    this.cards.lit(AGENTS) ? onFill(t) : t.chrome,
+                    unreadDot(t, stateColor(t, "wrong")).id("agents-failed"),
+                  ),
+                ]
+              : [],
+          ),
+      );
+    return this.hangs(t, AGENTS, cell, {
+      draw: () => {
+        const { top, rows } = list(AGENTS, cardAs());
+        return {
+          top: this.heading(theme, top, cells),
+          parts: [
+            rows,
+            ...cells.map(({ id }) => {
+              const its = list(id, cardAs());
+              return [
+                div()
+                  .mt(underRows("heading"))
+                  .rounded(lookOf(t).corner)
+                  .when(this.went === id, (el) => el.bg(t.hover))
+                  .child(its.top),
+                ...its.rows,
+              ];
+            }),
+          ],
+        };
+      },
+      press: () => unfold(this.went ?? AGENTS),
+    }).map(railChange(t, "agents", this.cards));
+  }
+
+  // The agents' heading, which holds still over all of it, with a button for each section at its end.
+  heading(t, top, cells) {
+    if (!cells.length) return top;
+    const button = ({ id, name, icon, isWrong, count }, i) => {
+      const isOn = this.went === id,
+        color = isWrong ? stateColor(t, "wrong") : isOn ? t.foreground : t.muted;
+      return h_flex()
+        .id(`rail-${id}`)
+        .h(ROW)
+        .min_w(ROW)
+        .px(distance.near)
+        .gap(distance.near)
+        .flex_none()
         .items_center()
         .justify_center()
-        .child(mark)
+        .rounded(lookOf(t).corner)
+        .cursor_pointer()
+        .role("button")
+        .accessibility_label(name)
+        .when(isOn, (el) => el.bg(t.hover))
+        .map(lights(t, `rail-${id}`))
+        .map(tipOn(t, `rail-${id}`, name))
+        .on_click((_e, cx) => {
+          const { scroll } = this.rows[AGENTS];
+          this.went = id;
+          this.fresh ??= new CardRows();
+          this.old?.scroll.release();
+          this.old = null;
+          // To the list's end and back up to it: Herdr scrolls as little as it can, so from above the section would stand at the list's foot, and
+          // a long one with its heading out of sight. The agents are the first of its parts.
+          scroll.scroll_to_item(cells.length);
+          cx.timer.after(NEXT, () => this.went === id && scroll.scroll_to_item(i + 1));
+          this.cards.redraw(cx);
+        })
+        .child(svg(icon).size(ICON).flex_none().text_color(color))
         .children(
-          count
-            ? [
-                under
-                  ? count
-                  : count
-                      .absolute()
-                      .left((RAIL_W + glyph) / 2)
-                      .bottom(Math.max(0, (cell - NUMBER) / 2 - 4)),
-              ]
-            : [],
+          count > 0 ? [div().text_color(color).map(textStyle.label).child(figures(count, typeSize.small))] : [],
         );
-    const crewCell =
-      crew > 0 &&
-      v_flex()
-        .when(!rows.length && !idle, (el) => el.role("button").accessibility_label("Agents, expand sidebar"))
-        .children(
-          rows.map(([state, count]) =>
-            row(
-              state,
-              stateMark(t, state, false, glyph),
-              number(count, state === "wrong" ? stateColor(t, "wrong") : t.muted),
-            ),
-          ),
-        )
-        // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
-        .when(!rows.length && agents, (el) =>
-          el.child(
-            h_flex()
-              .id(idle ? "count-idle" : "agents-face")
-              .h(cell)
-              .items_center()
-              .justify_center()
-              .text_color(t.dim)
-              .child(idle ? figures(idle, TEXT) : face),
-          ),
-        )
-        .when(holding, (el) =>
-          el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(glyph).text_color(t.muted))),
-        );
-    const hangs = (id, el, name) =>
-      this.hangs(t, name, id, el.id(id).gap(BETWEEN), {
-        draw: () => list(name, cardAs()),
-        press: () => unfold(name),
-      });
-    return (
-      v_flex()
-        .id("rail-cells")
-        .flex_none()
-        .gap(BETWEEN)
-        // In the shortest windows a day with every section can be too much even with no room between them.
-        .when(room !== null && tall > room, (el) => el.max_h(room).overflow_y_scroll().track_scroll(this.scroll))
-        .children([
-          ...(crewCell ? [hangs(AGENTS, crewCell, AGENTS).map(railChange(t, "agents", this.cards))] : []),
-          // It's the first to go where there's no room for it.
-          ...(apart && (room === null || tall + apart <= room)
-            ? [
-                div()
-                  .h(apart - BETWEEN)
-                  .flex_none(),
-              ]
-            : []),
-          // Only what failed has a color. What needs you in the cloud does so in the Inbox's red, so a glance has one place to go.
-          ...cells.map(({ id, name, icon, isWrong, count }) => {
-            const [mark, words] = isWrong ? [t.wrong, stateColor(t, "wrong")] : [null, t.muted];
-            return hangs(
-              `rail-${id}`,
-              v_flex()
-                .accessibility_label(name)
-                // One with no news of its own brightens under the pointer, as the pages' do.
-                .when(!mark, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
-                .child(
-                  row(
-                    id,
-                    svg(icon)
-                      .size(glyph)
-                      .flex_none()
-                      .when(Boolean(mark), (el) => el.text_color(mark)),
-                    count > 0 ? number(count, words) : null,
-                  ),
-                ),
-              id,
-            );
-          }),
-        ])
-        .when(room !== null && tall > room, (el) =>
-          div()
-            .relative()
-            .flex_none()
-            .child(el)
-            .children(scrollBar(t, "rail-cells", this.scroll)),
-        )
-    );
+    };
+    return h_flex()
+      .items_start()
+      .child(div().flex_1().min_w(0).child(top))
+      .child(h_flex().id("rail-lists").flex_none().children(cells.map(button)));
   }
 
-  // `name`'s cell, with its card.
-  hangs(t, name, id, el, { draw, press }) {
+  // The empty part under the ring. A list on either side of it stays while the pointer crosses.
+  middle() {
+    return div()
+      .id("rail-middle")
+      .w_full()
+      .flex_1()
+      .min_h(0)
+      .on_hover((on, cx) => {
+        for (const cards of this.split.strip) cards.crosses(on, cx, CROSSES_MS);
+      });
+  }
+
+  // The cell of `id`, with its card.
+  hangs(t, id, el, { draw, press }) {
     const { cards } = this;
     // Lit by its card, which sees the pointer leave where Herdr doesn't say so (`offRow` in hover-card.js).
     const cell = el
@@ -187,7 +206,7 @@ export class Rail {
         cards.reset();
         press();
       });
-    return cards.list(id, cell, "top_left", this.card(t, name, id, draw), { beside: RAIL_W, motion: t.motion });
+    return cards.list(id, cell, "top_left", this.card(t, id, draw), { beside: RAIL_W, motion: t.motion });
   }
   // The list a page's button in the strip opens, `down` from the top of this part, which is under them (strip-list.js). The button is another
   // panel's and follows the pointer with these cards. Null while it isn't up.
@@ -201,16 +220,17 @@ export class Rail {
       .top(down)
       .left((railWidth() - RAIL_W) / 2)
       .child(
-        cards.list(id, div().w(RAIL_W).h(0), "top_left", this.card(t, page, id, draw), {
+        cards.list(id, div().w(RAIL_W).h(0), "top_left", this.card(t, id, draw), {
           beside: RAIL_W,
           motion: t.motion,
         }),
       );
   }
-  card(t, name, id, draw) {
+  // `draw` gives its heading and its rows, or those of each of its `parts`, which are what it can scroll to.
+  card(t, id, draw) {
     const { split } = this;
     return (over, up) => {
-      const { top, rows } = draw();
+      const { top, rows, parts = [rows] } = draw();
       return (
         besideCard(
           t,
@@ -223,13 +243,16 @@ export class Rail {
               else split.still.leaves("agents", cx);
             }),
         )
-          // The heading holds still over the rows, which are one block: Herdr leaves the room over a list's first row out of how far it
+          // The heading holds still over the rows, which are one block for each part: Herdr leaves the room over a list's first row out of how far it
           // scrolls, which cut its last row.
           .child(top)
           .child(
-            this.rows[name].draw(t, `${id}-list`, listRoom() - 2 * CARD_PAD - ROW - HEADING_BOTTOM, [
-              v_flex().flex_none().children(rows),
-            ]),
+            this.rows[id].draw(
+              t,
+              `${id}-list`,
+              listRoom() - 2 * CARD_PAD - ROW - HEADING_BOTTOM,
+              parts.map((rows) => v_flex().flex_none().children(rows)),
+            ),
           )
       );
     };

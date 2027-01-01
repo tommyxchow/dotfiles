@@ -239,7 +239,14 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Built:** the red number has the animal of each agent that waits on you under it, in one shape that grows down. The counts and the sections moved to the foot, over the rings.
 - **Not built:** one ring for all agents with a single animal beside the number, which loses the exact counts, and every agent's animal two across under its state, which is never quiet.
 - **Why:** "You're free to redesign overhaul it too if you want to the collapsed version". The strip said how many, and never who, though each agent has an animal he knows by sight. 183a's reason still holds: an animal for everyone lost again, and only those who need you have one.
-- **Source:** 1/1, `folded-sidebar`. Live. Waits on a look.
+- **Source:** 1/1, `folded-sidebar`. Replaced the same day by the next one.
+
+### Folded, two signals and the rest on hover
+
+- **Built:** under the pages a red number for what needs you, and a ring with how many agents are at work. At the foot one usage ring, the computer and Settings. Everything is one cell on one step, with one gap between groups. The ring's list has the agents and every section.
+- **Lost:** the animals of who needs you, the counts of who waits, finished and shipped, and the cells of Cloud, To review, Your PRs, Failed and Unpushed, which are in the ring's list. Three rings with their numbers under them, from 12/24, which are in the one ring's card. A list of its own for each section, since the buttons moved with its height.
+- **Why:** "the animals could be a bit distracting", "there's a lot of gaps between spacing between", and "the left sidebar is meant to be more like minimal and occasionally peek and check in". Linear and Arc hide theirs whole, and VS Code keeps one even column of icons.
+- **Source:** 1/1, `folded-sidebar`, question 64, answered with none of its three. Live. Waits on a look.
 
 ### Home shows a bit of everything
 
