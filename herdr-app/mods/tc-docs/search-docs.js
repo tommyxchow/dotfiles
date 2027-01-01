@@ -51,9 +51,8 @@ export const standingFor = (query, docs, state) =>
   typedIn(query).some(({ chunk }) => chunk.length > 1 && (STANDS.includes(chunk) || "nothing".startsWith(chunk)))
     ? docs.map((doc) => `${statusOf(doc, state)}${needsYou(doc, state)}`).join()
     : "";
-function factsOf(docs, many, state, now, query) {
-  const today = startOf(now, 0),
-    byPath = new Map(docs.map((doc) => [doc.path, doc]));
+function factsOf(byPath, many, state, now, query) {
+  const today = startOf(now, 0);
   const ofMonth = typedIn(query).some(({ word }) => isMonth(word)); // "dec 2", where a 2 by itself is no day.
   const alwaysOf = (doc) => {
     if (facts.get(doc)?.today !== today)
@@ -68,7 +67,7 @@ function factsOf(docs, many, state, now, query) {
       .join(" ");
   };
   return {
-    among: docs.length < many ? byPath : null,
+    among: byPath.size < many ? byPath : null,
     might: (said) =>
       (said.length > 1 || (/\d/.test(said) && ofMonth)) &&
       (/\d/.test(said) || formsOf(said).some((form) => FACTS.includes(form))),
@@ -87,8 +86,8 @@ function factsOf(docs, many, state, now, query) {
 // these have the most of them. `words` is every word of the docs, and `said` is for marking what was found (spotsIn).
 // It runs on every draw, and Herdr stops a draw that takes too long. So a row finds its line only when it's drawn.
 export function searchDocs(docs, query, state, words, now = Date.now()) {
-  const said = look(query, [words], factsOf(docs, words.size, state, now, query)),
-    byPath = new Map(docs.map((doc) => [doc.path, doc])),
+  const byPath = new Map(docs.map((doc) => [doc.path, doc])),
+    said = look(query, [words], factsOf(byPath, words.size, state, now, query)),
     hits = [];
   for (const hit of said?.by[0] ?? []) {
     const doc = byPath.get(hit.thing.key);

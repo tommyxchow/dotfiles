@@ -7915,8 +7915,10 @@ export default class Docs extends View {
       of = (doc) => this.projectOf(doc),
       ours = (docs) => here(docs, of),
       asking = ours(now.needs),
-      away = searching ? null : saysElsewhere(now.needs, of);
-    const { needs, updated } = searching ? { needs: [], updated: [] } : { needs: asking, updated: ours(now.updated) },
+      unread = ours(now.updated),
+      away = searching ? null : saysElsewhere(now.needs, of),
+      needs = searching ? [] : asking,
+      updated = searching ? [] : unread,
       listed = searching ? [] : this.docsHere().filter((doc) => !isToday(doc));
     if (!searching)
       this.usual = usualIn(
@@ -7959,7 +7961,7 @@ export default class Docs extends View {
         this.resting.keep("today-away", this.todayPage.news(page).preview),
       all = {
         ...now,
-        updated: ours(now.updated), // Of the picked project, as the list has them.
+        updated: unread, // Of the picked project, even during a search.
         needs: recent.length || !cards.length || cards.every(({ waited }) => waited) ? recent : [cards.at(-1).item],
       };
     const { left, column } = this.across(),
