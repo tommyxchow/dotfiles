@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, deflate } from "node:zlib";
-import { chunksOf, isSolid, opened, pixelsOf, withoutAlpha } from "../herdr-app/mods/tc-docs/png.mjs";
+import { chunk, chunksOf, isSolid, opened, pixelsOf, withoutAlpha } from "../herdr-app/mods/tc-docs/png.mjs";
 import { hold, replaceFile } from "./replace-file.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
@@ -38,15 +38,6 @@ const LONGEST_MS = MOST_MS + 10 * 60_000; // No run takes as long.
 export const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
 // ---- one picture
-
-function chunk(kind, data) {
-  const out = Buffer.alloc(12 + data.length);
-  out.writeUInt32BE(data.length);
-  out.write(kind, 4, "latin1");
-  data.copy(out, 8);
-  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-  return out;
-}
 
 // The lines with no filter, which is best for flat screens, and each with the one that leaves the smallest numbers, best for photos.
 function lines({ width, height, step, pixels }) {
