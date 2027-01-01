@@ -16,7 +16,7 @@ import {
   resolvePath,
   withoutComments,
 } from "../herdr-app/shared/markdown.js";
-import { aboutOf, viewIn } from "../herdr-app/shared/recap.js";
+import { aboutOf, viewIn, wordsOf } from "../herdr-app/shared/recap.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import { storySays } from "../herdr-app/shared/day-told.js";
 import { standsAlone } from "../herdr-app/shared/stands-alone.js";
@@ -93,6 +93,34 @@ function lightOf(docs, file, view) {
   if (!size) return null;
   const { view: part = [0, 0, size.width, size.height] } = viewIn(noteOf(head));
   return { light: onPage(docs, light), viewLight: part };
+}
+// The one that fits a card's words best, by what it says and the heading it's under, or null where the doc is about other things. Of
+// two that fit as well, one with a photo to show by itself goes before a sheet.
+const FITS = 2; // Words they share. One alone is "week" or "docs", which fits anything.
+function fittingIn(docs, doc, words) {
+  const text = bytesOf(doc, MOST_DOC)?.toString("utf8") ?? "",
+    its = wordsOf(words),
+    fits = (says) => [...wordsOf(says)].filter((word) => its.has(word)).length,
+    from = doc.replaceAll("\\", "/"),
+    lines = withoutComments(text.split(/\r?\n/));
+  let under = "",
+    seen = 0,
+    best = null;
+  for (const i of outsideCode(lines)) {
+    const heading = /^#{2,} +(.+)/.exec(lines[i]);
+    if (heading) under = heading[1];
+    for (const [, alt, wrapped, bare] of imagesIn(lines[i])) {
+      seen++;
+      const many = fits(`${alt} ${under}`),
+        file = many >= FITS && resolvePath(wrapped ?? bare, from),
+        picture = file && !file.startsWith("//") && shown(docs, file),
+        rank = picture && many + (picture.isSheet ? 0 : 0.5);
+      if (rank > (best?.rank ?? 0)) best = { rank, picture };
+    }
+  }
+  if (best) return best.picture;
+  const title = /^# +(.+)/m.exec(text)?.[1] ?? "";
+  return seen === 1 || fits(title) >= FITS ? firstIn(docs, doc) : null;
 }
 // The first in a doc, and with an After the Before it's held against.
 function firstIn(docs, doc) {
@@ -254,15 +282,15 @@ export function frontOf({
   };
 }
 
-// The picture a line of the page shows: its own, or the first in what it links to.
-function pictureIn({ link, picture }, docs) {
+// The picture a line of the page shows: its own, or the one that fits it in what it links to.
+function pictureIn({ says, link, picture }, docs) {
   const on = path.join(docs, "today/plan.md").replaceAll("\\", "/"),
     fileAt = (link) => (link && fileOf(link) ? resolvePath(fileOf(link), on) : null),
     file = fileAt(link),
     own = fileAt(picture);
   return (
     (own && shown(docs, own)) ||
-    (file && (/\.md$/i.test(file) ? onPage(docs, file) && firstIn(docs, file) : shown(docs, file))) ||
+    (file && (/\.md$/i.test(file) ? onPage(docs, file) && fittingIn(docs, file, says) : shown(docs, file))) ||
     null
   );
 }
@@ -277,7 +305,7 @@ export function betterOf(text, { day, asks, docs }) {
           (number && asks.find((ask) => ask.number === number)) ||
           lines.find((one) => link && one.link === link) ||
           aboutOf(words, lines),
-        shows = pictureIn({ link, picture }, docs) ?? (picture ? null : (its?.picture ?? null));
+        shows = pictureIn({ says: words, link, picture }, docs) ?? (picture ? null : (its?.picture ?? null));
       return {
         title: title.replace(/\.$/, ""),
         ...(rest && { says: rest }),

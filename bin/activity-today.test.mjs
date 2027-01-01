@@ -558,6 +558,26 @@ test("the cards of Today are the lines written for them, each with its picture, 
   assert.deepEqual(second, { title: "Search is calmer now" });
 });
 
+test("a card without a picture of its own has the one of its doc that fits it, or none", () => {
+  const home = docsHome({
+      "docs/menu/table.png": png(1600, 900),
+      "docs/menu/press.png": png(1600, 900),
+      "docs/menu/plan.md":
+        "# What a week says\n\n![The table on top](table.png)\n\n## One press back to the orders\n\n![The row over an order](press.png)\n",
+    }),
+    pictures = (input) => {
+      const wrote = cli(["today", "-"], { home, input });
+      assert.equal(wrote.status, 0, wrote.stderr);
+      return frontIn(pageIn(home)).better.map(({ picture }) => picture?.src);
+    };
+  assert.deepEqual(
+    pictures(
+      "## Better now\n\n- [One press goes back to all orders](../menu/plan.md).\n- [Parcels say who sent them](../menu/plan.md).\n- [The table stands on top](../menu/plan.md).\n",
+    ),
+    ["../menu/press.png", undefined, "../menu/table.png"],
+  );
+});
+
 test("what HQ first says of an evening after midnight leads its page, while nothing bigger went live", () => {
   const home = docsHome(),
     then = time.ahead,
