@@ -47,7 +47,7 @@ test("no two characters share a name, before or now, or could be typed for each 
   }
 });
 
-test("a dog and a cat have a coat for life, the usual one about half the time, and are still Dog and Cat", () => {
+test("a dog and a cat have a coat for life, the usual one about half the time and never one that rests, and are still Dog and Cat", () => {
   assert.equal(coatOf("wolf", "t1"), "wolf");
   assert.equal(coatOf(null, "t1"), null);
   for (const [thing, coats] of Object.entries(COATS)) {
@@ -57,10 +57,13 @@ test("a dog and a cat have a coat for life, the usual one about half the time, a
       assert.equal(coatOf(thing, `term-${i.toString(36)}`), look, "the same each time it's asked");
       seen.set(look, (seen.get(look) ?? 0) + 1);
     }
-    assert.deepEqual([...seen.keys()].sort(), coats.map(({ look }) => look).sort());
-    for (const [i, { look, says }] of coats.entries()) {
+    const worn = coats.filter(({ rests }) => !rests);
+    assert.deepEqual([...seen.keys()].sort(), worn.map(({ look }) => look).sort());
+    for (const [i, { look }] of worn.entries()) {
       const part = seen.get(look) / 4000;
-      assert.ok(Math.abs(part - (i ? 0.25 : 0.5)) < 0.05, `${look}: ${part}`);
+      assert.ok(Math.abs(part - (worn.length === 1 ? 1 : i ? 0.25 : 0.5)) < 0.05, `${look}: ${part}`);
+    }
+    for (const { look, says } of coats) {
       assert.deepEqual([characterOf(look), breedOf(look)], [characterOf(thing), says]);
       assert.ok(isAnimal(look) && LOOKS.includes(look));
     }

@@ -17,7 +17,7 @@ const NAME_FIRST = "tc.names.first";
 export const isNameFirst = () => Boolean(read(NAME_FIRST));
 export const putFirst = (first) => write(NAME_FIRST, first);
 
-// What a session is, "wolf", or "collie" for a dog with that coat, or HQ its dragon, and "Wolf" or "Dog" for who that is, or null for one that isn't any of them: HQ, one past the last animal, and
+// What a session is, "wolf", or "blackcat" for a cat with that coat, or HQ its dragon, and "Wolf" or "Dog" for who that is, or null for one that isn't any of them: HQ, one past the last animal, and
 // one that has closed. HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
 export const animalAt = (address) =>
   !address
@@ -26,7 +26,7 @@ export const animalAt = (address) =>
       ? HQ_ANIMAL
       : coatOf(thingOf(animalsNow()?.[address]), address);
 export const whoIs = (address) => characterOf(animalAt(address));
-// The same for its card, where a dog is "Border collie".
+// The same for its card, where a dog is "Golden retriever".
 export const breedAt = (address) => breedOf(animalAt(address));
 
 // Its program with which animal it is, for the picture beside its name (program-mark.js), so a session has one wherever it's named. What's past is

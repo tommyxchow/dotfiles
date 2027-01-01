@@ -111,7 +111,7 @@ test("HQ looks toward whoever reported last, and one that works or rests reports
 test("a line of them has room for the tallest at work, with the hat of any day", () => {
   for (const day of [null, ...HOLIDAYS])
     for (const animal of LOOKS) assert.ok(overhead(30, day) >= reaches({ animal }, 30, day), `${animal} ${day?.name}`);
-  assert.ok(reaches({ animal: "whale" }, 30, null) > reaches({ animal: "tiger" }, 30, null), "its spout counts");
+  assert.ok(reaches({ animal: "whale" }, 30, null) > reaches({ animal: "lion" }, 30, null), "its spout counts");
   assert.ok(stillOf("whale") === "spouts");
 });
 

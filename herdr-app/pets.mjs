@@ -7,81 +7,89 @@
 // middle of a step (one without goes on its belly, or under), and the rest are made of those (`posesOf`). To change one, change its rows and make the sheets again. A test fails while they differ.
 export const PETS = {
   tiger: {
-    ink: { o: "#E39A62", s: "#4F3A31", c: "#F3E3C8", k: "#2A2726" },
+    ink: { o: "#E39A62", s: "#4F3A31", c: "#F0E2C8", p: "#D99A96", k: "#2A2726" },
     near: {
       stands: `
-        ......o..o
-        s.....oooo
-        o.....okok
-        ososososcc
-        .sososooc.
-        .ososoco..
-        .oc.o.oc..
-        .o..c.o...`,
+        ......oo.oo
+        s.....ososo
+        o.....kosok
+        s.....ocpco
+        .soosooccco
+        .osoosoooo.
+        .osoosoooo.
+        .occcccoo..
+        .oo.o.oo.o.
+        .cc.c.cc.c.`,
       stride: `
-        ..o.oc.oc.
-        ..c.o..c..`,
+        ..oo..oo...
+        ..cc..cc...`,
       lies: `
-        .......o..o
-        s......oooo
-        osososookok
-        ososososocc
-        .ooccooocc.`,
+        ......oo.oo
+        ......ososo
+        .osooskosok
+        sosoosocpco
+        oosoosoccco
+        .cccccooccc`,
       faces: `
         .oo....oo.
-        .osoooos..
-        .oosssooo.
+        .oosoosoo.
+        .ososssoso
         .okooooko.
-        .sooccoos.
-        ..occkcc..
-        ..osccso..
-        ..oo..oo..`,
+        sooccccoos
+        .occppcco.
+        s.occcco.s
+        .oosccsoo.
+        .occ..cco.`,
       works: `
-        s.......o..o
-        o.......oooo
-        .osososookok
-        .sosososoocc
-        .oco...oc...`,
+        s......oo.oo
+        o......ososo
+        .osoosokosok
+        .osoosoocpco
+        .osoosoococo
+        .ccc..cccc..`,
       "works-b": `
-        ........o..o
-        os......oooo
-        .osososookok
-        .sosososoocc
-        ..o.oc..oc..`,
+        .......oo.oo
+        so.....ososo
+        .osoosokosok
+        .osoosoocpco
+        .osoosoococo
+        ..ccc..cccc.`,
     },
     far: {
       stands: `
-        s....o..o
-        o....oooo
-        osososoko
-        .sososocc
-        .ososoco.
-        .c...c...`,
+        s...oo.oo
+        o...ososo
+        s...kosok
+        .sosocpco
+        .ososooo.
+        .ccccoo..
+        .o.o.o.o.`,
       stride: `
-        ..c.c....`,
-      lies: `
-        .....o..o
-        .....oooo
-        sososooko
-        osososocc`,
-      faces: `
-        .o....o.
-        .osooso.
-        .okooko.
-        ..occo..
-        ..o..o..`,
-      works: `
-        s....o..o
-        o....oooo
-        .osososko
-        .sososocc
-        .o....o..`,
-      "works-b": `
-        .....o..o
-        os...oooo
-        .osososko
-        .sososocc
         ..o..o...`,
+      lies: `
+        ....oo.oo
+        ....ososo
+        sosokosok
+        ososocpco`,
+      faces: `
+        oo...oo
+        ososoos
+        okoooko
+        .ccpcc.
+        .occco.
+        .o...o.`,
+      works: `
+        s...oo.oo
+        o...ososo
+        .osokosok
+        .osoocpco
+        .c...c...`,
+      "works-b": `
+        ....oo.oo
+        so..ososo
+        .osokosok
+        .osoocpco
+        ..c...c..`,
     },
   },
   lion: {
@@ -656,7 +664,7 @@ export const PETS = {
     },
   },
   gorilla: {
-    ink: { g: "#6E7382", d: "#525663", s: "#A9AEBA", f: "#A08C84", k: "#1A1B20" },
+    ink: { g: "#6E7382", d: "#525663", s: "#878D9B", f: "#A08C84", k: "#1A1B20" },
     near: {
       stands: `
         .....dddd.
@@ -760,26 +768,27 @@ export const PETS = {
     },
   },
   dog: {
-    ink: { t: "#DDA653", b: "#AF8446", c: "#F1D7A0", a: "#3AA99F", e: "#E3A3AE", k: "#2A2726" },
+    ink: { t: "#E2A64C", b: "#A67B3C", c: "#F6DFAE", d: "#7A3B3B", e: "#E8929A", k: "#2A2726" },
     near: {
       stands: `
         ......tttt.
-        t....bbtkt.
-        tt...bbttck
-        .tc..baacc.
-        .ttttttaa..
-        ..tttttcc..
-        ..tct.tct..
-        ..c.c.c.c..`,
+        .....bbtkt.
+        .....bbttck
+        tt...bbtcdd
+        ctttttbtce.
+        cc.ttttccc.
+        ...ttttcc..
+        ..tt...tt..
+        ..cc...cc..`,
       stride: `
         ...tt.tt...
         ...cc.cc...`,
       lies: `
         ......tttt.
         .....bbtkt.
-        .ttttbbttck
-        ttttttbacc.
-        cttttttcc..
+        tttttbbttck
+        ctttttbttcc
+        ttttttbcc..
         .cctt.ccc..`,
       faces: `
         ..tttttt..
@@ -787,8 +796,8 @@ export const PETS = {
         bbtkttktbb
         bbttccttbb
         bbtckkctbb
-        .btceectb.
-        ..aaaaaa..
+        bbcddddcbb
+        ..tceect..
         .tcccccct.
         ..cc..cc..`,
       works: `
@@ -797,7 +806,7 @@ export const PETS = {
         D..tttt.....
         ..Dttttt....
         .D.tttttttb.
-        D..ttttabbtt
+        D..ttttcbbtt
         ..Dt.t.cbttk
         ...c.c.DDcDD`,
       "works-b": `
@@ -806,7 +815,7 @@ export const PETS = {
         ...tttt.....
         .D.ttttt....
         D.Dttttttbb.
-        ...ttttabbtt
+        ...ttttcbbtt
         D..t.tc.bttk
         .D.c.cDDDDD.`,
     },
@@ -814,21 +823,21 @@ export const PETS = {
       stands: `
         t...btt.
         tt..btkt
-        .tttaack
-        .ttttc..
+        .ttttbck
+        .tttttc.
         .t..t...`,
       stride: `
         ..tt....`,
       lies: `
         ...btt..
         .ttbtkt.
-        ttttaack
+        ttttbtck
         .ttccc..`,
       faces: `
         ..tttt..
         .bkttkb.
         .btcctb.
-        ..aaaa..
+        ..teet..
         ..c..c..`,
       works: `
         .t......

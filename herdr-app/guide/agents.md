@@ -72,11 +72,11 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   reported last (`reporterOf` in `figure.js`). On Home it looks toward them. Beside a name it's its face alone, since a long body is a line at 14.
   One in the cloud is one of them too, another system's as well, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
-- **A dog and a cat have a coat each**: golden retriever, American Eskimo or border collie, and orange, black or white, the first of each about half the time
-  (`COATS` in `shared/agent-animals.js`). It's worked out from the session's address, so it's the same for life and on every page, and nothing is written down. An agent's
-  `animal` is its coat's name, `collie`, which is what its drawings are called, while its label and what the sidebar shares say `dog`. It's Dog in every list and
-  "Border collie" on the card that opens (`breedAt`). A table by animal has a line for each coat with `inCoats`. The large drawings of all six are rows of letters in
-  `herdr-app/coats.mjs`, and `node herdr-app/draw-sky.mjs` makes their files.
+- **A cat has a coat**, orange about half the time, or black or white, and **every dog is a golden retriever** (`COATS` in `shared/agent-animals.js`). The
+  American Eskimo and the border collie are drawn and kept there, marked `rests`. It's worked out from the session's address, so it's the same for life and on every page, and nothing is written down. An agent's
+  `animal` is its coat's name, `blackcat`, which is what its drawings are called, while its label and what the sidebar shares say `cat`. It's Cat in every list and
+  "Black cat" on the card that opens (`breedAt`). A table by animal has a line for each coat with `inCoats`. The large drawings of all six, and of each animal drawn again since, are rows of letters in
+  `herdr-app/animal-rows.mjs`, and `node herdr-app/draw-sky.mjs` makes their files.
 - **How an animal is drawn** is in `shared/animals.js`, from its drawings in `tc-docs`: `animal-lion-14.svg` beside a name, and `stands`, `naps`,
   `peeks`, `looks`, `calls`, `ghost` and the frames of its move for Home. Each is told by its outline and one part drawn larger than life, like a mane or a horn, since that's
   all that's left of it at 14. Each also sits its own way for work that went wrong (the horse and the zebra hang their heads), and has one move at work that no other has (`animal-moves.js`, and `hills-tricks.js` for the hills). A drawing that takes turns with another in a move is as tall, with its head in the same place, or it looks like it pulses. One that swims has its patch of water in every drawing, for a row, where there's no land. On land `waterOf` says whether it's in a pond or stands beside one, as a seal and a penguin do, and `PONDS` in `shared/sky.js` how large that is. `program-mark.test.mjs` holds them to whole pixels, an edge that shows on a dark and a light window, no two alike, and no color near a state's. `hills-day.test.mjs` holds the miniatures to standing out from the grass of every hour and season, which the thin dark edge around each is for.

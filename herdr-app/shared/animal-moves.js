@@ -52,16 +52,16 @@ export const MOVES = inCoats({
   dog: { ms: 140, goes: [...Array(5).fill(["digs", "scoops"]).flat(), "digs", "digs", "digs", "digs"] },
   // Stalks a mouse.
   cat: { ms: 280, goes: ["stalks", "stalks", "stalks", "wiggles", "stalks", "wiggles"] },
-  // Leaps, and dives back in.
-  dolphin: { ms: 280, goes: ["leaps", "dives", "steps", "stands", "stands", "stands", "steps", "rises"] },
+  // Leaps, dives back in, and swims along before the next one.
+  dolphin: { ms: 280, goes: ["leaps", "dives", "steps", "peeks", "peeks", "peeks", "steps", "rises"] },
   // Spouts.
   whale: { ms: 280, goes: ["spouts", "sprays", "spouts", "sprays", "stands", "stands", "stands", "stands"] },
-  // Springs straight up off all four, twice, and stands.
+  // Gathers itself, springs straight up off all four and lands the same way, twice, and stands.
   zebra: {
     ms: 140,
     goes: [
       ...Array(2)
-        .fill([["gathers", 0, 1], ["gallops", 0, 3], ["gallops", 0, 3], ["gathers", 0, 1], "stands"])
+        .fill(["gathers", ["gallops", 0, 3], ["gallops", 0, 3], "gathers", "stands"])
         .flat(),
       ...Array(4).fill("stands"),
     ],
@@ -84,8 +84,8 @@ export const MOVES = inCoats({
   penguin: { ms: 280, goes: ["flaps", "stands", "flaps", "stands", "flaps", "stands", "stands", "stands"] },
   // Tosses a fish up and catches it.
   seal: { ms: 280, goes: ["catches", "tosses", "catches", "tosses", "catches", "catches"] },
-  // Washes what it found.
-  raccoon: { ms: 280, goes: ["washes", "rinses"] },
+  // Washes what it found, and looks at it.
+  raccoon: { ms: 280, goes: ["washes", "rinses", "washes", "rinses", "washes", "washes"] },
   // Grazes.
   capybara: { ms: 280, goes: ["grazes", "grazes", "munches", "munches", "munches"] },
   // Changes color.

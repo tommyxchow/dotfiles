@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style } from "../test/fake-host.mjs";
-import { coatFiles } from "../coats.mjs";
+import { rowFiles } from "../animal-rows.mjs";
 import { HQ_ANIMAL, LOOKS } from "./agent-animals.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
-  { ANIMALS } = await loadMod("../shared/animals.js"),
+  { ANIMALS, headAt } = await loadMod("../shared/animals.js"),
   { MOVES, drawingsOf, stillOf } = await loadMod("../shared/animal-moves.js");
 const drawings = new URL("../mods/tc-docs/", import.meta.url);
 
@@ -110,8 +110,8 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
 });
 
 const PALE = new Set(["eskimo", "whitecat"]);
-test("the dogs' and cats' drawings are those their rows make", () => {
-  for (const { name, its } of coatFiles())
+test("an animal's drawings are those its rows make", () => {
+  for (const { name, its } of rowFiles())
     assert.equal(
       readFileSync(new URL(name, drawings), "utf8").replaceAll("\r\n", "\n"),
       its,
@@ -197,6 +197,22 @@ test("beside words a session is its animal whatever it runs, HQ its dragon, and 
     assert.deepEqual(art(program, 30), [`mods/tc-docs/${who}-30.svg`]);
     assert.deepEqual(art({ ...program, animal: null }, 14), [`mods/tc-docs/${who}-14.svg`]);
   }
+});
+
+test("where a day's hat sits is on its head in every drawing", () => {
+  const off = [];
+  for (const name of readdirSync(drawings)) {
+    const [, thing, pose] = /^animal-([a-z]+)-([a-z-]+)\.svg$/.exec(name) ?? [];
+    if (!LOOKS.includes(thing) || pose === "ghost") continue;
+    const at = headAt(thing, pose),
+      cells = cellsOf(name, 2);
+    if (!at) continue;
+    // From px of its square back to its cells.
+    const [x, y] = [(at.x + 3) / 2, 17 - (25 - at.y) / 2],
+      has = (down) => [Math.floor(x), Math.ceil(x) - 1].some((on) => cells.has(`${on} ${Math.floor(y) + down}`));
+    if (!has(0) && !has(1)) off.push(`${thing}-${pose}`);
+  }
+  assert.deepEqual(off, []);
 });
 
 test("one asleep has its eyes shut and one that peeks has them open", () => {

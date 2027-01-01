@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 import { petFiles } from "./pets.mjs";
 import { markFiles } from "./steps-land.mjs";
-import { coatFiles } from "./coats.mjs";
+import { rowFiles } from "./animal-rows.mjs";
 import { landPictures } from "./land-pictures.mjs";
 import { isCalmer, isDeep, skyFile } from "./shared/sky.js";
 import { onWheel } from "./mods/tc-side/hills-road.js";
@@ -246,5 +246,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const { name, its } of pictures()) put(name, png(its));
   for (const { name, its } of homePictures()) put(name, png(its), "tc-docs");
   for (const { name, its } of [...wheels(), ...petFiles()]) put(name, its);
-  for (const { name, its } of [...markFiles(), ...coatFiles()]) put(name, its, "tc-docs");
+  for (const { name, its } of [...markFiles(), ...rowFiles()]) put(name, its, "tc-docs");
 }
