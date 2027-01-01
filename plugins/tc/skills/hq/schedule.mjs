@@ -11,6 +11,8 @@
 //                                            [--alone | --not-alone]: nothing else on its repo's screens runs beside it, and `run` keeps its turn
 //                                            [--ahead | --not-ahead]: first in the order, and started with every place taken, as long as
 //                                            start-worker.sh finds room, for something broken or a quick change they're waiting to see
+//                                            [--works-in <checkout> | --works-in nothing]: for one you start by hand, whose screens it's on, or none. Without
+//                                            it that could be any, so it holds back what runs alone, and its time on Today comes late
 //   schedule.mjs started|done|drop <name>    start-worker.sh and finished-workers.sh say the first two by themselves
 //   schedule.mjs run                         starts today's work in its order as the computer has room, and tonight's from 6pm on or on autopilot,
 //                                            and none while ~/.local/state/hq/holding is there. It reads the list again before each start.
@@ -167,6 +169,13 @@ function mainOf(options) {
     });
   return status === 0 ? stdout.trim().replace(/\/\.git$/, "") : at;
 }
+function worksIn(folder) {
+  if (folder === "nothing") return "";
+  const at = path.resolve(folder).replaceAll("\\", "/");
+  if (!fs.existsSync(at))
+    throw new Usage(`there is no folder ${folder}. For work on no screens, say --works-in nothing`);
+  return mainOf(["--in", at]);
+}
 // { fields, where } of what was typed after the name and the words.
 export function asked(args, now) {
   const cut = args.indexOf("--"),
@@ -193,6 +202,7 @@ export function asked(args, now) {
     else if (flag === "--not-alone") fields.alone = null;
     else if (flag === "--ahead") fields.ahead = true;
     else if (flag === "--not-ahead") fields.ahead = null;
+    else if (flag === "--works-in") fields.main = worksIn(word(flag));
     else if (flag === "--again") fields.started = null;
     else if (flag === "--waits-for") fields.waits = { on: "else", says: word(flag) };
     else if (flag === "--waits-you") {
@@ -224,7 +234,17 @@ function checkName(name, start) {
 function checked(line, where) {
   const isTimed = list.isTimed(line);
   if (!line.says.trim()) throw new Usage("say in one line what they get");
-  if (isTimed && (line.part || line.waits || line.start || line.alone || line.ahead || where.first || where.before))
+  if (
+    isTimed &&
+    (line.part ||
+      line.waits ||
+      line.start ||
+      line.alone ||
+      line.ahead ||
+      line.main !== undefined ||
+      where.first ||
+      where.before)
+  )
     throw new Usage("what has a time has no place in the order, and nothing starts it");
   if (!isTimed && (line.every || line.own || line.cron)) throw new Usage("--daily, --own and --cron go with --at");
   checkName(line.name, line.start);

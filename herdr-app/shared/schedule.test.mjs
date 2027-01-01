@@ -107,6 +107,13 @@ test("one that runs alone has its screen to itself, and keeps its turn", () => {
   // HQ starts this one itself, so nothing takes the screen before it.
   const hand = next(work("hand", { alone: true }), work("later", on("/shop")));
   assert.deepEqual([hand.line, hand.hand], [null, "hand"]);
+  // One it starts itself is on every screen, unless HQ said where it works: a house in 3D held Herdr's own screens back (12/31).
+  const house = (where) => work("house", { started: 5, ...where }),
+    after = (where) => next(house(where), alone).line?.name ?? null;
+  assert.deepEqual(
+    [after(), after({ main: "/house" }), after({ main: "/shop" }), after({ main: "" })],
+    [null, "alone", null, "alone"],
+  );
   // A session that's up before its line says it began has the screen already.
   const up = (...lines) => nextUp(list(...lines), { night: false, live: new Set(["going"]) }).line;
   assert.equal(up(work("going", { ...on("/shop"), alone: true }), work("later", on("/shop"))), null);

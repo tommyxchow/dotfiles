@@ -5,9 +5,9 @@
 // the chart on Today (plan-hours.js), from how long such work took, and is never written down here.
 // What has a time, `at`, is an appointment: a reminder, a check, a limit that resets.
 //
-// { name, says, part, waits, why, start, alone, ahead, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where
-// `on` is "you", "job" with its `job`, or "else". `why` says why it moved. `start` is what starts its session, and HQ starts one without it by hand. Nothing
-// else on the screens of its repo runs beside one that's `alone`. One that's `ahead`
+// { name, says, part, waits, why, start, main, alone, ahead, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where
+// `on` is "you", "job" with its `job`, or "else". `why` says why it moved. `start` is what starts its session, and HQ starts one without it by hand, which
+// has `main`, the checkout whose screens it works on, or "" for none. Nothing else on the screens of its repo runs beside one that's `alone`. One that's `ahead`
 // leads the order and may start with every place taken. `own` is one only HQ has to know of, and `note` what only HQ sees of any line.
 
 import { STARTS } from "./today-front.js";
@@ -109,12 +109,12 @@ export const dropped = ({ lines, done }, name) => ({ lines: without(lines, name)
 const isFree = ({ waits }, lines, live) =>
   !waits ||
   (waits.on === "job" && live !== null && !live.has(waits.job) && !lines.some(({ name }) => name === waits.job));
-// Whose screens a line's work changes: its repo's main checkout, null for none, or "any" where that isn't said, as of one HQ starts by hand. `main` is
-// kept as the line is typed (schedule.mjs), so a worktree counts as its repo, and paths are compared as start-worker.sh does.
-const screenOf = ({ start }) => {
+// Whose screens a line's work changes: its repo's main checkout, null for none, or "any" where that isn't said. `main` is kept as the line is typed
+// (schedule.mjs), so a worktree counts as its repo, and paths are compared as start-worker.sh does. One HQ starts by hand has it on the line itself.
+const screenOf = ({ start, main }) => {
   const options = start?.options ?? [],
-    repo = start?.main ?? options[options.indexOf("--repo") + 1 || options.length];
-  if (options.includes("--no-screen")) return null;
+    repo = start ? (start.main ?? options[options.indexOf("--repo") + 1 || options.length]) : main;
+  if (options.includes("--no-screen") || repo === "") return null;
   return repo?.replaceAll("\\", "/").replace(/\/$/, "").toLowerCase() ?? "any";
 };
 const isBeside = (a, b) =>

@@ -133,6 +133,15 @@ test("one flag lets a line go ahead, and another takes that back", () => {
   assert.equal(cli("add", "rent", "The rent is due", "--at", "5pm", "--ahead").status, 2);
 });
 
+test("HQ can say where a job works that it starts itself, so it holds back only what's on those screens", () => {
+  assert.equal(cli("add", "house", "The house in 3D", "--works-in", home).status, 0);
+  assert.equal(kept().lines[0].main, home.replaceAll("\\", "/"));
+  assert.equal(cli("change", "house", "--works-in", "nothing").status, 0);
+  assert.equal(kept().lines[0].main, "", "on no screens");
+  assert.notEqual(cli("change", "house", "--works-in", join(home, "nowhere")).status, 0);
+  assert.notEqual(cli("add", "rent", "The rent is due", "--at", "5pm", "--works-in", home).status, 0);
+});
+
 test("a worktree counts as the repo it's from", () => {
   const repo = join(home, "shop"),
     tree = join(home, "trees/shop-nav"),
