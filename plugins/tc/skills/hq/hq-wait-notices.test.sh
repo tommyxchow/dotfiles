@@ -513,13 +513,24 @@ quiet_for "a note that a worker waits on its own work was told" close busy "Turn
 close busy "It is live. Checks: all ran."
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "the full close that takes such a note's place is told" 0 "^busy: " "$code" "$out"
-# hc's own news of a worker comes with its close, so the close wakes HQ no second time.
-rm -f "$stub/hc.pid"; : >"$stub/news-once"
-(within 30 started
-  echo '{"children":[{"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children","terminal":"t4r","turn":0}' >"$stub/news"
-  close nav "Done. Checks: all ran.") &
+# Publish the close as the wait prints hc's news. Earlier, the close could stop hc before it
+# picked up the news, and the next wait rightly returned that news alone.
+: >"$stub/news-once"
+echo '{"children":[{"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children","terminal":"t4r","turn":0}' >"$stub/news"
+echo "Done. Checks: all ran." >"$closes/.nav.new"
+cat >"$stub/bin/cat" <<'EOF'
+#!/bin/bash
+dir="$HOME/.local/state/hq/closes"
+if [ -f "$dir/.nav.new" ] && [ -f "$1" ] && grep -q '"terminal":"t7g"' "$1"; then
+  mv "$dir/.nav.new" "$dir/nav.md"
+fi
+exec "$REAL_CAT" "$@"
+EOF
+chmod +x "$stub/bin/cat"
 out=$(bash "$hq/hq-wait.sh"); code=$?
+rm -f "$stub/bin/cat"
 check "a return for something else tells it too" 0 "^nav: " "$code" "$out"
+check "the same return carries hc's news" 0 '"terminal":"t7g"' "$code" "$out"
 quiet_for "a close told beside other news was told again"
 rm -rf "$closes"
 fi
