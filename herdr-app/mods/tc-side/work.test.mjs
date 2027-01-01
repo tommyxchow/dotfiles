@@ -1079,6 +1079,56 @@ test("a reused name only shows work since this agent started, even as the live l
   assert.deepEqual(cards(), [["1", "0"]], "a terminal back at the shell still has its old name");
 });
 
+test("OpenCode uses Claude's row for the current activity, changes, review and push", async () => {
+  const { liveTurn, treeLabel } = await import("../../../opencode/tc-context/tui.js"),
+    { lend } = await loadMod("../shared/lists.js"),
+    labels = { "tc.session": "ses_nav", "tc.goal": "Fix the menu", "tc.step": "plan" },
+    turn = liveTurn("ses_nav", { model: { id: "example" } }, null, (updates) => {
+      for (const label of updates) {
+        const [key, value] = label.split("=");
+        labels[key] = value;
+      }
+    });
+  turn.update({ type: "session.tool.called", data: { input: { command: "node --test /private/example" } } });
+  await new Promise(setImmediate);
+  turn.stop();
+  const nav = worker("nav", {
+    status: "working",
+    program: { key: "opencode", name: "OpenCode", agent: true },
+    report: { app: "opencode", state: "working" },
+    labels,
+  });
+  const page = async (more = {}) => {
+    const view = await sidebar({ workers: [nav], ...more });
+    lend({}, view.cx);
+    return view;
+  };
+  const plan = await page();
+  assert.equal(standsAt(plan.end("nav")), "plan");
+  assert.match(text(plan.row("says-nav")), /Running tests/);
+  const edited = { folders: { nav: { added: "+8", removed: "−2" } } };
+  const build = await page(edited);
+  assert.equal(standsAt(build.end("nav")), "build");
+  assert.match(text(build.row("lines-nav")), /\+8.*−2/);
+  // A Mini started above the repo, then moved into the worktree. Herdr
+  // still has its launch folder, and the worker got no initial step.
+  const { homedir } = await import("node:os");
+  const home = homedir().replaceAll("\\", "/");
+  const cwd = `${home}/.herdr/worktrees/shop/nav`;
+  const moved = { ...nav, cwd: "/code", labels: { ...labels } };
+  delete moved.labels["tc.step"];
+  moved.labels["tc.tree"] = treeLabel("ses_nav", { directory: cwd }).slice("tc.tree=".length);
+  const there = await page({ ...edited, home, workers: [{ ...nav, cwd }], terminals: [hq, moved] });
+  assert.equal(standsAt(there.end("nav")), "build");
+  assert.match(text(there.row("lines-nav")), /\+8.*−2/);
+  labels["tc.step"] = "plan,build,review";
+  assert.equal(standsAt((await page(edited)).end("nav")), "review");
+  const shipped = await page({ pushes: [push("nav", "passed")] });
+  shipped.row("agent-nav");
+  const entry = shipped.side.agents.forHome().find(({ address }) => address === "nav");
+  assert.equal(entry.steps.at(-1).at, "done");
+});
+
 test("an OpenCode card shows the approximate room before a summary beside the full-window percentage", async () => {
   const workers = [
     worker("nav", { labels: { ctxhigh: "57% 230K/400K", ctxleft: "1K" } }),

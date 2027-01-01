@@ -14,9 +14,9 @@
 // Only this file takes `terminals` or `focused` from "herdr" (lists.test.mjs). A view reads it in its draw. What it read in a timer or a press wakes
 // nothing.
 
-import { checking, focused as ownFocus, panes, spaces, terminals as whole } from "herdr";
+import { checking, focused as ownFocus, home, panes, spaces, terminals as whole } from "herdr";
 import { keptOf, placeBy, toldBy } from "./focus.js";
-import { hasHelp, onlyWaits } from "./jobs.js";
+import { hasHelp, onlyWaits, withActivity } from "./jobs.js";
 import { scrolling, sliding } from "./quiet.js";
 import { drewMeanwhile, stepped } from "./selecting.js";
 import { counts } from "./stalls.js";
@@ -34,7 +34,19 @@ const BEAT_MS = 500,
 
 const kept = () => all.lender?.list;
 // What's selected in a terminal changes at each step of the pointer, and none of our panels shows it.
-const own = () => (NO_SELECTION ? whole().map(({ selection: _picked, ...one }) => one) : whole());
+const own = () =>
+  whole().map(({ selection, ...one }) => {
+    // Git uses cwd for both the steps and the line counts. A moved session
+    // can only point it at a local Herdr worktree, never an arbitrary path.
+    const tree = one.labels?.["tc.tree"];
+    if (tree && one.report?.app === "opencode" && !one.address.includes("/")) {
+      const [id, folder] = tree.split(":");
+      if (id === one.labels["tc.session"] && /^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(folder))
+        one.cwd = `${home().replaceAll("\\", "/")}/.herdr/worktrees/${folder}`;
+    }
+    return withActivity(NO_SELECTION ? one : { ...one, selection });
+  });
+
 // New objects at each call, as Herdr gives, so nobody changes another's.
 export const terminals = () => listed();
 function listed(used = null) {

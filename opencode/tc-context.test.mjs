@@ -115,10 +115,11 @@ test("the terminal keeps the top parent's id while viewing subagents and forgets
   );
 });
 
-async function publishContext(t, { model, tokens, config = [], next }) {
+async function publishContext(t, { model, tokens, config = [], next, during }) {
   const { syncBuiltinESMExports } = await import("node:module"),
     { default: child } = await import("node:child_process"),
-    labels = [];
+    labels = [],
+    listeners = new Set();
   let sessionID = "ses_context",
     directory = root,
     checkRoute;
@@ -142,12 +143,19 @@ async function publishContext(t, { model, tokens, config = [], next }) {
         get: async ({ location }) => {
           if (location.directory !== directory) throw Error("wrong project");
           if (config instanceof Error) throw config;
+          if (typeof config === "function") return config();
           return config.map((compaction) => ({ type: "document", info: { compaction } }));
         },
       },
     },
     ui: { router: { current: () => ({ type: "session", sessionID }) } },
-    data: { listen: () => () => {}, session: { get: () => ({ location: { directory } }) } },
+    data: {
+      listen: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      session: { get: () => ({ model, location: { directory } }) },
+    },
   });
   t.after(() => {
     if (before) process.env.HC_TERMINAL_ID = before;
@@ -156,6 +164,11 @@ async function publishContext(t, { model, tokens, config = [], next }) {
     syncBuiltinESMExports();
   });
   await new Promise(setImmediate);
+  if (during)
+    await during(labels, (type, data = {}) => {
+      for (const fn of listeners)
+        fn({ details: { type: `session.${type}`, created: Date.now(), data: { sessionID, ...data } } });
+    });
   if (next) {
     sessionID = "ses_next";
     directory = next.directory ?? root;
@@ -172,10 +185,153 @@ async function publishContext(t, { model, tokens, config = [], next }) {
 
 const astra = { providerID: "openai", id: "gpt-6.3-astra", limit: { context: 400_000, input: 272_000 } };
 
+test("a busy first turn shares only its latest activity and token count with the full window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100_000 });
+  const model = { ...astra, variant: "high" };
+  await publishContext(t, {
+    model,
+    during: async (labels, emit) => {
+      emit("step.started", { model });
+      await new Promise(setImmediate);
+      assert.ok(labels.at(-1).includes("model=gpt-6.3-astra"), "model before any reply");
+      assert.ok(labels.at(-1).includes("effort=high"));
+      for (let input = 1; input <= 80; input++) emit("step.ended", { tokens: { input: input * 1000 } });
+      emit("tool.input.started", { name: "read" });
+      emit("tool.input.started", { name: "shell" });
+      emit("tool.called", { input: { command: "node --test /private/FAKE-TEST-SECRET" } });
+      emit("tool.input.started", { name: "patch", sessionID: "other" });
+      t.mock.timers.tick(10_000);
+      await new Promise(setImmediate);
+      assert.equal(labels.length, 3, "opening, model and one update for the whole burst");
+      assert.ok(labels.at(-1).includes("ctx=20% 80K/400K"));
+      assert.match(labels.at(-1).join(" "), /tc\.doing=ses_context:\d+:test\b/);
+      assert.doesNotMatch(JSON.stringify(labels), /node --test|private|SECRET/);
+      for (let i = 0; i < 3; i++) {
+        t.mock.timers.tick(30_000);
+        await new Promise(setImmediate);
+        assert.ok(labels.at(-1).includes(`tc.doing=ses_context:${Date.now()}:test`), "long tests still show");
+      }
+      emit("tool.success");
+      t.mock.timers.tick(10_000);
+      await new Promise(setImmediate);
+      assert.ok(labels.at(-1).includes(`tc.doing=ses_context:${Date.now()}:work`), "the test finished");
+    },
+  });
+});
+
+test("a tool finishing interrupts the longer refresh timer; stopping cancels it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100_000 });
+  const { liveTurn } = await import("./tc-context/tui.js");
+  const sent = [],
+    turn = liveTurn("a", { model: astra }, null, (labels) => sent.push(labels.at(-1)));
+  turn.update({ type: "session.tool.input.started", data: { name: "shell" } });
+  await new Promise(setImmediate);
+  turn.update({ type: "session.tool.failed", data: {} });
+  t.mock.timers.tick(10_000);
+  await new Promise(setImmediate);
+  assert.deepEqual(sent, ["tc.doing=a:100000:shell", "tc.doing=a:110000:work"]);
+  turn.stop();
+  t.mock.timers.tick(60_000);
+  await new Promise(setImmediate);
+  assert.equal(sent.length, 2);
+});
+
+test("editing and fetching a page have their own descriptions in the row", async (t) => {
+  const { withActivity } = await import("../herdr-app/shared/jobs.js");
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100_000 });
+  await publishContext(t, {
+    model: astra,
+    during: async (labels, emit) => {
+      const words = [];
+      for (const name of ["edit", "write", "webfetch"]) {
+        emit("tool.input.started", { name });
+        t.mock.timers.tick(10_000);
+        await new Promise(setImmediate);
+        const doing = labels.at(-1).find((label) => label.startsWith("tc.doing="));
+        words.push(
+          withActivity({
+            state: "live",
+            status: "working",
+            report: { app: "opencode" },
+            labels: { "tc.session": "ses_context", "tc.doing": doing.slice("tc.doing=".length) },
+          }).report.msg,
+        );
+      }
+      assert.deepEqual(words, ["Editing files", "Editing files", "Reading a web page"]);
+    },
+  });
+});
+
+test("a failed config read recovers the summary estimate on the next step of the same turn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100_000 });
+  let attempts = 0;
+  await publishContext(t, {
+    model: astra,
+    config: () => {
+      if (++attempts === 1) throw Error("unavailable");
+      return [];
+    },
+    during: async (labels, emit) => {
+      for (const input of [100_000, 101_000, 102_000]) {
+        emit("step.ended", { tokens: { input } });
+        await new Promise(setImmediate);
+        t.mock.timers.tick(10_000);
+      }
+      assert.deepEqual(
+        labels.slice(1).map((line) => line.find((x) => x.startsWith("ctxleft="))),
+        ["ctxleft=", "ctxleft=130K", "ctxleft=129K"],
+      );
+      assert.equal(attempts, 2);
+    },
+  });
+});
+
+test("leaving during a slow context read cancels its words and the pending update", async (t) => {
+  const { liveTurn } = await import("./tc-context/tui.js");
+  const read = Promise.withResolvers(),
+    started = Promise.withResolvers();
+  const client = {
+    config: {
+      get: () => {
+        started.resolve();
+        return read.promise;
+      },
+    },
+  };
+  const writes = [];
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100_000 });
+  await publishContext(t, {
+    model: astra,
+    during: async () => {
+      const turn = liveTurn("a", { model: astra, location: { directory: root } }, client, (labels) =>
+        writes.push(labels),
+      );
+      turn.update({ type: "session.step.ended", data: { tokens: { input: 5000 } } });
+      await started.promise;
+      turn.update({ type: "session.tool.input.started", data: { name: "shell" } });
+      t.mock.timers.tick(20_000);
+      await turn.stop();
+      read.resolve([]);
+      await new Promise(setImmediate);
+      t.mock.timers.tick(10_000);
+      assert.deepEqual(writes, []);
+    },
+  });
+});
+
 test("a new session with only a question clears the previous session's warning", async (t) => {
   const [first, second] = await publishContext(t, { model: astra, tokens: { input: 230_000 }, next: {} });
   assert.ok(first.includes("ctxleft=1K"));
-  assert.deepEqual(second, ["tc.session=ses_next", "model=", "effort=", "ctx=", "ctxhigh=", "ctxleft="]);
+  assert.deepEqual(second, [
+    "tc.session=ses_next",
+    "model=",
+    "effort=",
+    "ctx=",
+    "ctxhigh=",
+    "ctxleft=",
+    "tc.doing=",
+    "tc.tree=",
+  ]);
 });
 
 test("each project supplies its own limits for the same model", async (t) => {
@@ -567,6 +723,117 @@ const miniWorker = {
   foreground: { argv: ["opencode", "mini"] },
 };
 const working = (id) => ({ ...miniWorker, records: { [id]: { app: "opencode", state: "working" } } });
+
+test("Mini recovers mid-turn after a reload and stops updating a terminal that moved on", async (t) => {
+  const { syncBuiltinESMExports } = await import("node:module"),
+    { PassThrough } = await import("node:stream"),
+    { default: child } = await import("node:child_process"),
+    labels = [],
+    location = { directory: "/test/mini" },
+    model = { ...astra, variant: "high" };
+  let starts = 0,
+    shown = "a",
+    doing;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  t.mock.method(child, "execFile", (cmd, args, _, done) => {
+    starts++;
+    if (cmd === "hc" && args[0] === "connect") {
+      const stdout = new PassThrough();
+      const terminal = { ...working(shown), labels: { "tc.session": shown, "tc.doing": doing } };
+      const response = JSON.stringify({ id: 1, result: { terminals: [terminal] } }) + "\n";
+      return {
+        stdout,
+        stdin: {
+          on() {},
+          write(line) {
+            assert.equal(JSON.parse(line).method, "terminal.list");
+            stdout.write(response.slice(0, 20));
+            stdout.write(response.slice(20));
+          },
+          end(line) {
+            if (line && JSON.parse(line).method === "terminal.label") {
+              const { terminal, labels: updates } = JSON.parse(line).params;
+              labels.push(
+                `label ${terminal} ` +
+                  Object.entries(updates)
+                    .map(([k, v]) => `${k}=${v}`)
+                    .join(" "),
+              );
+              doing = updates["tc.doing"] ?? doing;
+            }
+            stdout.end();
+            done(null, response);
+          },
+        },
+      };
+    }
+    if (cmd === "hc") {
+      labels.push(args.join(" "));
+      doing = args.find((arg) => arg.startsWith("tc.doing="))?.slice("tc.doing=".length) ?? doing;
+    }
+    done(null, JSON.stringify(args[1] === "model.list" ? { data: [model] } : []));
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const { default: plugin } = await import("./tc-mini/server.js");
+  let push;
+  const event = {
+    async *subscribe({ types, signal }) {
+      while (!signal.aborted) {
+        const next = await new Promise((resolve) => {
+          push = resolve;
+        });
+        if (next && types.includes(next.type)) yield next;
+      }
+    },
+  };
+  const stop = plugin.setup({ event, location, session: { get: async () => ({ model, location }) } });
+  const emit = async (type, data = {}) => {
+    push({ type: `session.${type}`, created: Date.now(), data: { sessionID: "a", ...data } });
+    await new Promise(setImmediate);
+  };
+  await emit("step.started", { model });
+  await emit("step.ended", { tokens: { input: 40_000 } });
+  await emit("retry.scheduled", { error: { message: "FAKE-SECRET" } });
+  t.mock.timers.tick(10_000);
+  await new Promise(setImmediate);
+  assert.match(labels.at(-1) ?? "", /label t2 .*ctx=10% 40K\/400K .*tc\.doing=a:\d+:retry/);
+  assert.doesNotMatch(labels.join(" "), /SECRET/);
+  await emit("tool.input.started", { name: "shell" });
+  await emit("tool.called", { input: { command: "node --test" } });
+  t.mock.timers.tick(10_000);
+  await new Promise(setImmediate);
+  assert.match(doing, /:test$/);
+  starts = 0;
+  const before = labels.length;
+  for (let i = 0; i < 6; i++) {
+    await emit("step.ended", { tokens: { input: 40_001 + i } });
+    t.mock.timers.tick(10_000);
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(
+    [starts, labels.length - before],
+    [2, 2],
+    "only two hc starts and two refreshes per unchanged minute",
+  );
+  await emit("tool.success");
+  t.mock.timers.tick(10_000);
+  await new Promise(setImmediate);
+  assert.match(doing, /:work$/);
+  const sent = labels.length;
+  shown = "b";
+  await emit("tool.input.started", { name: "patch" });
+  t.mock.timers.tick(10_000);
+  await new Promise(setImmediate);
+  assert.equal(labels.length, sent);
+  shown = "a";
+  await stop();
+  push();
+  assert.equal(doing, "", "a plugin reload retires the last update even if the session is still working");
+});
 
 test("Mini attributes docs and activity to the worker, never replays answers or inherits the server's private core", (t) => {
   const seen = {};

@@ -110,15 +110,26 @@ export async function labelsFor(sessionID, location, client) {
   // No reply in a non-empty list means something newer is queued, so keep
   // the current labels; an empty session has nothing to show yet.
   if (!last) return messages.length ? null : CLEARED;
+  return contextLabels(last, location, client);
+}
+
+async function contextLabels(last, location, client, turn = {}) {
   const effort = `effort=${last.model?.variant ?? ""}`;
   const model = `model=${last.model?.id ?? ""}`;
+  if (!last.tokens) return [model, effort];
   const limits = last.model && location?.directory ? await modelLimits(last.model, location.directory) : undefined;
   // `input` excludes cached tokens here. This is the sum OpenCode's footer shows.
   const { input = 0, output = 0, reasoning = 0, cache = {} } = last.tokens;
   const used = input + output + reasoning + (cache.read ?? 0) + (cache.write ?? 0);
   if (!limits || !used) return [model, effort, ...EMPTY_CONTEXT];
   const window = limits.context;
-  const ceiling = await summaryAt(limits, location, client).catch(() => null);
+  // In Mini the config lookup starts a process. Reuse it until the model
+  // changes or the turn ends, even when automatic summaries are off.
+  turn.ceiling ??= summaryAt(limits, location, client).catch(() => {
+    turn.ceiling = undefined;
+    return null;
+  });
+  const ceiling = await turn.ceiling;
   const room = ceiling ? Math.max(0, ceiling - used) : null;
   const left = room === null ? "" : room > 0 && room < 1000 ? "<1K" : tok(room);
   const pct = Math.min(100, Math.floor((used * 100) / window));
@@ -368,8 +379,141 @@ export function askedFor(argv) {
   return at < 0 ? undefined : (argv[at].split("=")[1] ?? argv[at + 1]);
 }
 
+// Moving a session doesn't change the terminal's launch folder. Only name
+// checkouts inside Herdr's worktree directory, relative to that directory.
+export function treeLabel(id, location, launch) {
+  const root = join(homedir(), ".herdr", "worktrees").replaceAll("\\", "/") + "/";
+  const normalized = (path) => path?.replaceAll("\\", "/").replace(/\/+$/, "");
+  const directory = normalized(location?.directory);
+  if (!directory?.startsWith(root) || directory === normalized(launch)) return "tc.tree=";
+  const folder = directory.slice(root.length);
+  return /^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(folder) ? `tc.tree=${id}:${folder}` : "tc.tree=";
+}
+
 const settled = ["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"];
 export const turnEvents = ["session.execution.started", ...settled];
+
+export const liveEvents = [
+  "session.step.started",
+  "session.step.ended",
+  "session.tool.input.started",
+  "session.tool.called",
+  "session.tool.success",
+  "session.tool.failed",
+  "session.compaction.started",
+  "session.retry.scheduled",
+];
+
+// Only a known kind leaves the plugin. In particular no tool title, command,
+// argument, assistant text or error message can become a terminal label.
+function activity({ type, data }) {
+  if (type === "session.tool.success" || type === "session.tool.failed") return "work";
+  if (type === "session.compaction.started") return "summary";
+  if (type === "session.retry.scheduled") return "retry";
+  if (type === "session.tool.input.started") {
+    if (data.name === "edit" || data.name === "write") return "patch";
+    return [
+      "read",
+      "grep",
+      "glob",
+      "patch",
+      "shell",
+      "webfetch",
+      "websearch",
+      "skill",
+      "subagent",
+      "todowrite",
+    ].includes(data.name)
+      ? data.name
+      : "work";
+  }
+  if (type !== "session.tool.called") return;
+  const command = data.input?.command;
+  if (typeof command !== "string") return;
+  if (/^(?:node --test|bun (?:run )?test|(?:bash )?\S+\.test\.sh)\b/.test(command)) return "test";
+  if (/^git (?:diff|status|show)\b/.test(command)) return "diff";
+  if (/^git commit\b/.test(command)) return "commit";
+  if (/^push-watch\b/.test(command)) return "ci";
+  return "shell";
+}
+
+// At most one update per ten seconds. A live description gets a fresh stamp
+// halfway to the sidebar's one-minute expiry even when the tool goes quiet.
+const UPDATE_MS = 10_000,
+  REFRESH_MS = 30_000;
+export function liveTurn(sessionID, session, client, send) {
+  let model = session?.model,
+    tokens,
+    kind,
+    timer,
+    busy,
+    writing,
+    stopped,
+    dirty,
+    previous,
+    refresh = Infinity,
+    last = -Infinity;
+  const turn = {};
+  function schedule() {
+    if (stopped || busy || (!dirty && !kind)) return;
+    clearTimeout(timer);
+    const delay = (dirty ? last + UPDATE_MS : refresh) - Date.now();
+    if (delay > 0) timer = setTimeout(flush, delay);
+    else flush();
+  }
+  function flush() {
+    timer = undefined;
+    dirty = false;
+    last = Date.now();
+    const action = kind;
+    busy = contextLabels({ model, tokens }, session?.location, client, turn)
+      .then((labels) => {
+        if (stopped) return;
+        // Token counts often change without changing the rounded numbers.
+        // Compare before starting hc, leaving the stamp out of the comparison.
+        const key = JSON.stringify([action, ...labels]);
+        if (key === previous && last < refresh) return;
+        previous = key;
+        refresh = action ? last + REFRESH_MS : Infinity;
+        if (action) labels.push(`tc.doing=${sessionID}:${last}:${action}`);
+        writing = true;
+        return send(labels);
+      })
+      .catch(() => {
+        previous = undefined;
+        refresh = last + REFRESH_MS;
+      })
+      .finally(() => {
+        busy = null;
+        writing = false;
+        schedule();
+      });
+  }
+  return {
+    update(event) {
+      const { type, data } = event;
+      if (type === "session.step.started") {
+        if (!data.model) return;
+        if (model?.id !== data.model.id || model?.providerID !== data.model.providerID) {
+          tokens = turn.ceiling = undefined;
+        }
+        model = data.model;
+        if (kind === "retry" || kind === "summary") kind = "work";
+      } else if (type === "session.step.ended") tokens = data.tokens;
+      else kind = activity(event) ?? kind;
+      if (!model) return;
+      dirty = true;
+      schedule();
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      // A lookup can finish in the background. Only a write already in
+      // flight must finish before the terminal's final labels go out.
+      return writing ? busy : undefined;
+    },
+  };
+}
 
 export async function finishTurn(event, current, { targets = [process.env], saveHistory = true } = {}) {
   const { sessionID } = event.data;
@@ -425,30 +569,50 @@ function setup(api) {
   let chain = Promise.resolve();
   let disposed = false;
   let published;
-  function publish() {
+  let live;
+  const launch = process.cwd();
+  function publish(movedTo) {
+    live?.stop();
+    live = null;
     const sessionID = routeSession();
-    chain = chain.then(async () => {
-      // The numbers follow the view, but answers belong to the top session, even with a nested subagent open.
-      let owner = sessionID;
-      let location;
-      while (owner) {
-        const session = api.data.session.get(owner) ?? (await server("session.get", "--param", `sessionID=${owner}`));
-        if (owner === sessionID) location = session?.location;
-        if (!session?.parentID) break;
-        owner = session.parentID;
-      }
-      const labels = sessionID ? await labelsFor(sessionID, location, api.client) : CLEARED;
-      // A queued message or failed read must never carry a different session's warning over.
-      const update = labels ?? (sessionID === published ? [] : CLEARED);
-      if (!disposed && (await run("hc", ["label", terminal, `tc.session=${owner ?? ""}`, ...update])) !== null)
-        published = sessionID;
-    });
+    chain = chain
+      .then(async () => {
+        // The numbers follow the view, but answers belong to the top session, even with a nested subagent open.
+        let owner = sessionID;
+        let location;
+        while (owner) {
+          const session = api.data.session.get(owner) ?? (await server("session.get", "--param", `sessionID=${owner}`));
+          if (owner === sessionID) location = movedTo ?? session?.location;
+          if (!session?.parentID) break;
+          owner = session.parentID;
+        }
+        const labels = sessionID ? await labelsFor(sessionID, location, api.client) : CLEARED;
+        // A queued message or failed read must never carry a different session's warning over.
+        const update = labels ?? (sessionID === published ? [] : CLEARED);
+        if (disposed || sessionID !== routeSession()) return;
+        const tree = treeLabel(owner, location, launch);
+        const sent = await run("hc", ["label", terminal, `tc.session=${owner ?? ""}`, ...update, "tc.doing=", tree]);
+        if (sent !== null) published = sessionID;
+      })
+      .catch(() => {});
   }
 
   // A turn ending is when the context size settles.
   const unsubscribe = api.data.listen(({ details: event }) => {
-    if (!settled.includes(event.type) || event.data?.sessionID !== routeSession()) return;
-    publish();
+    const id = event.data?.sessionID;
+    if (!id || id !== routeSession()) return;
+    if (shown !== id || settled.includes(event.type) || event.type === "session.moved") {
+      shown = id;
+      publish(event.type === "session.moved" ? event.data.location : undefined);
+    }
+    if (!liveEvents.includes(event.type)) return;
+    live ??= liveTurn(id, api.data.session.get(id), api.client, (labels) => {
+      chain = chain.then(() => {
+        if (!disposed && id === routeSession()) return run("hc", ["label", terminal, ...labels]);
+      });
+      return chain;
+    });
+    live.update(event);
   });
   // Opening another session in this TUI changes whose numbers belong here.
   // Publishing once up front also clears labels an earlier program in this
@@ -462,12 +626,13 @@ function setup(api) {
   }, 1000);
   return () => {
     disposed = true;
+    live?.stop();
     clearInterval(poll);
     unsubscribe();
     stopSaving();
     // Labels outlive the program, so clear them for whatever runs here next.
     // Queued behind any publish in flight, so its labels can't land after.
-    chain = chain.then(() => run("hc", ["label", terminal, "tc.session=", ...CLEARED]));
+    return chain.then(() => run("hc", ["label", terminal, "tc.session=", "tc.doing=", "tc.tree=", ...CLEARED]));
   };
 }
 

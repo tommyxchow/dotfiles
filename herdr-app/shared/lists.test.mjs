@@ -50,6 +50,76 @@ const reset = (...terminals) => {
   globalThis.tcLists.ears.clear();
 };
 
+test("both agents keep descriptions but never show a command, path or credential as activity", async () => {
+  const row = await panel(),
+    descriptions = [
+      "Testing that typed words survive a draw stopped anywhere",
+      "Fixing the 2 failing tests",
+      "Updating plan.md",
+      "Checking PR #12 comments",
+      "Running the focused test file",
+      "Running a second check",
+      "Running an example",
+    ],
+    messages = [
+      ...descriptions,
+      'Running S="C:/Users/Someone/AppData/Local/Temp/claude/s/02...',
+      "Running echo hello",
+      "Running node --test secret.test.js",
+      "Editing ~/private/keys",
+      "Reading C:\\private\\key.txt",
+      "Checking token FAKE-TEST-SECRET",
+      "Reading .env",
+      "echo private",
+      "Checking FAKE-SECRET",
+      "  Running echo private",
+      "Running the tests with $private",
+      "Running a check --private",
+      "Checking FAKE0123456789TEST0123456789",
+      "Updating the `private` setting",
+      "Reading the file > private",
+      "Running an example | private",
+    ];
+  for (const app of ["claude-code", "opencode"]) {
+    reset(...messages.map((msg, i) => one(`t${i}`, { state: "live", report: { app, state: "working", msg } })));
+    row.lend();
+    const words = row.terminals().map((k) => k.report.msg);
+    assert.deepEqual(words.slice(0, descriptions.length), descriptions);
+    const [first, second, tests, ...privateWords] = words.slice(descriptions.length);
+    assert.deepEqual([first, second, tests], ["Running a command", "Running a command", "Running tests"]);
+    assert.doesNotMatch(privateWords.join(" "), /private|FAKE|\.env/);
+  }
+});
+
+test("a crashed OpenCode session leaves no activity on its replacement or on a stalled row", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
+  const labels = { "tc.session": "a", "tc.doing": "a:100000:patch" },
+    live = { state: "live", labels, report: { app: "opencode", state: "working" } };
+  reset(
+    ...[
+      {},
+      { status: "idle" },
+      { state: "finished" },
+      { status_ms: 100_001 },
+      { records: { b: { app: "opencode" } } },
+      { labels: { ...labels, "tc.session": "b" } },
+      { labels: { ...labels, "tc.doing": "a:100000:FAKE-SECRET" } },
+      { report: { app: "claude-code" } },
+    ].map((extra, i) => one(`t${i}`, { ...live, ...extra })),
+  );
+  const row = await panel();
+  row.lend();
+  const words = () =>
+    row
+      .terminals()
+      .map((k) => k.report.msg)
+      .filter(Boolean);
+  assert.deepEqual(words(), ["Editing files"]);
+  t.mock.timers.tick(60_000);
+  row.beat();
+  assert.deepEqual(words(), []);
+});
+
 test("a view is drawn for what it shows, and not for what changes all the time on another", async () => {
   reset(one("t1"), one("t2"));
   const row = await panel(),
