@@ -679,6 +679,36 @@ test("a finished day keeps its entries without a second copy of the file, even a
   assert.ok(![...log.held.read.values()].some((entry) => entry.text), "no complete file beside the parsed lines");
 });
 
+test("repeated reports share the day's words only while reading, keeping each occurrence distinct", async () => {
+  const { LogReader } = await logs([]),
+    log = new LogReader(1),
+    at = new Date().toISOString(),
+    commits = [{ sha: "abc", title: "Fix the gate", more: "A longer line that comes up in several pushes." }],
+    report = (id) => `${JSON.stringify({ id, at, commits, title: "A new garden", more: "Still growing." })}\n`,
+    first = report("a") + report("b");
+  const seen = [],
+    cx = {
+      sleep: async () => {
+        const one = [...log.held.read.values()][0];
+        if (!one.whole) seen.push(one.words?.size);
+      },
+    };
+  const clock = Date.now;
+  let now = clock();
+  let lines;
+  try {
+    Date.now = () => (now += 20);
+    lines = await log.linesOf("today", cx, first.repeat(20));
+  } finally {
+    Date.now = clock;
+  }
+  assert.ok(seen.length && seen.every((n) => n > 0 && n <= 7), "only distinct strings in the temporary map");
+  assert.equal([...log.held.read.values()][0].words, undefined);
+  assert.equal(lines.length, 40);
+  assert.notEqual(lines[0].commits[0], lines[1].commits[0]);
+  assert.deepEqual(lines.at(-1).commits, commits);
+});
+
 test("a late read of a shorter day cannot roll back the latest complete list", async () => {
   const { LogReader, folder } = await logs([]),
     log = new LogReader(1),

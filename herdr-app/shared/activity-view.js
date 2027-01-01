@@ -92,6 +92,17 @@ const noneYet = async (error) => {
 
 const textOf = (name) => readTextFile(`${dir()}/${name}`).catch(() => null);
 const digest = (text) => createHash("sha256").update(text).digest("hex");
+// A request appears again each time it changes state. Pushes repeat their
+// commits too. Share strings within a day, never the lines or commits themselves.
+function shareWords(line, words) {
+  for (const key of Object.keys(line)) {
+    const value = line[key];
+    if (typeof value !== "string") continue;
+    if (words.has(value)) line[key] = words.get(value);
+    else words.set(value, value);
+  }
+  for (const commit of line.commits ?? []) shareWords(commit, words);
+}
 // A file that's being written can be shut to others for a moment, so its first read has a few more goes, this long after each other.
 const GOES_MS = [100, 300, 900];
 
@@ -207,19 +218,23 @@ export class LogReader {
       const grew = goesOn ? was : { text: "", lines: [] };
       job("reading the log", () => {
         const from = Date.now(),
-          lines = [...grew.lines];
+          lines = [...grew.lines],
+          words = grew.words ?? new Map();
         let end = grew.length ?? grew.text.length;
         do {
           const start = end;
           for (let i = 0; i < LINES_A_PIECE && end < now.length; i++) end = now.indexOf("\n", end) + 1;
-          lines.push(...linesIn([now.slice(start, end)]));
+          for (const line of linesIn([now.slice(start, end)])) {
+            shareWords(line, words);
+            lines.push(line);
+          }
         } while (end < now.length && (!cx || Date.now() - from < BUSY_MS));
         // `whole` is the last list that was all of a text, for when the file can't be read.
         read.set(
           path,
           end === now.length
             ? { length: end, digest: digest(now), lines, whole: lines }
-            : { text: now.slice(0, end), lines, whole: was?.whole },
+            : { text: now.slice(0, end), words, lines, whole: was?.whole },
         );
       });
       if (read.get(path).length === now.length) return read.get(path).lines;
