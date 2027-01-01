@@ -88,9 +88,20 @@ function withGh(name, answers, waits = false) {
       const { setTimeout } = globalThis;
       globalThis.setTimeout = (does, ms, ...more) => setTimeout(does, ms === 10_000 ? ${PATIENCE} : ms, ...more);
     }
-    // Windows can refuse to replace the last answer while another window is reading it.
+    // The two windows race once when the lock goes away and once when the answer is replaced.
     if (${Boolean(answers.heldOnce)} && process.argv[1]?.endsWith("badge.mjs")) {
-      const fs = require("node:fs"), rename = fs.renameSync;
+      const fs = require("node:fs"), mkdir = fs.mkdirSync, rename = fs.renameSync;
+      fs.mkdirSync = (dir, ...args) => {
+        if (dir.endsWith(".lock") && mkdir(dir + ".racing", { recursive: true })) {
+          // This window missed the answer. Let the other publish before Windows refuses the disappearing lock.
+          const file = dir.slice(0, -5), until = performance.now() + ${PATIENCE};
+          while (!fs.existsSync(file) && performance.now() < until)
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+          if (!fs.existsSync(file)) throw Error("the other window never published its answer");
+          throw Object.assign(Error("lock closing"), { code: "EPERM" });
+        }
+        return mkdir(dir, ...args);
+      };
       fs.renameSync = (from, to) => {
         if (to.endsWith(".json") && fs.existsSync(to) && !fs.existsSync(to + ".held")) {
           fs.writeFileSync(to + ".held", "");

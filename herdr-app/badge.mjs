@@ -923,7 +923,8 @@ async function sharedAnswer(repo, checkout, since) {
     }
   } catch (error) {
     if (error.code === "EEXIST") throw new Error("Another window is still asking GitHub");
-    return askAll(); // A read-only cache shouldn't stop a look.
+    // Windows can refuse to open or create a lock as the other window removes it after publishing.
+    return fresh() ?? askAll(); // A read-only cache shouldn't stop a look.
   }
   let published = false;
   try {

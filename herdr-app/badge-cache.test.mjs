@@ -16,7 +16,9 @@ test("two windows share ten minutes of GitHub answers, but a turn or push brings
     assert.deepEqual(Object.values(a.repos), [{ pushes: [], prs: [], merged: [] }]);
     assert.deepEqual(a, b);
   }
-  assert.ok(readdirSync(gh.cache).some((name) => name.endsWith(".held")));
+  const files = readdirSync(gh.cache);
+  assert.ok(files.some((name) => name.endsWith(".racing")));
+  assert.ok(files.some((name) => name.endsWith(".held")));
   assert.equal(calls(), 8);
   const end = start + 590_000,
     after = `--after=${JSON.stringify({ [mine]: end })}`;
