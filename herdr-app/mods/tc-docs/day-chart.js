@@ -152,14 +152,23 @@ export function dayChart(
       many.flatMap((counts, lane) =>
         counts.flatMap((n, column) => (n && isTold(lane, column) === told ? [bar(n, column, lane)] : [])),
       );
+  // A square stands in the middle of its half hour, so what went live in the one that has begun would be past the line, as if it were still to come.
+  const begun = now === null ? 0 : columnOf(now),
+    nowX =
+      now === null
+        ? null
+        : Math.max(
+            x(now),
+            many.some((counts) => counts[begun]) ? name + Math.ceil(begun * step + (step + wide) / 2) + 2 : 0,
+          );
   const marks = [
       ...wrong.map((one) => ({ ...one, color: t.wrong })),
-      ...ahead.map((one) => ({ ...one, color: t.muted })),
+      ...ahead.map((one) => ({ ...one, color: t.muted, least: nowX === null ? 0 : nowX + 4 })), // What's to come is on its other side.
     ]
       .toSorted((a, b) => a.at - b.at)
       .map((one) => {
         const whole = `${saysTime(one.at)}: ${one.says}`,
-          left = x(one.at),
+          left = Math.max(x(one.at), one.least ?? 0),
           most = Math.min(LABEL_MOST, Math.max(left, room - left) - 8), // On its wider side.
           words = wordLines(whole, typeSize.small, most, 1)[0];
         // A cut line can measure a few px over what it was cut to, and then no side would have room for it.
@@ -181,11 +190,11 @@ export function dayChart(
     nowPx = textPx("Now", typeSize.small),
     isFree = ({ left, px }) => !marks.some((mark) => mark.x > left - 5 && mark.x < left + px + 5),
     // Beside its line, where nothing has happened yet, or among the hours where the day has no room left.
-    isBeside = now !== null && lanes.length > 0 && x(now) + 8 + nowPx <= room,
+    isBeside = now !== null && lanes.length > 0 && nowX + 8 + nowPx <= room,
     nowNamed =
       now === null || isBeside
         ? null
-        : { px: nowPx, left: Math.min(room - nowPx, Math.max(name, x(now) - Math.round(nowPx / 2))) },
+        : { px: nowPx, left: Math.min(room - nowPx, Math.max(name, nowX - Math.round(nowPx / 2))) },
     // One that "Now" or the tick of a mark would stand on stays out, since the mark says the time itself.
     hoursNamed = named.filter(
       (one) =>
@@ -294,9 +303,9 @@ export function dayChart(
       now === null || isBare
         ? []
         : [
-            div().absolute().left(x(now)).top(top).w(1).h(high).bg(t.dim),
+            div().absolute().left(nowX).top(top).w(1).h(high).bg(t.dim),
             isBeside
-              ? at(x(now) + 8, top + Math.round((LANE - NAME) / 2), small("Now", t.foreground))
+              ? at(nowX + 8, top + Math.round((LANE - NAME) / 2), small("Now", t.foreground))
               : at(nowNamed.left, top + high + 7, small("Now", t.foreground)),
           ],
     )

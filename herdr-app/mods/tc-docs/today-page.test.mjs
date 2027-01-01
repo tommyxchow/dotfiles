@@ -1231,6 +1231,40 @@ test("Tomorrow comes at night, without the writer's labels, and the roadmap has 
   assert.equal(p.docs.active, "~/docs/roadmap/plan.md");
 });
 
+test("nothing that went live is past the line of now, also in the half hour that has only begun", async () => {
+  const real = Date.now,
+    now = new Date(2026, 11, 22, 13, 4).getTime();
+  Date.now = () => now;
+  try {
+    const went = (minute) => ({
+        lanes: [{ name: "Orders", its: [[minute, "It went live", "a"]] }],
+        here: [],
+        wrong: [],
+        ahead: [{ at: 13 * 60 + 6, says: "The parcels are picked up", id: "soon" }],
+      }),
+      lineOf = async (minute) => {
+        const p = await openFront({
+          ...FRONT,
+          better: [],
+          hours: { ...went(minute), began: new Date(now).setHours(0, 0, 0, 0) },
+        });
+        p.front.at = null;
+        seen(p);
+        const chart = find(p.draw(), "front-hours"),
+          [line] = findAll(chart, (n) => style(n, "w") === 1 && style(n, "left") !== undefined);
+        const [tick] = findAll(chart, (n) => style(n, "w") === 2 && style(n, "left") !== undefined);
+        return { at: style(line, "left"), wide: style(chart, "w"), tick: style(tick, "left") };
+      },
+      quiet = await lineOf(600),
+      fresh = await lineOf(13 * 60 + 2);
+    assert.ok(fresh.at > quiet.at, `it's after that square: ${fresh.at}, and ${quiet.at} with none`);
+    assert.ok(fresh.at - quiet.at < fresh.wide / 40, "by less than the half hour");
+    assert.ok(fresh.tick > fresh.at, `what's to come stays after it, at ${fresh.tick}`);
+  } finally {
+    Date.now = real;
+  }
+});
+
 test("two numbers of the same half hour stand to both sides of its square", async () => {
   const its = [
       [500, "An order says when it left", "a"],
