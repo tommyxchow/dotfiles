@@ -2797,6 +2797,17 @@ test("there are no hills only where the lists would have fewer than six rows, an
   assert.equal(placeIn(one, withRows(10), 440).hills, 168);
 });
 
+test("on a crowded day the hills in a low window give way, so at least three of those that need you are in sight", async (t) => {
+  atOne(t);
+  const ask = (name) => worker(name, { status: "blocked" }),
+    hillsWith = async (names, total) =>
+      placeIn(await sidebar({ ...busyDay(), terminals: [hq, ...names.map(ask), worker("nav")] }), total, 900).hills;
+  assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 400), 0);
+  assert.equal(await hillsWith(["a", "b", "c"], 400), 168, "an ordinary day keeps them");
+  assert.equal(await hillsWith([], 400), 168);
+  assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 520), 168, "and with room for three they stay");
+});
+
 test("the sky goes straight to where it ends as the list grows or shrinks, and is gone from behind rows you point at", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),

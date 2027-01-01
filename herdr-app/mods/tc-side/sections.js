@@ -1450,12 +1450,15 @@ export class Sections {
         LEAST_ROWS * ROW,
         lists.reduce((tall, list) => tall + leastTall(list), others),
       );
-    const forms = isFolded(HILLS) ? SHUT : FORMS;
+    const isShut = isFolded(HILLS),
+      forms = isShut ? SHUT : FORMS,
+      // Whoever needs you, with the heading that's kept at the list's bottom, which takes its room from the rows.
+      waiting = this.waitingTall && !isShut ? this.waitingTall + keptTall(1) + HEADING_TOP + 1 : 0;
     const given = (spare) => {
       const form = forms.find((form) => {
           if (!form) return true;
           const more = forms.indexOf(form) < forms.indexOf(this.form) ? spare * ROW : 0;
-          return whole - this.hillsHigh(form) >= least + more;
+          return whole - this.hillsHigh(form) >= Math.max(least, waiting) + more;
         }),
         fits = shares(lists, whole - this.hillsHigh(form) - (form === "shut" ? 0 : this.airIn(whole)) - others),
         // One that had none yet takes its own at once.
