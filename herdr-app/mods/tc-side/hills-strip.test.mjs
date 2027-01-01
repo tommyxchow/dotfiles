@@ -749,6 +749,7 @@ function standing(pets, { log = [], shipped = 1, day = null } = {}) {
     layer: (name, wide) => strip[name](motion.on(theme(), cx), wide, () => {}),
     went,
     fire,
+    lose: () => timers.splice(0), // As they are when the view they came from goes.
     cx,
     // What it says `ms` later, with a tick every second or sooner, as the sidebar has them.
     after(ms, { scrolled = 0 } = {}) {
@@ -1237,4 +1238,50 @@ test("with the processor full one in the middle of its trick is back on the grou
   tick();
   assert.equal(strip.roam.goes, false);
   assert.equal(drawn.filter((view) => view === "all").length, 1);
+});
+
+test("the hills come in also when the timer for it went with its view", (t) => {
+  let now = NOON;
+  t.mock.method(Date, "now", () => now);
+  const one = standing([]),
+    before = one.strip.shown;
+  one.draw("hills", 400);
+  for (let i = 0; i < 400 && one.strip.shown === before; i++) {
+    one.fire();
+    one.draw("hills", 400);
+  }
+  assert.ok(one.strip.shown !== before && !one.strip.isIn);
+  const old = one.strip.under;
+  assert.ok(old);
+  one.lose();
+  now += 1000;
+  one.draw("hills", 400);
+  assert.ok(!one.strip.isIn, "it may still be on its way");
+  now += 2000;
+  one.draw("hills", 400);
+  assert.ok(one.strip.isIn);
+  assert.equal(one.strip.under, old, "what was there stays under it while it comes in");
+  now += 3000;
+  one.draw("hills", 400);
+  assert.equal(one.strip.under, null);
+});
+
+test("with no hills to show till they're made they take few turns, and with some there they give way to all else", (t) => {
+  let now = NOON;
+  t.mock.method(Date, "now", () => now++); // So each look at the clock is a ms of work.
+  const one = standing([]),
+    turns = (wide) => {
+      const before = one.strip.shown;
+      let n = 0;
+      for (one.draw("hills", wide); one.strip.shown === before && n < 400; n++) {
+        one.fire();
+        one.draw("hills", wide);
+      }
+      one.settle("hills", wide);
+      return n;
+    },
+    later = turns(400);
+  one.strip.leave();
+  const bare = turns(500);
+  assert.ok(bare > 0 && bare * 3 <= later, `${bare} and ${later}`);
 });

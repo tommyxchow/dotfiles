@@ -1003,11 +1003,12 @@ export function moreOf(its, { lived = 0, pace = 0, kept = keptMore() } = {}) {
 // A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
 // hour's light, a season, a width and a count, and until then a place shows the one it had.
 const SLICE_MS = 5,
-  LOST_MS = 2000, // With no slice for this long its timer went with the view it came from.
+  BARE_MS = 25, // With none to show till then, since the room is empty and a busy computer gives each next slice late. Under 50, where a press is felt to wait.
   KEPT = 8;
-// The hills for `how` (`madeOf`), or null while they're being made. `ready(cx)` is called once they are.
+export const LOST_MS = 2000; // With no slice for this long its timer went with the view it came from.
+// The hills for `how` (`madeOf`), or null while they're being made, sooner where it `isBare` till then. `ready(cx)` is called once they are.
 export function scene(kept, how, cx, ready) {
-  const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
+  const { wide, now, dark, shipped = 0, round = 0, still = false, isBare = false } = how,
     lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_TREES, shipped), round, still]),
     key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${paintsAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now)])}`,
     has = kept.get(key);
@@ -1024,7 +1025,7 @@ export function scene(kept, how, cx, ready) {
   if (kept.size > KEPT) kept.delete(kept.keys().next().value);
   const goOn = (cx) => {
     const began = (mine.at = Date.now());
-    while (Date.now() - began < SLICE_MS) {
+    while (Date.now() - began < (isBare ? BARE_MS : SLICE_MS)) {
       const { done, value } = making.next();
       if (!done) continue;
       mine.its = value;

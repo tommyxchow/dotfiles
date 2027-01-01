@@ -39,7 +39,20 @@ import { clearOf, placed, slot, starSlots } from "./hills-alive.js";
 import { waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/hills-pets.js";
 import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./hills-roam.js";
-import { CELL, HIGH, asideIn, cellsIn, fogOf, homeIn, keptMore, layer, mix, moreOf, scene } from "./hills-scene.js";
+import {
+  CELL,
+  HIGH,
+  LOST_MS,
+  asideIn,
+  cellsIn,
+  fogOf,
+  homeIn,
+  keptMore,
+  layer,
+  mix,
+  moreOf,
+  scene,
+} from "./hills-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./hills-sky.js";
 import { chance, isNear } from "./hills-day.js";
@@ -350,6 +363,7 @@ export class HillsStrip {
     this.under = null;
     this.nth = 0; // Which ones they are.
     this.isIn = true;
+    this.cameInAt = 0; // When that last changed.
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
     this.bubble = null; // { key, who, says, isBrief, at, up, isRead }, the last while the pointer is on it
@@ -744,10 +758,15 @@ export class HillsStrip {
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
     this.litAt ??= Date.now();
     const was = this.shown,
-      its = scene(this.scenes, { ...this.how, now: this.litAt }, cx, redraw);
+      its = scene(this.scenes, { ...this.how, now: this.litAt, isBare: !was }, cx, redraw);
     if (ended.length || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;
+    // The timers that bring them in go with the view they came from, and the hills would stay unseen. So a later draw does what each would have.
+    if (was && Date.now() - this.cameInAt > LOST_MS) {
+      if (this.isIn) this.under = null;
+      else this.comesIn();
+    }
     if (!its || was?.its === its) return;
     // One step of the light is too little to see, so it's there at once, with one draw. One more oak comes in over what was there, and so does
     // the light after a while away.
@@ -761,10 +780,11 @@ export class HillsStrip {
     this.shown = { its, shipped };
     this.nth++;
     this.isIn = false;
+    this.cameInAt = Date.now();
     const isMine = () => this.shown?.its === its;
     cx.timer.after(NEXT, (cx) => {
       if (!isMine()) return;
-      this.isIn = true;
+      if (!this.isIn) this.comesIn();
       asksFor("the hills coming in", cx);
       cx.timer.after(COMES.duration + NEXT, (cx) => {
         if (!isMine()) return;
@@ -772,6 +792,11 @@ export class HillsStrip {
         asksFor("the hills coming in", cx);
       });
     });
+  }
+
+  comesIn() {
+    this.isIn = true;
+    this.cameInAt = Date.now();
   }
 
   // With more of the sea out there than it has room for, the others are at the front in their own patch of water, for one of the land that can be anywhere.

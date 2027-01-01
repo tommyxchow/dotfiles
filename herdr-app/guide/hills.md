@@ -8,7 +8,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   `hills-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `treesFor` adds a tree for each thing that shipped, 60 at most, and `kindOf` says which are oaks, cypresses and redwoods. From the first of December to the sixth of
   January one fir is lit. To take the city out, have `cityOf` give no shapes.
   The land lies further to the left in a narrow sidebar (`asideIn`), so the bridge, the pyramid, the rounded tower and the mast are in sight at any width, and the house comes in from its edge (`homeIn`).
-- **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
+- **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). With none to show until then they're slices of 25. The last eight are kept.
   A change to what it goes by belongs in that function's key.
 - **Each hour has a light of its own**, all of it in `HOURS` in `hills-bay.js`: what the sun or the moon lights and what's in the shade, which side that's on, how
   long shadows are, the thin edge along a hilltop and how much the lamps show. Morning light comes from the left, the evening's and the moon's from the
