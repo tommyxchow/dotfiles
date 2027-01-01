@@ -59,7 +59,7 @@ import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
 import { groundUnder } from "./side/hills-strip.js";
-import { Usage } from "./side/usage-foot.js";
+import { Usage, inDial } from "./side/usage-foot.js";
 import { agents } from "./docs/home-crew.js";
 import { needs } from "./docs/home-needs.js";
 import { today } from "./docs/home-today.js";
@@ -68,7 +68,7 @@ import { standingRows } from "./docs/home-repos.js";
 import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
 import { DOT_PX, HEADING_BOTTOM, LINE_PX, dayHeading, headRoom, heading, railCell } from "./side/parts.js";
 import { SECTION_ICONS } from "./side/section-icons.js";
-import { meter } from "./side/meters.js";
+import { dial, meter } from "./side/meters.js";
 import { SHIPPED_WIDTH, shippedCard } from "./side/shipped-card.js";
 import { ACTIONS, actionWidth, actionButton } from "./shared/actions.js";
 import { landing, landingSlot } from "./shared/landing.js";
@@ -1502,6 +1502,12 @@ const ROWS = {
         used === null ? "Not known" : `${used}%`,
         meter(t, { id: `m${i}`, icon: `mods/tc-side/${icon}.svg`, high: 85 }, used),
       ]),
+    ),
+    part("Folded dials", (t) =>
+      [4, 62, 100, null].map((used, i) => {
+        const one = { id: `d${i}`, high: 85, used };
+        return [used === null ? "Not known" : `${used}%`, dial(t, one, used, inDial(t, one, true))];
+      }),
     ),
     part("How an agent stands", (t) => [
       ...WORK_STATES.map(({ id, name }) => [

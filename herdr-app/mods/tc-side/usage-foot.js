@@ -22,12 +22,12 @@ import { soon } from "./shared/lists.js";
 import { roomOf } from "./disk-room.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
-import { Easing, RING, meter } from "./meters.js";
+import { DIAL, Easing, RING, dial, meter } from "./meters.js";
 import { warn } from "./warn.js";
 import { addNote } from "./shared/add-note.js";
 import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, PEEK_MS } from "./shared/folded.js";
+import { BETWEEN, CELL, PEEK_MS, dialsFit, stacked } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { distance, RAIL_W, ROW, TEXT, lookOf, mix, plainOf, ringColor, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
@@ -126,6 +126,8 @@ const BESIDE = 5,
   END = 6, // Looks as wide as PAD does before a round ring, where 10 looked lopsided (Tommy, 12/29).
   GAP = APART_BY - PAD - END, // Between two highlights, so the rings stand that far apart.
   percentPx = () => figuresPx("88%", TEXT);
+// The largest three digits that stay clear of a dial's ring.
+const FULL_PX = 10;
 const RINGS = 0,
   NUMBERS = 1,
   NAMES = 2;
@@ -410,7 +412,9 @@ export class Usage {
     return wide(all, this.shows);
   }
 
-  // `narrow` is the folded sidebar, which has a cell for one: the one furthest over where it runs high, else the first. Its card has both parts.
+  // `narrow` is the folded sidebar, with a cell for each, its number inside. A short window has room for one: the one furthest over where
+  // something runs high, else the first. That one has its icon inside, since with nothing beside it only the icon says which it is. They're one
+  // thing to point at, whose card has both parts.
   draw(t, { narrow }) {
     this.cards.open = narrow ? PEEK_MS : this.openWait;
     const now = Date.now(),
@@ -423,15 +427,23 @@ export class Usage {
     const shows = narrow ? RINGS : this.shows,
       round = lookOf(t).corner;
     const ring = (one) =>
-      // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
+      // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew. Folded it always
+      // is, since nothing moves at the edge of your sight while you work in the page.
       meter(
         t,
         { ...one, color: colorOf(t, one) },
         one.used,
-        this.cards.live(this.cards.on) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx),
+        narrow || this.cards.live(this.cards.on) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx),
       );
     // No tooltip: the card is there first, and it names each.
-    const cell = (one) => v_flex().w(RAIL_W).h(CELL).items_center().justify_center().child(ring(one));
+    const fits = dialsFit(foldedTall());
+    const cell = (one) =>
+      v_flex()
+        .w(RAIL_W)
+        .h(CELL)
+        .items_center()
+        .justify_center()
+        .child(fits ? dial(t, { ...one, color: colorOf(t, one) }, one.used, inDial(t, one, this.tried)) : ring(one));
     // What's pointed at and pressed as one, with the rings in it: `id`, and what its card has.
     const control = ([id, ones, inside]) => {
       const rings = ones.map((one) => {
@@ -440,7 +452,7 @@ export class Usage {
         }),
         el = (
           narrow
-            ? v_flex().h(CELL)
+            ? v_flex().h(stacked(ones.length)).gap(BETWEEN)
             : h_flex()
                 .h(ROW)
                 .pl(PAD)
@@ -473,7 +485,7 @@ export class Usage {
           .children([limits.length && plan(), computer()].filter(Boolean)),
       controls = (
         narrow
-          ? [[COMPUTER, [most ?? all[0]], both]]
+          ? [[COMPUTER, fits ? all : [most ?? all[0]], both]]
           : [
               [PLAN, all.filter(({ id }) => id === LIMIT.id), plan],
               [COMPUTER, all.filter(({ id }) => id !== LIMIT.id), computer],
@@ -1054,6 +1066,16 @@ const oursLines = ({ ours, week }) => [
   ["Agents' files", `${gigabytes(ours)} GB`],
   ...((week ?? null) === null ? [] : [["Past week", `${week < 0 ? "−" : "+"}${gigabytes(Math.abs(week))} GB`]]),
 ];
+
+// What a folded dial has inside, nothing until the first try to read it. Three digits are smaller, so 100 is clear of its ring.
+export function inDial(t, { used, high }, tried) {
+  return div()
+    .relative()
+    .map(textStyle.label)
+    .line_height(`${DIAL}px`)
+    .text_color(used === null ? t.dim : used >= high ? t.nearly_full_words : t.muted)
+    .child(figures(used ?? (tried ? NONE : ""), used >= 100 ? FULL_PX : typeSize.small));
+}
 
 // What's left for which part it is, between its word and a full number, and what a disk's free room takes of that.
 const freePx = () => APART_BY / 2 + figuresPx("8888 GB", TEXT) + textPx(" free", TEXT);

@@ -35,25 +35,39 @@ export const partOf = (used) =>
   used <= 0 ? 0 : used >= 100 ? 1 : Math.min(0.96, Math.max(0.04, Math.round(used * 2) / 200));
 
 // One that isn't known is an empty ring with its icon faded.
-export function meter(t, { id, icon, high, color: own = t.muted }, used, shown = used) {
+export function meter(t, one, used, shown = used) {
+  return ringed(t, one, used, shown, RING).child(
+    svg(one.icon)
+      .size(GLYPH)
+      .flex_none()
+      .text_color(colorAt(t, one, used)),
+  );
+}
+const colorAt = (t, { high, color = t.muted }, used) => (used === null ? t.dim : used >= high ? t.nearly_full : color);
+function ringed(t, one, used, shown, size) {
   const drawn = (part, color) =>
       globalThis.window
-        .paint_path(arc(RING, THICK, part), color)
+        .paint_path(arc(size, THICK, part), color)
         .absolute()
         .inset_0(),
-    part = shown === null ? 0 : partOf(shown),
-    color = used === null ? t.dim : used >= high ? t.nearly_full : own;
+    part = shown === null ? 0 : partOf(shown);
   return div()
-    .id(`meter-${id}`)
+    .id(`meter-${one.id}`)
     .relative()
-    .size(RING)
+    .size(size)
     .flex_none()
     .flex()
     .items_center()
     .justify_center()
     .child(drawn(1, at(t.muted, 0.25)))
-    .when(part > 0, (el) => el.child(drawn(part, color)))
-    .child(svg(icon).size(GLYPH).flex_none().text_color(color));
+    .when(part > 0, (el) => el.child(drawn(part, colorAt(t, one, used))));
+}
+
+// One of the folded sidebar's: its number stands where the icon does in the open one's, so it's as large as the ring of who's at work
+// (rail.js). Which is which goes by color and order, and the card beside it names each. An icon in there too crowded the number (1/1).
+export const DIAL = 26;
+export function dial(t, one, used, number) {
+  return ringed(t, one, used, used, DIAL).child(number);
 }
 
 // Takes each ring from one reading to the next, since Herdr can't move an arc by itself. Nothing runs while they hold still. Each step has

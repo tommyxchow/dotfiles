@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs, underRows } from "./parts.js";
 import { listRoom, railWidth } from "./sidebar.js";
+import { DIAL } from "./meters.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { railChange } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
@@ -17,8 +18,8 @@ import { NEW, ringedMark, unreadDot } from "./shared/news-dot.js";
 import { tipOn } from "./shared/tip.js";
 import { stateColor, stateName } from "./shared/work-states.js";
 
-// As wide as the usage ring at the strip's foot, so there is one size of ring.
-const RING = 24,
+// As wide as the usage dials at the strip's foot, so there is one size of ring.
+const RING = DIAL,
   NOBODY = 6; // A dot where nobody is at work. An empty ring was the largest thing on a quiet strip, and looked like a box to tick.
 // What the ring says, the first of these there is. With neither it is a small gray dot: nobody is at work.
 const SAYS = [

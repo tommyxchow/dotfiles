@@ -243,10 +243,11 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ### Folded, two signals and the rest on hover
 
-- **Built:** under the pages a red number for what needs you, and a ring with how many agents are at work. At the foot one usage ring, the computer and Settings. Everything is one cell on one step, with one gap between groups. The ring's list has the agents and every section.
+- **Built:** under the pages a red number for what needs you, and a ring with how many agents are at work. At the foot one usage ring, later three dials, the computer and Settings. Everything is one cell on one step, with one gap between groups. The ring's list has the agents and every section.
 - **Lost:** the animals of who needs you, the counts of who waits, finished and shipped, and the cells of Cloud, To review, Your PRs, Failed and Unpushed, which are in the ring's list. Three rings with their numbers under them, from 12/24, which are in the one ring's card. A list of its own for each section, since the buttons moved with its height.
 - **Why:** "the animals could be a bit distracting", "there's a lot of gaps between spacing between", and "the left sidebar is meant to be more like minimal and occasionally peek and check in". Linear and Arc hide theirs whole, and VS Code keeps one even column of icons.
-- **Source:** 1/1, `folded-sidebar`, question 64, answered with none of its three. Live. Waits on a look.
+- **Since:** 1/1, "I kinda miss the numbers still like have some duals at a glance tho maybe for stuff when collapsed?" (dials). Claude, CPU and RAM each have a dial again, one cell tall with the number inside. Lost: an open dial with a small icon in its gap, which crowded the number and took a cell and a quarter, and the 12/24 rings with a percent under each, which made two kinds of step.
+- **Source:** 1/1, `folded-sidebar`, question 64, answered with none of its three, then 65. Live.
 
 ### Home shows a bit of everything
 

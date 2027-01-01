@@ -271,7 +271,7 @@ test("every cell of the strip is as tall, and the blocks it's in add up to that"
   assert.equal(style(at("agents-counts"), "h"), CELL);
   assert.equal(side.inside[0].inbox.foldedNeed(), CELL + BETWEEN);
   assert.equal(blocksTall(true).pages, stacked(6) + GROUP);
-  assert.equal(blocksTall(true)["sidebar-footer"], stacked(3) + FOOT_UNDER);
+  assert.equal(blocksTall(true)["sidebar-footer"], stacked(5) + FOOT_UNDER);
 });
 
 test("the spaces' letters scroll before they take the room of the number and the ring", async () => {

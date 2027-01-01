@@ -189,26 +189,78 @@ test("a meter each for the limit, CPU and RAM, amber from where it runs high, an
   assert.deepEqual(await metersOf({ machine: null }), ["limit", "cpu none", "memory none"]);
 });
 
-test("folded there's one, for what's furthest over where something runs high, with no number", async () => {
-  const folded = (machine) => metersOf({ width: 48, machine });
-  assert.deepEqual(await folded({ busy: 23, memory: 71 }), ["limit"]);
-  assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
-  assert.equal(text((await foot({ width: 48 })).at("usage")), "");
+// How tall the window is, for what goes by it.
+const inWindow = async (height, check) => {
+  const was = globalThis.window.viewport_size;
+  globalThis.window.viewport_size = () => ({ width: 1000, height });
+  try {
+    return await check();
+  } finally {
+    globalThis.window.viewport_size = was;
+  }
+};
+// What each folded dial says and in which ink: "high" once it warns, "none" where nothing is known.
+async function dialsOf(more) {
+  const { at } = await foot({ width: 48, ...more }),
+    { dress } = await loadMod("../shared/look.js"),
+    t = dress(theme());
+  return findAll(at("usage"), (el) => /^meter-/.test(el.elementId ?? "")).map((el) => {
+    const color = style(kids(el).at(-1), "text_color");
+    return [
+      el.elementId.slice(6),
+      text(el),
+      ...(color === t.nearly_full_words ? ["high"] : color === t.dim ? ["none"] : []),
+    ].join(" ");
+  });
+}
+
+test("folded each has its number inside, warns from where the open one does, and says a dash where nothing can be read", async () => {
+  assert.deepEqual(await dialsOf(), ["limit 62", "cpu 23", "memory 71"]);
+  assert.deepEqual(await dialsOf({ machine: { busy: 79, memory: 84 } }), ["limit 62", "cpu 79", "memory 84"]);
+  assert.deepEqual(await dialsOf({ machine: { busy: 80, memory: 100 } }), [
+    "limit 62",
+    "cpu 80 high",
+    "memory 100 high",
+  ]);
+  assert.deepEqual(await dialsOf({ machine: { busy: 0, memory: 5 } }), ["limit 62", "cpu 0", "memory 5"]);
+  assert.deepEqual(await dialsOf({ machine: null }), ["limit 62", "cpu – none", "memory – none"]);
+  // A plan with no limits and no budget has no dial, as in the open sidebar.
+  assert.deepEqual(await dialsOf({ sessions: [session("t1")] }), ["cpu 23", "memory 71"]);
 });
 
-test("the folded sidebar's one ring opens both parts, whichever it is", async () => {
-  for (const machine of [
-    { busy: 23, memory: 71 },
-    { busy: 83, memory: 97 },
-  ]) {
-    const { card } = await foot({ width: 48, machine }),
-      says = text(await card());
-    for (const part of ["Claude limits", "This computer", "CPU", "RAM"]) assert.ok(says.includes(part), part);
-  }
+test("folded in a short window there's one ring with its icon, for what's furthest over where something runs high", () =>
+  inWindow(620, async () => {
+    const one = (machine) => metersOf({ width: 48, machine });
+    assert.deepEqual(await one({ busy: 23, memory: 71 }), ["limit"]);
+    assert.deepEqual(await one({ busy: 83, memory: 97 }), ["memory high"]);
+  }));
+
+test("the folded dials are one thing to point at, and its card has both parts", async () => {
+  for (const height of [1080, 620])
+    await inWindow(height, async () => {
+      const { at, card } = await foot({ width: 48 });
+      assert.equal(kids(at("usage")).length, 1);
+      const says = text(await card());
+      for (const part of ["Claude limits", "This computer", "CPU", "RAM"]) assert.ok(says.includes(part), part);
+    });
   // With no limits known there's the computer alone.
   const { card } = await foot({ width: 48, sessions: [session("t1", {})] }),
     says = text(await card());
   assert.ok(says.includes("This computer") && !/limits|budget/.test(says));
+});
+
+test("folded a new reading is simply there, in one draw", async () => {
+  let machine = { at: Date.now(), busy: 10, memory: 20 };
+  const { side, at, later } = await foot({
+      width: 48,
+      readTextFile: async (path) => (path.endsWith("herdr-machine.json") ? JSON.stringify(machine) : null),
+    }),
+    says = () => text(at("usage"));
+  assert.equal(says(), "621020");
+  machine = { at: Date.now() + 11_000, busy: 90, memory: 95 };
+  await later(11_000);
+  assert.equal(says(), "629095");
+  assert.equal(side.usage.easing.going.size, 0, "no ring is on its way");
 });
 
 test("the rings alone are taken to be as wide as they're drawn, so a computer's name isn't cut for them", async () => {
@@ -286,7 +338,7 @@ test("with two the row says as much as it has room for: names and numbers, then 
   // Another computer's long name is cut before the numbers go.
   const spaces = [{ id: "s", name: "app", active: true, tabs: [], machine: "customer-email-staging-build-server" }];
   assert.equal((await says(455, { spaces }))[0], "62%23%71%");
-  assert.equal((await says(48))[0], "");
+  assert.equal((await says(48))[0], "622371");
   // And never for the meters' names, which show at a width the sidebar has where there are two meters.
   const two = { sessions: [session("t1")] };
   assert.deepEqual(await says(455, two), ["CPU23%RAM71%", computer]);
@@ -339,9 +391,9 @@ test("the foot's first and last icons are on the lists' lines, and folded it has
     cells = findAll(folded, (el) =>
       /^(ring-(limit|cpu|memory)|sheet-machines|sheet-settings)$/.test(el.elementId ?? ""),
     ).map((el) => style(el, "h"));
-  assert.deepEqual(cells, [32, 32, 32]);
+  assert.deepEqual(cells, [32, 32, 32, 32, 32]);
   assert.equal(
-    blocksTall(true)["sidebar-footer"] - (cells.reduce((sum, h) => sum + h, 0) + 2),
+    blocksTall(true)["sidebar-footer"] - (cells.reduce((sum, h) => sum + h, 0) + 4),
     (48 - 40) / 2,
     "as far from the window's edge as from its sides",
   );

@@ -121,12 +121,14 @@ test("the sidebar redraws when the window clips or reveals its edge, without res
   assert.deepEqual(host.ran, []);
 });
 
-test("folded in a short window the pages' cells get closer, and the foot stays as tall", async () => {
+test("folded in a shorter window the usage dials give way first, and only then the pages' cells get closer", async () => {
   const { blocksTall, pageCell } = await import("./folded.js"),
     was = globalThis.window.viewport_size;
   let least = 0;
   while (pageCell(least) < pageCell(900)) least++;
   assert.ok(least <= 662, "a window as short as one in use has them whole");
+  const foot = (window) => blocksTall(true, window)["sidebar-footer"];
+  assert.ok(foot(1080) > foot(620) && foot(620) === foot(least) && pageCell(620) === pageCell(1080));
   const [short, whole] = [least - 1, least].map((window) => blocksTall(true, window));
   assert.ok(short.pages < whole.pages);
   assert.equal(short["sidebar-footer"], whole["sidebar-footer"]);

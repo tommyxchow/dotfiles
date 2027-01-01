@@ -1,6 +1,6 @@
 // How the folded sidebar is laid out: icons, numbers and letters in cells of one size, one under the other, in groups with one gap
 // between them and no lines: the pages, the spaces if there are two, how things stand, which is the Inbox's number or check over a ring
-// with how many agents are at work, and at the foot the usage ring, the computer and Settings. A group that isn't there takes no room at all. No Herdr imports, so
+// with how many agents are at work, and at the foot the usage dials, the computer and Settings. A group that isn't there takes no room at all. No Herdr imports, so
 // Node can read it.
 
 import { CUSTOM } from "./custom.js";
@@ -56,16 +56,21 @@ const SHORT_CELL = 26,
 // Under the pages come the spaces' letters, as many as there's room for, and then how things stand: the Inbox's cell and the agents' ring.
 const ROW_TOP = 45;
 export const LETTERS_LEAST = CELL + 2 * GROUP;
-const FOOT = stacked(3) + FOOT_UNDER; // The usage ring, the computer and Settings.
+// The usage dials, the computer and Settings. All three dials stand there where three spaces' letters still do, and else one ring.
+const DIALS = 3,
+  footTall = (dials) => stacked(dials + 2) + FOOT_UNDER;
+export const dialsFit = (window) =>
+  window >= ROW_TOP + pagesTall(CELL) + LETTERS_LEAST + 2 * (CELL + BETWEEN) + stacked(2) + GROUP + footTall(DIALS);
 export const pageCell = (window) =>
-  window >= ROW_TOP + pagesTall(CELL) + LETTERS_LEAST + stacked(2) + GROUP + FOOT ? CELL : SHORT_CELL;
-const FOLDED = { pages: pagesTall(CELL), "sidebar-footer": FOOT, ...panels(() => 0) },
-  SHORT = { ...FOLDED, pages: pagesTall(SHORT_CELL) },
+  window >= ROW_TOP + pagesTall(CELL) + LETTERS_LEAST + stacked(2) + GROUP + footTall(1) ? CELL : SHORT_CELL;
+const FOLDED = { pages: pagesTall(CELL), "sidebar-footer": footTall(DIALS), ...panels(() => 0) },
+  ONE_DIAL = { ...FOLDED, "sidebar-footer": footTall(1) },
+  SHORT = { ...ONE_DIAL, pages: pagesTall(SHORT_CELL) },
   OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
 const FLOATING = { ...OPEN, "sidebar-footer": FOOT_OPEN + FRAME };
 // `window` is how tall the window is, which the pages and the foot mind.
 // With gaps the open sidebar is a panel in the window's frame (frame.js), and what's left under it is the foot's.
 export const blocksTall = (folded, window = Infinity, gaps = false) => {
   if (!folded) return gaps ? FLOATING : OPEN;
-  return pageCell(window) < CELL ? SHORT : FOLDED;
+  return pageCell(window) < CELL ? SHORT : dialsFit(window) ? FOLDED : ONE_DIAL;
 };
