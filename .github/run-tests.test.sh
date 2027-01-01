@@ -286,6 +286,24 @@ out=$(bash "$run" changed) && grep -qx '0 shell suites and 1 Node test files cov
 for name in near next; do printf 'import test from "node:test";\nimport "./more.mjs";\ntest("%s", () => { console.log("ran %s"); });\n' $name $name >a/$name.test.mjs; done
 out=$(for part in 1/2 2/2; do bash "$run" changed "$part" || echo "part $part failed"; done)
 [ "$(grep -c '^0 shell suites and [12] Node test files cover what changed, and all passed.$' <<<"$out")" = 2 ] || fail "the Node tests that cover a change are split between the parts too"
+# Record the runner's starts, since the children can finish in any order.
+cat >order.cjs <<'EOF'
+require("node:diagnostics_channel").subscribe("child_process", ({ process: child }) => {
+  child.once("spawn", () => {
+    const file = child.spawnargs.at(-1);
+    if (file.endsWith(".test.mjs")) require("node:fs").appendFileSync("starts", require("node:path").basename(file) + "\n");
+  });
+});
+EOF
+printf '1 60 a/next.test.mjs\n30 30 a/near.test.mjs\n60 1 a/far.test.mjs\n' >"$tmp/seconds"
+echo 'test("known", { todo: true }, () => { throw Error("later"); });' >>a/next.test.mjs
+out=$(CI=1 RUNNER_OS=Linux TEST_SECONDS="$tmp/seconds" NODE_OPTIONS=--require=./order.cjs bash "$run" changed) || fail "Linux runs the selected files with a failing TODO"
+[ "$(cat starts)" = $'next.test.mjs\nnear.test.mjs\nfar.test.mjs' ] || fail "Linux starts every changed Node file once, longest first: $(cat starts)"
+grep -q 'took .*s a/next.test.mjs' <<<"$out" || fail "the file watchdog still reports the time"
+echo 'test("broken", () => { throw Error("failed on purpose"); });' >>a/next.test.mjs
+out=$(CI=1 RUNNER_OS=Linux bash "$run" changed) && fail "an assertion failure fails the Linux part"
+grep -q 'failed on purpose' <<<"$out" || fail "the Linux part keeps the reason for a failure"
+rm order.cjs starts
 rm a/near.test.mjs a/next.test.mjs
 git commit -qam landed; was=$(git rev-parse HEAD~1); git update-ref refs/remotes/origin/main HEAD
 out=$(bash "$run" changed); grep -q '^0 shell suites and 0 Node' <<<"$out" || fail "a change that landed is no change any more"

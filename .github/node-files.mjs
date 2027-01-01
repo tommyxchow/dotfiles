@@ -2,9 +2,11 @@
 // Keep Node's own scheduling and both reporters: TAP is also how run-tests.sh names a failed assertion.
 import { execFileSync } from "node:child_process";
 import { subscribe } from "node:diagnostics_channel";
-import { readFileSync } from "node:fs";
+import { createWriteStream, readFileSync } from "node:fs";
 import { relative } from "node:path";
-export { tap as default } from "node:test/reporters";
+import { run } from "node:test";
+import { dot, tap } from "node:test/reporters";
+export { tap as default };
 
 function stopTree(child) {
   if (process.platform === "win32") {
@@ -32,7 +34,9 @@ function stopTree(child) {
 
 // run-tests.sh passes paths, never globs. Name even files still queued when the group runs out of time.
 const nameOf = (file) => relative(process.cwd(), file).replaceAll("\\", "/");
-const queued = new Set(process.argv.slice(1).map(nameOf));
+// As a program the first two arguments are this script and the TAP destination. As a reporter we get only the files.
+const files = process.argv.slice(import.meta.main ? 3 : 1);
+const queued = new Set(files.map(nameOf));
 const budget = Number(process.env.NODE_FILE_BUDGET);
 // The seconds in which any file waited for room on this computer (herdr-app/test/room.mjs), which no limit counts.
 function waited() {
@@ -110,3 +114,13 @@ subscribe("child_process", ({ process: child }) => {
     });
   });
 });
+
+// Node's CLI sorts by path. run() keeps the slowest files first within each Linux part.
+if (import.meta.main) {
+  const results = run({ files, concurrency: 8 });
+  results.on("test:summary", ({ success }) => {
+    if (!success) process.exitCode = 1;
+  });
+  results.compose(tap).pipe(createWriteStream(process.argv[2]));
+  results.compose(dot).pipe(process.stdout);
+}

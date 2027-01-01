@@ -79,12 +79,17 @@ node_limit=${NODE_LIMIT:-$(if [ "$1" = node ]; then echo 900; elif [ -n "$CI" ];
 nodes() {
   local code reporter=$here/node-files.mjs tap=$1
   shift
-  if command -v cygpath >/dev/null; then reporter=/$(cygpath -m "$reporter"); fi
   # Allow cleanup before the group timeout, or GitHub's 14-minute step timeout if it comes first.
   export NODE_FILE_BUDGET=$((node_limit - 20))
   if [ "$RUNNER_OS" = Windows ] && [ "$NODE_FILE_BUDGET" -gt 780 ]; then export NODE_FILE_BUDGET=780; fi
-  limited "$node_limit" "$out/node.hung" node "$heap" --test --test-reporter="file://$reporter" \
-    --test-reporter-destination="$tap" "$@"
+  if [ "$1" = --ordered ]; then
+    shift
+    limited "$node_limit" "$out/node.hung" node "$heap" "$reporter" "$tap" "$@"
+  else
+    if command -v cygpath >/dev/null; then reporter=/$(cygpath -m "$reporter"); fi
+    limited "$node_limit" "$out/node.hung" node "$heap" --test --test-reporter="file://$reporter" \
+      --test-reporter-destination="$tap" "$@"
+  fi
   code=$?
   [ ! -e "$out/node.hung" ] || echo "::error::the Node tests hung: stopped after ${node_limit}s, and what was still running is above"
   return "$code"
@@ -201,8 +206,9 @@ elif [ "$1" = changed ]; then
   n=${part#*/}
   [ -z "$tests" ] || tests=$(timed <<<"$tests" | part=$((n + 1 - ${part%/*}))/$n share node)
   # Unquoted, a file each, as with `node` above.
-  [ -z "$tests" ] || nodes "$out/node.tap" --test-concurrency=8 \
-    --test-reporter=dot --test-reporter-destination=stdout $tests >"$out/node.log" 2>&1 &
+  flags=(--test-concurrency=8 --test-reporter=dot --test-reporter-destination=stdout)
+  if [ -n "$CI" ] && [ "$RUNNER_OS" = Linux ]; then flags=(--ordered); fi
+  [ -z "$tests" ] || nodes "$out/node.tap" "${flags[@]}" $tests >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)
