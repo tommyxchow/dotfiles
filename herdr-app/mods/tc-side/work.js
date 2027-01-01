@@ -200,14 +200,14 @@ export class Work {
     }
   }
 
-  // Puts on a row's failure the sessions it could be from: the open ones, else the one that pushed it, by what this knew then or the log does.
+  // A recorded push outranks an earlier guess from the checkout. Two
+  // sessions sharing a folder don't say which one to hand a failure to.
   signed(row, running) {
     if (!row.url) return;
     const all = (row.whose ?? []).filter((at) => running.has(at)),
       others = all.filter((at) => !isHq(running.get(at))),
-      known = this.pushed.get(row.id) ?? (row.failure && byRun(this.log.entries).get(row.failure.url)),
-      isHqs = !known || all.some((at) => nameOf(running.get(at)) === known),
-      from = others.length ? others : isHqs ? all : [], // HQ's only when it's nobody else's, since it sits in the same folder as some.
+      known = (row.failure && byRun(this.log.entries).get(row.failure.url)) || this.pushed.get(row.id),
+      from = known ? all.filter((at) => nameOf(running.get(at)) === known) : others.length ? others : all,
       own = from.filter((at) => !from.includes(running.get(at).parent)),
       names = own.map((at) => nameOf(running.get(at)));
     // HQ is only a guess while nobody is known, and one that's kept would win over the log.

@@ -89,6 +89,9 @@ test("who has it: the session that pushed it while it works, a newer push, or no
   assert.deepEqual(says([], { testing: true }), ["A newer push is being tested", true, false]);
   assert.deepEqual(says([live("t1", "nav", "blocked")], { from: ["t1"] }), ["Nav has it and needs you", true, false]);
   assert.deepEqual(says([], { from: ["t1"] }), ["Nobody's on it", false, true], "one that closed has nothing in hand");
+  const shared = { from: ["t1", "t2"] };
+  assert.deepEqual(says([live("t1", "nav"), live("t2", "other", "working")], shared), ["Nobody's on it", false, true]);
+  assert.equal(takerOf(failure(shared)).address, null);
 });
 
 test("Fix it goes to the session that pushed it, else to HQ, else to a new one", () => {

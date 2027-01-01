@@ -445,6 +445,27 @@ test("a failed push in HQ's folder is said to be who pushed it's, also once that
   assert.deepEqual([whoHas(failure).says, whoHas(failure).can], ["Nobody's on it", true]);
 });
 
+test("a busy bystander cannot claim another session's failed push", async () => {
+  const { side } = await sidebar({ workers: [worker("nav"), worker("other", { status: "working" })] }),
+    { work } = side.agents,
+    running = new Map(host.state.terminals.map((k) => [k.address, k])),
+    url = push("shared", "failed").url,
+    sign = (whose) => {
+      const row = { id: "shared-run", url, whose, failure: { url } };
+      work.signed(row, running);
+      return [row.failure.by, row.failure.from];
+    };
+  const { whoHas, takerOf } = await loadMod("../shared/failures.js");
+  const [, from] = sign(["nav", "other"]);
+  const failure = { from, runs: [url] };
+  assert.equal(whoHas(failure).says, "Nobody's on it");
+  assert.notEqual(takerOf(failure).address, "other");
+  sign(["other"]);
+  Object.defineProperty(work, "log", { value: { entries: [{ by: "nav", links: [url] }] } });
+  assert.deepEqual(sign(["nav", "other"]), [["nav"], ["nav"]]);
+  assert.deepEqual(sign(["other"]), [["nav"], []], "the pusher has closed");
+});
+
 test("a failed push nobody is known for yet isn't put down to HQ for good", async () => {
   const at = Date.now(),
     failed = push("shared", "failed", { at }),
