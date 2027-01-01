@@ -34,7 +34,7 @@ const ABOUT =
 const LEAD = "(?:(?:with|while|only|just|now|and|so) )*";
 const CHECK = new RegExp(`^${LEAD}${WHICH}(?:${CHECKS}|${ASKS})${ABOUT}$`);
 const CHECK_RUNS = new RegExp(
-  `^${LEAD}${WHICH}${CHECKS}${ABOUT}(?: is| are| keeps?)?(?: still| now| just| both| all)*(?: (?:running|going|runs|continues?|in progress))${ABOUT}$`,
+  `^${LEAD}${WHICH}${CHECKS}${ABOUT}(?: is| are| keeps?)?(?: still| now| just| both| all)*(?: (?:running|going|runs|continues?|in progress|pending))${ABOUT}$`,
 );
 const STILL_OPEN = new RegExp(
   `^${LEAD}(?:(?:i|it|this) )?(?:(?:left|leaves?|leaving|kept|keeps?) )?${WHICH}${ASKS}(?: (?:#?[0-9]+[a-z]?|[a-z]|to|and|on|for|the|this|that|it))*(?: (?:is|are|stays?|still|left|kept|now|both|all))* open(?: (?:on|for|to|as|until|at|github|a|the|draft|review|veto|you|your|his|her|their|tonight|[a-z]+'s|answer|yes|it|merges?|now))*$`,
@@ -54,7 +54,13 @@ const WAITS = new RegExp(
   `^${LEAD}(?:i'll(?: (?:wait|watch|check|report|fix|tell|say|look|come|back|at|on|for|to|it|you|that|if|when|once|goes|turns|comes|is|red|green|fails|passes|its|the|result|here|or|revert))+|i'm (?:watching|waiting (?:on|for)) (?:it|that|them)|a red run is mine(?: to fix)?|(?:the push |it |that )?waits? (?:on|for) (?:it|that|them|you|your (?:yes|answer|review))|(?:it )?(?:takes?|needs?) (?:about |around |up to )?\\S+ minutes|(?:it has )?not (?:passed|finished|green)(?: yet)?)$`,
 );
 
-const OK = [CHECK, CHECK_RUNS, STILL_OPEN, NOTHING, OVER, WAITS];
+// A failure mode describes what could happen, not a process left by this run.
+const RISK =
+  /^(?:the|this) (?:rewrite|change|script|fix) (?:can|could|may|might) leave (?:programs|processes|children) running after (?:a |an )?(?:very )?(?:short |quick )?(?:suite|test|run)$/;
+const INSTALL = /^(?:the )?install(?:ation)? is (?:still )?waiting for (?:your |the )?(?:herdr )?window to close$/;
+const TESTS =
+  /^(?:the )?(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|affected(?:-files?)?|full|worker|[a-z]+'s|github|corrected|recovery) )+(?:tests?|test files?|suites?|trials?|checks?)(?: (?:is|are) (?:still )?running(?: sequentially| in parallel)?)?$/;
+const OK = [CHECK, CHECK_RUNS, STILL_OPEN, NOTHING, OVER, WAITS, RISK, INSTALL, TESTS];
 
 function saidIn(text) {
   const sentences = text
