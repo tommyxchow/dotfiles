@@ -146,6 +146,7 @@ const ENOUGH = 20, // How far into a draw it still measures more, as a row there
   MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
 const BLOCK = 8,
   AHEAD = 0.25; // Rows to a view (`drawnIn`), and how much of a screen is drawn past each end of what shows.
+const SHORT_STORY = 8; // Up to this many entries, measure the whole story in the first frame.
 const STEP_MS = 8; // How long the rows' words are read before Herdr gets a turn.
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = typeSize.lead,
@@ -2035,6 +2036,11 @@ export class ActivityPage {
       return box;
     }
     if (tale || entry.report) this.wasOpen.add(id);
+    // On the zero-height frame only the heading can show. Let the next step measure a long
+    // history, unless the fold turned around with some of the story still in sight.
+    const fold = this.motion.folds.get(details);
+    if (tale && tale.entries.length > SHORT_STORY && fold?.open && !fold.up && !fold.from)
+      return box.bg(t.hover).child(this.motion.eased(details, div().h(0)));
     const { blocks, first, preview, gist } = underHeading(summary?.blocks, said, summary?.gist, room);
     const inside = [];
     const failure = !tale && this.failureOf(entry);

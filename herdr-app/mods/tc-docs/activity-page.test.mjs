@@ -330,6 +330,30 @@ test("a rocket distinguishes a live request from a change listed in Shipped", as
   assert.ok(page.at("entry-menu"));
 });
 
+test("a long Activity story shows its pressed heading before it fills in, unless the fold reverses", async () => {
+  const page = await open(Array.from({ length: 18 }, (_, i) => ({ id: `m${i}`, by: "nav", minutes: i })));
+  page.docs.showPage("activity", page.cx);
+  const { activity } = page.docs;
+  page.draw();
+  page.ended();
+  const first = findAll(page.at("activity-list"), (n) => /^entry-.*-kind$/.test(n.elementId))[0];
+  const id = first.elementId.replace(/-kind$/, "");
+  const details = () => page.at(`${id}-event-0`);
+  await page.click(id);
+  assert.ok(activity.opened);
+  assert.equal(style(page.at(`${id}-box`), "bg"), dress(theme()).hover);
+  assert.equal(Boolean(details()), false);
+  for (const step of page.after.splice(0)) {
+    step(page.cx);
+    await settle();
+    if (activity.motion.folds.get(`${id}-details`)?.up) break;
+  }
+  assert.ok(details());
+  await page.click(id);
+  await page.click(id);
+  assert.ok(details(), "a reversal has room for the story already");
+});
+
 test("a draw goes through what each row says once", async () => {
   const page = await open(
     Array.from({ length: 3 }, (_, i) => ({ id: `m${i}`, kind: "decided", by: `s${i}`, minutes: i })),
