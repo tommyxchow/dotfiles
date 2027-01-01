@@ -34,6 +34,7 @@ import {
   stepsBack,
 } from "./shared/look.js";
 import { decodePng } from "./settle.mjs";
+import { LAND_PICTURES } from "./shared/sky.js";
 
 const OURS = Object.keys(ROLES);
 
@@ -195,16 +196,19 @@ export function panelPairs({ background, ansi, colors }) {
   return pairs;
 }
 
-// The grass below the ridge is solid (land-pictures.mjs). Sample the asset
-// once per light, away from trees and the decorative blades of grass.
+// The meadow the names on Home's land stand on, where it's hardest to read on: its brightest shade on a dark window, its darkest on a light one. Its last
+// part is there again and again, so all its shades are in it.
 const grass = new Map();
 function landUnderNames(hour) {
   if (!grass.has(hour)) {
     const { data, width, height } = decodePng(
-      readFileSync(new URL(`./mods/tc-docs/land-ridge-${hour}.png`, import.meta.url)),
-    );
-    const at = (height - 1) * width * 4;
-    grass.set(hour, `#${data.subarray(at, at + 3).toString("hex")}`);
+        readFileSync(new URL(`./mods/tc-docs/land-meadow-${hour}.png`, import.meta.url)),
+      ),
+      shades = new Set();
+    for (let at = 4 * width * (height - 2 * LAND_PICTURES.meadow.again); at < data.length; at += 4 * 2)
+      shades.add(data.subarray(at, at + 3).toString("hex"));
+    const by = [...shades].map((hex) => `#${hex}`).sort((a, b) => contrast(a, "#000000") - contrast(b, "#000000"));
+    grass.set(hour, hour === "light" ? by[0] : by.at(-1));
   }
   return grass.get(hour);
 }

@@ -11,7 +11,7 @@ import { across, at, box, down, paint, pathOf, solid } from "./shared/shapes.js"
 import { HEAD, MELTS } from "./shared/page-edge.js";
 import { lightAt, skiesOf } from "./shared/sky.js";
 
-const UNDER = 26, // It ends beside the first ridge: this far under the hills' foot, and it starts to this far over it. Any lower the ground stands in it.
+const UNDER = 26, // It ends beside the meadow's far edge: this far under the hills' foot, and it starts to this far over it. Any lower the ground stands in it.
   ENDS = 84,
   OPEN = 190, // How far over the hills' foot no words stand, so there are stars all the way across.
   CUT = 0.02, // Its first and last rows are left out: each has a bit of the other in it, which shows as a line.
@@ -25,7 +25,8 @@ const STAR = "#dfe6ff",
   CELL = 2,
   FIELD = { wide: 3000, high: 1400, many: 420 },
   BRIGHT = [0.14, 0.26, 0.4]; // Fainter than the hills' own, since words are among them.
-const chance = (n) => {
+// From 0 to 1 and the same for each `n`, so what is by chance stays where it is.
+export const chance = (n) => {
   const it = Math.sin(n * 12.9898 + 4.1) * 43758.5453;
   return it - Math.floor(it);
 };

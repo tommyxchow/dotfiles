@@ -17,8 +17,8 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { putFirst } = await loadMod("../shared/who.js"),
   { LOOKS, WHICH_ANIMAL } = await loadMod("../shared/agent-animals.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-agents.js"),
-  { MARKS, land } = await loadMod("tc-docs/home-land.js"),
-  { LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
+  { MARKS, growsAt, land } = await loadMod("tc-docs/home-land.js"),
+  { GROWS, LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
   { layoutOf } = await loadMod("tc-docs/home-style.js"),
   { homePictures } = await import("../../draw-sky.mjs"),
   { decodePng } = await import("../../settle.mjs"),
@@ -372,26 +372,73 @@ const DARK = { ...theme(), background: "#100f0f", foreground: "#e6e4d9" },
   LIGHT = { ...theme(), background: DARK.foreground, foreground: DARK.background },
   hourAt = (hour) => +new Date(2026, 11, 26, 0, Math.round(hour * 60));
 
-test("the rows are one landscape with one sky, and each ridge's ground goes down to the next one", async () => {
-  for (const [agents, how] of [
-    [[], { hq: true, width: 300 }],
-    [crowd(12), { hq: false, width: 420 }],
-    [crowd(24), { width: 1119 }],
+test("all the rows stand in one meadow with one horizon, and it goes on without a gap however many there are", async () => {
+  for (const [agents, how, laps] of [
+    [[], { hq: true, width: 300 }, 1],
+    [crowd(12), { hq: false, width: 1119 }, 1],
+    [crowd(40), { width: 420 }, 2],
   ]) {
     const page = await home(agents, how);
     for (const grouped of [false, true]) {
       if (grouped && !agents.length) continue;
       if (grouped) page.click("agents-by-project");
-      const rows = findAll(page.draw(), (n) => /^crew-land-\d+$/.test(n.elementId ?? ""));
+      const grounds = findAll(page.draw(), (n) => /^crew-land-\d+$/.test(n.elementId ?? ""));
       assert.equal(pictures(page.at("crew-view")).length, 1);
-      assert.deepEqual(
-        rows.map((row) => pictures(row).map((n) => nameOf(n).split("-")[0])),
-        rows.map(() => ["ridge"]),
-      );
-      for (const [i, row] of rows.slice(0, -1).entries())
-        assert.ok(style(row, "top") + style(row, "h") >= style(rows[i + 1], "top") - 2, "no gap between them");
+      assert.ok(laps === 1 ? grounds.length === 1 : grounds.length >= laps, `${grounds.length} of them`);
+      assert.ok(grounds.flatMap(pictures).every((n) => /^meadow-/.test(nameOf(n))));
+      for (const [i, ground] of grounds.slice(0, -1).entries())
+        assert.equal(style(ground, "top") + style(ground, "h"), style(grounds[i + 1], "top"));
     }
   }
+});
+
+test("nothing grows on who stands there or on a word, and somebody who comes moves none of what stays", () => {
+  const many = (seed) => {
+    const part = (n) => (Math.sin(seed * 91.7 + n * 12.9) * 43758.5) % 1,
+      some = (n) => Math.abs(part(n));
+    return Array.from({ length: 14 }, (_, i) => ({ x: some(i) * 800, y: 100 + some(i + 20) * 700, w: 90, h: 130 }));
+  };
+  let all = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const taken = many(seed),
+      where = { first: 150, room: 836, tall: 900 },
+      before = growsAt({ ...where, taken: taken.slice(1) }),
+      after = growsAt({ ...where, taken });
+    all += after.length;
+    for (const one of after) {
+      for (const box of taken)
+        assert.ok(
+          one.x >= box.x + box.w || box.x >= one.x + one.w || one.top >= box.y + box.h || box.y >= one.top + one.h,
+          JSON.stringify([seed, one, box]),
+        );
+      assert.ok(one.x >= 0 && one.x + one.w <= where.room && one.top + one.h <= where.tall);
+    }
+    const [came] = taken,
+      isNear = ({ x, top, w, h }) =>
+        x < came.x + came.w + 20 && came.x < x + w + 20 && top < came.y + came.h + 20 && came.y < top + h + 20;
+    for (const one of before)
+      assert.ok(
+        isNear(one) || after.some((other) => JSON.stringify(other) === JSON.stringify(one)),
+        `${seed} moved one`,
+      );
+  }
+  assert.ok(all > 60, `it isn't bare: ${all}`);
+});
+
+test("nothing grows behind HQ or its name, in a narrow pane or a wide one", async () => {
+  for (const width of [340, 420, 700, 1119, 1490, 1800])
+    for (const n of [0, 1, 5, 12]) {
+      const page = await home(crowd(n), { width }),
+        drawn = page.draw(),
+        hq = find(drawn, "hq-stands"),
+        left = style(hq, "left"),
+        foot = style(hq, "top") + 16 + lineOf().tall - 4 * 16; // Its step's line, and the first of the five a row has for words.
+      for (const one of findAll(drawn, (node) => node.kind === "image" && /\/grows-/.test(node.arg)))
+        assert.ok(
+          style(one, "left") >= left + style(hq, "w") || style(one, "top") >= foot,
+          `${one.arg} at ${style(one, "left")}, ${style(one, "top")} with ${n} in ${width}px`,
+        );
+    }
 });
 
 test("the land ends on the column's own edges, with its pictures under all of it and only round corners at its foot", async () => {
@@ -442,7 +489,7 @@ test("the page's sky goes from its top to the horizon, has stars at night alone,
   const night = drawn(700, DARK, 2),
     day = drawn(700, DARK, 12),
     [sky] = findAll(night, (n) => style(n, "w") === 1400 && style(n, "h") === 726);
-  assert.ok(sky, "it ends beside the ridge, or the ground would stand in it with a hard edge");
+  assert.ok(sky, "it ends beside the meadow, or the ground would stand in it with a hard edge");
   for (const n of [...skies(night), ...skies(day)]) {
     assert.ok(style(n, "top") < 0 && style(n, "top") + style(n, "h") > 726, "over both edges, so neither shows");
     assert.ok(style(n, "left") <= 0 && style(n, "left") + style(n, "w") >= 1400, "and all the way across");
@@ -471,14 +518,14 @@ test("while the slim line is there its band goes on over the sky beside it, unde
 test("gray and red words read on the ground at every hour, wherever a stroke of grass is under them", () => {
   const themes = { dark: "tidy-dark", light: "tidy-light" },
     seen = new Map();
-  for (const { name, its } of homePictures().filter(({ name }) => /ridge/.test(name))) {
+  for (const { name, its } of homePictures().filter(({ name }) => /meadow/.test(name))) {
     const { colors } = JSON.parse(
         readFileSync(
           new URL(`../../themes/${themes[/light/.test(name) ? "light" : "dark"]}.json`, import.meta.url),
           "utf8",
         ),
       ),
-      from = 2 * (LAND_PICTURES.ridge.up + 9); // Where the first name starts, 18px under their feet.
+      from = 2 * (LAND_PICTURES.meadow.up + 9); // Where the first name starts, 18px under their feet.
     for (const words of ["muted", "error_words"]) {
       let least = Infinity;
       for (let at = 4 * its.width * from; at < its.data.length; at += 4 * 2) {
@@ -827,24 +874,28 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
     assert.ok(its.length < 5000, `${name} is small`);
   }
   for (const [id, { wide, high }] of Object.entries(MARKS)) assert.deepEqual([wide, high], sizeOf(id), id);
-  const { wide, view, ridge } = LAND_PICTURES,
+  const { wide, view, meadow } = LAND_PICTURES,
     all = homePictures(),
-    here = readdirSync(import.meta.dirname).filter((name) => /^(land|pond)-.*\.png$/.test(name));
+    here = readdirSync(import.meta.dirname).filter((name) => /^(land|pond|grows)-.*\.png$/.test(name));
   assert.deepEqual(here.sort(), all.map(({ name }) => name).sort());
   for (const { name, its } of all) {
     const { width, height, data } = decodePng(readFileSync(new URL(name, import.meta.url)));
     const pond = PONDS[name.match(/^pond-(\w+)/)?.[1]],
+      grown = GROWS[name.match(/^grows-(\w+)/)?.[1]],
       size = pond
         ? [2 * pond.wide, 2 * (pond.up + pond.down)]
-        : [wide, 2 * (/view|hills/.test(name) ? view.up : ridge.up + ridge.down)];
+        : (grown?.map((n) => 2 * n) ?? [
+            wide,
+            2 * (/view|hills/.test(name) ? view.up : meadow.up + meadow.deep + meadow.again),
+          ]);
     assert.deepEqual([width, height], size, name);
     assert.ok(data.equals(its.data), `${name}: run node herdr-app/draw-sky.mjs`);
-    if (pond) continue;
+    if (pond || grown) continue;
     const most = (y) => Math.max(...Array.from({ length: width }, (_, x) => data[4 * (y * width + x) + 3]));
     assert.ok(most(0) <= 2, `${name} has an edge at its top`);
-    if (!/ridge/.test(name)) continue;
+    if (!/meadow/.test(name)) continue;
     // Solid from the names on, or the page would show through.
-    for (let at = 4 * width * 2 * ridge.up + 3; at < data.length; at += 4)
+    for (let at = 4 * width * 2 * meadow.up + 3; at < data.length; at += 4)
       if (data[at] !== 255) assert.fail(`${name} is see-through`);
   }
 });

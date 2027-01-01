@@ -5,21 +5,22 @@
 //   land-view-<light>.png    what's far off behind the first row: the sky, which goes into the page at its top, a ridge with firs, fog, and at its right end the bay with San Francisco
 //                            beyond it, as hills-city.js has it for the sidebar too.
 //   land-hills-<light>.png   the same without the sky, for Home, where one sky is behind the whole page (home-sky.js).
-//   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, solid down
-//                            to the next one.
+//   land-meadow-<light>.png  the one meadow all of them stand in, from its far edge down toward you, with the path to the bay. What lies on it gets larger as
+//                            it comes nearer, and its last part goes on again and again under as many rows as there are.
+//   grows-<what>-<light>.png an oak, a young one, stones and poppies. home-land.js puts them where nobody stands and no word is.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
 //
-// All of it is counted in cells from the picture's right end, where the water is, and up from the foot of a row, which is GRASS under its feet (home-agents.js).
+// All of it is counted in cells from the picture's right end, where the water is, and up from the foot of the first row, which is GRASS under its feet (home-agents.js).
 
 import { HOURS, SEASONS } from "./mods/tc-side/hills-bay.js";
 import { BEACONS, ISLAND, LIGHTS as LIT, WALLS, cityOf, cityTop, lightsOnWater } from "./mods/tc-side/hills-city.js";
 import { chance } from "./mods/tc-side/hills-chance.js";
 import { INK, STAR } from "./mods/tc-side/hills-sky.js";
-import { LAND_PICTURES, PONDS } from "./shared/sky.js";
+import { LAND_PICTURES, PONDS, farIn, pathAt } from "./shared/sky.js";
 
 const CELL = 2,
   WIDE = LAND_PICTURES.wide / CELL;
-const { view, ridge } = LAND_PICTURES;
+const { view, meadow } = LAND_PICTURES;
 // How far into the dark each light goes on a dark window: by day the words on it would be hard to read, and it would glare. On a light one what's far off
 // is that much paler, for the same words.
 const CALMS = { night: 0, dawn: 0.74, day: 0.77, dusk: 0.42 },
@@ -77,14 +78,8 @@ const FAR = (x) =>
     34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x + 25, 3) - 4 * coast(x - 14),
   RIDGE = (x) => 27 + wave(x, [3.2, 160, 0.55], [2, 57, 0.1], [0.8, 23, 0]) - 20 * coast(x - 22),
   HILLS = (x) => 17 + wave(x, [2.6, 118, 0.2], [1.4, 43, 0.5]) - 6 * coast(x - 30);
-const CREST = (x) => 10 + wave(x, [0.9, 195, 0], [0.5, 82, 0.3]);
-// How many cells under its top the ground has the color it keeps, and how far that one goes into the dark, or toward white, so gray words read on it.
-const SINKS = 26,
-  QUIET = { night: 0.1, dawn: 0.34, day: 0.34, dusk: 0.34, light: 0.7 },
-  // How much light a dark window's ground has. It gets darker in its own green: gone into the dark like what's far off, it was a gray card.
-  GROUND = { night: 0.94, dawn: 0.36, day: 0.33, dusk: 0.46 },
-  // And how much of its own color it keeps in a light that has nearly none of it: in a red sun grass is brown.
-  KEEPS = { dusk: 0.5 };
+// How much of its own color the grass keeps in a light that has nearly none of it: in a red sun it's brown.
+const KEEPS = { dusk: 0.5 };
 const SEA = 20,
   // Where the city's `x` of 0 is, so all of it but its last houses is clear of where the picture fades out.
   CITY = WIDE - LAND_PICTURES.city,
@@ -219,85 +214,201 @@ function viewOf(name, sky = null) {
   return picture(its, sky);
 }
 
-// Oaks on a hill, a dark crown with some light on its upper half.
-function oaks(put, list, body, bright) {
-  for (const [x, y, size, seed] of list) {
-    const wide = Math.round(3 * size + 2 * size * chance(seed, 1)),
-      high = Math.max(3, Math.round(wide * 0.6));
-    for (let row = 0; row < high; row++) {
-      const up = (row + 0.5) / high,
-        round = Math.sqrt(Math.max(0.08, 1 - ((up - 0.42) / 0.62) ** 2)),
-        half = Math.max(1, Math.round((wide / 2) * round + (chance(seed * 7 + row, 3) - 0.5) * 1.2));
-      for (let on = -half; on < half; on++)
-        put(x + on, y + row, up > 0.45 && on >= -Math.round(half * 0.2) && on < Math.round(half * 0.9) ? bright : body);
-    }
+// The one meadow everybody stands in, from its far edge down toward you. A step nearer shows less of the land, so what lies on it is small and close together far off and
+// gets larger and further apart. From `deep` on it's the same for good, and that part is there again and again for a land taller than the picture.
+const LAPS = 9, // How many patches of light and shade are under one another there.
+  NEAR = 10; // How fast they get larger.
+// How bright its shades are where names stand, from the shade to the light, as the share of white a screen gives. Brighter than that on a dark window, or darker on a
+// light one, and a red name doesn't read on it. The names start that many cells under the first row's feet, and over them the light is free.
+const READS = {
+    night: [0.0095, 0.022],
+    dawn: [0.0105, 0.0245],
+    day: [0.0115, 0.0255],
+    dusk: [0.0105, 0.0235],
+    light: [0.63, 0.78],
+  },
+  MEADOW = { night: 1.4, dawn: 0.5, day: 0.5, dusk: 0.66, light: 1 }, // And how much light there is far off.
+  NAMES = 9;
+const shareOf = (n) => (n <= 10.31475 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4),
+  lumOf = ([r, g, b]) => 0.2126 * shareOf(r) + 0.7152 * shareOf(g) + 0.0722 * shareOf(b);
+// `color` as bright as that: with more or less light on it, or for a light window with more white in it.
+function asBright(color, lum, dark) {
+  const lit = (part) => (dark ? color.map((n) => Math.min(255, 4 * n * part)) : between([255, 255, 255], color, part));
+  let [least, most] = [0, 1];
+  for (let i = 0; i < 20; i++) {
+    const part = (least + most) / 2;
+    if (lumOf(lit(part)) > lum === dark) most = part;
+    else least = part;
   }
+  return lit(dark ? least : most);
 }
-
-function ridgeOf(name) {
+function meadowOf(name) {
   const { hour, dark, seenIn, of, ...light } = lightOf(name),
+    { up, deep, again } = meadow,
     seen = (color, ...how) =>
       between(seenIn(color, ...how), rgb(color), dark ? (KEEPS[hour] ?? 0) : 0).map(
-        (n) => n * (dark ? GROUND[hour] : 1),
+        (n) => n * (dark ? MEADOW[hour] : 1),
       ),
-    its = canvas(ridge.up, ridge.down),
+    its = canvas(up, deep + again),
     { put } = its;
-  // Behind it a lower hill with its oaks, in the mist that lies in the hollow between the two.
-  const back = (x) => 14 + wave(x, [3, 131, 0.35], [1.8, 53, 0.1]),
-    body = seen(oak, 0.14, false),
-    bright = seen("#55663a", 0.14, !light.lamps);
+  const edge = (x) => 15.5 + wave(x, [1.3, 330, 0.1], [0.6, 120, 0.4]) - 7 * coast(x - 36, 26);
+  const lit = between(seen(grass, 0), seen(dry, 0), light.lamps ? 0.25 : 0.4),
+    shade = between(seen(grass, 0, false), seen(oak, 0, false), 0.35),
+    earth = dark ? seen("#a98a5e", 0) : rgb("#d8bd82"); // Sand in a light window, where its own brown went pink.
+  // Five flat shades, far off and where the names are.
+  const TONES = 5,
+    shades = Array.from({ length: TONES }, (_, i) => {
+      const part = i / (TONES - 1),
+        color = between(shade, lit, part),
+        [least, most] = READS[name];
+      return {
+        far: dark ? color : between(color, [255, 255, 255], 0.3),
+        near: asBright(between(shade, lit, 0.25 + 0.5 * part), least + (most - least) * part, dark),
+      };
+    }),
+    path = {
+      far: dark ? earth : between(earth, [255, 255, 255], 0.3),
+      near: asBright(earth, READS[name][dark ? 1 : 0] * (dark ? 1.04 : 1.06), dark),
+    },
+    bank = shades[1];
+  const row = (j) => (j < 20 ? j : 20 + ((j - 20) % LAPS)),
+    steps = (down) =>
+      down < deep ? LAPS * Math.log(1 + down / NEAR) : LAPS * (Math.log(1 + deep / NEAR) + (down - deep) / again);
+  // Light and shade lying on it, from 0 to 1, wider than they're high.
+  const lies = (x, down, seed) => {
+    const v = steps(down),
+      u = (x - 190) / (20 + 74 * farIn(down)) + 60,
+      [i, j] = [Math.floor(u), Math.floor(v)],
+      [a, b] = [soft(u - i), soft(v - j)],
+      at = (on, under) => chance(i + on + 31 * row(j + under), seed);
+    return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
+  };
+  // Its rows are broken into strokes, so no patch has an edge.
+  const same = (down) => (down < deep ? down : deep + ((down - deep) % again)),
+    stroke = (x, down, seed) => {
+      const at = Math.floor(same(down)),
+        long = 3 + Math.floor(9 * farIn(at) * chance(at, seed)) + 2;
+      return chance(Math.floor((x + 40 * chance(at, seed + 1)) / long) + 977 * at, seed + 2);
+    };
   for (let x = 0; x < WIDE; x++) {
-    const top = back(WIDE - 1 - x),
-      mist = top + 5 + wave(x, [1.4, 71, 0.2], [0.8, 29, 0.6]);
-    for (let y = 6; y < mist; y++)
-      put(x, y, of(light.fog), (hour === "night" ? 0.3 : 0.26) * soft(within((mist - y) / 9)));
-    for (let y = 6; y < Math.round(top); y++)
-      put(x, y, between(seen(grass, 0.12, false), seen(dry, 0.12), light.lamps ? 0.2 : 0.55), 0.96);
-  }
-  const clumps = [];
-  for (let x = 14, i = 0; x < WIDE; x += 9 + Math.floor(chance(i, 21) * 34), i++)
-    for (let n = 0; n < 1 + Math.floor(chance(i, 22) * 4); n++) {
-      const at = x + n * 5;
-      clumps.push([
-        at,
-        Math.round(back(WIDE - 1 - at)) - 2 - Math.floor(chance(at, 4) * 3),
-        1.1 + chance(at, 5) * 0.8,
-        at,
-      ]);
+    const from = WIDE - 1 - x,
+      over = edge(from),
+      top = Math.round(over);
+    for (let y = top - 1; y >= -(deep + again); y--) {
+      const down = Math.max(0, top - 1 - y),
+        // Sunlit far off, and in the shade where you stand.
+        sun = 1 - soft(within(down / 70)),
+        patch = 0.7 * lies(from, down, 41) + 0.3 * lies(1.9 * from, down, 43),
+        level = within(1.5 * (patch - 0.5) + 0.36 + 0.42 * sun + 0.34 * (stroke(x, down, 51) - 0.5)),
+        wide = 0.8 + 6 * farIn(down) ** 0.9,
+        off = Math.abs(from - pathAt(down)) / wide + 0.36 * (stroke(x, down, 61) - 0.5),
+        color = off < 0.72 ? path : off < 1 ? bank : shades[Math.min(TONES - 1, Math.floor(level * TONES))];
+      put(x, y, between(color.near, color.far, soft(within((y + NAMES) / (up + 2)))));
     }
-  oaks(put, clumps, body, bright);
-  const crest = between(seen(grass, 0, false), seen(dry, 0), light.lamps ? 0.7 : 0.8),
-    low = between(seen(grass, 0), seen(grass, 0, false), dark ? 0.45 : 0.2),
-    foot = between(low, dark ? [0, 0, 0] : [255, 255, 255], QUIET[name]);
-  for (let x = 0; x < WIDE; x++) {
-    const edge = CREST(WIDE - 1 - x),
-      top = Math.round(edge);
-    for (let y = top - 1; y >= -ridge.down; y--) {
-      // From the edge as it runs, not in its steps, or each step would go on down as a seam.
-      const down = Math.max(0, edge - 1 - y);
-      put(
-        x,
-        y,
-        // On a light window it's nearly there by the first name, 12 cells down.
-        between(between(crest, low, within(down / 11)), foot, soft(within((down - 2) / (dark ? SINKS : 11)))),
-      );
-    }
-    put(x, top - 1, of(light.rim), hour === "night" ? 0.14 : 0.2);
+    put(x, top - 1, of(light.rim), hour === "night" ? 0.14 : 0.24);
   }
-  // Loose strokes of grass, as in the sidebar's near meadow, so it's ground all the way down and no panel. Faint, for the words on them.
-  for (let i = 0; i < 520; i++) {
-    const at = chance(i, 31) * WIDE,
-      y = -5 - Math.floor(chance(i, 32) * (ridge.down - 6)),
-      isLit = chance(i, 33) > 0.4;
-    for (let on = 0; on < 3 + chance(i, 34) * 7; on++)
-      put(at + on, y, isLit ? crest : between(foot, seen(oak, 0, false), 0.5), dark ? 0.16 : 0.14);
-  }
-  for (let x = 0; x < WIDE; x += 2)
-    if (chance(x, 12) > 0.6) {
-      const y = CREST(WIDE - 1 - x) - 4 - chance(x, 13) * 7; // None among the names.
-      put(x, y, seen(oak, 0, false), 0.6);
-      if (chance(x, 14) > 0.5) put(x, y + 1, seen(oak, 0, false), 0.6);
-    }
+  return picture(its);
+}
+
+// What stands here and there on the meadow, each on the row with `_`, which is its shadow on the grass. A letter is a color of `growth`.
+const GROWS = {
+  oak: `
+.............mmLLLLLLm..................
+.........mmmLLLLLLLLLLLmm...............
+.......mmLLLLLLmmLLLLLLLLLmmm...........
+.....mmLLLLLmmmmmmmLLLLLLLLLLmmm........
+....mmLLLLmmmddmmmmmmLLmmLLLLLLLmm......
+...mmLLLmmmddddddmmmmmmmmmmLLLLLLLmm....
+..mmmmmmmmdddmmLLLLmmmddmmmmmLLLLLLmm...
+..mmmmmmdddmmLLLLLLLLmmdddmmmmmmLLLLmm..
+.mmLLmmddmmLLLLLLLLLLLmmdddddmmmmmLLLm..
+.mLLLLmmdmmLLLLmmmLLLLLmmddmmmLLmmmmmmm.
+mmLLLmmmddmmmmmmmdmmmLLmmdmmLLLLLLmmdmm.
+mmmmmmmdddddmmmmdddmmmmmddmmLLLLLLLmmdmm
+dmmmmdddddddddmddddddmmdddmmmmmLLLLmmddm
+ddmmdddddddddddddtdddddddddmmmmmmmmmdddm
+.ddddddddttdddddttddddddddddmmmmmmdddddd
+..dddddd.tttdddttt.ddddddttddddddddddddd
+....ddd...tttdttt...dddttt.dddddddddddd.
+...........ttttt.....tttt....dddddddd...
+............tttt...tttt........dddd.....
+............ttTtttttt...................
+.............tttttt.....................
+.............ttttT......................
+.............tttTT......................
+.............tttTT......................
+............ttttTT......................
+......____.tttttTTT__________...........
+...____________________________________.
+....__________________________________..
+...........____________________.........`,
+  young: `
+.........mmLLLL...........
+.....mmmmLLLLLLLmm........
+...mmmLLLLmmLLLLLLmm......
+..mmLLLLmmmmmmLLLLLLmm....
+.dmmLLmmmmdmmmmmLLLLLmm...
+.dmmmmmmddmmmLLLmmmLLmmm..
+ddmmmmdddmmmLLLLmmmmmmmm..
+ddmmmmddddmmmmmmmddmmLLmm.
+dddmmdddddddmmmmdddmmmLLm.
+.ddddddttdddddmddddddmmmm.
+..ddddd.ttddddttdd.dddmmd.
+....dd...ttdd.tt....dddd..
+..........ttttt...........
+...........ttTt...........
+...........ttT............
+...........ttT............
+...........tTT............
+....____..ttTTT____.......
+..______________________..
+......______________......`,
+  stones: `
+.....SSS......
+...SSSSSs.....
+..SSSSssss....
+..SSssssss.SS.
+.SSsssssssSsss
+.ssssssssssss_
+..____________`,
+  poppies: `
+......PP............
+.....PPPP.....PP....
+.PP...Pp.....PPPP...
+PPPP..g.......Pp.PP.
+.Pp...g.PP....g.PPPP
+..g.g.gPPPP.g.g..Pp.
+..gg..g.Pp..ggg.gg..
+...gg.gg.g.gg.gggg..
+...__gg__gg__gg__...`,
+};
+
+function growth(name, which) {
+  const { hour, dark, seen: seenAt, of, ...light } = lightOf(name, 0.5),
+    rows = GROWS[which].trim().split("\n"),
+    its = canvas(rows.length, 0, rows[0].length),
+    paler = (color, part = 0.22) => (dark ? color : between(color, [255, 255, 255], part)),
+    seen = (...what) => paler(seenAt(...what)),
+    isLit = !light.lamps,
+    colors = {
+      // The moon is on a tree at night, or it's a hole in the grass.
+      L: between(seen("#7d8a48", 0), of(light.rim), isLit ? 0.08 : 0.16),
+      m: between(seen("#55663a", 0, isLit), of(light.rim), isLit ? 0 : 0.1),
+      d: between(seen(oak, 0, false), of(light.rim), isLit ? 0 : 0.045),
+      t: between(seen("#6a5240", 0), of(light.rim), isLit ? 0 : 0.08),
+      T: seen("#4a3a30", 0, false),
+      S: seen("#a8a596", 0),
+      s: seen("#7c7a72", 0, false),
+      P: paler(hour === "night" ? between(seenAt("#ff9a3c", 0), rgb("#e08a3a"), 0.4) : of("#f29a3a")),
+      p: paler(hour === "night" ? seenAt("#c96a24", 0) : of("#cf6c22")),
+      g: seen("#6f8a44", 0),
+      _: dark ? [0, 0, 0] : rgb("#2f4a1c"),
+    };
+  rows.forEach((row, i) =>
+    [...row].forEach(
+      (own, x) => own !== "." && its.put(x, rows.length - 1 - i, colors[own], own === "_" ? (dark ? 0.34 : 0.2) : 1),
+    ),
+  );
   return picture(its);
 }
 
@@ -368,6 +479,7 @@ export const landPictures = (skyOf) =>
       its: viewOf(name, skyOf(name, { width: LAND_PICTURES.wide, height: CELL * view.up })),
     },
     { name: `land-hills-${name}.png`, its: viewOf(name) },
-    { name: `land-ridge-${name}.png`, its: ridgeOf(name) },
+    { name: `land-meadow-${name}.png`, its: meadowOf(name) },
+    ...Object.keys(GROWS).map((which) => ({ name: `grows-${which}-${name}.png`, its: growth(name, which) })),
     ...Object.keys(PONDS).map((which) => ({ name: `pond-${which}-${name}.png`, its: pondOf(name, which) })),
   ]);

@@ -2,14 +2,14 @@
 // doing what its animal does, its whole name under it and what it's doing under that, and walks on when the work does. HQ is at its
 // left end. A step with nobody is still a place there, by what it's known by: a plan on a board, a house's frame, a lookout, a gate, a boat.
 // Pressing one goes to it, and resting on it opens the card with the rest. Nobody is left out: a step too full for one row stands in
-// more, and in a narrow pane the steps wrap like words, each row on a ridge of its own.
+// more, and in a narrow pane the steps wrap like words, each row further down the one meadow (home-land.js).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { firesOn } from "./home-fires.js";
-import { GLINTS, MARKS, POND, isOverCity, land, pastOf, ponds, roomPast } from "./home-land.js";
+import { GLINTS, MARKS, POND, grows, isOverCity, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -176,7 +176,7 @@ function pastIn({ id, all }, wide) {
 }
 const spareIn = (list, room) => room - sum(list.map(({ w }) => w)) - APART * (list.length - 1);
 
-// Everybody on land `room` px wide: { tall, titles, rows, places }, each at its own x and y, and `rows` how far down each ridge's row starts. A step's room
+// Everybody on land `room` px wide: { tall, titles, rows, places }, each at its own x and y, and `rows` how far down each row starts. A step's room
 // goes by its names, and they stand the way that's least tall: beside each other in as many rows as the fullest one needs, or wrapped like words, closer
 // together where that saves a row. `row` is a row's own { top, tall }, and HQ has the first
 // `head` px of the first line. `says` tells whether one has words under its name.
@@ -573,6 +573,32 @@ const groundOf = (t, view, room, line, { over, tall, shades = [] }) => {
   );
 };
 
+// Where no tree or stone may stand: on whoever is there with all the lines a row has, so none goes as somebody says more, on a step's name and on its mark.
+function takenOn(line, { inside, over, top, hq }) {
+  const stands = (x, y, w, wide = TALL) => [
+      { x: AGENT_X + x + (w - wide) / 2 - ASIDE, y: over + y, w: wide + 2 * ASIDE, h: top + TALL + GRASS },
+    ],
+    feet = top + TALL - FEET;
+  return [
+    ...(hq
+      ? [{ x: AGENT_X - ASIDE, y: over, w: HEAD + 2 * ASIDE, h: TITLE + feet + GRASS + UNDER_LAND + NAME + UNDER }]
+      : []),
+    ...line.places.flatMap(({ agent, x, y, w, tall }) => [
+      ...stands(x, y, w, waterOf(bodyOf(agent)?.animal) ? 2 * TALL : TALL),
+      { x: AGENT_X + x, y: over + y + feet, w, h: tall - feet },
+    ]),
+    ...line.titles.flatMap((step) => {
+      const { left, wide } = step.project ? { left: step.x, wide: step.w } : titleAt(step, inside),
+        mark =
+          MARKS[step.id] &&
+          markIn({ id: step.id, x: AGENT_X + step.x, w: step.x + step.w < inside ? step.w : step.w + 8 });
+      return [
+        { x: AGENT_X + left, y: over + step.y, w: wide, h: TITLE },
+        ...(mark ? [{ ...mark, y: over + step.y + TITLE + feet + GRASS - mark.up }] : []),
+      ];
+    }),
+  ];
+}
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
   view.cards.plays.listed.clear();
@@ -730,6 +756,12 @@ export function hqCard(t, view, room, doing) {
       : firesOn(t, { room, up: view.rings.hills, over: inFront(line, inside, row.top), short: view.at.short }),
     view.motion.cx,
   );
+  const growing = {
+    first: over + line.rows[0] + row.top + TALL - FEET + GRASS,
+    room,
+    tall,
+    taken: takenOn(line, { inside, over, top: row.top, hq: Boolean(hq) }),
+  };
   const body = div()
     .id(grouped ? "agents-project-land" : "agents-land")
     .when(!isStill(), (el) => el.transition("height", PICK))
@@ -751,6 +783,7 @@ export function hqCard(t, view, room, doing) {
             ],
       }),
     )
+    .child(onLand("grows").children(grows(t, growing)))
     .child(onLand("ponds").children(water.under))
     .child(onLand("hq").children(who))
     .child(others)

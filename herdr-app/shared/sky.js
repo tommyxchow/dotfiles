@@ -40,7 +40,18 @@ export const skiesOf = ({ sky: { was, next, part }, dark }) =>
 // The pictures of Home's landscape (tc-docs/home-land.js, drawn by herdr-app/land-pictures.mjs): how wide, in px, and how many cells of 2px each goes up over
 // the foot of the row it's for and down under it.
 // `city` is how many cells from the right end San Francisco starts.
-export const LAND_PICTURES = { wide: 1400, city: 136, view: { up: 78 }, ridge: { up: 28, down: 90 } };
+// The meadow is for all the rows at once: it goes `deep` down to where what lies on it is as large as it gets, and the part of it after that comes `again` and again.
+export const LAND_PICTURES = { wide: 1400, city: 136, view: { up: 78 }, meadow: { up: 24, deep: 230, again: 240 } };
+// How far the middle of the meadow's path is from its right end, so many cells `down` from its far edge. It starts at the bay.
+export function pathAt(down) {
+  const { deep, again } = LAND_PICTURES.meadow,
+    on = down < deep ? Math.log(1 + down / 26) / Math.log(1 + deep / 26) : 1 + (down - deep) / again;
+  return 118 + 46 * Math.sin(2 * Math.PI * on) * farIn(down) + 30 * Math.sin(Math.PI * Math.min(1, on));
+}
+// From nearly 0 at the far edge to 1 where things on it are as large as they get.
+export const farIn = (down) => Math.min(1, (down + 10) / (LAND_PICTURES.meadow.deep + 10));
+// What stands on it here and there, wide and high in cells.
+export const GROWS = { oak: [40, 29], young: [26, 20], stones: [14, 7], poppies: [20, 9] };
 // Which of them show, and how much of each, as the lights of the hours go over into one another like the skies do.
 export const landsOf = ({ was, next, part }) =>
   /** @type {[string, number][]} */ ([[was, Math.min(1, 5 * (1 - part))], ...(part ? [[next, part]] : [])]);

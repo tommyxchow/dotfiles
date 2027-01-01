@@ -1,19 +1,20 @@
-// The land the agents stand in on Home (home-agents.js): one landscape with the light, the colors and the blocks of the sidebar's hills. Each row of steps
-// is a ridge of its own with the names on the ground under it, and what's far off, the sky, the firs and the water, is behind the first. The ground is solid
-// from one ridge to the next, and ends on the column's own edges with a card's corners at its foot. Only the sky goes into the page, at its top.
-// Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. All of it is
-// pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, so none of it is worked out here and none of it moves.
+// The land the agents stand in on Home (home-agents.js): one open meadow with the light, the colors and the blocks of the sidebar's hills. It has one horizon, with the
+// hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. It ends on the column's own
+// edges with a card's corners at its foot. Only the sky goes into the page, at its top.
+// Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. Trees, stones and poppies
+// stand where there's room for them (`growsAt`). All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, and none of it moves.
 
 import { div, image } from "gpui-kit";
 import { isDark, lookOf } from "./shared/look.js";
 import { at, box, down, footTips, solid } from "./shared/shapes.js";
 import { waterOf } from "./shared/animals.js";
-import { LAND_PICTURES, PONDS, landsOf, lightAt } from "./shared/sky.js";
+import { chance } from "./home-sky.js";
+import { GROWS, LAND_PICTURES, PONDS, farIn, landsOf, lightAt, pathAt } from "./shared/sky.js";
 
-const { wide: WIDE, view: VIEW, ridge: RIDGE, city: CITY } = LAND_PICTURES,
+const { wide: WIDE, view: VIEW, meadow: MEADOW, city: CITY } = LAND_PICTURES,
   CELL = 2;
 const SOFT = 28, // How far down the sky comes out of the page where a short one has no room for all of it.
-  NEXT = 260, // Each row has another part of the ridge.
+  SOLID = 10, // How far over the first row's foot the meadow is solid all along.
   SHADE = 28, // How wide the shadow under one is.
   STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
   FLOATS = 10;
@@ -29,6 +30,13 @@ export const MARKS = {
 export const pastOf = (id) => MARKS[id]?.past ?? 0,
   roomPast = (id) => (MARKS[id]?.isWater ? MARKS[id].past : (MARKS[id]?.wide ?? 0));
 export const POND = CELL * PONDS.swims.wide; // How wide the boat's is.
+// Where a step's mark is, its water with it: { x, w, h }, and how far its top is `up` over the row's foot. `x` and `w` are the step's own.
+export function markIn({ id, x, w }) {
+  const { wide, high, isWater } = MARKS[id];
+  return isWater
+    ? { x: x + w - POND, w: POND, h: FLOATS + high + 2 * CELL, up: FLOATS + high }
+    : { x, w: wide, h: high, up: STANDS + high };
+}
 // The lights whose pictures show, and how much of each. It's always day on a light window.
 const lightsOf = (t, now) => /** @type {[string, number][]} */ (isDark(t) ? landsOf(lightAt(now)) : [["light", 1]]);
 // One pond, by the middle and the feet of whoever it's for.
@@ -57,24 +65,85 @@ export function ponds(t, all, now = Date.now()) {
 export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
 // Whether what ends at `x` in the first row is over San Francisco, whose lights are too much to read a word on.
 export const isOverCity = (x, room) => x > room - CELL * CITY;
-// The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its ridge's foot is.
+// Where something grows on the meadow, as { kind, x, top, w, h }: one in each patch of it where no box of `taken` is, and none stands on the path, though a crown may hide
+// where it bends further off. Each is by its patch alone,
+// counted from the right end and the first row's foot, so somebody who comes takes away what stood there and moves nothing else.
+const PATCH = { wide: 168, high: 84 };
+/** @type {[string, number][]} */
+const KINDS = [
+  ["oak", 0.3],
+  ["young", 0.46],
+  ["stones", 0.7],
+  ["poppies", 1],
+];
+const AIR = 6; // Around each.
+const touches = (one, box, air = AIR) =>
+  one.x - air < box.x + box.w &&
+  box.x < one.x + one.w + air &&
+  one.top - air < box.y + box.h &&
+  box.y < one.top + one.h + air;
+// Where `kind` would stand in that patch, or null where it can't: over an edge, on the path, or an oak so far off.
+function placeIn({ down, along }, kind, { first, room, tall }) {
+  const n = 61 * down + along,
+    [wide, high] = GROWS[kind],
+    [w, h] = [CELL * wide, CELL * high],
+    x = CELL * Math.round((room - (along + 0.15 + 0.7 * chance(3 * n + 1)) * PATCH.wide - w / 2) / CELL),
+    foot = CELL * Math.round(((down + 0.1 + 0.8 * chance(3 * n + 2)) * PATCH.high) / CELL),
+    off = Math.abs((room - x - w / 2) / CELL - pathAt(foot / CELL + MEADOW.up / 2));
+  if (!down && kind === "oak") return null;
+  if (x < AIR || x + w > room - AIR || first + foot > tall - AIR) return null;
+  return off < wide / 2 + 3 + 6 * farIn(foot / CELL) ? null : { kind, x, top: first + foot - h, w, h };
+}
+export function growsAt({ first, room, tall, taken }) {
+  const where = { first, room, tall },
+    patches = [];
+  for (let down = 0; down * PATCH.high < tall - first; down++)
+    for (let along = 0; (along + 0.5) * PATCH.wide < room; along++) {
+      const by = chance(3 * (61 * down + along)),
+        kinds = KINDS.slice(KINDS.findIndex(([, until]) => by < until)).map(([kind]) => kind);
+      patches.push({ down, along, all: kinds.map((kind) => placeIn({ down, along }, kind, where)).filter(Boolean) });
+    }
+  // What a patch has first is there by its patch alone, so what keeps clear of it does so whoever stands there.
+  const firsts = patches.flatMap(({ all }) => all.slice(0, 1)).map((one) => ({ ...one, y: one.top }));
+  return patches.flatMap(({ all }) => {
+    const its = all.find(
+      (one) =>
+        !taken.some((box) => touches(one, box)) &&
+        !firsts.some((other) => other.h > one.h && touches(one, other, 2 * AIR)),
+    );
+    return its ? [its] : [];
+  });
+}
+let last = { key: "", all: [] }; // It's the same from draw to draw until somebody comes or goes.
+export function grows(t, where, now = Date.now()) {
+  const lights = lightsOf(t, now),
+    key = JSON.stringify(where);
+  if (last.key !== key) last = { key, all: growsAt(where) };
+  return last.all.flatMap(({ kind, x, top, w, h }) =>
+    lights.map(([light, part]) =>
+      image(`mods/tc-docs/grows-${kind}-${light}.png`).absolute().left(x).top(top).w(w).h(h).opacity(part),
+    ),
+  );
+}
+// The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its feet stand.
 // With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
 export function land(t, rows, steps, { room, tall, shades = [], open = false, now = Date.now() }) {
   const dark = isDark(t),
     lights = lightsOf(t, now),
     first = rows[0].foot;
-  const drawn = (name, shift, top, { up, down = 0 }) =>
+  const drawn = (name, top, { up, down = 0 }) =>
     lights.map(([light, part]) =>
       image(`mods/tc-docs/land-${name}-${light}.png`)
         .absolute()
-        .left(room - WIDE + shift)
+        .left(room - WIDE)
         .top(top)
         .w(WIDE)
         .h(CELL * (up + down))
         .opacity(part),
     );
-  const mark = ({ id, x, w }, foot) => {
-    const { wide, high, isWater } = MARKS[id],
+  const mark = (step, foot) => {
+    const { id, x, w } = step,
+      { wide, high, isWater } = MARKS[id],
       middle = x + w - POND / 2;
     return [
       ...(isWater ? pond(lights, "swims", { x: middle, feet: foot - FLOATS }) : []),
@@ -87,10 +156,16 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
     ];
   };
   const piece = (id, top, high) => div().id(id).absolute().left(0).top(top).w(room).h(high).overflow_hidden();
-  const over = first - CELL * VIEW.up;
+  const over = first - CELL * VIEW.up,
+    start = first - CELL * MEADOW.up,
+    // The picture once, and then its last part for as long as there's land.
+    { deep, again } = MEADOW,
+    grounds = [{ top: start, high: CELL * (MEADOW.up + deep + again), from: 0 }];
+  for (let top = start + grounds[0].high; top < tall; top += CELL * again)
+    grounds.push({ top, high: CELL * again, from: -CELL * (MEADOW.up + deep) });
   return [
-    // It's behind the first ridge, and ends before the ground there is see-through.
-    piece("crew-view", 0, first - STANDS).children(drawn(open ? "hills" : "view", 0, over, VIEW)),
+    // It's behind the meadow, and ends before the ground there is see-through.
+    piece("crew-view", 0, first - SOLID).children(drawn(open ? "hills" : "view", over, VIEW)),
     ...(over < 0 && !open
       ? [
           piece("crew-view-top", 0, SOFT).child(
@@ -98,12 +173,18 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
           ),
         ]
       : []),
-    ...rows.map(({ foot }, i) => {
-      const top = foot - CELL * RIDGE.up;
-      return piece(`crew-land-${i}`, top, Math.min(CELL * (RIDGE.up + RIDGE.down), tall - top)).children(
-        drawn("ridge", (i * NEXT) % Math.max(1, WIDE - room), 0, RIDGE),
-      );
-    }),
+    // Herdr rounds where a box starts and how tall it is each on its own, so one that ends on the foot can end a pixel under it. This one is the foot itself.
+    div()
+      .absolute()
+      .inset_0()
+      .overflow_hidden()
+      .children(
+        grounds.map(({ top, high, from }, i) =>
+          piece(`crew-land-${i}`, top, Math.min(high, tall - top)).children(
+            drawn("meadow", from, { up: MEADOW.up, down: deep + again }),
+          ),
+        ),
+      ),
     ...footTips(lookOf(t).box, t.background),
     ...shades.map(({ x, feet }) =>
       div()
