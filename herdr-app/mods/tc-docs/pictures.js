@@ -161,6 +161,16 @@ export class Pictures {
             .map(raised.tip)
             .opacity(shows ? 1 : 0)
             .transition("opacity", 120)
+            // A press on this one isn't one on the picture.
+            .when(Boolean(button), (e) =>
+              e.child(
+                div()
+                  .id(`copy-in-${id}`)
+                  .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                  .on_click((_e, cx) => cx.stop_propagation())
+                  .child(button),
+              ),
+            )
             .when(opens, (e) =>
               e.child(
                 div()
@@ -182,16 +192,6 @@ export class Pictures {
                       corner - 1,
                     ),
                   ),
-              ),
-            )
-            // A press on this one isn't one on the picture.
-            .when(Boolean(button), (e) =>
-              e.child(
-                div()
-                  .id(`copy-in-${id}`)
-                  .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-                  .on_click((_e, cx) => cx.stop_propagation())
-                  .child(button),
               ),
             ),
         ),

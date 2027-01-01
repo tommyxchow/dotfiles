@@ -63,8 +63,9 @@ const drawsIcon = (node, top = true) => {
   const it = node?.[RAW] ?? node;
   return it?.kind === "svg" || ((top || !own(it)) && (it?.children ?? []).some((one) => drawsIcon(one, false)));
 };
-// Its words are elsewhere: the sidebar's usage, and the folded one's sections and Inbox, open their card as the pointer rests on them.
-const NAMED_ELSEWHERE = /^(ring-|rail-|answer-clear$)/;
+// Its words are elsewhere: the sidebar's usage, and the folded one's sections and Inbox, open their card as the pointer rests on them. A small
+// picture of a group is the picture itself, and its name is under the large one.
+const NAMED_ELSEWHERE = /^(ring-|rail-|group-to-|answer-clear$)/;
 export const unnamed = (one) =>
   !one.tip &&
   !bare(said(one)) &&

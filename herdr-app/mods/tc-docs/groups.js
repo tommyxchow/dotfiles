@@ -19,7 +19,6 @@ import { TEXT, lookOf, seenOver, textStyle } from "./shared/look.js";
 import { HELD, isStill, lightsWords } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { ringedDot } from "./shared/ringed.js";
-import { tipOn } from "./shared/tip.js";
 import { unlessCut } from "./shared/unless-cut.js";
 import { helperOnPc } from "./shared/where.js";
 import { smallReady } from "./doc-pictures.js";
@@ -497,7 +496,6 @@ export class Groups {
         .justify_center()
         .cursor_pointer()
         .accessibility_label(says)
-        .map(tipOn(t, id, says))
         .on_click((_e, cx) => this.go(doc, group, i, cx))
         .child(
           div()

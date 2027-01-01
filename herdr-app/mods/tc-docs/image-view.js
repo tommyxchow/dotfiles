@@ -925,8 +925,6 @@ export class ImageView {
                   .id("zoomed-words")
                   .max_w(caption.wide)
                   .max_h(LINES * LINE)
-                  .rounded(corner)
-                  .bg(t.background)
                   .px(distance.side)
                   .overflow_hidden()
                   .text_size(typeSize.ui)
