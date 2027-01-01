@@ -174,7 +174,7 @@ cloud_hint() {
 # answer goes: with the hour's requests used up, that became a branch's name (2026-12-24).
 github_user() {
   local user
-  user=$(gh config get -h github.com user 2>/dev/null </dev/null) || user=$(gh api user -q .login 2>/dev/null </dev/null) || user=
+  user=$(gh config get -h github.com user 2>/dev/null </dev/null) || user=$(gh api --hostname github.com user -q .login 2>/dev/null </dev/null) || user=
   user=${user%$'\r'}
   case "$user" in *[!A-Za-z0-9_-]*) user= ;; esac
   printf '%s' "$user"
@@ -411,30 +411,28 @@ else
   # A turn that ends to wait would leave the cache to run out, and would wake HQ at each check-in.
   [ "$cache" != 5m ] || want="$want cache "
 fi
-# Whether GitHub's repo "owner/name" is mine and no fork. A yes or no is kept, so GitHub is asked once for each repo.
+# A sign-in can change between starts. Only whether the repo is a fork belongs to the repo.
 own_repo() {
-  local repo verdict fork said=""
+  local repo verdict fork=""
   case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  [ -n "$user" ] || user=$(github_user)
+  [ -n "$user" ] || { unknown_login=1; return 1; }
   shopt -s nocasematch
-  [ ! -r "$state/mine-repos" ] || while read -r repo verdict; do
-    [[ $repo != "$1" ]] || said=${verdict%$'\r'}
-  done <"$state/mine-repos"
-  if [ -z "$said" ]; then
-    [ -n "$user" ] || user=$(github_user)
-    if [ -n "$user" ] && [[ ${1%/*} != "$user" ]]; then
-      said=no
-    elif [ -n "$user" ]; then
-      fork=$(gh api "repos/$1" --jq .fork 2>/dev/null </dev/null)
-      case "${fork%$'\r'}" in false) said=yes ;; true) said=no ;; esac
-    fi
-    [ -z "$said" ] || { mkdir -p "$state" && echo "$1 $said" >>"$state/mine-repos"; }
-  fi
+  [[ ${1%/*} = "$user" ]] || { shopt -u nocasematch; return 1; }
+  [ ! -r "$state/repo-forks" ] || while read -r repo verdict; do
+    [[ $repo != "$1" ]] || fork=${verdict%$'\r'}
+  done <"$state/repo-forks"
   shopt -u nocasematch
-  [ "$said" = yes ]
+  if [ -z "$fork" ]; then
+    fork=$(gh api --hostname github.com "repos/$1" --jq .fork 2>/dev/null </dev/null) || return 1
+    fork=${fork%$'\r'}
+    case "$fork" in true|false) mkdir -p "$state" && echo "$1 $fork" >>"$state/repo-forks" ;; esac
+  fi
+  [ "$fork" = false ]
 }
 # A repo is mine when every remote is on this computer or is my own on github.com and no fork, with none called upstream.
 # Anything it can't tell for sure counts as someone else's, since mine carries the word to push.
-mine="" proven=1 found=""
+mine="" proven=1 found="" unknown_login=""
 github='^(https://([^/@]*@)?|(ssh://)?git[@])github\.com[/:]([^/]+/[^/]+)/?$'
 while read -r key url <&4; do
   url=${url%$'\r'}
@@ -449,6 +447,8 @@ if [ -n "$git_dir" ] && { [ "$found" = 0 ] || [ "$found" = 1 ]; } && [ -n "$prov
 if [ -n "$mine" ]; then
   want="$want mine "
   if [ -n "$opencode" ]; then want="$want opencode-ci "; else want="$want claude-ci "; fi
+elif [ -n "$unknown_login" ]; then
+  echo "start-worker: GitHub didn't say who you are, so say in the brief what it may push" >&2
 else
   echo "start-worker: this repo isn't one of yours by its remote, so say in the brief what it may push" >&2
 fi

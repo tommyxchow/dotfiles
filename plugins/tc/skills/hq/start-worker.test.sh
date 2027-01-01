@@ -51,10 +51,15 @@ EOF
 # Signed in as me, which its settings say, but not with $FAKE/gh.old. GitHub's error comes where the answer would, with $FAKE/gh.full.
 fake gh <<'EOF'
 #!/bin/bash
-[ "$1" != config ] || { [ ! -f "$FAKE/gh.old" ] && echo me; exit; }
+[ "$1" != config ] || { [ ! -f "$FAKE/gh.old" ] && echo "${LOGIN_AS:-me}"; exit; }
+# The other host knows me and says every repo is my own.
+if [[ $GH_HOST = other.example && " $* " != *" --hostname github.com "* ]]; then
+  case "$*" in *repos/*) echo false ;; *) echo me ;; esac
+  exit
+fi
 [ ! -f "$FAKE/gh.full" ] || { echo '{"message":"API rate limit exceeded for user ID 1."}'; exit 1; }
 case "$*" in *repos/*) echo "$*" >>"$FAKE/asked-gh"; cat "$FAKE/fork" 2>/dev/null || echo false; exit ;; esac
-echo me
+echo "${LOGIN_AS:-me}"
 EOF
 # The load comes from $FAKE/load, as "<busy> <free>", and what can still be reserved from $FAKE/reservable, in each system's own shape, on
 # a computer with 32000 MB, where each worker's room is 5%.
@@ -579,7 +584,7 @@ cp "$main/.git/config" "$tmp/config.was"
 printf '[remote "company"]\n\turl=https://github.com/someone-else/app.git\n' >>"$main/.git/config"
 theirs unspaced "a url written without spaces"
 cp "$tmp/config.was" "$main/.git/config"
-rm -f "$HOME/.local/state/hq/mine-repos"
+echo "me/forked yes" >"$HOME/.local/state/hq/mine-repos"
 git -C "$tmp/app" remote set-url origin https://github.com/me/forked.git
 echo true >"$tmp/fork"
 theirs a-fork "a fork under my name"
@@ -589,8 +594,24 @@ theirs unsure "a repo GitHub can't vouch for"
 rm "$tmp/fork" "$tmp/asked-gh"
 git -C "$tmp/app" remote set-url origin https://github.com/me/own.git
 start --in "$tmp/app" first-look "$tmp/brief.md" high g
+LOGIN_AS=someone-else theirs switched "a different login after a successful lookup"
+touch "$tmp/gh.old" "$tmp/gh.full"
+theirs unknown-login "a missing login after a successful lookup"
+[[ "$said" = *"GitHub didn't say who you are"* ]] || fail "HQ can tell a missing sign-in from someone else's repo"
+rm "$tmp/gh.old" "$tmp/gh.full"
 start --in "$tmp/app" second-look "$tmp/brief.md" high g
 [[ "$(last)" = *"Push each"*"authority to push"* ]] && [ "$(wc -l <"$tmp/asked-gh")" -eq 1 ] || fail "GitHub is asked once for a repo of mine: $(cat "$tmp/asked-gh")"
+git -C "$tmp/app" remote set-url origin https://github.com/me/another.git
+LOGIN_AS=someone-else theirs first-other "a different login before the first lookup"
+start --in "$tmp/app" back-again "$tmp/brief.md" high g
+[[ "$(last)" = *"authority to push"* ]] || fail "switching back proves ownership again"
+touch "$tmp/gh.old"
+GH_HOST=other.example LOGIN_AS=someone-else theirs other-host-user "the login on another server"
+rm "$tmp/gh.old"
+git -C "$tmp/app" remote set-url origin https://github.com/me/another-fork.git
+echo true >"$tmp/fork"
+GH_HOST=other.example theirs other-host-fork "a fork that only the other server says is original"
+rm "$tmp/fork"
 git -C "$tmp/app" remote set-url origin "$tmp/app.git"
 
 # Nothing unproven carries the word to push: a plain folder can hold other people's clones, and git may not answer.
