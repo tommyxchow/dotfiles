@@ -1,5 +1,7 @@
 # When a wait returns
 
+**Run `node <this skill's folder>/news.mjs` first, never through `head` or `cut`.** It prints what the ended waits said, each unread close, who isn't working, main's check, what's installed and the time, and files a close in `closes/seen/` only once it's printed whole. So don't read those by hand.
+
 Don't stop a wait without need, since a stopped one takes the next worker's news for up to five minutes, and don't poll with `hc read`.
 
 Lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
@@ -48,17 +50,15 @@ When the median time to my first reply passes a minute, check what held up your 
 
 `reason: moved` lists children whose turn or status changed while the wait itself stayed silent. Treat each as a return for that worker. Check a worker between waits with `hc ls --json`, since `hc get` marks its news seen and the wait then misses it.
 
-A Claude worker whose background shells still run, like the CI watch after its push, keeps reading as working, so its close comes as `reason: close` and hc's own news once they end. A close file from one `hc ls` still shows working is a progress note: leave it until it's done. In a repo of mine, the exception is a close that says its push landed and the install ran: relay it as live, never as waiting on CI. A red run comes back to the worker while its CI watch runs, and after that shows in Activity and `pickup.sh`. In a repo that isn't mine, a close that says its CI run is still going is a progress note, since its real close follows when the run ends. If it still sits done or idle at your next wake, its watch died: message it to watch the run, and in a repo that isn't mine, to close when it's green.
+A Claude worker whose background shells still run, like the CI watch after its push, keeps reading as working, so its close comes as `reason: close` and hc's own news once they end. A close file from one `hc ls` still shows working is a progress note, and `news.mjs` has filed it: say on its board line what it still waits for. In a repo of mine, the exception is a close that says its push landed and the install ran: relay it as live, never as waiting on CI. A red run comes back to the worker while its CI watch runs, and after that shows in Activity and `pickup.sh`. In a repo that isn't mine, a close that says its CI run is still going is a progress note, since its real close follows when the run ends. If it still sits done or idle at your next wake, its watch died: message it to watch the run, and in a repo that isn't mine, to close when it's green.
 
 ## A finished worker
 
-If a save leaves `closes/<name>-pending-<milliseconds>-<uuid>.md`, read it as another reply from that worker and move it to `closes/seen/` under its full filename.
+A Stop hook for Claude and the plugins in `opencode.md` for OpenCode save each worker's whole last message to `~/.local/state/hq/closes/<name>.md`. A file directly in `closes/` is one you haven't relayed. A worker's message after one you haven't read, like "CI passed", is saved below it under `## After that`, so read to the end. One finish takes three calls:
 
-A Stop hook for Claude and the plugins in `opencode.md` for OpenCode save each worker's whole last message to `~/.local/state/hq/closes/<name>.md`. A file directly in `closes/` is one you haven't relayed. A worker's message after one you haven't read, like "CI passed", is saved below it under `## After that`, so read the file to its end. One finish takes three calls:
-
-1. **Read the close file**, and keep the number of its last line. With none, or for a blocked worker, read the screen with `hc read <t> --lines 120`. Never read a worker's whole transcript.
-2. **Move it and end the worker** in one command: `mv ~/.local/state/hq/closes/<name>.md ~/.local/state/hq/closes/seen/ && sed -n '1p;<that number plus one>,$p' ~/.local/state/hq/closes/seen/<name>.md && bash <this skill's folder>/finished-workers.sh --apply`. The `sed` shows its first line, which when changed means to read it all again, and what the worker added since, like a red CI run, so relay that too. `--apply` ends each worker whose job is over and prints why it kept any other; `finishing.md` covers those. Leave the move out when you can't relay the close in this same turn.
-3. **Edit the board once**, for the result and for each worker that ended.
+1. **Read the close** `news.mjs` printed. With none, or for a blocked worker, read the screen with `hc read <t> --lines 120`. Never read a worker's whole transcript.
+2. **End the worker** with `bash <this skill's folder>/finished-workers.sh --apply`. It ends each worker whose job is over and prints why it kept any other; `finishing.md` covers those. A close you can't relay in this same turn goes on the board.
+3. **Edit the board**, for the result and for each worker that ended (`board-line.sh`, in `board.md`).
 
 **A close that opens with `First version is live` or `Next version is live` isn't the end.** Send me its line and picture at once, and `--apply` keeps it up for my next words. Once I'm done tuning, tell it so, and its full close ends it.
 

@@ -86,6 +86,6 @@ unread=$(now=""; for close in "$state/closes"/*.md; do
   still_working "$name" || echo "${close##*/}"
 done | join)
 if [ -n "$unread" ]; then
-  echo "Unread close file(s) in ~/.local/state/hq/closes/: $unread. Read each and move it to closes/seen/ as waits.md says; a worker that finished while no wait ran, like one the user typed into, reaches you only this way."
+  echo "Unread close file(s) in ~/.local/state/hq/closes/: $unread. Run news.mjs, as waits.md says, which prints and files each; a worker that finished while no wait ran, like one the user typed into, reaches you only this way."
 fi
 exit 0
