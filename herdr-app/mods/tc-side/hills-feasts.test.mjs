@@ -5,6 +5,7 @@ import { loadMod } from "../../test/fake-host.mjs";
 
 const { HIGH, scene, sceneOf } = await loadMod("tc-side/hills-scene.js"),
   { COLORS, SLEIGH, THINGS, piecesOf } = await loadMod("tc-side/hills-feasts.js"),
+  { ORBS } = await import("./hills-bay.js"),
   { HOLIDAYS, LAND_DAYS, landOn } = await import("../../shared/holidays.js");
 const at = (...date) => new Date(...date).getTime(),
   PLACE = {
@@ -125,4 +126,15 @@ test("the hills of one day are never shown on another that has something else in
   // Halloween's night ends at six in the morning, in the same light. Diwali's noon has the colors and the traffic of the Day of the Dead's.
   assert.notEqual(made(at(2027, 10, 1, 5, 58)), made(at(2027, 10, 1, 6, 2)));
   assert.notEqual(made(at(2027, 9, 29, 12)), made(at(2027, 10, 1, 12)));
+});
+
+test("the moon is only away when there are fireworks or it's a new one, so with less motion it's there on New Year's", () => {
+  const moons = (now, still) =>
+    sceneOf({ wide: 232, now, dark: true, still }).back.filter(({ fill }) => fill === ORBS.night[3]).length;
+  const party = at(2027, 0, 1, 22),
+    plain = at(2027, 2, 10, 22);
+  assert.ok(moons(plain, true) > 0);
+  assert.equal(moons(party, true), moons(plain, true));
+  assert.equal(moons(party, false), 0);
+  assert.equal(moons(at(2027, 9, 29, 22), true), 0, "and at Diwali, which is at the new moon");
 });

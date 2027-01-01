@@ -240,8 +240,9 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     own = part ? Math.abs(2 * part - 1) : 1,
     { lamps } = light,
     season = SEASONS[seasonOf(now)],
-    party = fireworksAt(now),
+    party = round || still ? null : fireworksAt(now), // Where nothing moves there are none, and the moon stays.
     day = landOn(now),
+    isMoonless = Boolean(party || day.isMoonless),
     from = -Math.ceil(wide / 2),
     to = -from,
     aside = asideIn(wide),
@@ -350,7 +351,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       }
     });
   yield;
-  if (orbs[hour] && !(hour === "night" && party)) {
+  if (orbs[hour] && !(hour === "night" && isMoonless)) {
     const [x, y, size, color] = orbs[hour];
     for (const [big, fill] of /** @type {[number, string][]} */ ([
       [size + 6, clear(hour === "night" ? light.rim : color, 0.04 * own)],
@@ -418,7 +419,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     });
   if (lamps > 0.05)
     one(back, clear(CITY_LIGHTS.white, lamps), (its) => its.put(ISLAND[0].x - aside, SEA - ISLAND[0].down));
-  if (hour === "night" && !party)
+  if (hour === "night" && !isMoonless)
     // The moon's own way over it.
     for (const [part, first, last] of [
       [0.34, 3, 9],
@@ -905,7 +906,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         ];
   yield;
   const fires =
-    isAlive && party && hour === "night"
+    party && hour === "night"
       ? fireworks(party)
           .map(({ x, up, down, color, ...one }) => ({
             ...one,

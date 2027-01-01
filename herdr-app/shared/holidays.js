@@ -11,7 +11,7 @@
 //   things        what stands there or hangs in the sky, by its name in tc-side/hills-feasts.js
 //   fireworks     after dark (fireworks.js), each pair a burst's own color and its tips'
 //   lights        the city's at night, from the left to the right
-//   moon          another one, as in ORBS in tc-side/hills-bay.js, or `isYoungMoon` for only its edge
+//   moon          another one, as in ORBS in tc-side/hills-bay.js, `isYoungMoon` for only its edge, or `isMoonless` for none
 //   hasSleigh     one goes over the hills after dark
 //   hasShower     a star falls every minute or two
 //
