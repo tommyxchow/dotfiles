@@ -205,6 +205,30 @@ test("the open docs start at the same place on the Docs page and over a doc, and
   assert.doesNotMatch(home(200), /Home/, "its icon alone in a narrow pane, or the last button runs over the edge");
 });
 
+test("in a narrow row over a doc Today's tile goes first and then how many need you, so Next and the menu are never cut off", () => {
+  host.reset();
+  const cx = { notify() {}, focus_handle: () => ({}), spawn() {}, timer: { every: () => ({}), after: () => ({}) } },
+    docs = [{ key: "a", title: "Invoices", name: "Invoices", on: true, kept: false, unsent: 0, asks: true }],
+    rows = ["a", "b"].map((key) => ({ key, title: key, why: "Needs you" })),
+    tools = { contents: null, beside: null, wide: null, font: "allo", read: false, done: null },
+    today = { on: false, phase: "day", news: false },
+    has = (width) => {
+      const bar = new PageBar(cx);
+      bar.width = width;
+      const row = bar.motion.drawing(cx, () =>
+        bar.draw(
+          dress(bar.motion.on(theme(), cx)),
+          { pane: "p1", tab: "t1" },
+          { page: "docs", docs, tools, today, pile: { rows, unread: 0, next: rows[1] } },
+          cx,
+        ),
+      );
+      return ["today-tab", "pile-button", "next-ask"].filter((id) => find(row, id)).join(" ");
+    },
+    steps = [...new Set(Array.from({ length: 260 }, (_, i) => has(440 - i)))];
+  assert.deepEqual(steps, ["today-tab pile-button next-ask", "pile-button next-ask", "next-ask"]);
+});
+
 test("in a narrow row Forward gives way first, then the page's word, then the way Home, and Home has no way to itself", () => {
   const left = (width, page = "docs") => {
       const fits = fitsIn(width, { page, word: 32, tools: 110 });

@@ -555,6 +555,32 @@ const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+
 // The pictures in a line, as their matches. Code spans are blanked at the same length, so one written as an example stays text.
 export const imagesIn = (line, spans = undefined) =>
   line.includes("![") && line.length < LONG ? [...blanked(line, spans).matchAll(IMAGE)] : [];
+// A table as it's drawn, and where `at` in its own text is there. A cell can't have a picture, and Herdr drew one as a "!" before its link, so
+// it's only the link, to press. A space stands for the "!", and one with no words gets NAMELESS, which moves what comes after it. A row at a
+// time, since `imagesIn` leaves a very long text alone and a lone backtick reaches no further than its row.
+const NAMELESS = "Image",
+  drawnTables = new WeakMap();
+export function drawnTable(block) {
+  if (!drawnTables.has(block)) {
+    const moved = []; // Where each one with no words begins them.
+    let start = 0;
+    const rows = block.text.split("\n").map((row) => {
+      const images = imagesIn(row);
+      for (const { index, 1: alt } of images) if (!alt) moved.push(start + index + 2);
+      start += row.length + 1;
+      return images.reduceRight(
+        (out, { index, 1: alt }) => `${out.slice(0, index)} [${alt ? "" : NAMELESS}${out.slice(index + 2)}`,
+        row,
+      );
+    });
+    const text = rows.join("\n");
+    drawnTables.set(block, {
+      block: text === block.text ? block : { ...block, text },
+      at: (at) => at + NAMELESS.length * moved.filter((one) => one <= at).length,
+    });
+  }
+  return drawnTables.get(block);
+}
 
 // A run of text as its paragraphs and list items, each with what is indented under it, since the
 // page sets the space between pieces and Herdr's own gaps are too tight to read by. HTML and link

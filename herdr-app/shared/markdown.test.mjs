@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inShort, quoteLink, frontBlock, pageOf, pieceLines, sectionIn } from "./markdown.js";
+import { drawnTable, inShort, quoteLink, frontBlock, pageOf, pieceLines, sectionIn } from "./markdown.js";
 import { under } from "../test/under.mjs";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
@@ -87,6 +87,28 @@ test("a picture on the web is a link, since opening a file fetches nothing, and 
       ["text", "`![x](https://example.com/b.png)`"],
     ],
   );
+});
+
+test("a picture in a table is drawn as a link, since a cell can't have one, and the table's text stays the file's", () => {
+  const file =
+      "| What | Before |\n| - | - |\n| Hills | ![Old](a.png) and ![](<b c.png>) end |\n| Code | `![x](a.png)` |",
+    [table] = pageOf(file).blocks,
+    { block, at } = drawnTable(table);
+  assert.equal(table.text, file);
+  assert.match(block.text, /\|  \[Old\]\(a\.png\) and  \[Image\]\(<b c\.png>\) end \|/);
+  assert.match(block.text, /`!\[x\]\(a\.png\)`/);
+  for (const word of ["What", "Old", "and", "end", "Code"])
+    assert.ok(block.text.slice(at(file.indexOf(word))).startsWith(word), word);
+  assert.equal(drawnTable(table).block, block, "the same one each draw");
+});
+
+test("every row of a long table has its pictures as links, whatever a row before it left open", () => {
+  const rows = Array.from({ length: 120 }, (_, i) => `| Row ${i} | ![](before-and-after-${i}.png) |`),
+    file = ["| What | A lone \` |", "| - | - |", ...rows, "| Last | and \` |"].join("\n"),
+    { block, at } = drawnTable({ kind: "table", text: file });
+  assert.ok(file.length > 4000);
+  assert.equal(block.text.includes("!["), false);
+  assert.ok(block.text.slice(at(file.indexOf("Last"))).startsWith("Last"));
 });
 
 test("a line of the file finds the piece it's drawn in", () => {

@@ -18,6 +18,7 @@ import {
   FILLER,
   isDraft,
   draftBlocks,
+  drawnTable,
   FEW_LINES,
 } from "./markdown.js";
 import { shortButton, textButton, toggleButton, switcher, switchPx } from "./buttons.js";
@@ -1395,10 +1396,12 @@ export function drawPiece(
           : loading
             ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
             : div()
+                .max_w(wide)
                 .px(16)
                 .text_size(typeSize.body)
                 .text_color(t.dim)
-                .child(pretty(noPicture(block.alt, block.src)));
+                // In a group its caption says which, and there's no room to say it twice.
+                .child(pretty(group && caption ? "Couldn't show this image." : noPicture(block.alt, block.src)));
     const under =
       caption &&
       copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(hears, said, caption, literal(caption)));
@@ -1504,17 +1507,19 @@ export function drawPiece(
           .children(was?.(placed, STRIP) ?? []),
       );
   }
-  const said = drawnAs(block.text);
+  const isTable = block.kind === "table",
+    { block: shows, at: inIt } = isTable ? drawnTable(block) : { block, at: null },
+    said = drawnAs(shows.text);
   const wide = block.kind !== "text",
     { size, line } = wide ? { size: typeSize.lead, line: readingLine } : readingBody(),
-    both = [...marks, ...found];
+    both = [...marks, ...found].map((mark) => (inIt ? [inIt(mark[0]), inIt(mark[1]), ...mark.slice(2)] : mark));
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
     : softMarks(t, id, said, both, { room: box.wide, size, line, font: reading }, was?.over);
-  const select = hears && exactly(hears, block.text, said),
+  const select = hears && exactly(hears, shows.text, said),
     old = soft.square.filter(([, , , look]) => look?.isGone);
   const text =
-    old.length && (block.kind === "table" || (old.length === 1 && (wide || soft.beside)))
+    old.length && (isTable || (old.length === 1 && (wide || soft.beside)))
       ? oldBlock(
           t,
           id,
@@ -1524,7 +1529,7 @@ export function drawPiece(
           onLink,
           old,
           crossed || 1,
-          block.kind === "table" ? block : null,
+          isTable ? shows : null,
           box.full || box.wide,
         )
       : markdown(id, said, soft.square, select, soft.clear).selectable(true).on_link_click(onLink);

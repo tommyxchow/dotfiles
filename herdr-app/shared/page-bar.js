@@ -122,6 +122,7 @@ export function fitsIn(width, { page, word, tools = 0, tabs = false }) {
     longer = Math.max(0, word - ICON),
     room = width - least;
   return {
+    all: room >= 0,
     home: home > 0 && room >= home,
     word: room >= home + longer,
     forward: room >= home + longer + TOOL + (tabs ? NARROW : 0),
@@ -291,7 +292,14 @@ export class PageBar {
         ? toggleButton(id, icon, on, tip, t, () => this.press(command))
         : iconButton(id, icon, !off, t, () => this.press(command), tip);
     const glyph = (name) => `${OWN}/${name}.svg`,
-      today = page.id === "docs" && bar.today,
+      // In a page so narrow that Next or the menu would run over its end, Today's tile goes first, and then how many need you: the list one
+      // press back has both.
+      piled = pile && doc ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0,
+      // Beside the × of a half, the row's end and the gap before it are the ×'s already (HALF).
+      hasRoom = (tools) =>
+        !doc || fitsIn(width, { page: page.id, word: 0, tools: tools - (half ? END + APART : 0) }).all,
+      counts = hasRoom(piled) || !nextStays(bar),
+      today = page.id === "docs" && hasRoom(TOOL + PINS_APART + piled) && bar.today,
       tabs = open.length > 0 && !(doc && width < BARE + (today ? TOOL : 0)),
       hasTabs = tabs || today;
     if (!tabs) {
@@ -306,7 +314,7 @@ export class PageBar {
     // What's in it is another list by then.
     if (this.pageMenu.open && this.ofDoc && !doc) this.pageMenu.setOpen(false, null);
     this.ofDoc = Boolean(doc);
-    if (this.pile.open && !(pile && doc)) this.pile.setOpen(false, null);
+    if (this.pile.open && !(pile && doc && counts)) this.pile.setOpen(false, null);
     if (!tabs) {
       if (this.list.open) this.list.setOpen(false, null);
       if (this.pinList.open) this.pinList.setOpen(false, null);
@@ -366,7 +374,7 @@ export class PageBar {
           e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
         )
         // Next has nothing after it that comes and goes, so it's under the pointer again on the next doc, whatever tools that one has.
-        .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar))))
+        .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar), counts)))
         // Every page has this one, so it's in the corner on each and never moves from one to another.
         .child(this.more(t, doc, bar.groups));
     const row = h_flex()
@@ -459,7 +467,7 @@ export class PageBar {
 
   // How many docs need you, which opens the pile of them, each with why it's where it is, and Next. Its rows stay as they were
   // while it's open, so none moves under the pointer. The red is only the dot, as everywhere.
-  needing(t, { rows, unread, next }, width, half, stays) {
+  needing(t, { rows, unread, next }, width, half, stays, counts = true) {
     if (!this.pile.open || !this.piled) this.piled = rows;
     const many = rows.length,
       was = this.piled,
@@ -491,44 +499,47 @@ export class PageBar {
       .items_center()
       .rounded(corner)
       .bg(key)
-      .child(
-        this.pile.render(
-          t,
-          face,
-          [
-            ...was.map((row, i) => ({
-              id: `pile-${row.key}`,
-              label: row.title,
-              under: under(row),
-              lead: lead(row.stopped),
-              here: row.on,
-              end: row.on ? "Open now" : null,
-              title: i ? null : title,
-              line: unread > 0 && i === was.length - 1,
-              action: () => {
-                if (!row.on) this.press(`next-ask=${row.key}`);
-              },
-            })),
-            ...(unread > 0
-              ? [
-                  {
-                    id: "pile-reading",
-                    label: div().text_color(t.muted).child(`${unread} more to read, nothing to answer`),
-                    mark: svg(`${OWN}/arrow-right.svg`).size(ICON).text_color(t.muted),
-                    action: () => this.press("reading"),
-                  },
-                ]
-              : []),
-          ],
-          {
-            width: Math.min(PILE, Math.max(width - (stays ? nextPx(width) : 0) - 2 * END - GAP, 240)),
-            align: "right",
-            tip: needing(many),
-            icon: countPx(many),
-          },
+      .when(counts, (e) =>
+        e.child(
+          this.pile.render(
+            t,
+            face,
+            [
+              ...was.map((row, i) => ({
+                id: `pile-${row.key}`,
+                label: row.title,
+                under: under(row),
+                lead: lead(row.stopped),
+                here: row.on,
+                end: row.on ? "Open now" : null,
+                title: i ? null : title,
+                line: unread > 0 && i === was.length - 1,
+                action: () => {
+                  if (!row.on) this.press(`next-ask=${row.key}`);
+                },
+              })),
+              ...(unread > 0
+                ? [
+                    {
+                      id: "pile-reading",
+                      label: div().text_color(t.muted).child(`${unread} more to read, nothing to answer`),
+                      mark: svg(`${OWN}/arrow-right.svg`).size(ICON).text_color(t.muted),
+                      action: () => this.press("reading"),
+                    },
+                  ]
+                : []),
+            ],
+            {
+              width: Math.min(PILE, Math.max(width - (stays ? nextPx(width) : 0) - 2 * END - GAP, 240)),
+              align: "right",
+              tip: needing(many),
+              icon: countPx(many),
+            },
+          ),
         ),
       )
-      .when(stays, (e) => e.child(div().w(1).h(14).flex_none().bg(line)).child(this.next(t, next, width)));
+      .when(stays && counts, (e) => e.child(div().w(1).h(14).flex_none().bg(line)))
+      .when(stays, (e) => e.child(this.next(t, next, width)));
   }
   // `to` is where it goes, or null, and then it's dim.
   next(t, to, width) {

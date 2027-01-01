@@ -35,6 +35,7 @@ const APART = 12, // Between two pictures on the track.
 const RING = 3, // What the ring of the one you're on takes on each side.
   TIGHT = 2,
   UNDER = 8;
+const BESIDE_LEAST = 150; // Of words beside the arrows, about 20 letters in a line.
 const ARROW = 32,
   MARK = 20, // A mark beside the arrows, with its gap.
   WORDS = 220, // What a picture's words keep at most beside the small ones.
@@ -464,7 +465,10 @@ export class Groups {
         : others.some(({ fresh }) => fresh)
           ? unreadDot(t)
           : null;
-    const wide = Math.min(column, room.wide - most - (strip ? strip + INSET : MARK) - 2 * INSET),
+    // In a narrow page the words would stand in a column of a word or two, with a long word under the arrows. So they go below those, as wide as the picture.
+    const beside = room.wide - most - (strip ? strip + INSET : MARK) - 2 * INSET,
+      isBelow = beside < BESIDE_LEAST && said.some(Boolean),
+      wide = Math.min(column, isBelow ? room.wide : beside),
       lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1))),
       row = strip ? SMALL + 2 * RING : ARROW;
     const named = (i) => (isVideo(doc.blocks[i]?.src) ? "video" : "image");
@@ -538,15 +542,23 @@ export class Groups {
     const foot = h_flex()
       .id(`foot-${key}`)
       .w(room.wide)
-      .h(Math.max(row, lines * LINE))
+      .h(isBelow ? row + lines * LINE : Math.max(row, lines * LINE))
       .mt(UNDER)
       .items_start()
+      .justify_end()
+      .relative()
       .cursor_default()
       .child(
         div()
-          .flex_1()
-          .min_w(0)
-          .pt(Math.max(0, Math.floor((row - lines * LINE) / 2))) // One line is level with the count.
+          .when(isBelow, (el) => el.absolute().left(0).top(row))
+          .when(
+            !isBelow,
+            (el) =>
+              el
+                .flex_1()
+                .min_w(0)
+                .pt(Math.max(0, Math.floor((row - lines * LINE) / 2))), // One line is level with the count.
+          )
           .text_size(TEXT)
           .line_height(`${LINE}px`)
           .children(words ? [div().w(wide).child(pretty(words))] : []),
