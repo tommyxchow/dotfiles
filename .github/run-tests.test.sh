@@ -404,6 +404,35 @@ git checkout -q b; echo 'exit 1' >>b/x.fixture.sh
 out=$(cd b && TEST_SECONDS="$tmp/seconds" bash "$run" touched); [ "$(ran)" = b/uses.test.sh ] || fail "and a suite that names a changed helper"
 git checkout -q b
 
+# 87ecc5cf2: the installer calls a linked PowerShell command only on Windows.
+mkdir -p bin
+echo 'true' >bin/leak-check.mjs
+echo 'true' >bin/another.mjs
+command=leak-check
+printf ': "$dir\\\\%s.ps1"\n' "$command" >install.test.sh
+printf ': "$dir\\\\%s.ps1"\n' wait-for >>install.test.sh
+echo 'echo "${1:-full}" > mode' >>install.test.sh
+echo ': "$dir\\another.ps1"' >second.test.sh
+git add bin install.test.sh second.test.sh && git commit -qm commands && git update-ref refs/remotes/origin/main HEAD
+echo '// new' >>bin/leak-check.mjs
+out=$(bash "$run" changed) && [ "$(ran)" = install.test.sh ] || fail "the installed name covers the Node command"
+echo 'echo more' >>a/two.test.sh
+printf '150 1 a/two.test.sh\n100 1 install.test.sh\n' >"$tmp/seconds"
+out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched) && [ "$(ran | sort)" = $'a/two.test.sh\ninstall.test.sh' ] || fail "Windows still checks the link beside a busy changed suite"
+[ "$(cat mode)" = --commands ] || fail "only the commands need a second run"
+echo 'true' >>install.test.sh
+out=$(bash "$run" touched) && [ "$(cat mode)" = full ] || fail "a changed suite still runs in full"
+git checkout -q install.test.sh
+git checkout -q a/two.test.sh bin/leak-check.mjs
+echo '// new' >>bin/another.mjs
+out=$(bash "$run" touched) && [ "$(ran)" = second.test.sh ] || fail "a second command selects only its own Windows caller"
+git checkout -q bin/another.mjs
+for command in wait-for {wait-for,node-command}.ps1; do
+  echo '# new' >"bin/$command"
+  out=$(bash "$run" touched) && [ "$(ran)" = install.test.sh ] || fail "$command selects the Windows installer checks"
+  rm "bin/$command"
+done
+
 wait "$files" || failed=1
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"
 exit "$failed"

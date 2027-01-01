@@ -258,6 +258,27 @@ test("a test file the push changes also runs on Windows, and its failure fails i
   assert.equal(seen.runs.at(-1).touched, true, "and so does a helper of tests");
 });
 
+test("a changed command alone starts Windows when a suite calls its PowerShell link", async (t) => {
+  const { mine, go, seen } = await setUp(t, {
+    parts: [
+      { ...passed, of: 2 },
+      { ...passed, of: 2 },
+      {
+        name: "part touched",
+        said: ["1 shell suites and 0 Node test files this push changes ran, and all passed."],
+      },
+    ],
+  });
+  commit(mine, "install.test.sh", String.raw`: "$dir\\example.ps1" "$dir\\wait-for.ps1"`);
+  for (const command of ["example.mjs", "wait-for", "wait-for.ps1", "node-command.ps1"]) {
+    git(mine, "push", "-q", "origin", "HEAD:main");
+    commit(mine, `bin/${command}`);
+    const result = await go();
+    assert.equal(seen.runs.at(-1).touched, true, command);
+    assert.equal(result.code, 0, result.out);
+  }
+});
+
 test("a failing test fails it, with what its part said and no other", async (t) => {
   const { go, left, seen } = await setUp(t, { parts: [passed, red] });
   const { code, out } = await go();

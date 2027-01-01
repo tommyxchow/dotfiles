@@ -16,6 +16,7 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactLog } from "../bin/leak-check.mjs";
+import { commandSuites } from "./command-suites.mjs";
 
 const REPO = "tommyxchow/dotfiles",
   // Only the public repo, as the pre-push hook knows it, except for SSH aliases.
@@ -131,7 +132,9 @@ export async function githubTests(
       what === "changed" && git("diff", "--name-only", "--no-renames", base.trim(), sha, "--", ".claude/hooks/"),
       // Which run on Windows too, or have a few that use them run there. Not the hooks', which all do when one changes.
       what === "changed" &&
-        names("*.test.sh", "*.test.mjs", "*/test/*.mjs", "*.fixture.mjs", "*.fixture.sh", ":!.claude/hooks"),
+        names("*.test.sh", "*.test.mjs", "*/test/*.mjs", "*.fixture.mjs", "*.fixture.sh", ":!.claude/hooks").then(
+          async (files) => files || commandSuites(await names("bin/*"), cwd),
+        ),
     ]);
     // Git keeps track of a branch it pushed, whatever that setting says.
     await git("update-ref", "-d", `refs/remotes/origin/${branch}`).catch(() => {});

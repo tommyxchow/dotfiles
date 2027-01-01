@@ -125,7 +125,9 @@ one() {
   takes_place "$1" # Before its time starts.
   trap '[ -z "$place" ] || rm -f "$place"' EXIT # Each suite has a shell of its own here, and this one is over with it, also when it's stopped.
   start=$SECONDS
-  limited "$SUITE_LIMIT" "$out/$name.hung" bash "$1" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
+  # A suite also selected in its own right always gets its full run.
+  if [ -n "$linked_only" ] && grep -Fxq -- "$1" <<<"$linked_only"; then set -- "$1" --commands; fi
+  limited "$SUITE_LIMIT" "$out/$name.hung" bash "$@" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
   : >"$out/$name.ran"
   {
     # What a passing suite wrote costs a session tokens and tells it nothing. GitHub folds it away, so there it stays. What it skipped still shows.
@@ -141,6 +143,7 @@ export room_script
 counted_from() { git rev-parse -q --verify "${BEFORE:-$(git merge-base origin/main HEAD)}^{commit}"; }
 
 changed=
+export linked_only=
 node_run=
 shell_tests='*.test.sh'
 if [ "$1" = hooks ]; then
@@ -175,6 +178,13 @@ elif [ "$1" = touched ]; then
   touched=$(quick <<<"$touched" | awk '(sum += /\.mjs$/ ? $2 / 2 : $2) <= 240 { print $3 }')
   long=$(grep -vxF "$touched" <<<"$all_touched")
   [ -z "$long" ] || { echo "too slow for here, so left to the full run:"; echo "$long"; }
+  # The Windows-only assertions are cheap on their own. Keep them even when the full suites fill the budget.
+  linked=$({ git diff --name-only --no-renames "$base" -- 'bin/*'; git ls-files -o --exclude-standard -- 'bin/*'; } |
+    node "$here/command-suites.mjs") || exit 1
+  if [ -n "$linked" ]; then
+    linked_only=$(grep -vxF "$touched" <<<"$linked")
+    touched=$(printf '%s\n' "$touched" "$linked" | grep . | sort -u)
+  fi
   [ -n "$touched" ] || { echo "no changed test file to run"; exit 0; }
   tests=$(grep '\.mjs$' <<<"$touched")
   [ -z "$tests" ] || { tests=$(timed <<<"$tests" | awk '{ print $3 }'); nodes "$out/node.tap" --test-concurrency=4 \
@@ -230,6 +240,10 @@ while IFS= read -r file; do
 done <<<"$changed"
 named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')
+if [ -n "$changed" ]; then
+  linked=$(node "$here/command-suites.mjs" <<<"$changed") || exit 1
+  named="$named"$'\n'"$linked"
+fi
 # As share reads them, in the order they run.
 ordered=$(git ls-files -co --exclude-standard "$shell_tests" | tr '\n' '\0' | xargs -0 wc -l |
   CHANGED=$changed NAMED=$named SECONDS_IN=$out/seconds awk '

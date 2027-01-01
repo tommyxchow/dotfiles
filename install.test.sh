@@ -24,6 +24,50 @@ git init -q "$repo" && git -C "$repo" remote add origin https://github.com/tommy
 
 . "$here/install-test-home.sh"
 
+# A change to a linked command needs this part on Windows even when the full suite runs on Linux.
+check_commands() {
+  command -v cygpath > /dev/null || return 0
+  cp -R "$here/bin" "$repo/"
+  out="$(install "$tmp/plain.gitconfig")" || fail "an install with the commands succeeds" "$out"
+  bin="$home/.local/bin"
+  for command in "$bin"/*; do
+    case "${command##*/}" in *.*) continue ;; esac
+    [ -e "$command.ps1" ] || [ -e "$command.cmd" ] || fail "PowerShell can run ${command##*/}" "$(ls "$bin")"
+  done
+  # powershell <script line>: what it prints, then its exit code.
+  powershell() { pwsh -NoProfile -NonInteractive -Command "$1; exit \$LASTEXITCODE" 2>&1 < /dev/null | tr -d '\r'; echo "exit ${PIPESTATUS[0]}"; }
+  dir="$(cygpath -w "$bin")"
+  got="$(powershell "& '$dir\\wait-for.ps1' 'http://127.0.0.1:1/?a=1&b=2' 1")"
+  [ "$got" = "$(printf 'not up after 1s\nexit 1')" ] || fail "wait-for takes a URL with an & in PowerShell and passes on its exit code" "$got"
+  got="$(powershell "'nothing private here' | & '$dir\\leak-check.ps1'")"
+  case "$got" in "leak-check: clean"*"exit 0") ;; *) fail "leak-check reads what PowerShell pipes to it" "$got" ;; esac
+  # A made-up host, in two parts so the leak check doesn't stop a push of this file over it.
+  host="github.quillfeather-corp"
+  got="$(powershell "'clone https://$host.com/x' | & '$dir\\leak-check.ps1'")"
+  # It says what kind of thing it found and where, never the name itself.
+  case "$got" in *quillfeather*) fail "leak-check keeps the name it found out of what it prints" "$got" ;; *"stdin:1  git host"*"exit 1") ;; *) fail "leak-check flags what PowerShell pipes to it" "$got" ;; esac
+}
+
+# The second account's command is only on a computer that has one. What's there and isn't this repo's stays.
+check_second_account() {
+  local home="$tmp/accounts" second="$tmp/accounts/.local/bin/claude2"
+  cp "$here/bin/claude2" "$here/bin/claude2.ps1" "$repo/bin/"
+  mkdir -p "$home/AppData/Roaming" "$home/AppData/Local" "$home/.claude2"
+  out="$(install "$tmp/plain.gitconfig")" || fail "an install with a second account succeeds" "$out"
+  [ "$second" -ef "$repo/bin/claude2" ] || fail "claude2 is linked where the second account is" "$out"
+  ! command -v cygpath > /dev/null || [ "$second.ps1" -ef "$repo/bin/claude2.ps1" ] || fail "claude2 is linked for PowerShell too" "$out"
+  rm -r "$home/.claude2"
+  out="$(install "$tmp/plain.gitconfig")" || fail "an install with one account succeeds" "$out"
+  [ ! -L "$second" ] && [ ! -L "$second.ps1" ] || fail "without the second account, its command goes" "$out"
+  echo mine > "$second"
+  out="$(install "$tmp/plain.gitconfig")" && [ "$(cat "$second")" = mine ] || fail "a claude2 that isn't this repo's stays" "$out"
+}
+if [ "$1" = --commands ]; then
+  check_second_account
+  check_commands
+  exit "$failed"
+fi
+
 # PATH without the folders that hold a herdr-app.
 no_herdr="$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r folder; do [ -e "$folder/herdr-app" ] || [ -e "$folder/herdr-app.exe" ] || [ -e "$folder/herdr-app.cmd" ] || printf '%s:' "$folder"; done)"
 finished() { [ "$(printf '%s\n' "$1" | tail -n 1)" = "Done." ]; }
@@ -112,21 +156,7 @@ out="$(install "$tmp/plain.gitconfig")" || fail "an install through a linked fol
   fail "the repo's own file is left as it is" "$(ls -la "$repo/opencode")"
 rm -f "$config" && install "$tmp/plain.gitconfig" >/dev/null
 
-# The second account's command is only on a computer that has one. What's there and isn't this repo's stays.
-cp "$here/bin/claude2" "$here/bin/claude2.ps1" "$repo/bin/"
-one_home="$home"
-home="$tmp/accounts"
-mkdir -p "$home/AppData/Roaming" "$home/AppData/Local" "$home/.claude2"
-second="$home/.local/bin/claude2"
-out="$(install "$tmp/plain.gitconfig")" || fail "an install with a second account succeeds" "$out"
-[ "$second" -ef "$repo/bin/claude2" ] || fail "claude2 is linked where the second account is" "$out"
-! command -v cygpath > /dev/null || [ "$second.ps1" -ef "$repo/bin/claude2.ps1" ] || fail "claude2 is linked for PowerShell too" "$out"
-rm -r "$home/.claude2"
-out="$(install "$tmp/plain.gitconfig")" || fail "an install with one account succeeds" "$out"
-[ ! -L "$second" ] && [ ! -L "$second.ps1" ] || fail "without the second account, its command goes" "$out"
-echo mine > "$second"
-out="$(install "$tmp/plain.gitconfig")" && [ "$(cat "$second")" = mine ] || fail "a claude2 that isn't this repo's stays" "$out"
-home="$one_home"
+check_second_account
 
 # npm's own settings file can hold a sign-in, so the wait is added to it, once, and only by an npm that knows it.
 mkdir "$tmp/npm"
@@ -166,27 +196,7 @@ rm "$home/pnpm-version"
 
 # On Windows, PowerShell opens a "Pick an app" box for a command with no extension, so each one has a
 # .ps1 or .cmd beside it. The box must never open here, so these run by their full .ps1 name.
-if command -v cygpath > /dev/null; then
-  cp -R "$here/bin" "$repo/"
-  out="$(install "$tmp/plain.gitconfig")" || fail "an install with the commands succeeds" "$out"
-  bin="$home/.local/bin"
-  for command in "$bin"/*; do
-    case "${command##*/}" in *.*) continue ;; esac
-    [ -e "$command.ps1" ] || [ -e "$command.cmd" ] || fail "PowerShell can run ${command##*/}" "$(ls "$bin")"
-  done
-  # powershell <script line>: what it prints, then its exit code.
-  powershell() { pwsh -NoProfile -NonInteractive -Command "$1; exit \$LASTEXITCODE" 2>&1 < /dev/null | tr -d '\r'; echo "exit ${PIPESTATUS[0]}"; }
-  dir="$(cygpath -w "$bin")"
-  got="$(powershell "& '$dir\\wait-for.ps1' 'http://127.0.0.1:1/?a=1&b=2' 1")"
-  [ "$got" = "$(printf 'not up after 1s\nexit 1')" ] || fail "wait-for takes a URL with an & in PowerShell and passes on its exit code" "$got"
-  got="$(powershell "'nothing private here' | & '$dir\\leak-check.ps1'")"
-  case "$got" in "leak-check: clean"*"exit 0") ;; *) fail "leak-check reads what PowerShell pipes to it" "$got" ;; esac
-  # A made-up host, in two parts so the leak check doesn't stop a push of this file over it.
-  host="github.quillfeather-corp"
-  got="$(powershell "'clone https://$host.com/x' | & '$dir\\leak-check.ps1'")"
-  # It says what kind of thing it found and where, never the name itself.
-  case "$got" in *quillfeather*) fail "leak-check keeps the name it found out of what it prints" "$got" ;; *"stdin:1  git host"*"exit 1") ;; *) fail "leak-check flags what PowerShell pipes to it" "$got" ;; esac
-fi
+check_commands
 
 # The same for a folder, which mv would put inside the older one.
 mkdir -p "$repo/plugins/tc/skills/demo" "$home/.claude/skills"

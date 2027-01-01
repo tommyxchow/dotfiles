@@ -142,6 +142,23 @@ test("listing the root to find the checkout doesn't cover every file", () => {
   assert.deepEqual(covers("unrelated.js"), []);
 });
 
+test("b5688218c: a linked checkout runs the scripts in a list by their assembled names", () => {
+  const { put, covers } = repo();
+  for (const script of ["check-themes", "settle", "label"]) put(`app/${script}.mjs`, "");
+  put(
+    "app/linked-checkout.test.mjs",
+    [
+      'const label = "label";',
+      'for (const name of ["set-keys", "make-layout", "check-themes", "settle"]) {',
+      '  const ran = spawnSync(process.execPath, [join(link, `${name}.mjs`)], { encoding: "utf8" });',
+      "}",
+    ].join("\n"),
+  );
+  for (const script of ["check-themes", "settle"])
+    assert.deepEqual(covers(`app/${script}.mjs`, "--steps"), ["1 app/linked-checkout.test.mjs"]);
+  assert.deepEqual(covers("app/label.mjs"), []);
+});
+
 test("Git patterns can be relative to the folder where a test runs", () => {
   const { put, covers } = repo();
   put("app/mods/x/main.js", "");

@@ -43,6 +43,19 @@ function codeOf(file) {
     })
     .join("\n");
 }
+// A loop can build the filename after choosing the command, as when testing a linked checkout.
+function assembled(text) {
+  const names = [];
+  for (const [, variable, list, body] of text.matchAll(
+    /for\s*\(\s*const\s+(\w+)\s+of\s+\[([^\]]*)\]\s*\)\s*([^;]*)/g,
+  )) {
+    for (const [, key, extension] of body.matchAll(/\$\{(\w+)\}\.(mjs|js|sh|ps1)\b/g)) {
+      if (variable !== key) continue;
+      for (const [, stem] of list.matchAll(/["'`]([\w.-]+)["'`]/g)) names.push(`${stem}.${extension}`);
+    }
+  }
+  return names;
+}
 const links = new Map();
 const linksOf = (file) => {
   if (!links.has(file)) {
@@ -74,7 +87,10 @@ const linksOf = (file) => {
         },
       );
     links.set(file, {
-      direct: [...text.matchAll(QUOTED)].flatMap(([, , name]) => named(file, name)),
+      direct: [...text.matchAll(QUOTED)]
+        .map(([, , name]) => name)
+        .concat(assembled(text))
+        .flatMap((name) => named(file, name)),
       scans: [...beside, ...globbed, ...listed],
     });
   }
