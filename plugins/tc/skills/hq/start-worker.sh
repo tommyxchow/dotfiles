@@ -339,6 +339,29 @@ fi
 exec 4< <(git -C "${folder:-$main}" config --get-regexp '^remote\..*\.(push)?url$' 2>/dev/null; echo "exit $?")
 reserve
 
+# Even a failed checkout hook can leave work. Check ignored files too: Git's
+# ordinary worktree removal would take those with it. Never force a removal.
+undo_checkout() {
+  local dirty
+  [ -n "$made" ] || return
+  # A failed filter can leave just our branch. Git may already have
+  # removed the checkout, or left the empty directory we gave it.
+  if [ "${1:-}" = incomplete ] && [ ! -L "$folder" ] &&
+     { [ ! -e "$folder" ] ||
+       { [ -n "$owned" ] && [ "$owned" != 0 ] &&
+         [ "$(ls -di "$folder" 2>/dev/null | awk '{print $1}')" = "$owned" ] &&
+         rmdir "$folder" 2>/dev/null; }; } &&
+     git -C "$main" update-ref -d "refs/heads/$branch" "$tip"; then return; fi
+  if [ -n "$owned" ] && [ "$owned" != 0 ] && [ -f "$folder/.git" ] &&
+     [ "$(ls -di "$folder" 2>/dev/null | awk '{print $1}')" = "$owned" ] &&
+     [ "$(git -C "$folder" symbolic-ref HEAD)" = "refs/heads/$branch" ] &&
+     [ "$(git -C "$folder" rev-parse HEAD)" = "$tip" ] &&
+     dirty=$(git -C "$folder" status --porcelain --ignored --untracked-files=all) && [ -z "$dirty" ] &&
+     git -C "$main" worktree remove "$folder" &&
+     git -C "$main" update-ref -d "refs/heads/$branch" "$tip"; then return; fi
+  left="; check $folder and the branch $branch before trying again"
+}
+made="" wrote="" made_dir="" session=""
 if [ -z "$folder" ]; then
   if [ -z "$branch" ]; then
     user=$(github_user)
@@ -363,17 +386,24 @@ if [ -z "$folder" ]; then
       stop "$from changes ${changed//$'\n'/, }, which would run at once. Unless it's a branch Tommy's own sessions made, have Tommy read those first. Then start it with --hooks"
   fi
   folder="$HOME/.herdr/worktrees/${main##*/}/$(printf '%s' "$branch" | tr / -)"
-  # git makes the branch before it looks at the folder, so both are checked first
-  # and a branch left by a failure is this run's own.
+  git check-ref-format "refs/heads/$branch" || stop "couldn't make the worktree: invalid branch name"
+  tip=$(git -C "$main" rev-parse --verify --end-of-options "$from^{commit}" 2>/dev/null) || stop "couldn't make the worktree from $from"
   ! git -C "$main" show-ref -q --verify "refs/heads/$branch" || stop "couldn't make the worktree: the branch $branch is already there"
-  [ ! -d "$folder" ] || [ -z "$(ls -A "$folder")" ] || stop "couldn't make the worktree: $folder is already there and holds files"
-  why=$(git -C "$main" worktree add -q --no-track "$folder" -b "$branch" "$from" 2>&1) || {
-    # A repo's own checkout hook can fail after the worktree is made.
-    [ "$(git -C "$folder" branch --show-current 2>/dev/null)" != "$branch" ] || git -C "$main" worktree remove --force "$folder" >/dev/null 2>&1
-    git -C "$main" branch -q -D "$branch" >/dev/null 2>&1
-    stop "couldn't make the worktree: ${why:-git gave no reason, so a post-checkout hook may have failed}"
+  owned=""
+  if mkdir -p "${folder%/*}" && mkdir "$folder" 2>/dev/null; then
+    owned=$(ls -di "$folder" | awk '{print $1}')
+  elif [ ! -d "$folder" ] || [ -L "$folder" ] || ! inside=$(ls -A "$folder") || [ -n "$inside" ]; then
+    stop "couldn't make the worktree: check whether $folder holds files or is unavailable"
+  fi
+  why=$(git -C "$main" branch --no-track -- "$branch" "$tip" 2>&1) || {
+    [ -z "$owned" ] || rmdir "$folder" 2>/dev/null
+    stop "couldn't make the worktree: $why"
   }
   made=1
+  why=$(git -C "$main" worktree add -q "$folder" "$branch" 2>&1) || {
+    undo_checkout incomplete
+    stop "couldn't make the worktree: ${why:-git gave no reason, so a post-checkout hook may have failed}$left"
+  }
 fi
 
 # Archive older closes under the name and date that day.mjs reads.
@@ -384,14 +414,19 @@ if [ -f "$state/closes/$name.md" ]; then
 fi
 
 # Prepare the doc before the worker's card appears.
-doc="$HOME/docs/$subject/$doc_name" wrote="" made_dir=""
+doc="$HOME/docs/$subject/$doc_name"
 if [ -e "$doc" ]; then
   about="It has what an earlier session wrote on this subject, so read it first and carry it on."
 else
-  [ -d "$HOME/docs/$subject" ] || made_dir=1
-  mkdir -p "$HOME/docs/$subject" && printf '# %s\n\nVerdict: good, nothing for you: with HQ, just started\n\n## Where it stands\n\nJust started, reading what you asked for.\n\n**Why you have this:** HQ started `%s` on this at %s.\n\n## Details\n\nNothing here yet.\n' \
-    "$goal" "$name" "$(LC_ALL=C date '+%I:%M%p' | sed 's/^0//' | tr '[:upper:]' '[:lower:]')" >"$doc" && wrote=1
-  about="It only says that you just started."
+  mkdir -p "$HOME/docs" && mkdir "$HOME/docs/$subject" 2>/dev/null && made_dir=1
+  initial=$(printf '# %s\n\nVerdict: good, nothing for you: with HQ, just started\n\n## Where it stands\n\nJust started, reading what you asked for.\n\n**Why you have this:** HQ started `%s` on this at %s.\n\n## Details\n\nNothing here yet.\n' \
+    "$goal" "$name" "$(LC_ALL=C date '+%I:%M%p' | sed 's/^0//' | tr '[:upper:]' '[:lower:]')")
+  if (set -C; printf '%s\n' "$initial" >"$doc"); then
+    wrote=$(ls -di "$doc" | awk '{print $1}')
+    about="It only says that you just started."
+  else
+    about="Read it first and carry it on."
+  fi
 fi
 if [ ! -f "$doc" ]; then
   echo "start-worker: couldn't make $doc, so $name starts without a doc" >&2
@@ -500,16 +535,12 @@ settings="{\"remoteControlAtStartup\":false,\"permissions\":{\"denyInsteadOfProm
 labels=(--label "tc.goal=$goal")
 [ -z "$made" ] || labels+=(--label tc.step=plan)
 [ ! -f "$doc" ] || labels+=(--label "tc.plan=~/docs/$subject/$doc_name")
-# Only what this run made, so a second try can use the name. No worker ran there,
-# so any file in it is a checkout hook's.
 undo() {
-  local try=0
-  if [ -n "$made" ]; then
-    until git -C "$main" worktree remove --force "$folder" >/dev/null 2>&1 || [ "$((try += 1))" -ge 5 ]; do sleep 1; done
-    git -C "$main" branch -q -D "$branch" >/dev/null 2>&1 || left="; still there: $folder and the branch $branch, so clear both before you try again"
+  undo_checkout
+  if [ -n "$wrote" ] && [ "$wrote" != 0 ] && [ -f "$doc" ] && [ ! -L "$doc" ] &&
+     [ "$(ls -di "$doc" | awk '{print $1}')" = "$wrote" ] && printf '%s\n' "$initial" | cmp -s - "$doc"; then
+    rm "$doc" && { [ -z "$made_dir" ] || rmdir "$HOME/docs/$subject" 2>/dev/null; }
   fi
-  [ -z "$wrote" ] || rm -f "$doc"
-  [ -z "$made_dir" ] || rmdir "$HOME/docs/$subject" 2>/dev/null
 }
 # Git Bash would rewrite what looks like a path in the words and the settings.
 asis() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$@"; }
@@ -520,8 +551,21 @@ if [ -n "$opencode" ]; then
   # where the window didn't open.
   body=$(asis jq -nc --arg p "${opencode%%/*}" --arg m "${opencode#*/}" --arg v "$effort" --arg d "$folder" --arg plan "$plan" \
     '{model: {providerID: $p, id: $m, variant: $v}, location: {directory: $d}} + (if $plan == "1" then {agent: "plan"} else {} end)')
-  session=$(asis opencode api session.create -d "$body" 2>"$errors" </dev/null | jq -r '.data.id // empty' 2>/dev/null | tr -d '\r')
-  [ -n "$session" ] || { why=$(cat "$errors"); rm -f "$errors"; undo; stop "OpenCode didn't make its session: ${why:-it gave no reason}$left"; }
+  reply=$(asis opencode api session.create -d "$body" 2>"$errors" </dev/null)
+  result=$?
+  session=$(jq -rs 'select(length == 1) | .[0].data.id | strings | select(test("^ses_[A-Za-z0-9_-]+$"))' <<<"$reply" 2>/dev/null | tr -d '\r')
+  if [ "$result" != 0 ] || [ -z "$session" ]; then
+    why=$(head -c 320 "$errors")
+    rm -f "$errors"
+    # OpenCode gives the validation error on stdout and the HTTP status on stderr.
+    if [ "$result" != 0 ] && [[ $why = "HTTP 400 Bad Request"* ]] &&
+       jq -es 'length == 1 and .[0]._tag == "InvalidRequestError" and (.[0].data.id == null)' <<<"$reply" >/dev/null 2>&1; then
+      undo
+      stop "OpenCode refused session creation: ${reply:0:320}$left"
+    fi
+    why=${why:-$reply}
+    stop "OpenCode didn't confirm session creation. Look for $name in $folder before trying again. Kept $doc.${why:+ ${why:0:320}}" 4
+  fi
   program=$(command -v env)
   [ -z "$windows" ] || program=$(cygpath -m "$program")
   started=$(asis hc run --bg --json --outlive-parent --no-notify --name "$name" --cwd "$folder" "${labels[@]}" \
@@ -534,13 +578,19 @@ else
     claude --name "$name" --disallowedTools "$off" --settings "$settings" \
     --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)
 fi
-address=$(printf '%s' "$started" | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
-started="$started $(cat "$errors")"
+result=$?
+address=$(printf '%s' "$started" | jq -r '.address | strings | select(test("^t[a-z0-9]+$"))' 2>/dev/null | tr -d '\r')
+refused=""
+if [ "$result" != 0 ] && [ -z "$started" ] && jq -es 'length == 1 and .[0].error.kind == "spawn_failed"' "$errors" >/dev/null 2>&1; then
+  refused=1
+fi
+why=$(head -c 320 "$errors")
+why=${why:-${started:0:320}}
 rm -f "$errors"
 # A worker that did start keeps its worktree, whatever hc printed.
 [ -n "$address" ] || address=$(address_of_name)
 # An unanswered start may have succeeded. A definite refusal leaves the next start free.
-if [ "$address" != none ]; then
+if [ "$address" != none ] || [ -z "$refused" ]; then
   # OpenCode has no Claude name to wait for.
   if [ -n "$opencode" ]; then record_start ""; else record_start "$name"; fi
 fi
@@ -553,29 +603,25 @@ on_schedule() {
 }
 unsent=""
 [ -z "$session" ] || unsent=", and its brief wasn't sent to session $session"
-[ -n "$address" ] || stop "hc didn't say whether it started$unsent, so look for $name before you try again: $started" 4
-if [ "$address" = none ]; then
+if [ "$address" = none ] && [ -n "$refused" ]; then
   undo
-  stop "hc didn't start it: $started$left"
+  stop "hc refused to start $name$unsent$left${why:+: $why}"
 fi
+[ -n "$address" ] && [ "$address" != none ] ||
+  stop "hc didn't say whether it started$unsent. Look for $name with hc ls --all before trying again. Kept $folder and $doc.${why:+ $why}" 4
 
 if [ -n "$opencode" ]; then
-  # Ends a start whose brief went nowhere, and says why.
-  abandon() {
-    hc kill "$address" >/dev/null 2>&1 </dev/null
-    hc rm "$address" >/dev/null 2>&1 </dev/null
-    asis opencode api session.remove --param "sessionID=$session" >/dev/null 2>&1 </dev/null
-    undo
-    stop "$1$left"
+  unknown_start() {
+    stop "$1 Check $name with hc get $address and look in session $session before another start. Kept $folder and $doc." 4
   }
-  # Mini that can't start is gone within a moment. Two seconds is a guess.
-  sleep 2
-  state_now=$(hc get "$address" --json 2>/dev/null </dev/null | jq -r '.state // empty' 2>/dev/null | tr -d '\r')
-  [ "$state_now" = live ] || abandon "OpenCode's window closed as it opened, so its brief wasn't sent"
+  # Bound each read as well as the whole wait. A recycled address or a
+  # different session with this name isn't the Mini we opened.
+  node "$here/mini-ready.mjs" "$address" "$name" "$session" "$BASH" "$(command -v hc)" </dev/null ||
+    unknown_start "Couldn't verify OpenCode's window. No brief sent."
   text=$(printf '<hc from="hq">\n%s\n</hc>' "$message")
-  body=$(asis jq -nc --arg t "$text" '{text: $t}')
-  why=$(asis opencode api session.prompt --param "sessionID=$session" -d "$body" 2>&1 </dev/null) ||
-    abandon "OpenCode didn't take the brief: ${why:0:500}"
+  body=$(asis jq -nc --arg t "$text" '{text: $t}') || unknown_start "Couldn't prepare the brief."
+  asis opencode api session.prompt --param "sessionID=$session" -d "$body" >/dev/null 2>&1 </dev/null ||
+    unknown_start "The brief may have arrived."
   # So a build or a test it runs gives way to the window Tommy is using. Its server runs them, not the window.
   [ -z "$windows" ] || powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$here/lower-opencode.ps1")" </dev/null >/dev/null 2>&1 ||
     echo "start-worker: $address runs, but its priority couldn't be lowered" >&2

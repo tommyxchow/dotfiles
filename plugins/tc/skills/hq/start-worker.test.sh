@@ -23,7 +23,17 @@ case "$1" in
     [ ! -f "$FAKE/terminals" ] || { cat "$FAKE/terminals"; exit 0; }
     if [ -f "$FAKE/run.odd" ] && [ -f "$FAKE/run" ]; then echo '{"terminals": [{"address": "t8", "name": "odd"}]}'
     else echo '{"terminals": [{"address": "t1", "name": "taken"}]}'; fi ;;
-  get) if [ -f "$FAKE/gone" ]; then echo '{"state": "finished"}'; else echo '{"pid": 4242, "state": "live"}'; fi ;;
+  get)
+    if [ -f "$FAKE/gone" ] && node -e 'process.exit(Date.now() - require("node:fs").statSync(process.argv[1]).mtimeMs >= 1000 ? 0 : 1)' "$FAKE/run"; then
+      echo '{"state":"finished"}'
+      exit
+    fi
+    if [ -f "$FAKE/delayed" ]; then rm "$FAKE/delayed"; exit 1; fi
+    [ ! -f "$FAKE/unreadable" ] || exit 1
+    session=ses_1
+    [ ! -f "$FAKE/reused" ] || session=ses_other
+    name=$(awk '/^--name$/{getline; print; exit}' "$FAKE/run")
+    echo "{\"pid\":4242,\"state\":\"live\",\"address\":\"t9\",\"name\":\"$name\",\"argv\":[\"opencode\",\"mini\",\"-s\",\"$session\"]}" ;;
   kill | rm) echo "$1 $2" >>"$FAKE/ended" ;;
   run)
     if [ -d "$HOME/.local/state/hq/starting" ]; then touch "$FAKE/reserved"; fi
@@ -35,7 +45,13 @@ case "$1" in
     fi
     nl=$'\n'
     for word in "$@"; do printf '%s\n' "${word//$nl/|}"; done >"$FAKE/run"
-    [ ! -f "$FAKE/run.fails" ] || { echo "no core"; exit 1; }
+    [ ! -f "$FAKE/run.lost" ] || { printf 'connection reset %0500d end-of-error\n' 0 >&2; exit 1; }
+    [ ! -f "$FAKE/run.edited" ] || echo new >"$HOME/docs/edited/plan.md"
+    if [ -f "$FAKE/run.committed" ]; then
+      unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
+      git -C "$HOME/.herdr/worktrees/app/me-ahead" commit -q --allow-empty -m saved
+    fi
+    [ ! -f "$FAKE/run.fails" ] || { echo '{"error":{"kind":"spawn_failed"}}' >&2; exit 1; }
     echo "a note" >&2
     [ ! -f "$FAKE/run.odd" ] || { echo "not json"; exit 0; }
     echo '{"address": "t9"}' ;;
@@ -501,6 +517,20 @@ trust "$(printf '%s/' "$main" | tr '/a-z' '\\A-Z')" true
 start spelled "$tmp/brief.md" high g
 [ "$code" = 0 ] || fail "trust counts in any case and with either slash: $said"
 
+# A required filter can fail before Git has finished making the worktree.
+echo contents >"$tmp/app/filtered"
+git -C "$tmp/app" add filtered && git -C "$tmp/app" commit -q -m filtered || exit 1
+mkdir -p "$tmp/app/.git/info"
+echo "filtered filter=broken" >"$tmp/app/.git/info/attributes"
+GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=filter.broken.smudge GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=filter.broken.required GIT_CONFIG_VALUE_1=true \
+  start --from HEAD filtered "$tmp/brief.md" high g
+[[ $code = 1 && $said = *smudge* && ! $ran ]] || fail "a broken smudge filter stops the checkout: $said"
+[ ! -e "$worktrees/me-filtered" ] && ! git -C "$tmp/app" show-ref -q --verify refs/heads/me/filtered || fail "a failed filter leaves no branch or folder: $said"
+rm "$tmp/app/.git/info/attributes"
+start --from HEAD filtered "$tmp/brief.md" high g
+[[ $code = 0 && -f "$worktrees/me-filtered/filtered" ]] || fail "the same start works once the filter is fixed: $said"
+
 # A checkout hook can fail once the worktree is there, or leave a file in it.
 hook="$tmp/app/.git/hooks/post-checkout"
 mkdir -p "${hook%/*}" && printf '#!/bin/sh\nexit 1\n' >"$hook" && chmod +x "$hook"
@@ -509,9 +539,30 @@ refused 1 "post-checkout hook" "a failing checkout hook" new "$tmp/brief.md" hig
 printf '#!/bin/sh\necho x >made-by-hook\n' >"$hook"
 touch "$tmp/run.fails"
 start new "$tmp/brief.md" high g
-[ "$code" = 1 ] && [ ! -e "$worktrees/me-new" ] && ! git -C "$tmp/app" rev-parse -q --verify me/new >/dev/null || fail "a start hc refuses leaves no worktree or branch: $said"
+[ "$code" = 1 ] && [ -f "$worktrees/me-new/made-by-hook" ] && git -C "$tmp/app" show-ref -q --verify refs/heads/me/new || fail "refusal keeps work added during checkout: $said"
+rm "$hook"
+touch "$tmp/run.edited"
+start edited "$tmp/brief.md" high g
+[ "$code" = 1 ] && [ ! -e "$worktrees/me-edited" ] && ! git -C "$tmp/app" show-ref -q --verify refs/heads/me/edited && grep -qx new "$HOME/docs/edited/plan.md" || fail "a definite refusal undoes only the unchanged checkout: $said"
+rm "$tmp/run.edited"
+touch "$tmp/run.committed"
+start ahead "$tmp/brief.md" high g
+[ "$code" = 1 ] && [ "$(git -C "$worktrees/me-ahead" log -1 --format=%s)" = saved ] || fail "a clean checkout with a new commit stays: $said"
+rm "$tmp/run.committed" "$tmp/run.fails"
+touch "$tmp/run.lost"
+start missing "$tmp/brief.md" high g
+[ "$code" = 4 ] && [ -d "$worktrees/me-missing" ] && [ -f "$HOME/docs/missing/plan.md" ] || fail "an empty list after a disconnect proves nothing: $code $said"
+[[ $said = *"connection reset"* && $said != *end-of-error* ]] || fail "a launch failure shows only the start of the error: $said"
+rm "$tmp/run.lost"
+mkdir "$worktrees/me-empty"
+start empty "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ -f "$worktrees/me-empty/.git" ] || fail "an existing empty worktree folder is usable: $said"
+mkdir "$worktrees/me-borrowed"
+touch "$tmp/run.fails"
+start borrowed "$tmp/brief.md" high g
+[ "$code" = 1 ] && [ -n "$ran" ] && [ -d "$worktrees/me-borrowed" ] && [ ! -e "$HOME/docs/borrowed/plan.md" ] || fail "a refusal leaves a pre-existing folder in place: $said"
+rm "$tmp/run.fails"
 
-rm "$tmp/run.fails" "$hook"
 touch "$tmp/run.odd"
 start odd "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t8 ] && [ -d "$worktrees/me-odd" ] || fail "a worker that runs is found by name when hc's answer can't be read: $said"
@@ -659,8 +710,22 @@ rm -r "${folders[@]}" "$tmp/terminals"
 fake opencode <<'EOF'
 #!/bin/bash
 case "$2" in
-  session.create) printf '%s\n' "$4" >"$FAKE/oc.create"; [ ! -f "$FAKE/oc.fails" ] || exit 1; echo '{"data": {"id": "ses_1"}}' ;;
-  session.prompt) [ ! -f "$FAKE/oc.locks" ] || { unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL; git -C "$FAKE/app" worktree lock "$HOME/.herdr/worktrees/app/me-held"; exit 1; }; [ ! -f "$FAKE/oc.refuses" ] || { echo "model not found"; exit 1; }; printf '%s\n' "$6" >"$FAKE/oc.prompt" ;;
+  session.create)
+    printf '%s\n' "$4" >"$FAKE/oc.create"
+    if [ -f "$FAKE/oc.refused" ]; then
+      echo '{"_tag":"InvalidRequestError","message":"invalid model","kind":"Body"}'
+      echo 'HTTP 400 Bad Request' >&2
+      exit 1
+    fi
+    [ ! -f "$FAKE/oc.fails" ] || { printf 'lost response %0500d end-of-error\n' 0 >&2; exit 1; }
+    echo '{"data": {"id": "ses_1"}}' ;;
+  session.prompt)
+    printf '%s\n' "$6" >>"$FAKE/oc.prompt"
+    if [ -f "$FAKE/lost" ]; then
+      echo work >"$HOME/.herdr/worktrees/app/me-lost/file"
+      echo updated >"$HOME/docs/lost/plan.md"
+      exit 1
+    fi ;;
   session.remove) echo "$4" >>"$FAKE/oc.removed" ;;
 esac
 EOF
@@ -670,6 +735,7 @@ start --in "$tmp/app" --opencode maker/model-x mini "$tmp/brief.md" medium "g"
 : >"$HOME/.local/state/hq/builders.md"
 start --in "$tmp/app" --opencode model-x mini "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [ -z "$ran" ] || fail "a model is named with its provider: $code $said"
+touch "$tmp/delayed"
 HC_TERMINAL_ID=t77 start --opencode maker/model-x mini "$tmp/brief.md" medium "The menu opens"
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "an OpenCode worker starts: $code $said"
 [[ "$said" = *ses_1* ]] || fail "HQ is told the session id: $said"
@@ -686,14 +752,24 @@ case "$(uname -s)" in
 esac
 : >"$tmp/oc.fails"
 start --opencode maker/model-x nope "$tmp/brief.md" medium "g"
-[ "$code" = 1 ] && [ -z "$ran" ] && [ ! -e "$worktrees/me-nope" ] && [ -z "$(git -C "$tmp/app" branch --list me/nope)" ] || fail "a session OpenCode refuses leaves nothing behind: $code $said"
+[ "$code" = 4 ] && [ -z "$ran" ] && [ -d "$worktrees/me-nope" ] && [ -f "$HOME/docs/nope/plan.md" ] || fail "a lost session creation reply leaves the checkout alone: $code $said"
+[[ $said = *"lost response"* && $said != *end-of-error* ]] || fail "session creation shows only the start of the error: $said"
 rm "$tmp/oc.fails"
-# A window that closed at once, or a brief OpenCode refuses, leaves nothing that works unseen.
-for how in gone oc.refuses; do
+touch "$tmp/oc.refused"
+start --opencode maker/model-x invalid "$tmp/brief.md" medium g
+[[ $code = 1 && -z $ran && $said = *"invalid model"* ]] && [ ! -e "$worktrees/me-invalid" ] && ! git -C "$tmp/app" show-ref -q --verify refs/heads/me/invalid && [ ! -e "$HOME/docs/invalid" ] || fail "a refused creation cleans up this launch: $code $said"
+rm "$tmp/oc.refused"
+# Once the launch is uncertain, leave the worker and everything it could have touched.
+for how in gone unreadable reused lost; do
   rm -f "$tmp/oc.prompt" "$tmp/ended" "$tmp/oc.removed"
   : >"$tmp/$how"
-  start --opencode maker/model-x nope "$tmp/brief.md" medium "g"
-  [ "$code" = 1 ] && [ ! -e "$tmp/oc.prompt" ] && [ ! -e "$worktrees/me-nope" ] && grep -q "^rm t9" "$tmp/ended" && grep -q ses_1 "$tmp/oc.removed" || fail "$how leaves nothing behind: $code $said"
+  start --opencode maker/model-x "$how" "$tmp/brief.md" medium "g"
+  [[ $code = 4 && $said = *t9*ses_1* ]] && [ -d "$worktrees/me-$how" ] && git -C "$tmp/app" show-ref -q --verify "refs/heads/me/$how" && [ -f "$HOME/docs/$how/plan.md" ] && [ ! -e "$tmp/ended" ] && [ ! -e "$tmp/oc.removed" ] || fail "$how keeps the worker and names it: $code $said"
+  if [ "$how" = lost ]; then
+    [ "$(wc -l <"$tmp/oc.prompt")" -eq 1 ] && [ -f "$worktrees/me-lost/file" ] && grep -qx updated "$HOME/docs/lost/plan.md" || fail "lost receipt keeps both edits and never repeats the brief"
+  else
+    [ ! -e "$tmp/oc.prompt" ] || fail "$how doesn't send a brief"
+  fi
   rm "$tmp/$how"
 done
 # A branch that brings OpenCode plugins would run them as it starts.
@@ -701,12 +777,6 @@ git -C "$tmp/app" checkout -q -b brings-plugin origin/trunk && mkdir -p "$tmp/ap
   git -C "$tmp/app" add .opencode && git -C "$tmp/app" commit -q -m plugin && git -C "$tmp/app" checkout -q -
 start --from brings-plugin --opencode maker/model-x nope "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [[ "$said" = *.opencode/plugins/x.js*--hooks* ]] || fail "a branch with OpenCode plugins waits for --hooks and names them: $code $said"
-# What an abandoned start couldn't clear is named, or the next try would stop at it unexplained.
-: >"$tmp/oc.locks"
-start --opencode maker/model-x held "$tmp/brief.md" medium "g"
-[ "$code" = 1 ] && [[ "$said" = *"still there"*me-held*me/held* ]] || fail "what's left behind is named: $code $said"
-rm "$tmp/oc.locks"
-git -C "$tmp/app" worktree unlock "$worktrees/me-held" && git -C "$tmp/app" worktree remove --force "$worktrees/me-held" && git -C "$tmp/app" branch -q -D me/held
 # A busy processor alone holds no OpenCode worker, and short memory still does.
 echo "95 60" >"$tmp/load"
 start --opencode maker/model-x busy-pc "$tmp/brief.md" medium "g"
