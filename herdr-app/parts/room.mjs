@@ -43,6 +43,19 @@ export const MEANT = [
     id: /^(longest|bars-usual)-/,
     why: "the mark of a usual time, which stands where that time is on the chart",
   },
+  {
+    kind: "column",
+    id: /^page-name$/,
+    by: 28,
+    why: "Forward keeps its place while there's nothing ahead, so the name stays put",
+  },
+  {
+    kind: "between",
+    id: /^list$/,
+    part: /^docs-page/,
+    by: 9,
+    why: "a heading's first group stands closer to it than one group does to the next",
+  },
   { kind: "column", id: /^normal-/, why: "the room between a small chart and its words, which every row shares" },
   {
     kind: "column",

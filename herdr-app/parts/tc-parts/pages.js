@@ -318,7 +318,7 @@ const HOMES = {
       docs("Only HQ", [620, 520], { page: "home", side: true, world: HQ_ONLY }),
     ]),
     part("Agents", [
-      docs("Table", [900, 420], { page: "agents", side: true }),
+      docs("Table", [900, 444], { page: "agents", side: true }), // Ends between two rows, or a cut one reads as empty.
       docs("Wider, far more than fits", [1060, 520], { page: "agents", side: true, world: { set: "heavy" } }),
       docs("Narrow", [390, 520], { page: "agents", side: true }),
     ]),

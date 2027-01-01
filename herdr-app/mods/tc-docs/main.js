@@ -499,6 +499,7 @@ import { freshSink } from "./kitchen-sink.js";
 import {
   cardsFrame,
   docsSkeleton,
+  GROUPS_APART,
   headFrame,
   rowFrame,
   saysFrame,
@@ -7950,7 +7951,7 @@ export default class Docs extends View {
       });
     const above = (key, name, docs, draw, count, many = docs.length, tool = null, dot = false) =>
       v_flex()
-        .pt(space)
+        .pt(GROUPS_APART)
         .children(
           this.foldable(
             t,
@@ -7982,7 +7983,7 @@ export default class Docs extends View {
       {
         key: "waiting",
         body: v_flex()
-          .pt(space)
+          .pt(GROUPS_APART)
           .child(this.clearedLine(t))
           .children(this.motion.folded("waiting", false, () => lines(newest(this.cleared.rows, IN_DAY)[0], true), 2)),
       },
@@ -8019,7 +8020,7 @@ export default class Docs extends View {
             key: "everything",
             body: under(
               v_flex()
-                .pt(space)
+                .pt(GROUPS_APART)
                 .pb(6)
                 .gap(8)
                 .child(titled(named))
@@ -8038,7 +8039,7 @@ export default class Docs extends View {
           ...sections.map(({ key, body }, i) => ({
             key,
             body: v_flex()
-              .pt(i ? 20 : 8)
+              .pt(i ? GROUPS_APART : 8)
               .children(body),
           })),
         ]
@@ -8123,7 +8124,7 @@ export default class Docs extends View {
         body: v_flex().children(
           this.motion.folded("pinned-part-pinned", open, () => [
             v_flex()
-              .pt(space)
+              .pt(GROUPS_APART)
               .children(
                 this.foldable(
                   t,
@@ -8352,6 +8353,14 @@ export default class Docs extends View {
                           .pt(12)
                           .child(this.button(t, "none-found", "Clear", () => this.clearSearch())),
                       ),
+                  ),
+                )
+                // The first group stands this much further under the headline and its cards than the next does under it.
+                .when(!searching && parts.length > 0, (e) =>
+                  e.child(
+                    div()
+                      .h(space - GROUPS_APART)
+                      .flex_none(),
                   ),
                 ),
             ),

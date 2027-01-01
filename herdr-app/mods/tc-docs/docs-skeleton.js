@@ -81,6 +81,10 @@ export function shorten({ cards, under, parts, ...head }) {
   };
 }
 
+// Between one group of the list and the next, a day's or a kind's or a section's. The first one stands further under the headline and its
+// cards, by a strip of its own, so each group can keep this over itself however the ones above it come and go.
+export const GROUPS_APART = 20;
+
 // `at` is how the list lies: { left, column, pad, gap, top, big, short, tight, space, search }.
 export function docsSkeleton(t, { title, says, counts, cards = [], under = [], parts = [] }, at) {
   const { pad, gap, short, tight, space } = at,
@@ -201,7 +205,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
     v_flex()
       .when(Boolean(over), (e) =>
         e.child(
-          heading(v_flex().px(pad).pt(space).pb(6).gap(8))
+          heading(v_flex().px(pad).pt(GROUPS_APART).pb(6).gap(8))
             .child(
               h_flex()
                 .h(ROW)
@@ -219,7 +223,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
       )
       .child(
         heading(h_flex())
-          .mt(top ? space : over ? 8 : 20)
+          .mt(!top && over ? 8 : GROUPS_APART)
           .py(6)
           .pl(pad + words)
           .child(bar(t, head, typeSize.lead, 20)),
@@ -279,6 +283,13 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
                     .child(bar(t, wide, typeSize.ui, ROW)),
                 ),
               ),
+          ),
+        )
+        .when(parts.length > 0, (e) =>
+          e.child(
+            div()
+              .h(space - GROUPS_APART)
+              .flex_none(),
           ),
         )
         .children(parts.map(part)),

@@ -98,8 +98,10 @@ const ARROWED = 480,
   PAST = 12,
   DOT = 14;
 // The page's name and the arrow of the menu of pages beside it, one shape as the docs that need you are.
-const NAME_PAD = 10,
-  TO_PAGES = 26,
+// Each half has the same room on both its sides: 8 around the name, and 8 around the arrow's 14 in its 30.
+const NAME_PAD = 8,
+  TO_PAGES = 30,
+  DOT_HIT = 10, // How wide the dot of a change is to press (changed.js).
   SAME_PRESS = 100; // Milliseconds.
 const countPx = (many) => 20 + DOT + figuresPx(many, TEXT);
 const nextPx = (width) => (width < ARROWED ? ROW : 20 + 6 + ICON + textPx("Next", TEXT));
@@ -685,8 +687,8 @@ export class PageBar {
       })
       .when(!this.pages.open, (e) => e.map(tipOn(t, "page-name", says)))
       .child(short ? svg(page.icon).size(ICON) : page.name);
-    // Beside both and not in them, so a press on it does neither.
-    const dot = onHeading(t, PAGE_PARTS[page.id] ?? page.id, this.copyChange, wide - NAME_PAD);
+    // Beside both and not in them, so a press on it does neither. It ends where the name does, so it never lies over the arrow.
+    const dot = onHeading(t, PAGE_PARTS[page.id] ?? page.id, this.copyChange, wide - DOT_HIT);
     return h_flex()
       .id("page-shape")
       .relative()
