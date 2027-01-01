@@ -17,6 +17,7 @@ import {
   report,
   rules,
   seenFirst,
+  toLive,
   verdict,
   worst,
 } from "./better.mjs";
@@ -135,6 +136,16 @@ test("cost is the usual thing's, by kind, and says how many are only a share", (
     types: { fix: [2, 10], new: [1, 90] },
   });
   assert.equal(costs([]).of, 0);
+});
+
+test("the time from an ask to live is the usual quick thing's, with careful work apart", () => {
+  const thing = (minutes, careful = false) => ({ minutes, careful });
+  const got = toLive([thing(20), thing(9.6), thing(300), thing(200, true), thing(90, true), thing(100, true)]);
+  assert.deepEqual(got, { of: 3, value: 20, careful: { of: 3, value: 100 } });
+  assert.deepEqual(toLive([thing(90, true)]), { of: 0, value: 0, careful: { of: 1, value: 90 } });
+  const said = report("2026-12-08", { "to-live": { ...got, of: 5 } }, []);
+  assert.match(said, /ok {4}to-live: 20 min .*past 60 min is bad/);
+  assert.match(said, /Careful work: 100 min from the ask to live \(3\)/);
 });
 
 const rule = (id, day, times, pattern = "x") => ({ rule: id, day, times, pattern, says: "It stops x." });

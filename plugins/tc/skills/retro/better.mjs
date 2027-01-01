@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// For retro: how well a day's work turned out, in five numbers that judge the setup and never the person. In each, lower is better.
+// For retro: how well a day's work turned out, in six numbers that judge the setup and never the person. In each, lower is better.
 //
 //   node better.mjs [2026-12-24]                                that day's, which one to work on, and whether earlier changes helped
 //   node better.mjs again [day]                                 that day's ten likeliest requests to be a finished one back, to judge by hand
@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { shippedBy } from "../../../../bin/activity.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "../../../../bin/token-spend.mjs";
 import { answersOf, asksOf } from "../../../../herdr-app/shared/activity.js";
+import { lengthOf } from "../../../../herdr-app/shared/ship-times.js";
+import { listTranscripts } from "../hq/transcripts.mjs";
 import { dayName, localDay, logLines } from "./day.mjs";
 import { STATE, add, foundBy, readKept } from "./kept.mjs";
 
@@ -53,6 +55,15 @@ export const NUMBERS = [
     unit: "$",
     least: 5,
     says: "is what the usual thing that shipped used, at API prices",
+  },
+  // Before the two lanes (docs/decisions.md, 2026-12-31) it was 130 for all work.
+  {
+    id: "to-live",
+    over: 60,
+    step: 15,
+    unit: " min",
+    least: 5,
+    says: "is the usual time from an ask to live for quick work",
   },
   {
     id: "rules",
@@ -234,6 +245,32 @@ function cost(lines, window, projectsDir) {
   );
 }
 
+// `things` are { minutes, careful }, from the ask to live.
+export function toLive(things) {
+  const usual = (careful) => {
+    const its = things.filter((one) => one.careful === careful).map(({ minutes }) => minutes);
+    return { of: its.length, value: its.length ? Math.round(middle(its)) : 0 };
+  };
+  return { ...usual(false), careful: usual(true) };
+}
+// Work is careful when its session had a deep review, which the rules ask of that and nothing else.
+function live(lines, window, projectsDir) {
+  const { shipped, sessionOf } = shippedBy(lines, inside(window)),
+    timed = shipped.filter(({ took }) => took?.asked),
+    careful = new Set();
+  if (!timed.length) return toLive([]);
+  for (const { file, id, main } of listTranscripts(projectsDir, window.since - SPENT_DAYS * DAY)) {
+    if (main || careful.has(id)) continue;
+    try {
+      const { agentType } = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
+      if (agentType === "reviewer-deep") careful.add(id);
+    } catch {} // A helper with no note of its kind is no reviewer.
+  }
+  return toLive(
+    timed.map((entry) => ({ minutes: lengthOf(entry.took) / 60_000, careful: careful.has(sessionOf(entry)) })),
+  );
+}
+
 // A rule's thing still happens when a day has at least half of what the day it was made had.
 const stillHappens = (rule, n) => n > 0 && n >= rule.times / 2;
 export function rules(kept, day) {
@@ -251,6 +288,7 @@ export function measure(day, window, { lines, kept, trend, projectsDir }) {
     "came-back": cameBack(asks, window),
     "seen-first": seenFirst(trend, day),
     cost: cost(lines, window, projectsDir),
+    "to-live": live(lines, window, projectsDir),
     rules: rules(kept, day),
   };
 }
@@ -335,6 +373,8 @@ export function report(day, numbers, kept) {
       `  ${got.value > over ? "OVER" : "ok  "}  ${id}: ${put(id, got.value)} ${says} (${got.of} counted${week.length ? `, usually ${put(id, middle(week))}` : ""}), and past ${put(id, over)} is bad`,
     );
   }
+  const slow = numbers["to-live"]?.careful;
+  if (slow?.of) out.push(`        Careful work: ${slow.value} min from the ask to live (${slow.of})`);
   const pick = worst(day, numbers, kept);
   out.push(
     "",
