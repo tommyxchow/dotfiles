@@ -37,13 +37,14 @@ test("a second-account chat is identified before sending and a conflicting sessi
   host.state.chats = () => ({ pid: 90001, id: "different" });
   assert.equal(await chatAt("t1"), null);
 });
-const after = async (said, ms) => {
+const after = async (said, ms, arrived = "no") => {
   const calls = [];
   let now = Date.now();
   host.reset({
     exec: async () => {
       throw new Error("not this one");
     },
+    arrived: () => arrived,
     hc: async (args, options) => {
       calls.push([args, options?.timeout ?? null]);
       if (options) {
@@ -56,7 +57,7 @@ const after = async (said, ms) => {
   const { now: real } = Date;
   Date.now = () => now;
   try {
-    await deliver({ address: "t1", chat: "90001 a" }, "10b", { spawn() {} });
+    await deliver({ address: "t1", chat: "90001 a" }, "10b", { spawn() {}, sleep: async (ms) => void (now += ms) });
     return { calls };
   } catch (e) {
     return { calls, why: e.message };
@@ -236,6 +237,11 @@ test("what didn't go says why, and what was held to the end isn't tried again", 
   const { calls, why } = await after(new Error("too long"), 600_000);
   assert.equal(calls.length, 1);
   assert.match(why, /words of yours were waiting there/);
+  assert.match((await after(new Error("too long"), 600_000, "unknown")).why, /may have arrived already/);
+});
+test("a send that broke off after it had begun goes again only where the chat shows it isn't there", async () => {
+  const tries = async (arrived) => (await after(new Error("broke off"), 5000, arrived)).calls.length;
+  assert.deepEqual([await tries("yes"), await tries("unknown"), await tries("no")], [1, 1, 2]);
 });
 test("where hc isn't on the path Herdr's own is used", async () => {
   assert.deepEqual(await after(new Error("not found"), 5), {
@@ -382,13 +388,25 @@ test("a panel that looks at the box in between doesn't let the second one go", a
   const went = await inARow("stashed", "draft", 100, { during: () => void boxOf("t1") });
   assert.deepEqual(went.at(-1).slice(0, 2), ["second", "empty"]);
 });
-test("two messages where no draft is seen put away don't wait for each other", async () => {
-  for (const shows of ["empty", "low"])
-    for (const apart of [0, 250, 900])
-      assert.deepEqual(await inARow(shows, "empty", apart), [
-        ["first", shows, 700],
-        ["second", apart === 900 ? "empty" : shows, apart + 700],
-      ]);
+test("two messages where no draft is put away don't wait for each other", async () => {
+  for (const apart of [0, 250, 900])
+    assert.deepEqual(await inARow("empty", "empty", apart), [
+      ["first", "empty", 700],
+      ["second", "empty", apart + 700],
+    ]);
+});
+// It can't say whether a draft is put away, so it counts as if one were.
+test("the second of two messages waits in a window that's too low to tell", async () => {
+  for (const apart of [0, 250, 900]) {
+    const went = await inARow("low", "draft", apart);
+    assert.deepEqual(
+      went.map(([words, box]) => [words, box]),
+      [
+        ["first", "low"],
+        ["second", "empty"],
+      ],
+    );
+  }
 });
 
 const CLEARS = ["terminal.send_key", { keys: "ctrl-u", terminal: "t1" }];
@@ -731,7 +749,7 @@ test("one Herdr's own `hc` was stopped at is looked up before it counts as not s
       arrived: () => said,
     });
     const cx = {
-      spawn: (fn) => void fn(cx),
+      spawn() {}, // Its looks at the box take no time here.
       sleep: async (ms) => ((now += ms), new Promise((resolve) => setImmediate(resolve))),
     };
     try {

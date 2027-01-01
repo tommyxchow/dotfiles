@@ -121,7 +121,9 @@ declare module "herdr" {
     began: number;
     last: number;
     until: number;
+    left: boolean;
     sent: boolean;
+    unsure?: boolean;
   }
   // A folder, the machine it's on and the session there.
   interface Place {

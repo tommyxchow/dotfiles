@@ -1416,7 +1416,11 @@ export class Inbox {
       alone: this.picks.alone(), // For its count of the agents, since none of these is in its list of them.
       // Who checks what you did your part of, by its number.
       ...(this.checks.list.length > 0 && {
-        checks: Object.fromEntries(this.checks.list.map(({ ask, who, has }) => [ask.number, { who, has }])),
+        checks: Object.fromEntries(
+          this.checks.list
+            .filter(({ ask, unsure }) => !unsure || ask.id !== unsure) // A note's, which has no row there.
+            .map(({ ask, who, has, unsure }) => [ask.number, { who, has, unsure }]),
+        ),
       }),
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says, isClosed: quiet.isClosed } : null,
       heard: this.keptUpTo,
@@ -5235,6 +5239,14 @@ export class Inbox {
     if (page) openOut(page, cx);
     this.changed(cx);
     cx.timer.after(TURNS, (cx) => this.changed(cx));
+  }
+  sendsAgain(key, cx) {
+    this.checks.sendAgain(key);
+    this.changed(cx);
+  }
+  isThere(key, cx) {
+    this.checks.isThere(key);
+    this.changed(cx);
   }
   bringBack(ask, cx) {
     this.settled.bringBack(ask);

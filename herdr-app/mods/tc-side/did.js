@@ -3,7 +3,7 @@
 //
 // Each press goes once. What's being sent is in shared state before it leaves, so another window, a reload or a restart finds it there: one that
 // was cut off is looked up in the session (`hasArrived`) before it's sent again. In a session that can't be read, like OpenCode's, nothing can
-// tell. That one goes again once the first can't be on its way any more: checking twice costs little, and one that's lost would stay for good.
+// tell. That one stays as it is (`unsure`), with a button that sends it again: by itself it went there twice.
 //
 // What you typed along with it goes in the same message. "Not now" and "Not needed" tell nobody anything, unless you typed something with them
 // (request-notes.js), which goes the same way. When your words can't go yet a notice says so, once, since you may count on them being read.
@@ -19,9 +19,10 @@ import { checkIt, isChecked, noteOn } from "./shared/request-do.js";
 import { begins, isOver, notesOut, openOn } from "./shared/request-notes.js";
 import { sessionsByName } from "./picks.js";
 
-const TOLD = "tc.asks.did", // By the request's number, or a note's `keyOf`: { did, to, who, words, began, last, until, sent }, `who` its name and `last` when whoever sends it said so last.
+const TOLD = "tc.asks.did", // By the request's number, or a note's `keyOf`: { did, to, who, words, began, last, until, left, sent, unsure }, `who` its name, `last` when whoever sends it said so last, and `left` whether it may be there by now: until then it waits for its turn.
   AGAIN_MS = 30_000,
   QUIET_MS = 70_000, // Past this since its panel last said so nobody is sending it any more, not even `hc` by itself (deliver.js).
+  BUSY_MS = 600_000, // How long after it began to go it's looked up again by itself, before you're asked.
   GONE_MS = 120_000, // A session started again, or whose machine dropped out for a moment, is still the one that was told.
   NEWS_MS = 60_000; // A press longer ago than this, as before a restart, is no news.
 const keyOf = ({ number, at }) => `note ${number} ${at}`;
@@ -59,7 +60,8 @@ export class Checks {
         else if (!this.gone.has(key)) this.gone.set(key, now);
         const isGone = this.gone.has(key) && now - this.gone.get(key) >= GONE_MS;
         if (!isGone || next === its.to) return { who: its.who, has: true };
-      } else if (its) {
+      } else if (its?.unsure) return { who: its.who, has: false, unsure: key };
+      else if (its) {
         if (!this.going.has(key) && now - its.last >= QUIET_MS) this.takeUp(job, its, cx);
         return { who: its.who, has: false };
       }
@@ -71,10 +73,13 @@ export class Checks {
       return { who: who || null, has: false };
     };
     // Before the checks, since one you put away first and did after was pressed in that order.
+    const unsure = [];
     for (const note of notesOut()) {
       const { id, title, by, at } = note,
-        { has } = go({ key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note });
-      if (has) isOver(id);
+        says = go({ key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note });
+      if (says.has) isOver(id);
+      // Its request has no row any more that could say so.
+      if (says.unsure) unsure.push({ ask: { id: says.unsure, number: note.number, title, by, did: at }, ...says });
     }
     this.list = mine.map((ask) => {
       const { number, did, by, title, note } = ask,
@@ -88,6 +93,7 @@ export class Checks {
         };
       return { ask, ...go(job, Boolean(openOn(number))) }; // Another press on it, like "Mark as done", may be about to settle it.
     });
+    this.list.push(...unsure);
     if (this.hasAll) this.forget(asks, [...mine.map(({ number }) => String(number)), ...notesOut().map(keyOf)]);
     reads(this);
     return JSON.stringify(this.list) !== was;
@@ -103,6 +109,15 @@ export class Checks {
   note(key, its) {
     const { [key]: was, ...rest } = shared(TOLD) ?? {};
     write(TOLD, its ? { ...rest, [key]: { ...was, ...its } } : rest);
+  }
+  // You looked there. Another window can have heard that first, and be sending it.
+  sendAgain(key) {
+    if (!shared(TOLD)?.[key]?.unsure) return;
+    this.again.delete(key);
+    this.note(key, null);
+  }
+  isThere(key) {
+    if (shared(TOLD)?.[key]?.unsure) this.note(key, { sent: true, unsure: false });
   }
   // One at a time to each session, since two would paste into one box.
   isFree(key, to, now) {
@@ -120,25 +135,31 @@ export class Checks {
     if (!this.isFree(key, to, now) || shared(TOLD)?.[key]?.began !== before) return;
     this.gone.delete(key);
     if (note) begins(note.id, true);
-    this.note(key, { did, to, who, words, began: now, last: now, until: 0, sent: false });
-    const its = { address: to, chat: chatAt(to) };
-    this.run(job, to, cx, (cx) => deliver(its, words, cx, (until) => this.note(key, { until })));
+    this.note(key, { did, to, who, words, began: now, last: now, until: 0, left: false, sent: false });
+    const its = { address: to, chat: chatAt(to), leaves: () => this.note(key, { left: true }) },
+      isOurs = () => this.isOurs(key, now);
+    this.run(job, to, cx, now, (cx) => deliver(its, words, cx, (until) => this.note(key, { until }), null, isOurs));
   }
   // One whose panel went while it was sending it.
-  takeUp(job, { to, words, began, last, until }, cx) {
+  takeUp(job, { to, words, began, last, until, left }, cx) {
     const { key } = job;
     if (!this.isFree(key, to, Date.now()) || shared(TOLD)?.[key]?.last !== last) return;
     this.note(key, { last: Date.now() });
-    this.run(job, to, cx, async (cx) => {
+    this.run(job, to, cx, began, async (cx) => {
+      if (left === false) throw new Error("it was still waiting there");
       if (!(await hasArrived(to, { text: words, since: began, last, until }, cx))) throw new Error("it never arrived");
     });
   }
-  run({ key, did, title, typed, note }, to, cx, send) {
+  // Whether it's still the one that began then. A computer that slept can have another window take it up meanwhile.
+  isOurs(key, began) {
+    return shared(TOLD)?.[key]?.began === began;
+  }
+  run({ key, did, title, typed, note }, to, cx, began, send) {
     this.going.set(key, to);
     cx.spawn(async (cx) => {
       while (this.going.get(key) === to) {
         await cx.sleep(SAID_MS);
-        if (this.going.get(key) === to) this.note(key, { last: Date.now() });
+        if (this.going.get(key) === to && this.isOurs(key, began)) this.note(key, { last: Date.now() });
       }
     });
     cx.spawn(async (cx) => {
@@ -147,8 +168,19 @@ export class Checks {
         this.note(key, { sent: true });
       } catch (err) {
         const its = shared(TOLD)?.[key],
-          isOut = err?.maybe && Date.now() < (its?.until ?? 0);
-        if (!isOut) {
+          // Herdr's computer can be too busy to look, and then it's looked up again later. Not for good: one whose session is gone can't be looked up
+          // either, and holds up all the others to it.
+          isOut = err?.maybe && ((err.isBusy && Date.now() - began < BUSY_MS) || Date.now() < (its?.until ?? 0));
+        if (!this.isOurs(key, began)) {
+          // Whoever has it says what comes of it.
+        } else if (err?.maybe && !isOut) {
+          this.note(key, { unsure: true });
+          warn(
+            `${key} ${did} unsure`,
+            `${its?.who ?? "The session"} may have this already`,
+            `Nothing here can tell whether “${title}” got there, so it isn't sent again by itself. Look there first.`,
+          );
+        } else if (!isOut) {
           this.note(key, null);
           if (note) begins(note.id, false);
           if (typed)

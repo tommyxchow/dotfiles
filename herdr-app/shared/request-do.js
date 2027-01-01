@@ -81,13 +81,15 @@ export const noteOn = ({ number, title, as, words }) =>
     ...typed(as === "dropped" ? "that I don't need it" : "that it isn't now", words),
   ].join("\n");
 // What its row says meanwhile, by who checks it: `who` null while nobody is there, and `has` once it got there.
-export const checkSays = ({ who, has }) =>
+export const checkSays = ({ who, has, unsure = null }) =>
   who === undefined
     ? "Being checked"
-    : !who
-      ? "Checked once HQ is open"
-      : has
-        ? `${who} is checking it`
-        : `On its way to ${who}`;
+    : unsure
+      ? `${who} may have it already`
+      : !who
+        ? "Checked once HQ is open"
+        : has
+          ? `${who} is checking it`
+          : `On its way to ${who}`;
 // What to do, or what's still missing of it.
 export const missedSays = ({ missed, more }) => (missed && more ? `Not yet: ${more}` : more);

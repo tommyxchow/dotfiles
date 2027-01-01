@@ -204,7 +204,8 @@ export function requestRow(
   room,
   { done = false, gone = false, leaves = false, check = null, away = false } = {},
 ) {
-  const name = `request-${ask.number}`,
+  // A note that may have arrived can be about a request that has a row of its own again.
+  const name = `request-${check?.unsure === ask.id ? ask.id : ask.number}`,
     { settled } = ask,
     off = done || gone || leaves || away || Boolean(settled || check),
     open = !off && inbox.todo === ask.number,
@@ -232,14 +233,24 @@ export function requestRow(
         ? null
         : settled
           ? { id: "undo", label: "Undo", does: (cx) => inbox.undoRequest(ask, cx) }
-          : check && !check.who
-            ? { id: "done", label: "Mark as done", does: (cx) => inbox.settleRequest(ask, "done", cx) }
-            : away
-              ? { id: "back", label: "Bring back", does: (cx) => inbox.bringBack(ask, cx) }
-              : null,
+          : check?.unsure
+            ? {
+                id: "send-again",
+                label: "Send again",
+                does: (cx) => inbox.sendsAgain(check.unsure, cx),
+                also: { id: "is-there", label: "It's there", does: (cx) => inbox.isThere(check.unsure, cx) },
+              }
+            : check && !check.who
+              ? { id: "done", label: "Mark as done", does: (cx) => inbox.settleRequest(ask, "done", cx) }
+              : away
+                ? { id: "back", label: "Bring back", does: (cx) => inbox.bringBack(ask, cx) }
+                : null,
     ends = quiet ? quiet.label : !open && first?.short,
     endsPx = ends
-      ? Math.max(textPx(ends, TEXT), first?.copies ? textPx(COPIED, TEXT) : 0) + 22 + (!quiet && first?.out ? 16 : 0)
+      ? Math.max(textPx(ends, TEXT), first?.copies ? textPx(COPIED, TEXT) : 0) +
+        22 +
+        (!quiet && first?.out ? 16 : 0) +
+        (quiet?.also ? textPx(quiet.also.label, TEXT) + 22 : 0)
       : 0;
   // What one settles puts another in its place, where the second click of a double one lands.
   const meant = (e, id) => pressOf(e, `${name}-${id}`) === "meant",
@@ -266,33 +277,37 @@ export function requestRow(
   const head = (t) => {
     if (!off) here("tick");
     if (ends) here("end", quiet?.id ?? ""); // One place for them all, so one that's back in it is new there.
+    const low = ({ id, label, does }) =>
+      lowButton(
+        `${name}-${id}`,
+        label,
+        t,
+        (cx, e) => {
+          if (meant(e, "end")) inbox.pressed(t, cx, does);
+        },
+        true,
+        END_PX,
+      );
     const end = !ends
       ? null
-      : quiet
-        ? lowButton(
-            `${name}-${quiet.id}`,
-            quiet.label,
-            t,
-            (cx, e) => {
-              if (meant(e, "end")) inbox.pressed(t, cx, quiet.does);
-            },
-            true,
-            END_PX,
-          ).when(quiet.id === "undo", (el) => el.on_hover((over) => inbox.settled.rests(ask, over)))
-        : ends
-          ? lowButton(
-              `${name}-end`,
-              ends,
-              t,
-              (cx, e) => {
-                if (meant(e, "end")) inbox.pressed(t, cx, first.does);
-              },
-              false,
-              END_PX,
-            )
-              .children(first.out ? [outArrow(t)] : [])
-              .map(tipOn(t, `${name}-end`, first.tip))
-          : null;
+      : quiet?.also
+        ? h_flex().flex_none().child(low(quiet.also)).child(low(quiet))
+        : quiet
+          ? low(quiet).when(quiet.id === "undo", (el) => el.on_hover((over) => inbox.settled.rests(ask, over)))
+          : ends
+            ? lowButton(
+                `${name}-end`,
+                ends,
+                t,
+                (cx, e) => {
+                  if (meant(e, "end")) inbox.pressed(t, cx, first.does);
+                },
+                false,
+                END_PX,
+              )
+                .children(first.out ? [outArrow(t)] : [])
+                .map(tipOn(t, `${name}-end`, first.tip))
+            : null;
     const row = h_flex()
       .id(`${name}-row`)
       .px(8)

@@ -107,7 +107,8 @@ export const outlives = (cx, work) => cx.spawn(work, { owner: null });
 // remembers a look: what's true now is asked right before it counts, since another panel's look or an older one can't tell it.
 //
 // Claude Code has a draft that's put away back in its box right after a message. The box is as free as an empty one till then, but a second message
-// that looked by then would go in behind the draft and send it. So `seen.away` is when a message's own last look began, if that saw one (`isBehind`).
+// that looked by then would go in behind the draft and send it. So `seen.away` is when a message's own last look began, if that saw one or the window
+// was too low to tell (`isBehind`).
 const lookAt = async (address, seen = null) => {
   const began = Date.now();
   try {
@@ -115,7 +116,7 @@ const lookAt = async (address, seen = null) => {
       timeout: LOOK_MS,
     });
     const box = stdout.trim();
-    if (seen) seen.away = box === "stashed" ? began : null;
+    if (seen) seen.away = box === "stashed" || box === "low" ? began : null;
     return code !== 0 ? "unknown" : box === "stashed" || box === "low" ? "empty" : box;
   } catch {
     return "unknown";
@@ -386,6 +387,7 @@ export async function sendBoth(address, since, cx) {
     if (all.length && !now) throw new Error(CANT_TELL);
     its = all.filter(({ chat }) => isSame(chat, now));
     for (const one of all) its.includes(one) ? (one.by = by) : (one.isElse = true);
+    for (const one of its) one.leaves?.();
     await settle();
     if (!its.length && all.length) throw all.some((one) => one.isNothing) ? nothingLeft() : hasLeft();
     if (!its.length && !isHolding(address)) throw new Error(LOOKED_UP); // A draft ended for nothing would only have a blank line under it.
@@ -630,7 +632,7 @@ const hasCome = async (address, since, text) => {
 // Whether a message that a reload cut off has arrived all the same. `hc` goes on without the panel that ran it, up to the limit it was
 // given, so only past that does none there mean it never will. `text` is the message, `since` when its Send was pressed, `last` when
 // its panel last said it was sending, and `until` when that limit is over where it's a longer one. Where nothing can tell it fails
-// with `maybe`, and you're asked.
+// with `maybe`, and you're asked. `isBusy` says that only the looks failed, so another time can tell.
 export const SAID_MS = 25_000; // A panel says it's sending at least this often.
 const LOOKS = 3; // One can fail on a busy computer.
 export async function hasArrived(address, { text, since, last, until = 0 }, cx) {
@@ -640,9 +642,12 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
       got = await hasCome(address, since, text);
     if (got === "yes") return true;
     if (got === "no" && isOver) return false;
-    failed = got ? 0 : failed + 1;
+    failed = got === "no" ? 0 : failed + 1;
     if (got === "unknown" || failed >= LOOKS)
-      throw Object.assign(new Error("nothing here can tell whether it arrived"), { maybe: true });
+      throw Object.assign(new Error("nothing here can tell whether it arrived"), {
+        maybe: true,
+        isBusy: got !== "unknown",
+      });
     wait = Math.min(wait * 2, LOOK_MS);
     await cx.sleep(isOver ? wait : Math.max(0, Math.min(wait, over - Date.now()))); // That can pass during the look, and Herdr takes no wait below 0.
   }
@@ -651,10 +656,10 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
 // Gives up with an error that says why, in words to put after "Couldn't send to HQ:". `holds` hears when a message that can't be
 // stopped sooner is over, for `hasArrived`. `more` gives what's behind this one in line, which goes along with it in Send both now.
 // `isOurs` says whether it's still for this panel to send, asked right before it goes, where another can take it over.
-// `to` is { address, chat }: the chat that was there when Send was pressed (`chatAt`).
+// `to` is { address, chat }: the chat that was there when Send was pressed (`chatAt`). Its `leaves` is told right before anything can be there.
 // `words` can be a function, asked again right before each try, for what can change while a draft is in the way: null says nothing is left to send.
 export async function deliver(
-  { address, chat: asked, shorter = null },
+  { address, chat: asked, shorter = null, leaves = null },
   says,
   cx,
   holds = null,
@@ -680,7 +685,7 @@ export async function deliver(
       if (box === "empty") seen.draft = false;
       if (seen.draft || !isFree(box)) {
         if (seen.draft) noteDraft(address, Date.now());
-        box = await boxFrees(address, began, { chat, words, fresh, more, isOurs }, seen, cx);
+        box = await boxFrees(address, began, { chat, words, fresh, more, isOurs, leaves }, seen, cx);
         if (box === WENT) return;
         seen.draft = false;
       }
@@ -694,7 +699,7 @@ export async function deliver(
       if (isOurs?.() === false) throw new Error(TAKEN);
       if (!isReadable) holds?.(Date.now() + LONGEST_MS);
       try {
-        if (await send(address, chat, words, fresh, box, seen, isOurs, cx)) return;
+        if (await send(address, chat, words, fresh, box, seen, isOurs, leaves, cx)) return;
       } catch (e) {
         // Only before hc has seen any words. The caller leaves the largest comment
         // pending and rebuilds the message and its receipts on the next look.
@@ -713,7 +718,7 @@ const isFree = (box) => ["empty", "none", "gone"].includes(box);
 const WENT = "went";
 // Until nothing is in the way there any more, which gives what that look found, or Send both now has sent this with the draft, which gives
 // WENT. After a draft a program with no box won't do: the agent's own can be behind it.
-async function boxFrees(address, began, { chat, words, fresh, more, isOurs }, seen, cx) {
+async function boxFrees(address, began, { chat, words, fresh, more, isOurs, leaves }, seen, cx) {
   const one = {
     address,
     chat,
@@ -721,6 +726,7 @@ async function boxFrees(address, began, { chat, words, fresh, more, isOurs }, se
     fresh,
     more,
     isOurs,
+    leaves,
     seen: Date.now(),
     by: null,
     back: null,
@@ -772,7 +778,7 @@ const TAKEN = "another window sends it now";
 const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
 const UNSEEN_TOO_LONG = "its box couldn't be seen for ten minutes. Close what's open over it there, then send again";
 // Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
-async function send(address, chat, words, fresh, box, seen, isOurs, cx) {
+async function send(address, chat, words, fresh, box, seen, isOurs, leaves, cx) {
   const isReadable = box === "empty",
     args = () => ["send", address, keyless(words)],
     began = Date.now(),
@@ -782,6 +788,7 @@ async function send(address, chat, words, fresh, box, seen, isOurs, cx) {
     await cx.sleep(STEP_MS);
     return false; // It looks again.
   }
+  leaves?.();
   let result,
     going = true;
   const hold = { address, until: began + timeout };
@@ -798,13 +805,18 @@ async function send(address, chat, words, fresh, box, seen, isOurs, cx) {
   } catch (error) {
     if (needsFile(words)) throw error;
     if (Date.now() - began >= timeout) {
-      if (!isReadable) throw new Error(HELD_TOO_LONG);
       // It can have gone all the same, also in the middle of a turn, and then it isn't sent again.
       const came = await cameSince(address, began, words, cx);
       if (came === "maybe") throw mayHave(); // Also with a draft there by now, which can have been begun after it was in.
+      if (came === "no" && !isReadable) throw new Error(HELD_TOO_LONG);
       return came === "yes";
     }
-    // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
+    // It rejects at once only when it couldn't start, like where the shell's path lacks hc, so nothing went. Any later it can have.
+    if (Date.now() - began >= STARTS_MS) {
+      const came = await cameSince(address, began, words, cx);
+      if (came === "yes") return true;
+      if (came === "maybe") throw mayHave();
+    }
     const last = await lastLook(address, chat, words, fresh);
     words = last.words;
     if (last.box !== box || needsFile(words)) return false;
