@@ -1,1 +1,1 @@
-{"at":1798834705300,"step":"review","since":1798834705300,"done":["plan","build"],"waits":true,"says":"a fresh reader goes over the changes and a fresh eye over the pictures"}
+{"at":1798835847718,"step":"shipped","since":1798835847718,"done":["plan","build","review"],"waits":false,"says":"the seven points are fixed and pushed on the branch"}
