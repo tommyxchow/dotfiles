@@ -127,6 +127,19 @@ small="$(log_code 12)" large="$(log_code 16)"
 printf 'export const title = () => "updated";\n' > "$fork/shared/gist.js"
 [ "$(log_code 16)" != "$large" ] || fail "a new headline reader needs a new log"
 
+# A size change shouldn't make the engine keep another copy of a large reader.
+printf 'import { size } from "./look.js";\nexport const title = () => [size, "%s"];\n' "$(head -c 70000 /dev/zero | tr '\0' x)" > "$fork/shared/gist.js"
+printf 'import { title } from "./shared/gist.js";\nexport default [title(), "%s"];\n' "$(head -c 70000 /dev/zero | tr '\0' y)" > "$fork/mods/tc-docs/main.js"
+for size in 13 16; do
+  printf 'export const size = %s;\n' "$size" > "$fork/shared/look.js"
+  "$DOTFILES/.github/bun.sh" "$from/bundle-mods.mjs" "$fork" "$tmp/style-$size" || fail "style $size"
+done
+changed=0
+for piece in "$tmp/style-16/tc-docs/.pieces/"*.js; do
+  [ -f "$tmp/style-13/tc-docs/.pieces/${piece##*/}" ] || changed=$((changed + $(wc -c < "$piece")))
+done
+[ "$changed" -gt 0 ] && [ "$changed" -lt 1000 ] || fail "the style change reloaded $changed bytes"
+
 # A long panel goes in as pieces, before its main.js, and the panels on screen are asked to read those of a panel that changed.
 printf 'export const used = "used by both";\nexport const spare = "changed";\n' > "$from/shared/both.js"
 long() { # long <name> <word>: a file of 70KB that says the word

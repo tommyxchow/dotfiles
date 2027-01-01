@@ -115,12 +115,23 @@ export function cut(mod, text, inputs) {
   // What one piece gives another is copied over once, so a later change of it would stay where it's made.
   const turns = [...byFile.keys()].find((one) => inputs[one]?.turns);
   if (turns) throw new Error(`${turns} gives something that can change: ${inputs[turns].turns}`);
-  const pieces = [];
-  for (const group of grouped([...byFile.keys()], inputs)) {
+  // The shared sizes and colors have no dependencies. In Docs they otherwise land
+  // inside a 450 KB group, all of which the engine keeps again for one size change.
+  const order = [...byFile.keys()],
+    look =
+      all.length > LARGE
+        ? order.find((file) => /(?:^|\/)shared\/look\.js$/.test(file) && !inputs[file].imports.length)
+        : undefined,
+    pieces = [];
+  for (const group of grouped(
+    order.filter((file) => file !== look),
+    inputs,
+  )) {
     const its = group.map((one) => byFile.get(one)).join("");
     if (pieces.length && pieces.at(-1).length + its.length <= LARGE) pieces[pieces.length - 1] += its;
     else pieces.push(its);
   }
+  if (look) pieces.unshift(byFile.get(look));
   const names = pieces.map(named),
     uses = pieces.map((piece) => new Set(piece.match(NAME))),
     from = [...new Set(imports.map(([one]) => one))],
