@@ -67,14 +67,14 @@ const icon = (t, app) =>
     .flex_none()
     .child(appIcon(app, ICON, t));
 
-const linked = (t, text, { id, go }) =>
+export const linked = (t, text, { id, go, tip = "Go to session" }) =>
   div()
     .id(id)
     .min_w(0)
     .cursor_pointer()
     .underline()
     .hover((s) => s.text_color(t.foreground))
-    .map(tipOn(t, id, "Go to session"))
+    .map(tipOn(t, id, tip))
     .on_click((_e, cx) => {
       cx.stop_propagation();
       go(cx);

@@ -192,7 +192,7 @@ import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
 import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isRange, isToday } from "./shared/docs-page.js";
 import { WIDE as FRONT_WIDE, TodayFront, lineOf, liveOn } from "./today-front.js";
-import { copyRange, rangeParts } from "./range-front.js";
+import { copyRange, openSays, rangeParts } from "./range-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
@@ -11178,6 +11178,7 @@ export default class Docs extends View {
       dates: this.dayControl(t, doc, room, cx),
       ...(held.front.range && {
         parts: rangeParts,
+        ends: openSays,
         ...(held.front.range.of + held.front.range.many > 0 && {
           corner: copyRange(t, this.copies.at(`range-${doc.key}`, held.front.range.copy)),
         }),
