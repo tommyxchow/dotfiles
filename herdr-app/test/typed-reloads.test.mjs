@@ -272,7 +272,7 @@ const PAGES = {
       draws: (cx) => panel.render(cx),
       waits: () => panel.wasTyping,
       searches: () => panel.filterInput,
-      shows: () => [panel.sel && panel.comment, panel.filterInput, codeKeeps.now.left?.input],
+      shows: () => [(panel.sel || panel.editing) && panel.comment, panel.filterInput, codeKeeps.now.left?.input],
       tick: () => {
         panel.followDraft();
         codeKeeps.keepsLast?.();
@@ -600,7 +600,8 @@ function round(seed, page, steps, second, script = null) {
   rests();
   for (let i = 0; i < 3 && keepBoxes() === false; i++);
   // A Cancel that was stopped can leave its words in the box, which are saved nowhere then, and that's a no until you type.
-  const isCancelled = ({ text }) => wordsOf(text).length > 0 && wordsOf(text).every((word) => taken.has(word));
+  const isCancelled = ({ text }) =>
+    wasStopped && wordsOf(text).length > 0 && wordsOf(text).every((word) => taken.has(word));
   if (!page.shows().some((input) => input && input.value !== released && isCancelled(input)))
     assert.notEqual(keepBoxes(), false, "with room again");
   assert.equal(page.waits?.() ?? page.back, null, "and the stand-in is done");

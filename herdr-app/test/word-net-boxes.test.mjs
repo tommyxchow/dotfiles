@@ -12,14 +12,16 @@ const { Answering } = await get("tc-side/answering.js"),
   { Comments } = await get("tc-docs/comments.js"),
   { Answers } = await get("tc-docs/answers.js"),
   { questionsIn } = await get("tc-docs/questions.js"),
-  { answersTo } = await get("../shared/doc-answers.js"),
+  { answersTo, keepAnswers } = await get("../shared/doc-answers.js"),
+  { RequestWords } = await get("../shared/request-words.js"),
+  { goesOn, heard } = await get("../shared/word-net.js"),
   { keeps: docKeeps } = await get("tc-docs/keeps.js"),
   { parseDoc } = await get("tc-docs/docs.js"),
   { Editing } = await get("tc-files/editing.js"),
   { take } = await get("tc-files/drafts.js"),
   { commentsOn } = await get("../shared/doc-comments.js"),
-  { stillDown } = await get("../shared/written-down.js"),
-  { keepBoxes } = await get("../shared/one-box.js"),
+  { nextAt, stillDown, writeDown } = await get("../shared/written-down.js"),
+  { nameOfAsked, keepBoxes } = await get("../shared/one-box.js"),
   { draftOf, keepDraft } = await get("../shared/request-notes.js"),
   { default: Changes, keeps: codeKeeps } = await loadMod("tc-changes/main.js");
 const { WHOLE } = await get("tc-docs/comment-store.js");
@@ -612,3 +614,202 @@ test("Remove works on a comment whose older box is gone, with words still held f
   assert.deepEqual(commentsOn(PAGE).list, []);
   assert.deepEqual(commentsOn(PAGE).drafts, []);
 });
+
+// What `keepBoxes` says while you type (each a finding of the read of 2027-01-01, 9:25am).
+test("a word you took out is still out after Enter and a box that goes, with its save refused", () => {
+  starts("tc-docs");
+  keepDraft(5, "Do not merge this");
+  const words = new RequestWords({ send: (ask) => words.goWith(ask), left() {}, redraw() {}, keeps: docKeeps });
+  words.look([{ number: 5 }], cx);
+  words.follow(cx);
+  const { input } = words.own;
+  input.listeners.focus({}, cx);
+  refuses();
+  types(input, "merge this");
+  types(input, "merge this\n");
+  input.range = { start: 11, end: 11 };
+  assert.throws(() => input.listeners.submit({}, cx), /out of memory/);
+  releases("tc-docs");
+  delete host.refuseShared;
+  gone(() => docKeeps.looks());
+  assert.equal(draftOf(5), "Do not merge this\nmerge this");
+  isSettled("tc-docs");
+});
+test("and after a reload hands it to a stand-in that goes as well", () => {
+  starts("tc-docs");
+  keepDraft(5, "Do not merge this");
+  const open = new Set(),
+    make = (text) => {
+      const input = { text, value: () => input.text };
+      open.add(input);
+      docKeeps.watches(input, {
+        place: () => ({ page: "home", box: "request", request: 5 }),
+        isOpen: () => open.has(input),
+        isDone: () => !open.has(input),
+        had: () => text,
+        keeps() {},
+      });
+      return input;
+    },
+    was = make("Do not merge this");
+  was.text = "merge this";
+  heard(was);
+  goesOn(was, make("merge this"));
+  open.clear();
+  releases("tc-docs");
+  gone(() => docKeeps.looks());
+  assert.equal(draftOf(5), "Do not merge this\nmerge this");
+});
+test("a draft that's back in its box after you cancel an edit counts again", () => {
+  const panel = changes();
+  writes(panel, 2, "First");
+  panel.submitBox(cx);
+  looks(panel, 1000);
+  panel.comment.listeners.focus({}, cx);
+  writes(panel, 4, "merge this");
+  looks(panel, 3000);
+  panel.editComment(panel.pending()[0].id, cx);
+  looks(panel, 1000);
+  panel.cancelBox(cx);
+  looks(panel, 1000);
+  assert.equal(panel.comment.text, "merge this");
+  assert.equal(keepBoxes(), true);
+  const key = panel.draftsKey(); // An older box saves over it.
+  host.state.shared[key] = host.state.shared[key].map((one) => ({ ...one, words: "Do not merge this" }));
+  assert.equal(keepBoxes(), false);
+});
+for (const how of ["its tab closed", "it's given up on behind another tab"])
+  test(`a stand-in doesn't leave it at "not kept yet" once ${how} and you cancel its comment elsewhere`, () => {
+    starts("tc-docs");
+    const page = new Comments();
+    page.ready(PAGE);
+    page.open(PAGE, 1);
+    page.input.listeners.focus({}, cx);
+    types(page.input, "Ship it");
+    inDocs(page, () => PAGE, 3000);
+    docKeeps.now.box.by = {};
+    Object.assign(docKeeps, { starts: 0, born: Date.now() });
+    const back = docKeeps.back();
+    releases("tc-docs");
+    back.left.input.value = function () {
+      return this.text;
+    };
+    if (how === "its tab closed") {
+      host.state.panes = [{ pane: "p9", mod: "tc-docs", tab: "t9" }];
+      host.state.focused = { pane: "p9", tab: "t9" };
+      gone(() => (docKeeps.closed(), docKeeps.looks()));
+    } else {
+      clock += 11_000;
+      docKeeps.give(back);
+    }
+    const next = new Comments();
+    next.ready(PAGE);
+    next.cancel(PAGE);
+    inDocs(next, () => PAGE, 60_000);
+    assert.equal(keepBoxes(), true);
+  });
+test("nor does one handed to a box in a hidden tab, with its comment removed elsewhere", () => {
+  starts("tc-docs");
+  const page = new Comments();
+  page.ready(PAGE);
+  page.open(PAGE, 1);
+  page.input.listeners.focus({}, cx);
+  types(page.input, "Ship it");
+  inDocs(page, () => PAGE, 3000);
+  docKeeps.now.box.by = {};
+  Object.assign(docKeeps, { starts: 0, born: Date.now() });
+  const back = docKeeps.back();
+  releases("tc-docs");
+  back.left.input.value = function () {
+    return this.text;
+  };
+  const again = new Comments();
+  again.ready(PAGE);
+  again.typeOn(PAGE, back);
+  assert.equal(keepBoxes(), true);
+  new Comments().remove(PAGE, commentsOn(PAGE).drafts[0].id);
+  inDocs(again, () => PAGE, 60_000);
+  assert.equal(keepBoxes(), true);
+  assert.equal(commentsOn(PAGE).drafts.length, 0);
+});
+// A doc with a question that can leave it.
+const docOf = (more, hash) => ({
+  ...parseDoc(
+    "t.md",
+    `# Picks\n\nVerdict: needs you: pick.\n\n## 20. Which?\n\n- **a. Yes.**\n- **b. No.**\n${more}`,
+    2026,
+  ),
+  path: "/fake/home/t.md",
+  key: "~/t.md",
+  hash,
+});
+const AFTER = {
+  "you dismiss it": (page, now, key) => page.drop(now, { key }),
+  "another Docs page dismisses it": (page, now, key) => {
+    const other = new Answers(null, {});
+    other.ready(now);
+    other.drop(now, { key });
+  },
+  "you use it for another question": (page, now, key) =>
+    page.use(now, questionsIn(now)[0], { key, answer: answersTo(now).said[key] }),
+  "you use it and its pick stays behind": (page, now, key) => {
+    const { said } = answersTo(now);
+    keepAnswers(now, { said: { ...said, [key]: { ...said[key], pick: "a" } } });
+    page.use(now, questionsIn(now)[0], { key, answer: answersTo(now).said[key] });
+  },
+};
+for (const [how, goes] of Object.entries(AFTER))
+  test(`nor does a note whose question left the doc, once ${how}`, () => {
+    starts("tc-docs");
+    const was = docOf("\n## Font?\n\n- **a. Serif.**\n- **b. Sans.**\n", "1"),
+      now = docOf("", "2"),
+      page = new Answers(null, {}),
+      { key } = questionsIn(was)[1];
+    page.ready(was);
+    const { input } = page.notes.get(page.noteKey(was, questionsIn(was)[1]));
+    input.listeners.focus({}, cx);
+    types(input, "Ship it");
+    inDocs(page, () => was, 3000);
+    inDocs(page, () => now, 5000);
+    assert.equal(answersTo(now).said[key].note, "Ship it");
+    assert.equal(keepBoxes(), true);
+    goes(page, now, key);
+    inDocs(page, () => now, 60_000);
+    assert.equal(keepBoxes(), true);
+  });
+test("an empty note whose question is gone for a moment goes on after a reload", () => {
+  starts("tc-docs");
+  const was = docOf("\n## Font?\n\n- **a. Serif.**\n- **b. Sans.**\n", "1"),
+    page = new Answers(null, {}),
+    q = questionsIn(was)[1];
+  page.ready(was);
+  const { input } = page.notes.get(page.noteKey(was, q));
+  input.listeners.focus({}, cx);
+  inDocs(page, () => was, 2000);
+  inDocs(page, () => docOf("", "2"), 500);
+  inDocs(page, () => was, 500);
+  types(input, "Ship it");
+  docKeeps.now.box.by = {};
+  Object.assign(docKeeps, { starts: 0, born: Date.now() });
+  assert.equal(docKeeps.back()?.input.value(), "Ship it");
+});
+// Typed in the box itself and taken out again, its own waiting note still has that, and would go over what the box says.
+for (const [had, words, isOwn, isKept] of [
+  ["merge this", "merge this now", false, true],
+  ["Do not merge this", "Do not merge this now", false, false],
+  ["merge this", "Do not merge this", true, false],
+])
+  test(`"${words}" that waits and went on from "${had}"${isOwn ? ", typed in the same box," : ""} is ${isKept ? "kept" : "not kept yet"} beside a box that says "merge this"`, () => {
+    starts("tc-side");
+    const ask = { key: "q1", boardKey: "q1", title: "Which?", board: [], options: [] },
+      answering = new Answering(() => [{ id: "hq", asks: [ask] }]),
+      place = { id: "hq|q1", ask, read: null, down: isOwn ? { box: "stand 1" } : undefined },
+      input = { text: "Do not merge this", value: () => input.text };
+    answering.note(ask, "Do not merge this", "", null);
+    sideKeeps.on(input, () => place, { place: () => place, isOpen: () => true, had: () => input.text });
+    input.text = "merge this";
+    heard(input);
+    answering.note(ask, "merge this", "Do not merge this", null);
+    writeDown({ box: "stand 1", id: nameOfAsked(ask), key: null, words, had, read: null, ask, at: nextAt() });
+    assert.equal(keepBoxes(), isKept);
+  });

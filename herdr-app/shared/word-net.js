@@ -152,9 +152,11 @@ const placeOf = (one) => {
   if (now && (one.words === null || !isMoved(one, now))) one.place = now;
   return one.place;
 };
-const holds = (one, words) => {
+// `from` is the entry they come from, whose word taken out is this one's to remember.
+const holds = (one, words, from = null) => {
+  const isLess = Boolean(from?.isLess && from.words !== null && isWhole([words], from.words));
   one.net.version++;
-  Object.assign(one, { words, when: Date.now(), isStored: false, isLess: false, isLet: false, typedFor: one.place });
+  Object.assign(one, { words, when: Date.now(), isStored: false, isLess, isLet: false, typedFor: one.place });
 };
 const drops = (one) => {
   if (one.words !== null) one.net.version++;
@@ -195,10 +197,11 @@ export function sets(input, words, isJoined = false) {
   let apart = null;
   if (isItsOwn(one)) reads(one, true); // By now its page can say what it's for next.
   if (one.words !== null) {
-    if ((isJoined || isIn([words], one.words)) && !isMoved(one)) holds(one, words);
+    if ((isJoined || isIn([words], one.words)) && !isMoved(one)) holds(one, words, one);
     else apart = setsApart(one);
   }
   one.shown = words;
+  one.isLet = false; // You cancelled what was in it, and not these.
   placeOf(one); // The same box can be for something else from here on.
   return apart;
 }
@@ -210,7 +213,7 @@ export function has(input, words) {
   for (const other of name ? one.net.list : []) {
     if (other === one || other.words === null || nameOf(other.place) !== name || !isIn([words], other.words)) continue;
     if (!isWhole([words], other.words) && (other.isLess || one.net.isOpenNow(other))) continue; // You took something out in that one, which isn't done yet.
-    holds(one, words);
+    holds(one, words, other);
     drops(other);
     one.net.checks(one); // They can be what's kept by now, which is no news.
   }
@@ -264,7 +267,7 @@ export function goesOn(from, to) {
   const words = to.value();
   if (!isIn([words], was.words)) return;
   now.shown = words;
-  holds(now, words);
+  holds(now, words, was);
   drops(was);
 }
 // What's kept by now, as right before a press takes it along.
@@ -327,7 +330,8 @@ export function keepsAll(does) {
 export class WordNet {
   // `kept(place, words)` reads what's there now, all texts that can have them, and `puts(place, words)` adds a draft. A place is plain data that says what the words
   // are for, and never has text of a terminal, and `has(place)` says whether it's one this is for.
-  // `waits(place)` is for words that are on their way there: they're held on, and not put back beside those.
+  // `waits(place, from)` is for words that are on their way there: they're held on, and not put back beside those. With `from` it leaves out the ones that
+  // went on from just that.
   // `kept` gives null for one that's for nothing yet, and `follows(place)` has it go along with a doc that moved, and says whether it did.
   // `isNothing(place, words)` is for those that say nothing, as only the quote a comment began with.
   constructor(mod, { has, kept, puts, waits = null, follows = null, isNothing = null }) {
@@ -427,7 +431,7 @@ export class WordNet {
         if (!isIn([words], one.words) || (!isWhole([words], one.words) && (one.isLess || this.isOpenNow(one))))
           continue;
         other.shown = words;
-        holds(other, words);
+        holds(other, words, one);
         drops(one);
         return true;
       } catch {} // Another look tells.
@@ -460,7 +464,10 @@ export class WordNet {
     if (!one) return true;
     let words;
     try {
-      if (one.isLet || !(left || this.isOpen(one))) return true; // You cancelled those, or its page has closed it.
+      if (one.isLet) return true; // You cancelled those.
+      // Or its page has closed it. A stand-in halfway to its own box says it's closed too. One that nobody took over in time is, and one whose box is
+      // for something else by now.
+      if (!this.isOpen(one) && (!left?.real || left.isOver || !left.real.to.isIts())) return true;
       words = input.value();
     } catch (e) {
       if (isReleased(e)) return true;
@@ -479,7 +486,8 @@ export class WordNet {
           other.words !== null && other.isStored && [nameOf(place), nameOf(typedFor)].includes(nameOf(other.place)),
       );
     // One that waits with what you took out since goes over what's kept, once its page is there.
-    if (one.isLess && waits.some((text) => isIn([text], words) && !isWhole([text], words))) return false;
+    if (one.isLess && this.waits?.(place, words).some((text) => isIn([text], words) && !isWhole([text], words)))
+      return false;
     return isWhole([...kept, ...waits, ...held.map((other) => other.words)], words);
   }
   // Twice a second, from a panel of the mod and in its own turn. Says whether it put something back.

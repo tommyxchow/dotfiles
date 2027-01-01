@@ -41,10 +41,11 @@ export const keeps = new KeepTyping("tc-side", {
       if (place.box === "request") return netOfRequests.kept(place);
       return place.ask && new Answering(() => []).notesOf(place.ask);
     },
-    waits: ({ ask }) => {
+    // What a stand-in wrote down itself always counts: it says what that box had last.
+    waits: ({ ask, down }, from = null) => {
       const names = ask ? namesOfAsked(ask) : [];
       return stillDown()
-        .filter(({ id }) => names.includes(id))
+        .filter(({ box, id, had }) => names.includes(id) && (from === null || had !== from || box === down?.box))
         .map(({ words }) => words);
     },
     puts: (place, words) => {

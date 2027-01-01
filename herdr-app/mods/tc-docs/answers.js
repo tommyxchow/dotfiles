@@ -1556,6 +1556,8 @@ export class Answers {
         key = q && this.noteKey(doc, q);
       if (!q) {
         this.keepNote(doc, note.q, note); // Its box goes, so the words are kept under what they were for.
+        // Used or dismissed since, and Herdr needn't say the box lost the keyboard. An empty one can be back with its question in a moment.
+        if (note.input.value().trim() && !answersTo(doc).said[note.q.key]?.note) keeps.forget(note.input);
         // What you go on typing is about the question with its number now, and with no box to go to it would be lost.
         const next = note.focused && note.q.id && questions.find((q) => q.id === note.q.id);
         if (next) this.typesNext = this.noteKey(doc, next);
