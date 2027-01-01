@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style } from "../test/fake-host.mjs";
+import { cellsOf as cellsFrom } from "../animal-cells.mjs";
+import { BITS, TURN, loopFiles, loopOf, picturesOf } from "../animal-loops.mjs";
 import { rowFiles } from "../animal-rows.mjs";
+import { stateFiles, statesOf } from "../animal-states.mjs";
 import { HQ_ANIMAL, LOOKS } from "./agent-animals.js";
 
 const { hasMark, programMark } = await loadMod("../shared/program-mark.js"),
@@ -65,7 +68,7 @@ const far = (a, b) =>
   Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
 
 test("every animal has each of its drawings, all of whole boxes on its grid", () => {
-  const poses = ["14", "calls", "ghost", "looks", "naps", "peeks", "stands"],
+  const poses = ["14", "busy", "ghost", "naps", "peeks", "stands", ...STATES],
     of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing])])];
   assert.deepEqual(Object.keys(ANIMALS).sort(), LOOKS.toSorted());
   assert.deepEqual(Object.keys(MOVES).sort(), [...LOOKS, HQ_ANIMAL].sort());
@@ -96,8 +99,7 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
       if (pose === "stands") assert.equal(high, stands, `${name}: its height`);
       if (pose === stillOf(thing))
         assert.ok(works > stands ? high === works : high <= stands, `${name}: its height at work, ${high}`);
-      if (["looks", "peeks", "naps", "calls"].includes(pose))
-        assert.ok(high <= (pose === "calls" ? 16 : 15), `${name} is no taller than one at work`);
+      if (["peeks", "naps"].includes(pose)) assert.ok(high <= 15, `${name} is no taller than one at work`);
       if (pose.endsWith("-left")) {
         const other = cellsOf(name.replace("-left", ""), px),
           mirrored = [...cellsOf(name, px)].map(([at, fill]) => [
@@ -109,14 +111,49 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
     }
 });
 
+const STATES = ["sits", "rests", "stuck", "faces", "waving"];
 const PALE = new Set(["eskimo", "whitecat"]);
-test("an animal's drawings are those its rows make", () => {
-  for (const { name, its } of rowFiles())
+test("an animal's drawings are those its rows make, and its loop at work too", () => {
+  for (const { name, its, mod = "tc-docs" } of [...rowFiles(), ...stateFiles(), ...loopFiles()])
     assert.equal(
-      readFileSync(new URL(name, drawings), "utf8").replaceAll("\r\n", "\n"),
+      readFileSync(new URL(`../${mod}/${name}`, drawings), "utf8").replaceAll("\r\n", "\n"),
       its,
       `${name}: run node herdr-app/draw-sky.mjs`,
     );
+});
+
+test("a still picture tells how its agent is by the outline alone, and asleep or done it's lower than it waits", () => {
+  const key = (cells) => JSON.stringify(cells.map((row) => row.map(Boolean))), // Its outline, which is all there is in the corner of an eye.
+    topOf = (cells) => cells.findIndex((row) => row.some(Boolean));
+  for (const thing of LOOKS) {
+    const { sits, rests, stuck, faces } = statesOf(thing),
+      naps = cellsFrom(thing, "naps"),
+      works = picturesOf(thing)[0];
+    assert.equal(new Set([sits, rests, stuck, faces, naps, works].map(key)).size, 6, thing);
+    assert.ok(topOf(rests) > topOf(sits) && topOf(naps) > topOf(rests), `${thing} lies lower than it sits`);
+  }
+});
+
+// Each bit is two boxes more for Herdr to lay out and one to turn, twelve times over on a full day.
+test("what an animal goes on with at work is the same pictures again as a still drawing and a few bits over it", () => {
+  for (const thing of LOOKS) {
+    const pictures = picturesOf(thing),
+      { still, bits } = loopOf(thing);
+    assert.equal(pictures.length, TURN, `${thing}: a whole turn`);
+    assert.ok(bits.length <= BITS, `${thing}: ${bits.length} bits`);
+    for (const [step, picture] of pictures.entries()) {
+      const shown = still.map((row) => [...row]);
+      for (const [x, y, wide, tall, color, when, from] of bits)
+        if (when[(step - from + TURN) % TURN] === "1")
+          for (let j = y; j < y + tall; j++) for (let i = x; i < x + wide; i++) shown[j][i] = color;
+      assert.deepEqual(shown, picture, `${thing} at step ${step}`);
+    }
+    for (const { needs, wrong, finished, working } of THEMES)
+      for (const [, , wide, tall, color] of bits)
+        if (wide * tall > 1)
+          for (const state of [needs, wrong, finished, working])
+            assert.ok(far(color, state) > 40, `${thing}: ${color}`);
+  }
 });
 
 // What tells one from another beside a name is its outline, so that may not get lost in the window.

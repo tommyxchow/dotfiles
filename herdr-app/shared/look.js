@@ -43,10 +43,8 @@ export const typeSize = {
   smallChoice: 11,
   // The folded sidebar needs room for 100% under each meter.
   meter: 11,
-  // The initial is a space's icon. The two z's form a picture above a sleeping agent.
+  // The initial is a space's icon.
   initial: 10.5,
-  sleep: 11,
-  smallSleep: 9,
   // Herdr's Markdown code block has a fixed size, independent of the UI setting.
   markdownCode: 13,
   // A diff follows the terminal. Its notes and marks sit below it even at a custom font size.

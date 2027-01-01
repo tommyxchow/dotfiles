@@ -1928,7 +1928,7 @@ export const PETS = {
     },
   },
   raccoon: {
-    ink: { g: "#9A9BA1", d: "#45464F", l: "#CFCDCB", w: "#F6F4EC", k: "#1F2024" },
+    ink: { g: "#9A9BA1", d: "#45464F", l: "#C4C0B7", w: "#DAD6CC", k: "#1F2024" },
     near: {
       stands: `
         ......d..d.
@@ -2722,8 +2722,8 @@ export const PETS = {
     ink: { j: "#3E9E86", d: "#2B7363", y: "#DDB850", h: "#AD8650", c: "#EFE6C8", k: "#1D2422" },
     near: {
       stands: `
-        .........h.....h
-        .........hh...hh
+        .........h.h.h.h
+        ..........hh.hh.
         ..........hjjjh.
         ..yy.....yjjjjjy
         ..jj.....yjkjkjy
@@ -2820,11 +2820,14 @@ export function posesOf(name, size) {
     // Its behind is on the ground, or its front low as it stretches.
     sits: drawn.sits ?? (UPRIGHT.has(name) ? lies : sunk(stands, down, (x) => x < half)),
     bows: UPRIGHT.has(name) ? faces : sunk(stands, down, (x) => x >= half),
+    stuck: isStuck(faces, down),
     works: drawn.works,
     "works-b": drawn["works-b"] ?? stands,
     ghost: ghostOf(stands, eye),
   };
 }
+// Its head is so far down that it looks up at you from the ground, as its large one does (animal-states.mjs): `faces` without the rows of its body.
+const isStuck = (rows, down) => [...rows.slice(0, rows.length - 1 - down), rows.at(-1)];
 const ghostOf = (rows, eye) =>
   rows.map((row, y) =>
     [...row]
@@ -2882,10 +2885,10 @@ function dragonFlies() {
         const y = Math.round(middle(x));
         if (x < 3) {
           // The tail's tuft.
-          for (const off of [[-2, 2], [-1, 1], [0]][x]) put(x, y + off, "y");
+          for (const off of [[0, 1, 2], [-1, 0, 1], [0]][x]) put(x, y + off, "y");
           continue;
         }
-        const thick = x < 7 ? 1 : x < 12 ? 2 : 3;
+        const thick = x < 5 ? 1 : x < 9 ? 2 : x < 24 ? 3 : 4;
         for (let i = 0; i < thick; i++) put(x, y - 1 + i + (thick < 2 ? 1 : 0), "j");
         if (thick > 1) put(x, y + thick - 1, "c");
         if (x % 3 === 0) put(x, y - (thick > 1 ? 2 : 1), "y");

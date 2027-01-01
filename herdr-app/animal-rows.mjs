@@ -23,6 +23,16 @@ export const INKS = {
   dolphin: { k: "#2A2726", B: "#4F9DB8", D: "#377A93", C: "#D3E4E9", w: "#7FB4D2", W: "#E2F0F5" },
   zebra: { k: "#2A2726", z: "#4A4744", Z: "#D8D3C5", y: "#6E6A66" },
   seal: { k: "#2A2726", g: "#6F8AA0", h: "#8FA9BD", C: "#D3E4E9" },
+  raccoon: {
+    a: "#35363F",
+    b: "#9A9BA1",
+    c: "#D2CDC2",
+    d: "#F6F4EC",
+    e: "#74757C",
+    f: "#B98C82",
+    w: "#7FB4D2",
+    W: "#E2F0F5",
+  },
 };
 const ROWS = {
   tiger: {
@@ -52,34 +62,6 @@ const ROWS = {
       ..os..oso
       ..oo..ooo
       ..mm..mmm`,
-    calls: `
-      ss.......os.....so
-      oo.......oosososoo
-      .s.......ososoosos
-      .o.sooso.omkoookmo
-      .osoosoosmmoopoomm
-      ..soosoossmmmkmmms
-      ..soosoos.mmmmmmm
-      ..osoosooos
-      ..oomsmmsoooommm
-      ..oos...osoooo
-      ..oo....oos
-      .oos....oso
-      .mmm....mmm`,
-    looks: `
-      ss.......os.....so
-      oo.......oosososoo
-      .s.......ososoosos
-      .o.sooso.okmookmoo
-      .osoosoosmopoommmo
-      ..soosoossmkmmmmms
-      ..soosoos.mmmmmmm
-      ..osoosooos
-      ..oomsmmsoo
-      ..oos...osoo
-      ..oo....ooos
-      .oos....osoo
-      .mmm....mmmm`,
     low: `
       ss
       oo
@@ -181,34 +163,6 @@ const ROWS = {
       dd..bb.bb.bb.bb
       ....bb.bb.bb.bb
       ....dd.dd.dd.dd`,
-    calls: `
-      ...........a..a
-      ...........aa.aa
-      ..........aabbbb
-      ..aaaaaaaaabbkbbb
-      .aaaaaaaaaabbbdddk
-      aaaabbbbbbabbdddd
-      aaa.bbbbbbbbddd
-      abb.bbbbbbbbddd
-      bbb.bbbbbbbbbd
-      bbd.bbddddbbbbbbd
-      dd..bb.bb.bb.bbb
-      ....bb.bb.bb
-      ....dd.dd.dd`,
-    looks: `
-      ..........a..a
-      .........aa.aa
-      ..........bbbbaa
-      ..aaaaaa.bbbkbbaa
-      .aaaaaaakdddbbbaa
-      aaaabbbbbddddbbaa
-      aaa.bbbbbbdddbba
-      abb.bbbbbbbdddb
-      bbb.bbbbbbbbbd
-      bbd.bbddddbbbbb
-      dd..bb.bb.bb.bb
-      ....bb.bb.bb.bb
-      ....dd.dd.dd.dd`,
     small: `
       ........a..a
       ........aa.aa
@@ -232,36 +186,6 @@ const ROWS = {
       cccf......fccfccc
       ccfff.....fcccc
       cfffff.ffffccc
-      fffffeffffffcc
-      .fffeffffffff
-      ..fffffffffff
-      ...ffccccfff
-      ...fK.K..fK.K
-      ...KK.K..KK.K`,
-    calls: `
-      ...........e..e
-      ..........ff.ff
-      ..........ffffff
-      ..........ffKfff
-      .cc.......fffffffK
-      cccf......fccfccc
-      ccfff.....fcccc
-      cfffff.ffffccc
-      fffffeffffffcc
-      .fffeffffffff..K
-      ..ffffffffffffff
-      ...ffccccfff
-      ...fK.K..fK
-      ...KK.K..KK`,
-    looks: `
-      ...........e..e
-      ...........ff.ff
-      ..........ffffff
-      ..........fffKff
-      .cc.....Kfffffff
-      cccf.....cccfccf
-      ccfff......ccccf
-      cfffff.ffffcccf
       fffffeffffffcc
       .fffeffffffff
       ..fffffffffff
@@ -298,19 +222,6 @@ const ROWS = {
       D.D
       wWwwwWwwwwWwwwwWww
       .wwwwwwwwwwwwwwww`,
-    looks: `
-      ....BBBB
-      ...BBBBBB.DD
-      ...BBkBBBBDDD
-      BBBBBBBBBBBBBD
-      .CCCCCBBBBBBBBB
-      ...CCCCCBBBBBBBB
-      .....CDDCCCCBBBBB
-      ......DDD...CCCBDD
-      .......D.......DDD
-      ...............D.D
-      wWwwwWwwwwWwwwwWww
-      .wwwwwwwwwwwwwwww`,
     small: `
       .........BBB
       ....DD..BBBBB
@@ -323,24 +234,6 @@ const ROWS = {
       D.D
       wWwwwWwwwwWwww
       .wwwwwwwwwwww`,
-    naps: `
-      .......DD
-      ......DDD
-      ...BBBBBBBBBBB
-      ..BBBBBBBBBBBBBB
-      DBBBBBBBBBBBDDBBBB
-      DD.CCCCCCCCCCCCC
-      wWwwwWwwwwWwwwwWww
-      .wwwwwwwwwwwwwwww`,
-    peeks: `
-      .......DD
-      ......DDD
-      ...BBBBBBBBBBB
-      ..BBBBBBBBBBBBBB
-      DBBBBBBBBBBBkBBBBB
-      DD.CCCCCCCCCCCCC
-      wWwwwWwwwwWwwwwWww
-      .wwwwwwwwwwwwwwww`,
     ghost: `
       ..........gwww
       ......gw.wwwwww
@@ -430,38 +323,6 @@ const ROWS = {
       lbbbbbbbbbbbbllll
       lll.bbbbbbbbbblll
       .ll.bbbbbbbbbbbll
-      ....bllllbbbbbl
-      ....bb.bb..bb.bb
-      ....bb.bb..bb.bb
-      ....ll.ll..ll.ll`,
-    calls: `
-      ..........bbbbb
-      .........bbbbbbb
-      ........eebbkbbb
-      ........eebbbbllkk
-      ........eeebbblllk
-      ........eeebbdddd
-      .bb.....eebbbllpp
-      bbbbbbbbbbbbbllll
-      lbbbbbbbbbbbbllll
-      lll.bbbbbbbbbblll
-      .ll.bbbbbbbbbbbll
-      ....bllllbbbbbbbll
-      ....bb.bb..bb
-      ....bb.bb..bb
-      ....ll.ll..ll`,
-    looks: `
-      .........bbbbb
-      ........bbbbbbb
-      ........bbbkbbee
-      ......kkllbbbbee
-      ......klllbbbeee
-      .......ddddbbeee
-      .bb.....ppllbbee
-      bbbbbbbbllllbbbee
-      lbbbbbbbllllbbll
-      lll.bbbbbbbbbbll
-      .ll.bbbbbbbbbbll
       ....bllllbbbbbl
       ....bb.bb..bb.bb
       ....bb.bb..bb.bb
@@ -556,38 +417,6 @@ const ROWS = {
       ..bbbb..eeebbllpp
       ..bbbbbbbeebllll
       ..bbbbbbbbeebbll
-      ..bbbbbbbbbbbbb
-      ..ebbbeeebbbbbe
-      ..bb.bb..bb.bb
-      ..ll.ll..ll.ll`,
-    calls: `
-      .........b....b
-      .........bb..bb
-      .bbb.....bpbbpb
-      bbbbbb..bbbbbbbb
-      bbebbb..bbbbkbbb
-      bebbeb..ebbbbllkk
-      bbbeeb..eebbblllk
-      .bbbb...eeebbdddd
-      ..bbbb..eeebbllpp
-      ..bbbbbbbeebllll
-      ..bbbbbbbbeebbll
-      ..bbbbbbbbbbbbbll
-      ..ebbbeeebbbbbbll
-      ..bb.bb..bb
-      ..ll.ll..ll`,
-    looks: `
-      .........b....b
-      .........bb..bb
-      .bbb.....bpbbpb
-      bbbbbb...bbbbbbbb
-      bbebbb...bbbkbbbb
-      bebbeb.kkllbbbbbe
-      bbbeeb.klllbbbbee
-      .bbbb...ddddbbeee
-      ..bbbb..ppllbbeee
-      ..bbbbbbbllllbee
-      ..bbbbbbblllbbbb
       ..bbbbbbbbbbbbb
       ..ebbbeeebbbbbe
       ..bb.bb..bb.bb
@@ -688,38 +517,6 @@ const ROWS = {
       bb.bbh.bb.bllb
       lb.bb..ll..ll
       l..ll..ll..ll`,
-    calls: `
-      .........ee..ee
-      .........bbe.bbe
-      .........bbbbbll
-      ........bbbbobllb
-      ........bbbbblllkk
-      ........hbbblllllk
-      ........hhbbbdddd
-      ..bbbb..lllbllpp
-      .bbbbbbblllllll
-      bbbbbbbbbllllll
-      bbbbbbbbbbllll
-      bb.bbbbbbbbllllll
-      bb.bbh.bb.b..ll
-      lb.bb..ll
-      l..ll..ll`,
-    looks: `
-      ..........ee..ee
-      .........ebb.ebb
-      ..........llbbbbb
-      ........bllbobbbb
-      .......kklllbbbbb
-      .......kllllbbbbh
-      .......ddddbbbhh
-      ..bbbb..ppllblll
-      .bbbbbbbblllllll
-      bbbbbbbbbllllll
-      bbbbbbbbbbllll
-      bb.bbbbbbbblll
-      bb.bbh.bb.bllb
-      lb.bb..ll..ll
-      l..ll..ll..ll`,
     naps: `
       .........ee..ee
       .........bbe.bbe
@@ -800,34 +597,6 @@ const ROWS = {
       ..bb.b.b.bb
       ..b..b.b..b
       ..l..l.l..l`,
-    calls: `
-      .b........b...b
-      b.........bb.bb
-      b.........bpbpb
-      b.........bbbbbb
-      bb........bybbyb
-      .bb.......bbbpbb
-      ..bbbbbbbbbblb
-      ...bbbbbbbbbb
-      ...bebbebbebb..l
-      ...bebbebbebbbb
-      ...bb.b..b.b
-      ...bb.b..b
-      ...ll.l..l`,
-    looks: `
-      .b...........b...b
-      b............bb.bb
-      b............bpbpb
-      b...........bbbbbb
-      bb..........bybbyb
-      .bb.........bbpbbb
-      ..bbbbbbbbbbllb
-      ...bbbbbbbbbb
-      ...bebbebbebb
-      ...bebbebbebb
-      ...bb.b..b.bb
-      ...bb.b..b.bb
-      ...ll.l..l.ll`,
     naps: `
       ...........b...b
       ...........bb.bb
@@ -887,11 +656,92 @@ const ROWS = {
       ..bb..bbbbbllb..uv
       ..ll..ll.lll...kuu`,
   },
+  raccoon: {
+    stands: `
+      .aa...............
+      aaaa......a...a...
+      aaaa......bb.bb...
+      cccc......bbbbb...
+      cccc......bccbccb.
+      aaaa......aadaada.
+      aaaa......baaccaa.
+      .cccbbbbbbbccca...
+      .ccbbbbbbbbbb.....
+      ..bbbbbbbbbb......
+      ..bbebbebbeb......
+      ...eeeeeeee.......
+      ...aa.a..aa.......
+      ...aa.a..aa.......
+    `,
+    naps: `
+      ...........a...a..
+      ...........bb.bb..
+      ....bbbbb..bbbbb..
+      ..bbbbbbbbbbccbccb
+      .bbbbbbbbbabaabaab
+      .bbbbbbbbbaaeeaeea
+      .aaccaaccaabccaccb
+      aaaccaaccaabccccaa
+      .aaccaaccaa.ccc...
+    `,
+    peeks: `
+      ...........a...a..
+      ...........bb.bb..
+      ....bbbbb..bbbbb..
+      ..bbbbbbbbbbccbccb
+      .bbbbbbbbbabaabaab
+      .bbbbbbbbbaadaada.
+      .aaccaaccaabccaccb
+      aaaccaaccaabccccaa
+      .aaccaaccaa.ccc...
+    `,
+    washes: `
+      .aa...............
+      aaaa.....a...a....
+      aaaa.....bb.bb....
+      cccc.....bbbbb....
+      cccc.....bccbcc...
+      aaaa.....aadaad...
+      aaaa.....baacca...
+      .cccbbbb.bccca....
+      .cbbbbbbbbbb......
+      .bbbbbbbbbbbaf....
+      .bbbbbbbbbbeafa...
+      .bbbbeeeebb..a....
+      .eeeee.eee........
+      .aaaa..aa.wwWwwww.
+    `,
+    rinses: `
+      .aa...............
+      aaaa.....a...a....
+      aaaa.....bb.bb....
+      cccc.....bbbbb....
+      cccc.....bccbcc...
+      aaaa.....aadaad...
+      aaaa.....baacca...
+      .cccbbbb.bccca....
+      .cbbbbbbbbbb......
+      .bbbbbbbbbbba.....
+      .bbbbbbbbbbeaa....
+      .bbbbeeeebb..aa.W.
+      .eeeee.eee.W.afa..
+      .aaaa..aa.wwwWWww.
+    `,
+  },
 };
 const rowsFor = (look) => ROWS[look] ?? ROWS.cat;
+// One of those as rows of colors, all 18 by 17, or null for one that's only a file.
+export function rowsOf(look, pose) {
+  const text = INKS[look] && rowsFor(look)[pose];
+  if (!text) return null;
+  const rows = text.trim().split(/\s+/);
+  return Array.from({ length: 17 }, (_, y) =>
+    Array.from({ length: 18 }, (_, x) => INKS[look][rows[y - 17 + rows.length]?.[x]] ?? null),
+  );
+}
 
 // `rows` as a drawing: a path for each color, over a thin dark edge around all of it, but for under its feet.
-function svgOf(rows, ink, small) {
+export function svgOf(rows, ink, small) {
   const cell = small ? 1 : 2,
     [wide, tall] = small ? [14, 14] : [18, 17],
     margin = cell,

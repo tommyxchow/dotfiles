@@ -47,12 +47,12 @@ export class Slides {
     this.trips = new Map(); // On which turn each one last moved, for a new id: Herdr puts one it knows a frame late, and all would flash by in the new order.
   }
 
-  tops(order, heights = this.tall) {
+  tops(order) {
     const tops = new Map();
     let y = 0;
     for (const id of order) {
       tops.set(id, y);
-      y += heights.get(id) ?? 0;
+      y += this.tall.get(id) ?? 0;
     }
     return tops;
   }

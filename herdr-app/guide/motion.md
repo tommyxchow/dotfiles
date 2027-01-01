@@ -29,7 +29,7 @@ What may move, what a mark that turns costs, and how something opens, slides or 
     round the ring of a step (tried 12/25, over twice the work of a ring that turns) could then be cheap. Judge motion by a recording at real size, never by frames.
 - **To have something small change brightness for as long as it likes, turn a wheel behind a slot**: an svg whose strength goes up and down around it, seen through a box a few px tall, never looks like it turns, and `spin` is the only motion
   drawn without the panel around it. That holds in a panel's own view alone, where Herdr paints it over everything else that view has, so put a slot only where nothing lies over it
-  (cards and menus still cover it). With something on the wheel's rim, it drifts through a wide slot, like the hills' clouds (`tc-side/hills-alive.js`). The Inbox's embers glowed that way on 12/24 (`git log -- herdr-app/mods/tc-side/embers.js`).
+  (cards and menus still cover it). With something on the wheel's rim, it drifts through a wide slot, like the hills' clouds (`tc-side/hills-alive.js`). A wheel with sectors cut out of it has a slot of one color come and go at set steps, which is how the animals in the agents list and on Home work (`shared/animal-loop.js`, and `home-rings.js` lays them over Home's parts). The Inbox's embers glowed that way on 12/24 (`git log -- herdr-app/mods/tc-side/embers.js`).
 
 ## What slides or arrives
 

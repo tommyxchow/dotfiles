@@ -4,7 +4,6 @@
 //
 // To change it: `poseOf` is what it does for each state, and DOZES how long until it falls asleep. A pose is a drawing in tc-docs, as in CHARACTERS.
 
-import { textStyle, typeSize } from "./look.js";
 import { div, image, svg } from "gpui-kit";
 import { ANIMALS, drawAnimal, over, signBeside } from "./animals.js";
 import { HEAD, holiday } from "./holidays.js";
@@ -55,37 +54,61 @@ export function asleep({ state, since, finished, sleeps, hq = false }, now = Dat
   const from = Math.max(since ?? 0, state === "shipped" ? (finished?.at ?? 0) : 0);
   return sleeps === true || (Boolean(since ?? finished) && now - from >= DOZES);
 }
-// What it does, so a still picture tells who works from who rests: at work what only its animal does (animal-moves.js). One that needs
-// you, or whose work went wrong, calls. One that waits for something it started looks round until it sleeps, and the rest lie down, and
-// sleep after a while. HQ is always awake, and looks
+// What it does, so a still picture tells how it is, the same for every animal: at work what only that one does (animal-moves.js). One that needs
+// you looks out at you with a paw up. One whose work went wrong lies on its back. One that waits for something it started sits until it sleeps, and the rest
+// lie there with their head up, and sleep after a while. HQ is always awake, and looks
 // where it's told to (`looks`).
-const DOES = { working: "works", waiting: "looks", blocked: "waves", wrong: "waves" };
+const DOES = { working: "works", waiting: "sits", blocked: "faces", wrong: "stuck" };
 export const poseOf = (agent, now = Date.now()) =>
-  agent.hq ? (agent.looks ?? "stands") : asleep(agent, now) ? "nap" : (DOES[agent.state] ?? "peek");
-// The two reasons a program waves have separate animal drawings on the hills.
-export const animalPose = ({ state }, pose) => (pose === "waves" ? (state === "wrong" ? "sits" : "faces") : pose);
+  agent.hq ? (agent.looks ?? "stands") : asleep(agent, now) ? "nap" : (DOES[agent.state] ?? "rests");
 // Whoever of `all` reported last, which HQ looks toward: it finished something, it needs you, or its work went wrong.
 const REPORTS = new Set(["done", "shipped", "blocked", "wrong"]);
 export const reporterOf = (all) =>
   all
     .filter(({ state, since, hq = false }) => !hq && since && REPORTS.has(state))
     .reduce((last, one) => (last && last.since >= one.since ? last : one), null);
+// The zs of one asleep and the dots of one that waits, in blocks as its drawing is, each `px` wide.
+export const Z = ["###", ".#.", "###"],
+  Z_LARGE = ["####", "..#.", ".#..", "####"],
+  DOTS = ["#.#.#"];
+export const inBlocks = (rows, color, px) =>
+  div()
+    .absolute()
+    .w(rows[0].length * px)
+    .h(rows.length * px)
+    .children(
+      rows.flatMap((row, y) =>
+        [...row.matchAll(/#+/g)].map(({ 0: run, index }) =>
+          div()
+            .absolute()
+            .left(index * px)
+            .top(y * px)
+            .w(run.length * px)
+            .h(px)
+            .bg(color),
+        ),
+      ),
+    );
 // What says so over it, clear of what it wears `today`.
-export const zs = (size, today, color) => {
-  const z = (px, left, top) =>
-    div()
-      .absolute()
-      .left(left)
-      .top(top)
-      .text_size(px)
-      .line_height(1)
-      .map(textStyle.emphasis)
-      .text_color(color)
-      .child("z");
-  return today
-    ? [z(typeSize.sleep, size + 5, -11)]
-    : [z(typeSize.smallSleep, size - 5, -1), z(typeSize.sleep, size + 1, -9)];
-};
+export const zs = (size, today, color) =>
+  today
+    ? [
+        inBlocks(Z_LARGE, color, 2)
+          .left(size + 4)
+          .top(-9),
+      ]
+    : [
+        inBlocks(Z, color, 2)
+          .left(size - 6)
+          .top(0),
+        inBlocks(Z_LARGE, color, 2)
+          .left(size + 2)
+          .top(-8),
+      ];
+export const waits = (size, today, color) =>
+  inBlocks(DOTS, color, 3)
+    .left(today ? size + 2 : size - 9)
+    .top(today ? -6 : -7);
 
 const placedOn = (who, one) => ({ ...one, ...who.fits?.[one.art] });
 
@@ -115,11 +138,13 @@ export function overhead(size, on = holiday()) {
   return px;
 }
 
+// A program's own figure has fewer.
+const OF_PROGRAMS = { works: "stands", sits: "stands", faces: "waves", stuck: "waves", rests: "peek" };
 // One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it. A ghost puts both arms up where another waves, and a
 // program's own figure stands there as it works.
 export function dressed(t, who, pose, body, size, today) {
   if (who.animal) return drawAnimal(who.animal, pose, size, today);
-  const name = pose === "works" || pose === "looks" ? "stands" : pose;
+  const name = OF_PROGRAMS[pose] ?? pose;
   const { is } = today ?? {},
     wears = today?.wears ?? [],
     lies = name === "nap" || name === "peek",

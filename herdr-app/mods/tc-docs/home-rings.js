@@ -7,6 +7,7 @@
 import { div } from "gpui-kit";
 import { settings } from "herdr";
 import { isDark } from "./shared/look.js";
+import { loopBits } from "./shared/animal-loop.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { turning } from "./shared/turning.js";
 import { stateColor, stateMark, turningRing } from "./shared/work-states.js";
@@ -42,6 +43,7 @@ export class HomeRings {
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
     this.given = new Set(); // The parts `spot` was told of.
     this.glints = new Map(); // Where the light on a part's ponds is, each { key, up, left } from its end.
+    this.living = new Map(); // The animals of a part that go on with what they do (shared/animal-loop.js), each { key, up, left, size, animal, as }.
     this.fired = new Map(); // The fireworks over a part (home-fires.js).
     this.waits = Infinity; // When it looks next.
     this.told = []; // What `changed` compares with.
@@ -89,6 +91,12 @@ export class HomeRings {
   glint(part, all, cx) {
     if (JSON.stringify(all) === JSON.stringify(this.glints.get(part) ?? [])) return;
     this.glints.set(part, all);
+    this.soon(cx);
+  }
+  // An animal is drawn without what moves of it for as long as `has(key)` says that's laid over it here, and as a still picture otherwise.
+  lives(part, all, cx) {
+    if (JSON.stringify(all) === JSON.stringify(this.living.get(part) ?? [])) return;
+    this.living.set(part, all);
     this.soon(cx);
   }
   fires(part, one, cx) {
@@ -177,6 +185,10 @@ export class HomeRings {
         const y = under + tall - one.up;
         if (y >= top / 2 && y <= height) found.push({ part, ...one, isGlint: true });
       }
+      for (const one of this.living.get(part) ?? []) {
+        const foot = under + tall - one.up;
+        if (foot - one.size >= top / 2 && foot <= height) found.push({ part, ...one });
+      }
       const fires = this.fired.get(part);
       // None of it goes over the bar at the top, or over what's above the land.
       if (
@@ -264,17 +276,25 @@ export class HomeRings {
       .children(
         this.on
           .filter((ring) => ring.part === part && !ring.isGlint)
-          .map(({ key, up, left, x, y, px = RING }) =>
-            div()
-              .id(`turns-${key}`)
-              .absolute()
-              .map((e) =>
-                x !== undefined
-                  ? e.left(x - px / 2).top(y - px / 2)
-                  : (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)).bottom(up - RING / 2),
-              )
-              .size(px)
-              .child(px === RING ? stateMark(t, "working") : turningRing(stateColor(t, "working"), px)),
+          .map(({ key, up, left, x, y, px = RING, animal, as, size }) =>
+            animal
+              ? div()
+                  .id(key)
+                  .absolute()
+                  .left(left)
+                  .bottom(up)
+                  .size(size)
+                  .children(loopBits(animal, as, size, key))
+              : div()
+                  .id(`turns-${key}`)
+                  .absolute()
+                  .map((e) =>
+                    x !== undefined
+                      ? e.left(x - px / 2).top(y - px / 2)
+                      : (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)).bottom(up - RING / 2),
+                  )
+                  .size(px)
+                  .child(px === RING ? stateMark(t, "working") : turningRing(stateColor(t, "working"), px)),
           ),
       );
   }

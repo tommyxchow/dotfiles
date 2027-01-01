@@ -1095,7 +1095,7 @@ test("the card over a folded group names each session and dresses its icon as it
     [row] = card.content().body;
   assert.match(text(row), /^Calm antivirus/);
   assert.equal(find(row, "state-group-t1"), null);
-  assert.equal(findAll(row, (el) => String(el.arg).endsWith("animal-wolf-peeks.svg")).length, 1);
+  assert.equal(findAll(row, (el) => String(el.arg).endsWith("animal-wolf-rests.svg")).length, 1);
 });
 
 test("a crowded row keeps room for its name: the project goes, and the machine moves to the line under it", async () => {
@@ -1328,36 +1328,6 @@ test("the folded sidebar's list of agents says what the open one does: each head
   assert.ok(text(top).startsWith(title), text(top));
 });
 
-async function workingList(helpers = []) {
-  const worker = agent("t1", "working"),
-    page = await agentsPart([worker], {
-      shared: { "tc.side.animals": { t1: "dog" } },
-      window: { visible: true, active: true },
-      terminals: [{ ...worker, state: "live" }, ...helpers],
-    });
-  page.draw();
-  page.side.listHeight = 600;
-  return page;
-}
-
-test("a turn on a parent with helpers draws just the parent's line", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 30_000 });
-  const { side, cx, draw } = await workingList([
-    { address: "kid", state: "live", parent: "t1", status: "working", program: claude },
-  ]);
-  const { cards } = side.agents;
-  side.views.settle(cx);
-  assert.ok(find(draw(), "helper-t1-kid"));
-  const whole = t.mock.method(cards, "redraw");
-  t.mock.timers.tick(11_000);
-  side.animals(cx);
-  assert.ok(cards.plays.playing("agent-t1")?.automatic);
-  assert.equal(whole.mock.callCount(), 0, "the animal must not redraw the list");
-  side.agents.onList = (press) => press(cx);
-  find(draw(), "helper-fold-t1").handlers.on_click({}, cx);
-  assert.ok(side.motion.folds.has("helpers-t1"), "a press still folds the helpers in the list");
-});
-
 test("folded, Agents has an animal for each one its count has, whatever they're at, and HQ's only when it needs you", async () => {
   const drawn = { ...claude, icon: "icons/claude.svg" },
     crew = async (list, more) => {
@@ -1530,7 +1500,11 @@ for (const kind of ["svg", "image"]) {
     assert.ok(find(card, "agent-t1") && find(card, "agent-t2"));
     if (kind === "image") {
       const animal = (el) => findAll(el, (node) => node.kind === "image")[0].arg;
-      assert.equal(animal(find(card, "agent-t1")), "mods/tc-side/hills-wolf.svg");
+      assert.equal(
+        animal(find(card, "agent-t1")),
+        "mods/tc-docs/animal-wolf-faces.svg",
+        "all of it, until its row has a view of its own for the hand that moves",
+      );
     }
     assert.equal(findAll(at("agents-counts"), (el) => el.tip || el.tipLayer).length, 0);
     const before = host.ran.length;
@@ -1542,33 +1516,30 @@ for (const kind of ["svg", "image"]) {
   });
 }
 
-test("the folded list draws a working animal on its own and stops when the list closes", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const worker = agent("t1", "working"),
-    { side, cx, over, list } = await folded([worker], {
-      shared: { "tc.side.animals": { t1: "dog" } },
-      window: { visible: true, active: true },
-      terminals: [{ ...worker, state: "live" }],
+test("in the list one at work goes on by itself over its row, which isn't drawn for it, and so do one that needs you and one asleep", async () => {
+  const all = [agent("t1", "working"), agent("t2", "blocked"), agent("t3", "idle", { updated: 1 })],
+    { side, cx, over, list } = await folded(all, {
+      shared: { "tc.side.animals": { t1: "dog", t2: "lion", t3: "wolf" } },
+      terminals: all.map((a) => ({ ...a, state: "live" })),
     });
   over(true);
-  const row = find(list(), "agent-t1");
-  assert.ok(findAll(row, (node) => node.arg?.endsWith?.("dog-digs.svg")).length);
-  assert.ok(side.views.draws.has("agent-t1"), "a turn redraws just the row");
-  t.mock.timers.tick(11_000);
-  const { plays } = side.agents.cards;
-  const { scroll } = side.rail.rows["agents-counts"];
-  Object.assign(scroll, { viewport: 300, content: 1000, y: 600 });
-  side.animals(cx);
-  assert.equal(plays.playing("agent-t1"), null, "the first row is above the folded list's viewport");
-  scroll.y = 0;
-  side.animals(cx);
-  assert.ok(plays.playing("agent-t1"));
-  over(false);
+  const drawn = (id) =>
+    findAll(side.views.views.get(id).entity.view.render(cx), (node) => node.kind === "image").map(({ arg }) => arg);
+  assert.match(
+    JSON.stringify(findAll(find(list(), "agent-t1"), (n) => n.kind === "image").map((n) => n.arg)),
+    /dog-digs/,
+  );
+  for (const { address } of all)
+    if (!side.views.views.has(`agent-${address}`)) side.views.make(cx, `agent-${address}`, {});
   list();
-  assert.equal(plays.listed.size, 0);
-  t.mock.timers.tick(12_000);
-  side.animals(cx);
-  assert.equal(plays.playing("agent-t1"), null);
+  assert.ok(drawn("agent-t1").includes("mods/tc-docs/animal-dog-busy.svg"));
+  assert.ok(drawn("agent-t2").includes("mods/tc-docs/animal-lion-waving.svg"));
+  const turn = (address) =>
+    findAll(side.agents.animalOver(all.find((a) => a.address === address)), (n) => n.kind === "svg");
+  assert.ok(turn("t1").length > 3 && turn("t2").length === 2);
+  const { size } = side.views.draws;
+  side.tick?.(cx);
+  assert.equal(side.views.draws.size, size);
 });
 
 test("pointing at the folded counts opens the whole list, and a click there goes and takes the card with it", async () => {

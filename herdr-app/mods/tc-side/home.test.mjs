@@ -3777,7 +3777,11 @@ test("a pick's ring turns only while a session works on it, here or in the cloud
     { side, cx, inbox, look } = await sidebarOf(asked("working"), { workers: [NAV()] });
   assert.equal(look().length, 1);
   const { turns } = turning(side.render(cx));
-  assert.equal(turns.filter(({ at }) => !/^(hills-lives|alive)-/.test(at)).length, 1 + 2, "beside the agents' own");
+  assert.equal(
+    turns.filter(({ at }) => !/^(hills-lives|alive|does)-/.test(at)).length,
+    1 + 2,
+    "beside the agents' own",
+  );
   assert.deepEqual(dear(side.render(cx)), []);
   const nav = host.state.terminals.find(({ address }) => address === "nav");
   for (const status of ["blocked", "done", "idle"]) {

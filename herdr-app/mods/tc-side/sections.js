@@ -28,10 +28,10 @@ import {
   headRoom,
 } from "./parts.js";
 import { firstIcon, inkLast } from "./shared/ink.js";
-import { markFirst } from "./shared/program-mark.js";
 import {
   cloudCard,
-  cloudMark,
+  cloudAnimal,
+  cloudWork,
   isCloud,
   programOf,
   pushedSays,
@@ -89,7 +89,6 @@ import { STEPS_H } from "./shared/steps-view.js";
 import { tookLine } from "./shared/took-view.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_ARROW, OUT_PX } from "./shared/outward.js";
-import { withAnimal } from "./shared/who.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
@@ -694,9 +693,11 @@ export class Sections {
   // The ring that turns in its row, which the list draws over it where the row is a view of its own (docs/mods.md, "What a drawing costs"), and
   // the keyboard's arrow over that. Under the row's own arrow it's gone: Herdr draws what turns over all else, and changes its color for no pointer.
   cloudOver(t, row, width) {
-    if (!isTurning(row)) return null;
     const { x, top, line } = AGENT_ROW,
-      room = stepsPx(width),
+      // One that's idle is faint, which a bit over it isn't.
+      does = standsNow(row) === "idle" ? null : cloudWork(row, { left: x, top: top + (line - ICON) / 2, t });
+    if (!isTurning(row)) return does && [does];
+    const room = stepsPx(width),
       ring = this.isOut(row) ? null : cloudRing(t, row, room),
       box = (tall) =>
         div()
@@ -705,7 +706,7 @@ export class Sections {
           .right(x)
           .w(cloudPx(row, room))
           .h(tall);
-    return [ring && box(STEPS_H).child(ring), box(OUT_LINE).child(keyStop(t, this.outOf(row)))];
+    return [ring && box(STEPS_H).child(ring), box(OUT_LINE).child(keyStop(t, this.outOf(row))), does];
   }
   // Whether the pointer has rested on it, so its arrow is there. One that only crosses the rows changes none of them, and has none drawn.
   isOut(row) {
@@ -791,9 +792,8 @@ export class Sections {
           .gap(GAP)
           .items_center()
           .child(
-            iconFirst(cloudMark(t, row, this.cards.moving(id)).map(markFirst(withAnimal(programOf(row), row.id)))).when(
-              isIdle,
-              (e) => e.opacity(IDLE),
+            cloudAnimal(t, row, this.cards, id, Boolean(this.views) && !inList && !isIdle).when(isIdle, (e) =>
+              e.opacity(IDLE),
             ),
           )
           .child(

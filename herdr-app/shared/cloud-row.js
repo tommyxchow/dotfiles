@@ -5,7 +5,7 @@ import { agentCard, goalOf } from "./agent-card.js";
 import { clock, day, dayAt, duration } from "./format.js";
 import { HARNESSES } from "./harness.js";
 import { pageOf } from "./pages.js";
-import { agentIcon } from "./plays.js";
+import { agentIcon, rowAnimal, rowFirst, workOver } from "./plays.js";
 import { sinceSaid, stepsOf } from "./steps.js";
 import { bare } from "./titles.js";
 import { namesOf, withAnimal } from "./who.js";
@@ -84,6 +84,13 @@ export const programOf = (row) => (row.other ? UNKNOWN : HARNESSES.claude);
 // The animal it is, as an agent of this computer has. `moving` is where in its move it is (plays.js).
 export const cloudMark = (t, row, moving = (_move) => null) =>
   agentIcon(t, withAnimal(programOf(row), row.id), restOf(row), moving);
+// The same in the agents list, as an agent of this computer is there: it goes on with its work where the row is a view of its own (`isLive`), by the bits that
+// `cloudWork` lays over that row.
+export const cloudAnimal = (t, row, cards, id, isLive) => {
+  const program = withAnimal(programOf(row), row.id);
+  return rowAnimal(t, program, restOf(row), cards, id, isLive).map(rowFirst(program, restOf(row)));
+};
+export const cloudWork = (row, where) => workOver(withAnimal(programOf(row), row.id), restOf(row), row.id, where);
 // `since` is of what was last seen, so it's only how long it rests where that's still so: one nobody knows of isn't asleep.
 const restOf = (row) => {
   const state = standsNow(row) ?? "idle";

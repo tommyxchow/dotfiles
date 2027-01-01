@@ -136,6 +136,9 @@ function gallop(out, under) {
     ...Array(3).fill("stands"),
   ];
 }
+// The wheels behind what an animal at work goes on with in the agents list (animal-loop.js). Each is so large that a cell in its rim is lit and dark at once and not from one side to the other.
+export const WHEEL = { size: 72, far: 28 };
+export const wheelFile = (when) => `at-work-${Number.parseInt(when, 2).toString(36)}.svg`;
 // An entry as { as, on, up }.
 export const frameOf = (one) => {
   const [as, on = 0, up = 0] = [one].flat();

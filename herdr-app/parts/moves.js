@@ -450,6 +450,7 @@ const UNFILMED = {
     "shared/pairs.js loadedIn div(",
     "shared/pick-rows.js swap t",
     'shared/plays.js transition "opacity"',
+    'shared/plays.js transition "top"',
     'shared/scroll-bar.js transition "opacity"',
     'shared/skeleton.js transition "opacity"',
     'shared/slides.js transition "opacity"',

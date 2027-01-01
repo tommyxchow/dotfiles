@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
 
 const { MOVES, frameOf } = await import("./animal-moves.js"),
-  { ANIMALS, drawAnimal, signBeside, smallAnimal } = await import("./animals.js"),
+  { ANIMALS, cornerOf, drawAnimal, signBeside, smallAnimal } = await import("./animals.js"),
   { poseOf } = await import("./figure.js"),
   { HOLIDAYS } = await import("./holidays.js"),
   { Motion } = await import("./motion.js"),
@@ -19,7 +19,7 @@ const { MOVES, frameOf } = await import("./animal-moves.js"),
   { SIZES } = await loadMod("../shared/hills-sizes.js"),
   { trickAt } = await loadMod("tc-side/hills-tricks.js");
 
-const { posesOf } = await import("../pets.mjs");
+const { statesOf: statesOfLook } = await import("../animal-states.mjs");
 
 const EVERYONE = [...LOOKS, HQ_ANIMAL],
   STATES = ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"],
@@ -145,7 +145,7 @@ test("beside a name and in the card that opens every animal has each drawing of 
           ...goes.map((one) => ({ ...frameOf(one), next: [] })),
         ]) {
           drawingsIn(
-            rowIcon(icon(), animal, isAsleep, () => frame),
+            rowIcon(icon(), animal, isAsleep ? "nap" : null, () => frame),
             why,
           );
         }
@@ -189,7 +189,11 @@ test("every drawing of every animal can be drawn on any day at the sizes it's sh
     const today = HOLIDAYS.find(({ name }) => name === day) ?? null;
     for (const animal of EVERYONE)
       for (const as of new Set([
-        ...["stands", "works", ...(animal === HQ_ANIMAL ? [] : ["looks", "waves", "cheer", "nap", "peek"])],
+        ...[
+          "stands",
+          "works",
+          ...(animal === HQ_ANIMAL ? [] : ["sits", "faces", "stuck", "rests", "cheer", "nap", "peek"]),
+        ],
         ...MOVES[animal].goes.map((one) => frameOf(one).as),
       ]))
         for (const size of [15, 30, 36]) drawingsIn(drawAnimal(animal, as, size, today), `${animal} ${as}, on ${day}`);
@@ -201,20 +205,17 @@ test("one drawn in its patch of water is out in the bay on the hills, or it woul
 });
 
 test("the sign beside one on Home that needs you, or whose work went wrong, covers none of it", () => {
-  const SIZE = 30,
-    CELL = SIZE / 10,
-    SIGN = 12,
-    FAR = 12; // More than that and it's nobody's. One that sits low has it over its back.
+  const SIGN = 12,
+    FAR = 12, // More than that and it's nobody's. One that lies low has it over itself.
+    { left, px } = cornerOf(LOOKS[0], 30);
   for (const animal of LOOKS)
-    for (const as of ["faces", "sits"]) {
-      const at = findAll(drawAnimal(animal, as, SIZE), (n) => style(n, "top") !== undefined)[0],
-        rows = posesOf(animal, "near")[as],
-        feet = style(at, "top") + SIZES[animal].near.tall * CELL,
-        starts = rows
-          .map((row, y) => ({ first: row.search(/[^.]/), top: feet - (rows.length - y) * CELL }))
-          .filter(({ first, top }) => first >= 0 && top < 1 + SIGN && top + CELL > 1)
-          .map(({ first }) => style(at, "left") + first * CELL),
+    for (const as of ["faces", "stuck"]) {
+      const { top } = cornerOf(animal, 30),
+        starts = statesOfLook(animal)
+          [as].map((row, y) => ({ first: row.findIndex(Boolean), over: top + y * px }))
+          .filter(({ first, over }) => first >= 0 && over < 1 + SIGN && over + px > 1)
+          .map(({ first }) => left + first * px),
         gap = Math.min(...starts) - (signBeside(animal) + SIGN);
-      if (starts.length) assert.ok(gap >= 0 && (as === "sits" || gap <= FAR), `${animal} ${as}: ${gap}`);
+      if (starts.length) assert.ok(gap >= 0 && (as === "stuck" || gap <= FAR), `${animal} ${as}: ${gap}`);
     }
 });

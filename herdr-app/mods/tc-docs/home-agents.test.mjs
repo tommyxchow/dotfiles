@@ -110,37 +110,47 @@ async function workingHome() {
   return page;
 }
 
-test("Home gives a working animal a turn only while its landscape is in front", async () => {
+test("on Home an animal goes on with its work while it's in sight, and is a still picture with what moves of it in place otherwise", async () => {
   const page = await workingHome(),
-    { plays } = page.it.cards;
-  later(12_000, () => {
-    host.state.window.active = false;
-    page.tick();
-    assert.equal(plays.playing("crew-nav"), null);
-    host.state.window.active = true;
-    page.tick();
-    assert.deepEqual(plays.playing("crew-nav")?.goes, ["scoops"]);
-    assert.equal(plays.playing("hq"), null);
-    page.show("agents");
-    assert.equal(plays.listed.size, 0);
-  });
+    { setStill } = await import("../../shared/motion.js"),
+    { rings, scrolls } = page.it,
+    scroll = scrolls.get("home"),
+    drawn = () =>
+      findAll(page.at("crew-nav-face"), (n) => /animal-dog/.test(n.arg ?? "")).map(
+        ({ arg }) => arg.match(/dog-\w+/)[0],
+      );
+  rings.look();
+  assert.ok(rings.has("lives-nav"));
+  assert.ok(drawn().includes("dog-busy"));
+  assert.ok(findAll(page.at("lives-nav"), (n) => n.kind === "svg").length > 3);
+  rings.tall.set("needs", 1600);
+  rings.look();
+  assert.equal(rings.has("lives-nav"), false, "it's further down than the window");
+  assert.deepEqual(drawn().slice(0, 1), ["dog-digs"]);
+  scroll.y = 1600;
+  rings.look();
+  assert.ok(rings.has("lives-nav"));
+  setStill(true);
+  try {
+    rings.look();
+    assert.equal(rings.has("lives-nav"), false, "with less motion asked for");
+  } finally {
+    setStill(false);
+  }
 });
 
-test("Home animals wait below a long list of questions and play when scrolled into view", async () => {
-  const page = await workingHome(),
-    { cards, rings, scrolls } = page.it,
-    scroll = scrolls.get("home");
-  rings.tall.set("needs", 1600);
-  later(12_000, () => {
-    page.tick();
-    assert.equal(cards.plays.playing("crew-nav"), null, "the landscape is below the window");
-    scroll.y = 2100;
-    page.tick();
-    assert.equal(cards.plays.playing("crew-nav"), null, "the landscape is above the window");
-    scroll.y = 1600;
-    page.tick();
-    assert.ok(cards.plays.playing("crew-nav")?.automatic, "the landscape is visible again");
-  });
+test("on Home one that needs you waves and one asleep breathes, and nobody who waits or is done moves", async () => {
+  for (const [state, more, as] of /** @type {[string, object, string | null]} */ ([
+    ["blocked", {}, "waving"],
+    ["waiting", { sleeps: false }, null],
+    ["done", {}, null],
+    ["idle", { since: 1 }, "naps"],
+  ])) {
+    const page = await home([agent("nav", state, { animal: "wolf", ...more })]);
+    page.draw();
+    const [its = null] = page.it.rings.living.get("agents") ?? [];
+    assert.equal(its?.as ?? null, as, state);
+  }
 });
 
 const LIVE = { steps: stepsOf({ now: null, done: ["plan", "build", "review", "uat"] }) };

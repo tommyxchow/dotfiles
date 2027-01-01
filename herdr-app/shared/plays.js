@@ -1,5 +1,5 @@
-// An animal's own move, played once as the card of its row comes up (hover-card.js): on the row and in the card. Between hovers
-// the sidebar and Home give one animal at a time a short turn, from the ticks they already have.
+// An animal's own move, played once as the card of its row comes up (hover-card.js): on the row and in the card. What one does
+// by itself, for as long as it's at work, needs you or sleeps, is in animal-loop.js.
 //
 // A row says in its draw which move it has (`frame`), and hears which drawing of it to show, or null for how it is at rest. The pointer that leaves
 // doesn't cut one off: it goes on to its end, a second or three later. One that needs you keeps its mark as it does, and one asleep, which lies there, only opens an eye.
@@ -10,30 +10,22 @@
 // To change it: STIRS is what one asleep does.
 
 import { div } from "gpui-kit";
-import { window } from "herdr";
+import { liveAs, loopBits } from "./animal-loop.js";
 import { MOVES, drawingsOf, frameOf } from "./animal-moves.js";
-import { drawAnimal, nearIn, smallAnimal } from "./animals.js";
+import { drawAnimal, smallAnimal } from "./animals.js";
 import { appIcon } from "./app-icon.js";
-import { animalPose, asleep, poseOf } from "./figure.js";
+import { DOTS, Z_LARGE, inBlocks, poseOf } from "./figure.js";
 import { ICON_GAP, blankLeft, blankRight } from "./ink.js";
-import { ICON, textStyle, typeSize } from "./look.js";
-import { PICK, isStill } from "./motion.js";
+import { ICON } from "./look.js";
+import { isStill } from "./motion.js";
 import { markFirst } from "./program-mark.js";
-import { hushed, sliding } from "./quiet.js";
+import { hushed } from "./quiet.js";
 import { HQ_ANIMAL, isDrawn } from "./agent-animals.js";
 
 const RESTS = 600; // As long as the pointer rests before a card opens, for one with none.
 const READS = 140, // As long as a step of the hills' clock.
   LOST = 1000; // How late a step is on the busiest computer.
 const STIRS = { ms: 280, goes: Array(5).fill("peeks") };
-// One turn across both panels. Leave a beat of stillness after it, and at least ten seconds before the same animal goes again.
-const turns = (globalThis.tcAnimalTurns ??= { next: 0, last: null, waiting: false }),
-  AGAIN = 10_000,
-  APART = 1500;
-const watching = () => {
-  const here = window();
-  return here?.visible && here.active && !isStill() && !sliding();
-};
 // What this animal does as it plays, or null for one that's none.
 export const moveOf = (animal, sleeps = false) => (!isDrawn(animal) ? null : sleeps ? STIRS : MOVES[animal]);
 
@@ -41,47 +33,6 @@ export class Plays {
   constructor() {
     this.moves = new Map(); // What each row has, as its last draw said.
     this.on = new Map(); // Those that play, and how far along each is.
-    this.listed = new Set(); // Rows on screen, including those whose own view didn't need to draw this time.
-    this.turns = new Map();
-    this.panel = Symbol();
-  }
-  offer(id, animal, pose) {
-    const was = this.turns.get(id);
-    if (was?.animal === animal && was?.pose === pose) return;
-    if (this.on.get(id)?.automatic) this.ends(id);
-    if (!isDrawn(animal) || animal === HQ_ANIMAL || (pose !== "works" && pose !== "looks")) {
-      this.turns.delete(id);
-      return;
-    }
-    this.turns.set(id, { animal, pose, due: Date.now() + AGAIN });
-  }
-  tick(cx, draws, visible = (_id) => true) {
-    const now = Date.now();
-    if (!this.turns.size || !watching()) return;
-    // Home asks once a second, the sidebar four times. Leave Home a tick if it asked during the last turn.
-    const last = turns.last === this.panel;
-    if (last && now < turns.next + (turns.waiting ? 1000 : 0)) return;
-    for (const id of this.on.keys()) if (this.playing(id)) return;
-    let next;
-    for (const [id, turn] of this.turns) {
-      if (!this.listed.has(id)) this.turns.delete(id);
-      else if (turn.due <= now && (!next || turn.due < next.turn.due) && visible(id)) next = { id, turn };
-    }
-    if (!next) return;
-    if (now < turns.next) {
-      turns.waiting = true;
-      return;
-    }
-    const { id, turn } = next,
-      // Just the contrasting drawing, with no travel. Hover still plays the whole move.
-      as = turn.pose === "looks" ? "stands" : drawingsOf(MOVES[turn.animal])[1];
-    turns.next = now + APART;
-    turns.last = this.panel;
-    turns.waiting = false;
-    turn.due = now + AGAIN;
-    const redraw = (cx) => draws(cx, id);
-    this.begins(id, cx, redraw, { ms: turn.pose === "looks" ? 700 : 420, goes: [as] });
-    redraw(cx);
   }
   // Said by each draw of what moves. `move` is as in MOVES, or null for one that has none. `as` is null in the first step, with what's `next` to read.
   frame(id, move) {
@@ -99,10 +50,10 @@ export class Plays {
     return this.on.get(id) ?? null;
   }
   // `draws(cx)` draws the row again. One that plays already goes on.
-  begins(id, cx, draws, automatic = null) {
-    const move = automatic ?? this.moves.get(id);
-    if (!move || isStill() || (this.playing(id) && !this.on.get(id).automatic)) return;
-    const play = { goes: move.goes, at: -1, due: 0, automatic: Boolean(automatic) };
+  begins(id, cx, draws) {
+    const move = this.moves.get(id);
+    if (!move || isStill() || this.playing(id)) return;
+    const play = { goes: move.goes, at: -1, due: 0 };
     this.on.set(id, play);
     const next = (cx) => {
       const { goes, at } = play,
@@ -113,8 +64,7 @@ export class Plays {
       cx.timer.after(ms, (cx) => {
         if (this.on.get(id) !== play) return;
         // A draw in the middle of a slide would make that stutter, and nobody looks at the animal then.
-        if (play.automatic && !this.listed.has(id)) return this.ends(id);
-        if (hushed() || isStill() || (play.automatic && !watching())) play.at = goes.length;
+        if (hushed() || isStill()) play.at = goes.length;
         else play.at += lasts;
         if (play.at >= goes.length) this.on.delete(id);
         else next(cx);
@@ -143,7 +93,7 @@ export class Plays {
 
 // `icon`, the small picture beside its name, and while it plays or sleeps the large drawings at half their size in its place, so each cell is one pixel. They
 // go a little past its box and take no more room, and they stay where they are, or a horse would run into the name.
-const HALF = { left: -0.5, top: 1.5, size: 15 };
+const HALF = { left: 0, top: 1, size: 15 };
 // HQ's dragon is only its face there, and its whole body in that room would be somebody else, so it nods and blinks instead.
 const BLINKS = "14-blinks";
 function nods(icon, { as, up }) {
@@ -155,10 +105,11 @@ function nods(icon, { as, up }) {
     .child(div().absolute().left(0).top(-up).child(face))
     .children(as ? [] : [smallAnimal(HQ_ANIMAL, ICON, BLINKS).absolute().opacity(0)]);
 }
-export function rowIcon(icon, animal, sleeps, moving) {
-  const frame = moving(moveOf(animal, sleeps));
+// `pose` is how an animal stands for how its agent is (figure.js), or null for the small one beside a name alone, and `left` how far over that starts.
+export function rowIcon(icon, animal, pose, moving, left = 0) {
+  const frame = moving(moveOf(animal, pose === "nap"));
   if (animal === HQ_ANIMAL) return frame ? nods(icon, frame) : icon;
-  const large = frame?.as ?? (sleeps && isDrawn(animal) ? "naps" : null); // Asleep it lies there, as it does on the hills.
+  const large = frame?.as ?? (isDrawn(animal) ? pose : null);
   if (!frame && !large) return icon;
   return div()
     .relative()
@@ -168,7 +119,7 @@ export function rowIcon(icon, animal, sleeps, moving) {
       large
         ? div()
             .absolute()
-            .left(HALF.left)
+            .left(HALF.left + left)
             .top(HALF.top - (frame?.up ?? 0))
             .size(HALF.size)
             .child(drawAnimal(animal, large, HALF.size))
@@ -179,63 +130,112 @@ export function rowIcon(icon, animal, sleeps, moving) {
 // The drawings a move still has to have read, for what draws the animal.
 export const unseen = (animal, frame, size, today = null) =>
   (frame?.next ?? []).map((as) => drawAnimal(animal, as, size, today).absolute().opacity(0));
-// The icon of one agent as `withAnimal` gives it, in its row and at the top of its card. The third is how it stands, as `asleep` reads it (figure.js).
-export const agentIcon = (t, program, { state, since = null, finished = null, sleeps = undefined }, moving) =>
-  rowIcon(
-    appIcon(program, ICON, t),
-    program?.animal,
-    program?.animal !== HQ_ANIMAL && asleep({ state, since, sleeps, finished }),
-    moving,
-  );
+// The icon of one agent as `withAnimal` gives it, at the top of its card and in a row of the cloud's: as it stands in the agents list, and still. The third is how
+// its agent is, as `poseOf` reads it (figure.js).
+export function agentIcon(t, program, agent, moving) {
+  const animal = program?.animal,
+    icon = appIcon(program, ICON, t);
+  return animal === HQ_ANIMAL || !isDrawn(animal)
+    ? rowIcon(icon, animal, null, moving)
+    : rowIcon(icon, animal, poseOf(agent), moving, inFrom(animal, agent));
+}
 
-// Keep the old drawing while the next one loads, then let Herdr fade between them. Both have the same box and feet.
-export function changing(t, id, pose, draw) {
-  const motion = t.motion;
-  if (!id || !motion?.key || isStill()) return draw(pose);
+// From one pose to the next it ducks by one of its pixels, and lands in the new one from two up. Never both at once, which a fade would show. Both have the
+// same box and feet, and the next is there unseen for a draw first, to be loaded. `cell` is how large one of its pixels is. `live` is the drawing of a pose
+// that has bits laid over it. They don't move with it, so it comes without a duck, and as it goes its whole drawing lies over it in their place.
+const DUCKS = 70,
+  LANDS = 110;
+export function changing(t, id, pose, draw, { cell = 1, live = null, other = null } = {}) {
+  const motion = t.motion,
+    shown = live ?? pose;
+  if (!id || !motion?.key || isStill()) return draw(shown);
   const key = `pose-${id}`,
-    it = motion.key(key);
-  if (pose !== it.pose) Object.assign(it, { before: it.pose, pose, at: Date.now() });
-  if (!it.before || Date.now() - it.at > 240) return draw(pose);
-  const on = motion.here(`${key}-${pose}`),
-    layer = (name, show) =>
-      div()
-        .id(`${key}-${name}`)
-        .absolute()
-        .inset_0()
-        .opacity(show ? 1 : 0)
-        .transition("opacity", PICK)
-        .child(draw(name));
-  return div().relative().size_full().child(layer(it.before, !on)).child(layer(pose, on));
+    it = motion.key(key),
+    // `other` is the drawing this one turns into without a new pose, as its bits come or go, which is read by then.
+    ready = (el) =>
+      other
+        ? div()
+            .relative()
+            .size_full()
+            .child(el)
+            .child(div().absolute().left(0).top(0).size_full().opacity(0).child(draw(other)))
+        : el;
+  if (pose !== it.pose) Object.assign(it, { before: it.pose, was: it.live, pose, at: Date.now() });
+  it.live = live;
+  if (!it.before || Date.now() - it.at > DUCKS + LANDS + 60) return ready(draw(shown));
+  const on = motion.here(`${key}-${shown}`);
+  if (live && on) return ready(draw(live));
+  const layer = (names, show, top, how) =>
+    div()
+      .id(`${key}-${names.at(-1)}`)
+      .absolute()
+      .left(0)
+      .top(top)
+      .size_full()
+      .opacity(show ? 1 : 0)
+      .transition("opacity", { duration: 1, delay: DUCKS })
+      .transition("top", how)
+      .children(names.map((name) => div().absolute().left(0).top(0).size_full().child(draw(name))));
+  return div()
+    .relative()
+    .size_full()
+    .child(
+      layer(it.was ? [it.was, it.before] : [it.before], !on, on ? cell : 0, { duration: DUCKS, easing: "ease-out" }),
+    )
+    .child(layer([shown], on, on || live ? 0 : -2 * cell, { duration: LANDS, delay: DUCKS, easing: "ease-in" }));
 }
 
 // Puts `rowAnimal` on its row's line by what's drawn as it stands, or as it faces or watches you, and not by each step of a move, or it would walk on
 // the spot. A wide one, like a horse, keeps its tail's last pixel past the line, or its nose would be at the name: `CLEAR` px stay free before that.
-const CLEAR = 4;
+const CLEAR = 4,
+  OWN_LINE = new Set(["sits", "rests", "stuck", "faces"]);
 export function rowFirst(program, agent) {
   const { animal = null } = program;
   if (!isDrawn(animal) || animal === HQ_ANIMAL) return markFirst(program);
-  const pose = animalPose(agent, poseOf(agent)),
-    near = nearIn(animal, pose, HALF.size);
-  if (near !== null) {
-    // Those that swim face you out of a splash as wide as the icon and the room after it, so that goes past the line too, for 3px at the name.
-    const wide = HALF.size - 2 * near,
-      past = Math.min(0, ICON + ICON_GAP - 3 - wide);
-    return (el) => el.relative().left(past - Math.round(HALF.left + near));
-  }
-  const drawn = `animal-${animal}-${pose === "looks" ? pose : "stands"}.svg`;
-  const by = Math.min(-blankLeft(drawn), Math.max(0, ICON_GAP - CLEAR + blankRight(drawn)));
+  const by = inFrom(animal, agent);
+  return (el) => el.relative().left(by);
+}
+function inFrom(animal, agent) {
+  const pose = poseOf(agent);
+  const drawn = `animal-${animal}-${OWN_LINE.has(pose) ? pose : "stands"}.svg`,
+    by = Math.min(-blankLeft(drawn), Math.max(0, ICON_GAP - CLEAR + blankRight(drawn)));
   // At work a penguin has its wings out, which are 2 wider than it stands.
-  return (el) => el.relative().left(pose === "works" ? Math.max(-1, by) : by);
+  return pose === "works" ? Math.max(-1, by) : by;
+}
+// How `changing` has the pose `doing`: as `live`, which is null while nothing lies over it, where it `can` be that.
+export const otherOf = (live, can, doing) => ({ live, other: live ? doing : can });
+// What goes on and on of one at work, and what moves of one that needs you or sleeps (animal-loop.js), for a list to lay over its row where
+// `rowAnimal` drew it as one that `isLive`, or null. The icon's box starts `top` down the row and `left` in.
+// `t` is the list's, and with it what moves changes one draw after the state does, as the drawing under it does (`changing`).
+export function workOver(program, agent, id, { left, top, held = false, t = null }) {
+  const animal = program?.animal,
+    now = liveAs(animal, poseOf(agent)),
+    it = t?.motion?.key?.(`does-${id}`) ?? {};
+  if (!("as" in it) || isStill() || t.motion.here(`does-${id}-${now}`)) it.as = now;
+  const { as } = it;
+  if (!as) return null;
+  return div()
+    .id(`does-${id}`)
+    .absolute()
+    .left(left + inFrom(animal, agent) + HALF.left)
+    .top(top + HALF.top)
+    .size(HALF.size)
+    .children(loopBits(animal, as, HALF.size, id, held));
 }
 
-// Only a list row opts in. The icon in a card keeps its own hover drawing.
-export function rowAnimal(t, program, agent, cards = null, id = null) {
+// Over the head of one that waits, where one asleep has its z: three dots, as its mark has them.
+const dots = (color) => inBlocks(DOTS, color, 2).right(-2).top(-4);
+
+// What moves by itself there and so has no move of its own under the pointer.
+const HAS_OWN = new Set(["busy", "waving"]);
+// Only a list row opts in. The icon in a card keeps its own hover drawing. One that `isLive` has `workOver` laid over it, and goes on with that as its card comes up.
+export function rowAnimal(t, program, agent, cards = null, id = null, isLive = false) {
   const animal = program?.animal,
-    pose = animalPose(agent, poseOf(agent)),
-    moving = cards ? cards.moving(id) : () => null;
-  cards?.plays.offer(id, animal, pose);
+    doing = poseOf(agent),
+    pose = (isLive && liveAs(animal, doing)) || doing,
+    moving = cards && !HAS_OWN.has(pose) ? cards.moving(id) : () => null;
   if (!isDrawn(animal) || animal === HQ_ANIMAL) return agentIcon(t, program, agent, moving);
-  const frame = moving(moveOf(animal, pose === "nap")),
+  const frame = moving(moveOf(animal, doing === "nap")),
     draw = (name) => drawAnimal(animal, name, HALF.size);
   return div()
     .relative()
@@ -247,20 +247,13 @@ export function rowAnimal(t, program, agent, cards = null, id = null) {
         .left(HALF.left)
         .top(HALF.top - (frame?.up ?? 0))
         .size(HALF.size)
-        .child(frame?.as ? draw(frame.as) : changing(t, id, pose, draw)),
+        .child(
+          frame?.as
+            ? draw(frame.as)
+            : changing(t, id, doing, draw, otherOf(pose === doing ? null : pose, liveAs(animal, doing), doing)),
+        ),
     )
     .children(unseen(animal, frame, HALF.size))
-    .when(pose === "nap" && !frame?.as, (el) =>
-      el.child(
-        div()
-          .absolute()
-          .right(-2)
-          .top(-4)
-          .text_size(typeSize.smallSleep)
-          .line_height(1)
-          .map(textStyle.emphasis)
-          .text_color(t.muted)
-          .child("z"),
-      ),
-    );
+    .when(doing === "sits" && !frame?.as, (el) => el.child(dots(t.muted)))
+    .when(doing === "nap" && !frame?.as, (el) => el.child(inBlocks(Z_LARGE, t.muted, 1).right(-2).top(-4)));
 }

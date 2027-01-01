@@ -20,8 +20,8 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   holds the night dark, and whoever stands there clear of the ground's color all day.
 - **Who stands there** is HQ and every other session, each the same animal as on Home, as a miniature. `shared/figure.js` alone says who one is, what it does, the
   day's hat and when it's asleep, and both take it from there, which `figure.test.mjs` holds them to for every state and
-  holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits looks round, and sleeps after five minutes of it,
-  one that's done lies down, one asleep has its Zs, one whose work went wrong sits, and one that needs you looks out at you under a red dot. That's `drawnAs` in `hills-crew.js`.
+  holiday. Nobody holds a tool: the step is in words beside each. How each stands says how it is: at work it does what only its animal does, one that waits sits and looks round, and sleeps after five minutes of it,
+  one that's done lies down, one asleep has its Zs, one whose work went wrong has its chin on the ground, and one that needs you looks out at you under a red dot. That's `drawnAs` in `hills-crew.js`.
   Resting on one says over it who it is, what it is making, how it stands and what it waits on you for (`about` in `hills-strip.js`), and the full card stays on its row. A right click opens that row's menu.
 - **The animals live on all of the hills, at sea and in the air**, by `tc-side/hills-roam.js`: each has its own place in the row at the front, and `SPOTS` is where else one can be: on the near hill,
   out in the bay, and past the highway on the far hill, where only the small ones go (`SMALL`), or they'd be taller than the house. Every 75 to 105 seconds one of them goes to another spot or does its trick (`OWN` in

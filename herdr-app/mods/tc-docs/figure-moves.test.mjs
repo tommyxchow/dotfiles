@@ -83,7 +83,7 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
         [hat] = findAll({ children: [el] }, (n) => /santa-hat/.test(n.arg ?? ""));
       return [style(hat, "w"), style(hat, "h")];
     },
-    zs = (icon, date) => text(drawn(icon, "idle", date).children[0]).length;
+    zs = (icon, date) => findAll(drawn(icon, "idle", date), (n) => style(n, "h") === 2 && style(n, "w") === 8).length; // Each large one has two such lines.
   const claude = "icons/claude.svg",
     opencode = "icons/opencode.svg",
     codex = "icons/codex.svg",
@@ -214,7 +214,7 @@ test("the boxes of a hop, and the two drawings of one at work, are there from on
     by: "nav",
     took: { started: { at: Date.now() - 200 * MINUTE }, live: { at: Date.now() } },
   });
-  assert.deepEqual(draw(), [[0], ["digs", "calls", "digs"]]);
+  assert.deepEqual(draw(), [[0], ["digs", "faces", "digs"]]);
   later(50);
   assert.deepEqual(draw()[0], [-13]);
 });
@@ -287,7 +287,7 @@ test("an agent is its animal in every pose, whatever it runs, with the day's hat
     christmas = new Date(2026, 11, 25, 12);
   for (const app of [{ icon: "icons/claude.svg" }, { icon: "icons/opencode.svg" }, { icon: "icons/agent.svg" }, null]) {
     assert.deepEqual(drawn({ app }, plain), ["animal-wolf-howls"]);
-    assert.deepEqual(drawn({ app, state: "waiting", sleeps: false }, plain), ["animal-wolf-looks"]);
+    assert.deepEqual(drawn({ app, state: "waiting", sleeps: false }, plain), ["animal-wolf-sits"]);
     assert.deepEqual(drawn({ app, state: "waiting", sleeps: true }, plain), ["animal-wolf-naps"]);
     assert.deepEqual(drawn({ app, state: "idle" }, plain), ["animal-wolf-naps"]);
     assert.deepEqual(drawn({ app, state: "idle" }, christmas), ["animal-wolf-naps", "santa-hat"]);

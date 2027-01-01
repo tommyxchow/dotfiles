@@ -1471,7 +1471,7 @@ test("the card over a tab has the animal of its session, as its row has it", asy
   const app = { ...claude, icon: "icons/claude.svg" };
   tell(TAB_AGENTS, [{ address: "t1", name: "nav", state: "working", app }]);
   const card = row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav", app }, others: [] } });
-  assert.ok(findAll(card.whole(), (n) => /animal-wolf-14/.test(n.arg)).length);
+  assert.ok(findAll(card.whole(), (n) => /animal-wolf-/.test(n.arg)).length);
 });
 
 test("a tab's ring turns where a step of it is cheap", async () => {

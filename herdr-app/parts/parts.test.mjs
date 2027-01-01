@@ -115,6 +115,7 @@ const NOT_ALONE = {
   topTips: "the round corners at the top of a pane that lies under another",
   pinTile: "in the two rows of tabs, for a pinned one and for Today",
   "turning, allTurning": "small windows onto a wheel, which the hills, Home's ponds and the fireworks are made of",
+  inBlocks: "the z and the dots over an animal, in every row of agents and on the hills",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
@@ -124,7 +125,7 @@ const NOT_ALONE = {
   "DeadLinks, deadLines, wavy": "under a link in a doc that leads nowhere, and a mistake in Files",
   "softly, softMark, softMarks, wetOver, codeMarks, codeStrikes": "in what changed in a doc",
   "oldLabel, readThrough": "the folded summary and the removed heading in What changed in a doc",
-  "zs, dressed": "on the figures of Home's page and the hills",
+  dressed: "on the figures of Home's page and the hills",
   "programMark, smallAnimal, centered, faced, metal": "in the buttons and the icons",
   tabName: "in the row over a page",
   TabNames: "measures the same name offscreen in the window and Docs rows",
@@ -158,6 +159,7 @@ const NOT_ALONE = {
   changing: "the fade between two poses in Agent rows",
   petOf: "the hill drawing that Agent rows uses for Went wrong and Needs you",
   rowIcon: "what `agentIcon` draws in the middle of a move, which is there only while you rest on the row",
+  loopBits: "what `workOver` lays over an animal in Agent rows, and Home over its own",
   failSign: "before the words of what failed, which A push that failed and A list with none have",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.

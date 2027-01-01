@@ -44,11 +44,8 @@ test("an agent is the same animal on Home and on the hills, whatever it does and
           const agent = { address: "a", name: "nav", app: icon && { icon }, state, animal, since: day - 60 * 60_000 },
             th = new Motion().on(theme(), null),
             why = `${icon} ${animal} ${state} on ${day.toDateString()}`;
-          const onSheet = state === "wrong" || state === "blocked";
           assert.ok(
-            filesOf(onHome(th, agent)).some((name) =>
-              onSheet ? name === `hills-${animal}` : name.startsWith(`animal-${animal}-`),
-            ),
+            filesOf(onHome(th, agent)).some((name) => name.startsWith(`animal-${animal}-`)),
             why,
           );
           assert.ok(filesOf(onHills(th, agent, day.getTime())).includes(`hills-${animal}`), why);
@@ -87,9 +84,9 @@ test("a still picture tells who works, who waits, who calls you and who rests, a
     pose = (state, more) => poseOf({ state, since: now - 60_000, ...more }, now);
   assert.deepEqual(
     ["working", "waiting", "blocked", "wrong", "done", "idle", "shipped"].map((state) => pose(state)),
-    ["works", "nap", "waves", "waves", "peek", "peek", "peek"],
+    ["works", "nap", "faces", "stuck", "rests", "rests", "rests"],
   );
-  assert.equal(pose("waiting", { sleeps: false }), "looks", "it hasn't waited long");
+  assert.equal(pose("waiting", { sleeps: false }), "sits", "it hasn't waited long");
   assert.equal(pose("idle", { since: now - 6 * 60_000 }), "nap");
   assert.equal(asleep({ state: "idle" }), false, "since when isn't known");
   assert.equal(pose("idle", { since: 1, hq: true }), "stands", "HQ is always awake");

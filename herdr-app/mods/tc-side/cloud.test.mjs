@@ -174,8 +174,8 @@ test("each is an animal of its own among the agents, which it keeps through a re
       session("box", 5, { other: true }),
     ],
     mark = (row, id) =>
-      findAll(row(`work-cloud-session_${id}`), (n) => /animal-(\w+)-14/.test(String(n.arg))).map(
-        (n) => String(n.arg).match(/animal-(\w+)-14/)[1],
+      findAll(row(`work-cloud-session_${id}`), (n) => /animal-([a-z]+)-/.test(String(n.arg))).map(
+        (n) => String(n.arg).match(/animal-([a-z]+)-/)[1],
       ),
     animals = () => host.state.shared[WHICH_ANIMAL];
   const first = await sidebar({ kept, agents });
@@ -205,7 +205,8 @@ test("each is an animal of its own among the agents, which it keeps through a re
 });
 
 test("each has its animal in its card as in its row, and does its move when you rest on it, another system's too", async () => {
-  const kept = [session("lists", 5, { other: true })],
+  // One at work goes on with its own in the list, and needs nobody to rest on it.
+  const kept = [session("lists", 5, { other: true, state: "idle", since: Date.now() - MIN })],
     { side, cx, row, card, waits } = await sidebar({ kept });
   side.agents.nameAll(cx);
   const { cards } = side.sections,
@@ -422,6 +423,19 @@ test("the ring the list turns over a row goes as the arrow comes, and the keyboa
   assert.equal(style(named, "accessibility_label"), "runs, opens in the browser");
   sections.outAt = row.id;
   assert.equal(turns().length, 0);
+});
+
+test("one at work in the cloud goes on with it in the list as one here does, and an idle one holds still", async () => {
+  const { side, cx } = await sidebar({ kept: [session("runs", 5), session("rests", 90, { state: "idle" })] }),
+    moves = (name) => {
+      const row = side.sections.cloud.rows.find((one) => one.name === name);
+      return findAll({ children: [cloudOver.call(side.sections, theme(), row, 362)].flat() }, (n) =>
+        /at-work-/.test(n.arg),
+      );
+    };
+  side.agents.nameAll(cx);
+  assert.ok(moves("runs").length > 3);
+  assert.equal(moves("rests").length, 0);
 });
 
 test("the keyboard gets to one that needs you too, and its red mark stays there under it", async () => {

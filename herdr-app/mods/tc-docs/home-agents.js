@@ -6,7 +6,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { WALK, movingFigure } from "./figure-moves.js";
+import { WALK, hopsNow, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { firesOn } from "./home-fires.js";
 import { GLINTS, MARKS, POND, grows, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
@@ -16,6 +16,7 @@ import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
 import { CLOUD_ICON } from "./shared/cloud-row.js";
 import { appIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
+import { liveAs } from "./shared/animal-loop.js";
 import { SINKS, waterOf } from "./shared/animals.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
 import { textPx, wordLines } from "./shared/lines.js";
@@ -31,6 +32,7 @@ import { NAME_WIDER, taskWords } from "./shared/names.js";
 import { animalAt, namesOf } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 import { isFlying } from "./shared/agent-animals.js";
+import { holiday } from "./shared/holidays.js";
 
 // HQ's own size, the room it has at the land's left end, and how far that is from the first step.
 const BIG = 36,
@@ -326,6 +328,8 @@ const lineIn = (room = null) =>
     .text_center()
     .truncate();
 
+// The id of what moves of one, over the land.
+const livesAt = (address) => `lives-${address}`;
 // One in its place. Its state is at its shoulder, clear of its tail, and only where that asks something of you. `doing` gives
 // what it's on now, as { words, color }, or null.
 function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
@@ -362,6 +366,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
             step,
             moving: view.cards.moving(id),
             onLine: true,
+            lives: Boolean(view.rings?.has(livesAt(address))),
           }).map((el) =>
             waterOf(bodyOf(agent)?.animal) === "swims"
               ? el.relative().top(SINKS)
@@ -374,7 +379,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
           e.child(
             div()
               .absolute()
-              .left(signAt(bodyOf(agent), poseOf(agent) === "waves"))
+              .left(signAt(bodyOf(agent), ["faces", "stuck"].includes(poseOf(agent))))
               .top(1)
               .child(stateMark(t, state)),
           ),
@@ -601,8 +606,6 @@ function takenOn(line, { inside, over, top, hq }) {
 }
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
-  view.cards.plays.listed.clear();
-  view.animals.clear();
   const { lineWas: was, line: every } = view.crew,
     { hq } = view,
     inside = room - 2 * AGENT_X,
@@ -616,13 +619,6 @@ export function hqCard(t, view, room, doing) {
     over = above(view.at.short),
     tall = over + line.tall + EDGE;
   view.keepsLand?.(layOf(line, { room, short: view.at.short, grouped: Boolean(view.byProject) }));
-  for (const { agent, y } of line.places) {
-    const id = `crew-${agent.address}`,
-      top = line.tall + EDGE - y - row.top;
-    view.animals.set(id, { top, bottom: top - TALL });
-    view.cards.plays.listed.add(id);
-    view.cards.plays.offer(id, agent.animal, poseOf(agent));
-  }
   const onLand = (id) => fadesIn(div().id(`land-${id}`).absolute().inset_0(), view.firstLand?.crew);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.
   const stands = line.places.map(({ agent, step }) => `${step}:${agent.address}`).join(" "),
@@ -749,6 +745,28 @@ export function hqCard(t, view, room, doing) {
         }),
     view.motion.cx,
   );
+  // What each does goes on for as long as its agent does, and holds still while anyone walks.
+  const walks = pace !== HELD,
+    living = line.places.flatMap(({ agent, x, y, w }) => {
+      const animal = bodyOf(agent)?.animal,
+        as = liveAs(animal, poseOf(agent)),
+        { size } = walkerOf(agent);
+      if (!as || holiday()?.is || hopsNow(t, `crew-${agent.address}`)) return [];
+      const sinks = waterOf(animal) === "swims" ? SINKS : 0,
+        foot = over + y + row.top + TALL + sinks - (isFlying(agent) ? EAGLE_LIFT : 0);
+      return [
+        {
+          key: livesAt(agent.address),
+          animal,
+          as,
+          size,
+          up: tall - foot,
+          left: AGENT_X + x + Math.round((w - size) / 2),
+        },
+      ];
+    });
+  view.rings?.lives("agents", isBare || walks ? [] : living, view.motion.cx);
+  if (walks) t.motion.drawAfter?.(WALK.duration);
   view.rings?.fires(
     "agents",
     isBare

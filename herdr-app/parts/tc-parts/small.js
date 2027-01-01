@@ -13,7 +13,7 @@ import { colorSquare } from "./shared/color-square.js";
 import { bead } from "./shared/finish.js";
 import { HOLIDAYS } from "./shared/holidays.js";
 import { ICON } from "./shared/look.js";
-import { rowAnimal } from "./shared/plays.js";
+import { rowAnimal, workOver } from "./shared/plays.js";
 import { programMark } from "./shared/program-mark.js";
 import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
@@ -101,16 +101,25 @@ export const SMALL_THINGS = {
     ["Went wrong", "wrong"],
     ["Needs you", "blocked"],
   ].map(([says, state, sleeps = false]) =>
-    one(says, 24, 24, (t) => rowAnimal(t, { ...CLAUDE, animal: "dog" }, { state, sleeps })),
+    one(says, 24, 24, (t) => {
+      const dog = { ...CLAUDE, animal: "dog" },
+        agent = { state, sleeps };
+      return div()
+        .relative()
+        .child(rowAnimal(t, dog, agent, null, null, true))
+        .children([workOver(dog, agent, says, { left: 0, top: 0 })].filter(Boolean));
+    }),
   ),
   // And as large as on Home and the hills, each on the square it stands in, and one of them in all it does.
   Animals: LOOKS.map((thing) => stood(breedOf(thing), thing, "stands")),
   "Animals at work": [
     ...LOOKS.map((thing) => stood(breedOf(thing), thing, "works")),
-    stood("Looks round", "lion", "looks"),
+    stood("Waits", "lion", "sits"),
+    stood("Done", "lion", "rests"),
+    stood("Went wrong", "lion", "stuck"),
     stood("Asleep", "lion", "nap"),
     stood("One eye open", "lion", "peek"),
-    stood("Calls you", "lion", "waves"),
+    stood("Needs you", "lion", "faces"),
     stood("On Halloween", "lion", "stands", { is: "ghost" }),
     stood(
       "At Christmas",

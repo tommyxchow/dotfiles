@@ -92,57 +92,6 @@ test("an animal does its move once as the card comes up, and then nothing runs a
   );
 });
 
-test("only one visible worker or short wait takes a turn, and a new state or hidden window stops it", (test) => {
-  test.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
-  host.reset();
-  const r = rows({ a: MOVES.dog, b: MOVES.cat, c: MOVES.fox }),
-    plays = r.cards.plays,
-    tick = () => plays.tick(r.cx, (cx) => cx.notify()),
-    later = (ms) => {
-      test.mock.timers.tick(ms);
-      r.pass(ms);
-    };
-  plays.listed = new Set(["a", "b"]);
-  for (const [id, animal, pose] of [
-    ["a", "dog", "works"],
-    ["b", "cat", "looks"],
-    ["c", "fox", "works"],
-  ])
-    plays.offer(id, animal, pose);
-  tick();
-  later(12_000);
-  plays.tick(
-    r.cx,
-    (cx) => cx.notify(),
-    () => false,
-  );
-  assert.equal(plays.on.size, 0);
-  tick();
-  tick();
-  assert.deepEqual([...plays.on.keys()], ["a"]);
-  later(150);
-  assert.equal(r.on("a"), "scoops");
-  plays.offer("a", "dog", "nap");
-  assert.equal(r.on("a"), null);
-  later(12_000);
-  host.state.window.active = false;
-  tick();
-  assert.equal(plays.on.size, 0);
-  host.state.window.active = true;
-  setStill(true);
-  tick();
-  setStill(false);
-  assert.equal(plays.on.size, 0);
-  tick();
-  later(150);
-  assert.equal(r.on("b"), "stands");
-  host.state.window.visible = false;
-  later(800);
-  assert.equal(plays.on.size, 0);
-  assert.equal(r.waits.length, 0);
-  host.reset();
-});
-
 test("two drawings that are the same are one draw", () => {
   const r = rows();
   r.to("a");
@@ -263,16 +212,16 @@ test("its drawings are all read, out of sight, before the first of them shows", 
       findAll(el, (n) => style(n, "opacity") === 0)
         .flatMap((n) => findAll(n, (one) => one.arg?.includes("animal-")))
         .map((n) => n.arg);
-  rowIcon(icon, "horse", false, moving);
+  rowIcon(icon, "horse", null, moving);
   plays.begins("a", cx, () => {});
   const all = [...new Set(MOVES.horse.goes.map((one) => [one].flat()[0]))].map(
     (as) => `mods/tc-docs/animal-horse-${as}.svg`,
   );
-  const row = rowIcon(icon, "horse", false, moving);
+  const row = rowIcon(icon, "horse", null, moving);
   assert.deepEqual(unseen(row).sort(), all.toSorted());
   assert.ok(findAll(row, (n) => n === icon).length, "while its icon stays");
   waits.shift()(cx);
-  assert.deepEqual(unseen(rowIcon(icon, "horse", false, moving)), []);
+  assert.deepEqual(unseen(rowIcon(icon, "horse", null, moving)), []);
 });
 
 test("a card that gave way to a button's words and is back starts no second move, and the next visit does", () => {
@@ -328,29 +277,29 @@ test("in a row the animal is as large beside its name as it was, and asleep it l
   const icon = div().size(14),
     at = (as) => () => ({ as, on: 5, up: 1 });
   assert.equal(
-    rowIcon(icon, "horse", false, () => null),
+    rowIcon(icon, "horse", null, () => null),
     icon,
   );
-  const lies = rowIcon(icon, "horse", true, () => null);
+  const lies = rowIcon(icon, "horse", "nap", () => null);
   assert.match(screenOf(lies), /animal-horse-naps/);
   assert.equal(style(lies, "size"), 14, "in the same room");
-  assert.match(screenOf(rowIcon(icon, "horse", true, at("peeks"))), /animal-horse-peeks/);
+  assert.match(screenOf(rowIcon(icon, "horse", "nap", at("peeks"))), /animal-horse-peeks/);
   assert.equal(
-    rowIcon(icon, null, true, () => null),
+    rowIcon(icon, null, "nap", () => null),
     icon,
     "a program's own icon has no way to lie",
   );
-  const el = rowIcon(icon, "horse", false, at(stillOf("horse")));
+  const el = rowIcon(icon, "horse", null, at(stillOf("horse")));
   assert.equal(style(el, "size"), 14);
   assert.match(screenOf(el), new RegExp(`animal-horse-${stillOf("horse")}`));
   // HQ's dragon keeps its face there, and nods and blinks.
-  const face = (as) => findAll(rowIcon(div().id("face"), "dragon", false, at(as)), (n) => n.elementId || n.arg);
+  const face = (as) => findAll(rowIcon(div().id("face"), "dragon", null, at(as)), (n) => n.elementId || n.arg);
   assert.equal(face("right")[0].elementId, "face");
   assert.deepEqual(
     face("right-c").map((n) => n.arg),
     ["mods/tc-docs/animal-dragon-14-blinks.svg"],
   );
-  assert.equal(style(rowIcon(div(), "dragon", false, at("right")), "size"), 14);
+  assert.equal(style(rowIcon(div(), "dragon", null, at("right")), "size"), 14);
 });
 
 test("the same icon leads an agent's row and its card, with its move in it, and HQ never sleeps", () => {
@@ -362,7 +311,7 @@ test("the same icon leads an agent's row and its card, with its move in it, and 
     },
     icon = (animal, is) => agentIcon(t, { ...claude, animal }, is, moving),
     hours = Date.now() - 3_600_000;
-  assert.match(screenOf(icon("dog", { state: "working", since: hours })), /animal-dog-14/);
+  assert.match(screenOf(icon("dog", { state: "working", since: hours })), /animal-dog-digs/);
   assert.deepEqual(asked.at(-1), MOVES.dog);
   icon("dog", { state: "idle", since: hours });
   assert.deepEqual(new Set(asked.at(-1).goes), new Set(["peeks"]), "one asleep only opens an eye");
@@ -425,16 +374,19 @@ test("on a card the animal is the small icon on its name's line, and every line 
 
 // Tommy, 12/31: "icons etc need to be pixel perfect". Each animal is another width, and faces you in another drawing.
 test("in a list every animal starts on its row's line however it stands, and none that is moved comes nearer than 4px to its name", async () => {
-  const { ANIMALS, nearIn } = await loadMod("../shared/animals.js"),
+  const { ANIMALS } = await loadMod("../shared/animals.js"),
     { ICON_GAP, blankLeft, blankRight } = await loadMod("../shared/ink.js"),
     { ICON } = await loadMod("../shared/look.js");
   const shift = (animal, state) =>
     style(rowFirst({ animal }, { state, since: Date.now(), sleeps: false })(div()), "left");
   for (const animal of Object.keys(ANIMALS)) {
     for (const [state, pose] of [
-      ["idle", "stands"],
+      ["idle", "rests"],
       ["working", "stands"],
-      ["waiting", "looks"],
+      ["waiting", "sits"],
+      ["blocked", "faces"],
+      ["wrong", "stuck"],
+      ["done", "rests"],
     ]) {
       const by = shift(animal, state),
         file = `animal-${animal}-${pose}.svg`,
@@ -446,14 +398,65 @@ test("in a list every animal starts on its row's line however it stands, and non
       );
       assert.ok(by <= 0 || by - blankRight(file) <= ICON_GAP - 4, `${animal}, ${state}, at its name`);
     }
-    for (const [state, pose] of [
-      ["blocked", "faces"],
-      ["wrong", "sits"],
-    ]) {
-      const starts = nearIn(animal, pose, 15) - 0.5 + shift(animal, state),
-        wide = 15 - 2 * nearIn(animal, pose, 15);
-      assert.ok(starts >= -1 && starts <= 0.5, `${animal}, ${state}: ${starts}`);
-      assert.ok(ICON + ICON_GAP - starts - wide >= 2.99, `${animal}, ${state}, at its name`);
-    }
   }
+});
+
+test("one that stops working shows what was on screen until its next pose is there, or the row would be empty for a moment", async () => {
+  const { Motion } = await import("./motion.js"),
+    { rowAnimal } = await loadMod("../shared/plays.js"),
+    motion = new Motion(),
+    cx = { timer: { after() {} }, notify() {}, spawn() {} },
+    draw = (state) =>
+      rowAnimal(motion.on(theme(), cx), { animal: "dog" }, { state, since: Date.now() }, null, "a", true);
+  assert.match(screenOf(draw("working")), /animal-dog-busy/);
+  const [before] = findAll(draw("done"), (n) => style(n, "opacity") === 1);
+  assert.match(
+    screenOf(before),
+    /animal-dog-busy.*animal-dog-digs/,
+    "the whole drawing lies over the one that's there",
+  );
+  assert.doesNotMatch(screenOf(before), /rests/);
+});
+
+test("what moves over an animal changes with the drawing under it, and never lies over the pose before", async () => {
+  const { Motion } = await import("./motion.js"),
+    { workOver } = await loadMod("../shared/plays.js"),
+    later = [],
+    motion = new Motion(),
+    cx = { timer: { after: (_ms, fn) => later.push(fn) }, notify() {}, spawn() {} },
+    over = (state) => {
+      const el = workOver({ animal: "dog" }, { state, since: Date.now() }, "a", {
+        left: 0,
+        top: 0,
+        t: motion.on(theme(), cx),
+      });
+      return el ? findAll(el, (n) => n.kind === "svg").length : 0;
+    };
+  const digs = over("working");
+  assert.ok(digs > 5);
+  assert.equal(over("blocked"), digs, "it still digs in the draw in which its row does");
+  for (const fn of later.splice(0)) fn(cx);
+  assert.equal(over("blocked"), 2, "then it waves");
+  assert.equal(over("done"), 2);
+  for (const fn of later.splice(0)) fn(cx);
+  assert.equal(over("done"), 0);
+});
+
+test("the other half of a drawing that moves is there unseen, so neither has to be read first", async () => {
+  const { Motion } = await import("./motion.js"),
+    { rowAnimal } = await loadMod("../shared/plays.js"),
+    cx = { timer: { after() {} }, notify() {}, spawn() {} },
+    unseen = (isLive) => {
+      const row = rowAnimal(
+        new Motion().on(theme(), cx),
+        { animal: "dog" },
+        { state: "working", since: Date.now() },
+        null,
+        "a",
+        isLive,
+      );
+      return screenOf({ children: findAll(row, (n) => style(n, "opacity") === 0) });
+    };
+  assert.match(unseen(true), /dog-digs/);
+  assert.match(unseen(false), /dog-busy/);
 });

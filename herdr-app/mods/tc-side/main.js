@@ -509,7 +509,6 @@ export default class SheetSide extends View {
             this.sections.tellLinks();
             this.sections.work.tellStages(cx);
             this.agents.countDay(cx);
-            this.animals(cx);
             this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });
             tellKept(TESTING, testedAgain(this.sections.pipeline.found), true);
             wantWhy(this.sections.failures(), cx);
@@ -1271,31 +1270,6 @@ export default class SheetSide extends View {
   partTop() {
     const { split } = this;
     return listsAt(findNode(layout(), SIDEBAR.id)) + split.inbox + Math.min(split.spaces, split.spacesMost());
-  }
-
-  // Check the scroll and layout only when a turn is due. A row out of sight doesn't take a turn from one in sight.
-  animals(cx) {
-    const { cards, pointed, slides } = this.agents;
-    if (cards.live(cards.on) || pointed || slides.moves) return;
-    let shown, tops, from, height;
-    cards.plays.tick(
-      cx,
-      (cx, id) => cards.tell(cx, id),
-      (id) => {
-        shown ??=
-          (this.wasRail ? this.rail.cards.shows(AGENTS) : !this.folded()) && !findNode(layout(), SIDEBAR.id)?.hidden;
-        if (!shown) return false;
-        if (!tops) {
-          const scroll = this.wasRail ? this.rail.rows[AGENTS].scroll : this.scroll;
-          height = this.wasRail ? scroll.viewport_size().height : this.listHeight;
-          from = scroll.offset().y;
-          const { beside } = this.agents;
-          tops = this.wasRail ? slides.tops(beside.keys(), beside) : slides.tops(slides.order ?? []);
-        }
-        const y = tops.get(id.slice("agent-".length)) - from;
-        return y >= 0 && y + ROW <= height;
-      },
-    );
   }
 
   // All the agents, under the open sidebar's heading with its sort button.
