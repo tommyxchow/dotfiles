@@ -31,6 +31,12 @@ const ship = (id, title, more = {}) => ({ id, kind: "shipped", title, repo: "sho
     project: "shop",
     ...more,
   });
+// The start of a picture of 1280 by 720, which is all that's read of one.
+const PNG = Buffer.alloc(64);
+PNG.write("\x89PNG\r\n\x1a\n", "latin1");
+PNG.write("IHDR", 12, "latin1");
+PNG.writeUInt32BE(1280, 16);
+PNG.writeUInt32BE(720, 20);
 const DAYS = {
   "07": [ship("old", "The footer says this year")],
   15: [live(1, "Two coupons can be used on one order.")],
@@ -82,14 +88,9 @@ test("days that aren't any are said so, and days from before the log too", () =>
 });
 
 test("the page has a picture with its whole path, the words to copy, and all of it as text", () => {
-  const png = Buffer.alloc(64);
-  png.write("\x89PNG\r\n\x1a\n", "latin1");
-  png.write("IHDR", 12, "latin1");
-  png.writeUInt32BE(1280, 16);
-  png.writeUInt32BE(720, 20);
   const home = join(homeWith({}), "Sam Reed"); // A space in it mustn't end a link.
   for (const [name, text] of [
-    ["docs/coupons/receipt.png", png],
+    ["docs/coupons/receipt.png", PNG],
     ["docs/coupons/plan.md", "# Coupons\n\n![Two on one order](receipt.png)\n"],
   ]) {
     mkdirSync(dirname(join(home, name)), { recursive: true });
@@ -118,6 +119,31 @@ test("the page has a picture with its whole path, the words to copy, and all of 
     /^# December 13 to 19\n\n[^]*## Went live\n\n- \[Two coupons can be used on one order\]\(/,
   );
   assert.ok(text.includes(`(${link})`));
+});
+
+test("a card has a picture of its doc only where that's about the same thing", () => {
+  const more = ["Two coupons can be used on one order.", "The label printer works again."],
+    home = homeWith(
+      { 15: more.map((words, n) => live(n + 1, words, { by: `b${n}`, links: [`HOME/docs/d${n}/plan.md`] })) },
+      {
+        ...Object.fromEntries(
+          more.flatMap((_, n) => [
+            [`docs/d${n}/plan.md`, "# The shop\n\n![Two coupons on an order](now.png)\n\n![The cart](cart.png)\n"],
+            ...["now", "cart"].map((name) => [`docs/d${n}/${name}.png`, PNG]),
+          ]),
+        ),
+      },
+    ),
+    log = join(logIn(home), "2026-12-15.jsonl");
+  writeFileSync(log, readFileSync(log, "utf8").replaceAll("HOME", home.replaceAll("\\", "/")));
+  const { better } = frontIn(readFileSync(cli(["recap", "week", "--page"], { home }).stdout.trim(), "utf8"));
+  assert.deepEqual(
+    better.map(({ title, picture }) => [title, picture?.src.split("/").at(-1)]),
+    [
+      ["Two coupons can be used on one order", "now.png"],
+      ["The label printer works again", undefined],
+    ],
+  );
 });
 
 test("what only a day's own page knows is in it, and a page of a week ago goes with the next", () => {

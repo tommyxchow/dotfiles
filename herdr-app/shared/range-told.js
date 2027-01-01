@@ -8,7 +8,7 @@ import { capital, isHq } from "./decision.js";
 import { count } from "./format.js";
 import { plain } from "./markdown.js";
 import { daysIn, later, midnight, rangeName } from "./range-days.js";
-import { MOST, biggestOf, clearOf } from "./recap.js";
+import { MOST, biggestOf, clearOf, worth } from "./recap.js";
 import { ASKED, ELSE, headlineOf, stillStands, storiesWith, wordsOn } from "./stories.js";
 import { headlineIn } from "./today-front.js";
 
@@ -95,27 +95,83 @@ const inOrder = (lines, most = MOST) => [
     ...lines.toSorted((a, b) => Number(Boolean(b.main)) - Number(Boolean(a.main)) || b.at - a.at),
   ]),
 ];
-// The same for the page, where the few that can be seen come first, each picture once.
-function topOf(lines) {
-  const seen = new Set(),
-    clear = inOrder(
-      lines.filter(({ picture }) => {
-        const isNew = clearOf(picture) && !seen.has(picture.src);
-        if (isNew) seen.add(picture.src);
-        return isNew;
-      }),
-    ).slice(0, MOST);
-  const all = [...new Set([...clear, ...inOrder(lines)])],
-    first = new Map(all.toReversed().map((line) => [line.title.toLowerCase(), line]));
-  // The page draws one of two with the same words, so the other is among those it only counts.
-  return all
-    .filter((line) => first.get(line.title.toLowerCase()) === line)
-    .slice(0, TOP)
-    .map((line) => ({
-      ...line,
-      ...(!clear.includes(line) && { picture: undefined }),
-      ...(line.id.startsWith(CARD) && { id: undefined }), // Nothing in the log to open.
-    }));
+// How much work each doc's subject was in these days, by the doc's folder: on how many of them, and how many requests it came from.
+const SHARED = /\/(?:picks|today)\/$/; // Docs about many things at once.
+const folderOf = (link) => {
+  const folder = /^(.*\/)[^/]+\.md(?:#.*)?$/i.exec(link ?? "")?.[1];
+  return folder && !SHARED.test(folder) ? folder : null;
+};
+function workOn(stories, isIn, linkOf) {
+  const work = new Map();
+  for (const story of stories.filter(({ at }) => isIn(at))) {
+    const folder = folderOf(linkOf(story));
+    if (!folder) continue;
+    const its = work.get(folder) ?? work.set(folder, { days: new Set(), asks: 0 }).get(folder);
+    its.days.add(story.day);
+    its.asks += story.asks.length;
+  }
+  return work;
+}
+// What changed most, for the top of the page: by how good a card it makes and how much work it was, where each card takes from the next ones of its
+// day, its part and its doc. So a month is told from across it, and not by its last days.
+// A line that only says something is right again is a repair, and "Each has a name now" doesn't say what has. What's new goes before both.
+const REPAIR =
+  /\b(?:no longer|again|still|stays?|lines? up|instead|gone|let it through)\b|^each (?:has|is)\b|^you (?:kept|picked|chose)\b/i;
+const AGAIN = { day: 2, place: 1, folder: 6 };
+function acrossOf(lines, work) {
+  const taken = new Map(),
+    left = lines
+      .filter(({ main }) => main)
+      .map((line) => {
+        const folder = folderOf(line.link),
+          { days, asks } = work.get(folder) ?? { days: new Set(), asks: 0 },
+          size =
+            worth(line) +
+            4 * Number(Boolean(line.isPicked)) -
+            3 * Number(REPAIR.test(line.title)) +
+            Math.min(days.size, 4) +
+            Math.min(asks, 6) / 2;
+        return { line, size, of: { day: dayOf(line.at), place: `${line.project}/${line.place}`, folder } };
+      })
+      .sort((a, b) => b.line.at - a.line.at),
+    worthNow = ({ size, of }) =>
+      Object.entries(AGAIN).reduce((sum, [what, less]) => sum - less * (taken.get(`${what} ${of[what]}`) ?? 0), size);
+  // The next of those that fit, after the ones it gave before, or null.
+  return (fits) => {
+    const [first, ...rest] = left.filter(({ line }) => fits(line));
+    if (!first) return null;
+    const best = rest.reduce((a, b) => (worthNow(b) > worthNow(a) ? b : a), first);
+    left.splice(left.indexOf(best), 1);
+    for (const [what, its] of Object.entries(best.of))
+      if (its) taken.set(`${what} ${its}`, (taken.get(`${what} ${its}`) ?? 0) + 1);
+    return best.line;
+  };
+}
+// Those with a picture to show come first, each picture once, and of two with the same words the page draws one. The other is only counted.
+function topOf(lines, work) {
+  const next = acrossOf(lines, work),
+    pictures = new Set(),
+    titles = new Set(),
+    isNew = ({ title }) => !titles.has(title.toLowerCase()),
+    out = [];
+  const add = (fits, most, shows) => {
+    while (out.length < most) {
+      const line = next((one) => isNew(one) && fits(one));
+      if (!line) break;
+      titles.add(line.title.toLowerCase());
+      if (shows) pictures.add(line.picture.src);
+      out.push({
+        ...line,
+        ...(!shows && { picture: undefined }),
+        ...(line.id.startsWith(CARD) && { id: undefined }), // Nothing in the log to open.
+      });
+    }
+  };
+  add(({ picture }) => clearOf(picture) && !pictures.has(picture.src), MOST, true);
+  // What a day's recap picked and has no picture for is still told, before the rest.
+  add(({ isPicked }) => isPicked, TOP, false);
+  add(() => true, TOP, false);
+  return out;
 }
 
 // Where the most of some lines are, the first or the first two, where that's clear: by their project, or by the part of the one there is.
@@ -311,7 +367,7 @@ export function rangeTold({
     name: rangeName(from, to, now),
     says,
     projects,
-    top: topOf(changed),
+    top: topOf(changed, workOn(stories, isIn, finds.linkOf ?? (() => null))),
     unsaid: unsaid.length,
   };
 }

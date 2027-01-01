@@ -62,7 +62,7 @@ export const clearOf = (picture) => (isClear(picture) || isVideo(seenOf(picture)
 const IN_BULK = /^(?:all|every|both|the older)\b|\b(?:are|is|was|were) (?:checked|sorted|done|rewritten)\b/i,
   TOLD = new Set(["live", "built", "read"]);
 const LONG = 80; // A longer title is three lines of large type.
-const worth = (one) =>
+export const worth = (one) =>
   // One part of a sheet is sure to be clean, and a whole picture only looks so.
   (seenOf(one.picture) ? (isClear(one.picture) ? 4 + Number(Boolean(seenOf(one.picture, true).view)) : 1) : 0) +
   Number(one.kind === "live") +

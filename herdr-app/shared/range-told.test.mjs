@@ -318,6 +318,66 @@ test("a whole month with many things is told in a few, of each project, with eac
   assert.equal(new Set(told.top.map(({ project }) => project)).size, 3, "something of each");
 });
 
+// The newest of many good cards were all from a month's last days.
+test("a month's cards are from across it, and the work that took the most days and asks goes first", () => {
+  const plants = "cactus fern orchid palm moss ivy tulip rose lily iris".split(" "),
+    at = (n) => 1 + 3 * n,
+    shot = (by) => ({ src: `/docs/${by}/now.png`, size: [1280, 720] }),
+    some = [
+      ...plants.map((plant, n) => shipped(plant, `The ${plant} has a page of its own`, at(n), { by: plant })),
+      // The last day alone has as many, each as good.
+      ...plants.map((plant, n) =>
+        shipped(`late-${plant}`, `The ${plant} has a photo of its own`, 28, { by: `late-${plant}`, areas: [`a${n}`] }),
+      ),
+      ...[2, 5, 8].map((day, n) =>
+        ask(n + 1, "live", "The pond", `The pond has ${["fish", "a bridge", "lights"][n]} now.`, [day], {
+          by: "pond",
+          project: "shop",
+          links: ["/docs/pond/plan.md"],
+        }),
+      ),
+      ask(9, "live", "The gate", "The gate no longer squeaks.", [9], {
+        by: "pond",
+        project: "shop",
+        links: ["/docs/pond/plan.md"],
+      }),
+    ],
+    told = range(some, 1, 30, {
+      pictureOf: ({ by, asks }) => shot(by || asks[0]?.by),
+      linkOf: ({ asks }) => asks.flatMap(({ links = [] }) => links)[0] ?? null,
+    }),
+    days = told.top.map(({ at }) => new Date(at).getDate());
+  assert.match(told.top[0].title, /^The pond has/);
+  assert.equal(told.top.filter(({ title }) => /pond|gate/.test(title)).length, 1, "one card of one piece of work");
+  assert.ok(days.filter((day) => day === 28).length <= 3, `${days}`);
+  assert.ok(new Set(days).size >= 6, `${days}`);
+});
+
+test("what a day's recap picked is on top also with no picture, next to a month of things that have one", () => {
+  const plants = "cactus fern orchid palm moss ivy tulip rose lily iris".split(" "),
+    some = [
+      ...plants.flatMap((plant, n) =>
+        [0, 1, 2].map((more) =>
+          shipped(
+            `${plant}-${more}`,
+            `The ${plant} has ${["a page", "a photo", "a name"][more]} of its own`,
+            1 + 2 * n + more,
+            {
+              by: plant,
+            },
+          ),
+        ),
+      ),
+      shipped("quiet", "Two orders can go in one parcel", 12),
+      recap(12, "A calm day", [{ says: "Two orders can go in one parcel", link: "quiet" }]),
+    ],
+    told = range(some, 1, 30, {
+      pictureOf: ({ by }) => by !== "quiet" && { src: `/docs/${by}/now.png`, size: [1280, 720] },
+      linkOf: ({ by }) => `/docs/${by}/plan.md`,
+    });
+  assert.ok(titles(told.top).includes("Two orders can go in one parcel"), titles(told.top).join());
+});
+
 test("what went live with no words that make sense alone is only counted", () => {
   const told = range(
     [shipped("a", "The order page says when a parcel left", 22), shipped("b", "fix: typo", 23, { by: "b" })],

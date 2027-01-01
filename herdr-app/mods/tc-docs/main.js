@@ -11239,7 +11239,9 @@ export default class Docs extends View {
   floats(t, doc, now, across, margin = null) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
-    const takes = commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD,
+    const takes = doc.visits
+        ? ROW + 2 * FLOAT_PAD
+        : commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD,
       fits = Boolean(margin) && !writes && margin.column >= takes + 2 * FLOAT_UP,
       { left, column } = fits ? margin : this.foot(across, doc),
       room = column - 2 * FLOAT_PAD - 2,
@@ -11307,7 +11309,8 @@ export default class Docs extends View {
         "Back to the top",
         corner,
       );
-    if (doc.visits) return bar([floatRow().child(top())]);
+    // On a page that's only here to be read it's alone, and there only once there's a way back.
+    if (doc.visits) return this.isDown() ? bar([floatRow().child(top())]) : [];
     const hidden = !now && !this.tooFlat(doc) && !this.highlighted(doc) ? this.stopsIn(doc) : NOTHING,
       told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the switch in it is about, showing or not.
     const news = (this.toldNew = this.newAway(doc)), // With the way to it.

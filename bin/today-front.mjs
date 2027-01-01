@@ -173,7 +173,10 @@ function cardOf(docs, story) {
   return whole ? { ...whole, small } : { ...small, small };
 }
 const fileOf = (link) => (/^[a-z][a-z+.-]+:/i.test(link) || /^[\\/]{2}/.test(link) ? null : link.replace(/#.*$/, ""));
-export function pictureOf(story, docs) {
+// With `fits`, one in a doc has to be about what came of the story, since the first of a long doc is often of something else.
+const wordsIn = ({ entries, asks }) =>
+  [...asks.map(({ title, more }) => more || title), ...entries.map(({ title }) => title)].join(" ");
+export function pictureOf(story, docs, { fits = false } = {}) {
   const links = [...story.entries.flatMap(({ links = [] }) => links), ...story.asks.flatMap(({ links = [] }) => links)],
     files = [...new Set(links.map(fileOf).filter(Boolean))];
   for (const file of files) {
@@ -184,7 +187,7 @@ export function pictureOf(story, docs) {
   if (card) return card;
   for (const file of files)
     if (/\.md$/i.test(file) && onPage(docs, file)) {
-      const its = firstIn(docs, file);
+      const its = fits ? fittingIn(docs, file, wordsIn(story)) : firstIn(docs, file);
       if (its) return its;
     }
   return null;

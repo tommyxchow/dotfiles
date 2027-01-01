@@ -1658,6 +1658,16 @@ test("a recap of any days has what was decided and what's open of each project, 
   assert.equal(p.docs.arriving.section, "#decided");
   assert.equal(p.docs.frontOn(p.docs.doc(p.its)), false);
 });
+test("on a recap the way back to the top is there once you're down, beside the rows where there's room", async () => {
+  const p = await ranged(),
+    top = () => find(p.draw(), "to-top"),
+    placed = () =>
+      p.docs.floats(theme(), p.docs.doc(p.its), null, p.docs.across(p.docs.doc(p.its)), { left: 1200, column: 120 });
+  assert.equal(top(), null, "nothing to go back to");
+  p.docs.isDown = () => true;
+  assert.ok(top());
+  assert.match(JSON.stringify(placed()[0]), /1200/);
+});
 test("a recap made anew while you're on it is drawn at once", async () => {
   const p = await ranged(),
     was = p.docs.doc(p.its);
