@@ -16,7 +16,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/board.sh" || exit 0
 board="$HOME/.local/state/hq/board.md"
 shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
-# inbox-check.sh loose [<file>]: what nobody has in hand. Four looks run side by side, each on its own, so one that fails or
+# inbox-check.sh loose [<file>]: what nobody has in hand. Checks run side by side, each on its own, so one that fails or
 # takes too long only leaves out its own lines. With a file, which hq-wait.sh gives it about once an hour, each line that
 # wasn't told yet goes on the end of it; with none, all of them are printed and nothing is noted.
 hq="$HOME/.local/state/hq"
@@ -46,6 +46,7 @@ look_red() {
 
 # What our own setup takes on the disk, once a kind is past its size, and a disk that's nearly full. It reads the last daily count.
 look_disk() { ! command -v disk-care >/dev/null || disk-care over 2>/dev/null; }
+look_windows() { node "$here/holding.mjs" --windows; }
 
 # who: the names of the sessions open here and in the cloud, and the branches they're on, one a line.
 who() {
@@ -224,7 +225,7 @@ look_unread() {
 }
 
 loose() {
-  local to="$1" one pids="" end told="$hq/loose-told" noted=""
+  local to="$1" one pids="" end told="$hq/loose-told" noted="" checks="branches requests unread disk windows"
   [ -z "$to" ] || noted=$told
   at=$(mktemp -d) || return
   trap 'rm -rf "${at:?}"' EXIT
@@ -237,7 +238,7 @@ loose() {
   set -m
   (
     who >"$at/who.new" && tr -d '\r' <"$at/who.new" >"$at/who" && : >"$at/who.ok"
-    for one in branches requests unread disk; do { "look_$one" >"$at/$one.out" && : >"$at/$one.ok"; } & done
+    for one in $checks; do { "look_$one" >"$at/$one.out" && : >"$at/$one.ok"; } & done
     wait
   ) &
   pids="$!"
@@ -251,12 +252,12 @@ loose() {
     done
   done
   wait
-  for one in red branches requests unread disk; do tr -d '\r' <"$at/$one.out"; done 2>/dev/null >"$at/all"
+  for one in red $checks; do tr -d '\r' <"$at/$one.out"; done 2>/dev/null >"$at/all"
   [ -n "$to" ] || { cut -f2- "$at/all" | grep .; return; }
   [ -f "$told" ] || : >"$told"
   awk -F '\t' 'FILENAME == ARGV[1] { told[$0] = 1; next } !($1 in told) && $2 != "" { sub(/^[^\t]*\t/, ""); print }' "$told" "$at/all" >"$at/new"
   # What a look that failed had told stays told.
-  for one in red branches requests unread disk; do
+  for one in red $checks; do
     [ -e "$at/$one.ok" ] || case "$one" in branches) grep '^branch ' "$told" ;; requests) grep '^request ' "$told" ;; *) grep "^$one " "$told" ;; esac
   done >"$at/told"
   cut -f1 "$at/all" >>"$at/told"

@@ -400,6 +400,7 @@ away() {
   [ -d "${autopilot%/*}" ] && [ "$SECONDS" -ge "$away_due" ] || return 1
   away_due=$((SECONDS + away_after))
   quiet=$(untouched)
+  remember_away "${autopilot%/*}" "$quiet"
   case "$quiet" in "" | *[!0-9]*) return 1 ;; esac
   if [ "$quiet" -ge "$away_after" ]; then
     typed=$(since_typed)

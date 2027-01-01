@@ -24,17 +24,19 @@ const WORTH_OFFERING = 1024 ** 3,
 
 const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
-// "pid ppid bytes cpu_ms name" a line, as the sampler below prints.
+// "pid ppid bytes cpu_ms @start_seconds name" a line, as the sampler below prints.
 export function processes(text) {
   const all = new Map();
   for (const line of text.split(/\r?\n/)) {
-    const [, pid, parent, bytes, cpu, name] = /^(\d+) (\d+) (\d+) (\d+) (.+)$/.exec(line.trim()) ?? [];
+    const [, pid, parent, bytes, cpu, started, name] =
+      /^(\d+) (\d+) (\d+) (\d+) (?:@(\d+) )?(.+)$/.exec(line.trim()) ?? [];
     // A Mac gives the whole path, where an app's helpers go by the app.
     if (pid)
       all.set(Number(pid), {
         parent: Number(parent),
         bytes: Number(bytes),
         cpu: Number(cpu),
+        ...(started && { started: Number(started) }),
         system: /^\/(System|usr(?!\/local\/))\//.test(name),
         name: (/\/([^/]+)\.app\//.exec(name)?.[1] ?? name)
           .replace(/^.*\//, "")
@@ -60,7 +62,8 @@ function tree(all, root) {
 }
 
 // The biggest by name, ours and theirs apart.
-export function holders(before, after, ms) {
+export function holders(before, after, ms, away = "", now = Date.now() / 1000) {
+  const [, start, end] = /^([1-9]\d*) ([1-9]\d*)$/.exec(away.trim()) ?? [];
   const sides = { ours: new Map(), theirs: new Map() };
   for (const [pid, one] of after) {
     let side = "theirs";
@@ -71,7 +74,11 @@ export function holders(before, after, ms) {
       break;
     }
     if (side === "theirs" && (one.system || SYSTEM.test(one.name))) continue;
+    const assumed =
+      side === "theirs" && one.started >= Number(start) && one.started <= Number(end) && Number(end) <= now;
+    if (assumed) side = "ours";
     const sum = sides[side].get(one.name) ?? { name: one.name, bytes: 0, busy: 0 };
+    if (assumed) sum.assumed = true;
     sum.bytes += one.bytes;
     sum.busy += before.has(pid) ? Math.max(0, one.cpu - before.get(pid).cpu) : 0;
     sides[side].set(one.name, sum);
@@ -100,7 +107,10 @@ export function words({ ours, theirs }, offered) {
           .slice(0, 2)
           .map((one) => `${one.name} ${one.busy}% of the processor`),
       ].join(", ") || "nothing";
-  const lines = [`holding the most, ours: ${say(ours)}`, `holding the most, the user's apps: ${say(theirs)}`];
+  const note = ours.some((one) => one.assumed)
+    ? ". Programs started while away count as ours until shown otherwise."
+    : "";
+  const lines = [`holding the most, ours: ${say(ours)}${note}`, `holding the most, the user's apps: ${say(theirs)}`];
   const [biggest] = top(theirs, "bytes");
   if (!offered && biggest?.bytes >= WORTH_OFFERING)
     lines.push(
@@ -113,22 +123,25 @@ const run = async (program, ...args) =>
   (await promisify(execFile)(program, args, { windowsHide: true, timeout: 60000, maxBuffer: 16 * 1024 * 1024 })).stdout;
 
 // macOS gives processor time as [dd-][hh:]mm:ss.cc and memory in KB.
-export function fromPs(text) {
+export function fromPs(text, now = Math.floor(Date.now() / 1000)) {
   return text
     .split("\n")
     .map((line) => {
-      const [, pid, parent, kb, time, name] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d:.-]+)\s+(.+)$/.exec(line) ?? [];
+      const [, pid, parent, kb, time, age, name] =
+        /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d:.-]+)\s+(?:([\d:-]+)\s+)?(.+)$/.exec(line) ?? [];
       if (!pid) return "";
-      const [days, clock] = time.includes("-") ? time.split("-") : ["0", time],
-        seconds = Number(days) * 86400 + clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
-      return `${pid} ${parent} ${kb * 1024} ${Math.round(seconds * 1000)} ${name}`;
+      const seconds = (value) => {
+        const [days, clock] = value.includes("-") ? value.split("-") : ["0", value];
+        return Number(days) * 86400 + clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+      };
+      return `${pid} ${parent} ${kb * 1024} ${Math.round(seconds(time) * 1000)} ${age ? `@${now - seconds(age)} ` : ""}${name}`;
     })
     .join("\n");
 }
 
 async function sample() {
   if (process.platform !== "win32")
-    return processes(fromPs(await run("ps", "-A", "-o", "pid=,ppid=,rss=,time=,comm=")));
+    return processes(fromPs(await run("ps", "-A", "-o", "pid=,ppid=,rss=,time=,etime=,comm=")));
   // Both times are in 100 ns.
   return processes(
     await run(
@@ -136,12 +149,66 @@ async function sample() {
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      'Get-CimInstance Win32_Process | ForEach-Object { $name = if ($_.CommandLine -like "*--headless*") { "headless " + $_.Name } else { $_.Name }; "{0} {1} {2} {3:0} {4}" -f $_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, (($_.KernelModeTime + $_.UserModeTime) / 10000), $name }',
+      `Get-CimInstance Win32_Process | ForEach-Object {
+        $name = if ($_.CommandLine -like "*--headless*") { "headless " + $_.Name } else { $_.Name }
+        $start = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeSeconds() } else { 0 }
+        "{0} {1} {2} {3:0} @{4} {5}" -f $_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, (($_.KernelModeTime + $_.UserModeTime) / 10000), $start, $name
+      }`,
     ),
   );
 }
 
-if (import.meta.main) {
+// Count top-level windows, not processes: one Terminal can keep hundreds open after the consoles exit.
+// No titles. The mock window's test also needs to tell a new window from one already there.
+export async function visibleWindows() {
+  if (process.platform !== "win32") return [];
+  const rows = await run(
+    "powershell.exe",
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    `
+$ErrorActionPreference = "Stop"
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class Windows {
+  delegate bool Visit(IntPtr h, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Visit visit, IntPtr data);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static string[] List() {
+    var found = new System.Collections.Generic.List<string>();
+    if (!EnumWindows((h, data) => {
+      uint pid;
+      if (IsWindowVisible(h) && GetWindowThreadProcessId(h, out pid) != 0)
+        found.Add(pid + " " + h);
+      return true;
+    }, IntPtr.Zero)) throw new Exception("Could not list windows");
+    return found.ToArray();
+  }
+}
+'@
+$names = @{}
+Get-Process | ForEach-Object { $names[$_.Id] = $_.ProcessName }
+[Windows]::List() | ForEach-Object { "$_ " + $names[[int]($_.Split(" ")[0])] }
+`,
+  );
+  return [...rows.matchAll(/^(\d+) (\d+) ([^\t\r\n]+)\r?$/gm)].map(([, pid, handle, name]) => ({ pid, handle, name }));
+}
+
+export const terminalWindows = (windows) =>
+  windows.filter(({ name }) => /^WindowsTerminal(Preview)?$/i.test(name)).map(({ handle }) => handle);
+
+export function windowWarnings(windows) {
+  return [...Map.groupBy(windows, (window) => window.pid)]
+    .filter(([, group]) => group.length > 20)
+    .map(([pid, group]) => `windows ${pid} ${group.length}\t${group[0].name} has ${group.length} visible windows.`);
+}
+
+if (import.meta.main && process.argv[2] === "--windows") {
+  for (const line of windowWarnings(await visibleWindows())) console.log(line);
+} else if (import.meta.main) {
   const state = process.argv[2],
     here = dirname(fileURLToPath(import.meta.url)),
     orphans = () => run("bash", join(here, "orphans.sh").replaceAll("\\", "/")).catch(() => "");
@@ -159,7 +226,8 @@ if (import.meta.main) {
   } catch {
     // None yet.
   }
-  const said = words(holders(before, after, SAMPLE_MS), offered);
+  const away = await run("bash", join(here, "untouched.sh").replaceAll("\\", "/"), "--away", state).catch(() => "");
+  const said = words(holders(before, after, SAMPLE_MS, away), offered);
   for (const line of said.lines) console.log(line);
   if (said.offers) writeFileSync(offeredFile, today);
 }

@@ -187,6 +187,8 @@ export HQ_AWAY_AFTER=1200
 echo 1300 >"$stub/untouched"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "nobody at the computer for 20 minutes ends the wait" 0 "^reason: away$" "$code" "$out"
+absence="$HOME/.local/state/hq/last-away"
+read -r began ended <"$absence" && [ "$((ended - began))" = 1300 ] || { echo "FAIL  remember the time away from the last input"; failed=1; }
 [ "$(tail -n 1 "$autopilot")" = "by itself" ] || { echo "FAIL  it should say that nobody asked for it"; failed=1; }
 [ $(($(date +%s) - $(head -n 1 "$autopilot"))) -lt 60 ] || { echo "FAIL  autopilot should be on from now"; failed=1; }
 quiet_for "autopilot already on was told again"
@@ -196,6 +198,7 @@ quiet_for "one that came on by itself after I typed was told again"
 echo $(($(date +%s) - 1400)) >"$autopilot"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "one I typed after is over, so leaving again is told" 0 "^reason: away$" "$code" "$out"
+read -r began ended <"$absence" && [ "$((ended - began))" -ge 1400 ] || { echo "FAIL  remember an earlier manual autopilot"; failed=1; }
 
 reset
 export HQ_AWAY_AFTER=1200
@@ -220,6 +223,7 @@ echo 2 >"$stub/untouched"
 (within 30 test -s "$stub/looks"; echo 5 >"$stub/untouched") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "it looks again when I could be gone" 0 "^reason: away$" "$code" "$out"
+read -r began ended <"$absence" && [ "$((ended - began))" = 5 ] && [ "$(wc -l <"$absence")" -eq 1 ] || { echo "FAIL  keep only the latest absence"; failed=1; }
 unset HQ_AWAY_AFTER
 
 reset

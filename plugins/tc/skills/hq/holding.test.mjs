@@ -1,7 +1,7 @@
 // Tests for holding.mjs. Run: node --test plugins/tc/skills/hq/holding.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fromPs, holders, processes, words } from "./holding.mjs";
+import { fromPs, holders, processes, terminalWindows, windowWarnings, words } from "./holding.mjs";
 
 const GB = 1024 ** 3;
 // pid parent bytes cpu_ms name
@@ -57,4 +57,43 @@ test("an app is offered by its own name, a system service never, and one opened 
 test("a Mac's processor time and memory are read in the same units", () => {
   const one = processes(fromPs("  7   1  2048 1-01:02:03.50 /Applications/Arc.app/Contents/MacOS/Arc\n")).get(7);
   assert.deepEqual(one, { parent: 1, bytes: 2097152, cpu: 90123500, name: "arc", system: false });
+});
+
+test("a terminal started on autopilot counts as ours, even when Windows started it", () => {
+  const apps = processes(
+    `1 0 12 0 @100 svchost.exe\n2 1 ${2 * GB} 0 @200 WindowsTerminal.exe\n3 1 400 0 @199 WindowsTerminal.exe`,
+  );
+  const found = holders(apps, apps, 5000, "200 300");
+  assert.equal(found.ours.find((app) => app.name === "windowsterminal")?.bytes, 2 * GB);
+  assert.deepEqual(
+    found.theirs.map((app) => app.bytes),
+    [400],
+  );
+  assert.equal(words(found, false).offers, false);
+});
+
+test("after the return only starts during the last absence count, with no guess from a broken record", () => {
+  const apps = processes(`2 1 ${2 * GB} 0 @200 WindowsTerminal.exe\n3 1 400 0 @301 WindowsTerminal.exe`);
+  for (const record of ["", "200", "200 100", "200 300 400", "broken", "200 500"]) {
+    assert.deepEqual(holders(apps, apps, 5000, record, 400).ours, []);
+  }
+  const found = holders(apps, apps, 5000, "200 300\n", 400);
+  assert.equal(found.theirs[0].bytes, 400);
+  assert.match(words(found, false).lines.join("\n"), /until shown otherwise/);
+});
+
+test("an idle Mac counts from the last input, and an active one keeps the usual ownership", () => {
+  const apps = processes(fromPs("  7 1 2048 0:00.00 01:03:00 /Applications/Arc.app/Contents/MacOS/Arc", 10000));
+  assert.equal(holders(apps, apps, 5000, "6000 10000").ours[0].name, "arc");
+  assert.equal(holders(apps, apps, 5000).theirs[0].name, "arc");
+});
+
+test("a pile of windows belongs to one process, and Terminal windows can outlive the consoles", () => {
+  const windows = (pid, n) =>
+    Array.from({ length: n }, (_, i) => ({ pid, handle: pid * 1000 + i, name: "WindowsTerminal" }));
+  const before = [...windows(1, 20), ...windows(2, 4)];
+  assert.deepEqual(windowWarnings(before), []);
+  const after = [...windows(1, 638), ...windows(2, 4)];
+  assert.deepEqual(windowWarnings(after), ["windows 1 638\tWindowsTerminal has 638 visible windows."]);
+  assert.equal(terminalWindows(after).filter((id) => !terminalWindows(before).includes(id)).length, 618);
 });

@@ -48,7 +48,8 @@ const scripts = "/made/try/home/mods";
 
 // On a Windows desktop with Herdr installed: MOCK_MINUTE=1 node --test --test-name-pattern="minute" herdr-app/mock.test.mjs
 if (process.platform === "win32" && process.env.MOCK_MINUTE === "1")
-  test("a minute in a made-up window leaves no new embedded consoles", async (t) => {
+  test("a minute in a made-up window leaves no new embedded consoles or visible Terminal windows", async (t) => {
+    const { terminalWindows, visibleWindows } = await import("../plugins/tc/skills/hq/holding.mjs");
     const line = tempFolder("mock-").replaceAll("\\", "/"),
       env = { ...process.env, TRY_LINE: line, TRY_SHOW: "away", XDG_STATE_HOME: line },
       mock = (...args) => execFileSync(process.execPath, [join(here, "mock.mjs"), ...args], { env, windowsHide: true }),
@@ -62,7 +63,8 @@ if (process.platform === "win32" && process.env.MOCK_MINUTE === "1")
           ],
           { windowsHide: true, encoding: "utf8" },
         ).match(/\d+/g) ?? [];
-    const before = consoles();
+    const before = consoles(),
+      terminals = terminalWindows(await visibleWindows());
     let opened, minute;
     try {
       mock("normal");
@@ -76,6 +78,8 @@ if (process.platform === "win32" && process.env.MOCK_MINUTE === "1")
       mock("close");
     }
     const after = consoles();
+    const left = terminalWindows(await visibleWindows()).filter((id) => !terminals.includes(id));
+    assert.deepEqual(left, [], "new visible Terminal windows after the mock closed");
     t.diagnostic(
       `Embedded consoles before, open, after a minute, closed: ${[before, opened, minute, after].map((s) => s.length).join(", ")}`,
     );

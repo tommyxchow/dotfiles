@@ -11,4 +11,25 @@ PS
     Darwin) ioreg -c IOHIDSystem 2>/dev/null | awk '/"HIDIdleTime"/ { print int($NF / 1000000000); exit }' ;;
   esac
 }
-[ "${BASH_SOURCE[0]}" != "$0" ] || untouched
+# After autopilot ends, --load still knows which programs started while nobody was here.
+# Keep just the last stretch, through the last time we saw it, without recording any input.
+remember_away() {
+  local state="$1" quiet="$2" now start="" idle
+  now=$(date +%s) || return
+  if [ -f "$state/autopilot" ]; then
+    IFS= read -r start <"$state/autopilot"
+    start=${start%$'\r'}
+    [[ "$start" =~ ^[1-9][0-9]{0,9}$ ]] && [ "$start" -le "$now" ] || start=""
+  fi
+  if [[ "$quiet" =~ ^[0-9]+$ ]] && [ "$quiet" -ge "${HQ_AWAY_AFTER:-1200}" ]; then
+    idle=$((now - quiet))
+    [ -n "$start" ] && [ "$start" -le "$idle" ] || start=$idle
+  fi
+  [ -z "$start" ] || printf '%s %s\n' "$start" "$now" >"$state/last-away"
+}
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  if [ "${1:-}" = --away ]; then
+    remember_away "$2" "$(untouched)"
+    [ ! -f "$2/last-away" ] || cat "$2/last-away"
+  else untouched; fi
+fi

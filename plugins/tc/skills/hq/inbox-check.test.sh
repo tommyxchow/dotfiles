@@ -270,6 +270,13 @@ printf '#!/usr/bin/env bash\ncat "$STUB/terminals"\n' >"$stub/bin/hc"
 printf '#!/usr/bin/env bash\ncase "$1" in list) cat "$STUB/cloud" ;; unread) cat "$STUB/unread" ;; esac\n' >"$stub/bin/cloud-sessions"
 printf '#!/usr/bin/env bash\n[ "$1" = over ] && cat "$STUB/disk"\n' >"$stub/bin/disk-care"
 printf 'disk scratch 3\tdisk: Scratch of sessions takes 184 GB\n' >"$stub/disk"
+cat >"$stub/bin/node" <<'EOF2'
+#!/usr/bin/env bash
+if [[ "$1" == *holding.mjs && "$2" == --windows ]]; then cat "$STUB/windows"; exit $?; fi
+exec "$REAL_NODE" "$@"
+EOF2
+export REAL_NODE="$(command -v node)"
+printf 'windows 1 638\tWindowsTerminal has 638 visible windows.\n' >"$stub/windows"
 chmod +x "$stub/bin"/*
 loose() { HOME="$home" HERDR_APP_HOME="" HC_TERMINAL_ID=t1 PATH="$stub/bin:$PATH" bash "$here/inbox-check.sh" loose "$@"; }
 
@@ -341,6 +348,7 @@ echo done >"$hq/closes/old.md" && echo done >"$hq/closes/nav.md" && echo done >"
 touch -t 202001010000 "$hq/closes/old.md" "$hq/closes/nav.md"
 
 out=$(loose)
+has "WindowsTerminal has 638 visible windows." "one program holding many visible windows is named"
 has "disk: Scratch of sessions takes 184 GB" "what our own setup piles up is named"
 has "Home: request 45 from Ideas" "Start with no HQ waits for pickup"
 lacks "Home: request 11 " "the board already names the request"
@@ -375,10 +383,12 @@ loose "$told"
 [ ! -s "$told" ] || { echo "FAIL  nothing is told twice, got: $(cat "$told")"; failed=1; }
 ! grep -q 'b[0-9]*=me/\(landed\|forgotten\)' "$stub/asked" || { echo "FAIL  a branch that stands as it did is asked about once"; failed=1; }
 runs 10
+printf 'windows 1 639\tWindowsTerminal has 639 visible windows.\n' >"$stub/windows"
 loose "$told"
 out=$(cat "$told")
 has "actions/runs/10" "red again after another run is told again"
-[ "$(wc -l <"$told" | tr -d ' ')" = 1 ] || { echo "FAIL  and nothing else is, got: $out"; failed=1; }
+has "WindowsTerminal has 639 visible windows." "a changed count is reported again"
+[ "$(wc -l <"$told" | tr -d ' ')" = 2 ] || { echo "FAIL  and nothing else is, got: $out"; failed=1; }
 # GitHub is away: nothing of it is said, the rest still is, and what was told stays told.
 : >"$told"
 touch "$stub/away"
@@ -416,6 +426,7 @@ has "me/in-open" "what only an open pull request held is named once that's close
 # On a computer with no HQ, no log and nothing of Herdr's.
 printf '#!/usr/bin/env bash\nexit 1\n' | tee "$stub/bin/hc" >"$stub/bin/gh"
 : >"$stub/disk"
+: >"$stub/windows"
 home="$tmp/nothing"
 mkdir -p "$home"
 out=$(loose) && [ -z "$out" ] || { echo "FAIL  with nothing there it says nothing, got: $out"; failed=1; }
