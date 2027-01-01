@@ -190,8 +190,9 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
-import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
+import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isRange, isToday } from "./shared/docs-page.js";
 import { WIDE as FRONT_WIDE, TodayFront, lineOf, liveOn } from "./today-front.js";
+import { copyRange, rangeParts } from "./range-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
@@ -1016,6 +1017,8 @@ export default class Docs extends View {
       this.activity.handBack = () => this.handle.focus();
       this.activity.toDecided = (one) => this.toDecided(one, true);
       this.activity.toMade = (one) => this.toMade(one);
+      this.activity.calendar.recapFailed = (cx) =>
+        this.said.say("Couldn't make the recap. Try again in a moment.", this.pointer(), false, cx);
       this.analytics = new AnalyticsPage();
       this.todayPage = new TodayPage();
       this.todayFront = new TodayFront();
@@ -1489,7 +1492,8 @@ export default class Docs extends View {
     this.seePlace();
     this.seePins(cx);
     this.seeClosed(cx);
-    for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
+    for (const menu of [...this.menus(), this.activity.calendar.dates, this.activity.calendar.recap, this.home.dates])
+      menu?.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
     this.sayAsking();
@@ -9475,7 +9479,9 @@ export default class Docs extends View {
         .text_color(t.dim)
         .truncate()
         .text_ellipsis_middle()
-        .child(isEarlierDay(doc) ? "As Today was at the end of that day" : doc.key);
+        .child(
+          isRange(doc) ? "A recap from Activity" : isEarlierDay(doc) ? "As Today was at the end of that day" : doc.key,
+        );
     const own = this.sessionOf(doc),
       px = factPx,
       length = `${doc.minutes} min read`,
@@ -11010,8 +11016,12 @@ export default class Docs extends View {
       .filter(Boolean)
       .map((el) => v_flex().items_start().pt(28).child(el));
   }
-  // The date over those, which goes from day to day.
+  // The date over those, which goes from day to day. Over a recap of any days it's their name, to pick others.
   dayControl(t, doc, room, cx) {
+    if (isRange(doc))
+      return h_flex()
+        .ml(-8)
+        .child(this.activity.calendar.recap.control(t, doc.title, "left", cx));
     this.todayDays.shown = isEarlierDay(doc) ? /([^/]+)\.md$/.exec(doc.key)[1] : null;
     this.todayDays.title = doc.title;
     return this.todayDates.draw(t, room, cx);
@@ -11120,6 +11130,12 @@ export default class Docs extends View {
       checked: isToday(doc) ? this.todayPage.checked : null,
       again: (cx) => this.todayPage.again(cx),
       dates: this.dayControl(t, doc, room, cx),
+      ...(held.front.range && {
+        parts: rangeParts,
+        ...(held.front.range.of + held.front.range.many > 0 && {
+          corner: copyRange(t, this.copies.at(`range-${doc.key}`, held.front.range.copy)),
+        }),
+      }),
       picture: (src, doc, cx, shows) =>
         this.imageOf(
           { src, ...(shows && { scale: copyWidth(shows.wide * (settings().zoom ?? 1)) / shows.of }) },
@@ -11129,7 +11145,14 @@ export default class Docs extends View {
       arrived: (src) => this.motion.arrived(`picture-${doc.key}|${src}`),
       copy: (path, size, wide, high, cx) =>
         size ? this.groups.smallOf(path, size, cx, { wide, high, name: `front-${wide}` }) : path,
-      follow: (link, doc) => this.openLink(link, doc),
+      // One to a part of it is in its text, which has the whole lists (`arrive`).
+      follow: (link, doc) =>
+        link.startsWith("#")
+          ? (cx) => {
+              this.arriving = { section: link, until: Date.now() + HANDOFF_MS };
+              cx.notify();
+            }
+          : this.openLink(link, doc),
       story: (id, cx) => {
         const its = this.activity
           .told()
@@ -11541,7 +11564,8 @@ export default class Docs extends View {
       return;
     } // This mod was started over with it up.
     if (!this.onlyPicture.doc) {
-      for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
+      for (const menu of [...this.menus(), this.activity.calendar.dates, this.activity.calendar.recap, this.home.dates])
+        menu?.closeIfLeft(cx);
       if (strayed()) this.shutAlone();
       return;
     }

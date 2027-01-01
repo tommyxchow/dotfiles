@@ -1,0 +1,152 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { frontIn, withFront, withoutFront } from "../herdr-app/shared/today-front.js";
+import { at, cli, logIn, temp } from "./activity.fixture.mjs";
+
+// A made-up shop, on a clock that says noon on December 19, 2026.
+function homeWith(days, files = {}) {
+  const home = temp(),
+    write = (name, text) => {
+      mkdirSync(dirname(join(home, name)), { recursive: true });
+      writeFileSync(join(home, name), text);
+    };
+  mkdirSync(join(home, "docs"), { recursive: true });
+  for (const [day, lines] of Object.entries(days))
+    write(
+      `.local/state/activity/2026-12-${day}.jsonl`,
+      lines.map((one) => JSON.stringify({ at: new Date(at(Number(day), 10)).toISOString(), ...one })).join("\n"),
+    );
+  for (const [name, text] of Object.entries(files)) write(name, text);
+  return home;
+}
+const ship = (id, title, more = {}) => ({ id, kind: "shipped", title, repo: "shop", by: id, ...more }),
+  live = (n, title, more = {}) => ({
+    id: `ask-${n}`,
+    asked: new Date(at(1, 9)).toISOString(),
+    ask: "live",
+    title: `Ask ${n}`,
+    more: title,
+    project: "shop",
+    ...more,
+  });
+const DAYS = {
+  "07": [ship("old", "The footer says this year")],
+  15: [live(1, "Two coupons can be used on one order.")],
+  17: [
+    ship("cart", "The cart opens twice as fast now"),
+    { id: "summary-17", day: "2026-12-17", summary: { theme: "A quicker cart" } },
+    { id: "ask-2", asked: new Date(at(17, 9)).toISOString(), ask: "next", title: "Gift cards", project: "shop" },
+  ],
+};
+
+test("recap tells the last seven days as plain text, and any others that are asked for", () => {
+  const home = homeWith(DAYS),
+    week = cli(["recap"], { home });
+  assert.equal(week.status, 0, week.stderr);
+  assert.equal(
+    week.stdout,
+    `December 13 to 19
+
+A quicker cart.
+2 things went live.
+
+Went live
+- The cart opens twice as fast now
+- Two coupons can be used on one order
+
+Still open
+- Gift cards (Not started)
+`,
+  );
+  assert.match(
+    cli(["recap", "2026-12-07"], { home }).stdout,
+    /^Monday, December 7\n\n[^]*- The footer says this year\n$/,
+  );
+  assert.match(cli(["recap", "2026-12-19", "2026-12-16"], { home }).stdout, /^December 16 to 19\n/);
+  assert.match(cli(["recap", "month"], { home }).stdout, /this year/);
+  const empty = cli(["recap", "2026-12-10"], { home });
+  assert.equal(empty.stdout, "Thursday, December 10\n\nA quiet day.\n");
+  assert.ok(!existsSync(join(home, ".local/state/today")), "text writes no file");
+});
+
+test("days that aren't any are said so, and days from before the log too", () => {
+  const home = homeWith(DAYS),
+    wrong = cli(["recap", "someday"], { home });
+  assert.equal(wrong.status, 64);
+  assert.match(wrong.stderr, /"someday" isn't a week, a month or days up to today/);
+  assert.equal(cli(["recap", "2026-12-25"], { home }).status, 64, "no day is ahead");
+  assert.match(cli(["recap", "2026-08"], { home }).stderr, /The log goes back to 2026-09-21, so/);
+  assert.match(cli(["recap", "--help"], { home }).stdout, /^usage: activity recap \[week \| last-week/);
+});
+
+test("the page has a picture with its whole path, the words to copy, and all of it as text", () => {
+  const png = Buffer.alloc(64);
+  png.write("\x89PNG\r\n\x1a\n", "latin1");
+  png.write("IHDR", 12, "latin1");
+  png.writeUInt32BE(1280, 16);
+  png.writeUInt32BE(720, 20);
+  const home = join(homeWith({}), "Sam Reed"); // A space in it mustn't end a link.
+  for (const [name, text] of [
+    ["docs/coupons/receipt.png", png],
+    ["docs/coupons/plan.md", "# Coupons\n\n![Two on one order](receipt.png)\n"],
+  ]) {
+    mkdirSync(dirname(join(home, name)), { recursive: true });
+    writeFileSync(join(home, name), text);
+  }
+  mkdirSync(logIn(home), { recursive: true });
+  writeFileSync(
+    join(logIn(home), "2026-12-15.jsonl"),
+    JSON.stringify({
+      at: new Date(at(15, 10)).toISOString(),
+      ...live(1, "Two coupons can be used on one order.", { links: [join(home, "docs/coupons/plan.md")] }),
+    }),
+  );
+  const made = cli(["recap", "week", "--page"], { home }),
+    file = made.stdout.trim();
+  assert.match(file, /\/\.local\/state\/today\/2026-12-13--2026-12-19\.md$/);
+  const text = readFileSync(file, "utf8"),
+    front = frontIn(text),
+    slashed = home.replaceAll("\\", "/");
+  assert.equal(front.better[0].picture.src, `${slashed}/docs/coupons/receipt.png`);
+  const link = `${slashed.replace(" ", "%20")}/docs/coupons/plan.md`;
+  assert.equal(front.better[0].link, link);
+  assert.equal(`${front.range.copy.trimEnd()}\n`, cli(["recap", "week"], { home }).stdout);
+  assert.match(
+    withoutFront(text),
+    /^# December 13 to 19\n\n[^]*## Went live\n\n- \[Two coupons can be used on one order\]\(/,
+  );
+  assert.ok(text.includes(`(${link})`));
+});
+
+test("what only a day's own page knows is in it, and a page of a week ago goes with the next", () => {
+  const pull = {
+      id: "p7",
+      web: "https://git.example.com/acme/shop/pull/7",
+      at: at(16, 11),
+      kind: "built",
+      title: "Gift cards",
+      note: "In review",
+    },
+    page = (lines, title) =>
+      withFront(`# ${title}\n`, { stories: [], went: [], day: { groups: [{ name: "Shop", lines }] } }),
+    home = homeWith(DAYS, {
+      ".local/state/today/kept/2026-12-16.md": page([pull], "Today, Wednesday, December 16"),
+      ".local/state/today/2026-11-01--2026-11-30.md": "# November 2026\n",
+      ".local/state/today/2026-12-16.md": "# Wednesday, December 16\n",
+      "docs/today/plan.md": page([], "Today, Saturday, December 19"),
+    }),
+    folder = join(home, ".local/state/today"),
+    before = new Date(at(9, 12));
+  for (const name of ["2026-11-01--2026-11-30.md", "2026-12-16.md"]) utimesSync(join(folder, name), before, before);
+  assert.match(cli(["recap"], { home }).stdout, /- Gift cards \(In review\)/);
+  cli(["recap", "--page"], { home });
+  assert.deepEqual(readdirSync(folder).toSorted(), ["2026-12-13--2026-12-19.md", "2026-12-16.md", "kept"]);
+  // It was merged since, which is on a later page.
+  writeFileSync(
+    join(home, "docs/today/plan.md"),
+    page([{ ...pull, at: at(19, 9), kind: "live", note: "Merged" }], "Today, Saturday, December 19"),
+  );
+  assert.doesNotMatch(cli(["recap", "2026-12-15", "2026-12-17"], { home }).stdout, /In review/);
+});

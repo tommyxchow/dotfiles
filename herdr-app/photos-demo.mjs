@@ -2,10 +2,11 @@
 // and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
-// `parts`, `heavy`, `board` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `cloud <set>`, `pushes <set>` or `why` it prints a stand-in
+// `parts`, `heavy`, `board`, `few` or `range` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `cloud <set>`, `pushes <set>` or `why` it prints a stand-in
 // for tc-side's reviews.mjs, cloud.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
 // are stand-ins.mjs.
 
+import { addRange } from "./photos-range.mjs";
 import { DAY_SCENES, addStatements, shopDay } from "./photos-day.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -19,6 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { dayFrom, filled, headOf, theDay, withWords } from "../bin/today.mjs";
 import { withFront } from "./shared/today-front.js";
@@ -340,7 +342,8 @@ function today(home, put, scene) {
   );
   put(
     join(home, ".local/bin/activity"),
-    `const [, , , way] = process.argv;\nif (way === "--days") console.log(${JSON.stringify(JSON.stringify(days))});\nif (way === "--day") console.log(${JSON.stringify(`${home.replaceAll("\\", "/")}/.local/state/today/${days[0].day}.md`)});\n`,
+    // A recap is the real one's, of the made-up log.
+    `const [, , part, way] = process.argv;\nif (part === "recap") process.exitCode = await (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, "../bin/activity.mjs")).href)})).main(process.argv.slice(2));\nif (way === "--days") console.log(${JSON.stringify(JSON.stringify(days))});\nif (way === "--day") console.log(${JSON.stringify(`${home.replaceAll("\\", "/")}/.local/state/today/${days[0].day}.md`)});\n`,
   );
 }
 // The one doc of a session at work, as its worker started it and as it goes on.
@@ -1136,6 +1139,7 @@ else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);
 else if (first === "board") addBoard(state);
+else if (first === "range") addRange(state);
 else if (first.startsWith("today-")) {
   const { pageText, updated } = today(null, null, first.slice(6));
   if (state) {

@@ -523,6 +523,17 @@ function frontOn(front, from, recap) {
     );
   return { ...all, ...(recap && { says: { title: recap.theme, rest: recap.happened ?? "" } }) };
 }
+// What each page from `first` on kept for its front page, by its day, links the whole way too. The last one is often still the doc itself, which is at `page`.
+export function frontsKept(history, copies, page, first) {
+  const from = path.dirname(page).replaceAll("\\", "/"),
+    fronts = new Map();
+  for (const [day, its] of allKept(history, copies))
+    if (day >= first) fronts.set(day, frontOn(frontIn(textOf(history, its)), from));
+  const text = fs.existsSync(page) ? fs.readFileSync(page, "utf8") : "",
+    day = text && pageDay(text, fs.statSync(page).mtimeMs);
+  if (day >= first) fronts.set(day, frontOn(frontIn(text), from));
+  return new Map([...fronts].filter(([, front]) => front));
+}
 // Writes one of those where Docs can open it, and says where. It isn't Today, so its title is the day's alone, and its links, which are from
 // the page's own `folder`, say the whole way. Its `recap` stands where what HQ said of it as it went did, so a day is told in one way everywhere.
 export function writeDay(history, { day, title, ...its }, into, folder, recap = null) {

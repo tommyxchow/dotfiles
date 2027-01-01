@@ -27,8 +27,9 @@ export const isToday = ({ key }) => key === TODAY;
 // The one doc with every still of the window you comment on (stills.js). It isn't in ~/docs, which is backed up off this PC.
 export const STILLS = `~/${STILLS_FOLDER}/stills.md`;
 export const isStills = ({ key }) => key === STILLS;
-// A day before it, as `activity today --day` writes it to be opened.
-export const isEarlierDay = ({ key }) => /^~\/\.local\/state\/today\/\d{4}-\d\d-\d\d\.md$/.test(key);
+// A day before it, as `activity today --day` writes it to be opened, or any days as one, as `activity recap --page` does.
+export const isRange = ({ key }) => /^~\/\.local\/state\/today\/[\d-]{10}--[\d-]{10}\.md$/.test(key),
+  isEarlierDay = (doc) => /^~\/\.local\/state\/today\/\d{4}-\d\d-\d\d\.md$/.test(doc.key) || isRange(doc);
 
 // Herdr's shared state under this key lists the docs that need the person, newest first, as
 // { path, title, ask, why, at, asked, points }, where `asked` is when it asked, `why` is why they have it and `points` start its summary. The Docs part in the sidebar keeps it current.

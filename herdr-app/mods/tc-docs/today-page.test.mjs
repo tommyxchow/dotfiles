@@ -1582,6 +1582,128 @@ test("the first line of what happened while you were away leads to its doc, and 
   assert.equal(p.docs.active, "~/docs/nav/plan.md");
 });
 
+// A recap of any days as `activity recap --page` writes it, open in Docs.
+const line = (id, more) => ({ id, title: `Work ${id}`, ...more }),
+  picked = (n) =>
+    Array.from({ length: n }, (_, i) => line(`d${i}`, { kind: "decided", asked: `Which ${i}?`, title: `That ${i}` })),
+  stands = (n) => Array.from({ length: n }, (_, i) => line(`o${i}`, { kind: "asked", note: "Being worked on" }));
+const RANGED = {
+  stories: [],
+  went: [],
+  says: { title: "Carts stay for a month", rest: "9 things went live." },
+  better: [{ id: "a", title: "An order says when it left", says: "", picture: shot("order") }],
+  day: { groups: [], counts: {} },
+  range: {
+    from: "2026-12-01",
+    to: "2026-12-07",
+    name: "December 1 to 7",
+    copy: "December 1 to 7\n\nCarts stay for a month.",
+    first: "shop",
+    of: 2,
+    many: 9,
+    projects: [
+      {
+        name: "Shop",
+        decided: picked(5),
+        open: stands(2),
+        counts: { decided: 5, open: 2 },
+        places: { decided: "decided", open: "still-open" },
+      },
+      {
+        name: "Web",
+        decided: [],
+        open: [line("pr", { kind: "pull", note: "In review", web: "https://example.com/pull/1" })],
+        counts: { decided: 0, open: 1 },
+        places: { open: "still-open-1" },
+      },
+    ],
+  },
+};
+async function ranged(front = RANGED) {
+  const p = await open(),
+    { parseDoc } = await loadMod("tc-docs/docs.js"),
+    its = "~/.local/state/today/2026-12-01--2026-12-07.md",
+    body =
+      "# December 1 to 7\n\nVerdict: 9 things went live.\n\n## Shop\n\n### Went live\n\n- An order says when it left\n";
+  p.docs.visitors.set(its, {
+    ...p.docs.doc(TODAY),
+    ...parseDoc("2026-12-01--2026-12-07.md", withFront(body, front)),
+    key: its,
+    path: `${HOME}/.local/state/today/2026-12-01--2026-12-07.md`,
+    visits: true,
+  });
+  p.docs.show(its, p.cx);
+  return { ...p, its };
+}
+test("a recap of any days has what was decided and what's open of each project, in Today's look, and its name picks others", async () => {
+  const p = await ranged(),
+    words = text(p.draw());
+  for (const one of [
+    "Carts stay for a month",
+    "An order says when it left",
+    "8 more went live",
+    "Shop",
+    "Web",
+    "Which 2?",
+    "That 2",
+  ])
+    assert.ok(words.includes(one), one);
+  assert.ok(!words.includes("Which 3?"), "three of each list with several projects");
+  assert.match(words, /2 more/);
+  assert.equal(words.split("You decided").length, 2, "a project with nothing decided has no such heading");
+  assert.ok(find(p.draw(), "recap-dates-date-button"));
+  assert.equal(find(p.draw(), "today-date"), null, "no step to another day");
+  // A press on how many more there are is at the whole list, in its text.
+  await p.click("range-all-decided-0");
+  assert.equal(p.docs.arriving.section, "#decided");
+  assert.equal(p.docs.frontOn(p.docs.doc(p.its)), false);
+});
+test("a recap made anew while you're on it is drawn at once", async () => {
+  const p = await ranged(),
+    was = p.docs.doc(p.its);
+  p.draw();
+  p.docs.visitors.set(p.its, {
+    ...was,
+    hash: "anew",
+    front: { ...was.front, says: { title: "Gift cards are here", rest: "" } },
+  });
+  p.docs.show(p.its, p.cx);
+  assert.match(text(p.draw()), /Gift cards are here/);
+});
+test("a row keeps its room above and below, also where a press opens something", async () => {
+  const p = await ranged(),
+    page = p.draw();
+  assert.equal(style(find(page, "range-open-0-0"), "py"), 9);
+});
+test("one project goes without its name, with six of each list", async () => {
+  const [shop] = RANGED.range.projects,
+    p = await ranged({ ...RANGED, range: { ...RANGED.range, of: 1, first: "went-live", projects: [shop] } }),
+    words = text(p.draw());
+  assert.ok(words.includes("Which 4?") && !words.includes("more on") && !find(p.draw(), "range-all-decided-0"));
+  await p.click("range-live");
+  assert.equal(p.docs.arriving.section.slice(1), "went-live");
+});
+test("Copy as text has the words of the command, and nothing to copy has no button", async () => {
+  const p = await ranged(),
+    copied = [];
+  p.cx.write_to_clipboard = (words) => copied.push(words);
+  let over;
+  p.cx.sleep = () => new Promise((done) => (over = done)); // So it still says it did.
+  await p.click("range-copy");
+  assert.deepEqual(copied, [RANGED.range.copy]);
+  assert.match(text(p.draw()), /Copied/);
+  over();
+  await settle();
+  assert.match(text(p.draw()), /Copy as text/);
+  const none = await ranged({
+    ...RANGED,
+    better: [],
+    range: { ...RANGED.range, of: 0, many: 0, projects: [], first: "" },
+  });
+  assert.equal(find(none.draw(), "range-copy"), null);
+  assert.ok(!text(none.draw()).includes("more went live"));
+});
+
 test("the invented days show a new computer, the first hour, each hour of a day and an earlier one at rest", async () => {
   for (const [scene, expects] of Object.entries({
     new: /Example/,
