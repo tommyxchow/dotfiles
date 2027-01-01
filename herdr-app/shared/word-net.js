@@ -19,6 +19,8 @@ const UNHEARD_MS = 2000; // A page keeps what it heard of well before this.
 const MOST_MS = 60_000; // Between two tries of what never works, a guess. Each waits twice as long as the one before it.
 const TIMES = 3; // A guess. Memory can be there again a call later.
 const OVER_MS = 60_000; // A guess. One that still runs this long after another started is no old one on its way out.
+const LAND_MS = 10_000; // A guess, as is the hour. A write nobody heard the end of by then is done again, and after twice as long each time.
+const LAND_MOST_MS = 3_600_000;
 const MOST = 1_000_000; // Letters on disk, a guess. What's over that is held in memory, and never dropped.
 
 // By mod. It outlives a reload, and what's on disk outlives the script engine too.
@@ -276,17 +278,19 @@ export const savedMark = () =>
   Object.entries(all)
     .flatMap(([mod, list]) => [mod, list.length, ...new Set(list.map(({ net }) => `${net.version} ${net.wroteAt}`))])
     .join();
-// The mods with words that are only on disk, in a storage no other mod can write or read. Asked right after `keepBoxes`, which finds those saved by then.
-export const heldOnDisk = () =>
-  Object.keys(all).filter((mod) =>
-    all[mod].some((one) => {
-      try {
-        return one.words !== null && !one.net.isWaiting(one);
-      } catch {
-        return true;
-      }
-    }),
-  );
+// The mods whose list on disk isn't known to be right: it lacks words that are nowhere else, or still has some you sent or removed, which would come back.
+// Only the mod itself can write there, and Herdr says a moment later that it landed. It only reads. Asked right after `keepBoxes`, which finds what's saved.
+export const behindOnDisk = () =>
+  Object.keys(all).filter((mod) => {
+    const nets = new Set(all[mod].map(({ net }) => net).filter(Boolean)),
+      newest = newests[mod];
+    if (newest) nets.add(newest);
+    try {
+      return [...nets].some((net) => !net.isOnDisk());
+    } catch {
+      return true; // With its memory full Herdr can't say.
+    }
+  });
 // What's kept by now, as right before a press takes it along.
 export function looksAtAll() {
   for (const list of Object.values(all)) for (const one of [...list]) one.net.checks(one);
@@ -344,6 +348,11 @@ export function keepsAll(does) {
   return isAll;
 }
 
+// What each storage of a mod is known to have: `has` as it was last written, and whether that `landed`. It outlives a build, since a closed page's is read by nobody.
+const proofs = (globalThis[Symbol.for("tc.words.disk")] ??= {});
+// The newest net of each mod, for the copies of this file in the others, also once it holds nothing.
+const newests = (globalThis[Symbol.for("tc.words.newest")] ??= {});
+
 export class WordNet {
   // `kept(place, words)` reads what's there now, all texts that can have them, and `puts(place, words)` adds a draft. A place is plain data that says what the words
   // are for, and never has text of a terminal, and `has(place)` says whether it's one this is for.
@@ -365,6 +374,8 @@ export class WordNet {
     this.wroteAt = 0;
     this.list = all[mod] ??= [];
     for (const one of this.list) one.net = this; // Those of the build before, whose boxes are gone.
+    newests[mod] = this;
+    this.proofs = proofs[mod] ??= new Map();
     if (!own.isSaid) isOver(); // So an older engine hears of this one, also with nothing held here.
     this.panes = null;
     this.typing = null; // Gives what has the keyboard, with its `input`, and `left` for a stand-in.
@@ -564,8 +575,36 @@ export class WordNet {
     });
     return isBack;
   }
+  // Whether what's kept or on its way has those words, as `isKeptIn` says, and changes nothing.
+  isSaved({ place, words, isLess }, isOpen = false) {
+    const texts = [
+      ...(this.isNothing?.(place, words) ? [words] : (this.kept(place, words) ?? [])),
+      ...(this.waits?.(place) ?? []),
+    ];
+    return isWhole(texts, words) || (!isLess && !isOpen && isIn(texts, words));
+  }
+  isOnDisk() {
+    // Each picture window has a storage of its own that no later one opens, so words only there are as good as gone, and ones left there never come back.
+    const disks = [...this.proofs].filter(([name]) => !JSON.parse(name)?.overlay).map(([, disk]) => disk),
+      has = ({ id, words }) => disks.some((disk) => disk.has.some((one) => one.id === id && one.words === words)),
+      isHeld = (it) => this.list.some((one) => one.id === it.id && one.words === it.words);
+    return (
+      disks.every(({ write, landed, has }) => write === landed && has.every((it) => isHeld(it) || this.isSaved(it))) &&
+      this.list.every((one) => one.words === null || has(one) || (one.place && this.isSaved(one, this.isOpenNow(one))))
+    );
+  }
+  get proof() {
+    const name = copy();
+    if (!this.proofs.has(name))
+      this.proofs.set(name, { has: [], write: null, landed: null, at: 0, gap: LAND_MS, isTold: false });
+    return this.proofs.get(name);
+  }
   isWritten() {
-    return this.disk.version === this.version;
+    const proof = this.proofs.get(copy());
+    return (
+      this.disk.version === this.version &&
+      (!proof || proof.write === proof.landed || Date.now() - proof.at < proof.gap) // Nobody heard whether that landed.
+    );
   }
   writesSoon() {
     if (Date.now() - this.wroteAt >= BEAT_MS) this.writes();
@@ -573,7 +612,8 @@ export class WordNet {
   // The newest first, for as many as there's room for.
   writes() {
     if (!this.reads()) return; // What's there isn't set aside yet.
-    const others = this.disk.others.map((one) => JSON.stringify(one));
+    const { disk, proof } = this,
+      others = disk.others.map((one) => JSON.stringify(one));
     const waits = this.list.filter(({ words }) => words !== null).sort((a, b) => b.when - a.when),
       texts = [];
     let size = 0;
@@ -591,14 +631,33 @@ export class WordNet {
       texts.push(text);
       return true;
     });
+    const write = {};
     try {
+      const gap = disk.version === this.version ? Math.min(2 * proof.gap, LAND_MOST_MS) : LAND_MS;
+      Object.assign(proof, { at: Date.now(), gap });
+      proof.write = write; // Before it, since Herdr can stop it once it's written.
       const text = texts.length + others.length ? `[${[...texts, ...others].join(",")}]` : null;
       if (text === null) localStorage.removeItem(this.key);
       else localStorage.setItem(this.key, text);
-      Object.assign(this.disk, { text, version: this.version });
+      Object.assign(disk, { text, version: this.version });
+      proof.has = fits.map(({ id, place, words, isLess }) => ({ id, place, words, isLess }));
       for (const one of waits) one.isStored = fits.includes(one);
       this.wroteAt = Date.now();
+      localStorage.flush().then(
+        () => {
+          if (proof.write === write) Object.assign(proof, { landed: write, isTold: false }); // With another one since, that's the one to wait for.
+        },
+        (e) => {
+          if (proof.write === write) disk.version = null; // It's written again.
+          if (proof.isTold) return; // Twice a second would fill the log.
+          proof.isTold = true;
+          console.log(`nobody can tell whether words that are held reached the disk: ${e?.message ?? e}`);
+        },
+      );
     } catch (e) {
+      disk.version = null;
+      if (proof.isTold) return;
+      proof.isTold = true;
       console.log(`words that are held couldn't be written down yet: ${e?.message ?? e}`);
     }
   }
@@ -616,6 +675,7 @@ export class WordNet {
         isLeft = isOver(), // The other has taken over what was written here, and its own is left alone.
         isSame = isLeft && this.isWritten();
       if (!isLeft) this.takes(list);
+      if (!this.proofs.has(copy())) this.proof.has = JSON.parse(text ?? "[]").filter(isOne);
       Object.assign(this.disk, { text, version: isSame ? this.version : 0, others: isLeft ? list : [] });
       return true;
     } catch (e) {

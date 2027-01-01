@@ -15,7 +15,7 @@ const { Answering } = await get("tc-side/answering.js"),
   { questionsIn } = await get("tc-docs/questions.js"),
   { answersTo, keepAnswers } = await get("../shared/doc-answers.js"),
   { RequestWords } = await get("../shared/request-words.js"),
-  { goesOn, heard, heldOnDisk, lets, savedMark } = await get("../shared/word-net.js"),
+  { goesOn, heard, behindOnDisk, lets, savedMark } = await get("../shared/word-net.js"),
   { keeps: docKeeps } = await get("tc-docs/keeps.js"),
   { parseDoc } = await get("tc-docs/docs.js"),
   { Editing } = await get("tc-files/editing.js"),
@@ -49,6 +49,7 @@ afterEach(() => {
 const starts = (mod) => {
   host.reset({ props: null, focused: { pane: "p1", tab: "t1" }, panes: [{ pane: "p1", mod, tab: "t1" }] });
   globalThis.tcComments = undefined;
+  for (const disks of Object.values(globalThis[Symbol.for("tc.words.disk")])) disks.clear(); // They went with the storage.
 };
 const types = (input, text) => {
   input.text = text;
@@ -972,24 +973,174 @@ test("words nobody noted as typed when a reload comes are still yours to keep, w
       assert.ok([fresh.kept(asks[0]).note, ...waits].includes("Ship it"), `stopped ${goesOn} ${nth}: "${said.words}"`);
     }
 });
-test("a closed box whose save was refused is named as only on disk until its words are put back", () => {
+const lands = () => new Promise((done) => setImmediate(done));
+const writesNow = () => {
+  clock += 1000;
+  sideKeeps.looks();
+  return lands();
+};
+// A closed box with words its page never heard of, so only the net has them.
+const leftBehind = () => {
   const { own, opens } = twoAsked();
   opens(0);
   own.input.focus();
   own.input.listeners.focus({}, cx);
   types(own.input, "Ship");
-  assert.deepEqual([keepBoxes(), heldOnDisk()], [true, []]);
   const { input } = own;
   input.text = "Ship it"; // Nothing told of it.
   sideKeeps.net.looks();
-  sideKeeps.net.writes();
-  net("tc-side").find((one) => one.input === input).input = null; // It went, and the page has the older words again.
+  const one = net("tc-side").find((one) => one.input === input);
+  one.input = null; // It went, and the page has the older words again.
   input.text = "Ship";
+  return one;
+};
+const asksDisk = () => {
   assert.equal(keepBoxes(), true);
-  assert.deepEqual(heldOnDisk(), ["tc-side"]);
-  for (let i = 0; i < 30; i++) {
-    clock += 500;
-    sideKeeps.looks();
+  return behindOnDisk();
+};
+test("a mod is named until Herdr says its words are on disk, and again once they change", async () => {
+  const one = leftBehind(),
+    done = [];
+  localStorage.flush = () => new Promise((lands) => done.push(lands));
+  clock += 1000;
+  sideKeeps.net.writes();
+  assert.deepEqual(asksDisk(), ["tc-side"], "on its way");
+  const first = done.splice(0);
+  Object.assign(one, { words: "Ship it now", isStored: false });
+  sideKeeps.net.version++;
+  assert.deepEqual(behindOnDisk(), ["tc-side"], "not written yet");
+  sideKeeps.net.writes();
+  for (const lands of first) lands();
+  await lands();
+  assert.deepEqual(asksDisk(), ["tc-side"], "only the words before those landed");
+  for (const lands of done) lands();
+  await lands();
+  const mark = savedMark();
+  assert.deepEqual(asksDisk(), []);
+  assert.equal(savedMark(), mark);
+});
+test("words you sent or removed have their mod named until they're known to be off the disk", async () => {
+  const no = () => {
+    throw new Error("no");
+  };
+  for (const fails of [[], ["setItem", "removeItem"], ["flush"]]) {
+    const one = leftBehind();
+    clock += 1000;
+    sideKeeps.net.writes();
+    await lands();
+    assert.deepEqual(asksDisk(), [], `${fails} there`);
+    const input = { value: () => "Ship it" };
+    one.input = input;
+    lets(input);
+    assert.deepEqual(behindOnDisk(), ["tc-side"], `${fails} still there`);
+    if (fails.length) {
+      const real = Object.fromEntries(fails.map((name) => [name, localStorage[name]]));
+      console.log = () => {};
+      for (const name of fails) localStorage[name] = name === "flush" ? async () => no() : no;
+      await writesNow();
+      assert.deepEqual(behindOnDisk(), ["tc-side"], `${fails} failed`);
+      Object.assign(localStorage, real);
+    }
+    await writesNow();
+    assert.deepEqual(behindOnDisk(), [], `${fails} gone`);
   }
-  assert.deepEqual(heldOnDisk(), []);
+});
+test("a mod with nothing left to hold is named by another mod's copy too, until what it took off the disk is known to be gone", async () => {
+  const { behindOnDisk: asksElsewhere } = await loadMod("../shared/word-net.js"),
+    one = leftBehind(),
+    input = { value: () => "Ship it" },
+    done = [];
+  assert.notEqual(asksElsewhere, behindOnDisk);
+  clock += 1000;
+  sideKeeps.net.writes();
+  await lands();
+  one.input = input;
+  lets(input);
+  localStorage.flush = () => new Promise((lands) => done.push(lands));
+  one.input = null;
+  await writesNow();
+  await writesNow();
+  assert.ok(!net("tc-side").includes(one));
+  net("tc-side").splice(0);
+  assert.deepEqual([behindOnDisk(), asksElsewhere()], [["tc-side"], ["tc-side"]]);
+  for (const lands of done) lands();
+  await lands();
+  assert.deepEqual([behindOnDisk(), asksElsewhere()], [[], []]);
+});
+test("a write that lands after the one that came later doesn't keep its mod named", async () => {
+  const one = leftBehind(),
+    done = [];
+  localStorage.flush = () => new Promise((lands) => done.push(lands));
+  for (const words of ["Ship it n", "Ship it now"]) {
+    clock += 1000;
+    Object.assign(one, { words, isStored: false });
+    sideKeeps.net.version++;
+    sideKeeps.net.writes();
+  }
+  for (const lands of done.splice(0).reverse()) {
+    lands();
+    await null;
+  }
+  await lands();
+  assert.deepEqual(behindOnDisk(), []);
+});
+test("what a picture window left in its own storage counts for nothing, since no later one opens that again", async () => {
+  const one = leftBehind();
+  Object.assign(one, { words: "Ship it now", isStored: false });
+  sideKeeps.net.version++;
+  host.state.props = { overlay: 7 };
+  clock += 1000;
+  sideKeeps.net.writes();
+  await lands();
+  host.state.props = null;
+  assert.deepEqual(behindOnDisk(), ["tc-side"], "words that are only there");
+  await writesNow();
+  assert.deepEqual(behindOnDisk(), [], "the sidebar has them on disk as well");
+  one.words = null;
+  sideKeeps.net.version++;
+  await writesNow();
+  assert.deepEqual(behindOnDisk(), [], "and what's still there is read by nobody");
+});
+test("a write nobody heard the end of is done again, less and less often", async () => {
+  leftBehind();
+  await lands();
+  const { setItem } = localStorage;
+  let wrote = 0;
+  localStorage.setItem = (key, text) => {
+    wrote++;
+    setItem(key, text);
+  };
+  localStorage.flush = () => new Promise(() => {});
+  const { net } = sideKeeps;
+  net.version++;
+  net.writes();
+  clock += 1000;
+  net.isWritten();
+  assert.equal(net.isWritten(), true, "it can still land");
+  for (let i = 0; i < 7200; i++) {
+    clock += 500;
+    if (!net.isWritten()) net.writes();
+  }
+  assert.ok(wrote > 3 && wrote < 15, `${wrote} in an hour`);
+  localStorage.flush = async () => {};
+  clock += 3_600_000;
+  assert.equal(net.isWritten(), false);
+  net.writes();
+  await lands();
+  assert.deepEqual(behindOnDisk(), []);
+  net.looks();
+});
+test("a write that always fails is logged once", async () => {
+  leftBehind();
+  const logs = [];
+  console.log = (line) => logs.push(line);
+  localStorage.flush = () => {
+    throw new Error("no");
+  };
+  for (let i = 0; i < 9; i++) {
+    clock += 1000;
+    sideKeeps.net.version++;
+    sideKeeps.net.writes();
+  }
+  assert.equal(logs.length, 1);
 });

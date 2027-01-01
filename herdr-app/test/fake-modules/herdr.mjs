@@ -86,6 +86,7 @@ export function storage(entries = {}) {
     getItem: (k) => store.get(k),
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k),
+    flush: async () => {},
     store,
   };
 }
