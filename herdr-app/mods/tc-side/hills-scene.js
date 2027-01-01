@@ -56,6 +56,9 @@ import { chance, isTree, seasonOf, turnOf } from "./hills-day.js";
 export const CELL = 2; // In px.
 export const HIGH = 84;
 const LIGHTS = ["#ffd36b", "#ff7a5c", "#8fd0ff"]; // On the fir.
+const FIRST = 60, // The seed of a day's first tree. Those that are always there have smaller ones.
+  ROOMY = 16; // So many of a day look for a place where their top is nowhere near somebody's feet. Past those it's a wood with no room for that, as in a sidebar under 300px.
+const SHOWS = 3; // So many cells of a tree at the least are in sight beside the others.
 const BESIDE = Array.from({ length: 49 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2)); // The nearest first, in cells.
 const MOST_TREES = 60; // More than that would hide the hills, and the card has the count in words.
 
@@ -221,7 +224,7 @@ export const treesFor = (shipped, wide) => {
         land,
         x: Math.round(on < left ? on : on + right - left),
         size: (land === "front" ? 1.7 : 1.2) + chance(i, 31) * 0.8,
-        seed: i + 60,
+        seed: i + FIRST,
       };
     }),
   ];
@@ -597,25 +600,34 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   }
   // Its far edge, since the trees of the far hill stand behind it.
   const behind = new Map(lanes.flatMap(({ at }) => at.map(([x, y, high]) => [x, y + high])));
-  // Nobody rests on top of a tree: on its leaves one looked left there by a flood. So a tree whose leaves would be under one's feet has its own foot a little
-  // further up or down its hill, or else stands beside that place. The far hill's leaves that the near one hides don't count.
+  // Nobody rests on top of a tree: on its leaves one looked left there by a flood. So a tree with leaves at one's feet has its own foot a little
+  // further up or down its hill, or else stands beside that place. With room for it, `isClean`, its top doesn't end near those feet either, which looks
+  // the same. The far hill's leaves that the near one hides don't count.
   const rests = Object.values(SPOTS)
       .filter(({ isSea }) => !isSea)
       .map(({ x, up }) => ({ x: x - aside, up })),
     // Whether one may stand there. A tree of the far hill that showed isn't put where the near one hides all of it.
-    fits = (tree, isClear, isFront, mustShow) => {
+    fits = (tree, isClear, isFront, mustShow, isClean) => {
       const near = rests.filter(({ x }) => Math.abs(x - tree[0]) < 24);
       if (!near.length) return true;
       const body = cells();
       grow([tree], body, cells(), cells(), () => isClear);
       const seen = isFront ? body.runs : body.runs.filter(({ x, y }) => y >= hills(x));
-      return (
-        (seen.length > 0 || !mustShow) &&
-        !seen.some(({ x, y, wide }) =>
-          near.some((rest) => y <= rest.up && y >= rest.up - 1 && x < rest.x + 5 && x + wide > rest.x - 5),
-        )
-      );
+      if (!seen.length) return !mustShow;
+      return near.every((rest) => {
+        const at = (from, to) =>
+          seen.filter(({ x, wide }) => x < rest.x + to && x + wide > rest.x + from).map(({ y }) => y);
+        if (at(-5, 5).some((y) => y === rest.up || y === rest.up - 1)) return false;
+        return (
+          !isClean ||
+          [-2, 0, 2].every((by) => {
+            const ends = Math.max(...at(by, by + 1));
+            return ends < rest.up - 4 || ends > rest.up + 3;
+          })
+        );
+      });
     };
+  const roomy = wide < 150 ? 0 : FIRST + ROOMY;
   const leaves = [],
     crowns = [], // What's a tree's leaves, as runs, so nobody lies down on top of one.
     trees = [], // Where each stands. Both are for the tests.
@@ -652,6 +664,13 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       isFront = name === "front",
       theirs = [],
       isAlone = (x) => x > FOG_TO - aside && theirs.every(([at]) => Math.abs(at - x) > 7); // Only those before it, so none changes as another is planted.
+    const taken = new Set(), // The cells with leaves of this hill so far. One all inside those wouldn't show.
+      cellsOf = (tree, isClear) => {
+        const its = cells();
+        grow([tree], its, cells(), cells(), () => isClear);
+        return its.runs.flatMap(({ x, y, wide }) => Array.from({ length: wide }, (_, i) => 1000 * y + x + i));
+      },
+      shows = (tree, isClear) => cellsOf(tree, isClear).filter((cell) => !taken.has(cell)).length > SHOWS;
     for (const { x: at, size, seed } of grown.filter(({ land }) => land === name)) {
       const places = function* () {
         for (const by of BESIDE) {
@@ -671,17 +690,23 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         }
       };
       let first = null,
-        to = null;
+        spare = null, // For a wood so full that all of them stand behind others.
+        good = null;
       for (const one of places()) {
         first ??= one;
         const [x, y] = one;
         if (trees.some((other) => other.isMoved && other.land === name && other.x === x && other.y === y)) continue;
         if (!fits(one, isAlone(x), isFront, one !== first)) continue;
-        to = one;
-        break;
+        spare ??= one;
+        if (roomy && !shows(one, isAlone(x))) continue;
+        const isClean = seed >= roomy || fits(one, isAlone(x), isFront, one !== first, true);
+        if (isClean || !good) good = one;
+        if (isClean) break;
       }
-      theirs.push(to ?? first);
-      trees.push({ land: name, x: (to ?? first)[0], y: (to ?? first)[1], size, isMoved: Boolean(to && to !== first) });
+      const place = good ?? spare ?? first;
+      for (const cell of cellsOf(place, isAlone(place[0]))) taken.add(cell);
+      theirs.push(place);
+      trees.push({ land: name, x: place[0], y: place[1], size, isMoved: place !== first });
       yield;
     }
     shadows(

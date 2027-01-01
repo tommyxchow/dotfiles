@@ -581,6 +581,33 @@ test("nobody has a place on top of a tree, however much shipped", () => {
   assert.deepEqual(on, []); // At 60, the most there are, it's a wood, and two or three are.
 });
 
+test("no treetop ends at the feet of who rests there, or it looks like lying on top of it", () => {
+  const on = [];
+  // In a narrower one, or with more shipped, a few have no room left to give way in.
+  for (let wide = 300; wide <= 900; wide += 20)
+    for (const shipped of [0, 1, 5, 9, 16]) {
+      const cells = cellsIn(wide),
+        { crowns } = sceneOf({ wide: cells, now: new Date(2026, 11, 22, 12).getTime(), dark: true, shipped }),
+        aside = asideIn(cells);
+      for (const { id, x, up, isSea, animal } of spotsIn(wide, aside, EDGE)) {
+        if (isSea || animal) continue;
+        const middle = Math.round((x - wide / 2) / 2),
+          foot = up / 2;
+        for (const at of [middle - 2, middle, middle + 2]) {
+          const leaves = new Set();
+          for (const { land, x, y, wide } of crowns)
+            if (x <= at && x + wide > at && (land === "front" || y >= LAND.front(at + aside))) leaves.add(y);
+          const ends = [...leaves].filter((y) => !leaves.has(y + 1) && y >= foot - 4 && y <= foot + 3);
+          if (ends.length) {
+            on.push(`${id} at ${wide} with ${shipped}`);
+            break;
+          }
+        }
+      }
+    }
+  assert.deepEqual(on, []);
+});
+
 test("a tree that gave way to who rests there still shows, and no other stands right in its place", () => {
   const off = [];
   for (let wide = 130; wide <= 400; wide += 10) {
