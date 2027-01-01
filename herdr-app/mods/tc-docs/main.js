@@ -535,7 +535,7 @@ import {
 } from "./was-view.js";
 import { live, liveCode } from "./woven.js";
 import { marksLayer, softly } from "./shared/soft-marks.js";
-import { keeps } from "./keeps.js";
+import { goAlong, keeps } from "./keeps.js";
 import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
 import {
   FLOAT_GAP,
@@ -1296,6 +1296,7 @@ export default class Docs extends View {
       nameReplies();
     }
     this.wasTyping = this.inSidebar || this.onlyPicture ? null : keeps.back();
+    goAlong(); // A doc can have moved right before this copy of Docs, and nothing tells it of that.
     if (this.onlyPicture?.pair && this.onlyPicture.doc) {
       const doc = pairSource();
       if (doc) {
@@ -2408,6 +2409,7 @@ export default class Docs extends View {
     this.early = asNow(this.early);
     this.answers?.move();
     this.comments?.goesAlong();
+    goAlong();
     for (const [key, scroll] of this.scrolls ?? []) {
       const to = keyNow(key);
       if (to === key) continue;

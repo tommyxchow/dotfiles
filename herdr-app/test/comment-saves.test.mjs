@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { random } from "../random.mjs";
 import { did, historyOf, inbox, toRecover, toSend } from "./comment-actions.mjs";
 import { host, loadMod } from "./fake-host.mjs";
+import { TextareaState } from "./fake-modules/gpui-base.mjs";
 import { KEY, OTHER, kept, open, settle } from "./doc-page.mjs";
 const CKEY = "tc.docs.comments";
 let clock = 1_800_000_000_000;
@@ -16,10 +17,11 @@ const dc = await loadMod("../shared/doc-comments.js");
 const { parseDoc } = await loadMod("tc-docs/docs.js");
 const store = await loadMod("tc-docs/comment-store.js");
 const { followMoves } = await loadMod("tc-docs/store.js");
-const { ANSWERS, MOVED, keyNow } = await loadMod("../shared/doc-answers.js");
+const { ANSWERS, MOVED, keyNow, say } = await loadMod("../shared/doc-answers.js");
 const { keyOf } = await loadMod("../shared/doc-paths.js");
 const { THREADS } = await loadMod("../shared/doc-threads.js");
-const { keeps } = await loadMod("tc-docs/keeps.js");
+const { keeps, goAlong } = await loadMod("tc-docs/keeps.js");
+const { nameOfAsked } = await loadMod("../shared/one-box.js");
 const cx = { notify() {}, timer: { after() {}, every() {} }, stop_propagation() {} };
 const mkDoc = (key, n, v = 0) => {
   const d = parseDoc("x.md", BODY(n) + (v ? `\nAdded ${v}.\n` : ""));
@@ -1688,3 +1690,99 @@ for (const two of [false, true])
     t.diagnostic(`${seeds.length} runs, ${cuts} stopped writes, ${failures} failures`);
     assert.equal(failures, 0, [...examples.values()].join("\n"));
   });
+
+// Docs is loading again and a stand-in has the letters. Another window sees the doc move, and later another doc is written where it was.
+for (const box of ["comment", "note"])
+  for (const typesAsItMoves of [true, false])
+    test(`a ${box} typed as Docs loads goes on with its doc, not with a new one at its old path${typesAsItMoves ? "" : ", also with no letter in between"}`, () => {
+      const { doc, c, id } = begin(),
+        { on, quote } = c.box,
+        to = "~/sub/a.md",
+        was = {
+          page: doc.key,
+          box,
+          ...(box === "comment"
+            ? { comment: { id, key: doc.key, on, quote, isNew: false } }
+            : { key: "20 which", words: "draft", asked: null }),
+        },
+        left = { was, wrote: "draft", had: { words: "draft" }, input: TextareaState.new({ value: "draft" }) },
+        its = box === "note" ? keeps.saver(left) : null,
+        types = (words) => {
+          left.had = { words };
+          keeps.writes(left);
+          if (its) {
+            its.words = words;
+            its.keep();
+          }
+        },
+        says = (key) =>
+          box === "note"
+            ? host.state.shared[ANSWERS]?.[key]?.said["20 which"]?.note
+            : dc.commentsOn({ key }).drafts[0]?.text;
+      c.shut();
+      left.its = its;
+      keeps.now.left = left;
+      followMoves([doc]);
+      if (box === "comment") dc.keepComments(doc, { drafts: [{ id, on, quote, text: "draft", at: 1 }] });
+      const moved = { ...doc, key: to };
+      followMoves([moved]);
+      if (typesAsItMoves) types("draft1");
+      else goAlong();
+      followMoves([moved, mkDoc(doc.key, "a", 2)]);
+      assert.equal(keyNow(doc.key), doc.key);
+      types("draft12");
+      assert.deepEqual([says(to), says(doc.key)], ["draft12", undefined]);
+      if (its)
+        assert.ok(its.isFor([nameOfAsked({ path: "/fake/home/sub/a.md", key: "20 which" })]), "a Send there closes it");
+      keeps.now.left = null;
+    });
+
+// A note's stand-in as Docs loads, and a Send from the Inbox, which closes the boxes by the name it last drew.
+const standsIn = (page, asked = null) => {
+  const input = TextareaState.new({ value: "draft" }),
+    was = { page, box: "note", key: "20 which", words: "draft", asked },
+    left = { was, wrote: "draft", had: { words: "draft" }, input },
+    its = keeps.saver(left);
+  left.its = its;
+  keeps.now.left = left;
+  return {
+    types: (more) => {
+      its.words = `${left.had.words}${more}`;
+      left.had = { words: its.words };
+      keeps.writes(left);
+      its.keep();
+    },
+    sends: (path, key) => its.isFor([nameOfAsked({ path: `/fake/home/${path}`, key })]),
+    ends: () => (keeps.now.left = null),
+  };
+};
+for (const hasLetter of [true, false])
+  test(`a Send from an Inbox that has a doc where it was closes the note's box as Docs loads${hasLetter ? ", also after a letter" : ""}`, () => {
+    const { doc } = begin(),
+      moved = { ...doc, key: "~/sub/a.md" };
+    followMoves([doc]);
+    say(doc, { key: "20 which" }, { note: "draft", sent: null });
+    const { types, sends, ends } = standsIn(doc.key);
+    followMoves([moved]);
+    if (hasLetter) types("1");
+    else goAlong();
+    assert.ok(sends("a.md", "20 which"), "where it was");
+    assert.ok(sends("sub/a.md", "20 which"), "where it is");
+    followMoves([moved, mkDoc(doc.key, "a", 2)]);
+    goAlong();
+    assert.ok(!sends("a.md", "20 which"), "that's another doc by now");
+    ends();
+  });
+test("a note of a question that's worded another way keeps its name as another doc moves while Docs loads", () => {
+  const { doc } = begin(),
+    other = mkDoc("~/b.md", "b"),
+    asked = { id: "20", title: "Which way?" };
+  followMoves([doc, other]);
+  say(doc, { key: "20 which new" }, { note: "draft", sent: null, asked });
+  const { sends, ends } = standsIn(doc.key, asked);
+  assert.ok(sends("a.md", "20 which new"));
+  followMoves([doc, { ...other, key: "~/sub/b.md" }]);
+  goAlong();
+  assert.ok(sends("a.md", "20 which new"));
+  ends();
+});

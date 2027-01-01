@@ -158,7 +158,7 @@ import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNa
 import { sendKeys } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
-import { adds, keepNote, noteKeyOf, noteOf } from "./note-store.js";
+import { adds, keepNote, noteKeyOf, noteOf, pathOf, pathsBefore } from "./note-store.js";
 import { hushed } from "./shared/quiet.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -351,7 +351,6 @@ export function isAtRest(doc) {
   );
 }
 const boxOf = (doc, q) => `${keyNow(doc.key)}|${q.key}`; // What the box for a question of it goes by.
-const pathOf = (key) => key.replace(/^~(?=\/)/, slash(home()));
 // A doc as it is where it was moved to.
 export const whereNow = (doc) => {
   const key = keyNow(doc.key);
@@ -1338,12 +1337,10 @@ export class Answers {
   // another box, or the next key would bring them all back.
   closeFor(names) {
     this.move();
-    const left = Object.keys(read(MOVED) ?? {});
     let any = false;
     for (const [at, note] of [...this.notes]) {
       const { doc, q, input } = note,
-        // The Inbox can still have it where it was.
-        paths = [doc.path, ...left.filter((key) => keyNow(key) === doc.key).map(pathOf)];
+        paths = [doc.path, ...pathsBefore(doc.key)];
       if (!paths.some((path) => names.includes(nameOfAsked({ path: slash(path), key: q.key })))) continue;
       keeps.ends(note.back);
       this.keepNote(doc, q, note);

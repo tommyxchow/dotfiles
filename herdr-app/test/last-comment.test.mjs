@@ -425,6 +425,29 @@ test("another pane's words stay in the comment through a second reload, as the p
     const [text] = draftsNow();
     for (const word of ["mine", "OTHER", "loads"]) assert.equal(text.split(word).length, 2, text);
   }));
+for (const asItLoads of [true, false])
+  test(`a page that's still loading sees its doc move${asItLoads ? "" : " right before it loads"}, so the next letter isn't on a new doc at the old path`, () =>
+    inWindow(async (it, { by }) => {
+      const { followMoves } = await loadMod("tc-docs/store.js");
+      await it.pass(5000);
+      await opens(it, inPane(by, 0));
+      await spells(it, "draft");
+      const doc = by.pages[0].view.doc(),
+        others = by.pages[0].view.docs.filter((one) => one !== doc),
+        moved = { ...doc, key: doc.key.replace("plan.md", "sub/plan.md") },
+        // As another window sees it, whose list comes sooner.
+        moves = () => followMoves([moved, ...others]);
+      loadsFor(it, 3000);
+      if (!asItLoads) moves();
+      await it.starts();
+      await it.pass(20);
+      if (asItLoads) moves();
+      await it.pass(50);
+      followMoves([moved, { ...doc, hash: "another" }, ...others]);
+      await spells(it, "2");
+      const { [doc.key]: old, [moved.key]: now } = host.state.shared["tc.docs.comments"];
+      assert.deepEqual([old, now?.drafts.map(({ text }) => text)], [undefined, ["draft2"]]);
+    }));
 test("a second reload right behind the first keeps the words, with no error from the box of the first", () =>
   inWindow(async (it, { by }) => {
     await it.pass(5000);
