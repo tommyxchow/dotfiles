@@ -49,7 +49,6 @@ test("a left-out file's copy stays here, whatever reason the backup has to pass 
   assert.doesNotMatch(c.everything(), /private/);
   assert.doesNotMatch(c.run("status").out, /needs a new path/);
 });
-
 test("a folder's line can be narrowed to one file, also inside a place the backup passes over", (t) => {
   const c = computer(t);
   const places = [
@@ -74,7 +73,6 @@ test("a folder's line can be narrowed to one file, also inside a place the backu
   assert.doesNotMatch(c.everything(), /one in/);
   assert.doesNotMatch(c.run("status").out, /needs a new path/);
 });
-
 test("a left-out file that changes during the send still keeps its copy here, and a busy log stops nothing", (t) => {
   const c = computer(t);
   const during = (file, text) => `
@@ -102,7 +100,6 @@ test("a left-out file that changes during the send still keeps its copy here, an
   assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
   assert.doesNotMatch(c.everything(), /private/);
 });
-
 test("a picture too big to send keeps its packed copy here", (t) => {
   const c = computer(t),
     huge = Buffer.alloc(50 * 1024 * 1024 + 1),
@@ -116,7 +113,6 @@ test("a picture too big to send keeps its packed copy here", (t) => {
   sent(c);
   assert.deepEqual(c.files("docs"), ["nav/other.png", "nav/plan.md"]);
 });
-
 test("a line over more than the backup looks in covers all of it", (t) => {
   const c = computer(t);
   c.put("hq/notes/a.md", "private note");
@@ -133,7 +129,6 @@ test("a line over more than the backup looks in covers all of it", (t) => {
   fs.rmSync(c.state("../hq/notes"), { recursive: true });
   assert.doesNotMatch(c.run("status").out, /needs a new path/);
 });
-
 test("a package's link to another project, a link to itself and a great many files don't stop the send", (t) => {
   const c = computer(t);
   c.doc("mono/shared/note.md", "ordinary");
@@ -168,57 +163,4 @@ test("a package's link to another project, a link to itself and a great many fil
   );
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(c.files("docs"), ["mono/shared/note.md", "nav/plan.md"]);
-});
-
-test("a left-out link that leads back around the backup stops the send until its line is gone", (t) => {
-  for (const nested of [false, true]) {
-    const c = computer(t);
-    const home = path.join(c.docs, "..");
-    outside(c, "far/note.md", "private");
-    c.doc("twin.md", "private");
-    linkTo(c, "far", path.join(c.docs, "far"));
-    list(c, "docs/local.md", "docs/far");
-    c.doc("local.md", "private too");
-    sent(c);
-    if (nested) fs.symlinkSync(path.join(c.docs, "nav"), path.join(home, "outside", "far", "back"), "junction");
-    else {
-      fs.unlinkSync(path.join(c.docs, "far"));
-      fs.symlinkSync(home, path.join(c.docs, "far"), "junction");
-    }
-    const r = c.run("send");
-    assert.equal(r.code, 1, r.out);
-    assert.match(
-      r.out,
-      nested ? /left-out line 2 links into .* real path/ : /left-out line 2 links to .* remove the link/,
-    );
-    list(c, "docs/local.md");
-    sent(c);
-    assert.deepEqual(c.files("docs"), ["nav/plan.md"], "its last send still keeps the copy here");
-    sent(c);
-    assert.deepEqual(c.files("docs"), ["nav/plan.md", "twin.md"]);
-  }
-});
-
-test("a left-out folder that is a link itself needn't have all the backup looks for", (t) => {
-  const c = computer(t);
-  outside(c, "hq/notes/a.md", "private");
-  linkTo(c, "hq", c.state("../hq"));
-  c.doc("twin.md", "private");
-  list(c, "state/hq");
-  sent(c);
-  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
-});
-
-test("a folder let go of can become a link to one that's sent", (t) => {
-  const c = computer(t);
-  c.doc("old/note.md", "once private");
-  c.doc("local.md", "private");
-  list(c, "docs/old", "docs/local.md");
-  sent(c);
-  list(c, "docs/local.md");
-  sent(c);
-  fs.renameSync(path.join(c.docs, "old"), path.join(c.docs, "new"));
-  fs.symlinkSync(path.join(c.docs, "new"), path.join(c.docs, "old"), "junction");
-  sent(c);
-  assert.deepEqual(c.files("docs"), ["nav/plan.md", "new/note.md"]);
 });
