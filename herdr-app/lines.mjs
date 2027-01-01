@@ -61,8 +61,9 @@ const SLIGHT = 1,
 const on = (at, line, slack, past = 0) => at >= line - past && at <= line + slack;
 const ends = (at, line) => Math.abs(at - line) <= SLIGHT;
 
-// What's off its line in one photo, as words. `side` is how wide the sidebar is, `strips` where each bar under the tabs starts, from the top.
-export function offLines(photo, { side, strips = [], terminals = [], light = false }) {
+// What's off its line in one photo, as words. `side` is how wide the sidebar is, `strips` where each bar under the tabs starts, from the top,
+// and `animal` whether the first tab is a pinned one with its animal.
+export function offLines(photo, { side, strips = [], terminals = [], light = false, animal = false }) {
   const off = [],
     { width } = photo,
     say = (what, at, line) => off.push(`${what} is at ${at}, and its line at ${line}`);
@@ -113,12 +114,12 @@ export function offLines(photo, { side, strips = [], terminals = [], light = fal
   // The open tab's button reaches past the line, so what's drawn on it is told from its own fill.
   const tabs = [FRAME + TOP_ROW / 2 - 7, FRAME + TOP_ROW / 2 + 7];
   const bars = strips.map((y) => [y + 4, y + PANE_STRIP - 4]);
-  for (const [what, [top, bottom]] of [
-    ["the first tab", tabs],
-    ...bars.map((bar) => [`the bar at y ${bar[0]}`, bar]),
+  for (const [what, [top, bottom], past] of [
+    ["the first tab", tabs, light && animal ? RIM : 0],
+    ...bars.map((bar) => [`the bar at y ${bar[0]}`, bar, 0]),
   ]) {
     const starts = rowsIn(photo, [first - 7, first + 14], [top, bottom]).map(({ x }) => x[0]);
-    if (!starts.length || !on(Math.min(...starts), first, SLIGHT)) say(what, Math.min(...starts), first);
+    if (!starts.length || !on(Math.min(...starts), first, SLIGHT, past)) say(what, Math.min(...starts), first);
     const stops = rowsIn(photo, [last - 40, last + 7], [top, bottom], { ground: last + 7 }).map(({ x }) => x[1]);
     if (stops.length && !ends(Math.max(...stops), last))
       say(`the end of ${what.replace("first tab", "tabs")}`, Math.max(...stops), last);
@@ -137,13 +138,14 @@ const PROMPT = 50;
 const UNDER = FRAME + TOP_ROW;
 // How to get to each, and where its bars are: two panes over one another share what's under the tabs, with a gap between them.
 const SCENES = {
-  // The space that opens by itself has several tabs.
+  // The space that opens by itself has several tabs, and HQ's is pinned before them.
   split: {
+    animal: true,
     goes: ["do space.select --index 1", "do tab.select --index 1"],
     bars: (height) => [UNDER, Math.round(UNDER + (height - UNDER) / 2)],
     terminals: (height) => [UNDER, Math.round(UNDER + (height - UNDER) / 2)].map((y) => y + PANE_STRIP + FRAME),
   },
-  page: { goes: ["do tc-docs.page=home"], bars: () => [UNDER] },
+  page: { animal: true, goes: ["do tc-docs.page=home"], bars: () => [UNDER] },
   one: { goes: ["do space.select --index 2"], bars: () => [], terminals: () => [UNDER + 4] },
 };
 
@@ -175,8 +177,15 @@ function main([keep]) {
           if (side !== now) steps.push(`do layout.resize --id sidebar --px ${side}`);
           steps.push(`shot ${file}`);
           now = side;
-          const { bars, terminals } = SCENES[scene];
-          looks.push({ file, side, light: theme === "light", strips: bars(height), terminals: terminals?.(height) });
+          const { bars, terminals, animal } = SCENES[scene];
+          looks.push({
+            file,
+            side,
+            animal,
+            light: theme === "light",
+            strips: bars(height),
+            terminals: terminals?.(height),
+          });
         }
       }
     }

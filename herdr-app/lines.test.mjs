@@ -60,6 +60,18 @@ test("one that isn't drawn at all is a fault too, or a check that looks at the w
   }
 });
 
+test("the rim around a pinned tab's animal may be a pixel past the line on light, and nothing else may", () => {
+  const first = (x, look) =>
+    offLines(photo(Object.values({ ...right, "the first tab": { ...right["the first tab"], x } })), {
+      side: SIDE,
+      strips: [46],
+      ...look,
+    }).filter((one) => one.startsWith("the first tab"));
+  assert.deepEqual(first(495, { light: true, animal: true }), []);
+  for (const look of [{ light: true }, { animal: true }]) assert.equal(first(495, look).length, 1);
+  assert.equal(first(494, { light: true, animal: true }).length, 1);
+});
+
 test("in the folded sidebar each of the first icons is in the middle", () => {
   const strip = (x) =>
     offLines(
