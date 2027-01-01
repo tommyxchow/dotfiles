@@ -57,7 +57,15 @@ test("whether a week is normal is said of what's furthest from most weeks, and n
     "one that has nothing of what most weeks have is off by the most there is",
   );
   const later = { usual: null, stands: null };
-  assert.match(says(row("usage", 12, "usual"), { ...later, waits: "reading" }), /1 of 2/);
+  assert.equal(
+    says(row("usage", 12, "usual"), { ...later, waits: "reading" }),
+    "Yes, like most weeks. There isn't enough history yet for the other one.",
+    "the answer first, and then what it's of",
+  );
+  assert.equal(
+    says(row("usage", 20, "more"), row("shipped", 11, "usual"), { ...later, waits: "few" }, { ...later, waits: "few" }),
+    "Not all of it: more usage. The rest is as usual. There isn't enough history yet for the other 2.",
+  );
   assert.equal(
     says({ id: "shipped", value: 3, ...later, waits: new Date(2027, 0, 19).getTime() }),
     "That takes four weeks before this week to hold it against. There will be on Tuesday, January 19.",
@@ -76,18 +84,16 @@ test("a row ends with what most weeks had, or when there will be something", () 
   assert.equal(mostWeeks(row("usage", 9, "less")), "$10 to $14");
   assert.equal(mostWeeks({ id: "wrong", usual: { low: 2, mid: 2, high: 2 } }), "2");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }), "Ready on January 19");
+  assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }, true), "Ready 1/19");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: "few" }), "Too few to say");
 });
 
-test("the usage says how much, by whom or where, and on which day", () => {
+test("the usage says which day had the most, or which project, and how much it came to", () => {
   const span = week();
-  assert.match(
-    usageSays(span, "who"),
-    /^\$2,839 at API prices, more than half of it by workers\. The biggest day was Thursday\.$/,
-  );
+  assert.match(usageSays(span, "who"), /^Thursday, with \$5\d\d\. The week came to \$2,839 at API prices\.$/);
   assert.match(usageSays(span, "project"), /the biggest part in shop\. The most shipped in billing, \d+ of 612\.$/);
   const one = (values, more) => week({ usage: { parts: [{ id: "own", values }], projects: [], ...more } });
-  assert.equal(usageSays(one([0, 0, 0, 0, 0, 0, 3]), "who"), "$3 at API prices. All of it was today.");
+  assert.equal(usageSays(one([0, 0, 0, 0, 0, 0, 3]), "who"), "Today, which had all of it: $3 at API prices.");
   assert.equal(usageSays(one([0, 0, 0, 0, 0, 0, 0]), "who"), "Nothing was used this week.");
   assert.match(
     usageSays(one([1, 2, 0, 0, 0, 0, 3], { unpriced: true }), "who"),
@@ -159,7 +165,7 @@ test("a month names its days by the date, and its line says month", () => {
   assert.equal(namesUnder(week())[0], "Sat");
   assert.equal(fullName(week().days[0], week()), "Saturday, December 19");
   assert.equal(fullName(week().days[6], week()), "Today, December 25");
-  assert.match(usageSays(month, "who"), /The biggest day was December \d+\.$/);
+  assert.match(usageSays(month, "who"), /^December \d+, with \$\d+\. The month came to/);
 });
 
 test("what's read so far never says all of it before it is", () => {

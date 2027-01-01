@@ -16,6 +16,7 @@ const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).joi
 // "week" or "month", as the page's switch has it.
 export const periodOf = ({ days }) => (days.length > WEEK ? "month" : "week");
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const shortDate = (at) => `${new Date(at).getMonth() + 1}/${new Date(at).getDate()}`;
 const date = (at) => longDay(at).split(", ")[1];
 // A day by its shortest name that's clear in the span: "Friday" in a week, "December 5" in a month.
 const dayName = (at, { days, at: now }) =>
@@ -33,9 +34,8 @@ export const beganOn = (at, { days, at: now }) => {
 // Under a chart, and in the line over it while the pointer is on that day.
 export const namesUnder = ({ days, at }) =>
   days.map((day) => {
-    const d = new Date(day);
     if (daysAgo(day, at) === 0) return "Today";
-    return days.length > WEEK ? `${d.getMonth() + 1}/${d.getDate()}` : DAYS[d.getDay()].slice(0, 3);
+    return days.length > WEEK ? shortDate(day) : DAYS[new Date(day).getDay()].slice(0, 3);
   });
 export const fullName = (day, { at }) => (daysAgo(day, at) === 0 ? `Today, ${date(day)}` : longDay(day));
 
@@ -87,25 +87,25 @@ export function normalSays(span) {
       ? `That takes four weeks before this ${periodOf(span)} to hold it against. There will be on ${longDay(from)}.`
       : "Too little happened in the weeks before to say.";
   }
-  const partial =
-    held.length < span.normal.length
-      ? `There’s enough history to compare ${held.length} of ${span.normal.length} measures. `
-      : "";
-  if (!off.length) return partial ? `${partial}All are in the usual range.` : "Yes, like most weeks.";
+  // Last, since it's only how much the answer is of.
+  const without = span.normal.length - held.length,
+    partial = without ? ` There isn't enough history yet for the other ${without === 1 ? "one" : without}.` : "";
+  if (!off.length) return `Yes, like most weeks.${partial}`;
   const said = off.slice(0, SAID).map(({ id, stands }) => NORMAL[id][stands]),
     more = off.length - said.length,
     rest = held.length > off.length ? " The rest is as usual." : "";
-  return `${partial}${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(more ? [...said, `${more} more`] : said)}.${rest}`;
+  return `${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(more ? [...said, `${more} more`] : said)}.${rest}${partial}`;
 }
-// What stands at the end of a row: what most weeks had, or when there will be something to go by.
-export function mostWeeks({ id, usual, waits }) {
+// What stands at the end of a row: what most weeks had, or when there will be something to go by, `isShort` where there's little room.
+export function mostWeeks({ id, usual, waits }, isShort = false) {
   const { says } = NORMAL[id];
   if (usual) {
     const [low, high] = [says(usual.low), says(usual.high)];
     return low === high ? low : `${low} to ${high}`;
   }
   if (waits === "reading") return "Still being read";
-  return typeof waits === "number" ? `Ready on ${date(waits)}` : "Too few to say";
+  if (typeof waits !== "number") return "Too few to say";
+  return isShort ? `Ready ${shortDate(waits)}` : `Ready on ${date(waits)}`;
 }
 
 // ---- what your agents used
@@ -196,11 +196,18 @@ export function usageSays(span, split) {
   if (!all) return `Nothing was used this ${periodOf(span)}.${unknown}`;
   const [top] = parts.map((part) => ({ ...part, all: sum(part.values) })).sort((a, b) => b.all - a.all),
     most = byDay.indexOf(Math.max(...byDay)),
-    by = parts.length > 1 ? `, ${shareOf(top.all / all)} ${split === "project" ? "in" : "by"} ${top.within}` : "";
-  let then =
-    byDay.filter(Boolean).length < 2
-      ? `All of it was ${onDay(span.days[most], span)}.`
-      : `The biggest day was ${dayName(span.days[most], span)}.`;
+    isOne = byDay.filter(Boolean).length < 2,
+    by = parts.length > 1 ? `, ${shareOf(top.all / all)} in ${top.within}` : "";
+  // By the day it's asked which one, so that comes first, and then what they came to together. What it was for is the question over it.
+  if (split !== "project") {
+    const day = capital(dayName(span.days[most], span));
+    return isOne
+      ? `${day}, which had all of it: ${usd(all)} at API prices.${unknown}`
+      : `${day}, with ${usd(byDay[most])}. The ${periodOf(span)} came to ${usd(all)} at API prices.${unknown}`;
+  }
+  let then = isOne
+    ? `All of it was ${onDay(span.days[most], span)}.`
+    : `The biggest day was ${dayName(span.days[most], span)}.`;
   const [ships] =
     split === "project" ? usage.projects.filter(({ shipped }) => shipped).sort((a, b) => b.shipped - a.shipped) : [];
   if (ships) {
