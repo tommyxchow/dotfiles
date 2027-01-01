@@ -126,12 +126,24 @@ in_there() { git -C "$tmp/repo" bundle create -q "$tmp/sent" HEAD && HOME="$tmp/
 its="$tmp/there/Developer/dotfiles"; mkdir -p "$tmp/there/Developer/.dotfiles-new/.git"
 echo mine >"$tmp/there/Developer/.dotfiles-new/saved"
 stage="$tmp/there/Developer/.dotfiles-new.123456"
-if ! stat -c '%i:%W' . >/dev/null 2>&1; then
+# Only the Ubuntu script needs these options. Don't probe stat in this shell:
+# Bash would remember the original path even after we install the stand-in.
+if [[ $OSTYPE == darwin* ]]; then
   printf '#!/bin/bash\nexec /usr/bin/stat -f "%%i:%%B" "$3"\n' >"$tmp/bin/stat"
-  chmod +x "$tmp/bin/stat"
+  cat >"$tmp/bin/mv" <<'STUB'
+#!/bin/bash
+if [ "$1" = -Tn ]; then
+  [ ! -e "$3" ] && [ ! -L "$3" ] || exit 0
+  shift
+  exec /bin/mv -n "$@"
+fi
+exec /bin/mv "$@"
+STUB
+  chmod +x "$tmp/bin/stat" "$tmp/bin/mv"
 fi
 mkdir "$stage" "$stage.other" "$tmp/there/Developer/.dotfiles-new.abcdef"
-printf '%s %s\n' "${stage##*/}" "$(stat -c '%i:%W' "$stage")" >"$tmp/there/Developer/.dotfiles-stage"
+identity=$(stat -c '%i:%W' "$stage" 2>/dev/null || stat -f '%i:%B' "$stage") || exit 1
+printf '%s %s\n' "${stage##*/}" "$identity" >"$tmp/there/Developer/.dotfiles-stage"
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/flock"
 chmod +x "$tmp/bin/flock"
 git clone -q --bare . "$tmp/hub"

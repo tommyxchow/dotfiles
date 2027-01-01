@@ -6,6 +6,13 @@ tmp=$(mktemp -d) || exit 1
 trap 'cd /; rm -rf "${tmp:?}"' EXIT
 failed=0
 fail() { echo "FAIL  $1"; sed 's/^/        /' <<<"$out"; failed=1; }
+# Host scripts and tests also run with the Mac's tools. The programs inside
+# Ubuntu use GNU options, which their Mac tests must translate.
+out=$(git -C "${run%/*}/.." grep -nE '(^|[ (;])(stat -c|readlink -f|date -d|mv -Tn?|sed -i)[[:space:]]' -- '*.sh' 'bin/*' ':!*-inside.sh' ':!*.mjs') ||
+  [ "$?" = 1 ] || fail "could not check shell commands for Mac support"
+out=$(grep -vE ':[0-9]+: *#|stat -f |date -[rvj]' <<<"$out")
+[ -z "$out" ] || fail "a GNU-only command has no Mac alternative"
+
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset BEFORE CI AT_ONCE TYPES_ELSEWHERE RUNNER_OS
 export TEST_ROOM="$tmp/room" # Its small runs never wait for this computer's other tests.

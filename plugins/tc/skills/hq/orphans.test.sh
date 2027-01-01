@@ -410,7 +410,7 @@ EOF2
 chmod +x "$stub/bin/"*
 : >"$stub/killed"
 out=$(bash "$script" --end "$win" 999)
-[ "$(wc -l <"$stub/listings")" = 4 ] || fail "one initial table and one per depth, got $(wc -l <"$stub/listings")"
+[ "$(wc -l <"$stub/listings")" -eq 4 ] || fail "one initial table and one per depth, got $(wc -l <"$stub/listings")"
 [ "$(tr '\n' ' ' <"$stub/killed")" = "702 701 700 704 705 " ] ||
   fail "on Windows --end stops children first and folds case, never the main checkout, got $(tr '\n' ' ' <"$stub/killed")"
 printf '%s\n' "$out" | grep -q '^stopped headless browser 702 ' ||

@@ -36,7 +36,7 @@ git init -q --bare "$tmp/linux.git"
   git -C "$tmp/repo" push -q "$tmp/linux.git" HEAD:refs/heads/run-123-456 || exit 1
   printf '#!/bin/bash\nshift 3; "$@"\n' >"$tmp/bin/runuser"
   chmod +x "$tmp/bin/runuser"
-  if ! stat -c '%i:%W' . >/dev/null 2>&1; then
+  if [[ $OSTYPE == darwin* ]]; then
     printf '#!/bin/bash\nexec /usr/bin/stat -f "%%i:%%B" "$3"\n' >"$tmp/bin/stat"
     chmod +x "$tmp/bin/stat"
   fi
@@ -48,7 +48,8 @@ git init -q --bare "$tmp/linux.git"
   tip=$(git -C linux.git rev-parse run-123-456)
   git -C linux.git update-ref refs/heads/run-222-456 "$tip"
   git -C linux.git update-ref refs/heads/run-222-456-main "$tip"
-  printf '%s %s %s %s\n' "$tip" "$tip" run-222-456-abc123 "$(stat -c '%i:%W' run-222-456-abc123)" >records/run-222-456
+  identity=$(stat -c '%i:%W' run-222-456-abc123 2>/dev/null || stat -f '%i:%B' run-222-456-abc123) || exit 1
+  printf '%s %s %s %s\n' "$tip" "$tip" run-222-456-abc123 "$identity" >records/run-222-456
   echo "$tip $tip run-333-456-abc123 0:0" >records/run-333-456
   recent=run-$(date +%s)-456
   for ref in run-1000000000-456 run-1000000000-456-main "$recent" run-1000000001-456; do
@@ -207,7 +208,7 @@ out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a private window also blo
 [ ! -s "$tmp/stops" ] && [ ! -e "$state/setting-up" ] || fail "an interrupted setup can retry as soon as the window closes"
 rm "$tmp/active"
 echo _chrony >"$tmp/active"
-out=$(bash .github/linux-tests.sh setup 2>&1) && [ -f "$state/ready" ] && [ "$(wc -l <"$tmp/stops")" = 1 ] ||
+out=$(bash .github/linux-tests.sh setup 2>&1) && [ -f "$state/ready" ] && [ "$(wc -l <"$tmp/stops")" -eq 1 ] ||
   fail "the same interrupted install resumes with Ubuntu's time service"
 rm -f "$state/ready" "$tmp/stops"
 echo '{9-9}' >"$tmp/id"
