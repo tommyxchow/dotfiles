@@ -201,8 +201,11 @@ trust "$main" true
 echo "old" >"$HOME/.local/state/hq/closes/seen/nav.md"
 echo "unread" >"$HOME/.local/state/hq/closes/nav.md"
 echo "other" >"$HOME/.local/state/hq/closes/nav-two.md"
-start nav "$tmp/brief.md" high "The list keeps its place"
+cat "$tmp/brief.md" >"$tmp/nav.md"
+printf '1. First\n2) Second\n- A detail\n' >>"$tmp/nav.md"
+start --size small --guess 10-25 nav "$tmp/nav.md" high "The list keeps its place"
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "a start prints the address last: $code $said"
+jq -se 'last | .size == "small" and .guess == [10,25] and .address == "t9" and .parts == 2' "$HOME/.local/state/hq/job-times.jsonl" >/dev/null || fail "a start keeps its estimate"
 [ "$(git -C "$worktrees/me-nav" log -1 --format=%s 2>/dev/null)" = first ] || fail "the worktree starts from origin's default branch"
 [ "$(git -C "$worktrees/me-nav" branch --show-current)" = me/nav ] || fail "the branch is the GitHub user and the name"
 [ -z "$(git -C "$worktrees/me-nav" config branch.me/nav.merge)" ] || fail "the branch tracks nothing"
@@ -222,7 +225,7 @@ settings_are '{"autoContinueAtUsageLimit":false}' || fail "worker should stay of
 [[ "$ran" = *"closing message"*"denied"* ]] || fail "a worker knows how to ask HQ about denied calls"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
-case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
+case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.|1. First|2) Second|- A detail||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
 case "$ran" in *"your own scratchpad"*|*"under 20,000 characters"*|*"memory note"*) fail "the main account got the second account's warnings" ;; esac
 [[ "$ran" == *'git worktree add --detach <your scratchpad>/<name> <commit>'*"undo your edits"* ]] || fail "the brief says how to make and leave a clean scratch worktree"
 [[ "$ran" == *"~/.claude/references/testing.md"* ]] || fail "the Claude brief points to the testing rules"

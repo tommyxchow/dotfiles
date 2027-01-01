@@ -11,6 +11,8 @@
 #   --no-screen        it isn't
 #   --opencode <provider/model>  an OpenCode worker, only where ~/.local/state/hq/builders.md is
 #   --plan             with --opencode, its plan waits for a yes, so it starts in the plan agent
+#   --size small|medium|big   expected size at launch
+#   --guess 10-30      HQ's low and high estimate in minutes
 #
 #   --from <ref>       what the branch starts from, else origin's default branch
 #   --branch <branch>  else <GitHub user>/<name>
@@ -195,6 +197,7 @@ reserve() {
   if reason=$(pause_reason); then stop "$reason" 3; fi
   if ! has_room; then
     [ -n "$busy" ] || stop "couldn't read how busy the computer is; try again in $gap seconds or use --anyway" 3
+    [ -n "$reserving" ] || node "$here/job-times.mjs" "$state" room "$name" </dev/null 2>/dev/null || :
     stop "the computer is full: $load, and a worker needs under $max_busy% and at least $min_free%. Please try again in $gap seconds or use --anyway$(cloud_hint)" 3
   fi
 }
@@ -202,12 +205,17 @@ record_start() {
   echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
 }
 
+size="" guess=""
 user="" from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" cache=5m anyway="" its_hooks="" reserving="" version_name="" screen="" opencode="" plan="" claude_only="" left=""
 while :; do
   case "$1" in
-    --from | --branch | --repo | --in | --doc | --model | --cache | --opencode) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
+    --from | --branch | --repo | --in | --doc | --model | --cache | --opencode | --size | --guess) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
+    --size) case "$2" in small | medium | big) size=$2; shift 2 ;; *) usage ;; esac ;;
+    --guess)
+      [[ $2 =~ ^(0|[1-9][0-9]{0,4})-([1-9][0-9]{0,4})$ ]] && [ "${2%-*}" -le "${2#*-}" ] || usage
+      guess=$2; shift 2 ;;
     --reserve-opencode) reserving=1; shift ;;
     --screen) screen=1; shift ;;
     --no-screen) screen=0; shift ;;
@@ -505,6 +513,15 @@ words=${words//\{about\}/$about}
 words=${words//\{others\}/$others}
 words=${words//\{when\}/$when}
 words=${words//\{hq\}/$hq}
+# Count the task before adding the standing instructions. Only the count
+# and the first line of the goal go to the timing recorder.
+parts=0 bullets=0
+while IFS= read -r item; do
+  if [[ $item =~ ^[0-9]+[.\)][[:space:]] ]]; then parts=$((parts + 1))
+  elif [[ $item =~ ^[-*][[:space:]] ]]; then bullets=$((bullets + 1)); fi
+done <<<"$message"
+[ "$parts" -gt 0 ] || parts=$bullets
+[ "$parts" -gt 0 ] || parts=1
 message="$message
 
 $words"
@@ -596,6 +613,9 @@ if [ "$address" != none ] || [ -z "$refused" ]; then
 fi
 # Its line in HQ's schedule, where it has one, is under way from here on, so nothing starts it twice.
 on_schedule() {
+  printf '%s\n' "${goal%%$'\n'*}" |
+    node "$here/job-times.mjs" "$state" start "$name" "$address" "${main##*/}" "${opencode:-$model}" "$effort" "$screen" "$size" "$guess" "$parts" 2>/dev/null ||
+    echo "start-worker: couldn't record this timing" >&2
   [ -f "$state/schedule.json" ] || return 0
   local script="$here/schedule.mjs"
   [ -z "$windows" ] || script=$(cygpath -m "$script")

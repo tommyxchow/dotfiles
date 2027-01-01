@@ -74,6 +74,8 @@ test("what can't start later is refused as it's typed, and changes nothing", () 
     [["add", "pins", "Words", ...flags.with(1, "gone.md")], /no brief gone\.md/],
     [["add", "pins", "Words", ...flags.slice(0, 5), "--repo", "/x"], /--screen or --no-screen/],
     [["add", "pins", "Words", ...flags.slice(0, 6)], /where it works/],
+    [["add", "pins", "Words", ...flags, "--size", "large"], /--size/],
+    [["add", "pins", "Words", ...flags, "--guess", "30-10"], /--guess/],
     [["add", "nav-2", "Words", ...flags], /number at the end/],
     [["add", "test-nav", "Words", ...flags], /what changes/],
     [["add", "one-two-three-four-five", "Words", ...flags], /four words/],

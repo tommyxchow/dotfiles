@@ -154,6 +154,16 @@ function startOf([brief, effort, model], options) {
     throw new Usage("after --, say --screen or --no-screen");
   if (!options.some((one) => one === "--repo" || one === "--in"))
     throw new Usage("after --, say where it works with --repo <checkout> or --in <folder>");
+  for (const [i, flag] of options.entries()) {
+    const value = options[i + 1];
+    if (flag === "--size" && !["small", "medium", "big"].includes(value))
+      throw new Usage("--size takes small, medium or big");
+    if (flag === "--guess") {
+      const range = /^(0|[1-9]\d{0,4})-([1-9]\d{0,4})$/.exec(value);
+      if (!range || Number(range[1]) > Number(range[2]))
+        throw new Usage("--guess takes a range in minutes, like 10-30");
+    }
+  }
   // Whole paths, since what starts it may stand in another folder.
   const whole = options.map((one, i) =>
     ["--repo", "--in"].includes(options[i - 1]) ? path.resolve(one).replaceAll("\\", "/") : one,

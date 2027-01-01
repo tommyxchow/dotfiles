@@ -171,7 +171,7 @@ export async function look(state, world) {
   return done();
 }
 
-function connect() {
+export function connect() {
   const hc = spawn("hc", ["connect"], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }),
     waiting = new Map();
   let left = "",

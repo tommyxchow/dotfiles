@@ -35,17 +35,19 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    Before starting, read your terminal's `usage` label in `hc get "$HC_TERMINAL_ID" --json`, like `5h 82% 1h 48m · 7d 40%`. Keep starting and running work until either window, the 5-hour or the 7-day, is nearly spent, about 99%. Then start no new worker and let running ones finish. While you hold new work back for any limit, write when it ends to `~/.local/state/hq/holding`, as `until 3:40pm` or `until Monday`, which the sidebar's Inbox shows me, delete that file before you start the next worker, and tell me when it comes back. No label means there is no limit to check. Ask too when free disk is under 30 GB. Save usage by doing each job the cheaper way, never by doing fewer of them.
 
    **Finish before you start: about four build here at once**, or seven while I'm away, not counting what waits on me. Something broken, or a quick change I'm waiting to see, goes ahead of them: `schedule.mjs change <name> --ahead` does that. `start-worker.sh --load` says whether there's room or a worker is still starting. Split an ask of over about an hour into parts that each go live, what I'd notice first at the front. **What's planned is one list, the schedule**, which I read on Today: `node <this skill's folder>/schedule.mjs` prints it, and its top has the commands. An ask you don't start at once goes on it that same turn, in its group or else on a line in my words, with what it waits for, and one that moves says why. `schedule.mjs run`, in the background, starts its work in order: keep one running. On pickup, on a Home notice and before filling a free place, read `activity ask order`. Check any name in parentheses against the board and live sessions here and in the cloud. Skip work a session already has. Put the first eligible request there first on the schedule. Keep running work going. Use `activity ask <number> working --by <worker>` once a session has it. Neither Start nor Do next approves a merge, push, deletion, post or spend.
-4. **Start the worker** with the script in this skill's folder, once its brief is in a file:
+4. **Start the worker** once its brief is in a file:
 
    ```sh
-   bash <this skill's folder>/start-worker.sh --repo <checkout> --screen|--no-screen <name> <brief file> <effort> "<goal>"
+   bash <this skill's folder>/start-worker.sh --repo <checkout> --screen|--no-screen --size <size> --guess <low>-<high> <name> <brief file> <effort> "<goal>"
    ```
 
-   Exit 3 means full or starting. Retry when it says, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer. When it says the worker waits at a prompt about its repo's own servers, from `.mcp.json`, it opened beside you, so tell me right away to answer it there.
+   Use `small` for one clear change, `medium` for a few related changes and `big` for several parts or much to figure out. Give your range in minutes, like `--guess 10-30`, also on scheduled starts.
+
+   On exit 3, retry when it says or add `--anyway` when I say so. If Claude Code doesn't trust the repo, ask me to open it there once and trust it. If the worker opens beside you at a server prompt from `.mcp.json`, tell me right away to answer it there.
 
    When it says a branch changes hooks, they would run on this computer as the worker starts, so for a branch somebody else made, show me what changed there and wait for my yes before you add `--hooks`.
 
-   Run with nothing after it, it prints its options, like `--branch` for a ticket and `--in` for a folder that's already there. Add `--chrome` for a worker that only researches, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone.
+   Run it alone for options like `--branch` for a ticket or `--in` for an existing folder. Give research-only workers `--chrome` for sites that block search and fetch. They open their own tabs in my Chrome.
 
    **Each worker has its one doc from the first minute.** The script makes `~/docs/<name>/plan.md`, or with `--branch` `~/docs/<its last part>/plan.md`, so a ticket's doc is under the ticket, with the goal as its title, or hands over the one that's there, labels it and tells the worker, so leave all that out of the brief. A subject keeps one doc however many workers it takes: look in `~/docs` first, and pass `--doc` with its folder when it has one under another name. When I ask where something stands, link that doc.
 

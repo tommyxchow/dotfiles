@@ -104,6 +104,9 @@ done
 # Tool checks run hourly, or every five minutes while confirming or clearing trouble.
 # Each is a program of its own, or hq-waits.sh would take what is left of it for a wait.
 look_loose() {
+  if [ -f "${loose%/*}/job-times.jsonl" ]; then
+    node "$(dirname "$0")/job-times.mjs" "${loose%/*}" sample </dev/null >/dev/null 2>&1 &
+  fi
   if [ -d "${loose%/*}" ] && [ -z "$(find "${loose%/*}/tool-health.json" -mmin -5 2>/dev/null)" ]; then
     node "$(dirname "$0")/tool-health.mjs" wait "${loose%/*}" </dev/null >/dev/null 2>&1 &
   fi

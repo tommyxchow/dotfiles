@@ -1185,6 +1185,10 @@ end_worker() {
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
   indented "$swept"
+  if [ -f "$state/job-times.jsonl" ]; then
+    node "$here/job-times.mjs" "$state" "$hint" "$name" "$address" "$changed" "$chat" "$began" </dev/null 2>/dev/null ||
+      echo "        couldn't record this timing"
+  fi
   [ "$hint" = pause ] || off_schedule
   mark_asks "$archive"
   [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"

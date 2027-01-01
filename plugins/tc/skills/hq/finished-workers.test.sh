@@ -202,6 +202,7 @@ if [ "$1" = twelve ]; then
 fi
 
 worktree clean;     worker t10 clean     "$tmp/wt/clean"     claude-code done
+turn_ended t10 241 # Four minutes after the fixture's creation time of 1000ms.
 close clean "Done. Pushed and merged as https://github.com/me/app/pull/7."
 echo "https://github.com/me/app/pull/7 MERGED 7 clean $(git -C "$tmp/wt/clean" rev-parse HEAD)" >>"$stub/prs"
 
@@ -419,7 +420,16 @@ printf 't4r 100\nt901 old 3 done\n' >"$state/wait-children"
 printf '%s\n' "t901 $(($(date +%s) - 90000))" "t90 $(($(date +%s) - 90000))" >"$state/ended"
 # HQ's schedule has one that ends, one that got new work and stays, and one that waits.
 jq -n '{lines: [{name: "clean", started: 1}, {name: "junk", started: 1}, {name: "waits-for-it", waits: {on: "job", job: "clean"}}] | map(. + {says: "g", part: "today"}), done: []}' >"$state/schedule.json"
+node --input-type=module -e '
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+const { record } = await import(pathToFileURL(process.argv[2]));
+for (const [name, address] of [["clean", "t10"], ["junk", "t20"]])
+  await record(join(process.argv[1], "job-times.jsonl"), ["start", name, address, "app", "opus", "high", "0"], 1000, "Build");
+' "$state" "${script%/*}/job-times.mjs" || exit 1
 apply
+jq -se '.[0].end == 241000 and .[0].min == 4 and (.[1].end == null)' "$state/job-times.jsonl" >/dev/null ||
+  { echo "FAIL  only the worker that actually ended gets a finish time"; failed=1; }
 [ "$(jq -r '[(.lines[].name), "|", (.done[].name)] | join(" ")' "$state/schedule.json" | tr -d '\r')" = "junk waits-for-it | clean" ] ||
   { echo "FAIL  --apply takes an ended worker off HQ's schedule, and only that one: $(cat "$state/schedule.json")"; failed=1; }
 
