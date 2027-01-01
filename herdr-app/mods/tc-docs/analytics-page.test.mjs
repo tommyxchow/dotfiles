@@ -580,11 +580,11 @@ test("by project it's one bar of the lanes with last week's under it, once there
 });
 
 test("nothing is wider than the page, however narrow, and the switch goes under a question it has no room beside", async () => {
-  for (const width of [320, 390, 517, 720, 1300, 2600])
+  for (const width of [320, 390, 517, 720, 1300, 1959, 1960, 2100, 2600])
     for (const make of [numbers, heavy, first, inLanes]) {
       const it = open({ width, make, kept: make === inLanes ? { "analytics.split": "project" } : {} });
       await it.tick();
-      const room = Math.min(width, 2160);
+      const room = Math.min(width - 2 * (width < 560 ? 16 : 40), 2160);
       for (const el of findAll(it.draw(), (el) => style(el, "w") > room))
         assert.fail(`${width}: ${style(el, "w")} wide`);
     }

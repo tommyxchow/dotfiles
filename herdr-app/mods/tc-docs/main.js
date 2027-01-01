@@ -2755,6 +2755,7 @@ export default class Docs extends View {
       }
       if (this.active === ACTIVITY) this.activity.left(cx);
       if (this.active === ANALYTICS) this.analytics.leave(cx);
+      if (to === ANALYTICS) this.analytics.tick(cx, true); // At the next second it would stand empty till then.
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave();

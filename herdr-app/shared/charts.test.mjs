@@ -1,3 +1,4 @@
+import { distance } from "./look.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
@@ -336,7 +337,7 @@ test("in a room too narrow for its names, a list of bars still ends where the ro
   for (const room of [218, 300, 500]) {
     const [name, bar, value] = kids(kids(barRows(t, "bars", { room, label: 140, value: 62, most: 40, rows }))[0]),
       px = [name, bar, value].map((one) => style(one, "w"));
-    assert.equal(px[0] + px[1] + px[2] + 20, room, `at ${room}`);
+    assert.equal(px[0] + px[1] + px[2] + 2 * distance.next, room, `at ${room}`);
     assert.ok(px[1] >= 40, `a bar of ${px[1]} at ${room}`);
   }
 });

@@ -61,10 +61,22 @@ import {
 import { figures } from "./shared/figures.js";
 import { clock, count, thousands } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
-import { textPx } from "./shared/lines.js";
+import { textPx, wordLines } from "./shared/lines.js";
 import { pressPage } from "./shared/open-page.js";
 import { called } from "./shared/session-name.js";
-import { TEXT, typeSize, textStyle, titleLine, LINE_TALL, SMALL_TALL, WORDS_TALL } from "./shared/look.js";
+import {
+  ICON,
+  LINE_HIGH,
+  LINE_TALL,
+  ROW,
+  SMALL_TALL,
+  TEXT,
+  WORDS_TALL,
+  distance,
+  textStyle,
+  titleLine,
+  typeSize,
+} from "./shared/look.js";
 import { lights, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { RowViews } from "./shared/row-views.js";
@@ -78,6 +90,7 @@ const LEAD = typeSize.lead, // A question, a step over the words under it.
   NAMES = 84, // Beside a chart, for what its marks are.
   LIST_GAP = 64, // From those to the list beside the chart, or they'd read as a part of it.
   COLUMN = 1040, // As wide as one column of questions gets.
+  COLUMNS = 2 * distance.page, // Between the two, where there are.
   ABREAST = 1960, // From here on there are two of them.
   STACKED = 812, // Under this a list goes under its chart: beside it, who used the most would have no room for a name, its chats and a bar.
   WHO = 164, // A name with how many chats it's of.
@@ -104,7 +117,7 @@ const VERSION = 1; // As the one in bin/analytics.mjs.
 
 // What a step is about, in its color: something worked on it, it waited for you, or it only waited.
 const COLORS = (t) => ({ work: hue(t, "shipped", 1), you: hue(t, "you", 1), wait: hue(t, "work", 2) });
-const rowTall = (says) => (says ? 38 : 28); // One in a list, with a line under its name or not.
+const rowTall = (says) => (says ? 34 : 18) + 2 * distance.near; // One in a list, with a line under its name or not.
 // What a span's charts are drawn from, made once for each reading of it, since a chart keeps its drawing with the list it's of.
 const made = new WeakMap();
 const once = (span, key, make) => {
@@ -286,14 +299,16 @@ export class AnalyticsPage {
       const { span } = this,
         side = width < 560 ? 20 : 40,
         abreast = width >= ABREAST,
-        room = Math.min(COLUMN, width - 2 * side),
-        all = abreast && this.view === "overview" ? 2 * room + 80 : room;
+        isTwo = abreast && this.view === "overview",
+        // Two of them share what there is, or the second one ran out of the page until it was wide enough for both at their widest.
+        room = Math.min(COLUMN, isTwo ? Math.floor((width - 2 * side - COLUMNS) / 2) : width - 2 * side),
+        all = isTwo ? 2 * room + COLUMNS : room;
       const column = v_flex()
         .mx_auto()
         .w(all)
         .pt(top)
-        .pb(60)
-        .gap(tight ? 20 : 28)
+        .pb(distance.page)
+        .gap(tight ? distance.groups : distance.sections)
         .on_scroll_wheel((_e, cx) => this.cards.hide(cx))
         .child(this.title(t, all, tight, span));
       if (span && this.view === "models")
@@ -304,7 +319,7 @@ export class AnalyticsPage {
   }
   title(t, room, tight, span) {
     const px = switchPx(["Week", "Month"]),
-      tabWidth = switchPx(["Overview", "Models"]) + 12;
+      tabWidth = switchPx(["Overview", "Models"]) + distance.blocks;
     const old = this.failed && span && Date.now() - span.at > STALE_MS;
     const note = old
       ? `From ${clock(span.at)}, since it can't be worked out now`
@@ -312,7 +327,7 @@ export class AnalyticsPage {
         ? readSays(span.reading)
         : null;
     const big = tight ? typeSize.shortTitle : typeSize.title,
-      needed = textPx("Analytics", big) * 1.06 + 12 + px,
+      needed = textPx("Analytics", big) * 1.06 + distance.blocks + px,
       under = needed > room,
       separate = needed + tabWidth > room;
     const views = switcher(
@@ -331,7 +346,7 @@ export class AnalyticsPage {
         cx.notify();
       },
     );
-    const header = (under ? v_flex().gap(10).items_start() : h_flex().gap(12).items_center())
+    const header = (under ? v_flex().gap(distance.blocks).items_start() : h_flex().gap(distance.blocks).items_center())
       .w(room)
       .child(
         div()
@@ -374,7 +389,7 @@ export class AnalyticsPage {
           },
         ),
       );
-    return separate ? v_flex().gap(10).items_start().child(header).child(views) : header;
+    return separate ? v_flex().gap(distance.blocks).items_start().child(header).child(views) : header;
   }
   questions(t, span, { room, abreast }) {
     const stacked = room < STACKED,
@@ -397,7 +412,7 @@ export class AnalyticsPage {
     // With little to compare with it's mostly empty lines, so it goes last until there's more.
     const thin = span.normal.filter(({ value, usual }) => value !== null && usual).length * 2 < span.normal.length,
       [first, last] = thin ? [[], normal] : [normal, []];
-    const column = (...parts) => v_flex().w(room).flex_none().gap(44).children(parts.flat());
+    const column = (...parts) => v_flex().w(room).flex_none().gap(distance.sections).children(parts.flat());
     if (![normal, usage, faster, longest, waits].some((part) => part.length))
       return this.words(
         t,
@@ -407,20 +422,20 @@ export class AnalyticsPage {
     return abreast
       ? h_flex()
           .items_start()
-          .gap(80)
+          .gap(COLUMNS)
           .child(column(first, usage, longest, last))
           .child(column(faster, waits))
       : column(first, usage, faster, longest, waits, last);
   }
   words(t, says, under) {
     return v_flex()
-      .gap(4)
+      .gap(distance.set)
       .child(div().text_size(LEAD).map(textStyle.section).text_color(t.foreground).child(pretty(says)))
       .child(div().text_size(TEXT).line_height(`${LINE}px`).text_color(t.muted).child(pretty(under)));
   }
   cannot(t) {
     return v_flex()
-      .gap(14)
+      .gap(distance.blocks)
       .items_start()
       .child(this.words(t, "The numbers couldn't be worked out", this.failed))
       .child(
@@ -435,7 +450,7 @@ export class AnalyticsPage {
   waiting(t, room) {
     const slots = slotsIn(7, room, 14);
     return v_flex()
-      .gap(28)
+      .gap(distance.sections)
       .child(
         this.words(t, "Working these out for the first time", `Reading activity and usage for this ${this.period}.`),
       )
@@ -450,11 +465,12 @@ export class AnalyticsPage {
   ask(t, span, { room, within = room, question, answer, read = null, end = null }, body) {
     // The switch is at the question's right, and its words end before it. Where that leaves the question no room, or the words more than two lines,
     // it goes on a line of its own under them.
-    const beside = end ? room - end.px - 16 : room,
+    const beside = end ? room - end.px - distance.groups : room,
       { isBeside, wide, lines } = once(span, `lines ${question} ${answer} ${room}`, () => {
-        const all = [answer, ...(read ? span.days.map((day, i) => `${fullName(day, span)}  ${read(i)}`) : [])],
-          most = Math.max(...all.map((words) => textPx(words, TEXT))) * 1.04,
-          linesIn = (wide) => Math.ceil(most / wide),
+        // Broken as they're drawn, since a guess from their whole length kept an empty line under words that just fit.
+        const on = read ? span.days.map((day, i) => [textPx(fullName(day, span), TEXT) + distance.next, read(i)]) : [],
+          linesIn = (wide) =>
+            Math.max(...[[0, answer], ...on].map(([day, words]) => wordLines(words, TEXT, wide - day, 4).length)),
           isBeside = textPx(question, LEAD) * 1.06 <= beside && (!end || linesIn(Math.min(beside, within)) <= 2),
           wide = Math.min(isBeside ? beside : room, within);
         return { isBeside, wide, lines: Math.min(3, linesIn(wide)) };
@@ -483,7 +499,16 @@ export class AnalyticsPage {
               .text_color(t.foreground)
               .child(question),
           )
-          .children(end && isBeside ? [div().flex_none().my(-4).child(end.of)] : []),
+          .children(
+            end && isBeside
+              ? [
+                  div()
+                    .flex_none()
+                    .my((LINE_HIGH - ROW) / 2)
+                    .child(end.of),
+                ]
+              : [],
+          ),
       )
       .child(
         i === null
@@ -491,7 +516,7 @@ export class AnalyticsPage {
           : words.child(
               h_flex()
                 .items_start()
-                .gap(8)
+                .gap(distance.next)
                 .child(
                   div().flex_none().map(textStyle.label).text_color(t.foreground).child(fullName(span.days[i], span)),
                 )
@@ -503,8 +528,8 @@ export class AnalyticsPage {
                 ),
             ),
       )
-      .children(end && !isBeside ? [h_flex().pt(8).child(end.of)] : [])
-      .child(div().pt(12).child(body));
+      .children(end && !isBeside ? [h_flex().pt(distance.next).child(end.of)] : [])
+      .child(div().pt(distance.blocks).child(body));
   }
   label(t, words) {
     return div().whitespace_nowrap().text_size(SMALL).line_height(SMALL_TALL).text_color(t.dim).child(words);
@@ -513,13 +538,13 @@ export class AnalyticsPage {
   days(t, span, slots, chart, names) {
     return v_flex()
       .flex_none()
-      .child(h_flex().items_start().child(chart).child(div().w(10).flex_none()).child(names))
+      .child(h_flex().items_start().child(chart).child(div().w(distance.next).flex_none()).child(names))
       .child(dayNames(t, { slots, names: once(span, "names", () => namesUnder(span)), pointed: this.pointed }));
   }
   beside({ stacked }, chart, list) {
     return stacked
       ? v_flex()
-          .gap(20)
+          .gap(distance.groups)
           .child(chart)
           .children(list ? [list] : [])
       : h_flex()
@@ -543,8 +568,8 @@ export class AnalyticsPage {
       NAME = 108,
       VALUE = 60,
       SAYS = isNarrow ? 0 : 176,
-      line = room - NAME - VALUE - SAYS - (SAYS ? 40 : 20),
-      spacer = () => div().w(20).flex_none();
+      line = room - NAME - VALUE - SAYS - (SAYS ? 2 : 1) * distance.groups,
+      spacer = () => div().w(distance.groups).flex_none();
     const row = (it) => {
       const { name, says, tip } = NORMAL[it.id],
         isOff = it.stands === "more" || it.stands === "less",
@@ -584,7 +609,7 @@ export class AnalyticsPage {
             ? [
                 h_flex()
                   .justify_between()
-                  .pb(6) // As far over its rows as the names over the lists below.
+                  .pb(distance.near) // As far over its rows as the names over the lists below.
                   .child(this.label(t, period === "month" ? "A week on average" : " "))
                   .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
               ]
@@ -634,7 +659,7 @@ export class AnalyticsPage {
     const chart = most
       ? dayColumns(t, "usage-days", { room: plot, tall, slots, parts, tops, most, pointed: this.pointed })
       : emptyChart(t, { room: plot, tall, words: "Nothing used" });
-    const names = most ? partNames(t, { room: NAMES - 10, tall, parts, most }) : div();
+    const names = most ? partNames(t, { room: NAMES - distance.next, tall, parts, most }) : div();
     // As tall as the longer of its two lists, so the switch moves nothing under it.
     const tallest = Math.max(
       usage.sessions.length + (usage.others.many ? 1 : 0),
@@ -643,8 +668,8 @@ export class AnalyticsPage {
     const by = (says, rows) =>
       v_flex()
         .w(listRoom)
-        .min_h(22 + tallest * 26)
-        .gap(6)
+        .min_h(16 + distance.near + tallest * 26)
+        .gap(distance.near)
         .child(this.label(t, says))
         .child(
           barRows(t, "usage-by", {
@@ -706,8 +731,8 @@ export class AnalyticsPage {
       id,
       t,
       row
-        .mx(-8)
-        .px(8)
+        .mx(-distance.side)
+        .px(distance.side)
         .rounded(6)
         .map(lights(t, id, { radius: 6 })),
       () => chatsCard(t, span, one),
@@ -781,7 +806,13 @@ export class AnalyticsPage {
       },
       this.beside(
         size,
-        this.days(t, span, slots, chart, has ? tickNames(t, { room: NAMES - 10, tall, ticks: TICKS }) : div()),
+        this.days(
+          t,
+          span,
+          slots,
+          chart,
+          has ? tickNames(t, { room: NAMES - distance.next, tall, ticks: TICKS }) : div(),
+        ),
         this.picked
           ? this.one(t, list, this.picked.it, ships.slowest)
           : ships.slowest.length
@@ -806,13 +837,13 @@ export class AnalyticsPage {
       h_flex()
         .id(`${id}-${i}`)
         .h(rowTall(it.says))
-        .gap(12)
+        .gap(distance.blocks)
         .items_start()
         .text_size(TEXT)
         .when(Boolean(it.press), (el) =>
-          el.map(lightsWords(t, `${id}-${i}`, { x: 8, y: 0 })).on_click((_e, cx) => it.press(cx)),
+          el.map(lightsWords(t, `${id}-${i}`, { x: distance.side, y: 0 })).on_click((_e, cx) => it.press(cx)),
         )
-        .pt(4) // After its highlight, which has a top of its own and would put a row that's pressed higher than the rest.
+        .pt(distance.near) // After its highlight, which has a top of its own and would put a row that's pressed higher than the rest.
         .child(
           v_flex()
             .flex_1()
@@ -830,7 +861,7 @@ export class AnalyticsPage {
               it.says
                 ? [
                     h_flex()
-                      .gap(6)
+                      .gap(distance.icon)
                       .text_size(SMALL)
                       .text_color(it.isOpen ? t.muted : t.dim)
                       .children(it.isOpen ? [div().size(6).flex_none().rounded_full().bg(t.needs_words)] : [])
@@ -849,7 +880,7 @@ export class AnalyticsPage {
     return v_flex()
       .w(room)
       .flex_none()
-      .gap(4)
+      .gap(distance.near)
       .child(this.label(t, name))
       .child(v_flex().children(all.map(row)));
   }
@@ -860,7 +891,7 @@ export class AnalyticsPage {
     const color = COLORS(t);
     const kept = v_flex()
       .flex_none()
-      .gap(4)
+      .gap(distance.near)
       .child(div().h(16))
       .child(v_flex().children(instead.map((one) => div().h(rowTall(slowSays(one.slow))))));
     const shown = v_flex()
@@ -874,8 +905,8 @@ export class AnalyticsPage {
           .child(this.label(t, "Where its time went"))
           .child(
             div()
-              .my(-6)
-              .mr(-6)
+              .my((16 - ROW) / 2)
+              .mr((ICON - ROW) / 2)
               .child(
                 iconButton(
                   "thing-close",
@@ -890,7 +921,7 @@ export class AnalyticsPage {
       )
       .child(
         div()
-          .pt(8)
+          .pt(distance.next)
           .truncate()
           .text_size(TEXT)
           .line_height(WORDS_TALL)
@@ -900,7 +931,7 @@ export class AnalyticsPage {
       )
       .child(
         div()
-          .pb(8)
+          .pb(distance.next)
           .truncate()
           .text_size(SMALL)
           .line_height(SMALL_TALL)
@@ -971,7 +1002,7 @@ export class AnalyticsPage {
       pointed: this.pointed,
     });
     const hours = v_flex()
-      .w(NAMES - 10)
+      .w(NAMES - distance.next)
       .flex_none()
       .children(
         hourNames(rows.length).map((name, i) =>
@@ -1025,12 +1056,12 @@ const cardOf = ({ name, where = "" }) => `who-${name}-${where}`;
 function chatsCard(t, span, { name, where, dollars, chats }) {
   return new CardParts({
     top: v_flex()
-      .gap(2)
-      .pb(4) // So what it is stands apart from its list.
+      .gap(distance.set)
+      .pb(distance.near) // So what it is stands apart from its list.
       .child(
         h_flex()
           .items_start()
-          .gap(12)
+          .gap(distance.blocks)
           .child(
             div()
               .flex_1()
@@ -1052,7 +1083,7 @@ function chatsCard(t, span, { name, where, dollars, chats }) {
     body: chats.map(({ at, dollars }) => {
       const { day, time } = beganOn(at, span);
       return h_flex()
-        .gap(6)
+        .gap(distance.next)
         .child(div().text_color(t.foreground).child(day))
         .child(div().flex_1().text_color(t.dim).child(time))
         .child(

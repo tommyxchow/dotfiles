@@ -10,7 +10,7 @@ import { figures } from "./shared/figures.js";
 import { thousands } from "./shared/format.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, distance } from "./shared/look.js";
 import { lanesAmong, laneOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 
@@ -93,7 +93,7 @@ export function namesOver(widths, px, wide) {
     const at = i === last ? Math.min(x, wide - px[i]) : x,
       fits = i === last ? at >= free : px[i] <= width;
     x += width + APART;
-    if (fits) free = at + px[i] + 12;
+    if (fits) free = at + px[i] + distance.blocks;
     return fits ? at : null;
   });
 }
@@ -102,7 +102,7 @@ export function namesOver(widths, px, wide) {
 export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list, apart, stacked, low }) {
   const period = periodOf(span),
     says = [`This ${period}`, `Last ${period}`],
-    when = Math.max(...says.map((one) => textPx(one, TEXT))) + 12,
+    when = Math.max(...says.map((one) => textPx(one, TEXT))) + distance.blocks,
     wide = (stacked ? room : chart) - when,
     color = (k) => hue(t, "usage", k);
   const bar = (id, of, tall, fade) => {
@@ -147,7 +147,7 @@ export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list,
     ),
     places = namesOver(
       widths,
-      lanes.map(({ name, share }) => textPx(name, TEXT) + 6 + textPx(percent(share), TEXT)),
+      lanes.map(({ name, share }) => textPx(name, TEXT) + distance.near + textPx(percent(share), TEXT)),
       wide,
     );
   const names = div()
@@ -162,7 +162,7 @@ export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list,
                 .absolute()
                 .top(0)
                 .left(when + places[k])
-                .gap(6)
+                .gap(distance.near)
                 .whitespace_nowrap()
                 .child(div().text_color(t.foreground).child(name))
                 .child(
@@ -249,5 +249,8 @@ export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list,
         .children(hasShipped ? [cell().child("Shipped")] : []),
     )
     .children(lanes.flatMap((lane, k) => [row(lane, k), ...lane.inside.map((one) => row(one))]));
-  return (stacked ? v_flex().gap(24) : h_flex().items_start().gap(apart)).min_h(low).child(bars).child(table);
+  return (stacked ? v_flex().gap(distance.groups) : h_flex().items_start().gap(apart))
+    .min_h(low)
+    .child(bars)
+    .child(table);
 }

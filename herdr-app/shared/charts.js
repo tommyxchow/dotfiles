@@ -30,7 +30,7 @@ import {
 } from "./chart-math.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
-import { TEXT, chartSize, lookOf, mix, typeSize, SMALL_TALL } from "./look.js";
+import { TEXT, chartSize, distance, lookOf, mix, typeSize, SMALL_TALL } from "./look.js";
 import { boxes, paint, pathOf } from "./shapes.js";
 import { tipOn } from "./tip.js";
 import { FACT_GAP, spaced } from "./spaced.js";
@@ -333,9 +333,11 @@ export function seriesPlot(t, id, { chart, room, tall, pointed, colors, hidden, 
     .flex_none()
     .child(
       h_flex()
-        .gap(10)
+        .gap(distance.next)
         .child(graph)
-        .when(ticks.length > 0, (el) => el.child(tickNames(t, { room: room - width - 10, tall, ticks, inset: 0 }))),
+        .when(ticks.length > 0, (el) =>
+          el.child(tickNames(t, { room: room - width - distance.next, tall, ticks, inset: 0 })),
+        ),
     )
     .child(
       div()
@@ -372,7 +374,7 @@ export function partNames(t, { room, tall, parts, most, over = 18 }) {
           .left(0)
           .top(tops[k])
           .h(16)
-          .gap(6)
+          .gap(distance.icon)
           .items_center()
           .child(div().w(6).h(2).bg(color))
           .child(
@@ -578,8 +580,8 @@ const BAR_LEAST = 40; // Of the bars, or they say nothing, and of the names.
 const WHERE = 52; // What a name keeps of its room beside a long project, and that beside a long name.
 export function barRows(t, id, { room, rows, most, label: named, value = 56, tall = 28, thick = 10 }) {
   // In a narrow pane the names give way to the bars.
-  const label = Math.min(named, Math.max(BAR_LEAST, room - value - 20 - BAR_LEAST)),
-    wide = room - label - value - 20;
+  const label = Math.min(named, Math.max(BAR_LEAST, room - value - 2 * distance.next - BAR_LEAST)),
+    wide = room - label - value - 2 * distance.next;
   return v_flex()
     .id(id)
     .w(room)
@@ -614,7 +616,7 @@ export function barRows(t, id, { room, rows, most, label: named, value = 56, tal
         const drawn = h_flex()
           .id(`${id}-${i}`)
           .h(tall)
-          .gap(10)
+          .gap(distance.next)
           .items_center()
           .text_size(TEXT)
           .child(

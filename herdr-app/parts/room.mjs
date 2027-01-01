@@ -60,7 +60,7 @@ export const MEANT = [
   {
     kind: "column",
     id: /^analytics$/,
-    by: 10,
+    by: 8,
     why: "the hours along a chart, which stand at the right end of their column",
   },
   {
@@ -163,12 +163,11 @@ export const LEFT = [
   },
   { kind: "upright", id: /^find-steps$/, by: 4, why: "the count in Find, 17 left of its line and 13 right of it" },
   { kind: "box", id: /^part-.*trip/, by: 4, why: "the light on two bullets that lost some, 15 over and 11 under" },
-  { kind: "line", id: /^analytics$/, by: 17, why: "the total in Models this week, 27 over its line and 10 under it" },
   {
     kind: "line",
     id: /^chart-empty$/,
-    by: 22,
-    why: "Analytics' first days, 26 over the line under a chart that's still empty and 48 under it",
+    by: 6,
+    why: "Analytics' first days, 26 over the line under a chart that's still empty and 32 under it",
   },
   { kind: "box", id: /^asked-\d+$/, by: 3, why: "an opened request on Home, 10 over and 13 under" },
   { kind: "between", id: /^line$/, by: 7, why: "the lines of an opened request on Home, 19 and 26 apart" },

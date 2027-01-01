@@ -4,7 +4,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { SMALL } from "./shared/charts.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { byName, compact, thousands } from "./shared/format.js";
-import { ICON, TEXT, textStyle, typeSize, WORDS_TALL } from "./shared/look.js";
+import { ICON, LINE_HIGH, ROW, TEXT, WORDS_TALL, distance, textStyle, typeSize } from "./shared/look.js";
 import { pretty } from "./shared/pretty.js";
 import { tipOn } from "./shared/tip.js";
 import { isModelName } from "./shared/usage.js";
@@ -110,7 +110,7 @@ function returns(t, row, hasRates) {
 const modelCell = (t, { name, effort, model }, { hasIcons, narrow }) => {
   const maker = makerIcon(name);
   return h_flex()
-    .gap(FACT_GAP)
+    .gap(distance.icon)
     .items_center()
     .children(
       model && hasIcons
@@ -123,7 +123,7 @@ const modelCell = (t, { name, effort, model }, { hasIcons, narrow }) => {
         : [],
     )
     .child(
-      (narrow ? v_flex() : h_flex().gap(5))
+      (narrow ? v_flex() : h_flex().gap(FACT_GAP))
         .min_w(0)
         .child(
           div()
@@ -140,8 +140,9 @@ const modelCell = (t, { name, effort, model }, { hasIcons, narrow }) => {
 function table(t, groups, room, byProject, jobs = false) {
   // Leave room for the model name before shortening the counts.
   const narrow = room < 540,
-    gap = narrow ? 6 : 20,
-    widths = jobs ? (narrow ? [42, 146] : [110, 236]) : narrow ? [78, 56, 42] : [110, 132, 84],
+    gap = narrow ? distance.icon : distance.groups,
+    // The second table's first count ends under the first one's price.
+    widths = jobs ? (narrow ? [42, 146] : [110, 132 + gap + 84]) : narrow ? [78, 56, 42] : [110, 132, 84],
     line = () => h_flex().w(room).gap(gap).items_center().flex_none(),
     cell = (i) => h_flex().w(widths[i]).flex_none().justify_end(),
     name = () => div().flex_1().min_w(0).truncate();
@@ -218,7 +219,15 @@ function table(t, groups, room, byProject, jobs = false) {
         }),
       );
   });
-  if (!jobs && (groups.length > 1 || groups[0]?.rows.length > 1)) tables.push(draw(total, "models-total"));
+  const sum = () => draw(total, "models-total");
+  // Its line has as much room over it as under it, so it's the last row of the one list, and under several its words stand as far below it as the lists do over it.
+  if (!jobs && groups.length > 1)
+    tables.push(
+      sum()
+        .h(30 + distance.groups)
+        .pt(distance.groups),
+    );
+  else if (!jobs && groups[0]?.rows.length > 1) tables[0].child(sum());
   return tables;
 }
 
@@ -242,19 +251,30 @@ export function modelsDrawn(t, span, room, split, end) {
   }
   return v_flex()
     .w(room)
-    .gap(16)
+    .gap(distance.groups)
     .flex_none()
     .child(
       (room < 360 ? v_flex().items_start() : h_flex().items_center().justify_between())
-        .gap(8)
+        .gap(distance.next)
         .child(title("Which models did you use?"))
-        .children(hasProjects ? [room < 360 ? end.of : div().flex_none().my(-4).child(end.of)] : []), // As beside Overview's.
+        .children(
+          hasProjects
+            ? [
+                room < 360
+                  ? end.of
+                  : div()
+                      .flex_none()
+                      .my((LINE_HIGH - ROW) / 2)
+                      .child(end.of),
+              ]
+            : [],
+        ), // As beside Overview's.
     )
     .children(measured ? [] : [note(emptyMessage())])
     .children(table(t, grouped(rows, byProject), room, byProject))
     .child(
       v_flex()
-        .gap(4)
+        .gap(distance.near)
         .children(gap && measured ? [note("Unattributed includes usage from before model tracking began.")] : [])
         .children(
           unknown
@@ -280,7 +300,7 @@ export function modelsDrawn(t, span, room, split, end) {
     .children(
       jobs.length
         ? [
-            title("How often did reviews send work back?").mt(28), // As far from what's over it as Overview's parts are.
+            title("How often did reviews send work back?").mt(distance.sections - distance.groups), // As far from what's over it as Overview's parts are.
             ...table(t, grouped(jobs, byProject), room, byProject, true),
             note("Jobs include all finished HQ work. Rates start at 7 known review outcomes."),
           ]
