@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { find, host, text } from "../../test/fake-host.mjs";
-import { URL_OF, home, shas, git, put, facts, open, read, bands, press } from "../../test/focus-view.fixture.mjs";
+import {
+  setup,
+  URL_OF,
+  home,
+  shas,
+  git,
+  put,
+  facts,
+  open,
+  read,
+  bands,
+  press,
+} from "../../test/focus-view.fixture.mjs";
+
+setup();
 
 test("a pull request that isn't checked out opens on its list, in order, each with why, and the rest under one row", async () => {
   const it = await open(),

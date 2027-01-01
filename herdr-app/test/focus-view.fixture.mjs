@@ -43,7 +43,10 @@ const put = (files) => {
     writeFileSync(join(root, path), words);
   }
 };
-before(async () => {
+export function setup({ withArms = false } = {}) {
+  before(() => checkout(withArms));
+}
+async function checkout(withArms) {
   const top = tempFolder("focus-view-");
   root = join(top, "shop-chat").replaceAll("\\", "/");
   home = join(top, "home").replaceAll("\\", "/");
@@ -70,6 +73,11 @@ before(async () => {
   await git("update-ref", "refs/herdr/pull/ada/shop-chat/215/head", shas.above);
   await git("update-ref", "refs/pull/215/head", shas.above);
   await git("update-ref", "refs/remotes/origin/main", shas.base);
+  if (withArms) await armsHistory(base);
+  await git("switch", "-q", "main");
+  await git("branch", "-qD", "topic");
+}
+async function armsHistory(base) {
   // A file whose lines nearly all read alike, and the same with three more lines at its top.
   await git("switch", "-qc", "arms", base);
   put({ "src/arms.ts": arms(), "a.txt": "hello\n" });
@@ -82,9 +90,7 @@ before(async () => {
   put({ "src/arms.ts": arms().replace(/(kind === 4.*\n) {4}return null;\n/, "$1") });
   await git("commit", "-qam", "say less");
   shas.fewer = await git("rev-parse", "HEAD");
-  await git("switch", "-q", "main");
-  await git("branch", "-qD", "topic");
-});
+}
 const arms = (top = "") =>
   `${top}export function go(kind) {\n${Array.from({ length: 12 }, (_, i) => `  if (kind === ${i}) {\n    return null;\n  }\n`).join("")}}\n`;
 
@@ -286,13 +292,6 @@ const typeOn = ({ panel }, line, words) => {
   panel.setDraft(words);
   panel.typedAt = Date.now();
 };
-const newer = async (it, pull) => {
-  pull.head = { ...pull.head, sha: shas.lower };
-  it.panel.context.branchBase.pull.at = 0; // It's asked again.
-  it.panel.refresh(it.cx, true);
-  await it.settle();
-  it.draw();
-};
 const lineOn = ({ panel }) => panel.selectedRows().map(({ number }) => number);
 const saidOn = ({ panel }) => panel.pending().map(({ lines, at }) => [lines, at]);
 
@@ -333,7 +332,6 @@ export {
   armsPull,
   pick,
   typeOn,
-  newer,
   lineOn,
   saidOn,
   cardsOn,

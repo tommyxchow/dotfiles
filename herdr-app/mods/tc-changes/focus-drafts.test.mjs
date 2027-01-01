@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { findAll, host, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import {
+  setup,
   URL_OF,
   root,
   shas,
@@ -18,6 +19,8 @@ import {
   listed,
   type,
 } from "../../test/focus-view.fixture.mjs";
+
+setup();
 
 test("words whose keeping failed once are still there after another pull request", async () => {
   for (const isAtRest of [true, false]) {

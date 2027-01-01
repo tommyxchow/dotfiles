@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { host } from "../../test/fake-host.mjs";
 import {
+  setup,
   shas,
   git,
   put,
@@ -14,6 +15,8 @@ import {
   cardsOn,
   compared,
 } from "../../test/focus-view.fixture.mjs";
+
+setup({ withArms: true });
 
 // Two copies side by side on one file, and what each does by itself. The file's saved with lines more on top, `lines` in all.
 const beside = async (job) => {

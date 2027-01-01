@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { host } from "./fake-host.mjs";
-import { root, shas, git, put, open, ABOVE, go, pick } from "./focus-view.fixture.mjs";
+import { setup, root, shas, git, put, open, ABOVE, go, pick } from "./focus-view.fixture.mjs";
+
+setup();
 
 // Random runs of all that can move a line or take words away, over a file whose lines nearly all read alike. In it `if (kind === 7) {`
 // stands once, so the line after that is always known, in the files and in every commit. One that fails says its seed:

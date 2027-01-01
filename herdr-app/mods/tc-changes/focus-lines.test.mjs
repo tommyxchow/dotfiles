@@ -17,13 +17,15 @@ import {
   armsPull,
   pick,
   typeOn,
-  newer,
+  setup,
   lineOn,
   saidOn,
   cardsOn,
   pushed,
   compared,
 } from "../../test/focus-view.fixture.mjs";
+
+setup({ withArms: true });
 
 test("a comment half typed waits on its lines while others are looked at", async () => {
   for (const others of [
@@ -55,7 +57,7 @@ test("a comment on a line that reads like many others is on that line after a ne
   typeOn(it, 15, "why null?");
   it.panel.addComment(it.cx);
   await pick(it, "a.txt");
-  await newer(it, pull);
+  await pushed(it, pull, shas.lower);
   await pick(it, "src/arms.ts");
   assert.deepEqual([saidOn(it), cardsOn(it)], [[["15", shas.arms]], [18]], "it keeps the numbers of its commit");
 });
