@@ -130,9 +130,23 @@ printf 'export const title = () => "updated";\n' > "$fork/shared/gist.js"
 # A size change shouldn't make the engine keep another copy of a large reader.
 printf 'import { size } from "./look.js";\nexport const title = () => [size, "%s"];\n' "$(head -c 70000 /dev/zero | tr '\0' x)" > "$fork/shared/gist.js"
 printf 'import { title } from "./shared/gist.js";\nexport default [title(), "%s"];\n' "$(head -c 70000 /dev/zero | tr '\0' y)" > "$fork/mods/tc-docs/main.js"
+# The sidebar can read four ordinary files together at startup, still apart from the shared sizes.
+side="$fork/mods/tc-side"
+mkdir -p "$side"
+printf '{}\n' > "$side/mod.json"
+for part in top lists foot; do
+  printf 'export const %s = "%s";\n' "$part" "$(head -c 90000 /dev/zero | tr '\0' z)" > "$side/$part.js"
+  printf 'import { %s } from "./%s.js";\n' "$part" "$part" >> "$side/main.js"
+done
+printf 'import { title } from "./shared/gist.js";\nexport default [title(), top, lists, foot];\n' >> "$side/main.js"
 for size in 13 16; do
   printf 'export const size = %s;\n' "$size" > "$fork/shared/look.js"
   "$DOTFILES/.github/bun.sh" "$from/bundle-mods.mjs" "$fork" "$tmp/style-$size" || fail "style $size"
+done
+set -- "$tmp/style-16/tc-side/.pieces/"*.js
+[ "$#" = 2 ] || fail "the sidebar needed $# imports for 340 KB and its sizes"
+for piece in "$@"; do
+  [ -f "$tmp/style-13/tc-side/.pieces/${piece##*/}" ] || [ "$(wc -c < "$piece")" -lt 1000 ] || fail "the sidebar read its lists again for a size change"
 done
 changed=0
 for piece in "$tmp/style-16/tc-docs/.pieces/"*.js; do

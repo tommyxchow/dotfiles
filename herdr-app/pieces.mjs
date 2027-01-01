@@ -122,13 +122,16 @@ export function cut(mod, text, inputs) {
       all.length > LARGE
         ? order.find((file) => /(?:^|\/)shared\/look\.js$/.test(file) && !inputs[file].imports.length)
         : undefined,
+    // The sidebar can hit Herdr's load deadline on the first of its three copies.
+    // Read about four files at once there. Keep look.js separate for small style updates.
+    limit = mod === "tc-side" ? 4 * LARGE : LARGE,
     pieces = [];
   for (const group of grouped(
     order.filter((file) => file !== look),
     inputs,
   )) {
     const its = group.map((one) => byFile.get(one)).join("");
-    if (pieces.length && pieces.at(-1).length + its.length <= LARGE) pieces[pieces.length - 1] += its;
+    if (pieces.length && pieces.at(-1).length + its.length <= limit) pieces[pieces.length - 1] += its;
     else pieces.push(its);
   }
   if (look) pieces.unshift(byFile.get(look));
