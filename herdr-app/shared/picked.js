@@ -99,7 +99,7 @@ export function standsAt(
     run = null,
     kept: { worked = false } = {},
     isOn,
-    hasLeft = (_ask) => false,
+    wentOn = (_ask) => false,
     named = new Map(),
     now = Date.now(),
   },
@@ -117,8 +117,9 @@ export function standsAt(
       return { state: "done", says: said, by: ask.by };
     if (["live", "done", "answered"].includes(ask.stands)) return { state: "done", says: said, by: ask.by };
     if (ask.stands === "not-doing") return { state: "none", says: "", by: ask.by };
-    // Its session handed in its report and is gone, and nobody marked the request.
-    if (ask.stands === "working" && !isBusy && hasLeft(ask)) return { state: "done", says: "", by: ask.by };
+    // Nobody marked the request, and what came of it was yours to pick from. That its session reported and is gone isn't enough: of 27 that did, over
+    // nine days, several had stopped partway and the rest went to another session.
+    if (ask.stands === "working" && !isBusy && wentOn(ask)) return { state: "done", says: WENT_ON, by: ask.by };
     if (ask.stands === "working") return { state: "working", says: said, by: ask.by };
     // Said to be next since you picked it, so that its session is busy is about something else.
     if (ask.stands === "next" && ask.at >= one.at)
@@ -133,11 +134,23 @@ export function standsAt(
   return { state: run && now - one.at < BEGINS_MS ? "sent" : "none", says: "", by: one.by };
 }
 
+// For `askedIn` below: the questions the pick's doc had asked when it was made, from what Docs and HQ's board ask now and every answer there is, also
+// those sent back. Null while Docs or the log hasn't been read.
+export const askedBy = ({ doc, at }, { docs, board = [], heard }) =>
+  docs && heard
+    ? [
+        ...(docs.find(({ path }) => path === doc)?.questions ?? []).map(({ id }) => id),
+        ...board.filter((one) => one.doc === doc).map(({ number }) => number),
+        ...heard.filter((one) => one.doc === doc && one.at <= at).map(({ id }) => id),
+      ]
+    : null;
 // The picks whose line still shows, the newest first. `kept` is { from, its: { [row]: { at, worked, done, seen, place, gone } } }, which outlives Herdr:
 // `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by }, one)` whether it's at work now, here or in the cloud (at-work.js).
 // `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
 // object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
 // `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now, `named` the picks that pushes named (namedIn), `reported` when each session last reported (reportedIn), and `hasAll` whether these are all the answers there are.
+// `askedIn(pick)` is the numbers of the questions its doc had asked by now, answered ones too, or null where that isn't known. Those from before a pick
+// can't be what came of it, also where you change your answer to one.
 export function picksNow(
   answers,
   before,
@@ -151,6 +164,7 @@ export function picksNow(
     read = [],
     named,
     reported = new Map(),
+    askedIn = (_one) => null,
     now = Date.now(),
     hasAll = true,
   },
@@ -160,13 +174,40 @@ export function picksNow(
     // With a day of the log missing, each it can't tell of stays as it was.
     its = hasAll ? {} : Object.fromEntries(Object.entries(was).filter(([, { at }]) => now - at <= DAY)),
     picks = [];
+  const begins = (one) => {
+      const beside = one.doc && askedIn(one)?.map(String);
+      return { at: one.at, place, ...(beside && { beside }) };
+    },
+    // When the session of its request reported on it, or undefined.
+    reportOn = (one, ask) => {
+      const at = ask && reported.get(ask.by?.toLowerCase());
+      return at > Math.max(ask?.at, one.at) ? at : undefined;
+    },
+    // A question its doc asked since, which you answered once the pick's session had reported and was gone.
+    nextPick = (one, { beside }, ask) => {
+      const at = reportOn(one, ask);
+      return (
+        Boolean(beside && at) &&
+        !runOf(ask) &&
+        answers.some(
+          (next) =>
+            next.at > at &&
+            !next.back &&
+            next.doc === one.doc &&
+            String(next.id) !== String(one.id) &&
+            !beside.includes(String(next.id)),
+        )
+      );
+    };
   for (const one of answers) {
     if (one.at < from || now - one.at > DAY) continue;
-    const old = was[one.row]?.at === one.at ? was[one.row] : { at: one.at, place };
+    const old = was[one.row]?.at === one.at ? was[one.row] : begins(one);
     if (old.gone) {
       // A push may have finished only part of it. A busy session alone doesn't bring a pick back.
-      const ask = old.done && askFor(one, asks);
-      if (ask?.stands !== "next" || ask.at <= old.done) {
+      // One that only went on to your next pick comes back for that too, since its work can have been left halfway.
+      const ask = old.done && askFor(one, asks),
+        isAgain = ask?.stands === "next" || (old.went && ask?.stands === "working");
+      if (!isAgain || ask.at <= old.done) {
         its[one.row] = old;
         continue;
       }
@@ -176,7 +217,7 @@ export function picksNow(
         run: runOf(one),
         kept: old,
         isOn: (ask) => runs(ask, one),
-        hasLeft: (ask) => reported.get(ask.by?.toLowerCase()) > Math.max(ask.at, one.at) && !runOf(ask),
+        wentOn: (ask) => nextPick(one, old, ask),
         named,
         now,
       }),
@@ -187,8 +228,11 @@ export function picksNow(
       delete next.done;
       delete next.seen;
       delete next.then;
+      delete next.went;
     }
     if (at.state === "done") {
+      if (at.says === WENT_ON) next.went = true;
+      else delete next.went;
       next.done ??= now;
       // The window can be in front with nobody at the computer, so it takes a sign of you since: the pointer here, or somewhere else opened.
       next.then ??= place ?? null;
@@ -205,7 +249,8 @@ export function picksNow(
     // A request can say it's being worked on long after its session ended or came to rest.
     const turns = at.state === "working" && Boolean(runs(at, one));
     // Whether anybody was on it yet, which such a request doesn't show.
-    if (turns || (at.state === "working" && !askFor(one, asks))) next.began = true;
+    if (turns || (at.state === "working" && (!askFor(one, asks) || (!isHq(at.by) && reportOn(one, askFor(one, asks))))))
+      next.began = true;
     const isSame = JSON.stringify(old) === JSON.stringify(next) && was[one.row] === old;
     its[one.row] = isSame ? old : next;
     if (!next.gone) picks.push({ one, ...at, turns, began: Boolean(next.began), isSent: now - one.at < SENT_MS });
@@ -224,6 +269,7 @@ export const isFinal = ({ title = "", says = "", why = "" }) =>
   );
 // What its quiet line says of its work, and what changing it now means, for the line and for when it's open to change.
 export const WORKING = "Working on it",
+  WENT_ON = "Went on to your next pick",
   RESTS = "Not finished yet", // Begun, and nobody is on it at this moment.
   WAITS = "Not started yet";
 export const workSays = ({ state, says, turns = true, began = state === "working", isSent = true }, who) =>
@@ -234,7 +280,7 @@ export const workSays = ({ state, says, turns = true, began = state === "working
     done: `${who || "Its session"} has finished`,
     none: "",
   }[state];
-export function changeSays({ one, state: stands, began = true }, who) {
+export function changeSays({ one, state: stands, says = "", began = true }, who) {
   const its = who || "Its session",
     state = stands === "working" && !began ? "sent" : stands;
   if (isFinal(one))
@@ -246,6 +292,6 @@ export function changeSays({ one, state: stands, began = true }, who) {
   if (state === "working")
     return `${its} has started${isHqs ? ", and hears of a change once you send it" : ". HQ passes your change on"}.`;
   if (state === "done")
-    return `The work is done already. ${isHqs ? "HQ gets your change and" : `HQ passes your change on, and ${who || "its session"}`} undoes what it can.`;
+    return `${says === WENT_ON ? "The work has gone on from it" : "The work is done already"}. ${isHqs ? "HQ gets your change and" : `HQ passes your change on, and ${who || "its session"}`} undoes what it can.`;
   return "";
 }

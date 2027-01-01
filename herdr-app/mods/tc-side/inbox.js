@@ -1252,6 +1252,8 @@ export class Inbox {
       read: docs,
       named: this.named,
       reported: this.reported,
+      board: this.questions,
+      heard: this.heard,
     });
     // What the copy before had read can be older than what you did since, and telling a session that you did your part can't be taken back.
     const isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx);

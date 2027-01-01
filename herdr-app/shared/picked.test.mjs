@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 import { linesIn } from "./activity.js";
 
-const { changeSays, namedIn, picksNow, reportedIn, standsAt, workSays } = await loadMod("../shared/picked.js");
+const { askedBy, changeSays, namedIn, picksNow, reportedIn, standsAt, workSays } = await loadMod("../shared/picked.js");
 const AT = 1_800_000_000_000,
   S = 1000,
   MIN = 60 * S,
@@ -201,40 +201,127 @@ test("a request said to be live after the pick settles it, whenever it went live
   );
 });
 
-// Question 48 on 12/31: the view he picked was built on in two more rounds, and its line still said it was being worked on.
-test("a pick is done once the session its request was with has reported and gone, though nobody marked the request", () => {
-  const working = ask("working", { by: "house-plans", at: AT + MIN }),
-    line = (by, after) =>
-      JSON.stringify({
-        id: by,
-        closed: true,
-        by,
-        title: "Three houses are drawn",
-        at: new Date(AT + after).toISOString(),
-      }),
+// Question 48 on 12/31: the view he picked was built on, and its line still said so hours after he had picked the house that goes there. Another
+// session reported that it stopped halfway, and a report alone had its pick finished.
+test("a pick nobody marked is over once he has answered what its doc asked after its session's report, and not by the report", () => {
+  const doc = "/house.md",
+    working = ask("working", { by: "house-plans", at: AT + MIN, links: [doc] }),
+    report = (by, after, title = "Three houses are drawn") =>
+      JSON.stringify({ id: by, closed: true, by, title, at: new Date(AT + after).toISOString() }),
     reported = (...lines) => reportedIn(linesIn([lines.join("\n")])),
-    of = (reports, { isThere = false, isOn = () => false } = {}) =>
-      picksNow(
-        [pick(41, { by: "hq" })],
-        { from: AT - MIN, its: {} },
-        {
+    first = pick(41, { by: "hq", doc }),
+    next = (more = {}) => pick(43, { by: "hq", doc, at: AT + 80 * MIN, ...more }),
+    of = (reports, since = [], { isThere = false, isOn = () => false, beside = [] } = {}) => {
+      const at = {
           asks: [working],
           runOf: ({ by }) => (isThere || by === "hq" ? idle : null),
           runs: isOn,
           reported: reports,
           inSight: () => false,
-          now: AT + 2 * HOUR,
         },
-      ).picks.map((one) => [one.state, one.turns])[0];
-  assert.deepEqual(of(reported(line("House-plans", 40 * MIN))), ["done", false]);
-  assert.deepEqual(of(reported(line("house-plans", 40 * MIN)), { isThere: true }), ["working", false], "it can go on");
+        { kept } = picksNow([first], { from: AT - MIN, its: {} }, { ...at, askedIn: () => beside, now: AT + S }),
+        { picks } = picksNow([first, ...since], kept, { ...at, now: AT + 2 * HOUR });
+      return [picks[0].state, workSays(picks[0], "House plans")];
+    };
+  const drawn = reported(report("House-plans", 40 * MIN)),
+    rests = ["working", "Not finished yet"],
+    over = ["done", "Went on to your next pick"];
+  assert.deepEqual(of(drawn, [next()]), over);
+  assert.deepEqual(of(drawn), rests);
   assert.deepEqual(
-    of(reported(line("house-plans", 40 * MIN)), { isOn: () => true }),
-    ["working", true],
-    "in the cloud",
+    of(reported(report("house-plans", 40 * MIN, "Stopped halfway: two of the three parts aren't built"))),
+    rests,
   );
-  assert.deepEqual(of(reported(line("house-plans", 0))), ["working", false], "that report was of something before it");
-  assert.deepEqual(of(reported(line("other", 40 * MIN))), ["working", false]);
+  assert.deepEqual(
+    of(drawn, [next()], { beside: [43] }),
+    rests,
+    "it was asked beside the pick, so it can't have come of it",
+  );
+  assert.deepEqual(of(drawn, [next({ doc: "/other.md" })]), rests);
+  assert.deepEqual(of(drawn, [next({ back: true })]), rests, "sent back, so nothing is picked yet");
+  assert.deepEqual(of(drawn, [next({ at: AT + 30 * MIN })]), rests, "its session was still to report");
+  assert.deepEqual(of(drawn, [next()], { isThere: true }), rests, "it can go on");
+  assert.equal(of(drawn, [next()], { isOn: () => true })[0], "working", "in the cloud");
+  assert.deepEqual(of(drawn, [next()], { beside: null }), rests, "nobody knows what its doc asked by then");
+  const waits = ["working", "Not started yet"];
+  assert.deepEqual(of(reported(report("house-plans", 0)), [next()]), waits, "that report was of something before it");
+  assert.deepEqual(of(reported(report("other", 40 * MIN)), [next()]), waits);
+});
+
+test("a pick that left because its work went on comes back once another session has that work", () => {
+  const doc = "/house.md",
+    stopped = ask("working", { by: "house-plans", at: AT + MIN, links: [doc] }),
+    first = pick(41, { by: "hq", doc }),
+    next = pick(43, { by: "hq", doc, at: AT + 50 * MIN });
+  let kept = { from: AT - MIN, its: {} };
+  const see = (after, asks, place = "home") => {
+    const said = picksNow(after > 50 * MIN ? [first, next] : [first], kept, {
+      asks,
+      runOf: ({ by }) => (by === "hq" ? idle : null),
+      reported: new Map([["house-plans", AT + 40 * MIN]]),
+      askedIn: () => [41],
+      inSight: () => true,
+      place,
+      now: AT + after,
+    });
+    kept = JSON.parse(JSON.stringify(said.kept));
+    return said.picks.find(({ one }) => one.id === "41")?.state;
+  };
+  assert.equal(see(S, [stopped]), "working");
+  assert.equal(see(51 * MIN, [stopped]), "done");
+  assert.equal(see(51 * MIN + S, [stopped], "chat"), "done");
+  assert.equal(see(52 * MIN, [stopped], "chat"), undefined, "seen, so it's gone");
+  const goesOn = { ...stopped, by: "house-rooms", at: AT + 60 * MIN };
+  assert.equal(see(61 * MIN, [goesOn]), "working");
+  assert.equal(see(62 * MIN, [{ ...goesOn, stands: "live", at: AT + 62 * MIN }]), "done");
+});
+
+test("changing an answer from before a pick doesn't end it, and a doc nobody has read yet ends nothing", () => {
+  const doc = "/house.md",
+    first = pick(41, { by: "hq", doc }),
+    from = (id, after, more = {}) => pick(id, { by: "hq", doc, at: AT + after, ...more }),
+    of = (sources, since) => {
+      const at = {
+          asks: [ask("working", { by: "house-plans", at: AT + MIN, links: [doc] })],
+          runOf: ({ by }) => (by === "hq" ? idle : null),
+          reported: new Map([["house-plans", AT + 40 * MIN]]),
+          inSight: () => false,
+        },
+        { kept } = picksNow(
+          [first],
+          { from: AT - HOUR, its: {} },
+          {
+            ...at,
+            askedIn: (one) => askedBy(one, sources),
+            now: AT + S,
+          },
+        );
+      return picksNow([first, since], kept, { ...at, now: AT + HOUR }).picks.find(({ one }) => one.id === "41").state;
+    },
+    docs = [{ path: doc, questions: [{ id: "44" }] }],
+    later = from(40, 50 * MIN);
+  assert.equal(of({ docs, heard: [first, from(39, -MIN)] }, later), "done", "one it hadn't asked yet");
+  assert.equal(of({ docs, heard: [first, from(40, -MIN)] }, later), "working");
+  assert.equal(of({ docs, heard: [first, from(40, -MIN, { back: true, pick: undefined })] }, later), "working");
+  assert.equal(of({ docs, heard: [first] }, from(44, 50 * MIN)), "working", "open beside it in the doc");
+  assert.equal(of({ docs, heard: [first], board: [{ number: "45", doc }] }, from(45, 50 * MIN)), "working");
+  assert.equal(of({ docs: undefined, heard: [first] }, later), "working");
+  assert.equal(of({ docs, heard: undefined }, later), "working");
+});
+
+test("a request HQ has isn't begun by HQ's own report", () => {
+  const { picks } = picksNow(
+    [pick(41, { by: "hq" })],
+    { from: AT - MIN, its: {} },
+    {
+      asks: [ask("working", { by: "hq" })],
+      runOf: () => idle,
+      reported: new Map([["hq", AT + MIN]]),
+      inSight: () => false,
+      now: AT + HOUR,
+    },
+  );
+  assert.equal(workSays(picks[0], "HQ"), "Not started yet");
 });
 
 test("a pick with more than one request goes by the one that's worked on, then by one still to do", () => {

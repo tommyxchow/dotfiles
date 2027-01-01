@@ -46,7 +46,7 @@ export function shownPick({ one, state, says, turns = false, began, isSent }, wh
     question: String(one.id ?? one.key),
     // What can't be undone only takes your words.
     change: can ? (isFinal(one) ? "Add a comment" : "Change your pick") : null,
-    tip: changeSays({ one, state, began }, who) || null,
+    tip: changeSays({ one, state, says, began }, who) || null,
   };
 }
 // The line it's in.
