@@ -152,3 +152,17 @@ refused() {
 
 # The turn that asked has ended by now, which is the fourth.
 now() { [ "$(<"$tmp/turn")" != 3 ] || echo 4 >"$tmp/turn"; printf '%s\n' 7-1 "$tmp/talk.jsonl" 2026-06-01T00:00:00 >"$state/restarting"; bash "$tmp/hq/restart.sh" --now 7-1 t1 20 3 "$@" >/dev/null 2>&1; code=$?; }
+
+# The sleep of the OpenCode cases, during which someone closes it by hand or another program takes the shell.
+closing_by_hand() {
+  sleep() {
+    case "$1" in 1 | 2 | 0.4) echo $(($(cat "$FAKE/clock" 2>/dev/null || echo 0) + 60)) >"$FAKE/clock" ;; 0.2) command sleep 0.1 ;; esac
+    if [ -f "$FAKE/close-by-hand" ]; then
+      rm "$FAKE/close-by-hand"
+      echo 10 >"$FAKE/pid"
+      : >"$FAKE/blink"
+    fi
+    if [ -f "$FAKE/shell-moved" ]; then echo 40 >"$FAKE/pid"; fi
+  }
+  export -f sleep
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh, with untouched.sh and inbox-check.sh. Run with bash. The rest of them are in hq-wait-stops.test.sh.
-parts="one-run idle"
+parts="one-run holds idle crashed"
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 
 if [ "$1" = one-run ]; then
@@ -79,6 +79,9 @@ wait "$wrapper" 2>/dev/null
 [ "$(cat "$state/awake" 2>/dev/null)" = "1 work" ] || { echo "FAIL  a stopped wait removed a later wait's hold"; failed=1; }
 
 
+fi
+
+if [ "$1" = holds ]; then
 # While a child works the computer is held awake, and for the gap after. hold-awake.test.sh tries the holder itself.
 reset
 hold="$state/awake"
@@ -227,6 +230,9 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a wait started with no child working returns at once" 0 "^reason: idle$" "$code" "$out"
 [ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the idle return took $(($(date +%s) - start))s"; failed=1; }
 
+fi
+
+if [ "$1" = crashed ]; then
 # The last worker crashed before this run, so hc ls no longer lists it, and
 # only hc still has the news.
 reset
