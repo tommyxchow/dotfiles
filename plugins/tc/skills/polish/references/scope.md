@@ -5,13 +5,13 @@ Shared by `polish` and `review`. The calling skill parses its own scope keyword 
 Build the pool from two sources:
 
 - **Source A — git changes** in the CWD repo, as the table defines them.
-- **Source B — session-edited files**, meaning files changed with Edit/Write in this conversation in any repo, **except when scope is `branch`**. Use their absolute paths, and don't `git diff` them.
+- **Source B — session-edited files**, meaning files changed with Edit/Write in this conversation in any repo, for the default scope and `all`. Use their absolute paths, and don't `git diff` them.
 
 | Scope | Source A | Source B | Untracked |
 |---|---|---|---|
 | *(default)* | dirty vs HEAD (`git diff HEAD` if staged exists, else `git diff`) | include | include via `git status` |
-| `unstaged` | `git diff` | include | include |
-| `staged` | `git diff --cached` | include | no |
+| `unstaged` | `git diff` | **exclude** | include |
+| `staged` | `git diff --cached`, read as staged (`git show :<path>`) where the file on disk differs | **exclude** | no |
 | `branch` | committed range only: `<base>...HEAD`, with the base established below | **exclude** | **exclude** |
 | `all` | same range as `branch` **+** dirty vs HEAD (`git diff HEAD` so staged+unstaged are included) | include | include |
 
