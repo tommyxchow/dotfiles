@@ -356,8 +356,10 @@ function linkTarget(at) {
   }
 }
 function backupName(target) {
-  for (const { tree, branch } of PARTS) {
-    const file = path.relative(tree, target).split(path.sep).join("/");
+  // The target is resolved. Resolve the root too: a home can have two
+  // paths, for example through a junction or a Windows short name.
+  for (const { tree, branch } of PARTS_HERE()) {
+    const file = path.relative(fs.realpathSync.native(tree), target).split(path.sep).join("/");
     if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) continue;
     if (branch !== "state" || !file || STATE.some((root) => touches(root, file)))
       return file ? `${branch}/${file}` : branch;

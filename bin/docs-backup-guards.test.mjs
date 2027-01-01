@@ -139,6 +139,26 @@ test("a listed junction into another backed-up folder asks for the real path", (
   assert.doesNotMatch(c.everything(), /new private text/);
 });
 
+test("a home reached through a junction still recognizes links back into the backup", (t) => {
+  const c = computer(t);
+  const home = path.dirname(c.docs),
+    alias = `${home}-alias`;
+  fs.symlinkSync(home, alias, "junction");
+  c.env.HOME = c.env.USERPROFILE = alias;
+  c.doc("priv/a.md", "old");
+  list(c, "docs/priv");
+  sent(c);
+  const old = path.join(c.docs, "priv"),
+    real = path.join(c.docs, "new");
+  fs.renameSync(old, real);
+  fs.symlinkSync(real, old, "junction");
+  c.doc("priv/b.md", "new private text");
+  const r = c.run("send");
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /real path/);
+  assert.doesNotMatch(c.everything(), /new private text/);
+});
+
 test("a list cut off at a line end protects the omitted file through one successful send", (t) => {
   const c = computer(t);
   c.doc("a.md", "private a");
