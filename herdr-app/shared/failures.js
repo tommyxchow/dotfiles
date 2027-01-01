@@ -191,11 +191,15 @@ function noFix(failure, now) {
   return null;
 }
 
+// Activity records the agent's session id, or the terminal address for a plain shell.
+export const inPushSession = (k, session) => (k.labels?.["tc.session"] || k.address) === session;
+
 // The same for an entry of the activity log, a stretch of pushes to a main branch that none has passed since, or null for any other.
 // `address` is its session's, while that runs.
 export function failureIn(entry, address = null) {
   const runs = (entry.newest?.links ?? []).filter((link) => /\/actions\/runs\/\d+/.test(link));
   if (entry.kind !== "wrong" || entry.fixed || !entry.id.startsWith("failed-") || !runs.length) return null;
+  const session = entry.newest.session;
   return {
     runs,
     url: runs.at(-1),
@@ -209,7 +213,13 @@ export function failureIn(entry, address = null) {
     number: null,
     where: [],
     by: entry.by ? [entry.by] : [],
-    from: address ? [address] : [],
+    from: session
+      ? terminals()
+          .filter((k) => k.state === "live" && k.program?.agent && inPushSession(k, session))
+          .map((k) => k.address)
+      : address
+        ? [address]
+        : [],
     testing: runs.some((run) => (toldKept(TESTING) ?? []).includes(run)),
   };
 }

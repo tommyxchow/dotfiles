@@ -585,6 +585,27 @@ test("the log says which branch failed and which runs are the newest push's, whi
   assert.equal(failureIn(entry).repo, "App", "as the rest of the pages spell it");
 });
 
+test("a log card uses the push session after a rename, even if someone else has the old name", () => {
+  const [entry] = entriesIn([
+    JSON.stringify({
+      id: "push-original",
+      title: "Navigation",
+      at: "2026-12-24T08:13:00Z",
+      push: "failed",
+      branch: "main",
+      repo: "app",
+      by: "old",
+      session: "original",
+      links: [RUN],
+    }),
+  ]);
+  const other = live("t2", "old", "working", { labels: { "tc.session": "unrelated" } });
+  start({ terminals: [live("t1", "new", "working", { labels: { "tc.session": "original" } }), other] });
+  assert.equal(takerOf(failureIn(entry, "t2")).address, "t1");
+  start({ terminals: [other] });
+  assert.equal(takerOf(failureIn(entry, "t2")).address, null);
+});
+
 test("the words hold for a pull request, a cancelled run and one with no reason", () => {
   assert.equal(
     whatFailed(failure({ where: ["Mac", "Windows"], branch: "me/nav" })),

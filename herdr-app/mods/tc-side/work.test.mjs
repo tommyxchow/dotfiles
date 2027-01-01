@@ -21,7 +21,7 @@ const { stateColor } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
   { storiesOf, storiesSoon } = await loadMod("../shared/stories.js"),
   { dress } = await loadMod("../shared/look.js"),
-  { linesIn } = await import("../../shared/activity.js"),
+  { entriesIn, linesIn } = await import("../../shared/activity.js"),
   { clock } = await import("../../shared/format.js"),
   { setStill } = await import("../../shared/motion.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
@@ -430,6 +430,89 @@ test("a row that isn't drawn with the list each time still says when it goes qui
   assert.equal(looks(""), before);
 });
 
+// Use Activity's real grouping: one failure can span several pushes.
+function failedPushes(...pushes) {
+  return entriesIn([
+    pushes
+      .map(({ by, url, session }, i) =>
+        JSON.stringify({
+          id: `push-${i}`,
+          push: "failed",
+          repo: "app",
+          branch: "main",
+          by,
+          session,
+          title: `change ${i}`,
+          at: new Date(Date.now() - (pushes.length - i) * 1000).toISOString(),
+          links: [url],
+        }),
+      )
+      .join("\n"),
+  ]);
+}
+
+test("two consecutive failures in separate worktrees keep each pusher on their own run", async () => {
+  const a = push("nav", "failed"),
+    b = push("other", "failed"),
+    log = failedPushes({ by: "nav", url: a.url }, { by: "other", url: b.url }),
+    { side } = await sidebar({ workers: [worker("nav", { status: "working" }), worker("other")], log }),
+    running = new Map(host.state.terminals.map((k) => [k.address, k]));
+  assert.equal(log.length, 1);
+  assert.deepEqual(log[0].links, [a.url, b.url]);
+  for (const { sha, url } of [a, b]) {
+    const row = { id: sha, url, whose: [sha], failure: { url } };
+    side.agents.work.signed(row, running);
+    assert.deepEqual(row.failure.from, [sha]);
+  }
+});
+
+test("a later close linking a run cannot replace its cached pusher", async () => {
+  const { url } = push("nav", "failed"),
+    { side } = await sidebar({ workers: [worker("nav"), worker("other", { status: "working" })] }),
+    { work } = side.agents,
+    running = new Map(host.state.terminals.map((k) => [k.address, k])),
+    row = { id: "nav", url, whose: ["nav"], failure: { url } };
+  work.signed(row, running);
+  row.whose.push("other");
+  Object.defineProperty(work, "log", {
+    value: { entries: [{ id: "close-other", kind: "shipped", by: "other", links: [url] }] },
+  });
+  work.signed(row, running);
+  assert.deepEqual([row.failure.from, work.pushed.get(row.id)], [["nav"], "nav"]);
+});
+
+test("a push with no name stays with the session after it gets a title", async () => {
+  const { url } = push("nav", "failed"),
+    log = failedPushes({ by: "", session: "original", url }),
+    { side } = await sidebar({
+      workers: [worker("nav", { labels: { "tc.session": "original" } }), worker("other", { status: "working" })],
+      log,
+    }),
+    running = new Map(host.state.terminals.map((k) => [k.address, k])),
+    row = { id: "nav", url, whose: ["nav", "other"], failure: { url } };
+  side.agents.work.signed(row, running);
+  assert.deepEqual(row.failure.from, ["nav"]);
+});
+
+test("a retitled pusher is found by session, even with a busy namesake in the folder", async () => {
+  const { url } = push("nav", "failed"),
+    log = failedPushes({ by: "untitled", session: "original", url }),
+    { side } = await sidebar({
+      workers: [
+        worker("nav", { labels: { "tc.session": "original" } }),
+        worker("untitled", { status: "working", labels: { "tc.session": "different" } }),
+      ],
+      log,
+    }),
+    running = new Map(host.state.terminals.map((k) => [k.address, k])),
+    row = { id: "nav", url, whose: ["nav", "untitled"], failure: { url } };
+  side.agents.work.signed(row, running);
+  assert.deepEqual([row.failure.from, row.failure.by], [["nav"], ["nav"]]);
+  running.delete("nav");
+  side.agents.work.signed(row, running);
+  assert.deepEqual(row.failure.from, []);
+});
+
 test("a failed push in HQ's folder is said to be who pushed it's, also once that has closed", async () => {
   const at = Date.now(),
     failed = push("shared", "failed", { at }),
@@ -437,7 +520,7 @@ test("a failed push in HQ's folder is said to be who pushed it's, also once that
       terminals: [{ ...hq, ...LEFT }],
       folders: { hq: { made: [["shared", at / 1000]] } },
       pushes: [failed],
-      log: [{ id: "failed-1", at, kind: "wrong", title: "x", by: "nav", links: [failed.url] }],
+      log: failedPushes({ by: "nav", url: failed.url }),
     });
   const { failure } = side.agents.work.look(new Set(["hq"])) ?? side.agents.work.all.find(({ row }) => row.failure).row;
   assert.deepEqual([failure.by, failure.from], [["nav"], []]);
@@ -461,7 +544,7 @@ test("a busy bystander cannot claim another session's failed push", async () => 
   assert.equal(whoHas(failure).says, "Nobody's on it");
   assert.notEqual(takerOf(failure).address, "other");
   sign(["other"]);
-  Object.defineProperty(work, "log", { value: { entries: [{ by: "nav", links: [url] }] } });
+  Object.defineProperty(work, "log", { value: { entries: failedPushes({ by: "nav", url }) } });
   assert.deepEqual(sign(["nav", "other"]), [["nav"], ["nav"]]);
   assert.deepEqual(sign(["other"]), [["nav"], []], "the pusher has closed");
 });
@@ -481,7 +564,7 @@ test("a failed push nobody is known for yet isn't put down to HQ for good", asyn
       return row.failure.by;
     };
   assert.deepEqual(by(), ["hq"]);
-  Object.defineProperty(work, "log", { value: { entries: [{ by: "nav", links: [failed.url] }] } });
+  Object.defineProperty(work, "log", { value: { entries: failedPushes({ by: "nav", url: failed.url }) } });
   assert.deepEqual(by(), ["nav"], "once the log is read");
 });
 
@@ -508,11 +591,14 @@ test("whose failed runs are is looked up in the log once, until it grows", async
   let reads = 0;
   const entry = (by, links) => ({
       by,
-      kind: "pushed",
+      id: `failed-${by}`,
+      kind: "wrong",
       at: 1,
-      get links() {
-        reads++;
-        return links;
+      newest: {
+        get links() {
+          reads++;
+          return links;
+        },
       },
     }),
     log = { entries: [entry("newest", ["https://ci/a"]), entry("older", ["https://ci/a", "https://ci/b"])] },

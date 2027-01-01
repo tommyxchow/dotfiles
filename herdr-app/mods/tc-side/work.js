@@ -1,7 +1,7 @@
 // Whose work is whose, and how far along: what joins the pipeline (pipeline.js), the plans Docs found and the
 // activity log to one agent, for its row and its card.
 
-import { whoHas } from "./shared/failures.js";
+import { inPushSession, whoHas } from "./shared/failures.js";
 import { hc, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { isAgent } from "./shared/sessions.js";
@@ -156,14 +156,17 @@ export function ofToday(entries, now = Date.now()) {
   return list;
 }
 
-// Who each run in the log is by, from the newest entry with a link to it, listed once for each such list of entries: going through all of
-// it for every failed run nobody was known for took 4 of the 24ms of a draw.
+// A failure links every run since the last pass, but names only the newest
+// push's author. A close can mention a run without having pushed it.
 const authors = new WeakMap();
 function byRun(entries) {
   let runs = authors.get(entries);
   if (!runs) {
     runs = new Map();
-    for (const { by, links } of entries) for (const url of links ?? []) if (!runs.has(url)) runs.set(url, by);
+    for (const entry of entries) {
+      if (entry.kind !== "wrong" || !entry.id.startsWith("failed-")) continue;
+      for (const url of entry.newest?.links ?? []) if (!runs.has(url)) runs.set(url, entry);
+    }
     authors.set(entries, runs);
   }
   return runs;
@@ -206,12 +209,20 @@ export class Work {
     if (!row.url) return;
     const all = (row.whose ?? []).filter((at) => running.has(at)),
       others = all.filter((at) => !isHq(running.get(at))),
-      known = (row.failure && byRun(this.log.entries).get(row.failure.url)) || this.pushed.get(row.id),
-      from = known ? all.filter((at) => nameOf(running.get(at)) === known) : others.length ? others : all,
+      push = row.failure && byRun(this.log.entries).get(row.failure.url),
+      session = push?.newest.session,
+      known = push?.by || this.pushed.get(row.id),
+      from = session
+        ? all.filter((at) => inPushSession(running.get(at), session))
+        : known
+          ? all.filter((at) => nameOf(running.get(at)) === known)
+          : others.length
+            ? others
+            : all,
       own = from.filter((at) => !from.includes(running.get(at).parent)),
       names = own.map((at) => nameOf(running.get(at)));
-    // HQ is only a guess while nobody is known, and one that's kept would win over the log.
-    if (own.length === 1 && names[0] && (known || others.length) && this.pushed.get(row.id) !== names[0]) {
+    // Don't remember HQ merely because it was the only session in the folder.
+    if (own.length === 1 && names[0] && (session || known || others.length) && this.pushed.get(row.id) !== names[0]) {
       this.pushed.delete(row.id);
       this.pushed.set(row.id, names[0]);
       if (this.persist) localStorage.setItem(PUSHED, JSON.stringify([...this.pushed].slice(-PUSHED_MOST)));

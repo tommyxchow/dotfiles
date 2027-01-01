@@ -90,6 +90,9 @@ const RUNS = [
   "The upload\nand the review are still running.",
   "The rewrite left programs running after a short suite.",
   "The worker tests and the preview server are still running.",
+  "Installation is still waiting for your Herdr window to close.",
+  "Installation is waiting for the window to close.",
+  "Nothing else is running, and installation is waiting for your Herdr window to close.",
   "Installation is still waiting for your Herdr window to close. The watcher runs until 9am.",
   // A heading or a label above it isn't part of it.
   ...[
@@ -111,7 +114,6 @@ const NOTHING = [
   "GitHub’s affected-file check is running.",
   "The worker tests are still running.",
   "[Windows CI](https://example.org/run) is still pending.",
-  "Installation is still waiting for your Herdr window to close.",
   "The seven recovery trials and corrected GitHub check are still running.",
   "The tests are still running in CI.",
   "CI is still running on the PR.",
