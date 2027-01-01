@@ -448,7 +448,8 @@ want=" all "
 [ "$screen" != 1 ] || want="$want screen "
 if [ -n "$report" ]; then want="$want report "; else want="$want build "; fi
 if [ -n "$opencode" ]; then
-  if [ -n "$report" ]; then want="$want opencode-report "; else want="$want opencode "; fi
+  want="$want opencode-note "
+  [ -n "$report" ] || want="$want opencode "
   when="Once HQ says it's reviewed and its findings are fixed, "
 else
   want="$want claude "
@@ -510,15 +511,16 @@ while IFS= read -r line || [ -n "$line" ]; do
   esac
 done <"$here/brief-words.md"
 while [[ $words = *$'\n' ]]; do words=${words%$'\n'}; done
-hq=$HC_TERMINAL_ID
-[ -n "$hq" ] || hq="HQ's terminal"
+note="$here/note.mjs"
+[ -z "$windows" ] || note=$(cygpath -m "$note")
 # A & in a value would stand for the blank itself (bash 5.2).
 shopt -u patsub_replacement 2>/dev/null
 words=${words//\{doc\}/"~/docs/$subject/$doc_name"}
 words=${words//\{about\}/$about}
 words=${words//\{others\}/$others}
 words=${words//\{when\}/$when}
-words=${words//\{hq\}/$hq}
+words=${words//\{note\}/$note}
+words=${words//\{name\}/$name}
 # Count the task before adding the standing instructions. Only the count
 # and the first line of the goal go to the timing recorder.
 parts=0 bullets=0

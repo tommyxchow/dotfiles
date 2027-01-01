@@ -31,23 +31,24 @@ rm -f "$HOME/.local/state/hq/builders.md" "$tmp/oc.create"
 start --in "$tmp/app" --opencode maker/model-x mini "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [ -z "$ran" ] && [ ! -e "$tmp/oc.create" ] || fail "without builders.md there is no OpenCode worker: $code $said"
 : >"$HOME/.local/state/hq/builders.md"
-HC_TERMINAL_ID=t77 start --report-only --in "$tmp/app" --opencode maker/model-x findings "$tmp/brief.md" medium g
+start --report-only --in "$tmp/app" --opencode maker/model-x findings "$tmp/brief.md" medium g
 text=$(jq -r .text "$tmp/oc.prompt")
-[[ "$code" = 0 && "$text" = *"Report only"*"hc send t77"* ]] || fail "an OpenCode report can still reach HQ: $said"
+[[ "$code" = 0 && "$text" = *"Report only"*'note.mjs" findings <kind>'* ]] || fail "an OpenCode report can still reach HQ: $said"
 [[ "$text" = *"git worktree add --detach"*"never a clone"*"undo your edits"* ]] || fail "an OpenCode report gets the scratch worktree instructions"
 case "${text//<commit>/}" in *"Build what"* | *"commit"* | *"push"*) fail "OpenCode gets no instruction to ship a report" ;; esac
 rm -f "$tmp/oc.prompt" "$tmp/oc.create"
 start --in "$tmp/app" --opencode model-x mini "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [ -z "$ran" ] || fail "a model is named with its provider: $code $said"
 touch "$tmp/delayed"
-HC_TERMINAL_ID=t77 start --opencode maker/model-x mini "$tmp/brief.md" medium "The menu opens"
+start --opencode maker/model-x mini "$tmp/brief.md" medium "The menu opens"
 [ "$code" = 0 ] && [ "$(printf '%s\n' "$said" | tail -1)" = t9 ] || fail "an OpenCode worker starts: $code $said"
 [[ "$said" = *ses_1* ]] || fail "HQ is told the session id: $said"
 jq -e '.model == {providerID: "maker", id: "model-x", variant: "medium"} and (.location.directory | endswith("me-mini"))' "$tmp/oc.create" >/dev/null || fail "its session: $(cat "$tmp/oc.create")"
 text=$(jq -r .text "$tmp/oc.prompt")
 [[ "$text" = '<hc from="hq">'*'Goal: do "it" for $5.'*"/usr/bin stays"*"</hc>" ]] || fail "its brief is HQ's words, as typed: $text"
 [[ "$text" = *"commit and stop without a review or push"*"Once HQ says it's reviewed and its findings are fixed, this prompt is your authority"* ]] || fail "it stops for the review, and pushes after: $text"
-case "$text" in *"hc send t77"*) ;; *) fail "it reports to HQ's terminal: $text" ;; esac
+told=$(sed -n 's/.*`node "\([^"]*\)" mini <kind> "<note>"`.*/\1/p' <<<"$text")
+[ -f "$told" ] || fail "it's given the script that takes its notes, by a path that's there: $text"
 case "$text" in *"Push each"* | *"final review"* | *"never type into HQ"*) fail "nothing tells OpenCode to push before the review, or not to report: $text" ;; esac
 case "$text" in *'wait-for --job'* | *"Question and plan tools"*) fail "it gets OpenCode's words, not Claude's: $text" ;; esac
 [[ "$ran" = *mini*-s*ses_1* && "$ran" = *'OPENCODE_CLI_CONFIG_CONTENT={"mini":{"tools":"show"}}'* ]] || fail "it opens in Mini with tool calls shown: $ran"

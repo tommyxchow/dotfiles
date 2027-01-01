@@ -50,13 +50,15 @@ Start what can run side by side in the same turn: the tests, your look, and on t
 
 Your chat is cached for five minutes. While tests, an install or a helper you started still runs and you have nothing else to do, don't end your turn: run `wait-for --job` in the Bash tool with a timeout of 300000, and again until that job's notice arrives. If it will run well past an hour, write your plan and stop instead. Once you've sent your close, don't check in.
 
-## opencode-report
-
-Send blockers with `hc send {hq} "<note>"`.
-
 ## opencode
 
-Finish unblocked work. Report each result and check once. Test costly failures, extending a test first. When checks pass, commit and stop without a review or push. HQ sends findings. After review, name the reviewer in `Checked:`. Send blockers with `hc send {hq} "<note>"`.
+Finish unblocked work. Report each result and check once. Test costly failures, extending a test first. When checks pass, commit and stop without a review or push. HQ sends findings. After review, name the reviewer in `Checked:`. Leave `before-push/*` branches alone: they clear by themselves.
+
+## opencode-note
+
+Reach HQ before your close only with `node "{note}" {name} <kind> "<note>"`, never `hc send`. `blocked`, `question`, `failed` and `ready`, for what HQ has to install or have read, wake HQ at once, so use them only when it has to act. `progress` waits for its next news round.
+
+Wait for your own checks inside the turn, in the foreground with a shell timeout of 600000, and never end a turn to wait for one.
 
 ## opencode-ci
 

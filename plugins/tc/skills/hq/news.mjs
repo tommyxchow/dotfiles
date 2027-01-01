@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// For hq, after each piece of news: what its ended waits said, every close it hasn't read, who isn't working, main's last check, what's
+// For hq, after each piece of news: what its ended waits said, every close and worker's note (note.mjs) it hasn't read, who isn't working, main's last check, what's
 // installed, and the time. HQ typed these as one long line of commands about 1,200 times in the week to 2027-01-01.
 //
 //   news.mjs                          all of that. A close moves to closes/seen/ only once it's printed whole
@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { replaceFile } from "../../../../bin/replace-file.mjs";
 import { locked } from "../../../../herdr-app/mods/tc-side/owner-lock.mjs";
 import { clock } from "../../../../herdr-app/shared/format.js";
+import { noteOf, notesIn } from "./note.mjs";
 
 // Claude Code shows 30,000 characters of a command and cuts the rest off. This leaves room for what else is printed.
 const ALL = 27_000,
@@ -105,6 +106,49 @@ export async function readCloses(folder, print, now = Date.now(), room = ALL) {
     file(folder, name, claimed);
   }
   if (left) await print(`${left} more ${left === 1 ? "close waits" : "closes wait"}: run news.mjs again.\n`);
+  return room;
+}
+
+// The notes of OpenCode workers, oldest first, each filed once it's printed. One that was typed to HQ already is a line to compare, since a
+// restart can have lost it. `urgent` are those that should have been typed and couldn't be.
+const LINE = 160,
+  NOTES_KEPT_MS = 7 * 864e5;
+export async function readNotes(folder, print, { urgent = false, room = ALL } = {}) {
+  const notes = fs.existsSync(folder) ? fs.readdirSync(folder).map(noteOf).filter(Boolean) : [],
+    its = notes.filter((one) => one.isUrgent === urgent).sort((a, b) => a.at - b.at);
+  for (const [i, { file, at, who, kind, isSent }] of its.entries()) {
+    const seen = path.join(folder, "seen", file),
+      text = textOf(path.join(folder, file));
+    if (text === null) continue; // It was marked as typed just now, so the next look has it under that name.
+    const line = text.replace(/\s+/g, " "),
+      where = `the rest is in ${seen.replaceAll("\\", "/")}`;
+    const said = isSent
+      ? `Typed to you at ${clock(at)} by ${who}, ${kind}: ${line.length > LINE ? `${line.slice(0, LINE)}… (${where})` : line}\n`
+      : `== ${who}, ${kind}, ${clock(at)}\n${text.length > MOST ? `${text.slice(0, MOST)}…\n(${where})` : text}\n\n`;
+    if (said.length > room) {
+      await print(`${its.length - i} more of the workers' notes: run news.mjs again.\n`);
+      return 0;
+    }
+    await print(said);
+    room -= said.length;
+    fs.mkdirSync(path.dirname(seen), { recursive: true });
+    try {
+      fs.utimesSync(path.join(folder, file), new Date(), new Date()); // When it was read, for clearNotes.
+      replaceFile(path.join(folder, file), seen);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error; // It was typed while this printed it, so it's told once more.
+    }
+  }
+  return room;
+}
+// Read ones go after a week, and so does what a worker that was killed left half written.
+export function clearNotes(folder, now = Date.now()) {
+  for (const dir of [folder, path.join(folder, "seen")])
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (dir === folder && !name.startsWith(".")) continue;
+      const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+      if (stat?.isFile() && now - stat.mtimeMs > NOTES_KEPT_MS) fs.rmSync(path.join(dir, name), { force: true });
+    }
 }
 
 // One HQ read from its file. It's filed only while it's as long as the one that was read.
@@ -268,8 +312,13 @@ async function main(args) {
   const who = await asksWho,
     names = new Map((who?.terminals ?? []).map((one) => [one.address, `${one.name ?? "no name"} (${one.address})`]));
   fs.mkdirSync(state, { recursive: true });
-  const room = await readWaits(state, print, (address) => names.get(address) ?? address);
-  await readCloses(closes, print, Date.now(), room);
+  // What needs HQ comes first, and progress last, since there can be a lot of it.
+  const notes = notesIn(home);
+  let room = await readNotes(notes, print, { urgent: true });
+  room = await readWaits(state, print, (address) => names.get(address) ?? address, room);
+  room = await readCloses(closes, print, Date.now(), room);
+  await readNotes(notes, print, { room });
+  clearNotes(notes);
   await print(
     `${[who ? whoRests(who.terminals, process.env.HC_TERMINAL_ID) : "hc didn't answer, so who works isn't known.", await asksMain, `It's ${clock(Date.now())}.`].filter(Boolean).join("\n")}\n`,
   );

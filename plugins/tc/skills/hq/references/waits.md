@@ -1,6 +1,6 @@
 # When a wait returns
 
-**Run `node <this skill's folder>/news.mjs` first, never through `head` or `cut`.** It prints what the ended waits said, each unread close, who isn't working, main's check, what's installed and the time, and files a close in `closes/seen/` only once it's printed whole. So don't read those by hand.
+**Run `node <this skill's folder>/news.mjs` first, never through `head` or `cut`.** It prints what the ended waits said, each unread close and worker's note, who isn't working, main's check, what's installed and the time, and files a close in `closes/seen/` only once it's printed whole. So don't read those by hand.
 
 Don't stop a wait without need, since a stopped one takes the next worker's news for up to five minutes, and don't poll with `hc read`.
 
