@@ -109,3 +109,5 @@ jobs:
       - run: .github/run-tests.sh node $((9 - ${{ matrix.part }}))/8
         if: ${{ !cancelled() }}
         timeout-minutes: 14
+        env:
+          BEFORE: ${{ github.event.before }}
