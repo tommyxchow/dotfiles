@@ -904,28 +904,39 @@ test("what a panel had begun to work out as it closed is done by another", async
   assert.equal(two.entries.length, 2);
 });
 
-test("a log that can't be read says so until it can, and one that was never written is only empty", async () => {
+test("a log that can't be read says so until it can, and one that was never written is only empty", async (t) => {
   const { ActivityLog, folder } = await logs([]);
+  // Even an empty log can yield to the window on a busy runner.
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => (clock += 9));
   let drawn = 0;
-  const cx = { notify: () => void drawn++, spawn() {}, sleep: () => new Promise(() => {}) },
-    looked = async (one) => {
-      for (let i = 0; i < 500 && !one.ready && !one.failed; i++) await new Promise((go) => setTimeout(go, 10));
-    },
-    log = new ActivityLog(3);
+  const watch = (log) => {
+    const ready = Promise.withResolvers(),
+      failed = Promise.withResolvers();
+    log.watch({
+      notify() {
+        drawn++;
+        if (log.failed) failed.resolve();
+        else if (log.ready) ready.resolve();
+      },
+      spawn() {},
+      sleep: soon,
+    });
+    return { ready: ready.promise, failed: failed.promise };
+  };
+  const log = new ActivityLog(3);
   rmSync(folder, { recursive: true });
-  log.watch(cx);
-  await looked(log);
+  await watch(log).ready;
   assert.deepEqual([log.ready, log.failed], [true, false], "none was ever written");
   writeFileSync(folder, "not a folder");
-  const other = new ActivityLog(3);
-  other.watch(cx);
-  await looked(other);
+  const other = new ActivityLog(3),
+    seen = watch(other);
+  await seen.failed;
   assert.deepEqual([other.ready, other.failed], [false, true]);
   rmSync(folder);
   mkdirSync(folder);
   drawn = 0;
-  other.watch(cx);
-  for (let i = 0; i < 500 && other.failed; i++) await new Promise((go) => setTimeout(go, 10));
+  await seen.ready;
   assert.deepEqual([other.ready, other.failed], [true, false]);
   assert.ok(drawn > 0);
 });
