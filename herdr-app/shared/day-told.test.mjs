@@ -215,10 +215,22 @@ test("a decision has its question, and failed checks are one line however many",
     ]);
   const decided = all(told).find(({ kind }) => kind === "decided");
   assert.deepEqual([decided.title, decided.asked], ["The green one", "Cart: which button?"]);
-  const wrong = all(told).filter(({ title }) => title.startsWith("Checks failed"));
+  const failed = (it) =>
+    all(it)
+      .filter(({ title }) => title.startsWith("Checks failed"))
+      .map(({ kind, title, says = "" }) => [kind, title, says]);
   assert.deepEqual(
-    wrong.map(({ kind, title }) => [kind, title]),
-    [["wrong", "Checks failed on 3 pushes in shop"]],
+    failed(told),
+    [["wrong", "Checks failed on the last 2 pushes in shop", "Earlier ones pass now."]],
+    "only what's still wrong is counted as that",
+  );
+  assert.deepEqual(failed(day([push(1, "passed", 10), push(2, "failed", 11)])), [
+    ["wrong", "Checks failed on the last push in shop", ""],
+  ]);
+  assert.deepEqual(
+    failed(day([push(1, "failed", 10), push(2, "failed", 11), push(3, "passed", 12)])),
+    [],
+    "once it all passes that's no news",
   );
 });
 

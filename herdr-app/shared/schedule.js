@@ -158,14 +158,19 @@ export function nextUp({ lines }, { night, live, isFull = false }) {
 
 // ---- how it's told
 
+// Words that are written as a line of their own, in the middle of one. Only a word that can't be a name loses its capital.
+const midway = (says) =>
+  says?.replace(/^(?:An?|The|Every\w*|All|Your|Each|This|That|One|Two|Some|Any|What|When)(?= )/, (word) =>
+    word.toLowerCase(),
+  );
 // `isForHq` is for HQ's own list. Everywhere else an appointment only HQ has to know of keeps its words to itself.
 export function waitSays({ waits }, lines, isForHq = false) {
   if (!waits) return "";
   if (waits.on === "you") return waits.says ? `Waits on you: ${waits.says}` : "Waits on you";
-  if (waits.on === "else") return `Waits for ${waits.says}`;
+  if (waits.on === "else") return `Waits for ${midway(waits.says)}`;
   const its = lines.find(({ name }) => name === waits.job);
   if (!waits.says && its?.own && !isForHq) return "After something else";
-  return waits.says || its ? `After ${waits.says || `“${its.says}”`}` : "";
+  return waits.says || its ? `After ${waits.says ? midway(waits.says) : `“${its.says}”`}` : "";
 }
 // What a line has under it: what it waits for, and why it moved.
 function underOf(line, lines) {

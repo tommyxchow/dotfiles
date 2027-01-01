@@ -15,6 +15,7 @@ import {
   roadmapWith,
   scheduleIn,
   timeOf,
+  waitSays,
   workOf,
 } from "./schedule.js";
 
@@ -205,6 +206,12 @@ test("Today has what waits on you first, five lines of each part, and counts the
     ),
     told = comingOf(its, { now: at(15) });
   assert.deepEqual(told.today[0], { id: "place", says: "Do place", under: "Waits on you: pick one", yours: true });
+  const under = (on, says) => waitSays({ waits: { on, says } }, []);
+  assert.equal(under("else", "The backup fix to land"), "Waits for the backup fix to land");
+  assert.equal(under("else", "Everything else tonight"), "Waits for everything else tonight");
+  assert.equal(under("job", "Your last look"), "After your last look");
+  for (const name of ["Chrome's next release", "Today's final polish", "CI on main", "A/B numbers"])
+    assert.equal(under("job", name), `After ${name}`, "a name keeps its capital");
   assert.equal(told.today.length, 5);
   assert.deepEqual(told.tonight, [{ id: "pins", says: "Do pins", under: "After “Do job-0”. Comments come first." }]);
   assert.equal(told.more, 4);

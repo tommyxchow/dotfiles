@@ -199,9 +199,10 @@ function failedIn(stories, began) {
     ({ repo }) => repo,
   );
   return [...all].map(([repo, some]) => {
-    const many = some.reduce((sum, { title }) => sum + pushesIn(title), 0),
-      open = some.filter(({ fixed }) => !fixed),
-      pushes = many === 1 ? "one push" : `${many} pushes`;
+    const open = some.filter(({ fixed }) => !fixed),
+      many = (open.length ? open : some).reduce((sum, { title }) => sum + pushesIn(title), 0),
+      last = open.length ? "the last " : "",
+      pushes = many === 1 ? `${last || "one "}push` : `${last}${many} pushes`;
     return {
       id: some[0].id,
       at: Math.max(...some.map(({ at }) => at)),
@@ -211,7 +212,7 @@ function failedIn(stories, began) {
       score: open.length ? 3 : 0,
       isSaid: open.length > 0, // One that passed since is no news.
       title: `Checks failed on ${pushes}${repo ? ` in ${repo}` : ""}`,
-      says: open.length ? (open.length === some.length ? "" : "Some have passed since.") : "All have passed since.",
+      says: open.length ? (open.length === some.length ? "" : "Earlier ones pass now.") : "All have passed since.",
     };
   });
 }
