@@ -221,6 +221,8 @@ test("a window that's handed on is the new program's, whatever was decided about
   lent.hold(dir, gone);
   assert.equal(lent.again(dir), true);
   assert.equal(held().holder, null, "opened again by hand");
+  assert.equal(lent.closing(dir, false, true), false, "the stopped script cannot close a window reopened by hand");
+  assert.equal(held().state, "open");
   lent.hold(dir, gone);
   assert.equal(lent.closing(dir, false, true), true);
 });

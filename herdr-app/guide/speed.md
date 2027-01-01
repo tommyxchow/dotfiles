@@ -114,6 +114,11 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
 
 ## Timing it
 
+  - **For a timing experiment, use `measure` from `herdr-app/stress.mjs`.** Put the numbers and selected pictures outside
+    `work`. Use the same temporary folder for each run so the next one can find a stopped run. Leave cleanup in place:
+    the window needs its home until it closes. Use `--keep` to inspect a window after a run.
+    Reserve `herdr-stress-p<process-id>-…` for timing runs only. Once that process is gone, a later run can remove
+    any folder with that prefix after a day, even without a timing mark.
   - **Run the timing beside the review and the tests**, however busy the PC is, and go on editing: it copies the code as it starts. A busy PC
     only makes a draw longer, so a run with nothing over is proof, and main needs no run of its own. What's over is timed again in turns
     with main by itself, and only what's worse than main fails. That holds the push, on a busy PC too. A

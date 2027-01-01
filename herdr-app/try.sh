@@ -644,7 +644,8 @@ cmd_down() {
   [ -n "${1:-}" ] || usage
   # Nobody gets its turn until all of it is gone. One that was to close for being unused stays when somebody just took it up.
   node "$here/windows.mjs" closing "$1"
-  [ $? != 3 ] || return 0
+  # Cleanup of a stopped run takes success as permission to remove the home, even before app.pid exists.
+  [ $? != 3 ] || { [ -z "${TRY_STOPPED:-}" ]; return; }
   [ -z "${TRY_UNUSED:-${TRY_OVER:-}}" ] || printf '%s' "${TRY_UNUSED:-$TRY_OVER}" > "$1/closed"
   close_window "$1" || return 1
   local failed=0

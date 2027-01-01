@@ -647,25 +647,47 @@ const stopped = () => {
   stopping = true;
   return Promise.allSettled([...closers].map((close) => close())).finally(() => process.exit(130));
 };
-// What a run that was killed left, a day later: its window closed itself by then (TRY_HOLDER), and this ends whatever didn't, then
-// takes the folder. One whose window can't be ended keeps its folder, which says how to.
+// A killed timing run can go on the next run. Give a child still opening its window the full `up` timeout.
+// A window kept on purpose, or from an older script, still has a day. Keep the home if closing fails.
+const OPEN_MS = 180_000;
 export async function clearOld(temp, end, now = Date.now()) {
   for (const name of readdirSync(temp)) {
     const pid = /^herdr-stress-p(\d+)-/.exec(name)?.[1],
       work = join(temp, name);
     try {
-      if (!pid || !gone(Number(pid)) || now - lstatSync(work).mtimeMs < 864e5) continue;
-      if (existsSync(join(work, "home/try"))) await end(work);
+      if (!pid || !gone(Number(pid))) continue;
+      const folder = lstatSync(work);
+      if (!folder.isDirectory() || (process.getuid && folder.uid !== process.getuid())) continue;
+      if (now - folder.mtimeMs < 864e5) {
+        const mark = join(work, "timing");
+        const timing = lstatSync(mark, { throwIfNoEntry: false });
+        if (!timing?.isFile()) continue;
+        const state = readFileSync(mark, "utf8");
+        if (state !== name && !(state === `opening ${name}` && now - timing.mtimeMs >= OPEN_MS)) continue;
+      }
+      const home = join(work, "home"),
+        dir = join(home, "try");
+      // `down` uses home/try/home to address the window. Never follow a link to a different one.
+      if (
+        [home, dir, join(dir, "home")].some(
+          (path) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === false,
+        )
+      )
+        continue;
+      if (existsSync(dir)) {
+        await end(work);
+        if (existsSync(join(dir, "app.pid")) || existsSync(join(dir, "core"))) continue;
+      }
       rmSync(work, { recursive: true, force: true });
     } catch {
       /* A later run tries again. */
     }
   }
 }
-let cleared;
 export async function measure({
   times,
   name = "",
+  temp = process.platform === "win32" ? tmpdir() : "/tmp",
   build,
   acts = ACTS,
   scenes,
@@ -680,8 +702,10 @@ export async function measure({
 }) {
   if (stopping) throw new Error("stopped"); // Another window would open with nothing left to close it.
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
-  const temp = realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"),
-    work = slash(join(temp, `herdr-stress-p${process.pid}-${times}${name}`)),
+  const root = realpathSync(temp),
+    leaf = `herdr-stress-p${process.pid}-${times}${name}`,
+    work = slash(join(root, leaf)),
+    mark = join(work, "timing"),
     home = `${work}/home`,
     dir = `${home}/try`,
     app = `${dir}/home`;
@@ -717,19 +741,18 @@ export async function measure({
     });
   let step = Promise.resolve();
   const tryIt = (...args) =>
-    (step = sh([`${slash(here)}/try.sh`, ...args], { up: 180_000, wait: 120_000 }[args[0]] ?? 60_000));
-  cleared ??= clearOld(temp, (old) => {
+    (step = sh([`${slash(here)}/try.sh`, ...args], { up: OPEN_MS, wait: 120_000 }[args[0]] ?? 60_000));
+  await clearOld(root, (old) => {
     const its = `${slash(old)}/home`;
     return new Promise((done, fail) =>
       execFile(
         bash,
         [`${slash(here)}/try.sh`, "down", `${its}/try`],
-        { env: { ...env, HOME: its, USERPROFILE: its }, timeout: 60_000 },
+        { env: { ...env, HOME: its, USERPROFILE: its, TRY_STOPPED: "1" }, timeout: 60_000 },
         (error) => (error ? fail(error) : done()),
       ),
     );
   });
-  await cleared;
   const command = (...args) => {
     try {
       return execFileSync("herdr-app", ["do", ...args], {
@@ -772,9 +795,12 @@ export async function measure({
   let closing;
   const close = () => (closing ??= closed());
   const byHand = `HOME=${home} XDG_STATE_HOME=${env.XDG_STATE_HOME} ${slash(here)}/try.sh down ${dir}, then delete ${work}`;
+  if (/[/\\]/.test(leaf)) throw new Error("A timing run needs a name without a path.");
+  mkdirSync(work, { mode: 0o700 }); // Never reuse a kept home, even if the OS reused its process number.
   if (!closers.size) for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stopped);
   closers.add(close);
   try {
+    if (!keep) writeFileSync(mark, leaf);
     mkdirSync(`${home}/AppData/Local`, { recursive: true }); // Or PowerShell keeps its cache in the folder this runs in.
     const had = build(home, times);
     // The private home, made here in place of try.sh, whose copying and checking of each panel takes over a minute on a busy PC;
@@ -865,8 +891,10 @@ export async function measure({
     if (other) ready(other, has(other));
     await take(() => dir, { holder: process.pid, ...line });
     took.from = Date.now();
+    if (!keep) writeFileSync(mark, `opening ${leaf}`);
     await tryIt("up", dir);
     await tryIt("wait", dir, "90"); // A full PC took over the usual 30 seconds.
+    if (!keep) writeFileSync(mark, leaf);
     // Straight to the window's own core, since try.sh looks at which core answers around each, and that takes seconds.
     await start(coreOf(dir), home, [...crowd(REAL.spaces * times * REAL.agents, busy), ...extra], {
       place: (i) => ({
@@ -914,7 +942,7 @@ export async function measure({
     });
   } finally {
     took.over = Date.now();
-    if (keep && !closing) {
+    if (keep && took.ready && !closing) {
       lending().letGo(dir); // Or it reads as a killed run's.
       console.log(`left open, for eight hours at most: ${byHand}`);
     } else {

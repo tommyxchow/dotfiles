@@ -274,7 +274,7 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
       change((all) => {
         const turn = of(all, dir);
         if (!turn) return true;
-        if (stopped && isHeld(turn)) return false;
+        if (stopped && (isHeld(turn) || !turn.holder)) return false;
         if (unused && (isHeld(turn) || now() - changedAt(join(turn.dir, "used")) < UNUSED_MS)) return false;
         Object.assign(turn, { at: now(), state: "closing" });
         return true;

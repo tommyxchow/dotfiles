@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +55,7 @@ import {
 } from "./stress.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 import { patience } from "./test/patience.mjs";
+import { lending } from "./windows.mjs";
 
 test("a panel that failed to load still fails the startup check after Docs recovered", async () => {
   const dir = tempFolder("start-");
@@ -711,6 +721,134 @@ test("a change is made only as often as fits in the step, since one made as it e
     [3, 6030],
   ]);
   assert.equal(at, 8040, "the last one has its time too, before the next step");
+});
+
+// Run the real cleanup in a private queue, stopping the build before it can open a window.
+function timing(temp, { kill = false, keep = false } = {}) {
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+      import { measure } from ${JSON.stringify(new URL("./stress.mjs", import.meta.url).href)};
+      import { writeFileSync, readdirSync, writeSync } from "node:fs";
+      const temp = ${JSON.stringify(temp)};
+      await measure({ times: 1, temp, keep: ${keep}, build(home) {
+        writeFileSync(home + "/sample", "made up");
+        writeSync(1, String(readdirSync(temp).filter(name => name.startsWith("herdr-stress-")).length));
+        if (${kill}) process.kill(process.pid, "SIGKILL");
+        throw new Error("stop before opening a window");
+      }}).catch(error => { if (!error.message.startsWith("stop before")) throw error; });
+    `,
+    ],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HERDR_APP: "false",
+        TRY_HC: "false",
+        TRY_LINE: join(temp, "line"),
+        TEMP: temp,
+        TMP: temp,
+        TMPDIR: temp,
+      },
+    },
+  );
+}
+
+test("two timing experiments leave at most one home, even when the first script is killed", () => {
+  const temp = tempFolder("timings-");
+  const first = timing(temp, { kill: true });
+  assert.equal(first.stdout.trim(), "1", first.stderr);
+  assert.notEqual(first.status, 0);
+  assert.equal(readdirSync(temp).filter((name) => name.startsWith("herdr-stress-")).length, 1);
+  const second = timing(temp);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(second.stdout.trim(), "1", "the second build found the first home still there");
+  assert.deepEqual(
+    readdirSync(temp).filter((name) => name.startsWith("herdr-stress-")),
+    [],
+  );
+});
+
+test("a kept timing home has a day even when its script never reached the end", () => {
+  const temp = tempFolder("timings-"),
+    first = timing(temp, { kill: true, keep: true });
+  assert.equal(first.stdout, "1", first.stderr);
+  assert.notEqual(first.status, 0);
+  const work = join(temp, `herdr-stress-p${first.pid}-1`),
+    sample = join(work, "home/sample");
+  const next = timing(temp);
+  assert.equal(next.status, 0, next.stderr);
+  assert.equal(next.stdout, "2", "cleanup took the kept home before a day passed");
+  assert.equal(readFileSync(sample, "utf8"), "made up");
+  const old = new Date(Date.now() - 25 * 36e5);
+  utimesSync(work, old, old);
+  const later = timing(temp);
+  assert.equal(later.status, 0, later.stderr);
+  assert.equal(later.stdout, "1");
+});
+
+test("a new holder keeps a stopped run's home even before the window has a process id", () => {
+  const temp = realpathSync(tempFolder("timings-")),
+    lent = lending({ at: join(temp, "line") }),
+    over = spawnSync(process.execPath, ["-e", ""]).pid,
+    make = (size) => {
+      const name = `herdr-stress-p${over}-${size}`,
+        dir = join(temp, name, "home/try");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(temp, name, "timing"), name);
+      return dir;
+    };
+  const taken = make(1);
+  make(2); // Nothing took this one over, so the same down command should clear it.
+  assert.ok(lent.tryFor({ id: 1, since: 1, name: "new run" }, () => taken, { holder: process.pid }));
+  const reopened = make(3);
+  assert.ok(lent.tryFor({ id: 2, since: 2, name: "by hand" }, () => reopened));
+  const next = timing(temp);
+  assert.equal(next.status, 0, next.stderr);
+  assert.deepEqual(
+    readdirSync(temp)
+      .filter((name) => name.startsWith("herdr-stress-"))
+      .sort(),
+    [`herdr-stress-p${over}-1`, `herdr-stress-p${over}-3`],
+  );
+});
+
+test("only a stopped timing run whose window is safe to close can go early", async () => {
+  const temp = tempFolder("timings-"),
+    over = spawnSync(process.execPath, ["-e", ""]).pid,
+    now = Date.now(),
+    make = (label, age = 0, pid = over) => {
+      const name = `herdr-stress-p${pid}-1${label}`,
+        mark = join(temp, name, "timing");
+      mkdirSync(join(temp, name, "home/try"), { recursive: true });
+      writeFileSync(mark, age ? `opening ${name}` : name);
+      utimesSync(mark, new Date(now - age), new Date(now - age));
+      return name;
+    };
+  const ready = make("ready"),
+    late = make("late", 180_000),
+    window = make("window"),
+    core = make("core"),
+    linked = make("linked"),
+    wrong = make("wrong"),
+    kept = [window, core, linked, wrong, make("starting", 179_999), make("busy", 0, process.pid)];
+  writeFileSync(join(temp, window, "home/try/app.pid"), "still open");
+  writeFileSync(join(temp, core, "home/try/core"), "still running");
+  writeFileSync(join(temp, wrong, "timing"), ready);
+  symlinkSync(tempFolder("elsewhere-"), join(temp, linked, "home/try/home"), "junction");
+  const ended = [];
+  await clearOld(
+    temp,
+    async (work) => {
+      ended.push(basename(work));
+    },
+    now,
+  );
+  assert.deepEqual(ended.sort(), [ready, late, window, core].sort());
+  assert.deepEqual(readdirSync(temp).sort(), kept.sort());
 });
 
 test("a killed run's folder goes a day later, once its window is ended, and no other", async () => {
