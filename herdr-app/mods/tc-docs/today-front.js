@@ -238,7 +238,7 @@ export function lineOf({ front }, phase, first) {
 
 // The things worth trying, and the small ones that take a place a row would leave empty: what HQ wrote, or else the day's own biggest. All cards of a
 // page have a picture or none has, so a row is of one kind, and one without goes among the small ones.
-export function cardsOf(front) {
+function cardsOf(front) {
   const its = front.better?.map((one) => ({ ...one, picture: clearOf(one.picture) })),
     told = biggestOf(
       (front.day?.groups ?? []).map((group) => ({
@@ -267,7 +267,7 @@ export function cardsOf(front) {
   return { cards, small: small.slice(0, Math.max(SMALL, own.length)), own };
 }
 // What you decided, as { asks, says, entry }, without what was decided for you (`made`), which has a part of its own.
-export function decidedOf({ day }, made = []) {
+function decidedOf({ day }, made = []) {
   const known = new Set(made.flatMap(({ title, says }) => [title, says]));
   return (day?.groups ?? [])
     .flatMap(({ lines }) => lines)

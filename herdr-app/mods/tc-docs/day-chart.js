@@ -68,7 +68,7 @@ export const pin = (t, number, isLit = false) =>
     .child(String(number));
 
 // Where each number goes over its column, pushed apart so none covers another, and back from the edge.
-export function pinsAt(middles, room) {
+function pinsAt(middles, room) {
   const least = PIN + 4,
     lefts = [];
   for (const middle of middles) lefts.push(Math.max(middle - PIN / 2, (lefts.at(-1) ?? -Infinity) + least));
@@ -85,7 +85,7 @@ const PINNED = "pin:",
   PLAN = "plan:";
 export const pinId = (number) => PINNED + number;
 const pinOver = (over, cards) => cards.find(({ number }) => number && pinId(number) === over) ?? null;
-export const planOver = (over, plan) =>
+const planOver = (over, plan) =>
   typeof over === "string" ? (plan?.rows.find(({ id }) => PLAN + id === over) ?? null) : null;
 
 // `hours` are the day's (`hoursIn`), `cards` those told under it (`placed`), `now` in minutes or null for a day that's over, `over` the column the pointer is on

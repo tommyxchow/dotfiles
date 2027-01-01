@@ -22,7 +22,7 @@ import { sentencesIn } from "./today-front.js";
 import { spaced } from "./spaced.js";
 import { wordsOf } from "./recap.js";
 
-export const REVIEWS = "Reviews",
+const REVIEWS = "Reviews",
   MAIN = 2; // From this score on a line is one of the day's own, and under it a small one.
 const SAYS = 150, // As long as the line under a title gets.
   TITLE = 160,
@@ -509,7 +509,7 @@ const countsOf = (lines) => {
 
 export const linesIn = (day) => day.groups.reduce((sum, { lines }) => sum + lines.length, 0);
 // How many it doesn't tell, in words, or "" for none and for a page from before it left any out.
-export const moreIn = ({ more = 0 }) =>
+const moreIn = ({ more = 0 }) =>
   more ? `${more.toLocaleString("en-US")} more ${more === 1 ? "is" : "are"} in Activity` : "";
 
 // The same in Markdown, for a phone, a session and whoever reads the doc as text. `address` makes a link of a path.

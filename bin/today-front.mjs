@@ -159,7 +159,7 @@ export function pictureOf(story, docs) {
 
 // The biggest first: what you asked the most of, then what has a picture to show, then the newest.
 const asked = ({ asks }) => asks.length;
-export function bySize(stories, docs) {
+function bySize(stories, docs) {
   const first = stories.toSorted((a, b) => asked(b) - asked(a) || b.at - a.at),
     seen = new Map(first.slice(0, LOOKED).map((story) => [story, pictureOf(story, docs)]));
   return first
@@ -292,22 +292,16 @@ export function betterOf(text, { day, asks, docs }) {
 // Says that it's your turn, as "wait for your pick" does.
 const ASKS =
   /\bwait(?:s|ing)?\b|\bneeds? (?:you|your)\b|\byour (?:pick|answer|yes|say|call|turn|choice|look)\b|\b(?:to|you) (?:pick|choose|decide|answer)\b/i;
-// Of "While you were away" in the page: when that was, the picture of each line that has one, by its place in the part, and which are `over`. It's
-// the line's own picture, or the first in what it links to. Its words are read from the page itself. `isSettled(file)` is whether all a doc asked
-// has been answered since the part was written.
+// Of "While you were away" in the page: when that was, and which of its lines are `over`. Its words are read from the page itself. `isSettled(file)` is
+// whether all a doc asked has been answered since the part was written.
 export function awayOf(text, away, docs, isSettled = (_file) => false) {
   const lines = linesUnder(text, AWAY),
     on = path.join(docs, "today/plan.md").replaceAll("\\", "/"),
     over = lines.flatMap(({ says, link }, i) => {
       const file = link && ASKS.test(says) && fileOf(link) && resolvePath(fileOf(link), on);
       return file && isSettled(file) ? [i] : [];
-    }),
-    pictures = {};
-  for (const [i, line] of lines.entries()) {
-    const its = pictureIn(line, docs);
-    if (its) pictures[i] = its;
-  }
-  return lines.length ? { ...away, pictures, ...(over.length && { over }) } : null;
+    });
+  return lines.length ? { ...away, ...(over.length && { over }) } : null;
 }
 
 // A request number is the only safe match. Two steps can be for the same doc, agent or change.

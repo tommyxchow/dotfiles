@@ -493,7 +493,7 @@ test("what happened while you were away leads the page until you've read it, the
     {
       ...FRONT,
       waits: 13,
-      away: { from: Date.now() - 9 * 3_600_000, to: null, pictures: { 1: shot("menu") } },
+      away: { from: Date.now() - 9 * 3_600_000, to: null },
     },
     `${paper}\n## While you were away\n\n- [The refunds go out](../nav/plan.md). Each says when.\n- The menu is new.\n- Nobody tried a Mac.\n\n## For you\n\n- End it with “right?”.\n- Nobody has to guess then.\n`,
   );
@@ -531,7 +531,7 @@ test("HQ's newer words lead over news you came back to hours ago, and a line you
         {
           ...FRONT,
           says: { title: "The house is planned", rest: "" },
-          away: { from: back - hour, to: back, pictures: {}, ...(over && { over }) },
+          away: { from: back - hour, to: back, ...(over && { over }) },
           wrote: { "While you were away": back - 60_000, "TL;DR": sums },
         },
         `${paper}\n## While you were away\n\n- [Three views](../nav/plan.md) wait for your pick.\n- The menu is new.\n`,
@@ -1098,7 +1098,7 @@ test("what was decided while you were away is near the top when you're back, fro
       };
       return p.rows();
     };
-  const away = { from: now - 31 * hour, to: now - 60_000, pictures: {} },
+  const away = { from: now - 31 * hour, to: now - 60_000 },
     back = await rowsWith({ away, wrote: { "While you were away": now } });
   assert.ok(back.indexOf("made") > 0 && back.indexOf("made") < back.indexOf("cards"), back.join());
   assert.ok(!(await rowsWith({})).includes("made"), "a day ago, and you were here");

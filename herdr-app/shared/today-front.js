@@ -93,7 +93,7 @@ export function linesUnder(text, name) {
 }
 
 export const TOMORROW = "What I'd do tomorrow";
-export const goalOf = (says) => /^Goal:\s*(.+)$/i.exec(says)?.[1];
+const goalOf = (says) => /^Goal:\s*(.+)$/i.exec(says)?.[1];
 // Older pages kept the literal line in `next`. A request number belongs to the writer, not the headline.
 export function planStep(line) {
   const match = /^Request (\d+):\s*(.+)$/i.exec(line.says);
