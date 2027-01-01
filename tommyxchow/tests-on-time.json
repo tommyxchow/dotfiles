@@ -1,1 +1,1 @@
-{"at":1798797220019,"step":"plan","since":1798797220019,"done":[],"waits":false,"says":"Reading how tests are timed"}
+{"at":1798797324999,"step":"build","since":1798797324999,"done":["plan"],"waits":false,"says":"Collected test times; finding what makes the slow files slow"}
