@@ -862,7 +862,7 @@ const EMPTY_WAY = {
   uncommitted: ["last", "See the last commit"],
   last: ["branch", "See the whole branch"],
 };
-const NO_REPO = "This folder isn't in a Git repository, so it has no changes to show";
+const NO_REPO = "no repository"; // Not an error: what's said of it is in `noRepoText`.
 
 // Where plans live on this computer, and a file's folder.
 const planDir = () => `${home().replace(/[\\/]+$/, "")}/.claude/plans`;
@@ -4500,6 +4500,14 @@ export default class Changes extends View {
             ? `${count(this.base.ahead, "commit", "commits")} to push, with no changes of ${this.base.ahead > 1 ? "their" : "its"} own` // Like a merge.
             : EMPTY_TEXT[compare];
   }
+  // Like the folder that holds all projects. The menu over this has each session that's in a repository, so that's the way on.
+  noRepoText() {
+    return `${basename(this.location().cwd)} isn't a Git repository, so it has no changes of its own. ${
+      this.sessions().length
+        ? "To see a project's, pick one of its sessions in the menu above."
+        : "Open a session in a project to see what changed there."
+    }`;
+  }
   // Whether it's reading what it knows nothing of yet. A later look at the same leaves up what the last one found.
   isFirst() {
     return Boolean(this.loading && this.context?.answers !== asks(this.options));
@@ -4508,7 +4516,7 @@ export default class Changes extends View {
   stateLine(t) {
     if (this.error)
       return this.error === NO_REPO
-        ? notice(NO_REPO, t.muted)
+        ? notice(this.noRepoText(), t.muted)
         : trouble(
             t,
             failed("Couldn't load the changes", this.error),
