@@ -144,6 +144,22 @@ test("one that runs alone has its screen to itself, in its turn", () => {
   assert.equal(its.two, now + 100 * MINUTE);
   assert.equal(its.later, now + 160 * MINUTE, "it doesn't pass one that waits for the screen");
   assert.deepEqual([its.other, its.none], [now, now]);
+  // HQ starts this one once a worker ends, and until then nothing takes its screen either.
+  const hand = from(
+    rowsOf(
+      [line("hand", { start: undefined, alone: true }), line("later", onScreen())],
+      busy(1, now - 20 * MINUTE),
+      now,
+    ),
+  );
+  assert.deepEqual([hand.hand, hand.later], [now + 40 * MINUTE, now + 100 * MINUTE]);
+  // One that runs is told however far down the list it stands.
+  const far = [
+    line("next", onScreen()),
+    ...Array.from({ length: 44 }, (_, i) => line(`j${i}`, { waits: { on: "you" } })),
+    line("far", { ...onScreen({ alone: true }), started: now - 20 * MINUTE }),
+  ];
+  assert.equal(from(rowsOf(far, [], now)).next, now + 40 * MINUTE);
 });
 
 test("any plan ends, never has more at once than may run, and starts nothing before what it waits for", () => {

@@ -154,7 +154,16 @@ function startOf([brief, effort, model], options) {
   const whole = options.map((one, i) =>
     ["--repo", "--in"].includes(options[i - 1]) ? path.resolve(one).replaceAll("\\", "/") : one,
   );
-  return { brief: file.replaceAll("\\", "/"), effort, model, options: whole };
+  return { brief: file.replaceAll("\\", "/"), effort, model, options: whole, main: mainOf(whole) };
+}
+// The main checkout of where it works, as start-worker.sh finds it, so `--alone` holds in all its worktrees.
+function mainOf(options) {
+  const at = options[options.indexOf(options.includes("--in") ? "--in" : "--repo") + 1],
+    { status, stdout } = spawnSync("git", ["-C", at, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+  return status === 0 ? stdout.trim().replace(/\/\.git$/, "") : at;
 }
 // { fields, where } of what was typed after the name and the words.
 export function asked(args, now) {
@@ -241,7 +250,7 @@ export function listing(its, { now, running, away }) {
         .filter((line) => line.part === one && !line.started)
         .map((line, i) => {
           const more = [
-            list.waitSays(line, lines),
+            list.waitSays(line, lines, true),
             line.why,
             line.start ? "" : "by hand",
             line.alone ? "alone" : "",

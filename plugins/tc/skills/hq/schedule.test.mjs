@@ -121,6 +121,45 @@ test("a line says by itself that it runs alone, and HQ hears when that keeps the
   assert.equal(cli("add", "rent", "The rent is due", "--at", "5pm", "--alone").status, 2);
 });
 
+test("a worktree counts as the repo it's from", () => {
+  const repo = join(home, "shop"),
+    tree = join(home, "trees/shop-nav"),
+    git = (...args) =>
+      execFileSync("git", ["-C", repo, "-c", "user.name=a", "-c", "user.email=a@example.com", ...args]);
+  mkdirSync(repo, { recursive: true });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "a");
+  git("worktree", "add", "-q", tree);
+  const add = (name, ...where) =>
+    assert.equal(
+      cli("add", name, `Do ${name}`, "--start", "a.md", "medium", "opus", "--", "--screen", ...where).status,
+      0,
+    );
+  add("nav", "--repo", tree);
+  add("menu", "--repo", repo);
+  add("tax", "--in", tree);
+  cli("change", "nav", "--alone");
+  cli("started", "nav");
+  assert.equal(new Set(kept().lines.map(({ start }) => start.main)).size, 1);
+  assert.match(
+    listing(kept(), { now: Date.now(), running: { live: new Set(["nav"]) }, away: true }),
+    /Nothing can start by itself now/,
+  );
+});
+
+test("what only HQ has to know of is told nowhere else", () => {
+  cli("add", "secret-gift", "PRIVATE REMINDER", "--at", "11:59pm", "--own");
+  assert.equal(cli("add", "notes", "The notes are sorted", "--waits-job", "secret-gift").status, 0);
+  const today = readFileSync(join(home, "docs/today/plan.md"), "utf8"),
+    roadmap = readFileSync(ROADMAP, "utf8");
+  for (const text of [today, roadmap]) {
+    assert.match(text, /The notes are sorted/);
+    assert.match(text, /After something else/);
+    assert.doesNotMatch(text, /PRIVATE|secret-gift/);
+  }
+  assert.match(cli().stdout, /notes: .*After “PRIVATE REMINDER”/, "HQ's own list still says what");
+});
+
 test("commands at the same time all count", async () => {
   put(...["a", "b", "c", "d"].map((name) => work(name, { started: 1 })));
   const all = ["a", "b", "c", "d"].map((name) =>

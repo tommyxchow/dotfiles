@@ -102,10 +102,13 @@ export const dropped = ({ lines, done }, name) => ({ lines: lines.toSpliced(at(l
 const isFree = ({ waits }, lines, live) =>
   !waits ||
   (waits.on === "job" && live !== null && !live.has(waits.job) && !lines.some(({ name }) => name === waits.job));
-// Whose screens a line's work changes: its repo's whole path, null for none, or "any" where that isn't said, as of one HQ starts by hand.
+// Whose screens a line's work changes: its repo's main checkout, null for none, or "any" where that isn't said, as of one HQ starts by hand. `main` is
+// kept as the line is typed (schedule.mjs), so a worktree counts as its repo, and paths are compared as start-worker.sh does.
 const screenOf = ({ start }) => {
-  const options = start?.options ?? [];
-  return options.includes("--no-screen") ? null : (options[options.indexOf("--repo") + 1 || options.length] ?? "any");
+  const options = start?.options ?? [],
+    repo = start?.main ?? options[options.indexOf("--repo") + 1 || options.length];
+  if (options.includes("--no-screen")) return null;
+  return repo?.replaceAll("\\", "/").replace(/\/$/, "").toLowerCase() ?? "any";
 };
 const isBeside = (a, b) =>
   (a.alone || b.alone) && a.screen && b.screen && (a.screen === b.screen || [a.screen, b.screen].includes("any"));
@@ -143,12 +146,14 @@ export function nextUp({ lines }, { night, live }) {
 
 // ---- how it's told
 
-export function waitSays({ waits }, lines) {
+// `isForHq` is for HQ's own list. Everywhere else an appointment only HQ has to know of keeps its words to itself.
+export function waitSays({ waits }, lines, isForHq = false) {
   if (!waits) return "";
   if (waits.on === "you") return waits.says ? `Waits on you: ${waits.says}` : "Waits on you";
   if (waits.on === "else") return `Waits for ${waits.says}`;
-  const its = lines.find(({ name }) => name === waits.job)?.says;
-  return waits.says || its ? `After ${waits.says || `“${its}”`}` : "";
+  const its = lines.find(({ name }) => name === waits.job);
+  if (!waits.says && its?.own && !isForHq) return "After something else";
+  return waits.says || its ? `After ${waits.says || `“${its.says}”`}` : "";
 }
 // What a line has under it: what it waits for, and why it moved.
 function underOf(line, lines) {
@@ -188,7 +193,8 @@ export function comingOf(its, { now, away = false }) {
 const ON_CHART = 40; // More than a night's work.
 export function workOf({ lines }, { took, away = false, held = false }) {
   const some = lines.filter((line) => !isTimed(line) && (line.started || line.part !== "later")),
-    shown = some.slice(0, ON_CHART),
+    // What runs is always told, or what can't start beside it would seem free to.
+    shown = some.toSorted((a, b) => Number(Boolean(b.started)) - Number(Boolean(a.started))).slice(0, ON_CHART),
     isLeft = new Set(lines.filter((line) => !shown.includes(line)).map(({ name }) => name)),
     // Which repo it is stays out of the page.
     screens = [...new Set(lines.map(screenOf))].filter((one) => one && one !== "any");
@@ -201,7 +207,7 @@ export function workOf({ lines }, { took, away = false, held = false }) {
         id: name,
         says,
         part,
-        ...(waits && { waits: { on: waits.on, job: waits.job, ...(isLeft.has(waits.job) && { never: true }) } }),
+        ...(waits && { waits: { on: waits.on, ...(isLeft.has(waits.job) ? { never: true } : { job: waits.job }) } }),
         ...(under && { under }),
         ...(why && { why }),
         ...(start ? { kind: kindOf(start.model, start.effort) } : { hand: true }),

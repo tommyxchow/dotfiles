@@ -84,6 +84,10 @@ test("one that runs alone has its screen to itself, and keeps its turn", () => {
   assert.equal(next(going, alone, work("rules", on("/shop", "--no-screen"))).line.name, "rules");
   assert.equal(next({ ...alone, started: 5 }, work("later", on("/shop"))).line, null);
   assert.equal(next(alone, work("later", on("/shop"))).line.name, "alone");
+  // One in a worktree is on the same screens, and it's the same folder however its path is written.
+  const tree = { start: { options: ["--repo", "/trees/shop-nav", "--screen"], main: "C:/code/Shop" } },
+    into = { start: { options: ["--repo", "/trees/shop-tax", "--screen"], main: "c:\\code\\shop\\" } };
+  assert.equal(next(work("nav", { ...tree, alone: true, started: 5 }), work("tax", into)).line, null);
   // HQ starts this one itself, so nothing takes the screen before it.
   const hand = next(work("hand", { alone: true }), work("later", on("/shop")));
   assert.deepEqual([hand.line, hand.hand], [null, "hand"]);

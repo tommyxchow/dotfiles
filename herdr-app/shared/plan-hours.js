@@ -127,19 +127,18 @@ export function planned({ lines, took, at: written, away = false, held = false }
     starts = new Map();
   const isGone = (name, t) => (sessions.get(name) ?? now) <= t,
     isOver = (name, t) => isGone(name, t) && (!isNamed.has(name) || ends.get(name) <= t),
-    canStart = ({ id, part, waits, hand }, t) =>
+    canStart = ({ id, part, waits }, t) =>
       (part === "today" || away || isNight(t)) &&
       isGone(id, t) &&
-      (!hand || t >= byHand) &&
       (!waits || (waits.on === "job" && !waits.never && isOver(waits.job, t)));
   for (let t = now; took && !held && left.size;) {
     const some = [...left],
-      // By the clock HQ's own are started like the rest.
+      // Until HQ gets to one of its own it can't start, but one that runs alone keeps its turn.
       { line: next } = firstOf(
         ["today", "tonight"]
           .flatMap((part) => some.filter((line) => line.part === part))
           .filter((line) => canStart(line, t))
-          .map((line) => ({ ...line, hand: false })),
+          .map((line) => ({ ...line, hand: line.hand && t < byHand })),
         lines.filter(({ id }) => ends.get(id) > t),
       );
     if (next && busy.filter((end) => end > t).length < most) {
