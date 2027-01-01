@@ -5,10 +5,11 @@ import { terminals } from "./shared/lists.js";
 import { aloneNow, namesInCloud } from "./cloud.js";
 import { isWorkedOn, steadyAtWork } from "./shared/at-work.js";
 import { keepLast, lastKnown, reads, takeOver } from "./shared/carry-on.js";
+import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { DOZES } from "./shared/figure.js";
 import { called, isHq } from "./shared/session-name.js";
 import { asGrouped, shownPick } from "./shared/pick-rows.js";
-import { changeSays, picksNow } from "./shared/picked.js";
+import { askedBy, changeSays, picksNow } from "./shared/picked.js";
 import { tell, tellKept, told, toldKept } from "./shared/tell.js";
 import { nameOf } from "./shared/titles.js";
 import { isLimited, waitingOnly } from "./shared/waiting.js";
@@ -94,7 +95,7 @@ export class Picks {
   keep() {
     if (this.persist) keepLast(LAST, { list: this.list, shown: this.shown, open: [...this.open] });
   }
-  // `at` is { place, isSeen, pointed, read, named, reported }. Gives whether anything shows another way than it did. Only with answers that were read: with none
+  // `at` is { place, isSeen, pointed, read, named, reported, board, heard }: `board` is what HQ's asks, `heard` every answer, also those sent back. Gives whether anything shows another way than it did. Only with answers that were read: with none
   // it forgets what each pick has been through.
   look(answers, asks, at, now = Date.now()) {
     const before = toldKept(KEPT) ?? null,
@@ -126,6 +127,7 @@ export class Picks {
       read: at.read,
       named: at.named,
       reported: at.reported,
+      askedIn: (one) => askedBy(one, { docs: toldKept(DOC_QUESTIONS), board: at.board, heard: at.heard }),
       now,
       hasAll: this.hasAll,
     });
