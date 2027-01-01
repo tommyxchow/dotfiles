@@ -2337,6 +2337,7 @@ export class Inbox {
     if (this.scroll.offset().y !== this.spinsAt) this.spinsSoon(cx); // Its bar moves it too, and says nothing.
     if (this.settledAt || this.wasRed) this.lights(cx); // The green goes by itself, and comes once you can see it.
     if (this.wasTyping || this.own.rested) this.write(cx);
+    if (keeps.looks()) this.fromHome(cx);
     const asked = this.shows();
     if (asked) this.openAsk(asked, cx);
     const change = told(CHANGE);

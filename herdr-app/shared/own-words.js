@@ -25,6 +25,7 @@ import { ICON, ROW, TEXT, lookOf, nested } from "./look.js";
 import { alive } from "./keep-typing.js";
 import { joinBoxes, standAside } from "./one-box.js";
 import { isDue, typesOn } from "./typing-rest.js";
+import { goesAlong, heard, sets } from "./word-net.js";
 
 const ROWS = 8;
 // Every mod draws again when shared state changes, so words are kept once the typing rests, as in a doc.
@@ -181,9 +182,11 @@ export class Standing extends Leftover {
     super.closeFor(names);
     const { left } = this;
     if (!left.real && alive(left.input)) {
-      left.input.set_value("");
+      sets(left.input, "");
+      // First, since Herdr can stop it right after the box is emptied. Taken for yours, that emptied what's kept too.
       Object.assign(left, { had: { words: "", caret: { start: 0, end: 0 } }, wrote: "", its: null });
       Object.assign(left.was, { words: "", began: "", tried: null, down: null });
+      left.input.set_value("");
     }
     return false;
   }
@@ -245,7 +248,9 @@ export class OwnWords {
         if (this.input === input) does(e, cx);
       };
     input.set_auto_grow(1, ROWS);
+    this.keeps.watches(input, this.inNet(input));
     input.on("change", (_e, cx) => {
+      this.keeps.hears(input, this.inNet(input));
       if (this.input === input) this.changed(cx);
       else its.leftover?.hears(input.value(), cx);
     });
@@ -272,6 +277,7 @@ export class OwnWords {
     if (!this.at) return;
     const { input, its, read } = this,
       { ask } = this.at;
+    heard(input); // Nobody asks it again.
     // After a reload the keyboard can still be in the stand-in, and what comes for that is as good as in this one.
     this.keeps.ends(this.back, byItself ? (words, cx) => its.leftover?.hears(words, cx) : null);
     this.back = null;
@@ -303,19 +309,41 @@ export class OwnWords {
     return isIts;
   }
 
+  // What a reload has to know of it, and the net under it (word-net.js).
+  place() {
+    return {
+      id: this.at?.id,
+      ask: this.at && this.briefly(this.at.ask),
+      read: this.read,
+      ...this.where(),
+    };
+  }
+  inNet(input) {
+    return {
+      place: () => this.at && this.place(),
+      isOpen: () => this.input === input && Boolean(this.at),
+      isDone: () => this.input !== input,
+      had: () => (this.input === input ? this.words : ""),
+      keeps: () => {
+        this.words = input.value();
+        Object.assign(this, typesOn(this));
+        this.keep(false);
+      },
+    };
+  }
+
   came(cx) {
     caretInSight(this.input, cx);
     this.focused = true;
-    this.keeps.on(this.input, () => {
-      this.keep();
-      return {
-        id: this.at?.id,
-        ask: this.at && this.briefly(this.at.ask),
-        words: this.input.value(),
-        read: this.read,
-        ...this.where(),
-      };
-    });
+    const { input } = this;
+    this.keeps.on(
+      input,
+      () => {
+        this.keep();
+        return { ...this.place(), words: this.input.value() };
+      },
+      this.inNet(input),
+    );
     this.redraw(cx);
   }
   went(cx) {
@@ -432,7 +460,10 @@ export class OwnWords {
   // while it's open. Changes nothing in the box, so a draw can ask for it.
   renew(groups) {
     const { opened, moved } = this.answering;
-    if (this.at && moved?.from === this.at.id && moved.to === opened) this.at = { ...this.at, id: opened }; // The same one, in other words.
+    if (this.at && moved?.from === this.at.id && moved.to === opened) {
+      this.at = { ...this.at, id: opened }; // The same one, in other words.
+      goesAlong(this.input);
+    }
     if (!this.at) return;
     const now = this.found(groups, this.at.id);
     if (now) {
@@ -445,6 +476,7 @@ export class OwnWords {
     if (!ask) return;
     if (opened === this.at.id) this.answering.opened = this.idOf(group, ask);
     this.at = { id: this.idOf(group, ask), group, ask };
+    goesAlong(this.input);
   }
   found(groups, id) {
     return (

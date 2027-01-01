@@ -63,6 +63,7 @@ import { distance, ICON, TEXT, lookOf, LINE_TALL } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
+import { heard, lets, letsAbout, letsGo, sets, skips } from "./shared/word-net.js";
 import { lengthOf } from "./shared/clip-length.js";
 import { isVideo } from "./shared/markdown.js";
 import { pretty } from "./shared/pretty.js";
@@ -175,6 +176,7 @@ export class Comments {
   }
   closeFor(names) {
     if (!this.holds(names)) return false;
+    heard(this.input); // Nobody asks it again.
     this.keep();
     const { input, box } = this,
       had = saysOf(box);
@@ -192,9 +194,10 @@ export class Comments {
   keepsNow() {
     this.keep();
   }
-  mount(doc, { id, on, quote, added, isReply, by = {} }, text, draft) {
+  mount(doc, { id, on, quote, added, isReply, by = {} }, draft) {
     closeBoxes([boxOf({ id })], this);
-    const input = this.inputFor({ on });
+    const input = this.inputFor({ on }),
+      shows = input.value(); // What it was opened on comes in after this (`fills`), and Herdr can stop it before.
     this.box = {
       key: doc.key,
       id,
@@ -209,8 +212,13 @@ export class Comments {
         return input.value();
       },
     };
-    this.beforeChange = text;
+    this.beforeChange = shows;
     this.source = draft ? "draft" : commentsOn(doc).list.some((c) => c.id === id) ? "saved" : "new";
+  }
+  // Puts in the box what's kept of its comment. In this order, since what it's known to show says later whose words are whose.
+  fills(text) {
+    setWords(this.input, text);
+    this.beforeChange = text;
   }
   typed(text) {
     const { box } = this;
@@ -232,20 +240,37 @@ export class Comments {
   listened(placeholder) {
     const input = TextareaState.new({ placeholder });
     input.set_auto_grow(1, 8);
-    const typing = () =>
-      keeps.on(input, () => {
+    const isOpen = () => Boolean(this.box) && input === this.input;
+    const isStray = () => !this.box && this.stray?.input === input; // Closed from elsewhere, and a letter can still come for it.
+    const place = () => {
+      const { id, key, on, quote, by } = this.box ?? this.stray.box;
+      return { page: key, box: "comment", comment: { id, key, on, quote, by } };
+    };
+    const inNet = {
+      place: () => (isOpen() || isStray()) && place(),
+      isOpen: () => isOpen() || this.isClosing(input),
+      takes: () => isOpen() || this.isClosing(input) || this.isStarting || (isStray() && this.isStill(this.stray)), // A start can be stopped halfway, with the keyboard in it already.
+      isDone: () => false,
+      had: () => (isOpen() ? this.beforeChange : ""),
+      keeps: () => {
+        if (!isOpen()) return;
+        this.typed(input.value());
         this.keep();
-        // Closed since, or you're in another by now that has a text box of its own, and none of what's in this one is about that.
-        if (!this.box || input !== this.input) return false;
-        const { id, key, on, quote, by } = this.box;
-        return {
-          page: key,
-          box: "comment",
-          comment: { id, key, on, quote, by },
-          held: this.stands?.(),
-        };
-      });
+      },
+    };
+    keeps.watches(input, inNet);
+    const typing = () =>
+      keeps.on(
+        input,
+        () => {
+          this.keep();
+          // Closed since, or you're in another by now that has a text box of its own, and none of what's in this one is about that.
+          return isOpen() && { ...place(), held: this.stands?.() };
+        },
+        inNet,
+      );
     input.on("change", (_e, cx) => {
+      keeps.hears(input, inNet);
       caretInSight(input, cx);
       // A key that was on its way to it is yours all the same, so it's open again with that.
       const isBack = !this.box && this.stray?.input === input && this.isStill(this.stray);
@@ -262,10 +287,13 @@ export class Comments {
           typed = typedIn(had, input.value()),
           words = `${text}${text && !left.passedOn && !/\s$/.test(text) ? " " : ""}${typed}`;
         left.passedOn = true;
+        const apart = sets(input, "");
         input.set_value("");
         if (typed) {
           this.typed(words);
           setWords(this.input, this.beforeChange);
+          heard(this.input);
+          letsGo(apart);
         }
         this.goOn();
         cx.notify();
@@ -273,6 +301,7 @@ export class Comments {
       }
       const text = input.value(),
         box = this.box;
+      if ((!box || input !== this.input) && !this.isStarting) return skips(input); // Late for one that's done with.
       if (!box || input !== this.input || text === this.beforeChange) return isBack && closeBoxes([boxOf(box)], this);
       const prior = this.beforeChange,
         before = { id: box.id, text: prior, quote: box.quote },
@@ -368,14 +397,15 @@ export class Comments {
       const waiting =
         opens && drafts.findLast((d) => !isOnAll(d.on) && saysOf(d) && !isTypedElsewhere([boxOf(d)], this));
       if (!waiting) return false;
-      this.mount(doc, waiting, waiting.text, true);
+      this.mount(doc, waiting, true);
       this.box.isTaken = true;
-      setWords(this.input, waiting.text);
+      this.fills(waiting.text);
       return true;
     }
     const draft = drafts.find((c) => c.id === box.id),
       saved = list.find((c) => c.id === box.id);
     if (!draft && (this.source === "draft" || (this.source === "saved" && !saved))) {
+      heard(this.input);
       this.stray =
         this.focused && saved?.text.includes(saysOf(box)) ? { input: this.input, box, had: saysOf(box) } : null;
       this.end();
@@ -387,8 +417,7 @@ export class Comments {
     const moved = spotOf(box) !== spotOf(next);
     if (moved) box.on = next.on;
     if (next.text === box.text) return moved;
-    this.beforeChange = next.text;
-    setWords(this.input, next.text);
+    this.fills(next.text);
     return true;
   }
   tick(doc) {
@@ -398,6 +427,7 @@ export class Comments {
   letGo() {
     const { box } = this;
     if (!box) return;
+    heard(this.input); // Nobody asks it again.
     const state = commentsOn(box),
       own = state.drafts.find((d) => d.id === box.id);
     if (own && this.isMark(own) && !box.isTaken) keepComments(box, accept(state, own), { close: () => this.end() });
@@ -431,6 +461,12 @@ export class Comments {
   }
 
   start(doc, box) {
+    const next = this.inputFor(box);
+    if (!this.isStarting) {
+      heard(next);
+      skips(next);
+    }
+    this.isStarting = true;
     const { left } = this,
       was = this.box;
     this.letGo(); // What the last box holds isn't added until you say so: it stays a draft, still being written.
@@ -445,12 +481,13 @@ export class Comments {
       draft = state.drafts.some((d) => d.id === box.id),
       loose = state.list.some((c) => c.id === box.id && c.loose);
     if (loose && !draft) keepComments(doc, writeEdit(state, box, box.text, Date.now()));
-    this.mount(doc, box, box.text, draft || loose);
+    this.mount(doc, box, draft || loose);
     if (this.isMark(box) && this.ownMark !== box.id) this.box.isTaken = true;
     this.box.fresh = true;
     this.stray = null;
-    setWords(this.input, box.text);
+    this.fills(box.text);
     this.goOn();
+    this.isStarting = false;
   }
   // The one typed in as Docs was reloaded goes on, an empty one too.
   typeOn(doc, typed) {
@@ -478,9 +515,11 @@ export class Comments {
       setWords(typed.input, now);
       typed.input.set_selected_range({ start: now.length, end: now.length });
     }
+    let fills = null; // What its box is about to have, which is kept already.
     if (this.box?.id !== comment.id) {
       this.letGo(); // You can be writing in another by now, and that waits as a draft.
-      this.mount(doc, followed(doc, comment), now, !isAdded);
+      this.mount(doc, followed(doc, comment), !isAdded);
+      fills = now;
     }
     this.writing = true;
     this.focused = keeps.has(typed); // Out of view, it's drawn only with the keyboard in it.
@@ -488,6 +527,8 @@ export class Comments {
       typed,
       this.input,
       (words) => {
+        if (words === fills) this.beforeChange = words;
+        fills = null;
         if (words === this.beforeChange) return;
         this.typed(words);
         this.keep(); // They've waited since the reload, and another page could still open what it said before.
@@ -589,6 +630,7 @@ export class Comments {
   settle(doc, close = false) {
     const { box } = this;
     if (!box) return;
+    heard(this.input); // Nobody asks it again.
     refreshComments();
     const state = commentsOn(doc),
       own = state.drafts.find((c) => c.id === box.id);
@@ -644,13 +686,14 @@ export class Comments {
       state = commentsOn(doc),
       { list, drafts } = state;
     if (!box) return;
+    lets(this.input);
     const own = drafts.find((c) => c.id === box.id),
       saved = list.find((c) => c.id === box.id);
     let next = state,
       back;
     if (own) {
-      // What another page made of it since isn't what you cancel, so that stays.
-      if (saved && own.text !== this.beforeChange) next = state;
+      // What another page made of it since isn't what you cancel, so that stays. Nor is a draft its box was stopped before it showed.
+      if (own.text !== this.beforeChange) next = state;
       else {
         next = { ...state, drafts: without(drafts, box.id) };
         const reason = saved?.sent && isMarkAlone(saved) && !isMarkAlone(own);
@@ -691,6 +734,7 @@ export class Comments {
     keepComments(doc, next, {
       ...this.recovery(back),
       close: () => {
+        letsAbout(ids);
         this.drops(id);
         if (this.box?.id === id) {
           this.end();
@@ -773,9 +817,9 @@ export class Comments {
     // One saved as you typed says where it was, so it's saved again.
     const words = box.text;
     const drafted = this.source === "draft";
-    this.mount(doc, { ...box, on: { ...anchorOf(doc, index), spot } }, words, drafted);
+    this.mount(doc, { ...box, on: { ...anchorOf(doc, index), spot } }, drafted);
     if (words || drafted) this.typed(words);
-    setWords(this.input, words);
+    this.fills(words);
     this.input.set_selected_range(caret);
     this.input.focus();
     return true;

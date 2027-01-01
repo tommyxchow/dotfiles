@@ -6,7 +6,9 @@
 // line follows by itself. It does nothing for a key, which Herdr follows by itself, and nothing as the window comes back, so whoever
 // scrolled up to read stays there.
 
-// Code that puts words in such a box does it with `setWords`, since Herdr tells of no change then.
+// Code that puts words in such a box does it with `setWords`, since Herdr tells of no change then. It gives what you had there that isn't in those (word-net.js).
+
+import { has, sets } from "./word-net.js";
 
 // A slow page takes a few frames to draw, so it looks twice.
 const DRAWN = [16, 100],
@@ -14,8 +16,11 @@ const DRAWN = [16, 100],
 const seen = new WeakMap(); // Each box's words when it last asked.
 
 export function setWords(input, words) {
+  const apart = sets(input, words);
   input.set_value(words);
+  has(input, words);
   seen.delete(input); // What comes next is new to it, a draft it opens with too.
+  return apart;
 }
 
 // Whether what's new may have been typed at several carets: nothing is gone, and each letter came as many times as there are carets, or

@@ -4,6 +4,7 @@
 // Home can have several requests open and there's one box to type in, so it's in the one you opened or pressed last, and the others show their
 // words in the same place until you press them.
 
+import { startOf, under } from "./word-net.js";
 import { typedOver } from "./doc-answers.js";
 import { NEXT } from "./motion.js";
 import { closeBoxes, nameOfRequest } from "./one-box.js";
@@ -22,6 +23,14 @@ export const standsForRequest = (left) => {
     note: draftOf(number),
     take: (words, had, how) => takes(number, words, had, how),
   });
+};
+// For the net under these boxes (word-net.js).
+export const netOfRequests = {
+  kept: ({ request }) => [draftOf(request)],
+  puts: ({ request }, words) => {
+    const now = draftOf(request);
+    keepDraft(request, under(now, words) ?? typedOver(now, startOf(now, words), words));
+  },
 };
 
 export class RequestWords extends PageWords {

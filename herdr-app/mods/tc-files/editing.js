@@ -36,6 +36,7 @@ import {
   noteSave,
   samePath,
   take,
+  areWritten,
   writeDrafts,
 } from "./drafts.js";
 import { joinBoxes } from "./shared/one-box.js";
@@ -266,9 +267,8 @@ export class Editing {
     return this.now?.code;
   }
   keepsNow() {
-    if (!this.now) return;
-    this.keep();
-    void writeDrafts(() => Promise.resolve());
+    if (this.now) this.keep();
+    return areWritten();
   }
 
   // Told by the panel's timer. An edit that another tab took over is left as that one has it.

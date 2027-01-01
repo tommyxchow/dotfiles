@@ -1,10 +1,11 @@
 // The Inbox's box for your own words (shared/own-words.js), which goes straight to what the sidebar keeps.
 
-import { briefly, idOf } from "./answering.js";
+import { startOf } from "./shared/word-net.js";
+import { Answering, briefly, idOf } from "./answering.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { nameOfAsked, namesOfAsked } from "./shared/one-box.js";
 import { OwnWords as Words, Standing, opens } from "./shared/own-words.js";
-import { standsForRequest } from "./shared/request-words.js";
+import { netOfRequests, standsForRequest } from "./shared/request-words.js";
 import { nextAt, stillDown, writeDown } from "./shared/written-down.js";
 
 // While the sidebar starts over it knows of no answers yet, so what's typed for a question is written down, like what Home hands over. The Inbox's box goes
@@ -24,7 +25,7 @@ function ofAsked(left) {
       writeDown(
         { box, id: nameOfAsked(ask), key: null, words, had, read: was.read, ask, at: nextAt() },
         last?.at,
-        last?.words,
+        down.words,
       );
       down.words = words;
     },
@@ -33,6 +34,34 @@ function ofAsked(left) {
 
 export const keeps = new KeepTyping("tc-side", {
   saver: (left) => (left.was.box === "request" ? standsForRequest(left) : ofAsked(left)),
+  // What's kept nowhere is written down, and any sidebar takes it from there.
+  net: {
+    has: (was) => "ask" in was || was.box === "request",
+    kept: (place) => {
+      if (place.box === "request") return netOfRequests.kept(place);
+      return place.ask && new Answering(() => []).notesOf(place.ask);
+    },
+    waits: ({ ask }) => {
+      const names = ask ? namesOfAsked(ask) : [];
+      return stillDown()
+        .filter(({ id }) => names.includes(id))
+        .map(({ words }) => words);
+    },
+    puts: (place, words) => {
+      if (place.box === "request") return netOfRequests.puts(place, words);
+      const { ask, read } = place;
+      writeDown({
+        box: `net ${Math.random()}`,
+        id: nameOfAsked(ask),
+        key: null,
+        words,
+        had: startOf(new Answering(() => []).saved(ask).note, words),
+        read,
+        ask,
+        at: nextAt(),
+      });
+    },
+  },
 });
 export { opens };
 export class OwnWords extends Words {

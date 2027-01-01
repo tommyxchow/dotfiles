@@ -1360,6 +1360,7 @@ export default class Docs extends View {
         keeps.closed();
         this.loadAgain(cx);
         this.keepWords(cx);
+        keeps.looks(); // Also with no page open to do it.
       });
       return;
     }
@@ -1518,6 +1519,7 @@ export default class Docs extends View {
     if (this.docs) this.answers.resume(this.docs, cx);
     this.newDay(cx);
     if (this.wasTyping) this.typeOn(cx);
+    if (keeps.looks()) cx.notify();
     const doc = this.doc();
     if (this.hasMoved) this.followMoved();
     this.answers.rest(doc);

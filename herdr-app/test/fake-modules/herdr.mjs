@@ -72,6 +72,7 @@ export const host = {
     globalThis.tcKept?.facts.clear(); // What tell.js hasn't put in shared state yet.
     globalThis.tcTold?.by.delete("tc.docs.open"); // Nor what a page was asked last (pages.js).
     globalThis[Symbol.for("tc.boxes")]?.clear(); // Nor a box the test before was typing in (one-box.js).
+    for (const list of Object.values(globalThis[Symbol.for("tc.words.net")] ?? {})) list.length = 0; // Nor its words (word-net.js).
     globalThis.localStorage = storage(state.localStorage);
   },
 };

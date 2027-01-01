@@ -21,17 +21,17 @@ const sendFolder = () => appHome().replace(/\\/g, "/");
 // A reload can end the panel before its finally, even before the helper reads the file.
 // Allow a full timeout for preparation and another for the helper in any other window.
 export async function clearOldSends(cx = null) {
-  if (checking()) return;
-  // On the reload that interrupted a write its file is still new. Look once more after it ages out.
-  cx?.timer.after(2 * LONGEST_MS, () => clearOldSends());
-  const folder = sendFolder(),
-    before = Date.now() - 2 * LONGEST_MS;
   try {
+    if (checking()) return;
+    // On the reload that interrupted a write its file is still new. Look once more after it ages out.
+    cx?.timer.after(2 * LONGEST_MS, () => clearOldSends());
+    const folder = sendFolder(),
+      before = Date.now() - 2 * LONGEST_MS;
     for (const name of await readdir(folder)) {
       const match = /^send-(\d+)-[a-z0-9]+\.txt$/.exec(name);
       if (match && Number(match[1]) <= before) await unlink(`${folder}/${name}`).catch(() => {});
     }
-  } catch {} // A private window can write here but can't always list the folder.
+  } catch {} // A private window can write here but can't always list the folder, and with its memory full Herdr can stop any of it.
 }
 
 // Windows limits the whole command to 32K UTF-16 units, including escaping quotes and backslashes.

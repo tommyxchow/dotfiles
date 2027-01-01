@@ -4,6 +4,7 @@
 
 import { appHome, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
+import { joinBoxes } from "./shared/one-box.js";
 import { once } from "./shared/doc-images.js";
 import { isNotThere } from "./shared/open-file.js";
 
@@ -66,6 +67,8 @@ async function readAll() {
 export const draftOf = (path) => all.drafts.get(keyOf(path)) ?? null;
 export const drafts = () => [...all.drafts.values()];
 export function keepDraft(path, base, text) {
+  const was = draftOf(path);
+  if (was?.base === base && was.text === text) return; // It can be on disk already, and isn't behind again for being asked.
   all.drafts.set(keyOf(path), { path: slash(path), base, text, at: Date.now() });
 }
 export const dropDraft = (path) => all.drafts.delete(keyOf(path));
@@ -73,6 +76,12 @@ export const dropDraft = (path) => all.drafts.delete(keyOf(path));
 const behind = () =>
   [...new Set([...all.drafts.keys(), ...all.disk.keys()])].filter((key) => all.drafts.get(key) !== all.disk.get(key));
 export const isBehind = () => behind().length > 0;
+// As Herdr closes. An edit whose file or panel you left can still be on its way, so this is asked with nothing open too, and held here as nobody else does.
+export function areWritten() {
+  void writeDrafts(() => Promise.resolve());
+  return !isBehind(); // That's only started here.
+}
+joinBoxes((all.asked = { keepsNow: areWritten }));
 // Brings the folder up to what's in memory, one file at a time. One that fails is tried again with the next.
 // A panel that closes stops its own script midway, so another doesn't wait for it forever.
 const STRANDED = 5000;

@@ -7,6 +7,7 @@
 // tc-docs/home-words.js.
 
 import { wake } from "./tell.js";
+import { isReleased, keepsAll, looksAtAll } from "./word-net.js";
 
 // Heard by the panels as boxes were closed. One whose own was among them (`ownClosed`) draws at once, since the box that's still on screen takes
 // no more keys.
@@ -52,24 +53,34 @@ function isGone(box) {
   }
 }
 // What's typed and isn't kept yet, from every box of every panel, as Herdr closes: whichever panel hears of that first does it for all, since
-// another may not get its turn. Each by itself, so one that can't be kept holds up no other.
+// another may not get its turn. Each by itself, so one that can't be kept holds up no other. Says whether all of it is kept now. An edit in Files is
+// written a moment after, so that's false the first time. What's in a search or a name box is never kept, and doesn't count.
 export function keepBoxes() {
-  for (const weak of [...boxes]) {
-    const box = weak.deref();
-    if (!box) {
-      boxes.delete(weak);
-      continue;
+  return keepsAll(() => {
+    let isAll = true;
+    for (const weak of [...boxes]) {
+      const box = weak.deref();
+      if (!box) {
+        boxes.delete(weak);
+        continue;
+      }
+      if (isGone(box)) {
+        boxes.delete(weak); // Its words are with the copy that took its place, and have been typed on since.
+        continue;
+      }
+      try {
+        if (box.keepsNow?.() === false) isAll = false;
+      } catch (e) {
+        if (isReleased(e)) {
+          boxes.delete(weak); // As above, for one that has several.
+          continue;
+        }
+        isAll = false;
+        console.log(`a box that couldn't keep its words: ${String(e?.message ?? e)}`);
+      }
     }
-    if (isGone(box)) {
-      boxes.delete(weak); // Its words are with the copy that took its place, and have been typed on since.
-      continue;
-    }
-    try {
-      box.keepsNow?.();
-    } catch (e) {
-      console.log(`a box that couldn't keep its words: ${String(e?.message ?? e)}`);
-    }
-  }
+    return isAll;
+  });
 }
 
 // Whether another page has the keyboard in a box for one of these. One whose page is gone can't be read any more.
@@ -111,6 +122,7 @@ export function closeBoxes(names, but = null) {
       console.log(`a box that's gone: ${String(e?.message ?? e)}`);
     }
   }
+  looksAtAll(); // What a press takes along from here was kept.
   if (!any) return;
   closings.times++;
   wake(CLOSED);

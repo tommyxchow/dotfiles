@@ -596,6 +596,12 @@ export class Answering {
     // A copy went wherever it was pasted, never to HQ, which still waits for the answer.
     return ask.boardKey && answer.sent && answer.copied ? { ...answer, sent: null, copied: null } : answer;
   }
+  // The notes kept for it, also in the words HQ had for it before or has by now: its number and its choices are the same then.
+  notesOf(ask) {
+    const of = ask.doc ? null : sameAs({ id: ask.id, options: ask.board ?? ask.options }),
+      others = of ? Object.values(own().said).filter(({ asked }) => asked?.of === of && isTheirs(asked, ask)) : [];
+    return [this.saved(ask), ...others].map(({ note }) => note ?? "");
+  }
   told(ask) {
     return lastSaidOf((ask.doc ? answersTo(ask.doc) : own()).said, ask.key, ask.id);
   }

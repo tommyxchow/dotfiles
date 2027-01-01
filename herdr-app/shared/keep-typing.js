@@ -8,7 +8,8 @@
 // - says as it's made how to write words down where a restart finds them, `keeps(what, words, had)`: those in a box when a new copy starts, and each
 //   letter the stand-in takes after that, since it can be a while until the real box is there, and that may never come. `had` is what was
 //   written down before, so what another box put in there since stays. For words that have their place already, `saver(left)` gives who keeps them there
-//   from the first letter on until the real box has them (`Standing` in own-words.js), or null;
+//   from the first letter on until the real box has them (`Standing` in own-words.js), or null. `net` is where the net under all its boxes finds and puts
+//   them (word-net.js), and then `on` gets what its words are for too, and a panel calls `looks()` twice a second;
 // - calls `back()` in `init`, which is null, or what was being typed in this copy with a stand-in box that takes the letters
 //   until the real one is there;
 // - draws `stand(back, cx, done)` until `done`;
@@ -27,6 +28,7 @@ import { Editor, EditorState, Input, InputState, Textarea, TextareaState } from 
 import { div } from "gpui-kit";
 import { panes, props } from "herdr";
 import { focused } from "./one-read.js";
+import { WordNet, goesOn, has, heard, isHeld, sets, wordsIn } from "./word-net.js";
 
 // By mod. It outlives a reload, as nothing else of a mod's does.
 const kept = (globalThis[Symbol.for("tc.typing")] ??= {});
@@ -35,6 +37,7 @@ const FRESH_MS = 5000;
 export const OVERDUE_MS = 10_000;
 // How long a box that was given the words has to be drawn, which takes a frame or two. One in a window that was hidden or closed right then never is. A guess.
 const DRAWN_MS = 500;
+const TRIES = 3; // A guess. Memory can be there again a call later.
 const copy = () => JSON.stringify(props() ?? null),
   pane = () => focused()?.pane ?? null;
 // Which kind of box it is, for a stand-in that takes the same letters: one line, several, or code, which never wraps in the sliver it's drawn in.
@@ -51,14 +54,18 @@ const kindOf = (input) =>
 const windowIsActive = () => globalThis.window?.is_window_active?.() !== false;
 
 const read = (input) => ({ words: input.value(), caret: input.selected_range() });
-const put = (input, { words, caret }) => {
-  if (input.value() !== words) input.set_value(words);
+const put = (input, { words, caret }, isJoined = false) => {
+  if (input.value() !== words) {
+    sets(input, words, isJoined);
+    input.set_value(words);
+    has(input, words);
+  }
   input.set_selected_range(caret);
 };
 // A box is gone with the copy that made it.
 export const alive = (input) => {
   try {
-    input.value();
+    wordsIn(input);
     return true;
   } catch {
     return false;
@@ -79,20 +86,36 @@ const cameBack = (away, words) => away === undefined || !windowIsActive() || wor
 const NOBODY = { hears() {}, keep() {}, isOver: true };
 
 export class KeepTyping {
-  constructor(mod, { keeps = (_what, _words, _had) => {}, saver = (_left) => null } = {}) {
+  constructor(mod, { keeps = (_what, _words, _had) => {}, saver = (_left) => null, net = null } = {}) {
     this.mod = mod;
+    this.net = net && new WordNet(mod, net);
     this.keeps = keeps;
     this.saver = saver;
     this.born = Date.now();
     this.starts = 0;
     this.now = kept[mod] ??= { box: null, left: null };
+    if (this.net) this.net.typing = () => this.now.box;
   }
 
   tabs() {
     return panes().filter((p) => p.mod === this.mod).length;
   }
-  on(input, what) {
+  on(input, what, at = null) {
+    if (at) this.watches(input, at);
+    this.net?.readsAll(); // The box you come from won't be asked again.
     this.now.box = { input, what, copy: copy(), pane: pane(), by: this, away: awayNow(input.value()) };
+  }
+  // As a box is made: it goes on the net under all of them.
+  watches(input, at) {
+    this.net?.on(input, at);
+  }
+  // A letter of yours, before anything else is done with it. Herdr can have stopped what told of its box.
+  hears(input, at) {
+    if (!isHeld(input)) this.watches(input, at);
+    heard(input);
+  }
+  looks() {
+    return this.net?.looks() ?? false;
   }
   off(input) {
     const { box } = this.now;
@@ -119,6 +142,7 @@ export class KeepTyping {
       this.take(back);
       input?.blur();
     }
+    back.isShut = !hears;
     if (!hears) return this.late(back);
     this.passes(back);
     back.to.says = hears;
@@ -137,9 +161,25 @@ export class KeepTyping {
     );
   }
 
+  // With its memory full Herdr can stop this anywhere, and a page that doesn't start is worse than a box that isn't back: its words are still held
+  // (word-net.js). So it's tried a few times, and then goes without.
   back() {
-    const { box } = this.now;
     this.starts += 1;
+    this.net?.readsAll();
+    for (let tries = 1; ; tries++) {
+      try {
+        return this.standsAgain();
+      } catch (e) {
+        if (!this.net) throw e;
+        console.log(`what you were typing in couldn't be brought back: ${e?.message ?? e}`);
+        if (tries < TRIES) continue;
+        this.now.box = this.now.left = null;
+        return null;
+      }
+    }
+  }
+  standsAgain() {
+    const { box } = this.now;
     // Whoever goes on with it, its words are kept first (`what` does), also where no copy can tell that the typing was in it.
     // One that says false was closed, and Herdr hasn't told it yet that the keyboard is gone: what comes for it now is for nobody.
     if (box && !box.left && alive(box.input) && (box.was = box.what()) === false) this.now.box = null;
@@ -149,9 +189,11 @@ export class KeepTyping {
     if (this.now.box && this.typedIn(box)) {
       const holds = box.left ? this.has(box) : pane() === box.pane;
       this.drops();
-      const had = alive(box.input) ? read(box.input) : box.left.had;
+      const had = alive(box.input) ? read(box.input) : box.left.had,
+        was = box.left ? box.left.was : (box.was ??= box.what());
+      if (was === false) return null; // Closed as well, where Herdr stopped the look above.
       const left = {
-        was: box.left ? box.left.was : box.was,
+        was,
         copy: box.copy,
         pane: box.pane,
         kind: kindOf(box.input),
@@ -159,9 +201,9 @@ export class KeepTyping {
         turns: 0,
         by: 0,
         wrote: box.left?.wrote ?? had.words, // What's written down of it.
+        had,
       };
-      this.now.left = left;
-      this.standIn(left, had, holds);
+      this.standIn(left, had, holds, box.input, box.left?.real?.to?.input);
     } else if (box && box.by !== this) this.drops(); // It was left, or its tab has closed.
     const { left } = this.now;
     if (!left || left.copy !== copy() || Date.now() - left.at > FRESH_MS) return null;
@@ -193,14 +235,25 @@ export class KeepTyping {
   }
   again(back) {
     const { left } = back;
-    this.standIn(left, alive(left.input) ? read(left.input) : left.had, this.has(back));
+    this.standIn(left, alive(left.input) ? read(left.input) : left.had, this.has(back), left.input);
   }
-  standIn(left, had, holds) {
-    const input = KINDS[left.kind].make(had.words);
+  standIn(left, had, holds, before, gaveTo = left.real?.to?.input) {
+    const input = KINDS[left.kind].make(had.words),
+      away = awayNow(had.words);
+    if (left.was && this.net?.has(left.was)) {
+      this.net.on(input, {
+        place: () => left.was,
+        isDone: () => left.input !== input || Boolean(left.real?.isShut),
+        had: () => had.words,
+        isOpen: () => left.input === input && this.now.left === left && !left.real,
+        takes: () => left.input === input && !left.real?.isShut, // Also what still comes as the real one has them.
+      });
+      goesOn(before, input);
+      goesOn(gaveTo, input); // Reloaded again just after its real box had them.
+    }
     input.set_selected_range(had.caret);
-    Object.assign(left, { input, had, lost: !holds, away: awayNow(had.words) });
-    if (left.its) left.its.input = input;
     input.on("change", (_e, cx) => {
+      heard(input);
       if (left.input !== input) return;
       left.had = read(input);
       if (left.real) this.passes(left.real, cx);
@@ -215,10 +268,17 @@ export class KeepTyping {
         left.lost ||= windowIsActive();
       }
     });
-    this.now.box = { input, left, copy: left.copy, pane: left.pane, by: this };
-    this.writes(left);
-    (left.its ??= this.saver(left))?.keep();
+    // From here on it's complete, whatever is stopped after this.
+    Object.assign(left, { input, had, lost: !holds, away });
+    Object.assign(this.now, { left, box: { input, left, copy: left.copy, pane: left.pane, by: this } });
+    if (left.its) left.its.input = input;
     if (holds) input.focus();
+    try {
+      this.writes(left);
+      (left.its ??= this.saver(left))?.keep();
+    } catch (e) {
+      console.log(`what you were typing in isn't kept yet: ${e?.message ?? e}`); // The next letter does it, or the net under it.
+    }
   }
   // Before anything else is done with them. Herdr can stop that on a busy computer, and then the next letter does it, or whoever gives them to their box.
   writes(left, cx = null) {
@@ -278,13 +338,13 @@ export class KeepTyping {
     // Each step follows the draw it needs, once, however often the mod is drawn meanwhile.
     const { over } = back;
     if (back.to && !gone && back.next !== over) {
-      back.next = over;
       cx.timer.after(0, (cx) => {
         const isMine = this.mine(back);
         cx.notify();
         if (over || !isMine) done(); // First, since Herdr can stop what's done with the words, and then the keyboard stayed in here.
         if (isMine) over ? this.late(back, cx) : this.take(back, cx);
       });
+      back.next = over; // Last: with that timer stopped the next draw asks for it again.
     }
     return div()
       .absolute()
@@ -297,6 +357,13 @@ export class KeepTyping {
       .children(alive(input) ? [KINDS[left.kind].draw(input)] : []);
   }
   give(back, input = null, says = (_words) => {}, left = () => {}, isIts = () => true, drops = () => {}) {
+    const { left: stood } = back,
+      had = input && read(back.input);
+    // First: with the real box empty and known to have the words, emptying it was taken for yours.
+    if (input) {
+      put(input, had);
+      goesOn(back.input, input);
+    }
     const { real } = back.left;
     if (real && real !== back && real.to.input) {
       const { to } = real;
@@ -305,12 +372,10 @@ export class KeepTyping {
       if (alive(to.input)) to.drops();
     }
     back.to = { input, says, left, isIts, drops };
-    const { left: stood } = back;
     if (!input) stood.its?.keep(); // It goes on with what still comes.
     Object.assign(stood, { real: back, by: back.turn, gaveAt: Date.now(), isOver: !input });
     if (input) {
-      back.had = stood.had = read(back.input);
-      put(input, back.had);
+      back.had = stood.had = had;
       says(input.value());
       if (stood.its) stood.its.isOver = true;
       stood.its = NOBODY;
@@ -350,6 +415,7 @@ export class KeepTyping {
       this.writes(left, cx);
     } else if (this.adds(back)) {
       back.had = read(left.input);
+      goesOn(left.input, to.input);
       to.says(to.input.value(), cx);
       left.wrote = back.had.words;
     }
@@ -361,17 +427,21 @@ export class KeepTyping {
       { start, end } = had.caret,
       typed = words.slice(start, caret.end);
     if (words === had.words && caret.start === start && caret.end === end) return false; // You can have moved the caret in the real one since.
-    if (now.words === had.words) put(input, { words, caret });
+    if (now.words === had.words) put(input, { words, caret }, true);
     else if (words !== had.words) {
       const isAtCaret = words === had.words.slice(0, start) + typed + had.words.slice(end),
         { from, to, puts } = isAtCaret ? { from: start, to: end, puts: typed } : changeOf(had.words, words),
         moves = (at) => (at >= to ? at + puts.length - (to - from) : Math.min(at, from));
       // The real one can have gone on since, and that stays. With the very words changed there too it's two versions, both kept whole.
       if (from === to || now.words.startsWith(had.words.slice(0, to)))
-        put(input, {
-          words: now.words.slice(0, from) + puts + now.words.slice(to),
-          caret: { start: moves(now.caret.start), end: moves(now.caret.end) },
-        });
+        put(
+          input,
+          {
+            words: now.words.slice(0, from) + puts + now.words.slice(to),
+            caret: { start: moves(now.caret.start), end: moves(now.caret.end) },
+          },
+          true,
+        );
       else put(input, { words: `${now.words}\n${words}`, caret: now.caret });
     }
     return words !== had.words;

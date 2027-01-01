@@ -1586,7 +1586,7 @@ test("in any order of presses, Undos and changes, words go only with a press tha
         send() {},
         left() {},
         redraw() {},
-        keeps: { on() {}, off() {}, ends() {}, forget() {} },
+        keeps: { on() {}, off() {}, ends() {}, forget() {}, watches() {}, hears() {} },
       }),
       steps = [],
       typed = [],
@@ -3099,7 +3099,7 @@ test("the Inbox's card on a stopped agent says what the sidebar tells of it, and
       files: { "board.md": "## Needs you\n" },
     });
   const { cards } = side.inbox;
-  await until(() => side.inbox.heard && side.inbox.said); // Two that read by themselves, and each asks for a draw once it has.
+  await until(() => side.inbox.heard && side.inbox.knows); // Two that read by themselves, and each asks for a draw once it has.
   let drawn = 0;
   cx.notify = () => drawn++;
   const says = async (on, task) => {

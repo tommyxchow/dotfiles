@@ -160,6 +160,7 @@ import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNa
 import { sendKeys } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
+import { goesAlong, heard } from "./shared/word-net.js";
 import { adds, keepNote, noteKeyOf, noteOf, pathOf, pathsBefore } from "./note-store.js";
 import { hushed } from "./shared/quiet.js";
 import { pretty } from "./shared/pretty.js";
@@ -1357,6 +1358,7 @@ export class Answers {
       const { doc, q, input } = note,
         paths = [doc.path, ...pathsBefore(doc.key)];
       if (!paths.some((path) => names.includes(nameOfAsked({ path: slash(path), key: q.key })))) continue;
+      heard(input); // Nobody asks it again.
       keeps.ends(note.back);
       this.keepNote(doc, q, note);
       keeps.forget(input);
@@ -1396,21 +1398,35 @@ export class Answers {
       const input = TextareaState.new({ value: kept }),
         note = { input, doc, q, key, focused: false, typed: 0, had: kept, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
-      const typing = () =>
-        keeps.on(input, () => {
+      const place = () => ({
+        page: note.doc.key,
+        box: "note",
+        key: note.q.key,
+        read: note.read,
+        asked: knownBy(asSidebar(note.q)),
+      });
+      const inNet = {
+        place,
+        isOpen: () => !isGone(),
+        isDone: () => isGone(),
+        had: () => note.had,
+        keeps: () => {
+          Object.assign(note, typesOn(note));
           this.keepNote(note.doc, note.q, note);
-          return {
-            page: note.doc.key,
-            box: "note",
-            key: note.q.key,
-            words: input.value(),
-            read: note.read,
-            asked: knownBy(asSidebar(note.q)),
-            held: this.stands?.(),
-          };
-        });
+        },
+      };
+      const typing = () =>
+        keeps.on(
+          input,
+          () => {
+            this.keepNote(note.doc, note.q, note);
+            return { ...place(), words: input.value(), held: this.stands?.() };
+          },
+          inNet,
+        );
       const isGone = () => this.notes.get(note.key) !== note; // It was closed, and a key can still come for it (`closeFor`).
       input.on("change", (_e, cx) => {
+        keeps.hears(input, inNet);
         if (isGone()) return;
         caretInSight(input, cx);
         const value = input.value(),
@@ -1451,6 +1467,7 @@ export class Answers {
         cx.notify();
       });
       this.notes.set(key, note);
+      keeps.watches(input, inNet);
     }
   }
 
@@ -1546,6 +1563,7 @@ export class Answers {
       if (!q || this.notes.get(key)?.typed) continue;
       this.notes.delete(from);
       this.notes.set(key, Object.assign(note, { doc, q, key }));
+      goesAlong(note.input);
       if (this.writing?.key === from) this.writing = { key, question: q.key };
     }
   }
