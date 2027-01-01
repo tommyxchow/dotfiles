@@ -251,6 +251,7 @@ const CLEANS = new Map(Object.entries(FIELDS));
 // A line as its id, its time, and the fields it names, or null for one that can't be read, like one
 // a full disk cut off.
 function read(words) {
+  if (!words) return null; // After the last line of each piece read. Parsing that threw 1,281 times over eight days of the log.
   let said;
   try {
     said = JSON.parse(words);

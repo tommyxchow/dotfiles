@@ -1482,7 +1482,8 @@ export class ActivityPage {
       was = this.stood;
     const tall = (part) => heights.get(part.key) ?? (part.key.startsWith("entry-") ? LINE + UNDER + 2 * ROW_PAD : 0);
     let tops = null,
-      turn = null;
+      turn = null,
+      isDrawing = true;
     const now = () => {
       if (turn !== heights.turn) {
         tops = topsOf(parts.map(tall));
@@ -1494,7 +1495,7 @@ export class ActivityPage {
       this.sizedAs = size;
       drawnAs.clear();
     }
-    const as = ({ key, row, summary, heading, slim }) => {
+    const looks = ({ key, row, summary, heading, slim }) => {
         if (summary) return JSON.stringify(summary);
         if (!row) return key;
         const open = this.selection(row),
@@ -1508,6 +1509,13 @@ export class ActivityPage {
             isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`,
           ].join("|");
         return open ? `${open.id}|${entry && this.gists.ready(entry)}|${open.all}|${said}|${this.failing(row)}` : said;
+      },
+      // One draw asks for each about four times, 97 in all, which took 3.5 of its 21 ms (2026-12-31). After it, each is looked at afresh.
+      once = new Map(),
+      as = (part) => {
+        if (!isDrawing) return looks(part);
+        if (!once.has(part)) once.set(part, looks(part));
+        return once.get(part);
       },
       known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
@@ -1575,6 +1583,7 @@ export class ActivityPage {
       measured.push([i, line(t, i)]);
     }
     for (const i of [...wanted, ...measured.map(([i]) => i)]) drawnAs.set(parts[i].key, as(parts[i]));
+    isDrawing = false;
     return [
       ...list,
       ...(measured.length

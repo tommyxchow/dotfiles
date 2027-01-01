@@ -330,6 +330,25 @@ test("a rocket distinguishes a live request from a change listed in Shipped", as
   assert.ok(page.at("entry-menu"));
 });
 
+test("a draw goes through what each row says once", async () => {
+  const page = await open(
+    Array.from({ length: 3 }, (_, i) => ({ id: `m${i}`, kind: "decided", by: `s${i}`, minutes: i })),
+  );
+  page.docs.showPage("activity", page.cx);
+  for (let i = 0; i < 4; i++) page.draw();
+  const { activity } = page.docs,
+    { selection } = activity,
+    asked = new Map();
+  activity.selection = function (row) {
+    asked.set(row, (asked.get(row) ?? 0) + 1);
+    return selection.call(this, row);
+  };
+  page.draw();
+  assert.ok(asked.size >= 3, `${asked.size} rows`);
+  // Once for what it says, once for its block and once as it's drawn.
+  assert.ok(Math.max(...asked.values()) <= 3, `each was asked ${[...asked.values()].join()} times`);
+});
+
 test("a number over the page is how many rows its press shows, so All counts a session's three changes as the one story they are", async () => {
   const page = await open([
     { id: "a1", minutes: 1, by: "nav", title: "The bar holds still" },
