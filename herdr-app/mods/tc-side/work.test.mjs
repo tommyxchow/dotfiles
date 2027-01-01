@@ -18,7 +18,7 @@ import {
 } from "../../test/fake-host.mjs";
 
 const { stateColor } = await loadMod("../shared/work-states.js"),
-  { Work } = await loadMod("../mods/tc-side/work.js"),
+  { Work, ofToday } = await loadMod("../mods/tc-side/work.js"),
   { storiesOf, storiesSoon } = await loadMod("../shared/stories.js"),
   { dress } = await loadMod("../shared/look.js"),
   { entriesIn, linesIn } = await import("../../shared/activity.js"),
@@ -3330,6 +3330,21 @@ test("what only the sidebar can tell of a session has a time only where it was s
   it.look(703, 710, "blocked", { is: "done", began: 126 });
   it.look(900, 900, "blocked", { is: "done", began: 126 });
   assert.equal(it.says()[0], 703, "a question it still waits on after a night");
+});
+
+test("a fresh Activity log takes today's rows without formatting a date for every entry", (t) => {
+  const start = new Date(2026, 11, 24).getTime(),
+    end = new Date(2026, 11, 25).getTime(),
+    entries = [
+      { at: end },
+      { at: end - 1 },
+      { at: start },
+      ...Array.from({ length: 10_190 }, (_, i) => ({ at: start - 1 - i * 60_000 })),
+    ],
+    years = t.mock.method(Date.prototype, "getFullYear");
+  assert.deepEqual(ofToday(entries, start), entries.slice(1, 3));
+  assert.deepEqual(ofToday(entries, end), [entries[0]]);
+  assert.ok(years.mock.callCount() <= 2, `${years.mock.callCount()} dates for two days`);
 });
 
 test("what the log says is kept until it grows or the day turns, and a draw cut off on the way leaves nothing half done", () => {

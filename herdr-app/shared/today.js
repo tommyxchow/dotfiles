@@ -5,7 +5,7 @@ import { ASK_OPEN, waitsFor } from "./activity.js";
 import { shippedOn } from "./shipped.js";
 
 // By when the day starts and ends, since writing out each one's date is slow in Herdr with a long log.
-const isOn = (now) => {
+export const isOn = (now) => {
   const from = new Date(now).setHours(0, 0, 0, 0),
     to = new Date(now).setHours(24, 0, 0, 0);
   return ({ at }) => at >= from && at < to;

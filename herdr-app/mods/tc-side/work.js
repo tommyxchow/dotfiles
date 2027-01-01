@@ -22,7 +22,8 @@ import { bare, changeIn, pullMark } from "./shared/titles.js";
 import { lastAsk, lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
-import { shippedOn } from "./shared/shipped.js";
+import { shippedIn } from "./shared/shipped.js";
+import { isOn } from "./shared/today.js";
 import { laterThan } from "./shared/home-data.js";
 import { isShipped } from "./shared/steps-view.js";
 import { StepTimes } from "./step-times.js";
@@ -159,7 +160,7 @@ export function ofToday(entries, now = Date.now()) {
   const day = dayOf(now),
     was = todays.get(entries);
   if (was?.day === day) return was.list;
-  const list = entries.filter((entry) => dayOf(entry.at) === day);
+  const list = entries.filter(isOn(now));
   todays.set(entries, { day, list });
   return list;
 }
@@ -352,7 +353,7 @@ export class Work {
       byName,
     );
     this.today = dayOf(now);
-    this.shipped = shippedOn(lately, now);
+    this.shipped = shippedIn(lately);
     this.lately = lately; // Last, since a draw can be cut off on the way.
   }
 
