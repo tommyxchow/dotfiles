@@ -10,6 +10,7 @@
 //                                  added lines of the commits
 //                                  `git rev-list <rev ...>` lists
 //   leak-check outgoing <sha> [url]  exclude only commits the push destination has
+//   leak-check redact              replace private lines in a log on stdin
 //   leak-check copy <file>         scan a note and, only when it's clean,
 //                                  print it and put it on the clipboard. Text
 //                                  that doesn't start with UPSTREAM NOTE is
@@ -28,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createInterface } from "node:readline";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
@@ -710,24 +712,26 @@ function safeSource(source, matchers) {
   return source;
 }
 
-// What's found goes into a session's transcript or a CI log, so a secret shows only how it starts.
-export function formatHits(hits) {
-  const secrets = hits
-      .filter((hit) => SECRET_KINDS.has(hit.kind))
-      .map((hit) => hit.match)
-      .sort((a, b) => b.length - a.length),
-    // To the next space or quote, since a key can go on past the part that gave it away.
-    hide = (text) =>
-      secrets.reduce((left, one) => {
-        const [first, ...rest] = left.split(one);
-        return [first, ...rest.map((after) => `${one.slice(0, 4)}***${after.replace(/^[^\s"'`]+/, "")}`)].join("");
-      }, text);
+export function formatHits(hits, matchers = []) {
   return hits
-    .map((hit) => {
-      const where = hit.line ? `${hit.source}:${hit.line}` : hit.source;
-      const text = hide(hit.text.trim());
-      return `  ${where}  ${hit.kind}: ${hide(hit.match)}\n      | ${text.length > 160 ? `${text.slice(0, 157)}...` : text}`;
-    })
+    .map(({ source, line, kind }) => `  ${safeSource(source, matchers)}${line ? `:${line}` : ""}  ${kind}`)
+    .join("\n");
+}
+
+function logLine(line, matchers) {
+  const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
+  const [hit] = scanLine(plain, matchers);
+  if (!hit) return line;
+  const suite = /^(?:::error::)?[\w./-]+\.test\.(?:sh|mjs) failed: /.exec(plain)?.[0];
+  const prefix = suite && !scanLine(suite, matchers).length ? suite : plain.startsWith("::error::") ? "::error::" : "";
+  return `${prefix}[private line: ${hit.kind}]`;
+}
+
+export function redactLog(text) {
+  const matchers = denylistMatchers(readDenylist().names);
+  return text
+    .split(/\r?\n/)
+    .map((line) => logLine(line, matchers))
     .join("\n");
 }
 
@@ -746,7 +750,7 @@ function copyNote(file, matchers, denylistNote) {
   const hits = scanText(text, file, matchers);
   if (hits.length) {
     process.stdout.write(
-      `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${file} (${denylistNote}), so nothing was copied\n${formatHits(hits)}\n`,
+      `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"}, so nothing was copied\n${formatHits(hits, matchers)}\n`,
     );
     return 1;
   }
@@ -771,7 +775,7 @@ function copyNote(file, matchers, denylistNote) {
   return 0;
 }
 
-function main(argv) {
+async function main(argv) {
   const denylist = readDenylist();
   const matchers = denylistMatchers(denylist.names);
   const denylistNote = denylist.file ? `denylist: ${denylist.names.length} names` : "denylist: none";
@@ -779,6 +783,11 @@ function main(argv) {
   let hits;
   let scanned;
   try {
+    if (argv[0] === "redact") {
+      for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity }))
+        console.log(logLine(line, matchers));
+      return 0;
+    }
     if (argv[0] === "copy") {
       if (argv.length !== 2) {
         process.stderr.write("usage: leak-check copy <note file>\n");
@@ -811,10 +820,11 @@ function main(argv) {
       hits = files.flatMap((file) =>
         scanText(fs.readFileSync(file === "-" ? 0 : file, "utf8"), file === "-" ? "stdin" : file, matchers),
       );
-      scanned = files.length === 1 ? (files[0] === "-" ? "stdin" : files[0]) : `${files.length} files`;
+      scanned =
+        files.length === 1 ? (files[0] === "-" ? "stdin" : safeSource(files[0], matchers)) : `${files.length} files`;
     }
   } catch (error) {
-    process.stderr.write(`leak-check: ${error.message.split("\n")[0]}\n`);
+    process.stderr.write(`leak-check: couldn't check the input (${error.code ?? "read error"})\n`);
     return 2;
   }
 
@@ -826,7 +836,7 @@ function main(argv) {
     return 0;
   }
   process.stdout.write(
-    `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${scanned} (${denylistNote})\n${formatHits(hits)}\n`,
+    `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${scanned} (${denylistNote})\n${formatHits(hits, matchers)}\n`,
   );
   if (hits.some(({ kind }) => kind === "GitHub project"))
     console.log("leak-check: only a verified public project belongs in PUBLIC_PROJECTS in bin/leak-check.mjs.");
@@ -836,5 +846,8 @@ function main(argv) {
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2)).catch(() => {
+    console.error("leak-check: couldn't read the denylist");
+    return 2;
+  });
 }

@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { redactLog } from "../bin/leak-check.mjs";
 
 const REPO = "tommyxchow/dotfiles",
   // Only the public repo, as the pre-push hook knows it, except for SSH aliases.
@@ -279,7 +280,7 @@ async function logOf(ask, job, limits) {
       const step = lines.findIndex((line) => line.startsWith("::group::Run .github/run-tests.sh")),
         from = lines.indexOf("::endgroup::", step) + 1,
         to = lines.findIndex((line, i) => i > from && /^(Post job cleanup\.|::group::Run :)$/.test(line));
-      if (step >= 0 && to > 0) return lines.slice(from, to).join("\n");
+      if (step >= 0 && to > 0) return redactLog(lines.slice(from, to).join("\n"));
     } catch (error) {
       if (error instanceof RunHere) throw error;
       await sleep(limits.poll); // It can come a moment after the job is over.

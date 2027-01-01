@@ -22,6 +22,7 @@ trap 'cd /; end_hung; rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
 cmd="$tmp/push-watch"
+cp "$(dirname "$real")/leak-check.mjs" "$tmp/leak-check.mjs" || exit 1
 sed -e 's/^least=12 /least=${LEAST:-12} /' -e 's/^told=20 /told=${TOLD:-20} /' \
   -e 's/limited 30 gh run list/limited "${AFTER:-30}" gh run list/' -e 's/sleep "\$poll"/SECONDS=$((SECONDS + poll))/' "$real" >"$cmd"
 chmod +x "$cmd"

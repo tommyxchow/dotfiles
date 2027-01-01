@@ -26,7 +26,7 @@ case "$*" in
   *"--json jobs"*) now="$(head -n 1 "$GH/states")"
     jq -nr --arg state "$now" --arg ended "$(cat "$GH/ended")" '{jobs:[{name:"call it off when no Mac is free",status:"completed",conclusion:"success"},{name:"window (macos)",status:$state,conclusion:(if $state=="completed" then $ended else "" end)}]} | '"${!#}"
     [ "$(wc -l < "$GH/states")" -lt 2 ] || { sed 1d "$GH/states" > "$GH/left"; mv "$GH/left" "$GH/states"; } ;;
-  *--log-failed*) printf 'window\tstep\tthe Docs photo failed\n' ;;
+  *--log-failed*) printf 'window\tstep\tthe Docs photo failed\nwindow\tstep\tQuuxcorp adjacent\n' ;;
   "run download"*) [ ! -f "$GH/none" ] || exit 1; [ ! -f "$GH/blip" ] || { rm "$GH/blip"; exit 1; }; for f in docs-dark docs-light docs-screen; do echo png > "${!#}/$f.png"; done ;;
 esac
 S
@@ -49,6 +49,7 @@ check "$(grep -c 'run cancel' "$GH/log")" 0 "a run that ended isn't cancelled"
 check "$(cat "$mine/../checkout")" "$PWD" "the checkout is written down, so the next photos.sh keeps them"
 
 set_up "in_progress completed" failure; photos home
+check "$(printf '%s' "$out" | grep -Ec 'Quuxcorp|adjacent')" 0 "private lines stay out of the failure"
 check "$code $(printf '%s' "$out" | grep -c 'the Docs photo failed')" "1 1" "a run that failed fails, says why and still brings what there is"
 set_up "completed" failure; touch "$GH/none"; photos home
 check "$code $(ls "$mine" | wc -l | tr -d ' ') $(printf '%s' "$out" | grep -c 'the Docs photo failed')" "1 3 1" "with no pictures the last ones stay, and it says why"

@@ -273,9 +273,12 @@ echo 'echo all of it; exit "${bad:-0}"' >.claude/hooks/guard.test.sh
 out=$(bash "$run" hooks) && ! grep -q 'all of it' <<<"$out" || fail "a passing suite's own words are left out"
 echo 'echo all of it; echo "SKIP  the zsh case"' >.claude/hooks/guard.test.sh
 out=$(bash "$run" hooks); grep -q 'SKIP  the zsh case' <<<"$out" && ! grep -q 'all of it' <<<"$out" || fail "but not what it skipped"
-echo 'echo all of it; exit "${bad:-0}"' >.claude/hooks/guard.test.sh
-out=$(CI=true bash "$run" hooks) && grep -q 'all of it' <<<"$out" || fail "GitHub keeps a passing suite's own words"
-out=$(bad=1 bash "$run" hooks); [ $? != 0 ] && grep -q 'all of it' <<<"$out" || fail "a failing suite's own words are shown whole"
+echo 'echo all of it; echo "FAIL  Quuxcorp adjacent"; exit "${bad:-0}"' >.claude/hooks/guard.test.sh
+echo Quuxcorp >"$tmp/private-names"
+out=$(LEAK_CHECK_DENYLIST="$tmp/private-names" CI=true bash "$run" hooks) && grep -q 'all of it' <<<"$out" &&
+  ! grep -Eq 'Quuxcorp|adjacent' <<<"$out" || fail "GitHub keeps a passing suite's safe lines only"
+out=$(LEAK_CHECK_DENYLIST="$tmp/private-names" bad=1 bash "$run" hooks); [ $? != 0 ] && grep -q 'all of it' <<<"$out" &&
+  ! grep -Eq 'Quuxcorp|adjacent' <<<"$out" || fail "a private failure stays out of the log and annotation"
 echo 'import test from "node:test"; test("why it broke", () => { throw Error("the whole reason"); });' >.claude/hooks/input.test.mjs
 out=$(bash "$run" hooks); [ $? != 0 ] && grep -q 'why it broke' <<<"$out" && grep -q 'the whole reason' <<<"$out" || fail "a failing Node test shows its name and reason"
 git rm -qf .claude/hooks/*.test.*

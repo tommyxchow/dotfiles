@@ -22,6 +22,7 @@ case "$1" in
 esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
+redact() { node "$here/../bin/leak-check.mjs" redact; }
 # How long each takes on GitHub, as `<seconds on Windows> <on Linux> <file>` a line, with 0 for not known. A stale one only makes the
 # parts less even, but then one took 11 minutes beside one of 2 (2026-12-31). `node .github/github-tests.mjs seconds` fills it from the latest runs.
 seconds=${TEST_SECONDS:-$here/test-seconds}
@@ -107,10 +108,12 @@ if [ "$1" = node ]; then
   # files under herdr-app/test start too late to finish in five minutes, even in equal parts.
   parallel=()
   if [ "$RUNNER_OS" = Windows ]; then parallel=(--test-concurrency=5); fi
-  nodes "$out/tap" "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout $mine
-  code=$?
+  nodes "$out/tap" "${parallel[@]}" --test-reporter=spec --test-reporter-destination=stdout $mine 2>&1 | redact
+  status=("${PIPESTATUS[@]}")
+  [ "${status[1]}" = 0 ] || exit 1
+  code=${status[0]}
   # push-watch reads these errors. Node also says "not ok" for TODOs, which don't fail the run.
-  [ "$code" = 0 ] || sed -En '/ # TODO([[:space:]]|$)/d; s/^ *not ok [0-9]+ - /::error::a Node test failed: /p' "$out/tap" | head -n 8
+  [ "$code" = 0 ] || sed -En '/ # TODO([[:space:]]|$)/d; s/^ *not ok [0-9]+ - /::error::a Node test failed: /p' "$out/tap" | head -n 8 | redact
   exit "$code"
 fi
 # The seconds a suite may take. The slowest, hq-wait-notices.test.sh and restart.test.sh, took 173 on GitHub on 2026-12-26. The job has 14 minutes for all of them.
@@ -188,7 +191,7 @@ elif [ "$1" = changed ]; then
       if [ -f herdr-app/tsconfig.json ] && [ -z "$TYPES_ELSEWHERE" ]; then # Set where linux-tests.sh does it itself.
         # 75 is a computer without Herdr that can't fetch its types either. GitHub's own check of the push has them.
         bash "$here/type-check.sh" >"$out/types.log" 2>&1
-        case $? in 0) ;; 75) echo "::warning::$(tail -n 1 "$out/types.log")" ;;
+        case $? in 0) ;; 75) echo "::warning::$(tail -n 1 "$out/types.log")" | redact ;;
           *) cat "$out/types.log" >>"$out/code.log"; code="${code:+$code, and }the type check found a mistake in Herdr's pages, see above" ;; esac
       fi
     else
@@ -249,7 +252,7 @@ ordered=$(git ls-files -co --exclude-standard "$shell_tests" | tr '\n' '\0' | xa
 mine=$(share "$1" <<<"$ordered")
 [ "$1" != touched ] || mine=$(grep '\.sh$' <<<"$touched")
 all=$(grep -c . <<<"$mine")
-tr '\n' '\0' <<<"$mine" | xargs -0 -P "$at_once" -n 1 bash -c '[ -z "$1" ] || one "$1"' _
+tr '\n' '\0' <<<"$mine" | xargs -0 -P "$at_once" -n 1 bash -c '[ -z "$1" ] || one "$1"' _ 2>&1 | redact || exit 1
 
 # With nothing run, nothing failed either.
 ran=$(ls "$out" | grep -c '\.ran$')
@@ -259,7 +262,7 @@ good=
 [ "$ran" = "$all" ] && [ ! -e "$1" ] && good=1
 if [ -n "$node_run" ]; then
   wait "$node_run" || good=
-  [ ! -s "$out/node.log" ] || cat "$out/node.log"
+  [ ! -s "$out/node.log" ] || redact <"$out/node.log" || good=
   # The dots say only "test failed" of a file that died, so its exit code, its signal and the last it wrote come from here.
   [ ! -s "$out/node.tap" ] || awk '
     /^not ok / { its = $0; sub(/^not ok [0-9]* - /, "", its) }
@@ -268,10 +271,10 @@ if [ -n "$node_run" ]; then
     /^  signal: / {
       print its " died with exit code " code ", signal " $2 ". The last it wrote:"
       for (i = n > 12 ? n - 11 : 1; i <= n; i++) print "  " last[i]
-    }' "$out/node.tap"
+    }' "$out/node.tap" | redact || good=
   if [ -n "$code" ]; then
     good=
-    cat "$out/code.log"
+    redact <"$out/code.log"
     echo "::error::$code"
   fi
   kind='cover what changed'

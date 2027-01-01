@@ -80,7 +80,7 @@ until [ "$state" = completed ]; do
   [ $((SECONDS - since)) -lt 1500 ] || die "it isn't done after 25 minutes: $url"
 done
 id="$run" run=""
-why() { gh run view "$id" --log-failed | cut -f3- | tail -n 15; }
+why() { gh run view "$id" --log-failed 2>&1 | cut -f3- | node bin/leak-check.mjs redact | tail -n 15; }
 for tries in 1 2 3; do
   gh run download "$id" --name mac-window --dir "$got" >/dev/null && break
   [ "$tries" -lt 3 ] || { why; die "the run ended in $ended, and no pictures came: $url"; }

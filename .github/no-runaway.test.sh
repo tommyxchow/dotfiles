@@ -12,6 +12,24 @@ unset BEFORE CI AT_ONCE RUNAWAY_WATCHED TEST_WAITED
 export TEST_ROOM="$tmp/room"
 mkdir "$tmp/repo" && cd "$tmp/repo" && git init -q || exit 1
 
+# A timed-out program's arguments can contain anything. Stand in for Unix ps.
+(
+  . "$here/no-runaway.sh"
+  echo private-argument >"$tmp/names"
+  export LEAK_CHECK_DENYLIST="$tmp/names"
+  ps() {
+    case "$*" in
+      *command=*) echo "$suite 00:02 node node private-argument adjacent"
+                  echo "$suite 00:01 bash bash child.test.sh" ;;
+      *comm=*) echo "$suite 00:02 node" ;;
+      *) command ps "$@" ;;
+    esac
+  }
+  limited 0 "$tmp/hung" sleep 20
+) >"$tmp/timeout" 2>&1
+grep -q '00:02 node' "$tmp/timeout" && grep -q 'bash child.test.sh' "$tmp/timeout" &&
+  ! grep -Eq 'private-argument|adjacent' "$tmp/timeout" || fail "a timeout exposed arguments or lost the child command"
+
 # In a group of its own, as a session's command has. sleeps: how many of the suite's still run.
 sleeps() { local n=0 pid; for pid in $(cat pids 2>/dev/null); do ! kill -0 "$pid" 2>/dev/null || n=$((n + 1)); done; echo "$n"; }
 # They keep coming while they're being stopped, from the suite and from what it started, 200 in all.

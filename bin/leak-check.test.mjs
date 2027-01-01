@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { SECRET_KINDS, SECRET_NAME, scanText } from "./leak-check.mjs";
+import { SECRET_NAME, scanText } from "./leak-check.mjs";
 import { SECRET_NAME as NAME_IN_HERDR } from "../herdr-app/mods/tc-side/secrets.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -80,13 +80,9 @@ test("every planted identifier in the fixture note is caught, each as its own ki
   const result = run([scratch("note.txt", NOTE)], { denylist });
   assert.equal(result.status, 1);
   PLANTED.forEach(([, kind, match], index) => {
-    const lineNo = index + 3,
-      shown = SECRET_KINDS.has(kind) ? `${match.slice(0, 4)}***` : match;
-    assert.match(
-      result.stdout,
-      new RegExp(`note\\.txt:${lineNo}  ${kind}: ${shown.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n`),
-      `line ${lineNo}: ${kind}`,
-    );
+    const lineNo = index + 3;
+    assert.ok(result.stdout.includes(`note.txt:${lineNo}  ${kind}\n`), `line ${lineNo}: ${kind}`);
+    assert.ok(!(result.stdout + result.stderr).includes(match));
   });
   assert.ok(PLANTED.length >= 12);
   assert.equal(new Set(PLANTED.map(([, kind]) => kind)).size >= 10, true);
@@ -97,7 +93,7 @@ test("the rest of a key past what was recognized isn't shown either", () => {
     result = run([scratch("dotted.txt", `say ${start}.SECONDHALF99 "and more"\n`)]);
   assert.equal(result.status, 1);
   assert.doesNotMatch(result.stdout, /SECONDHALF99|klmnop/);
-  assert.match(result.stdout, /say \S+\*\*\* "and more"/);
+  assert.doesNotMatch(result.stdout, /say |and more|GH_TOKEN/);
 });
 
 test("without the denylist, the names it would add are not reported, and the shapes still are", () => {
@@ -136,11 +132,40 @@ test("a denylisted name matches as a whole word in any case, never inside anothe
   const denylist = scratch("denylist.txt", DENYLIST);
   const result = run([], { input: "QUILLFEATHER's build\nquillfeathered prose\nBrannock-based\n", denylist });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /stdin:1  denylisted name: QUILLFEATHER/);
+  assert.match(result.stdout, /stdin:1  denylisted name\n/);
   assert.doesNotMatch(result.stdout, /stdin:2/);
-  assert.match(result.stdout, /stdin:3  denylisted name: Brannock/);
-  assert.match(result.stdout, /denylist: 3 names/);
-  assert.doesNotMatch(result.stdout, /made-up work names/);
+  assert.match(result.stdout, /stdin:3  denylisted name\n/);
+  assert.doesNotMatch(result.stdout, /made-up work names|quillfeather|brannock/i);
+});
+
+test("private paths and lines stay out of refusals and log output", () => {
+  const denylist = scratch("denylist.txt", DENYLIST);
+  const input = "safe\nBrannock adjacent\nsafe again\n";
+  const result = run([scratch("Brannock.md", input)], { denylist });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /:2  denylisted name/);
+  assert.doesNotMatch(result.stdout + result.stderr, /Brannock|adjacent/);
+  const log = run(["redact"], { input, denylist });
+  assert.equal(log.status, 0);
+  assert.match(log.stdout, /^safe\n.*denylisted name.*\nsafe again\n$/);
+  assert.doesNotMatch(log.stdout + log.stderr, /Brannock|adjacent/);
+  const failure = run(["redact"], {
+    input:
+      "::error::bin/a.test.sh failed: Brannock adjacent\nb.test.mjs failed: Brannock\nBrannock.test.sh failed: skip\n",
+    denylist,
+  });
+  assert.match(
+    failure.stdout,
+    /^::error::bin\/a\.test\.sh failed: \[private line: denylisted name\]\nb\.test\.mjs failed: /,
+  );
+  assert.doesNotMatch(failure.stdout, /Brannock|adjacent|skip/);
+  const { dir, git } = repo();
+  writeFileSync(join(dir, "Brannock.md"), input);
+  git("add", ".");
+  git("commit", "-qm", "docs: marker");
+  const checked = scanLast(dir, denylist);
+  assert.equal(checked.status, 1);
+  assert.doesNotMatch(checked.stdout + checked.stderr, /Brannock|adjacent/);
 });
 
 test("a missing file is an error, not a clean result", () => {
@@ -236,8 +261,8 @@ test("commits mode reports a leak in a message and in an added line, with sha an
     env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
   });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, new RegExp(`${sha} message:1  ticket id: QFP-4821`));
-  assert.match(result.stdout, new RegExp(`${sha} README\\.md:2  git host: github\\.quillfeather-corp\\.com`));
+  assert.match(result.stdout, new RegExp(`${sha} message:1  ticket id\n`));
+  assert.match(result.stdout, new RegExp(`${sha} README\\.md:2  git host\n`));
   assert.match(result.stdout, /in 1 commits/);
 });
 
@@ -255,7 +280,7 @@ test("commits mode flags a committed denylist file and ignores removed lines", (
     env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
   });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /denylist file: denylist\.txt/);
+  assert.match(result.stdout, /denylist\.txt  denylist file/);
   assert.doesNotMatch(result.stdout, /quillfeather/);
 });
 
@@ -266,7 +291,7 @@ test("commits mode flags work's own picks of tools, which only belong in the wor
   git("commit", "-q", "--no-verify", "-m", "chore: picks");
   const { status, stdout } = scanLast(dir);
   assert.equal(status, 1);
-  assert.match(stdout, /denylist file: work-tools\.txt/);
+  assert.match(stdout, /work-tools\.txt  denylist file/);
 });
 
 const privateShapes = [
@@ -604,14 +629,14 @@ test("commits mode checks who wrote and who committed, and passes the addresses 
   let sha = commit("sam@quillfeather.co", own);
   let result = scanLast(dir);
   assert.equal(result.status, 1);
-  assert.match(result.stdout, new RegExp(`${sha} author  email: sam@quillfeather\\.co`));
+  assert.match(result.stdout, new RegExp(`${sha} author  email\n`));
   assert.doesNotMatch(result.stdout, /committer/);
 
   // Git makes up an address with no dot when none is set.
   sha = commit(own, "sam@quillfeather-laptop");
   result = scanLast(dir);
   assert.equal(result.status, 1);
-  assert.match(result.stdout, new RegExp(`${sha} committer  email: sam@quillfeather-laptop`));
+  assert.match(result.stdout, new RegExp(`${sha} committer  email\n`));
   assert.doesNotMatch(result.stdout, /author/);
 
   for (const [author, committer] of [
@@ -636,9 +661,9 @@ test("commits mode checks an author's name and address against the denylist", ()
     "--author",
     "Sam <1+sam_quillfeather@users.noreply.github.com>",
   );
-  assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name: quillfeather/);
+  assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name\n/);
   git("commit", "-q", "--allow-empty", "-m", "docs: tidy", "--author", "Marisol Okafor <test@example.com>");
-  assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name: Marisol Okafor/);
+  assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name\n/);
 });
 
 test("commits mode checks the path of a file a commit adds or changes, even an empty one, and not one it deletes", () => {
@@ -651,8 +676,8 @@ test("commits mode checks the path of a file a commit adds or changes, even an e
   const sha = git("rev-parse", "--short=7", "HEAD").trim();
   const result = scanLast(dir, denylist);
   assert.equal(result.status, 1);
-  assert.match(result.stdout, new RegExp(`${sha} path  denylisted name: quillfeather`));
-  assert.match(result.stdout, /docs\/quillfeather-setup\.md/);
+  assert.match(result.stdout, new RegExp(`${sha} path  denylisted name\n`));
+  assert.doesNotMatch(result.stdout, /quillfeather/);
 
   git("rm", "-q", "docs/quillfeather-setup.md");
   writeFileSync(join(dir, "icon@2x.png"), "");
@@ -710,7 +735,8 @@ test("copy refuses a note with a hit and never touches the clipboard", () => {
   assert.equal(result.status, 1);
   assert.equal(existsSync(out), false);
   assert.match(result.stdout, /so nothing was copied/);
-  assert.match(result.stdout, /denylisted name: Marisol Okafor/);
+  assert.match(result.stdout, /denylisted name\n/);
+  assert.doesNotMatch(result.stdout, /Marisol|Okafor/);
 });
 
 test("the checker runs as one file, with nothing else from the repo beside it", () => {
@@ -763,7 +789,7 @@ test("a key that's found is never printed whole", () => {
   writeFileSync(file, `one\nexport GH_TOKEN=${FAKE_GITHUB} and again ${FAKE_GITHUB}\n`);
   const { stdout, stderr, status } = spawnSync(process.execPath, [script, file], { encoding: "utf8" });
   assert.equal(status, 1);
-  assert.match(stdout, /:2 {2}GitHub token: ghp_\*\*\*/);
+  assert.match(stdout, /:2 {2}GitHub token\n/);
   assert.ok(!(stdout + stderr).includes(FAKE_GITHUB.slice(6)), stdout);
 });
 

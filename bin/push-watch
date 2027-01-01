@@ -212,6 +212,14 @@ hint=
 [ -n "$exists" ] || [ "$branch" = "$current" ] ||
   finish 2 "NOT PUSHED: origin has no branch $branch, and it isn't the one checked out here.$hint"
 
+# The installed watcher can be a link, and the checkout can be older.
+leak_checker() {
+  local checker
+  checker=$(node -p 'require("path").join(require("path").dirname(require("fs").realpathSync(process.argv[1])), "leak-check.mjs")' "$0" 2>/dev/null)
+  [ -f "$checker" ] || checker="$(git rev-parse --show-toplevel)/bin/leak-check.mjs"
+  printf '%s\n' "$checker"
+}
+
 # `prior` is where the branch was before this push: empty when that isn't known, and
 # `none` for a new branch.
 prior=
@@ -220,8 +228,7 @@ if [ "$there" = 0 ]; then
 else
   # A checkout with its own hooks directory can lack our pre-push hook.
   if [ "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" = github.com/tommyxchow/dotfiles ]; then
-    checker=$(node -p 'require("path").join(require("path").dirname(require("fs").realpathSync(process.argv[1])), "leak-check.mjs")' "$0" 2>/dev/null)
-    [ -f "$checker" ] || checker="$(git rev-parse --show-toplevel)/bin/leak-check.mjs"
+    checker=$(leak_checker)
     check_push() {
       local what=$1 out code
       shift
@@ -454,7 +461,9 @@ while [ -n "$has_ci" ]; do
         if [ -n "$failed" ]; then
           urls=" $(cut -f4 <<<"$runs" | tr '\n' ' ')" urls=${urls% }
           echo "${failed#* }: failure"
-          said=$(errors_of "${failed%% *}") && [ -n "$said" ] && echo "$said"
+          if said=$(errors_of "${failed%% *}") && [ -n "$said" ]; then
+            printf '%s\n' "$said" | node "$(leak_checker)" redact
+          fi
           echo "Its log, once the run is over: gh run view --job ${failed%% *} -R $repo --log-failed"
           note failed
           finish 1 "RED: CI did not pass on $short ($branch): ${failed#* } failed before the rest was done, so run this again for the rest.$urls"

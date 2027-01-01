@@ -50,6 +50,7 @@ const passed = { said: ["1 shell suites and 20 Node test files cover what change
       "FAIL  it broke",
       "##[endgroup]",
       "##[error]a.test.sh failed: FAIL  it broke",
+      "Quuxcorp adjacent",
       "2 shell suites and 0 Node test files cover what changed, and some failed, see above.",
     ],
   };
@@ -263,6 +264,7 @@ test("a failing test fails it, with what its part said and no other", async (t) 
   assert.equal(code, 1);
   assert.match(out, /^::group::a\.test\.sh failed in 1s\nFAIL {2}it broke\n::endgroup::\n::error::a\.test\.sh failed/m);
   assert.doesNotMatch(out, /and all passed/);
+  assert.doesNotMatch(out, /Quuxcorp|adjacent/);
   assert.match(out, /3 shell suites and 20 Node test files cover what changed, and some failed/);
   assert.deepEqual([left(), seen.cancelled], ["main", 0]);
 });
@@ -287,7 +289,8 @@ test("a private word in any commit stops it, also one a later commit takes out",
   commit(mine, "notes", "for nobody");
   const { code, out } = await go();
   assert.equal(code, 1);
-  assert.match(out, /denylisted name: Quuxcorp[^]*nothing was sent and no test ran/);
+  assert.match(out, /notes:1  denylisted name[^]*nothing was sent and no test ran/);
+  assert.doesNotMatch(out, /Quuxcorp/);
   assert.equal(left(), "main");
   assert.throws(() => execFileSync("git", ["cat-file", "-e", leaked], { cwd: bare, stdio: "ignore" }));
 });
@@ -394,7 +397,8 @@ test("with the limit used up a private word is still told of", async (t) => {
   seen.spent = Date.now();
   const { code, out } = await go();
   assert.equal(code, 1);
-  assert.match(out, /denylisted name: Quuxcorp/);
+  assert.match(out, /notes:1  denylisted name/);
+  assert.doesNotMatch(out, /Quuxcorp/);
 });
 
 test("when the limit runs out before the logs, a failure offers a local run and a pass stands", async (t) => {

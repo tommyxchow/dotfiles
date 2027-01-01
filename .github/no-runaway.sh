@@ -70,7 +70,10 @@ limited() {
     done
     : >"$hung"
     echo "Still running after ${limit}s. What it was doing, on a Mac or Linux:"
-    ps -A -o pgid=,etime=,command= 2>/dev/null | awk -v its="$suite" '$1 == its'
+    # Keep the program and elapsed time even when its arguments have to be hidden.
+    ps -A -o pgid=,etime=,comm=,command= 2>/dev/null |
+      awk -v its="$suite" '$1 == its { sub(/^.*\//, "", $3); print $1, $2, $3; $1=$2=$3=""; print }' |
+      node "${room_script%/*}/../../bin/leak-check.mjs" redact
     kill -TERM "$suite"
     sleep 5
     kill -KILL -- "-$suite"

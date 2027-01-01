@@ -38,8 +38,12 @@ expect 1 'RED: *deploy failure*' "a second workflow that shows up late still cou
 going='{"name": "shell 2", "databaseId": 8, "conclusion": "", "steps": [{}]}'
 broke='{"name": "shell 1", "databaseId": 7, "conclusion": "failure", "completedAt": "2026-01-01T00:00:00Z", "steps": [{}]}'
 fresh; look 1 "[$running]"; jobs 1 "$going,$broke"
-echo '[{"annotation_level": "failure", "message": "Process completed with exit code 1."}, {"annotation_level": "warning", "message": "old"}, {"annotation_level": "failure", "message": "a.test.sh failed: FAIL  it broke"}]' >"$FAKE/notes-7.json"
-expect 1 'RED: *check / shell 1 failed*so run this again*runs/1' "a job that failed is said while the others run"
+echo '[{"annotation_level": "failure", "message": "Process completed with exit code 1."}, {"annotation_level": "warning", "message": "old"}, {"annotation_level": "failure", "message": "a.test.sh failed: FAIL  it broke"}, {"annotation_level": "failure", "message": "Quuxcorp adjacent"}]' >"$FAKE/notes-7.json"
+echo Quuxcorp >"$FAKE/names"
+MSYS=winsymlinks:nativestrict ln -s "$cmd" "$tmp/bin/linked-watch" || exit 1
+LEAK_CHECK_DENYLIST="$FAKE/names" cmd="$tmp/bin/linked-watch" expect 1 'RED: *check / shell 1 failed*so run this again*runs/1' "a job that failed is said while the others run"
+has '[private line: denylisted name]'
+case "$out" in *Quuxcorp* | *adjacent*) fail "a private annotation was printed" ;; esac
 has $'\na.test.sh failed: FAIL  it broke\nIts log'; case "$out" in *"exit code 1"* | *old*) fail "says more than the job's own errors" ;; esac
 noted "pushed failed *"
 look 2 "[${passed/success/failure}]"; jobs 1 "$broke,${going/\"conclusion\": \"\"/\"conclusion\": \"success\"}"; echo 0 >"$FAKE/n"
