@@ -211,8 +211,11 @@ else
   # here about pushing the checked-out branch, which hq's workers may share.
   guard="$HOME/.claude/hooks/push-guard.sh"
   if [ "$branch" = "$current" ] && [ -f "$guard" ] && command -v jq >/dev/null; then
-    jq -n --arg cwd "$PWD" '{tool_name: "Bash", cwd: $cwd, tool_input: {command: "git push origin HEAD"}}' |
-      bash "$guard" || finish 2 "NOT PUSHED: the push guard stopped it, see above. After pushing by sha, run this again to watch."
+    # Only --expect ties this push to a commit checked before opening the checkout.
+    source_ref=HEAD
+    [ -z "$expected" ] || source_ref="$sha:refs/heads/$branch"
+    jq -ncj --arg cwd "$PWD" --arg ref "$source_ref" '{tool_name: "Bash", cwd: $cwd, tool_input: {command: "git push origin \($ref)"}}' |
+      bash "$guard" || finish 2 "NOT PUSHED: the push guard stopped it, see above. Use push-watch --expect <full-commit-hash> with the commit you checked."
   fi
   since=$(date +%s) prior=${tip:-none}
   git push origin "$sha:refs/heads/$branch"

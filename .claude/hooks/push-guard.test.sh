@@ -53,10 +53,9 @@ jq '{terminals: [.terminals[] | del(.labels)]}' "$FAKE_HC" >"$tmp/all.json"
 # commit, plus a clone whose default branch is trunk.
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 make_origin() {
-  git init -q --bare -b "$2" "$tmp/$1.git"
-  git clone -q "$tmp/$1.git" "$tmp/seed-$1" 2>/dev/null
+  git init -q -b "$2" "$tmp/seed-$1"
   git -C "$tmp/seed-$1" commit -q --allow-empty -m first
-  git -C "$tmp/seed-$1" push -q origin "HEAD:$2"
+  git clone -q --bare "$tmp/seed-$1" "$tmp/$1.git"
   git clone -q "$tmp/$1.git" "$tmp/$1"
   # The guard only reads this, since no case here really pushes.
   git -C "$tmp/$1" remote set-url origin "https://github.com/o/$1.git"
@@ -105,6 +104,35 @@ expect_block 'git push -q origin main 2>&1 | tail -2'        "main by name with 
 expect_block 'git push'                                      "a bare push on main"
 expect_block 'git push origin'                               "a push naming only the remote on main"
 expect_block 'git push origin HEAD'                          "HEAD on main"
+# Run the watcher's real check against the guard above. Only local reads
+# reach git. The fake remote has no branches and records a refused send.
+watch="${guard%/.claude/hooks/*}/bin/push-watch"
+mkdir -p "$tmp/home/.claude/hooks"
+watch_guard="$tmp/home/.claude/hooks/push-guard.sh"
+printf 'tee "$HOME/asked" | bash "$REAL_GUARD"\n' >"$watch_guard"
+watch_main() (
+  cd "$tmp/repo" || exit 1
+  export HOME="$tmp/home" USERPROFILE="$tmp/home" HC_TERMINAL_ID=t-worker REAL_GUARD="$guard"
+  git() {
+    case "$1" in
+      rev-parse|symbolic-ref|ls-tree|remote) command git "$@" ;;
+      ls-remote) return 2 ;;
+      push) echo "$*" >"$tmp/sent"; return 1 ;;
+      *) return 1 ;;
+    esac
+  }
+  . "$watch"
+)
+sha=$(git -C "$tmp/repo" rev-parse HEAD)
+out=$(watch_main main 2>&1)
+[[ $out == *"Blocked: "* && ! -e "$tmp/sent" ]] || { echo "FAIL  the watcher let a moving main through: $out"; failed=1; }
+out=$(watch_main --expect 1111111111111111111111111111111111111111 main 2>&1)
+[[ $out == *"NOT PUSHED: expected "* && ! -e "$tmp/sent" ]] || { echo "FAIL  a stale hash got through: $out"; failed=1; }
+out=$(watch_main --expect "$sha" main 2>&1)
+jq -e --arg sha "$sha" '.tool_input.command == "git push origin \($sha):refs/heads/main"' "$tmp/home/asked" >/dev/null ||
+  { echo "FAIL  the guard didn't see the pinned push"; failed=1; }
+[[ -f "$tmp/sent" && $(<"$tmp/sent") == "push origin $sha:refs/heads/main" ]] ||
+  { echo "FAIL  the watcher didn't send the checked commit to the fake remote: $out"; failed=1; }
 expect_block 'git push origin HEAD:main'                     "HEAD:main on main"
 expect_block 'git push origin main:main'                     "main:main"
 expect_block 'git push origin +refs/heads/main:main'         "a full ref with a force plus"
