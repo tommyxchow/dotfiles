@@ -180,6 +180,21 @@ test("your words stay over the answers as they scroll, and many lines of them sc
   }
 });
 
+test("a long answer scrolls while you change your own comment in the card, so its box and Save stay in reach", async () => {
+  const page = await pinned(["Too tight."]);
+  await page.send();
+  await page.answer("Too tight.", "A long answer.");
+  await page.click("comment-whole"); // With a tool on, the pencil opens the box in the card.
+  const name = `small-pin-${page.idOf("Too tight.")}`;
+  await page.click(name);
+  await page.click(`card-edit-${page.idOf("Too tight.")}`);
+  const card = page.at(`${name}-inside`),
+    scrolls = find(card, `${name}-says`);
+  assert.ok(find(card, "comment-box"));
+  assert.match(text(scrolls), /A long answer\./);
+  assert.ok(!find(scrolls, "comment-box"));
+});
+
 test("an answer under the card's foot isn't read until you scroll to it", async () => {
   const page = await pinned(["Too tight."]);
   await page.send();

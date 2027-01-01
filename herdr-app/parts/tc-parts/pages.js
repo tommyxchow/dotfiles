@@ -430,7 +430,7 @@ const LONG_ANSWER = Array.from(
       `${i + 1}. It says the step it's on, then what it last said, cut at the end of the line so nothing under it moves.`,
   ).join("\n\n"),
   PICTURED = "pictured/plan.md",
-  pinTalk = ({ large = false, opens = null, writes = false, many = false } = {}) => {
+  pinTalk = ({ large = false, opens = null, writes = false, changes = false, many = false } = {}) => {
     const text = `# How it looks\n\nVerdict: good, nothing for you\n\n![The light](light.png)\n\nIt fades in once.\n`,
       key = `~/docs/${PICTURED}`,
       index = 0,
@@ -476,6 +476,7 @@ const LONG_ANSWER = Array.from(
         if (opens === null) return;
         it.pinCards.press(`${large ? "pin" : "small-pin"}-talk-${opens}`, `talk-${opens}`, cx);
         if (writes) it.pinCards.opens(() => it.comments.reply(doc, `talk-${opens}`), cx);
+        if (changes) it.pinCards.opens(() => it.comments.edit(doc, `talk-${opens}`), cx);
       },
       rests: 250,
     };
@@ -561,6 +562,9 @@ const DOCS = {
       docs("With a long answer", [900, 900], pinTalk({ opens: 1 })),
       docs("Replying in it", [640, 640], pinTalk({ opens: 0, writes: true })),
       docs("Enlarged", [900, 700], pinTalk({ large: true, opens: 1 })),
+    ]),
+    part("Changing your own comment at a pin", [
+      docs("With a long answer", [900, 1250], pinTalk({ opens: 1, changes: true })),
     ]),
     part("Statements, full width and beside the folded sidebar", [
       docs("Six choices and forty pictures", [900, 1100], {

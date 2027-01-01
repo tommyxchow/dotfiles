@@ -133,7 +133,8 @@ export class PinCards {
       high = c.text
         .split("\n")
         .reduce((n, line) => n + Math.max(1, Math.ceil(textPx(line, WORDS) / (WIDE - 2 * CARD_SIDE - WORDS_IN))), 0),
-      [top, ...body] = rows,
+      // While your comment is in the box the first row is an answer. That scrolls, or a long one pushes the box out of the card.
+      tops = writes && box.id === c.id ? 0 : 1,
       heads = more.filter((one) => one.by).map((one) => textPx(`${signedBy(one.by)} ${whenIn(one.at)}`, TEXT) + 24);
     return new CardParts({
       words: Math.max(
@@ -142,8 +143,8 @@ export class PinCards {
         ...lines.map((line) => textPx(line, WORDS) + WORDS_IN + 4),
       ),
       gap: distance.groups,
-      top, // So a long conversation still says what it's about.
-      body,
+      top: rows.slice(0, tops)[0], // So a long conversation still says what it's about.
+      body: rows.slice(tops),
       long: high > TOP_LINES,
       // It stays in sight while a long conversation scrolls over it.
       foot: writes
