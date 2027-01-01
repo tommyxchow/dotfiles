@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { apart, calmed, contrast, convert, on, put, readable, trueRed } from "./bearded.mjs";
 import { themeGaps } from "./check-themes.mjs";
@@ -316,6 +317,29 @@ test("a theme file of your own is left alone, also by the same name, and one you
   writeFileSync(join(to, "Bearded A & B.json"), "{}");
   await put(to, { themes: TWO, folder, ask: offline, by: "2" });
   assert.equal(readFileSync(join(to, "Bearded A & B.json"), "utf8"), "{}");
+});
+
+test("a busy custom theme survives even when the lock clears before writing", async (t) => {
+  const to = tempFolder("bearded-"),
+    file = join(to, "Bearded One.json"),
+    folder = extension(["one", "a-&-b"]),
+    read = readFileSync;
+  writeFileSync(file, "custom");
+  let busy = 2;
+  t.mock.method(fs, "readFileSync", (path, ...args) => {
+    if (path === file && busy-- > 0) throw Object.assign(new Error("held"), { code: "EBUSY" });
+    return read(path, ...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const said = await put(to, { themes: TWO, folder, ask: offline });
+  assert.equal(read(file, "utf8"), "custom");
+  assert.ok(existsSync(join(to, "Bearded A & B.json")));
+  assert.match(said.join("\n"), /SKIP/);
+  assert.deepEqual(Object.keys(JSON.parse(read(join(to, "bearded.made"), "utf8"))), ["Bearded A & B"]);
 });
 
 test("each name is a file name on every computer, and there once", () => {

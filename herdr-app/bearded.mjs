@@ -287,10 +287,7 @@ export function convert({ colors: ui, tokenColors }) {
 
 const fileOf = (id) => `bearded-theme-${id}.json`;
 const FOLDER = join(homedir(), ".vscode", "extensions", `beardedbear.beardedtheme-${VERSION}`, "themes");
-async function source(id, { folder, ask }) {
-  try {
-    return JSON.parse(readFileSync(join(folder, fileOf(id)), "utf8"));
-  } catch {}
+async function download(id, ask) {
   const answer = await ask(
     `https://raw.githubusercontent.com/BeardedBear/bearded-theme/${COMMIT}/themes/${encodeURIComponent(fileOf(id))}`,
     { signal: AbortSignal.timeout(15_000) },
@@ -303,8 +300,9 @@ const sum = (text) => createHash("sha256").update(text).digest("hex");
 const read = (path) => {
   try {
     return readFileSync(path, "utf8");
-  } catch {
-    return null;
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
   }
 };
 // Whether a layout or the settings name it. Herdr doesn't open a layout whose theme is gone, so with a file that's there and can't be
@@ -345,29 +343,32 @@ export async function put(
   const noteAt = join(to, "bearded.made"), // Which are ours, and what made them. Herdr reads only the .json files there.
     at = (name) => join(to, `${name}.json`);
   let made = {};
+  const manifest = read(noteAt);
   try {
-    const noted = JSON.parse(read(noteAt));
+    const noted = JSON.parse(manifest);
     if (noted && typeof noted === "object" && !Array.isArray(noted)) made = noted;
   } catch {}
   const note = () => write(noteAt, `${JSON.stringify(made, null, 2)}\n`);
-  const isOurs = (name) => {
-      const text = read(at(name));
-      return text !== null && made[name]?.sum === sum(text);
-    },
+  const isOurs = (name, text) => text !== null && made[name]?.sum === sum(text),
     lines = [],
     yours = [],
     failed = new Map(); // Why, and which.
   mkdirSync(to, { recursive: true });
   const make = async ([name, id]) => {
-    if (isOurs(name) && made[name].by === by && made[name].id === id) return false;
-    let why = "no extension in VS Code, and GitHub didn't answer";
+    let why = "they couldn't be written because the existing theme couldn't be read";
     try {
-      const from = await source(id, { folder, ask });
+      const before = read(at(name));
+      if (isOurs(name, before) && made[name].by === by && made[name].id === id) return false;
+      why = "the installed VS Code theme couldn't be read";
+      const local = read(join(folder, fileOf(id)));
+      if (local === null) why = "no extension in VS Code, and GitHub didn't answer";
+      const from = local === null ? await download(id, ask) : JSON.parse(local);
       why = "what came isn't the kind of file it was";
-      const text = `${JSON.stringify(convert(from), null, 2)}\n`,
-        has = read(at(name));
+      const text = `${JSON.stringify(convert(from), null, 2)}\n`;
+      why = "they couldn't be written because the existing theme couldn't be read";
+      const has = read(at(name));
       // One you changed, or have by the same name, stays.
-      if (has !== null && has !== text && !isOurs(name)) {
+      if (has !== before || (has !== null && has !== text && !isOurs(name, has))) {
         yours.push(name);
         return false;
       }
@@ -387,7 +388,7 @@ export async function put(
   const listed = new Set(themes.map(([name]) => name.toLowerCase()));
   for (const name of failed.size ? [] : Object.keys(made).filter((one) => !themes.some(([has]) => has === one))) {
     // A name in other capitals is the same file on Windows and most Macs.
-    if (!listed.has(name.toLowerCase()) && isOurs(name)) {
+    if (!listed.has(name.toLowerCase()) && isOurs(name, read(at(name)))) {
       if (isPicked(to, name)) {
         lines.push(`  NOTE  ${name} isn't in shared/bearded.js any more, and stays until you pick another theme`);
         continue;
