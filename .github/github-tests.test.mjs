@@ -291,6 +291,14 @@ test("a private word in any commit stops it, also one a later commit takes out",
   assert.throws(() => execFileSync("git", ["cat-file", "-e", leaked], { cwd: bare, stdio: "ignore" }));
 });
 
+test("the hosted check lists media before sending the commit", async (t) => {
+  const { mine, go } = await setUp(t);
+  commit(mine, "screen shot.webp");
+  const { code, out } = await go();
+  assert.equal(code, 0);
+  assert.match(out, /screen shot\.webp[^]*is being tested/);
+});
+
 for (const [what, options, says] of [
   [
     "no computer is free",

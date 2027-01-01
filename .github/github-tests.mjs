@@ -99,7 +99,10 @@ export async function githubTests(
         run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"], {
           cwd,
         }).then(
-          () => null,
+          (stdout) => {
+            for (const line of stdout.split(/\r?\n/)) if (line.startsWith("leak-check: media ")) say(line);
+            return null;
+          },
           (error) => {
             if (error.code === 1 && error.stdout) return error;
             throw new RunHere(

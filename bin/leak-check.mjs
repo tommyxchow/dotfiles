@@ -523,6 +523,8 @@ function* addedLines(diff) {
 
 // Their bytes read as text look like a ticket's number now and then, which would stop a push, so of these only a secret counts.
 const NO_TEXT = /\.(?:ttf|otf|ttc|woff2?|png|jpe?g|gif|webp|avif|ico|icns|mp4|webm|mov|pdf|zip|gz)"?$/i;
+const MEDIA =
+  /\.(?:png|apng|jpe?g|gif|webp|avif|heic|heif|svgz?|ico|icns|bmp|tiff?|mp4|webm|mov|m4v|mkv|avi|mpeg|mpg|wmv|ogv)$/i;
 // Scans who made each listed commit, its message, the path of each file it adds
 // or changes, and the lines its diff adds.
 export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
@@ -530,6 +532,7 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
     .split("\n")
     .filter(Boolean);
   const hits = [];
+  const media = new Map();
   for (const sha of shas) {
     const short = sha.slice(0, 7);
     const [author, authorEmail, committer, committerEmail] = git(
@@ -548,6 +551,8 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
       .split("\0")
       .filter(Boolean);
     for (const file of paths) {
+      // Include earlier versions even if the file is gone at the tip.
+      if (MEDIA.test(file) && !media.has(file)) media.set(file, short);
       if (DENYLIST_FILE.test(file)) {
         hits.push({
           source: `${short} ${file}`,
@@ -589,7 +594,14 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
         if (SECRET_KINDS.has(hit.kind) || !NO_TEXT.test(file)) hits.push({ source: `${short} ${file}`, line, ...hit });
     }
   }
-  return { hits, commits: shas.length };
+  return { hits, commits: shas.length, media };
+}
+
+// A path can itself be the leak. Keep the commit id if the file has to be hidden.
+function safeSource(source, matchers) {
+  if (/[\x00-\x1f]/.test(source) || scanLine(source, matchers).length)
+    return `${/^[a-f0-9]{7} /.exec(source)?.[0] ?? ""}[private path]`;
+  return source;
 }
 
 // What's found goes into a session's transcript or a CI log, so a secret shows only how it starts.
@@ -674,6 +686,7 @@ function main(argv) {
         return 2;
       }
       const result = scanCommits(argv.slice(1), matchers);
+      for (const [file, short] of result.media) console.log(`leak-check: media ${short} ${safeSource(file, matchers)}`);
       hits = result.hits;
       scanned = `${result.commits} commits`;
     } else {

@@ -279,6 +279,20 @@ test("commits mode reads every added line, whatever it starts with, and one that
   assert.deepEqual(found(scanLast(dir)), [2, 2, 4, 6, 8]);
 });
 
+test("outgoing pictures and videos are named once, even when removed before the push", () => {
+  const { dir, git } = repo();
+  for (const file of ["night shot.PNG", "clip.mov", "font.ttf", "design.svg"]) writeFileSync(join(dir, file), "one");
+  git("add", ".");
+  git("commit", "-qm", "add media");
+  git("rm", "-q", "clip.mov");
+  writeFileSync(join(dir, "night shot.PNG"), "two");
+  git("commit", "-qam", "edit media");
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~2..HEAD"], { cwd: dir, encoding: "utf8" });
+  assert.equal(result.status, 0);
+  for (const file of ["night shot.PNG", "clip.mov", "design.svg"]) assert.equal(result.stdout.split(file).length, 2);
+  assert.doesNotMatch(result.stdout, /font\.ttf/);
+});
+
 test("commits mode with a bad range is an error", () => {
   const { dir } = repo();
   const result = spawnSync(process.execPath, [script, "commits", "no-such-ref..HEAD"], { cwd: dir, encoding: "utf8" });
