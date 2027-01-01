@@ -5,12 +5,12 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { answerRows } from "./answer-rows.js";
 import { SEND_ON, onwardArrow, sendOnPx } from "./answers.js";
-import { sendWords, solidButton, textButton } from "./shared/buttons.js";
+import { BUSY, sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures } from "./shared/figures.js";
 import { FLOAT_WORDS, floatBar, floatRow } from "./shared/float-bar.js";
 import { day } from "./shared/format.js";
-import { TEXT, typeSize, textStyle } from "./shared/look.js";
+import { distance, TEXT, typeSize, textStyle } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { tipOn } from "./shared/tip.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
@@ -24,16 +24,20 @@ const COLUMN = 620,
   LINE = 20,
   BUTTON_PAD = 10; // What textButton has at each side.
 
+// What the page scrolls to for its field, which is the last thing on it: the empty child after everything.
+export const ASK_END = 1;
 // `item` is the question as Home has it (NEEDS in shared/home-data.js), or null for the moment until it's told. `answer` is what's picked, of
-// Pressed (answer-rows.js), with what's written, and `box` where that's typed (home-words.js). `on` has what a press does: { pick, send, skip, aside, open }, where `open` leads to where one with no choices is
+// Pressed (answer-rows.js), with what's written, and `box` where that's typed (home-words.js). `on` has what a press does: { pick, send, missing, lacks, skip, aside, open }, where `missing` is
+// what Send does with no answer yet and `lacks` is whether it did, and `open` leads to where one with no choices is
 // answered, as { label, go }.
 export function askPage(t, item, answer, place, { width, height, top, scroll, after, onSize, box }, on) {
   const pad = width < 700 ? 24 : 40,
     column = Math.min(COLUMN, width - 2 * pad),
     left = Math.round((width - column) / 2),
-    ready = Boolean(answer?.picked || answer?.note) && !answer.busy && !answer.sending;
+    going = Boolean(answer?.busy || answer?.sending),
+    ready = Boolean(answer?.picked || answer?.note);
   const from = spaced(item?.from, item?.doc, item?.at && day(item.at));
-  const says = place.last && answer ? sendWords(t, answer.to, ready, answer.app) : SEND_ON;
+  const says = place.last && answer ? sendWords(t, answer.to, true, answer.app) : SEND_ON;
   const bar = floatRow()
     .max_w_full()
     .flex_wrap()
@@ -54,10 +58,10 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
       e.child(
         solidButton(
           "answers-send",
-          place.last ? says : h_flex().gap(6).items_center().child(says).child(onwardArrow()),
+          place.last ? says : h_flex().gap(distance.icon).items_center().child(says).child(onwardArrow()),
           t,
           on.send,
-          !ready,
+          going ? BUSY : !ready && on.missing,
           false,
           undefined,
           false,
@@ -90,7 +94,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
                       .id("ask-from-row")
                       .h(LINE)
                       .flex_none()
-                      .gap(6)
+                      .gap(distance.icon)
                       .items_center()
                       .line_height(`${LINE}px`)
                       .text_color(t.muted)
@@ -99,8 +103,8 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
                     div()
                       .id("ask-title")
                       .flex_none()
-                      .mt(6)
-                      .mb(18)
+                      .mt(distance.ends)
+                      .mb(distance.groups)
                       .text_size(ASK)
                       .line_height(`${ASK_LINE}px`)
                       .map(textStyle.title)
@@ -109,7 +113,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
                     ...(answer
                       ? [
                           answerRows(t, "ask", answer, column, on.pick, {
-                            onward: { send: on.send, next: place.next, id: item.id },
+                            onward: { send: on.send, next: place.next, id: item.id, lacks: on.lacks },
                             box,
                           }),
                         ]
@@ -125,7 +129,8 @@ export function askPage(t, item, answer, place, { width, height, top, scroll, af
                   ]
                 : [],
             ),
-        ),
+        )
+        .child(div().flex_none()), // ASK_END
     )
     .children(scrollBar(t, "ask-page", scroll))
     .child(floatBar(t, "float-ask", [bar], { left, width: column, onSize }));

@@ -5,7 +5,7 @@ import { h_flex } from "gpui-base";
 import { closeOverlay, hc, props, run } from "herdr";
 import { focused } from "./shared/one-read.js";
 import { COPIED, NAME_MAX, find, left, typed } from "./shared/type-into.js";
-import { iconButton, solidButton } from "./shared/buttons.js";
+import { BUSY, iconButton, solidButton } from "./shared/buttons.js";
 import { boxOf, inTheWay } from "./shared/deliver.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { named, namedPx, programAt } from "./shared/session-line.js";
@@ -137,7 +137,13 @@ export class SendBar {
           .gap(8)
           .items_center()
           .child(
-            solidButton("send-now", this.sending ? "Sending…" : "Send", t, (cx) => cx.spawn((cx) => this.send(cx))),
+            solidButton(
+              "send-now",
+              this.sending ? "Sending…" : "Send",
+              t,
+              (cx) => cx.spawn((cx) => this.send(cx)),
+              this.sending ? BUSY : false,
+            ),
           )
           .child(div().text_color(t.dim).child("Enter")),
       )

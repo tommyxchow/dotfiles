@@ -27,7 +27,19 @@ import { dragCursor } from "./shared/drag-cursor.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
-import { FLOAT_PAD, ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised, typeSize, textStyle } from "./shared/look.js";
+import {
+  distance,
+  FLOAT_PAD,
+  ICON,
+  ROW,
+  TEXT,
+  WORDS_TALL,
+  isDark,
+  lookOf,
+  raised,
+  typeSize,
+  textStyle,
+} from "./shared/look.js";
 import { PICK, fadedIn, isStill, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
@@ -739,7 +751,7 @@ export class ImageView {
     const word = (id, label, tip, onClick, on = Boolean(size)) =>
       (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div()).text_color(t.muted))
         .h(ROW)
-        .px(8)
+        .px(distance.side)
         .flex()
         .items_center()
         .justify_center()
@@ -915,7 +927,7 @@ export class ImageView {
                   .max_h(LINES * LINE)
                   .rounded(corner)
                   .bg(t.background)
-                  .px(8)
+                  .px(distance.side)
                   .overflow_hidden()
                   .text_size(typeSize.ui)
                   .line_height(`${LINE}px`)

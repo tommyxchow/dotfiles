@@ -10,7 +10,7 @@ import { changeSwitch, switchPx } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { FLOAT_WORDS, floatCorner, floatRule, floatRuleToWords } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
-import { ROW, TEXT, textStyle } from "./shared/look.js";
+import { distance, ROW, TEXT, textStyle } from "./shared/look.js";
 import { textPx } from "./shared/lines.js";
 import { isStill } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -118,6 +118,9 @@ export function barAt(stops, at, y, tall) {
 // higher for one so tall that its end would be cut off.
 export const landing = ({ from, bottom }, tall) =>
   Math.round(Math.max(Math.min(24, tall / 4), Math.min(tall / 4, tall - (bottom - from) - 24)));
+
+// The same, for when the end is what it's gone to for, like a question's own field: one taller than the view starts over its top.
+export const landingEnd = ({ from, bottom }, tall) => Math.round(Math.min(tall / 4, tall - (bottom - from) - 24));
 
 // "10:49pm", or "yesterday 10:49pm" in the middle of a line.
 const since = (at) => (at ? whenIn(at) : "you read it");
@@ -249,7 +252,7 @@ export class ChangesBar extends Stepper {
       stands = seen ? (left ? (way.some ?? yet)(left) : all) : "";
     const unsaid = stop ? (way.step ? "" : of(at + 1)) : way.some ? "" : stands;
     const row = h_flex()
-      .gap(2)
+      .gap(distance.set)
       .items_center()
       .flex_none()
       .child(
@@ -265,7 +268,7 @@ export class ChangesBar extends Stepper {
     const bar = h_flex()
       .id("changes-bar")
       .flex_1()
-      .gap(2)
+      .gap(distance.set)
       .items_center()
       .children(this.arrows(t, "changes", now, "change", go));
     if (!way.step) return { wide, steps, rule, endsInWords: false, el: row.child(bar) };

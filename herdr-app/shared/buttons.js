@@ -1,9 +1,29 @@
-// The buttons every mod draws: a square one with an icon, the same one that stays lit while its
-// option is on, one with a label, and the solid one a group has at most one of.
+// The three kinds of button every mod draws: the main one, which a group has at most one of (solidButton), a plain one with words (textButton) and an icon
+// by itself (iconButton). Each other one is one of those with something its place asks for:
+// - toggleButton: an icon that stays lit while its option is on
+// - sendArrow: the main one in the field it sends, where there's no room for words
+// - lowButton: a plain one in a row of two lines, which 28 would make taller
+// - shortButton: a word or an icon in a line of text, quiet until it's pointed at, which Copy (page.js) and By project are
+// - actionButton (actions.js): the main one of a card, as wide for each thing it can say
+// - navButton: the pages' row, whose fill slides from one to the next
+// What's called after its job, like Undo or Send both now, is one of these with its words. The Inbox's Send is the main one as low as its line.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, WORDS_TALL, edge, lookOf, nested, shortCorner, standsOff, textStyle, FADE } from "./look.js";
+import {
+  TEXT,
+  ROW,
+  ICON,
+  WORDS_TALL,
+  edge,
+  lookOf,
+  nested,
+  shortCorner,
+  standsOff,
+  textStyle,
+  FADE,
+  isDark,
+} from "./look.js";
 import { textPx } from "./lines.js";
 import { COVERED, HELD, NO_FILL, PICK, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
@@ -148,8 +168,14 @@ export function sendArrow(t, id, onClick, { off = false, tip = null, radius = lo
 }
 
 export const SOLID_MIN = 72;
-// The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
-// so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
+export const BUSY = /** @type {const} */ ("busy");
+// The filled button, for the one thing a group is there to do. It always looks the same and answers every press (Tommy, 12/31: one that's dim till all is
+// filled in never says what's missing). `off` is what keeps it from doing it now:
+// - a function while something's missing, which a press runs in place of `onClick`: it says what, next to the spot, and goes there
+// - BUSY while it's at it, and then it takes no second press
+// - true where there's nothing left to do, like one that says "Sent". Only that one is dim, in a fill laid over what it's on, so it's still a button
+//   inside a text box, which is a card's color in light.
+// `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
 // It does what can't be taken back, like sending, so only a press meant for it counts (meant.js), and one that came too soon is said on the
 // button, as is one that `onClick` turned down by giving false. `again` is for one that can be taken back, and that comes where another was
@@ -160,14 +186,16 @@ export function solidButton(
   label,
   t,
   onClick,
-  off = false,
+  /** @type {boolean | "busy" | ((cx: any, e: any) => unknown)} */ off = false,
   ends = false,
   radius = lookOf(t).corner,
   again = false,
   of = "",
   here = id,
 ) {
-  if (!off) stands(here, of);
+  const busy = off === BUSY,
+    missing = typeof off === "function" ? off : null;
+  if (!off || missing) stands(here, of);
   if (!off && isEarly(here, of)) label = PRESS_AGAIN;
   const el = h_flex()
     .id(id)
@@ -181,18 +209,22 @@ export function solidButton(
     .line_height(WORDS_TALL)
     .map(textStyle.primary);
   return (
-    off
+    off && !busy && !missing
       ? el.rounded(radius).bg(lookOf(t).over).text_color(t.dim).child(div().min_w(0).truncate().child(label))
       : metal(t, id, el, label, {
           color: ends ? t.ends : t.solid,
-          words: ends ? t.background : t.solid_foreground,
+          // Held down it's darker, and in dark its words would be too near that.
+          words: ends ? (busy && isDark(t) ? t.foreground : t.background) : t.solid_foreground,
           tall: ROW,
           radius,
+          held: busy,
           lift: ends ? 0.2 : undefined,
           tint: ends ? 0.45 : 0,
         })
   ).on_click((e, cx) => {
     cx.stop_propagation();
+    // The second press of a double click isn't for what came up under it, so it doesn't ask for anything either.
+    if (missing && pressOf(e, here) === "meant") missing(cx, e);
     if (off) return;
     pressed(e, cx, here, onClick, again);
   });

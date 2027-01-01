@@ -838,6 +838,37 @@ test("the walk asks one question at a time: the quick ones first, Send opens the
   assert.equal(box.went.length, 4, "each answer went once");
 });
 
+test("on the walk Send answers at a doc's second question too, and the second press of a double click says nothing there", async () => {
+  const page = await walk({ asks: (all) => all.filter(({ number }) => number !== "30" && number !== "10") }),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    [first, second] = questionsIn(page.docs.doc()),
+    lacks = () => page.docs.answers.lacks;
+  assert.equal(page.on(), "Two");
+  page.docs.goToChange = () => {};
+  await page.click(`choice-${first.key}-a`);
+  await page.click("answers-send");
+  await page.slips("answers-send");
+  assert.equal(lacks(), null, "it came too soon to be about this one");
+  await page.click("answers-send");
+  assert.equal(lacks(), page.docs.answers.noteKey(page.docs.doc(), second));
+});
+
+test("a double click that lands on a Send with nothing picked says nothing", async () => {
+  const p = await open({ hc: mailbox().hc });
+  p.docs.goToChange = () => {};
+  await p.click("recommend");
+  await p.click("answers-send", { click_count: 1 });
+  p.draw();
+  await p.click("answers-send", { click_count: 2 });
+  assert.deepEqual([p.title(), p.docs.answers.lacks], ["Three", null]);
+});
+
+test("the send key on a question's own page with nothing picked says what it waits for", async () => {
+  const page = await walk({ asks: () => [loose()] });
+  await page.keyed();
+  assert.match(text(page.at("own-ask")), /^(Pick one of these|Write your answer)/);
+});
+
 test("a written answer on a question's own page goes through the same Send from inside the field", async (t) => {
   t.after(() => globalThis[Symbol.for("tc.handed")].clear());
   const page = await walk({ asks: () => [loose()] });
@@ -1188,6 +1219,7 @@ test("on the walk, Send over an enlarged picture leaves behind what you set asid
     index: image,
   });
   page.draw();
+  assert.ok(!page.at("zoomed-send"), "with nothing to send there's no button to press in vain");
   await says("Too dark");
   assert.equal(page.at("zoomed-send").tip, "Send 1 comment to HQ");
   await page.click("zoomed-send");

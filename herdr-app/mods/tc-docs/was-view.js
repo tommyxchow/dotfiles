@@ -7,7 +7,7 @@ import { fewOf } from "./shared/format.js";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { textPx } from "./shared/lines.js";
-import { ICON, lookOf, readingLine, typeSize, textStyle } from "./shared/look.js";
+import { distance, ICON, lookOf, readingLine, typeSize, textStyle } from "./shared/look.js";
 import { readingBody, readingSection } from "./shared/reading-font.js";
 import { codeOf, FEW_LINES, literal, overSpans, plain } from "./shared/markdown.js";
 import { foldArrow } from "./shared/motion.js";
@@ -166,7 +166,7 @@ const labelled = (t, label, wet) => {
     .child(label);
   if (!ARROWS[label]) return says;
   return h_flex()
-    .gap(3)
+    .gap(distance.near)
     .child(svg(`mods/tc-docs/${ARROWS[label]}.svg`).size(12).flex_none().text_color(t.dim))
     .child(says);
 };
@@ -209,8 +209,8 @@ export function movedLine(t, id, was, i, block, column) {
   return h_flex()
     .id(`${id}-moved`)
     .w(column)
-    .pt(6)
-    .gap(4)
+    .pt(distance.ends)
+    .gap(distance.near)
     .text_size(NOTE)
     .line_height(LINE / NOTE)
     .child(labelled(t, label, false))
@@ -386,15 +386,15 @@ function foldRow(t, id, gone, column, { open, press }) {
   const { text, more } = gistOfGone(gone, column),
     look = lookOf(t);
   return div()
-    .py(4)
+    .py(distance.near)
     .child(
       h_flex()
         .id(`${id}-gone-row`)
-        .ml(-6)
-        .px(6)
+        .ml(-distance.side)
+        .px(distance.side)
         .h(ROW_LINE)
-        .w(column + 12)
-        .gap(6)
+        .w(column + 2 * distance.side)
+        .gap(distance.icon)
         .rounded(look.corner)
         .text_size(typeSize.lead)
         .cursor_pointer()
@@ -432,7 +432,7 @@ const goneImage = (t, id, { text, alt = null }, column) =>
     .id(id)
     .w(column)
     .h(IMAGE_ROW)
-    .gap(8)
+    .gap(distance.next)
     .text_size(typeSize.lead)
     .child(svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.foreground).opacity(GONE))
     .child(oldLabel(t, `${id}-picture`, curly(alt ?? (plain(text) || "Picture")), GONE).min_w(0));

@@ -148,8 +148,27 @@ export const inCorner = (outer) => {
 // The corner of what's shorter than a row, like a chip or a small button: as if it stood in the middle of one, so its curve runs level with
 // the row's whatever its height.
 export const shortCorner = (t, tall) => Math.round(nested(lookOf(t).corner, Math.max(0, ROW - tall) / 2));
-// How far things stand apart, everywhere: a distance typed in a panel is one of these, and a test fails on a new one that isn't. Up to 16 they're 2
-// apart, since a dense list needs a small step, and from there each is a step you can see. One with a name says what it's for, which is better still.
+// How far things stand apart, by the job the room does, so nobody picks a number: `.gap(distance.icon)`, `.px(distance.side)`. The values are what most
+// screens had already (Tommy, 12/31: what most of them do wins). Inside one thing is 8 at the most and around it at least twice that, which is how a
+// group is seen with no line around it. A shared part's own name comes first where it has one, like `CARD_SIDE` or `underRows`.
+export const distance = {
+  set: 2, // Between buttons that are one set, and from a name to the line under it.
+  near: 4, // Between what's read as one: a word and its number, a heading and its rows, a label and its bar.
+  icon: 6, // From an icon or a mark to its words.
+  ends: 6, // Over and under the words of a row with more than one line, and from those to a button, a box or a picture under them.
+  next: 8, // From one thing to the next: facts on a line, parts of a card.
+  side: 8, // From a row's side to what's in it, and how far a row reaches past words that line up with something.
+  blocks: 12, // Between blocks of a card or a page that have lines of their own, and between buttons with no fill.
+  box: 14, // From the line of a box in a page to its words.
+  groups: 16, // Between groups.
+  sections: 28, // Over a section of a page.
+  page: 40, // From the edge of a page to what's on it, and under its last line.
+};
+// What a button has between its side and its words: one as tall as a row, and a short one inside a line. With no fill it's moved out by as much where its
+// words have to line up with something.
+export const buttonSide = { words: 10, short: 6 };
+// What those are steps of, for what has no name yet: a distance typed in a panel that isn't moved over is one of these, and a test fails on a new
+// one that isn't. Up to 16 they're 2 apart, since a dense list needs a small step, and from there each is a step you can see.
 export const SPACES = [0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64];
 // What floats pads its rows and buttons by FLOAT_PAD inside a 1px line.
 export const FLOAT_PAD = 4;
