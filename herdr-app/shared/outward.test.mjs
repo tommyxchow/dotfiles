@@ -1,17 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { find, loadMod, style, theme } from "../test/fake-host.mjs";
+import { panelSources } from "../test/panel-sources.mjs";
 
 // Where the links are words in a sentence, which have no arrow of their own.
 const PROSE = ["mods/tc-docs/main.js"];
 
 test("what opens an address does it through outward.js, and draws its arrow", () => {
-  const cwd = fileURLToPath(new URL("..", import.meta.url));
-  for (const file of globSync(["mods/*/*.js", "shared/*.js"], { cwd }).map((path) => path.replace(/\\/g, "/"))) {
+  for (const { file, code } of panelSources) {
     if (["shared/outward.js", "shared/row-views.js"].includes(file)) continue;
-    const code = readFileSync(`${cwd}/${file}`, "utf8");
     assert.doesNotMatch(code, /\.open_url\(/, `${file} opens an address itself: use openOut from outward.js`);
     if (/\bopenOut\(/.test(code) && !PROSE.includes(file) && file !== "shared/work-rows.js")
       assert.match(code, /outArrow\(t|out: /, `${file} leaves the app with no arrow: use outArrow from outward.js`);
@@ -21,24 +18,18 @@ test("what opens an address does it through outward.js, and draws its arrow", ()
 // Every row of the sidebar's Cloud leaves Herdr and its heading says so, so there the arrow only comes with the pointer (row-end.js, `sign`).
 const ONLY_UNDER = ["mods/tc-side/sections.js"];
 test("an arrow that waits for the pointer is for the sidebar's Cloud alone", () => {
-  const cwd = fileURLToPath(new URL("..", import.meta.url));
-  const waits = globSync(["mods/*/*.js", "shared/*.js"], { cwd })
-    .map((path) => path.replace(/\\/g, "/"))
-    .filter((file) => /\bOUT_ARROW\b/.test(readFileSync(`${cwd}/${file}`, "utf8")) && file !== "shared/outward.js");
+  const waits = panelSources
+    .filter(({ file, code }) => /\bOUT_ARROW\b/.test(code) && file !== "shared/outward.js")
+    .map(({ file }) => file);
   assert.deepEqual(waits, ONLY_UNDER, "what leaves the app has its arrow in sight: use outArrow from outward.js");
 });
 
 // A link in a sentence, and the wavy line under a mistake.
 const UNDERLINED = ["shared/session-line.js", "shared/soft-marks.js"];
 test("words that are pressed light up as a row does, and only a link in a sentence is underlined", async () => {
-  const cwd = fileURLToPath(new URL("..", import.meta.url));
-  for (const file of globSync(["mods/*/*.js", "shared/*.js"], { cwd }).map((path) => path.replace(/\\/g, "/")))
+  for (const { file, code } of panelSources)
     if (!UNDERLINED.includes(file))
-      assert.doesNotMatch(
-        readFileSync(`${cwd}/${file}`, "utf8"),
-        /\.underline\(/,
-        `${file} underlines what's pressed: use lightsWords from motion.js`,
-      );
+      assert.doesNotMatch(code, /\.underline\(/, `${file} underlines what's pressed: use lightsWords from motion.js`);
   const { Motion, lightsWords, more } = await import("./motion.js"),
     { dress } = await import("./look.js"),
     { div } = await import("gpui-kit");

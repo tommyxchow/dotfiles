@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { panelSources } from "../test/panel-sources.mjs";
 import {
   LOOKS,
   ROLES,
@@ -48,8 +49,7 @@ const contrast = (a, b) => {
 
 test("every role has a color, in our themes and in one that names none of them", () => {
   for (const [name, theme] of themes) {
-    const { ansi } = JSON.parse(readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8")),
-      plain = { ...theme, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])) };
+    const plain = { ...theme };
     for (const role of Object.keys(ROLES)) delete plain[role];
     for (const t of [dress(theme), dress(plain)])
       for (const role of Object.keys(ROLES)) assert.match(t[role], /^#[0-9a-f]{6}$/, `${name}: ${role}`);
@@ -186,9 +186,9 @@ test("a theme that names some of our colors keeps those, and another theme never
 const NAMED =
   /^(shared\/charts|mods\/(tc-ask\/[^/]+|tc-side\/[^/]+|tc-changes\/[^/]+|tc-files\/[^/]+|tc-docs\/(activity-[a-z]+|agents-extra|analytics-[a-z]+|answers|answer-rows|ask-page|asked-one|asked-timeline|board-view|changes|clip|comments|day-recap|doc-chart|docs-skeleton|home-(asked|board|crew|ideas|loose|needs|opened|page|parts|repos|reviews|side|skeleton|style|table|today|top-line|wrong)|image-view|main|replies|story-rows|turn-card|was-view)))\.js$/;
 const AROUND = { set: "gap", near: "gap", icon: "gap", next: "gap", blocks: "gap", groups: "gap" };
+const panels = panelSources.map(({ file, code }) => ({ file, lines: code.split("\n") }));
 test("a distance in a screen that's moved over has the name of its job, or says beside it why it's a number", () => {
-  const at = (path) => new URL(path, import.meta.url),
-    typed = /\.(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap_x|gap_y)\(-?(\d+)\)/g,
+  const typed = /\.(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap_x|gap_y)\(-?(\d+)\)/g,
     nearest = (way, px) =>
       Object.entries(distance)
         .filter(([name]) => !way.startsWith("gap") || name in AROUND)
@@ -197,19 +197,15 @@ test("a distance in a screen that's moved over has the name of its job, or says 
         .slice(0, 2)
         .map(([, name]) => `distance.${name}`)
         .join(" or "),
-    files = readdirSync(at("../"), { recursive: true })
-      .map((file) => file.replaceAll("\\", "/"))
-      .filter((file) => NAMED.test(file)),
-    plain = files.flatMap((file) =>
-      readFileSync(at(`../${file}`), "utf8")
-        .split("\n")
-        .flatMap((line, i) =>
-          line.includes(" // ")
-            ? []
-            : [...line.matchAll(typed)]
-                .filter(([, , px]) => Number(px) > 1)
-                .map(([says, way, px]) => `${file}:${i + 1} ${says}, which is maybe ${nearest(way, Number(px))}`),
-        ),
+    files = panels.filter(({ file }) => NAMED.test(file)),
+    plain = files.flatMap(({ file, lines }) =>
+      lines.flatMap((line, i) =>
+        line.includes(" // ")
+          ? []
+          : [...line.matchAll(typed)]
+              .filter(([, , px]) => Number(px) > 1)
+              .map(([says, way, px]) => `${file}:${i + 1} ${says}, which is maybe ${nearest(way, Number(px))}`),
+      ),
     );
   assert.ok(files.length > 50, "it reads them all");
   assert.deepEqual(plain, [], "what each name is for is in look.js, at `distance`");
@@ -222,21 +218,15 @@ test("each named distance is a step of the scale, and around a group is at least
 // Those from before the scale, mostly a step less the line around a box. Lower it as they go, and never raise it.
 const OFF_SCALE = 77;
 test("a distance typed in a panel is one of the steps in SPACES", () => {
-  const at = (path) => new URL(path, import.meta.url),
-    files = readdirSync(at("../"), { recursive: true })
-      .map((file) => file.replaceAll("\\", "/"))
-      .filter((file) => /^(shared|mods\/[^/]+)\/[^/]+\.js$/.test(file)),
-    typed = /\.(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap_x|gap_y)\(-?(\d+)\)/g,
-    off = files.flatMap((file) =>
-      readFileSync(at(`../${file}`), "utf8")
-        .split("\n")
-        .flatMap((line, i) =>
-          [...line.matchAll(typed)]
-            .filter(([, px]) => !SPACES.includes(Number(px)))
-            .map(([says]) => `${file}:${i + 1} ${says}`),
-        ),
+  const typed = /\.(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap_x|gap_y)\(-?(\d+)\)/g,
+    off = panels.flatMap(({ file, lines }) =>
+      lines.flatMap((line, i) =>
+        [...line.matchAll(typed)]
+          .filter(([, px]) => !SPACES.includes(Number(px)))
+          .map(([says]) => `${file}:${i + 1} ${says}`),
+      ),
     );
-  assert.ok(files.length > 200, "it reads them all");
+  assert.ok(panels.length > 200, "it reads them all");
   assert.ok(
     off.length <= OFF_SCALE,
     `${off.length} distances are off the scale, and ${OFF_SCALE} were. A new one is among these: \n${off.join("\n")}`,
@@ -314,19 +304,13 @@ test("words that step back, and a state's words on a picked row, can still be re
   }
 });
 
-const sources = () =>
-  readdirSync(new URL("../", import.meta.url), { recursive: true })
-    .map((file) => file.replaceAll("\\", "/"))
-    .filter((file) => /^(shared|mods\/[^/]+)\/[^/]+\.js$/.test(file) && file !== "shared/look.js")
-    .flatMap((file) =>
-      readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
-        .split("\n")
-        .map((line, i) => [`${file}:${i + 1}`, line]),
-    );
+const sources = panels
+  .filter(({ file }) => file !== "shared/look.js")
+  .flatMap(({ file, lines }) => lines.map((line, i) => [`${file}:${i + 1}`, line]));
 
 test("no screen draws a main button of its own", () => {
   const BY_HAND = /^(shared\/|mods\/tc-side\/inbox\.js:)/, // The Inbox's is as low as its line, and says in the row that a press came too soon.
-    own = sources().filter(([at, line]) => /\b(metal|faced)\(t,/.test(line) && !BY_HAND.test(at));
+    own = sources.filter(([at, line]) => /\b(metal|faced)\(t,/.test(line) && !BY_HAND.test(at));
   assert.deepEqual(
     own.map(([at]) => `${at}: take solidButton, textButton or iconButton (shared/buttons.js)`),
     [],
@@ -335,7 +319,7 @@ test("no screen draws a main button of its own", () => {
 test("a fade and the height of a line have a name in look.js", () => {
   // The marks between a file's lines, and the bars that stand for words, are lines and boxes, with no words in them.
   const DRAWN = /^(mods\/tc-files\/code-view|shared\/page)\.js:/,
-    typed = sources().filter(
+    typed = sources.filter(
       ([at, line]) =>
         (/\.opacity\((?:[^()]*\? )?0?\.\d|\.opacity\([^()]*: 0\.\d/.test(line) && !DRAWN.test(at)) ||
         /\.line_height\((?:"\d+px"|\d+\.\d|\d+ \/ \d+)/.test(line),
@@ -348,7 +332,7 @@ test("a fade and the height of a line have a name in look.js", () => {
 test("facts on one line have no dot or other mark between them", () => {
   // Words read from elsewhere: a request started from Ideas was saved with one, and it's how wide each letter is.
   const READ = /^shared\/lines\.js:|said === `/,
-    marked = sources().filter(
+    marked = sources.filter(
       ([at, line]) =>
         !READ.test(at + line) &&
         !/^\s*\/\//.test(line) &&
