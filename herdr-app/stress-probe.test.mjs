@@ -42,3 +42,44 @@ test("the part of Docs in the sidebar does the steps, and a page of Docs doesn't
   assert.ok(beats({ part: "sidebar" }).includes(100), "nobody does the steps");
   assert.ok(!beats({}).includes(100), "a page does them too");
 });
+
+test("Spaces tells the timing check whether it folded from inside Agents", async () => {
+  const probe = await theProbe();
+  let tick, task, reply;
+  const steps = ["spaces", "agents"].map((sidebar) => ({ sidebar, what: "rest", wait: 10, atOnce: true }));
+  host.reset({
+    readTextFile: async () => JSON.stringify({ n: 1, steps }),
+    writeTextFile: (_path, words) => (reply = JSON.parse(words)),
+  });
+  const cx = {
+    spawn: (fn) => (task = fn(cx)),
+    sleep: async () => {
+      globalThis.stress.sideSpaces = { y: 137 };
+      globalThis.stress.sideAgents = { y: 395 };
+    },
+    timer: {
+      every: (ms, fn) => {
+        if (ms === 100) tick = fn;
+      },
+    },
+  };
+  probe(
+    {
+      part: "agents",
+      inside: [{ part: "inbox" }, { part: "spaces", drawnFolded: true }],
+      agents: { workingOpen: true },
+    },
+    cx,
+    "tc-side",
+  );
+  probe({ inSidebar: true }, cx, "tc-docs");
+  tick(cx);
+  await task;
+  assert.deepEqual(
+    reply?.map((one) => [one.opened, one.box?.y]),
+    [
+      [false, 137],
+      [true, 395],
+    ],
+  );
+});

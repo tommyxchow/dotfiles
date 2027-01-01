@@ -299,6 +299,48 @@ test("the Home presses fold Working and unfold it twice, even when unrelated dra
   );
 });
 
+test("the sidebar timing hits both headings even when a row or a space has moved them", async () => {
+  const side = SWEEPS.find(({ name }) => name === "Folding in the sidebar");
+  const run = async (blocked) => {
+    const changes = [],
+      state = { spaces: true, agents: true },
+      centers = { spaces: 137, agents: 395 };
+    const sweep = sweeper({
+      say: async () => {},
+      rest: async () => {},
+      zoom: 1.25,
+      to: async (x, y, how) => {
+        if (how !== "up " || blocked || x > 410) return;
+        const id = Object.keys(centers).find((id) => Math.abs(centers[id] - y) < 14);
+        if (id) changes.push([id, (state[id] = !state[id])]);
+      },
+      steps: async ([{ sidebar }]) => [
+        {
+          freeze: 0,
+          panels: { "tc-side rows": took([6]) },
+          box: sidebar && { x: 20, width: 500, y: (centers[sidebar] - 14) * 1.25, height: 35 },
+          get opened() {
+            return state[sidebar];
+          },
+        },
+      ],
+    });
+    const result = sweepOf(side, [await sweep.once(side)]);
+    if (!blocked)
+      assert.deepEqual(changes, [
+        ["spaces", false],
+        ["spaces", true],
+        ["agents", false],
+        ["agents", true],
+      ]);
+    return result;
+  };
+  assert.match((await run(false)).says, /^ok /);
+  assert.match((await run(true)).says, /^MISS /);
+  for (const file of ["main", "agents"])
+    assert.match(counted(readFileSync(join(here, `mods/tc-side/${file}.js`), "utf8"), "."), /globalThis\.stress\.side/);
+});
+
 test("Activity presses a visible row's heading four times, not its expanded details", async () => {
   const activity = SWEEPS.find(({ name }) => name === "Opening a row in Activity");
   const run = async (blocked) => {

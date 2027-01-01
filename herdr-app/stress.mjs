@@ -402,6 +402,19 @@ export const counted = (text, up) =>
   text
     .replace(/ from "herdr";/g, ` from "${up}/stress-herdr.js";`)
     .replace(/ from "gpui-kit";/g, ` from "${up}/stress-kit.js";`)
+    // The Inbox and the number of spaces move both headings. A fixed spot can select a space or an agent instead.
+    .replace(
+      ".id(`section-${this.part}`)",
+      `$&.when(this.part === "spaces", el => el.on_window_mouse_move(({bounds}) => {
+        globalThis.stress.sideSpaces = bounds;
+      }))`,
+    )
+    .replace(
+      ".id(`agent-section-${id}`)",
+      `$&.when(working && !all, el => el.on_window_mouse_move(({bounds}) => {
+        globalThis.stress.sideAgents = bounds;
+      }))`,
+    )
     // Only in the private copy of home-asked.js. The agents above Working change its place.
     .replace(
       "pressable(t, by, head, press)",
@@ -1123,7 +1136,7 @@ export const SWEEPS = [
   // Each spot is pressed twice, so all is back as it was: Spaces, and then the agents at work.
   {
     name: "Folding in the sidebar",
-    presses: [158, 158, 415, 415].map((y) => [62, y]),
+    presses: ["spaces", "spaces", "agents", "agents"],
     of: ["tc-side agents", "tc-side spaces", "tc-side rows"],
   },
   // What's being worked on, folded and back twice. The agents over it are as tall as this many take, so what isn't started is past the window.
@@ -1303,37 +1316,43 @@ export function sweeper({ steps, say, to, zoom, rest = sleep, save }) {
     once: async ({ name, x, y, down = false, wheel = false, types, presses, of, after }) => {
       if (presses) {
         await say("active");
-        // A window that just opened stands still by itself for some seconds, with nothing pressed.
-        const working = presses[0] === "working",
-          activity = presses[0] === "activity",
-          measure = working || activity,
-          state = activity ? "opened" : "working";
-        let ready;
-        for (let i = 0; i < 10; i++) {
-          if (measure) await to(2 + i, 2); // A move reports the heading's box, wherever the pointer is.
-          [ready] = await steps([{ name, what: "rest", wait: 500, whole: true, atOnce: true, working, activity }]);
-          if (ready.freeze <= ONCE && (!measure || ready.box)) break;
-        }
-        if (measure && !ready.box)
-          throw new NoAnswer(`${name}: the ${activity ? "Activity row" : "Working heading"} never showed`);
         const each = [];
-        const { x: left, y: top, width, height } = ready.box ?? {};
-        const heading = measure && [(left + width / 2) / zoom, (top + height / 2) / zoom];
-        let open = ready[state];
+        let previous, heading, open;
         for (const spot of presses) {
+          const target = typeof spot === "string" ? spot : null,
+            working = target === "working",
+            activity = target === "activity",
+            sidebar = working || activity ? null : target,
+            state = working ? "working" : "opened",
+            stepFor = (wait) => ({ name, what: "rest", wait, whole: true, atOnce: true, working, activity, sidebar });
+          if (target !== previous) {
+            // A window that just opened stands still by itself for some seconds, with nothing pressed.
+            let ready;
+            for (let i = 0; i < 10; i++) {
+              if (target) await to(2 + i, 2); // A move reports the heading's box, wherever the pointer is.
+              [ready] = await steps([stepFor(500)]);
+              if (ready.freeze <= ONCE && (!target || ready.box)) break;
+            }
+            if (target && !ready.box)
+              throw new NoAnswer(
+                `${name}: the ${activity ? "Activity row" : sidebar === "spaces" ? "Spaces heading" : "Working heading"} never showed`,
+              );
+            const { x: left, y: top, width, height } = ready.box ?? {};
+            heading = target && [(left + width / 2) / zoom, (top + height / 2) / zoom];
+            open = ready[state];
+            previous = target;
+          }
           const [px, py] = heading || spot;
           await to(px, py);
           await rest(120); // What it lights up is no part of the press.
-          const counting = steps([
-            { name, what: "rest", wait: PRESS_MS, whole: true, atOnce: true, working, activity },
-          ]);
+          const counting = steps([stepFor(PRESS_MS)]);
           await rest(PRESS_MS / 3); // The window looks for a step ten times a second.
           await to(px, py, "down ");
           await rest(60);
           await to(px, py, "up ");
           const [step] = await counting;
           // Background draws alone used to count as a hit even on empty space.
-          each.push(measure && step[state] === open ? null : step);
+          each.push(target && (step[state] === open || (sidebar && typeof step[state] !== "boolean")) ? null : step);
           open = step[state];
         }
         return pressedIn(each, of);

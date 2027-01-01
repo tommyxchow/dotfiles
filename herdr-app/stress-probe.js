@@ -255,7 +255,20 @@ const DO = {
 };
 
 async function timed(
-  { name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false, atOnce = false, working, activity },
+  {
+    name,
+    what,
+    args = [],
+    key,
+    wait = 0,
+    mod = "tc-docs",
+    on = mod,
+    whole = false,
+    atOnce = false,
+    working,
+    activity,
+    sidebar,
+  },
   cx,
 ) {
   if (what === "memory") {
@@ -349,11 +362,20 @@ async function timed(
   }
   const drawing = Object.values(what === "stands" ? panels : by).reduce((sum, one) => sum + (one.ms ?? one), 0);
   const box = activity ? all.activity : all.working;
-  all.working = all.activity = null;
+  const list = sidebar && all.pages["tc-side agents"],
+    spaces = sidebar === "spaces",
+    closed = spaces && list?.inside?.find((view) => view.part === "spaces")?.drawnFolded,
+    open = spaces ? (closed === undefined ? undefined : !closed) : list?.agents?.workingOpen,
+    heading = spaces ? all.sideSpaces : all.sideAgents;
+  all.working = all.activity = all.sideSpaces = all.sideAgents = null;
   return {
     name,
     ...(working && { box, working: all.pages["tc-docs"].home.list.hand.get("working")?.open ?? true }),
     ...(activity && { box, opened: all.pages["tc-docs"].activity.opened }),
+    ...(sidebar && {
+      box: open === undefined ? null : heading,
+      opened: open,
+    }),
     shown: after(shown),
     never: !wait && !shown,
     still: after(last),
