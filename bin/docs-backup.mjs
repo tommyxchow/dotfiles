@@ -365,7 +365,7 @@ function passedOver(files, lines, stop) {
         else if (out && !isPackage) stop(out, LINKS_BACK);
       } else if (stat?.isDirectory()) {
         const real = fs.realpathSync.native(at);
-        if (roots.some((root) => root === real || root.startsWith(real.replace(/[\\/]?$/, path.sep))))
+        if (roots.some((root) => relativeTo(real, root) !== undefined))
           return (
             isPackage ||
             stop(about[0], "links to a folder with a whole backup folder in it; remove the link or the line")
@@ -408,12 +408,23 @@ function linkTarget(at) {
     return path.resolve(path.dirname(at), fs.readlinkSync(at));
   }
 }
+// A local drive and a share can still spell the same folder differently
+// after realpath. Compare the folders themselves, in both directions.
+function relativeTo(root, target) {
+  const folder = fs.statSync(root, { bigint: true, throwIfNoEntry: false });
+  if (!folder?.isDirectory()) return;
+  let file = "";
+  for (let at = target; ; at = path.dirname(at)) {
+    const stat = fs.statSync(at, { bigint: true, throwIfNoEntry: false });
+    if (stat && stat.dev === folder.dev && stat.ino === folder.ino) return file;
+    if (path.dirname(at) === at) return;
+    file = file ? `${path.basename(at)}/${file}` : path.basename(at);
+  }
+}
 function backupName(target) {
-  // The target is resolved. Resolve the root too: a home can have two
-  // paths, for example through a junction or a Windows short name.
   for (const { tree, branch } of PARTS_HERE()) {
-    const file = path.relative(fs.realpathSync.native(tree), target).split(path.sep).join("/");
-    if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) continue;
+    const file = relativeTo(fs.realpathSync.native(tree), target);
+    if (file === undefined) continue;
     if (branch !== "state" || !file || STATE.some((root) => touches(root, file)))
       return file ? `${branch}/${file}` : branch;
   }
@@ -431,11 +442,20 @@ function checkLeftOut({ preview = false } = {}) {
     lines = [...requested, ...removed],
     rules = rulesNow(),
     files = listedFiles(lines),
+    guarded = [...lines, "docs/phone"],
     links = [];
+  if (!lines.length) {
+    const at = path.join(PARTS[0].tree, "phone");
+    if (entry(at)?.isSymbolicLink()) files.push({ name: "docs/phone", at, why: "a link" });
+  }
   const whichLine = (line) =>
-    numbers.has(line) ? `left-out line ${numbers.get(line)}` : "a line taken off the left-out list";
+    numbers.has(line)
+      ? `left-out line ${numbers.get(line)}`
+      : line === "docs/phone"
+        ? "the phone folder"
+        : "a line taken off the left-out list";
   for (const { name, at, why } of files) {
-    if (why !== "a link" || !lines.some((line) => touches(line, name))) continue;
+    if (why !== "a link" || !guarded.some((line) => touches(line, name))) continue;
     let target;
     try {
       target = linkTarget(at);
@@ -444,15 +464,15 @@ function checkLeftOut({ preview = false } = {}) {
       throw error;
     }
     const real = backupName(target);
-    // The old line still protects copies during the send that replaces it
-    // with the real path. The link itself can stay on disk.
-    for (const line of lines) {
+    if (phone(name) && PARTS_HERE().some(({ tree }) => relativeTo(target, fs.realpathSync.native(tree)) !== undefined))
+      throw new Error(`the phone folder ${LINKS_BACK}, so nothing was sent`);
+    for (const line of guarded) {
       if (!real || !touches(line, name)) continue;
       const resolved = throughLink(line, name, real);
-      if (removed.includes(line) && requested.some((current) => covers(current, resolved))) continue;
+      if (requested.some((current) => covers(current, resolved))) continue;
       throw new Error(`${whichLine(line)} ${LINKS_BACK}, so nothing was sent`);
     }
-    links.push([name, target]);
+    links.push([name, target, real]);
   }
   const stop = (line, what) => {
     throw new Error(`${whichLine(line)} ${what}, so nothing was sent`);
@@ -973,8 +993,9 @@ function judgeOf(part, rules, policy) {
     // Looks through these blobs, but for pictures.
     async look(blobs) {
       for (const { id } of blobs) if (known.has(id)) used.set(id, known.get(id));
-      const fresh = blobs.filter(({ id, file }) => id && !used.has(id) && !PICTURE.test(file));
-      for (const { id, bytes } of bytesOf(part, fresh))
+      const fresh = new Map();
+      for (const blob of blobs) if (blob.id && !used.has(blob.id) && !PICTURE.test(blob.file)) fresh.set(blob.id, blob);
+      for (const { id, bytes } of bytesOf(part, [...fresh.values()]))
         used.set(
           id,
           part.strict && !isText(bytes)
@@ -1237,9 +1258,27 @@ function repairStaged(part, staged, wanted) {
     repaired.add(id);
   }
 }
-// The bytes of each of these, in their order.
+// The history can be much bigger than a single Git reply. Ask for sizes
+// first and keep each read to about one maximum-sized file.
 function* bytesOf(part, blobs) {
   if (!blobs.length) return;
+  const headers = git(part, ["cat-file", "--batch-check"], { input: blobs.map(({ id }) => id).join("\n") }).split("\n");
+  let start = 0,
+    bytes = 0;
+  for (const [i, { id }] of blobs.entries()) {
+    const [actual, type, length] = headers[i]?.split(" ") ?? [],
+      size = Number(length);
+    if (actual !== id || type !== "blob" || !Number.isSafeInteger(size) || size < 0) throw damaged(part.branch, id);
+    if (i > start && bytes + size > MAX_BYTES) {
+      yield* readBatch(part, blobs.slice(start, i));
+      start = i;
+      bytes = 0;
+    }
+    bytes += size + headers[i].length + 2;
+  }
+  yield* readBatch(part, blobs.slice(start));
+}
+function* readBatch(part, blobs) {
   const all = git(part, ["cat-file", "--batch"], { input: blobs.map(({ id }) => id).join("\n"), encoding: "buffer" });
   let from = 0;
   for (const { id, file } of blobs) {
@@ -1295,8 +1334,16 @@ function sentBefore(part, main, { rules, copies, isOut, log }) {
       if (holdsEntry(bytes, entries)) old.add(file);
   if (anew) {
     for (const { file } of sent) if (!old.has(file) && wordsIn(file, rules).length) old.add(file);
-    for (const { file, bytes } of bytesOf(part, once))
-      if (!old.has(file) && wordsIn(bytes.toString("utf8"), rules).length) old.add(file);
+    const paths = new Map();
+    for (const { id, file } of once) {
+      if (!paths.has(id)) paths.set(id, []);
+      paths.get(id).push(file);
+    }
+    for (const { id, bytes } of bytesOf(
+      part,
+      Array.from(paths.keys(), (id) => ({ id })),
+    ))
+      if (wordsIn(bytes.toString("utf8"), rules).length) for (const file of paths.get(id)) old.add(file);
   }
   return [...old].sort();
 }

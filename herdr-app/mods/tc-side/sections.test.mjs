@@ -1831,7 +1831,7 @@ test("what you typed after a pause goes on in its box, whichever window reads th
     ["menu words", "my menu words"],
     ["menu words", "menu words too"],
   ])
-    for (const first of ["other", "mine"]) {
+    for (const first of ["other", "other, and it rests before mine", "mine"]) {
       const files = { [BOARD]: lines(`10. ${MENU_LINE}`) },
         page = await answerHQ({ files }),
         { Inbox } = await loadMod("tc-side/inbox.js"),
@@ -1842,11 +1842,50 @@ test("what you typed after a pause goes on in its box, whichever window reads th
       page.sections.inbox.own.keep();
       type(now, page.cx);
       files[BOARD] = lines(`10. ${REWORDED}`);
-      if (first === "other") await other.load(page.cx);
+      if (first !== "mine") await other.load(page.cx);
+      if (first.includes("rests")) page.sections.inbox.own.keep(false);
       await page.sections.load(page.cx);
       if (first === "mine") await other.load(page.cx);
       assert.deepEqual([says(page), ownBox().value()], [[[`10 ${now}`], []], now], first);
     }
+});
+
+test("your box keeps its words while only another window knows the question was reworded, and what you do there counts", async () => {
+  for (const [then, now] of [
+    [null, "menu words"],
+    ["menu words too", "menu words too"],
+    ["", ""],
+  ]) {
+    const files = { [BOARD]: lines(`10. ${MENU_LINE}`) },
+      page = await answerHQ({ files }),
+      { inbox } = page.sections,
+      { Inbox } = await loadMod("tc-side/inbox.js"),
+      other = new Inbox(page.cx, true),
+      rests = () => {
+        if (inbox.own.typed) inbox.own.typed = inbox.own.since = 1;
+        inbox.tick(page.cx);
+        other.tick(page.cx);
+        other.fromHome(page.cx);
+        for (const one of [other, inbox]) redraw(one, page.cx);
+      };
+    await other.load(page.cx);
+    unfold(page.row, "10", page.cx);
+    type("menu words", page.cx);
+    files[BOARD] = lines(`10. ${REWORDED}`);
+    await other.load(page.cx);
+    for (let i = 0; i < 3; i++) {
+      rests();
+      assert.equal(ownBox().value(), "menu words");
+    }
+    if (then !== null) type(then, page.cx);
+    for (let i = 0; i < 3; i++) {
+      rests();
+      assert.equal(ownBox().value(), now);
+    }
+    await page.sections.load(page.cx);
+    for (let i = 0; i < 3; i++) rests();
+    assert.deepEqual([says(page), ownBox().value()], [[[`10 ${now}`.trim()], []], now]);
+  }
 });
 test("only the words that went leave a doc's answer, and a pick that didn't go stays", async () => {
   const options = [

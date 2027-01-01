@@ -3099,7 +3099,7 @@ test("the Inbox's card on a stopped agent says what the sidebar tells of it, and
       files: { "board.md": "## Needs you\n" },
     });
   const { cards } = side.inbox;
-  await until(() => side.inbox.heard);
+  await until(() => side.inbox.heard && side.inbox.said); // Two that read by themselves, and each asks for a draw once it has.
   let drawn = 0;
   cx.notify = () => drawn++;
   const says = async (on, task) => {
