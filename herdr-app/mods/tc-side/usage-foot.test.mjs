@@ -1501,9 +1501,11 @@ test("every word at the sidebar's foot reads right on the ground of any season a
   }
 });
 
-test("the meadow under the numbers is a picture that's kept: another number draws none of it, and it's one more thing to lay out", async (t) => {
+test("the meadow under the numbers is a picture that's kept: it's drawn again for its color, its season and its width, and for no number", async (t) => {
   const { tell } = await import("../../shared/tell.js"),
-    { side, draw, cx, tasks } = await foot({ width: 455 }),
+    told = [],
+    machine = { busy: 23, memory: 71 },
+    { side, draw, cx, tasks, later } = await foot({ width: 455, machine }),
     shapes = () => findAll(draw(), (n) => n.calls?.length).length,
     before = shapes();
   t.after(() => tell("tc.hills.ground", null));
@@ -1514,12 +1516,41 @@ test("the meadow under the numbers is a picture that's kept: another number draw
     view.init(props, cx);
     return { view };
   };
-  draw();
-  while (tasks.length) tasks.shift()(cx);
+  cx.notify = (entity) => told.push(entity);
+  const settles = () => {
+    told.length = 0;
+    draw();
+    while (tasks.length) tasks.shift()(cx);
+    return told.filter((entity) => entity && entity === side.views.views.get("hills-meadow")?.entity).length;
+  };
+  settles();
   const own = side.views.views.get("hills-meadow");
   assert.ok(own, "it's a view of its own");
-  const drawn = t.mock.method(own.entity.view, "render");
+  own.entity.view.render(cx); // As Herdr does, since one that never drew isn't told.
   // The ground's own box and its color, which were there before, and the box the picture is in.
   assert.ok(shapes() - before <= 3, `${before}, and ${shapes()} on the ground`);
-  assert.equal(drawn.mock.callCount(), 0);
+  settles();
+  const again = () => {
+    const times = settles();
+    own.entity.view.render(cx);
+    return times;
+  };
+  const words = () =>
+    JSON.stringify(
+      findAll(draw(), (el) => typeof el === "string" || /\d%/.test(String(kids(el)))).map((el) => String(kids(el))),
+    );
+  const was = words();
+  Object.assign(machine, { busy: 64, memory: 38 });
+  await later(60_000);
+  assert.notEqual(words(), was, "the numbers changed");
+  assert.equal(again(), 0, "another number");
+  tell("tc.hills.ground", "#54763a");
+  assert.equal(again(), 1, "another color of the ground");
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 9, 20, 12) });
+  assert.equal(again() >= 1, true, "another season");
+  t.mock.timers.reset();
+  again();
+  host.state.layout.children[0].size.px = 500;
+  assert.equal(again(), 1, "another width");
+  assert.equal(again(), 0, "and nothing more");
 });
