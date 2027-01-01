@@ -270,6 +270,12 @@ export function goesOn(from, to) {
   holds(now, words, was);
   drops(was);
 }
+// Another one each time a box told of a letter, words were let go of or the list was written to disk, for who waits between asking `keepBoxes` and a restart.
+// It only reads memory.
+export const savedMark = () =>
+  Object.entries(all)
+    .flatMap(([mod, list]) => [mod, list.length, ...new Set(list.map(({ net }) => `${net.version} ${net.wroteAt}`))])
+    .join();
 // What's kept by now, as right before a press takes it along.
 export function looksAtAll() {
   for (const list of Object.values(all)) for (const one of [...list]) one.net.checks(one);

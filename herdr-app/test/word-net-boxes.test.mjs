@@ -15,7 +15,7 @@ const { Answering } = await get("tc-side/answering.js"),
   { questionsIn } = await get("tc-docs/questions.js"),
   { answersTo, keepAnswers } = await get("../shared/doc-answers.js"),
   { RequestWords } = await get("../shared/request-words.js"),
-  { goesOn, heard } = await get("../shared/word-net.js"),
+  { goesOn, heard, lets, savedMark } = await get("../shared/word-net.js"),
   { keeps: docKeeps } = await get("tc-docs/keeps.js"),
   { parseDoc } = await get("tc-docs/docs.js"),
   { Editing } = await get("tc-files/editing.js"),
@@ -930,4 +930,29 @@ test("a press that runs out of memory takes no box off the list, so the next one
   closeBoxes(namesOfAsked(asks[0]));
   assert.equal(own.at, null);
   assert.equal(note(0), "Ship it");
+});
+test("whether anything was typed, let go of or written to disk since is told, and asking changes nothing", () => {
+  const { own, opens } = twoAsked(),
+    { net } = sideKeeps;
+  const changes = (what, does) => {
+    const was = savedMark();
+    assert.equal(savedMark(), was);
+    clock += 1000;
+    does();
+    assert.notEqual(savedMark(), was, what);
+  };
+  opens(0);
+  own.input.focus();
+  own.input.listeners.focus({}, cx);
+  types(own.input, "Ship");
+  assert.equal(keepBoxes(), true);
+  const before = structuredClone({ ...host.state.shared });
+  savedMark();
+  assert.deepEqual({ ...host.state.shared }, before);
+  changes("a letter", () => types(own.input, "Ship it"));
+  changes("written to disk", () => net.writes());
+  changes("words found saved", () => keepBoxes());
+  own.input.text = "Ship it now"; // Nothing told of it, so it's held.
+  changes("a letter nobody told of", () => sideKeeps.looks());
+  changes("what was held, let go of with its box", () => lets(own.input));
 });
