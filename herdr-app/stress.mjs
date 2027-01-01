@@ -1698,7 +1698,10 @@ async function openDocs({ steps, command }) {
 // before the list draws, so check the first load of every panel in the log too.
 export async function coldStart(scene) {
   await openDocs(scene);
-  const failed = readFileSync(join(scene.app, "../app.log"), "utf8").match(/mod tc-\S+ failed to load/);
+  // Include the known engine error without copying arbitrary script output from the log.
+  const failed = readFileSync(join(scene.app, "../app.log"), "utf8").match(
+    /mod tc-\S+ failed to load(?:: Error blocking on a promise resulted in a dead lock)?/,
+  );
   if (failed) throw new NoAnswer(failed[0]);
 }
 

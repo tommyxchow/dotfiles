@@ -62,6 +62,9 @@ test("a panel that failed to load still fails the startup check after Docs recov
   const scene = { app: join(dir, "home"), command() {}, steps: async () => [{ never: false }] };
   writeFileSync(join(dir, "app.log"), "WARN mod tc-side failed to load: cannot resolve module\n");
   await assert.rejects(coldStart(scene), /mod tc-side failed to load/);
+  const reason = "mod tc-docs failed to load: Error blocking on a promise resulted in a dead lock";
+  writeFileSync(join(dir, "app.log"), `WARN ${reason}\nnext line\n`);
+  await assert.rejects(coldStart(scene), { message: reason });
   writeFileSync(join(dir, "app.log"), "WARN mod another failed to load: missing file\n");
   await coldStart(scene);
 });
