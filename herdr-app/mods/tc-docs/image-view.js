@@ -91,7 +91,7 @@ const EDGE = 16,
   CAPTION = 640,
   LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
 // How wide the parts of the bar are.
-const WORDS_MOST = LINES * LINE_HIGH; // Of the words of a before and an after.
+const WORDS_MOST = 8 * LINE_HIGH; // Of the words of a before and an after, which are two sentences each.
 const ZOOM = 2 * ROW + 4 + 16; // The two buttons and the padding around the percentage.
 const APART = 2, // Between two things in the bar, and more between two kinds of them, like the zoom and Copy, or Draw and Send.
   KINDS = 8,
@@ -243,7 +243,7 @@ export class ImageView extends PictureHand {
     const { left, top, wide, high, x } = this.phase === "open" ? this.split(view) : this.splitIn(place),
       [before, after] = this.pair.shown;
     const down = (e, cx, on) => {
-      if (this.handOn() || this.drag) return;
+      if (this.handOn() || this.drag || this.phase === "back") return; // On its way back a press turns it around, here too.
       cx.stop_propagation();
       if (e.click_count === 2) this.divide(0.5);
       else this.sliding = { off: on.left + this.at(e).x - x };

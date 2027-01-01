@@ -130,6 +130,11 @@ test("Before and After on one line need two distinct local pictures", () => {
     1,
     '11: "After" says too little. Say what it shows and the one thing to notice, in a whole sentence.',
   ]);
+  assert.equal(
+    check("![Before](a.png) ![After](b.png)")[1].match(/says too little/g).length,
+    2,
+    "a side with no words",
+  );
   assert.deepEqual(check(before), [1, "11: a.png (no stamp)"]);
   assert.deepEqual(check(`${before} ![After: same](./a.png)`), [1, "11: a.png (no stamp)\n11: ./a.png (no stamp)"]);
   assert.deepEqual(check(`${before} ![Before: more](b.png)`), [1, "11: a.png (no stamp)\n11: b.png (no stamp)"]);

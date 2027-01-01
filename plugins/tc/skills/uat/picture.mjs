@@ -963,10 +963,10 @@ async function checkDoc(doc) {
       images.length === 2 &&
       images.every(({ file }) => file && !file.startsWith("//") && /\.(png|jpe?g|mp4|m4v|mov|webm|mkv)$/i.test(file)) &&
       path.relative(images[0].file, images[1].file) !== "" &&
-      images.some(({ caption }) => /^before:/i.test(caption)) &&
-      images.some(({ caption }) => /^after:/i.test(caption));
+      images.some(({ caption }) => /^before(?::|$)/i.test(caption)) &&
+      images.some(({ caption }) => /^after(?::|$)/i.test(caption));
     for (const { caption } of paired ? images : []) {
-      const [, side, words] = /^([^:]+):\s*(.*)$/s.exec(caption);
+      const [, side, words = ""] = /^([^:]+)(?::\s*(.*))?$/s.exec(caption);
       if (words.split(/\s+/).filter(Boolean).length >= SAYS) continue;
       console.log(
         `${i + 1}: "${side}" says too little. Say what it shows and the one thing to notice, in a whole sentence.`,

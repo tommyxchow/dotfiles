@@ -5023,6 +5023,30 @@ test("a letter typed while a comparison flies back goes to the terminal at once,
   );
 });
 
+test("a letter typed after a comparison was closed with the mouse goes to the terminal too, and its line is no longer taken hold of", async (t) => {
+  const { large, cx, tick } = await escaping(t, { lands: false });
+  tick(BACK / 2);
+  large.docs.zoomed.from = { x: 0, y: 0, width: 900, height: 900 };
+  large.docs.turnsBack({ local_position: { x: 200, y: 200 } }, cx);
+  tick(GROW);
+  large.docs.closeImage(cx);
+  assert.equal(large.docs.zoomed.phase, "back");
+  let stopped = false;
+  large
+    .at("pair-grip-zoomed")
+    .handlers["on_mouse_down left"](
+      { click_count: 1, local_position: { x: 1, y: 1 } },
+      { ...cx, stop_propagation: () => (stopped = true) },
+    );
+  assert.deepEqual([stopped, large.docs.zoomed.sliding], [false, null], "that press is for turning it around");
+  large.at("docs-picture").handlers.on_key_down({ key: "l", keystroke: "l", key_char: "l" }, cx);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.deepEqual(
+    host.ran.filter(([name]) => name === "terminal.send_key"),
+    [["terminal.send_key", { terminal: "t14", keys: "l" }]],
+  );
+});
+
 test("a press on a comparison that flies back turns it around, and one beside it lets it go", async (t) => {
   const { large, cx, tick } = await escaping(t, { lands: false }),
     view = large.docs.zoomed,
@@ -5176,6 +5200,7 @@ test("the button on a pair enlarges both pictures over the window and Escape lea
   page.press(0.5);
   page.drag(1);
   await page.letGo();
+  assert.equal(docs.pairs.pressed, null, "dragging the line is no place to grow from later");
   await enlarge(page.first);
 });
 

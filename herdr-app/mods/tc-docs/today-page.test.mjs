@@ -1401,6 +1401,20 @@ test("a night with more than there are rows for shows the next ones and says how
     [5, 3],
   ])
     assert.equal(of({ lines: [], afterwards: some(n) }).rows.length, shown, "a press for one row would take its place");
+  // Work that won't begin before tomorrow comes after what waits on you and what has a date.
+  const late = of({
+    lines: lines.slice(0, 6),
+    afterwards: [
+      ...some(1),
+      { id: "fonts", says: "Fonts", yours: true },
+      { id: "lease", says: "Lease", at: now + 9e8 },
+    ],
+    took: { ...took, all: Array(20).fill(60 * 24) },
+  });
+  assert.deepEqual(
+    late.all.map(({ id }) => id),
+    ["j0", "j1", "j2", "j3", "fonts", "lease", "j4", "j5", "l0"],
+  );
   // One that began since the page was written is at work, and not among what's next as well.
   const begun = planOn(
     { planned: { lines: lines.slice(0, 2), took } },

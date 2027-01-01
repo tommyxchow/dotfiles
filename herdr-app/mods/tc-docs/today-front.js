@@ -322,8 +322,9 @@ function sessionsOf({ planned: work }, way) {
     there: [...new Set(named)].filter((name) => isUp.has(name)),
   };
 }
-// What comes after the page's day, as rows: what waits on you, then what has a date, by that, then the rest in HQ's order.
-function laterRows({ afterwards = [] }, midnight, now) {
+// What comes after the page's day, as rows: what waits on you, then what has a date, by that, then `past`, today's work that won't begin
+// before tomorrow, then the rest in HQ's order.
+function laterRows({ afterwards = [] }, past, midnight, now) {
   const some = afterwards
       .filter(({ at }) => at === undefined || (at > now && minutesFrom(midnight, at) >= DAY_ENDS))
       .map(({ id, says, at, yours, under, why }) => {
@@ -332,7 +333,7 @@ function laterRows({ afterwards = [] }, midnight, now) {
       }),
     yours = some.filter((one) => one.yours),
     dated = some.filter(({ at }) => at !== undefined).toSorted((a, b) => a.at - b.at);
-  return [...yours, ...dated, ...some.filter((one) => !yours.includes(one) && !dated.includes(one))];
+  return [...yours, ...dated, ...past, ...some.filter((one) => !yours.includes(one) && !dated.includes(one))];
 }
 // What's next, under the chart, as { rows, all, more, note }, or null on a page with none. A row is one of plan-order.js, with `more` as the line over the chart
 // while the pointer is on it. `all` has every row and `more` of it all says how many `rows` leaves out, which are always the last ones. `size` is how long
@@ -360,10 +361,12 @@ export function planOn(
     running = each.filter(({ turn }) => turn === "now"),
     yours = each.filter(({ turn }) => turn === "you"), // Always there.
     ahead = each.filter((row) => row.turn !== "now" && row.turn !== "you" && !isPast(row)),
-    later = [
-      ...each.filter(isPast).map((row) => ({ ...row, turn: "later", size: undefined })),
-      ...laterRows(kept ?? {}, midnight, now),
-    ],
+    later = laterRows(
+      kept ?? {},
+      each.filter(isPast).map((row) => ({ ...row, turn: "later", size: undefined })),
+      midnight,
+      now,
+    ),
     size = ahead.length > 1 && ahead.every((one) => one.size === ahead[0].size) ? ahead[0].size : undefined,
     first = [
       ...yours,

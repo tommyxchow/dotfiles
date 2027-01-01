@@ -5630,7 +5630,10 @@ export default class Docs extends View {
         });
       cx.notify();
     } else if (this.escapeClose && !this.answers.busy) this.finishEscape(cx, () => shutForKey(e.keystroke, cx));
-    else if (this.zoomed?.size) this.key(e, cx);
+    else if (this.zoomed?.phase === "back") {
+      this.zoomed.trip = null;
+      this.closeImage(cx, () => shutForKey(e.keystroke, cx)); // It's for what's under it.
+    } else if (this.zoomed?.size) this.key(e, cx);
     else this.pastes(e, cx);
   }
   keyUp(e, cx) {
@@ -6296,7 +6299,7 @@ export default class Docs extends View {
       copy = block && this.images.get(`${doc.key}|${block.src}`);
     if (!copy?.path) return;
     const group = groupAt(doc, index);
-    if (!this.onlyPicture && group && this.isPair(doc, group)) return this.openPair(doc, group, index, null, scale);
+    if (!this.onlyPicture && group && this.isPair(doc, group)) return this.openPair(doc, group, index, { scale });
     this.openImage({ ...copy, alt: block.alt, id: `${doc.key}|${index + 1}` }, null, {
       doc,
       blocks: doc.blocks,
@@ -11739,12 +11742,13 @@ export default class Docs extends View {
       return { ...this.asWhole(this.heldImage(doc, i)), index: i, src, name, alt, file: resolvePath(src, doc.path) };
     });
   }
-  openPair(doc, group, index, pin = null, scale = null) {
+  openPair(doc, group, index, { pin = null, scale = null, isStep = false } = {}) {
     const pair = {
       pictures: this.pairPictures(doc, group),
       share: this.pairs.share(group),
       tool: this.marking.on && this.marking.shape,
       scale,
+      isStep,
       from: this.pairs.takePressed(),
       within: this.pane && shownIn(this.pane),
     };
@@ -12936,7 +12940,7 @@ export default class Docs extends View {
           const opens = (cx) =>
             inPage(cx, (cx) => {
               const group = onPage && groupAt(set.doc, set.index);
-              if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index, c.id);
+              if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index, { pin: c.id });
               this.openImage(
                 { path, size, clip, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
                 null,
@@ -13151,7 +13155,7 @@ export default class Docs extends View {
     if (!next) return;
     const group = groupAt(set.doc, next.index);
     if (!this.onlyPicture && set.blocks === set.doc.blocks && group && this.isPair(set.doc, group))
-      return this.openPair(set.doc, group, next.index);
+      return this.openPair(set.doc, group, next.index, { isStep: true });
     const typed = this.writesOnAll(view) && this.comments.focused;
     if (this.writesOn(view)) this.comments.shut(true); // Each picture keeps its own.
     this.pinCards.leave();
@@ -13380,8 +13384,8 @@ export default class Docs extends View {
     });
   }
   // A pair's page is made for it, over the whole window, so it's told where the pair was pressed. With reduced motion, or no place, it fades.
-  growsFrom(view, { from, within }) {
-    if (!view.size) return;
+  growsFrom(view, { from, within, isStep }) {
+    if (!view.size || isStep) return; // The next of several is just there.
     view.phase = "placed";
     if (!from || isStill()) return;
     view.from = inWindow(from, 1);
@@ -13397,7 +13401,9 @@ export default class Docs extends View {
     view.goal = null;
     const trip = (view.trip = {});
     view.phase = "back";
-    if (view.pair?.share !== this.onlyPicture.pair.share) pairPage()?.notify(); // It lands on the page's own, whose line is where this one's is by then.
+    // It lands on the page's own, whose line is where this one's is by then. A page that isn't told of it keeps its line, so this one's goes there.
+    if (!pairPage()) view.pair.share = this.onlyPicture.pair.share;
+    else if (view.pair?.share !== this.onlyPicture.pair.share) pairPage().notify();
     cx.timer.after(BACK, (cx) => {
       if (view.trip !== trip) return;
       view.trip = null;

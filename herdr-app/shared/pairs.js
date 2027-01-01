@@ -240,7 +240,10 @@ export class Pairs {
     if (this.drag?.key !== keyOf(group)) return;
     const { moved } = this.drag;
     this.drag = null;
-    if (moved) rest();
+    if (moved) {
+      this.pressed = null; // It enlarges nothing, and by the next time the page may have scrolled.
+      rest();
+    }
     cx.notify();
   }
 
