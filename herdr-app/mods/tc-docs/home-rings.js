@@ -4,10 +4,11 @@
 // This can go with the release after Herdr 0.1.21, once a ring in a view within another is seen to cost no draw there: their main branch turns a
 // drawing without drawing any view again (8d9b03b).
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { settings } from "herdr";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
+import { turning } from "./shared/turning.js";
 import { stateColor, stateMark, turningRing } from "./shared/work-states.js";
 
 // In each box's id: Herdr doesn't say the size of one it knew before a reload.
@@ -22,19 +23,15 @@ const highOf = ({ height }) => height / (settings().zoom ?? 1);
 // The light on a pond (home-agents.js): a wheel seen through a slot, as the glints of the hills' water are (tc-side/hills-alive.js), and so it's drawn like the rings.
 const GLINT = { wide: 6, tall: 2, wheel: 48, far: 16, ms: 17_000, more: 2300 };
 const glint = (t, i) =>
-  div()
-    .w(GLINT.wide)
-    .h(GLINT.tall)
-    .overflow_hidden()
-    .child(
-      svg("mods/tc-side/turns-glint.svg")
-        .absolute()
-        .left((GLINT.wide - GLINT.wheel) / 2)
-        .top((GLINT.tall - GLINT.wheel) / 2 + GLINT.far)
-        .size(GLINT.wheel)
-        .text_color(isDark(t) ? "#cfdcf4b0" : "#ffffffe0")
-        .spin(GLINT.ms + i * GLINT.more), // Or they'd blink as one.
-    );
+  turning({
+    file: "turns-glint.svg",
+    size: GLINT.wheel,
+    far: GLINT.far,
+    wide: GLINT.wide,
+    tall: GLINT.tall,
+    color: isDark(t) ? "#cfdcf4b0" : "#ffffffe0",
+    ms: GLINT.ms + i * GLINT.more, // Or they'd blink as one.
+  });
 
 export class HomeRings {
   // `redraw(then)` runs `then` and draws the page.
@@ -45,6 +42,7 @@ export class HomeRings {
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
     this.given = new Set(); // The parts `spot` was told of.
     this.glints = new Map(); // Where the light on a part's ponds is, each { key, up, left } from its end.
+    this.fired = new Map(); // The fireworks over a part (home-fires.js).
     this.waits = Infinity; // When it looks next.
     this.told = []; // What `changed` compares with.
     this.on = []; // What the page draws now, as { part, key, up, left }, `up` from the part's end.
@@ -91,6 +89,12 @@ export class HomeRings {
   glint(part, all, cx) {
     if (JSON.stringify(all) === JSON.stringify(this.glints.get(part) ?? [])) return;
     this.glints.set(part, all);
+    this.soon(cx);
+  }
+  fires(part, one, cx) {
+    if (one?.looks === this.fired.get(part)?.looks && one?.up === this.fired.get(part)?.up) return;
+    if (one) this.fired.set(part, one);
+    else this.fired.delete(part);
     this.soon(cx);
   }
   // Whether rows of a part fold, also those that are views of their own.
@@ -173,6 +177,14 @@ export class HomeRings {
         const y = under + tall - one.up;
         if (y >= top / 2 && y <= height) found.push({ part, ...one, isGlint: true });
       }
+      const fires = this.fired.get(part);
+      // None of it goes over the bar at the top, or over what's above the land.
+      if (
+        fires &&
+        under + tall - fires.up - fires.high >= top / 2 &&
+        under + tall - fires.up <= height + fires.high / 2
+      )
+        found.push({ part, key: fires.key, up: fires.up, left: fires.left, looks: fires.looks, isGlint: true });
       if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
         let up = low;
         const above = Math.max(top / 2, its.roof?.() ?? 0);
@@ -241,7 +253,13 @@ export class HomeRings {
       .children(
         this.on
           .filter((ring) => ring.part === part && ring.isGlint && !isStill())
-          .map(({ key, up, left }, i) => glint(t, i).id(`glint-${key}`).absolute().left(left).bottom(up)),
+          .map(({ key, up, left, looks }, i) =>
+            (looks === undefined ? glint(t, i) : (this.fired.get(part)?.draw() ?? div()))
+              .id(`glint-${key}`)
+              .absolute()
+              .left(left)
+              .bottom(up),
+          ),
       )
       .children(
         this.on

@@ -43,6 +43,7 @@ import {
 import { STARS, isLive, livelierAt, livesIn } from "./hills-alive.js";
 import { drives, sails, trafficAt } from "./hills-road.js";
 import { STEP } from "./hills-moves.js";
+import { fireworks, fireworksAt } from "./shared/fireworks.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
 import { CALMER, INK, STAR } from "./hills-sky.js";
 import { chance, isTree, seasonOf } from "./hills-day.js";
@@ -209,6 +210,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     own = part ? Math.abs(2 * part - 1) : 1,
     { lamps } = light,
     season = SEASONS[seasonOf(now)],
+    party = fireworksAt(now),
     from = -Math.ceil(wide / 2),
     to = -from,
     aside = asideIn(wide),
@@ -272,7 +274,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       }
     });
   yield;
-  if (ORBS[hour]) {
+  if (ORBS[hour] && !(hour === "night" && party)) {
     const [x, y, size, color] = ORBS[hour];
     for (const [big, fill] of /** @type {[number, string][]} */ ([
       [size + 6, clear(hour === "night" ? light.rim : color, 0.04 * own)],
@@ -329,7 +331,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     });
   if (lamps > 0.05)
     one(back, clear(CITY_LIGHTS.white, lamps), (its) => its.put(ISLAND[0].x - aside, SEA - ISLAND[0].down));
-  if (hour === "night")
+  if (hour === "night" && !party)
     // The moon's own way over it.
     for (const [part, first, last] of [
       [0.34, 3, 9],
@@ -799,6 +801,18 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
             : []),
         ];
   yield;
+  const fires =
+    isAlive && party && hour === "night"
+      ? fireworks(party)
+          .map(({ x, up, down, color, ...one }) => ({
+            ...one,
+            x: x - aside,
+            y: SEA + (up ?? -down),
+            color: own < 1 ? clear(color, own) : color,
+          }))
+          .filter(({ x, y, wide }) => sees(x, y) && sees(x + wide - 1, y))
+      : [];
+  yield;
   return {
     from,
     to,
@@ -806,7 +820,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     road, // This one and the next are for the tests.
     windows,
     many: trafficAt(now),
-    slots: [...moving, ...slots],
+    slots: [...moving, ...slots, ...fires],
     more,
     sky: { was, next, part },
     own,
@@ -891,7 +905,7 @@ const SLICE_MS = 5,
 export function scene(kept, how, cx, ready) {
   const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
     lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round, still]),
-    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)}`,
+    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${JSON.stringify(fireworksAt(now))}`,
     has = kept.get(key);
   if (has?.its) return has.its;
   if (checking()) return null; // Herdr's check warns of any timer it leaves behind.

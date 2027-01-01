@@ -14,6 +14,8 @@ const END = "(?![a-z0-9-])",
 const RUNNING = new RegExp(
   `${START}(?:(?:is|are|[a-z]+'(?:s|re)|still|left|leave|leaves|leaving|kept|keep|keeps|keeping|stay|stays|staying|remains?|have (?:a|the|an|it|both))(?: \\S+){0,4} (?:running|going|in progress|up|open)|(?:left|leaving|kept|keeping)(?: (?!in |on |at |to |for )\\S+){1,9} (?:running|going|up|open|on$)|still (?:runs|[a-z]+ing|on$)|runs (?:in|until|for (?:another|an|the))|(?:runs|goes) on(?: for (?:another|an)|$)|stays on|ongoing|(?:will|should) finish|(?:hasn't|has not) (?:finished|completed)|(?:isn't|is not) (?:done|finished) yet|needs another|runs (?:overnight|all|till|by itself|on its own)|goes on (?:overnight|until|till)|finishes (?:in|at|around)|[0-9]+% done|continues?|(?:is|are|[a-z]+'(?:s|re|m))(?: \\S+)? (?:uploading|downloading|encoding|exporting|copying|syncing|seeding)|(?:hours?|minutes?|mins?) (?:left|to go))${END}|^(?:(?:still|now|left) )*running${END}|^(?:\\S+ ){1,3}in progress$|(?:upload|server|job|script|encode|emulator|simulator) (?:is )?(?:running|in progress|on|left (?:up|open|on)|at (?:about )?[0-9]+(?:%| percent))(?: for you)?$`,
 );
+// Even without "still", the worker waiting to install needs to stay alive.
+const runsIn = (part) => RUNNING.test(part) || /\bis waiting for (?:your |the )?(?:herdr )?window to close$/.test(part);
 const LEFT = new RegExp(
   `${START}(?:start(?:ed)?|left|leav(?:e|es|ing)|kept|keep(?:s|ing)?|stay(?:s|ing)?|have|has)${END}`,
 );
@@ -34,7 +36,7 @@ const ABOUT =
 const LEAD = "(?:(?:with|while|only|just|now|and|so) )*";
 const CHECK = new RegExp(`^${LEAD}${WHICH}(?:${CHECKS}|${ASKS})${ABOUT}$`);
 const CHECK_RUNS = new RegExp(
-  `^${LEAD}${WHICH}${CHECKS}${ABOUT}(?: is| are| keeps?)?(?: still| now| just| both| all)*(?: (?:running|going|runs|continues?|in progress))${ABOUT}$`,
+  `^${LEAD}${WHICH}${CHECKS}${ABOUT}(?: is| are| keeps?)?(?: still| now| just| both| all)*(?: (?:running|going|runs|continues?|in progress|pending))${ABOUT}$`,
 );
 const STILL_OPEN = new RegExp(
   `^${LEAD}(?:(?:i|it|this) )?(?:(?:left|leaves?|leaving|kept|keeps?) )?${WHICH}${ASKS}(?: (?:#?[0-9]+[a-z]?|[a-z]|to|and|on|for|the|this|that|it))*(?: (?:is|are|stays?|still|left|kept|now|both|all))* open(?: (?:on|for|to|as|until|at|github|a|the|draft|review|veto|you|your|his|her|their|tonight|[a-z]+'s|answer|yes|it|merges?|now))*$`,
@@ -54,7 +56,12 @@ const WAITS = new RegExp(
   `^${LEAD}(?:i'll(?: (?:wait|watch|check|report|fix|tell|say|look|come|back|at|on|for|to|it|you|that|if|when|once|goes|turns|comes|is|red|green|fails|passes|its|the|result|here|or|revert))+|i'm (?:watching|waiting (?:on|for)) (?:it|that|them)|a red run is mine(?: to fix)?|(?:the push |it |that )?waits? (?:on|for) (?:it|that|them|you|your (?:yes|answer|review))|(?:it )?(?:takes?|needs?) (?:about |around |up to )?\\S+ minutes|(?:it has )?not (?:passed|finished|green)(?: yet)?)$`,
 );
 
-const OK = [CHECK, CHECK_RUNS, STILL_OPEN, NOTHING, OVER, WAITS];
+// A failure mode describes what could happen, not a process left by this run.
+const RISK =
+  /^(?:the|this) (?:rewrite|change|script|fix) (?:can|could|may|might) leave (?:programs|processes|children) running after (?:a |an )?(?:very )?(?:short |quick )?(?:suite|test|run)$/;
+const TESTS =
+  /^(?:the )?(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|affected(?:-files?)?|full|worker|[a-z]+'s|github|corrected|recovery) )+(?:tests?|test files?|suites?|trials?|checks?)(?: (?:is|are) (?:still )?running(?: sequentially| in parallel)?)?$/;
+const OK = [CHECK, CHECK_RUNS, STILL_OPEN, NOTHING, OVER, WAITS, RISK, TESTS];
 
 function saidIn(text) {
   const sentences = text
@@ -72,7 +79,7 @@ function saidIn(text) {
       .split(/,|(?<![a-z-])(?:and|but|so|while|because|since|as|though|although|then|plus)(?![a-z-])/)
       .map((s) => s.replace(/^[^a-z0-9#]+|[^a-z0-9%]+$/g, ""))
       .filter(Boolean);
-    const runs = RUNNING.test(sentence.replace(/[^a-z0-9%]+$/, "")) || parts.some((part) => RUNNING.test(part));
+    const runs = runsIn(sentence.replace(/[^a-z0-9%]+$/, "")) || parts.some(runsIn);
     // "So is the upload", after a sentence about the review.
     const same =
       before &&
@@ -84,7 +91,7 @@ function saidIn(text) {
     const nothing = parts.some((part) => NOTHING.test(part)),
       others = parts.filter((part) => !NOTHING.test(part));
     if (nothing && EXCEPT.test(sentence)) return true;
-    if (nothing && !same && !others.some((part) => RUNNING.test(part) || LEFT.test(part))) return false;
+    if (nothing && !same && !others.some((part) => runsIn(part) || LEFT.test(part))) return false;
     return !others.every((part) => OK.some((shape) => shape.test(part)));
   });
 }

@@ -4,6 +4,12 @@
 # deadline, 2 if the pid died first, 69 without curl. Replaces "sleep and hope" while a dev
 # server or a tunnel comes up.
 #
+# wait-for --line <text> <file> [seconds=600] [pid]
+# For a log: exits 0 once a line of the file has the text, a grep -E pattern,
+# 1 at the deadline and 2 if the pid died first, and always prints the file's last
+# five lines. Name what a failure prints too, like "passed|FAIL", or it waits to the
+# deadline. Sessions wrote a sleep loop for this about 2,400 times in the week to 2027-01-01.
+#
 # wait-for --job [seconds=225]
 # For a session whose chat is cached for five minutes (hq's start-worker.sh): a
 # wait inside its turn, so that its next step comes before the cache runs out.
@@ -11,6 +17,7 @@
 # knows runs, at once when nothing does, and at the deadline. It says which.
 url=$1 deadline=${2:-60} pid=${3:-}
 usage="usage: wait-for <url> [deadline-seconds=60] [pid]
+       wait-for --line <text> <file> [seconds=600] [pid]
        wait-for --job [seconds=225]"
 if [[ $url == -h || $url == --help ]]; then
   echo "$usage"
@@ -46,15 +53,36 @@ if [[ $url == --job ]]; then
   else echo "Herdr didn't say what runs, so check in again with wait-for --job if your job still does."; fi
   exit 0
 fi
+# In Git Bash kill only knows its own process numbers, so a Windows one, like
+# PowerShell gives, is looked up in ps -W, which other systems don't have.
+alive() { kill -0 "$1" 2>/dev/null || ps -W 2>/dev/null | awk -v pid="$1" '$4 == pid { found = 1 } END { exit !found }'; }
+
+if [[ $url == --line ]]; then
+  text=${2:-} file=${3:-} deadline=${4:-600} pid=${5:-}
+  [[ -n $text && -n $file && $# -le 5 && $deadline =~ ^[0-9]+$ && ( -z $pid || $pid =~ ^[0-9]+$ ) ]] || { echo "$usage" >&2; exit 64; }
+  # A pattern grep can't read would never match, and the wait would say so only at the deadline.
+  grep -qE -e "$text" /dev/null; [ $? -le 1 ] || exit 64
+  over() {
+    echo "$1"
+    [ ! -f "$file" ] || tail -n 5 -- "$file" | cut -c1-300
+    exit "$2"
+  }
+  there() { [ -f "$file" ] && grep -qE -e "$text" -- "$file"; }
+  while :; do
+    # Asked before the look, since a program can write its last line and end in between.
+    gone=; [[ -z $pid ]] || alive "$pid" || gone=1
+    there && over "there after ${SECONDS}s" 0
+    [ -z "$gone" ] || over "process $pid ended after ${SECONDS}s without it" 2
+    (( SECONDS < deadline )) || over "not there after ${deadline}s" 1
+    sleep 1
+  done
+fi
 # A leading dash would reach curl as a flag, so reject it rather than probe it.
 if [[ -z $url || $url == -* || ! $deadline =~ ^[0-9]+$ || -n $pid && ! $pid =~ ^[0-9]+$ ]]; then
   echo "$usage" >&2
   exit 64
 fi
 command -v curl >/dev/null || { echo "wait-for: curl not found" >&2; exit 69; }
-# In Git Bash kill only knows its own process numbers, so a Windows one, like
-# PowerShell gives, is looked up in ps -W, which other systems don't have.
-alive() { kill -0 "$1" 2>/dev/null || ps -W 2>/dev/null | awk -v pid="$1" '$4 == pid { found = 1 } END { exit !found }'; }
 while (( SECONDS < deadline )); do
   curl -s -o /dev/null --max-time 2 "$url" && { echo "up after ${SECONDS}s"; exit 0; }
   [[ -n $pid ]] && ! alive "$pid" && { echo "process $pid died after ${SECONDS}s"; exit 2; }

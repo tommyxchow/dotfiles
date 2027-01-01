@@ -7,12 +7,14 @@
 // So they go on whether an agent works or not, and when the processor is full too. Each has a pace of its own, or they'd blink as one.
 // What the pointer adds comes with that clock (`livelierAt`), and goes with it.
 
-import { div, svg } from "gpui-kit";
 import { ORBS, SEA } from "./hills-bay.js";
-import { WHEELS, wheelFile } from "./hills-sky.js";
+import { WHEELS as OWN, wheelFile } from "./hills-sky.js";
 import { chance } from "./hills-day.js";
+import { FIRE, fireWheels } from "./shared/fireworks.js";
+import { turning } from "./shared/turning.js";
 
 const CELL = 2; // As in hills-scene.js.
+const WHEELS = { ...OWN, ...Object.fromEntries(fireWheels.map((name) => [name, FIRE])) };
 
 const WHITE = "#ffffff";
 // The light on the water, by the hour.
@@ -287,31 +289,16 @@ export function slot({
   isUnder = false,
   turns = true,
 }) {
-  const { size } = WHEELS[wheel],
-    around = turned * 2 * Math.PI,
-    // One of the road's lies at the top of its wheel or at the foot, and `off` is how far its middle is from here.
-    [x, y] = off ? [off.x, off.up] : [-far * Math.sin(around), far * Math.cos(around)];
-  return div()
+  // One of the road's lies at the top of its wheel or at the foot, and `off` is how far its middle is from here.
+  return turning({ file: wheelFile(wheel), size: WHEELS[wheel].size, far, wide, tall, color, ms, turned, off, turns })
     .absolute()
     .left(left)
     .bottom(bottom)
-    .w(wide)
-    .h(tall)
-    .overflow_hidden()
     .when(DRIFTS.has(wheel), (el) =>
       el
         .id(`alive-${wheel}-${left}-${bottom}`)
         .opacity(isUnder ? 0 : 1)
         .transition("opacity", FADES),
-    )
-    .child(
-      svg(`mods/tc-side/${wheelFile(wheel)}`)
-        .absolute()
-        .left((wide - size) / 2 + x)
-        .top((tall - size) / 2 + y)
-        .size(size)
-        .text_color(color)
-        .when(turns, (el) => el.spin(ms)),
     );
 }
 
@@ -340,7 +327,7 @@ const cut = (one, wide) => {
   return { ...one, left, wide: Math.min(wide, one.left + one.wide) - left };
 };
 // With what lies over them just now as `boxes` of { left, bottom, wide, tall }: a small one under those is left out, and one that drifts `isUnder`.
-// Of the road, the ferry's way and the bridge only what's under them is.
+// Of the road, the ferry's way and the bridge only what's under them is. Fireworks go off in front of whoever `flies`, or a bite was taken out of one.
 export const clearOf = (slots, boxes) =>
   slots
     .flatMap((one) => (one.off ? besides(one, boxes) : one))
@@ -348,6 +335,7 @@ export const clearOf = (slots, boxes) =>
       ...one,
       isUnder: boxes.some(
         (box) =>
+          !(box.flies && one.wheel.startsWith("fire-")) &&
           one.left < box.left + box.wide &&
           box.left < one.left + one.wide &&
           one.bottom < box.bottom + box.tall &&

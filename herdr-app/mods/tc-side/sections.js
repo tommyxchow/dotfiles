@@ -525,9 +525,11 @@ export class Sections {
         count: wrong || needs || (COUNTED.has(id) ? rows.length : 0),
       };
     });
-    return this.hasActivity() || this.keptRows(0)
-      ? [...cells, { id: "activity", name: ACTIVITY, icon: SECTION_ICONS.activity, tone: null, count: 0 }]
-      : cells;
+    return cells;
+  }
+  // Whether Activity's page button opens its list in the folded sidebar.
+  listsActivity() {
+    return this.hasActivity() || Boolean(this.keptRows(0));
   }
   // What you decided alone gives it no row, so then it isn't there.
   hasActivity() {

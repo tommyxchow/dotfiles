@@ -89,6 +89,8 @@ touch -t 200001010000 "$looked" "$errors_looked"
 cleanup() { rm -rf "${made:?}"; }
 # The children as HQ was last told of them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
+# What a wait said, for news.mjs, each in a file of its own since two can end at once.
+wait_said="$HOME/.local/state/hq/wait-said-$(date +%s)-$$"
 # What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
 slow="$HOME/.local/state/hq/slow"
 # The same for what's to say of the cloud sessions.
@@ -673,7 +675,7 @@ look_loose
 look_today
 
 # Beside the wait, so it starts no later for it.
-bash "$(dirname "$0")/inbox-check.sh" &
+bash "$(dirname "$0")/inbox-check.sh" | tee "$made/inbox" &
 inbox_pid=$!
 
 say_can_go
@@ -917,7 +919,8 @@ if [ -s "$answers" ]; then
 else answered
 fi
 
-# First all of it is printed, and only then is it noted as told.
+# First all of it is printed, and only then is it noted as told. A copy of it is for news.mjs.
+exec 3>&1 >"$made/said" || exit 1
 [ -n "$news" ] && cat "$out"
 if [ -s "$answers" ]; then
   echo "reason: answered"
@@ -985,6 +988,13 @@ elif [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" 
   code=0
 fi
 
+exec >&3 3>&-
+cat "$made/said" || { cleanup; exit 1; }
+if [ -d "${handoff%/*}" ]; then
+  cat "$made/inbox" "$made/said" >"${wait_said%/*}/.${wait_said##*/}" && mv -f "${wait_said%/*}/.${wait_said##*/}" "$wait_said" || { cleanup; exit 1; }
+  # A session that never runs news.mjs leaves no pile.
+  find "${handoff%/*}" -maxdepth 1 \( -name 'wait-said-*' -o -name '.wait-said-*' \) -mtime +2 -exec rm -f {} +
+fi
 # All of it is out, so now it's noted as told.
 cp "$handoff" "$made/list-was" 2>/dev/null
 cp "$answers_told" "$made/answers-were" 2>/dev/null

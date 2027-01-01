@@ -8,6 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
+import { firesOn } from "./home-fires.js";
 import { GLINTS, MARKS, POND, isOverCity, land, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
@@ -438,6 +439,28 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
     );
 }
 
+// Where the words of one start, and how wide they are.
+function titleAt({ id, name, x, w, all }, inside) {
+  const wide = Math.ceil(textPx(name, SMALL)) + 2,
+    over = x + w < inside ? (POND - wide) / 2 : 0;
+  return { wide, left: !all.length && MARKS[id]?.isWater ? x + Math.max(0, Math.round(w - wide - over)) : x };
+}
+// What of the first row stands in front of the bay, as boxes up from the land's foot, each with a little air: whoever is there, each step's name and its mark.
+const inFront = ({ places, titles, rows }, inside, top) => {
+  const isFirst = ({ y }) => y === rows[0] || y + TITLE === rows[0],
+    high = top + TALL - FEET + GRASS; // From the names down to the foot.
+  return [
+    ...places.filter(isFirst).map(({ x, w }) => ({ x: AGENT_X + x + (w - TALL) / 2, y: 0, w: TALL, h: high - 2 })),
+    ...titles.filter(isFirst).flatMap((step) => {
+      const { left, wide } = titleAt(step, inside);
+      return [
+        { x: AGENT_X + left - 8, y: high - 2, w: wide + 16, h: TITLE + 4 },
+        ...(MARKS[step.id] ? [{ x: AGENT_X + step.x, y: 0, w: step.w, h: 30 }] : []),
+      ];
+    }),
+  ];
+};
+
 // Over what its step is known by, which for one with nobody at the water is the boat, whose water goes on toward the land's end.
 function title(t, { id, name, x, y, w, all, project }, inside, first) {
   if (project)
@@ -464,9 +487,7 @@ function title(t, { id, name, x, y, w, all, project }, inside, first) {
           .child(name),
       )
       .child(figures(all.length, SMALL));
-  const wide = Math.ceil(textPx(name, SMALL)) + 2,
-    over = x + w < inside ? (POND - wide) / 2 : 0,
-    left = !all.length && MARKS[id]?.isWater ? x + Math.max(0, Math.round(w - wide - over)) : x;
+  const { left, wide } = titleAt({ id, name, x, w, all }, inside);
   const isOver = y === first && isOverCity(AGENT_X + left + wide, inside + 2 * AGENT_X);
   return h_flex()
     .id(`crew-step-${id}`)
@@ -700,6 +721,13 @@ export function hqCard(t, view, room, doing) {
           const { x: on, down } = GLINTS[waterOf(animal)];
           return { key, up: tall - feet - down, left: x + on };
         }),
+    view.motion.cx,
+  );
+  view.rings?.fires(
+    "agents",
+    isBare
+      ? null
+      : firesOn(t, { room, up: view.rings.hills, over: inFront(line, inside, row.top), short: view.at.short }),
     view.motion.cx,
   );
   const body = div()

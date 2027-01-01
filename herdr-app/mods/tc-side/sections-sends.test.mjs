@@ -3892,14 +3892,14 @@ test("as tall from the start of the next one as it ended, with the row that show
   assert.ok(rows.length < many.length);
   assert.equal(globalThis.localStorage.getItem("activity.rows"), String(rows.length), `${ids()}`);
 });
-test("while the log is still being read, the folded strip has Activity's icon where the last start had rows", async () => {
-  const cells = async (rows) => {
+test("while the log is still being read, Activity's page button opens its list where the last start had rows", async () => {
+  const lists = async (rows) => {
     const { side } = await activity([], { localStorage: { "activity.rows": rows } });
     side.sections.log = { ready: false, failed: false, entries: [] };
-    return side.sections.cells().map(({ id }) => id);
+    return side.sections.listsActivity();
   };
-  assert.deepEqual(await cells("3"), ["activity"]);
-  assert.deepEqual(await cells("0"), []);
+  assert.equal(await lists("3"), true);
+  assert.equal(await lists("0"), false);
 });
 test("the Activity card opens its entry in Activity, including after unfolding the section", async () => {
   for (const folded of [false, true]) {

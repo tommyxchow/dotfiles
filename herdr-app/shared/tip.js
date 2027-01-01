@@ -46,6 +46,7 @@ export class Tips {
   // `group` is shared by the rows of one list, each of which has tooltips of its own (row-views.js): the last of them to show one, in
   // `group.shows`. `own` is the row's view, and `stays` whether this one was about to go when another row's asked it to wait.
   constructor() {
+    this.open = OPEN; // Sooner where the view says so (`tipsAfter`), as on the folded sidebar.
     this.group = { shows: null };
     this.own = null;
     this.stays = false;
@@ -312,7 +313,11 @@ export class Tips {
         this.up = this.warm = false;
         this.redraws(cx);
       }
-      later(cx, wait ? OPEN : ([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? OPEN), show);
+      later(
+        cx,
+        wait ? OPEN : ([...this.cards].map((cards) => cards.clears()).find((ms) => ms !== null) ?? this.open),
+        show,
+      );
     } else if (this.warm) this.ends(cx, later);
   }
 
@@ -368,6 +373,7 @@ export class Tips {
   // The part that follows the pointer, laid over what the control draws, taking no room and none of its clicks.
   layer(t, id, words, side) {
     this.drawn.add(id);
+    this.open = t.motion?.tipsAfter ?? OPEN;
     if (side.cut) this.needs.set(id, side.px ?? textEm(words.title ?? words) * side.cut * DRAWN);
     else this.needs.delete(id);
     if (words.looks) this.looks.set(id, words.looks);

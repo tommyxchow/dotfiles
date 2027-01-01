@@ -781,21 +781,46 @@ test("an unexpected file under a dead owner's name stays", () => {
   assert.equal(readFileSync(marker, "utf8"), "keep");
 });
 
-test("an interrupted unlock and a service reusing the pid both allow a later sweep", (t) => {
+test("an interrupted unlock allows a later sweep", () => {
   const { seen } = sweeping(),
     lock = `${seen}.lock`;
   mkdirSync(lock);
-  const empty = locked(lock);
-  mkdirSync(lock, { recursive: true });
-  writeFileSync(join(lock, "123-1-01234567-89ab-4cde-8123-456789abcdef"), "");
-  t.mock.method(process, "kill", () => {
-    throw Object.assign(Error("service"), { code: "EPERM" });
-  });
-  assert.deepEqual([empty, locked(lock)], [false, false]);
-  t.mock.restoreAll();
+  assert.equal(locked(lock), false);
   const token = takeLock(lock);
   releaseLock(lock, token);
   releaseLock(lock, token);
+});
+
+test("a protected process keeps the lock unless its start proves the pid was reused", (t) => {
+  const { seen } = sweeping(),
+    lock = `${seen}.lock`,
+    windows = process.platform === "win32",
+    start = windows ? "639000000049999997" : "1000",
+    marker = `123-${start}-01234567-89ab-4cde-8123-456789abcdef`;
+  mkdirSync(lock);
+  writeFileSync(join(lock, marker), "");
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(Error("protected"), { code: "EPERM" });
+  });
+  const lookup = t.mock.method(child, "execFileSync", () => "");
+  syncBuiltinESMExports();
+  try {
+    assert.ok(locked(lock), "no creation date");
+    if (windows) assert.match(lookup.mock.calls[0].arguments[1].at(-1), /Win32_Process.*ProcessId=123.*CreationDate/);
+    lookup.mock.mockImplementation(() => (windows ? "639000000049999990" : new Date(1000).toUTCString()));
+    assert.ok(locked(lock), "same second at lower precision");
+    if (windows) {
+      lookup.mock.mockImplementation(() => "639000000050000000");
+      assert.ok(locked(lock), "CIM rounded the start up across the second");
+    }
+    assert.deepEqual(readdirSync(lock), [marker]);
+    lookup.mock.mockImplementation(() => (windows ? "639000000059999997" : new Date(2000).toUTCString()));
+    assert.equal(locked(lock), false, "a full second later");
+    assert.ok(!existsSync(lock));
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 });
 
 test("the sweep can take its lock after a slow start lookup, but a missing answer never grants it", () => {

@@ -94,16 +94,16 @@ const sessionAt = (address) =>
   // One that only waits for a command it left running, like a dev server or HQ's own watch, isn't on it.
   isBusy = (k) => ["working", "blocked"].includes(k.status) && !waitingOnly(k);
 export const NEW = "a new session";
+// Even if only one is busy (or still open), that doesn't tell us which
+// session in a shared checkout made the push.
+const pusherOf = ({ from }) => (from.length === 1 ? sessionAt(from[0]) : null);
 
 // Who Fix it gives it to: whoever had it last, else a session that pushed it, else HQ, else a new one, which has no address. `afresh` is
 // without whoever had it, and `gone` the address where another chat is now.
 export function takerOf(failure, { afresh = false, gone = null } = {}) {
   const last = !afresh && sessionAt(doneTo(failure)?.to?.address),
-    pushed = failure.from
-      .filter((address) => address !== gone)
-      .map(sessionAt)
-      .filter(Boolean),
-    to = last || (pushed.find(isBusy) ?? pushed[0]) || terminals().find((k) => isHq(k) && !k.address.includes("/"));
+    pushed = pusherOf(failure),
+    to = last || (pushed?.address !== gone && pushed) || terminals().find((k) => isHq(k) && !k.address.includes("/"));
   return to ? { name: nameAt(to), address: to.address, chat: null } : { name: NEW, address: null, chat: null };
 }
 
@@ -156,13 +156,12 @@ export function whoHas(failure, now = Date.now()) {
   }
   const past = noFix(failure, now);
   if (past) return has(past, null, { can: false });
-  const pushed = failure.from.map(sessionAt).filter(Boolean),
-    busy = pushed.find(isBusy),
+  const pushed = pusherOf(failure),
     who = (k) => ({ name: nameAt(k), address: k.address }),
     // At a prompt it's still that session's, but it gets no further without you.
     onIt = (k) =>
       has(k.status === "blocked" ? `${nameAt(k)} has it and needs you` : `${nameAt(k)} is on it`, who(k), isOn);
-  if (busy) return onIt(busy);
+  if (pushed && isBusy(pushed)) return onIt(pushed);
   if (state === "going" && now - at < COULDNT_MS)
     return has(
       `A reload cut it off, so ${to.address ? `${to.name} may have it` : "a session may have started"} already`,
@@ -173,7 +172,7 @@ export function whoHas(failure, now = Date.now()) {
     return has(to.address ? `Couldn't give it to ${to.name}: ${why}` : `Couldn't start a session: ${why}`, to, {
       failed: true,
     });
-  if (pushed.length === 1) return has(`${who(pushed[0]).name} pushed it and has stopped`, who(pushed[0]));
+  if (pushed) return has(`${who(pushed).name} pushed it and has stopped`, who(pushed));
   return has("Nobody's on it");
 }
 
@@ -192,11 +191,15 @@ function noFix(failure, now) {
   return null;
 }
 
+// Activity records the agent's session id, or the terminal address for a plain shell.
+export const inPushSession = (k, session) => (k.labels?.["tc.session"] || k.address) === session;
+
 // The same for an entry of the activity log, a stretch of pushes to a main branch that none has passed since, or null for any other.
 // `address` is its session's, while that runs.
 export function failureIn(entry, address = null) {
   const runs = (entry.newest?.links ?? []).filter((link) => /\/actions\/runs\/\d+/.test(link));
   if (entry.kind !== "wrong" || entry.fixed || !entry.id.startsWith("failed-") || !runs.length) return null;
+  const session = entry.newest.session;
   return {
     runs,
     url: runs.at(-1),
@@ -210,7 +213,13 @@ export function failureIn(entry, address = null) {
     number: null,
     where: [],
     by: entry.by ? [entry.by] : [],
-    from: address ? [address] : [],
+    from: session
+      ? terminals()
+          .filter((k) => k.state === "live" && k.program?.agent && inPushSession(k, session))
+          .map((k) => k.address)
+      : address
+        ? [address]
+        : [],
     testing: runs.some((run) => (toldKept(TESTING) ?? []).includes(run)),
   };
 }

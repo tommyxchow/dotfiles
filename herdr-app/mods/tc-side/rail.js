@@ -1,5 +1,5 @@
 // The folded sidebar's strip under the Inbox: how many agents are in each state, and under them a cell for each section the open sidebar has
-// under its agents, by the icon its heading has there. Pointing at one opens what it stands for beside it, as the open sidebar has it, and each
+// under its agents, by the icon its heading has there. Activity's is the page's own button (strip-list.js). Pointing at one opens what it stands for beside it, as the open sidebar has it, and each
 // row there opens its own card beside that. The Inbox counts what needs you here and in the cloud. The cloud's own cell still opens
 // the whole section, with its number in red while any of those sessions needs you.
 
@@ -8,24 +8,25 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs } from "./parts.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { listRoom } from "./sidebar.js";
+import { listRoom, railWidth } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { railChange } from "./shared/changed.js";
-import { figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
-import { ICON, RAIL_W, ROW, TEXT, lookOf, onRail, textStyle } from "./shared/look.js";
+import { figures } from "./shared/figures.js";
+import { BETWEEN, CELL, COUNT_CELL, GLYPH, GROUP, PEEK_MS, stacked } from "./shared/folded.js";
+import { ICON, RAIL_W, ROW, TEXT, lookOf, onRail, textStyle, typeSize } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 
 // Worst first, as the list is, each with the mark it has there.
 const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
-// Sooner than a row's card: that one says more about what you can read already, and this is the only way to what's there.
-export const PEEK_MS = 200;
+// How tall the line with a number is, as small as it can be around its digits.
+const NUMBER = 14;
 // The least a row can be, its mark with a hair around it.
 const LINE = ICON + 1;
 // How close they stand to keep every space's letter in sight: still a row's worth to point at.
 const CLOSE = 24;
-export const AGENTS = "agents-counts";
+export const AGENTS = "agents-counts",
+  ACTIVITY_LIST = "rail-activity";
 
 export class Rail {
   constructor(split) {
@@ -46,56 +47,60 @@ export class Rail {
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
     const crew = Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0),
-      many = crew + cells.length;
+      many = crew + cells.length,
+      numbers = rows.length + cells.filter(({ count }) => count > 0).length;
     // The agents' counts are one thing to the pointer, and each section one of its own, so they're two groups.
     const apart = crew && cells.length ? GROUP : 0;
-    this.tall = many && stacked(many) + apart;
+    this.tall = many && stacked(many) + numbers * (COUNT_CELL - CELL) + apart;
     const room = roomFor(this.tall, Math.min(this.tall, many * (CLOSE + BETWEEN) + apart));
     if (!many) return null;
     const t = onRail(theme);
-    const cell =
-        room === null ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room - apart + BETWEEN) / many) - BETWEEN)),
-      tall = many * (cell + BETWEEN) - BETWEEN;
-    // Every mark in one column and every number in the next, as wide as the widest.
-    const wide = Math.ceil(
-      Math.max(
-        ...[...rows.map(([, count]) => count), ...cells.map(({ count }) => count)].map((count) =>
-          count ? figuresPx(count, TEXT) : 0,
-        ),
-        8,
-      ),
-    );
-    const row = (id, mark, count) =>
-      h_flex()
+    // Every icon is on the strip's middle line, at one size, and its number is under it, as the rings at the foot have theirs, so nothing moves
+    // sideways as a count comes, goes or gets a digit. In a window with no room for that the number is at the icon's corner.
+    const under = room === null || room >= this.tall,
+      cell = under ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room - apart + BETWEEN) / many) - BETWEEN)),
+      tall = under ? this.tall : many * (cell + BETWEEN) - BETWEEN,
+      glyph = Math.min(GLYPH, cell);
+    const number = (count, color) =>
+      div()
+        .h(NUMBER)
+        .line_height(`${NUMBER}px`)
+        .text_size(typeSize.small)
+        .map(textStyle.label)
+        .text_color(color)
+        .child(figures(count, typeSize.small));
+    const row = (id, mark, count = null) =>
+      v_flex()
         .id(`count-${id}`)
-        .h(cell)
+        .relative()
+        .h(under && count ? COUNT_CELL : cell)
         .w_full()
-        .gap(5)
         .items_center()
         .justify_center()
-        .child(
-          h_flex()
-            .w(14)
-            .flex_none()
-            .justify_center()
-            .children(mark ? [mark] : []),
-        )
-        .child(
-          div()
-            .w(wide)
-            .flex_none()
-            .children(count ? [count] : []),
+        .child(mark)
+        .children(
+          count
+            ? [
+                under
+                  ? count
+                  : count
+                      .absolute()
+                      .left((RAIL_W + glyph) / 2)
+                      .bottom(Math.max(0, (cell - NUMBER) / 2 - 4)),
+              ]
+            : [],
         );
-    // With no number in its group it's in the middle, under the page icons and as big.
-    const alone = (id, mark) => h_flex().id(`count-${id}`).h(cell).w_full().items_center().justify_center().child(mark);
-    const number = (count, color) => div().map(textStyle.label).text_color(color).child(figures(count, TEXT));
     const crewCell =
       crew > 0 &&
       v_flex()
         .when(!rows.length && !idle, (el) => el.role("button").accessibility_label("Agents, expand sidebar"))
         .children(
           rows.map(([state, count]) =>
-            row(state, stateMark(t, state), number(count, state === "wrong" ? stateColor(t, "wrong") : t.muted)),
+            row(
+              state,
+              stateMark(t, state, false, glyph),
+              number(count, state === "wrong" ? stateColor(t, "wrong") : t.muted),
+            ),
           ),
         )
         // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
@@ -111,11 +116,8 @@ export class Rail {
           ),
         )
         .when(holding, (el) =>
-          el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))),
+          el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(glyph).text_color(t.muted))),
         );
-    // One beside others that have one keeps to their column.
-    const counted = cells.some(({ count }) => count > 0),
-      mid = (id, icon, color) => alone(id, svg(icon).size(Math.min(GLYPH, cell)).flex_none().text_color(color));
     // What needs you or failed has a color, so what's only so many is quieter than that.
     const tones = {
       wrong: [t.wrong, stateColor(t, "wrong")],
@@ -144,15 +146,22 @@ export class Rail {
               ]
             : []),
           ...cells.map(({ id, name, icon, tone, count }) => {
-            const [mark, words] = tones[tone] ?? [t.muted, t.muted];
+            const [mark, words] = tones[tone] ?? [null, t.muted];
             return hangs(
               `rail-${id}`,
               v_flex()
                 .accessibility_label(name)
+                // One with no news of its own brightens under the pointer, as the pages' do.
+                .when(!mark, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
                 .child(
-                  counted
-                    ? row(id, svg(icon).size(ICON).flex_none().text_color(mark), count > 0 && number(count, words))
-                    : mid(id, icon, mark),
+                  row(
+                    id,
+                    svg(icon)
+                      .size(glyph)
+                      .flex_none()
+                      .when(Boolean(mark), (el) => el.text_color(mark)),
+                    count > 0 ? number(count, words) : null,
+                  ),
                 ),
               id,
             );
@@ -170,7 +179,7 @@ export class Rail {
 
   // `name`'s cell, with its card.
   hangs(t, name, id, el, { draw, press }) {
-    const { cards, split } = this;
+    const { cards } = this;
     // Lit by its card, which sees the pointer leave where Herdr doesn't say so (`offRow` in hover-card.js).
     const cell = el
       .w(RAIL_W)
@@ -182,7 +191,29 @@ export class Rail {
         cards.reset();
         press();
       });
-    const card = (over, up) => {
+    return cards.list(id, cell, "top_left", this.card(t, name, id, draw), { beside: RAIL_W, motion: t.motion });
+  }
+  // The list a page's button in the strip opens, `down` from the top of this part, which is under them (strip-list.js). The button is another
+  // panel's and follows the pointer with these cards. Null while it isn't up.
+  hung(theme, page, down, draw) {
+    const id = `rail-${page}`,
+      { cards } = this;
+    if (!cards.holds(id)) return null;
+    const t = onRail(theme);
+    return div()
+      .absolute()
+      .top(down)
+      .left((railWidth() - RAIL_W) / 2)
+      .child(
+        cards.list(id, div().w(RAIL_W).h(0), "top_left", this.card(t, page, id, draw), {
+          beside: RAIL_W,
+          motion: t.motion,
+        }),
+      );
+  }
+  card(t, name, id, draw) {
+    const { split } = this;
+    return (over, up) => {
       const { top, rows } = draw();
       return (
         besideCard(
@@ -206,6 +237,5 @@ export class Rail {
           )
       );
     };
-    return cards.list(id, cell, "top_left", card, { beside: RAIL_W, motion: t.motion });
   }
 }

@@ -61,6 +61,11 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   the road's own cells shows of one. So they glide at rest at 12px a second, with their lights on the road and the grass by it, and no draw of ours. One lane is at the top of
   its wheel and the other at the foot, so they go opposite ways. `TRAFFIC` is how many there are by the hour, `PACES` how fast, and `PARTS` what a car looks like by day and its lights
   at night. Nearly half of downtown's windows go on and off too (`isLive`), one about every other second.
+- **Some nights have fireworks over the bay** (`shared/fireworks.js`): New Year's, Lunar New Year and the Fourth of July, from dark to dawn, two small shows and a big one in every
+  five minutes, and the sky is dark in between. `land` in `shared/holidays.js` says which day has them and in which colors. Each block is a slot over a wheel like the stars, lit in
+  the moment its wheel has its bright piece there, so nothing draws them and no panel can say when the next show is. They're on Home too, over the bay at the land's right end
+  (`tc-docs/home-fires.js`), where the page's own view draws them. The moon stays away, they go off in front of the dragon, and with less motion asked for there are none. After a change to
+  `SHOWS` or `GLOWS` run `node herdr-app/draw-sky.mjs`. To look at a show, give a copy of the repo a shorter `TURN` and a made-up clock, and film it. To be rid of them, take `fireworks` out of `holidays.js`.
 - **The fog's edge and the dragon's wave go on by a clock**, a step every two seconds, since each step has Herdr lay the window out again. That goes on with the processor full too.
   About every ten minutes of the night a star falls, but for a full processor, on which nobody walks either. While the window is minimized or the hills are folded away nothing in them moves, and with less motion asked for they're a still picture.
 - **All of it is livelier** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every

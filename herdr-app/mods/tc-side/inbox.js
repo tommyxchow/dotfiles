@@ -76,7 +76,6 @@ import {
   reasonOf,
 } from "./shared/inbox-cards.js";
 import { wordsBox } from "./shared/own-words.js";
-import { PEEK_MS } from "./rail.js";
 import { READS_FOLD, ReadsRow } from "./reads-row.js";
 import { foldOf, requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
@@ -92,7 +91,7 @@ import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-ro
 import { namedIn, reportedIn } from "./shared/picked.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
-import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
+import { BETWEEN, CELL, GLYPH, PEEK_MS } from "./shared/folded.js";
 import { slash } from "./shared/doc-paths.js";
 import { openList, openTour } from "./shared/open-page.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";

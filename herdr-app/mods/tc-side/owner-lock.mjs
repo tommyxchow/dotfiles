@@ -12,25 +12,27 @@ const format = /^([1-9]\d*)-(\d+)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 let lookupMs = 5000,
   retryMs = 10000;
 // null means gone. An unreadable start is an error, never evidence of an exit.
-function started(pid) {
+function started(pid, expected) {
   if (!Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647) throw Error("invalid lock owner");
   try {
-    return readStart(pid, lookupMs);
+    return readStart(pid, lookupMs, expected);
   } catch (error) {
     if (!retryMs || error.code !== "ETIMEDOUT") throw error;
-    return readStart(pid, retryMs);
+    return readStart(pid, retryMs, expected);
   }
 }
 
-function readStart(pid, timeout) {
+function readStart(pid, timeout, expected) {
+  const windows = process.platform === "win32";
+  let useCim = false;
   try {
     process.kill(pid, 0);
   } catch (error) {
-    // All writers run as this user. A protected service has reused the pid.
-    if (error.code === "ESRCH" || error.code === "EPERM") return null;
-    throw error;
+    if (error.code === "ESRCH") return null;
+    if (error.code !== "EPERM" || !expected) throw error;
+    // Windows can report a service's creation date even when StartTime is private.
+    useCim = windows;
   }
-  const windows = process.platform === "win32";
   const text = execFileSync(
     windows ? "powershell.exe" : "/bin/ps",
     windows
@@ -38,7 +40,9 @@ function readStart(pid, timeout) {
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          `[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks`,
+          useCim
+            ? `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}" -Property CreationDate).CreationDate.ToUniversalTime().Ticks`
+            : `[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks`,
         ]
       : ["-p", String(pid), "-o", "lstart="],
     {
@@ -51,6 +55,11 @@ function readStart(pid, timeout) {
   ).trim();
   const time = windows ? text : String(Date.parse(text));
   if (!/^[1-9]\d+$/.test(time)) throw Error("unknown process start");
+  // CIM has lower precision and can round across a second boundary.
+  if (useCim) {
+    const ticks = BigInt(time) - BigInt(expected);
+    if (ticks > -10_000_000n && ticks < 10_000_000n) return expected;
+  }
   return time;
 }
 
@@ -87,7 +96,7 @@ export function locked(lock) {
     const marker = lstatSync(join(lock, names[0]));
     if (!marker.isFile() || marker.nlink !== 1 || marker.size !== 0) return true;
     if (Number(match[1]) === process.pid && ownStart === match[2]) return true;
-    const start = started(Number(match[1]));
+    const start = started(Number(match[1]), match[2]);
     if (start === match[2]) return true;
     releaseLock(lock, names[0]);
     return false;

@@ -93,7 +93,7 @@ import {
   TWO_LINES,
 } from "./parts.js";
 import { foldedSays } from "./shared/folded-says.js";
-import { AGENTS, Rail } from "./rail.js";
+import { ACTIVITY_LIST, AGENTS, Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { ROWS } from "./shared/skeleton.js";
@@ -122,7 +122,18 @@ import {
 } from "./sidebar.js";
 import { listsAt, SIDEBAR_ROOM } from "./shared/sidebar.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, FOOT_IN, FOOT_OPEN, FOOT_SIDE, FOOT_TOP, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
+import {
+  BETWEEN,
+  CELL,
+  FOOT_IN,
+  FOOT_OPEN,
+  FOOT_SIDE,
+  FOOT_TOP,
+  FOOT_UNDER,
+  GLYPH,
+  GROUP,
+  PEEK_MS,
+} from "./shared/folded.js";
 import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
@@ -160,7 +171,8 @@ import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
 import { hear, tell, tellKept, told, wake } from "./shared/tell.js";
-import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
+import { PAGE_COUNTS, pageTop, sayNews, sayStuck } from "./shared/page-buttons.js";
+import { STRIP_LISTS, putList } from "./shared/strip-list.js";
 import { takeOver } from "./shared/carry-on.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -388,7 +400,13 @@ export default class SheetSide extends View {
       onList = this.onList = this.agents.onList = onView(cx);
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
-      this.rail.cards.redraw = redraw;
+      this.rail.cards.redraw = () => {
+        redraw();
+        // A page's button is lit by its list, and is another panel's.
+        const lit = this.rail.cards.live(ACTIVITY_LIST);
+        if (lit !== this.litPage) wake(STRIP_LISTS);
+        this.litPage = lit;
+      };
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
       this.rail.cards.keeps = () => this.sortMenu.open || Boolean(this.agents?.leaveOpen);
     }
@@ -1229,8 +1247,11 @@ export default class SheetSide extends View {
       roomFor: (tall, close) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0), close),
     });
     if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
+    const lists = sections.listsActivity();
+    putList("activity", lists ? { cards: this.rail.cards, id: ACTIVITY_LIST } : null);
     return v_flex()
       .id("sheet-agents-part")
+      .relative()
       .map((el) => this.restoreMenu(el))
       .size_full()
       .min_h(0)
@@ -1243,8 +1264,18 @@ export default class SheetSide extends View {
           cell,
           div().flex_1(),
           ends && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
+          lists &&
+            this.rail.hung(t, "activity", pageTop("activity") - this.partTop(), () =>
+              sections.inCard(t, "activity", cardAs()),
+            ),
         ].filter(Boolean),
       );
+  }
+
+  // How far down the window this part starts.
+  partTop() {
+    const { split } = this;
+    return listsAt(findNode(layout(), SIDEBAR.id)) + split.inbox + Math.min(split.spaces, split.spacesMost());
   }
 
   // Check the scroll and layout only when a turn is due. A row out of sight doesn't take a turn from one in sight.
@@ -1380,6 +1411,7 @@ export default class SheetSide extends View {
       for (const { cards } of [this.agents, this.sections]) cards.sweeps();
     }
     this.wasRail = false;
+    putList("activity", null);
     this.agents.width = width;
     this.agents.scrolled = this.top.turned;
     this.stand(null);
@@ -1631,6 +1663,7 @@ export default class SheetSide extends View {
       panel = (y, el) => sidePanel(t, { y, width, narrow }, el);
     if (onFrame(narrow)) t.chrome = t.canvas; // What fades into the sidebar's color fades into the frame's there.
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
+    this.motion.tipsAfter = narrow && !this.inbox?.card.open && !this.rail?.cards.warm ? PEEK_MS : undefined; // Not in an open list.
     const flipped = this.wasNarrow !== undefined && this.wasNarrow !== narrow;
     if (flipped) forgetChange(this.motion);
     this.wasNarrow = narrow;

@@ -1410,7 +1410,7 @@ function failures(lines, began) {
       branch: first.branch,
       by: newest.by,
       links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
-      newest: { title: newest.title, links: newest.links ?? [] }, // With every run it had, those that passed too.
+      newest: { title: newest.title, links: newest.links ?? [], ...(newest.session && { session: newest.session }) },
       title: `CI failed on ${count === 1 ? "a push" : `${count} pushes`} to ${first.branch || "main"}${first.repo ? ` in ${first.repo}` : ""}`,
       ...(passed && { fixed: passed }),
       more: [

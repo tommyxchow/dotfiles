@@ -55,6 +55,18 @@ bash "$hq/hq-wait.sh" >/dev/null
 [ "$(jq .after "$can_go" | tr -d '\r')" = 169 ] || { echo "FAIL  a wait that ends in the middle of HQ's turn should ask for the one after it, got: $(told)"; failed=1; }
 rm -f "$stub/sleep" "$can_go"
 
+# news.mjs reads what each wait said, also of several that ended before HQ looked, so all they print is there once, in order.
+reset
+rm -f "$state"/wait-said-*
+children t7g nav 1 done >"$stub/ls"
+echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+first=$(bash "$hq/hq-wait.sh")
+rm -f "$stub/news"
+children t7g nav 2 blocked >"$stub/ls"
+second=$(bash "$hq/hq-wait.sh")
+[ -n "$first" ] && [ -n "$second" ] && [ "$(ls "$state" | grep -c "^wait-said-")" = 2 ] && [ "$(cat $(ls -tr "$state"/wait-said-*))" = "$first"$'\n'"$second" ] || { echo "FAIL  news.mjs should find what both waits said, got: $(cat "$state"/wait-said-*)"; failed=1; }
+rm -f "$state"/wait-said-*
+
 # A wait HQ stops takes only its own hold with it, not one a later wait has taken over.
 reset
 children t7g nav 0 working >"$stub/ls"

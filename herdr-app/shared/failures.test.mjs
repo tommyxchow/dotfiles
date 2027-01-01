@@ -89,6 +89,9 @@ test("who has it: the session that pushed it while it works, a newer push, or no
   assert.deepEqual(says([], { testing: true }), ["A newer push is being tested", true, false]);
   assert.deepEqual(says([live("t1", "nav", "blocked")], { from: ["t1"] }), ["Nav has it and needs you", true, false]);
   assert.deepEqual(says([], { from: ["t1"] }), ["Nobody's on it", false, true], "one that closed has nothing in hand");
+  const shared = { from: ["t1", "t2"] };
+  assert.deepEqual(says([live("t1", "nav"), live("t2", "other", "working")], shared), ["Nobody's on it", false, true]);
+  assert.equal(takerOf(failure(shared)).address, null);
 });
 
 test("Fix it goes to the session that pushed it, else to HQ, else to a new one", () => {
@@ -580,6 +583,27 @@ test("the log says which branch failed and which runs are the newest push's, whi
   assert.deepEqual([it.branch, it.title, it.by, it.runs], ["master", "Try again", ["by-b"], [`${RUN}1`, `${RUN}2`]]);
   host.state.shared["tc.projects"] = { active: ["App"], of: {}, names: {}, spaces: {} };
   assert.equal(failureIn(entry).repo, "App", "as the rest of the pages spell it");
+});
+
+test("a log card uses the push session after a rename, even if someone else has the old name", () => {
+  const [entry] = entriesIn([
+    JSON.stringify({
+      id: "push-original",
+      title: "Navigation",
+      at: "2026-12-24T08:13:00Z",
+      push: "failed",
+      branch: "main",
+      repo: "app",
+      by: "old",
+      session: "original",
+      links: [RUN],
+    }),
+  ]);
+  const other = live("t2", "old", "working", { labels: { "tc.session": "unrelated" } });
+  start({ terminals: [live("t1", "new", "working", { labels: { "tc.session": "original" } }), other] });
+  assert.equal(takerOf(failureIn(entry, "t2")).address, "t1");
+  start({ terminals: [other] });
+  assert.equal(takerOf(failureIn(entry, "t2")).address, null);
 });
 
 test("the words hold for a pull request, a cancelled run and one with no reason", () => {
