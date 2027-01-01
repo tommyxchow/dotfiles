@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
-import { changed, Refused } from "./board-line.mjs";
+import { changed, Refused, timed, wanted } from "./board-line.mjs";
 
 const BOARD = `# HQ board
 ## Needs you
@@ -42,7 +42,10 @@ test("a line is written where it stands, and a new one at the end of its section
 });
 
 test("words change only where they stand once, and as they're typed", () => {
-  assert.match(changed(BOARD, "nav", { swap: ["worker", "$& me"] }).board, /- nav: shop, the nav · \$& me\n- nav-test/);
+  assert.match(
+    changed(BOARD, "nav", { swaps: [["worker", "$& me"]] }).board,
+    /- nav: shop, the nav · \$& me\n- nav-test/,
+  );
   for (const swap of [
     ["n", "m"],
     ["gone", "m"],
@@ -50,7 +53,7 @@ test("words change only where they stand once, and as they're typed", () => {
     ["nav: shop", "shop"],
     ["worker", "a\nb"],
   ])
-    assert.throws(() => changed(BOARD, "nav", { swap }), Refused);
+    assert.throws(() => changed(BOARD, "nav", { swaps: [swap] }), Refused);
 });
 
 test("one line goes, with what's set in under it, and its words are given back", () => {
@@ -72,22 +75,102 @@ test("a name with something in brackets after it is the same line, and one writt
   const board = `## Workers\n- nav (MORNING, later (2)): the nav\r\n- docs, waits\n- x: y\n`;
   assert.equal(changed(board, "nav", { line: "done" }).board, board.replace("the nav", "done"));
   assert.equal(changed(board, "nav", { line: "- nav: done" }).now, "- nav: done");
-  assert.equal(changed(board, "nav", { swap: ["the nav", "it"] }).was, "- nav (MORNING, later (2)): the nav");
+  assert.equal(changed(board, "nav", { swaps: [["the nav", "it"]] }).was, "- nav (MORNING, later (2)): the nav");
   assert.match(changed(board, "new", { line: "z" }).board, /- x: y\n- new: z\n$/);
   assert.throws(() => changed(`${board}- docs more\n`, "docs", { line: "z" }), /written another way/);
+});
+
+test("a line with no name goes by how it starts, and one with several words and brackets by its name", () => {
+  const board = `## Still happening\n- Main is red: 3 today\n- MAIN'S ORDER (3:57am 1/1): nav next\n- "Cut off" banner (twice, 1/1): 579\n`;
+  assert.match(
+    changed(board, "- Main is red", { line: "- Main was red: fixed" }).board,
+    /happening\n- Main was red: fixed\n- MAIN'S/,
+  );
+  assert.throws(() => changed(board, "- Main is red", { line: "fixed" }), /whole/);
+  assert.throws(() => changed(board, "- Nothing", { line: "- Nothing: new" }), /no line starts/);
+  assert.throws(() => changed(board, "- M", { gone: true }), /2 lines start with/);
+  const swaps = [
+    ["nav next", "tabs next"],
+    ["3:57am 1/1", "{now}"],
+  ];
+  assert.equal(changed(board, "MAIN'S ORDER", { swaps }, NOON).now, "- MAIN'S ORDER (12:00pm 1/5): tabs next");
+  assert.equal(
+    changed(board, '"Cut off" banner', { swaps: [["579", "580"]] }).now,
+    '- "Cut off" banner (twice, 1/1): 580',
+  );
+});
+
+test("a name given in front without its dash isn't written twice", () => {
+  assert.equal(changed(BOARD, "nav", { line: "nav: done" }).now, "- nav: done");
+  assert.equal(changed(BOARD, "search", { line: "search: new" }).now, "- search: new");
+});
+
+test("a new question goes above the last number used, which goes up with it", () => {
+  const board = BOARD.replace("## Workers", "Last question this session: 70\n## Workers");
+  assert.match(
+    changed(board, "71", { line: "nav: which?", into: "Needs you" }).board,
+    /which one\?\n- \*\*71\.\*\* nav: which\?\nLast question this session: 71\n## Workers/,
+  );
+  assert.match(
+    changed(board, "5", { line: "a", into: "Needs you" }).board,
+    /5\.\*\* a\nLast question this session: 70\n/,
+  );
+});
+
+const NOON = new Date(2027, 0, 5, 12, 0, 30).getTime();
+test("the time is the clock's, and a guess ahead of it is refused", () => {
+  assert.equal(timed("live {now}, CI runs", "", NOON), "live 12:00pm 1/5, CI runs");
+  // HQ dated a line 1:50am at 1:43am on January 1.
+  const late = new Date(2027, 0, 1, 1, 43).getTime();
+  assert.throws(
+    () => timed("main and INSTALLED 4a10800ce (1:50am)", "", late),
+    /1:50am hasn't come yet, since it's 1:43am/,
+  );
+  assert.throws(() => changed(BOARD, "nav", { swaps: [["worker", "done 12:02pm"]] }, NOON), Refused);
+  for (const fine of [
+    "at 12:05pm",
+    "until 12:05pm",
+    "held for 12:05pm",
+    "resets 12:05pm",
+    "12:05pm 1/6",
+    "12:00pm",
+    "11:58am",
+    "4:30pm",
+  ])
+    assert.equal(timed(fine, "", NOON), fine);
+  const at = changed("## Workers\n- nav: deploy at 2:00pm\n", "nav", { swaps: [["2:00pm", "12:05pm"]] }, NOON);
+  assert.equal(at.now, "- nav: deploy at 12:05pm", "the words before it count");
+  assert.equal(
+    timed("waits for 12:05pm", "- nav: waits for 12:05pm", NOON),
+    "waits for 12:05pm",
+    "one that stood there stays",
+  );
+});
+
+test("only the ways it has are taken", () => {
+  assert.deepEqual(wanted(["nav", "--swap", "a", "b", "--swap", "c", "d"]).change.swaps, [
+    ["a", "b"],
+    ["c", "d"],
+  ]);
+  for (const wrong of [["nav", "--swap", "a"], ["nav", "--swap", "a", "b", "c"], ["--gone"], ["nav", "x", "--to", "y"]])
+    assert.equal(wanted(wrong), null);
 });
 
 test("words arrive as typed, and a mistyped option writes nothing", () => {
   const home = tempFolder("board-"),
     file = path.join(home, ".local/state/hq/board.md"),
     script = fileURLToPath(new URL("board-line.sh", import.meta.url)).replaceAll("\\", "/"),
-    run = (...args) => spawnSync("bash", [script, ...args], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    env = { ...process.env, HOME: home },
+    run = (...args) => spawnSync("bash", [script, ...args], { encoding: "utf8", env });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, BOARD);
   for (const option of ["--help", "--gnoe"]) assert.equal(run("nav", option).status, 64);
   assert.equal(fs.readFileSync(file, "utf8"), BOARD);
   const { stdout } = run("nav", "/review");
   assert.equal(stdout, "- nav: /review\nIt was: - nav: shop, the nav · worker\n");
+  const typed = `it's "done" in \`main\`, $5`;
+  const { stdout: read } = spawnSync("bash", [script, "nav", "-"], { encoding: "utf8", env, input: `${typed}\n` });
+  assert.equal(read, `- nav: ${typed}\nIt was: - nav: /review\n`);
 });
 
 test("commands at the same moment each keep their line", async () => {
