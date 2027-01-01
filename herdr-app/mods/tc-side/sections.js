@@ -27,6 +27,7 @@ import {
   sized,
   headRoom,
 } from "./parts.js";
+import { FADE } from "./shared/scroll-bar.js";
 import { firstIcon, inkLast } from "./shared/ink.js";
 import {
   cloudCard,
@@ -139,8 +140,9 @@ const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before a section takes its room or gives it back.
 const SETTLE_MS = 150;
-// What the hills under the list can be, the highest first: all of them with their sky, or nothing where the list would have fewer rows left than LEAST_ROWS.
-const FORMS = ["hills", null],
+// What the hills under the list can be, the highest first: all of them with their sky, the same with less of it, or nothing where the list would
+// have fewer rows left than LEAST_ROWS even then.
+const FORMS = ["hills", "low", null],
   LEAST_ROWS = 6,
   SHUT = ["shut", null]; // And folded away, as its heading alone.
 const HILLS = "hills";
@@ -293,7 +295,7 @@ export class Sections {
     this.givesWay = false; // Whether they went or came for the rows' room by themselves, with no heading left or coming.
     this.form = isFolded(HILLS) ? "shut" : "hills"; // What the hills under the list are, one of FORMS, and how high as that, which the view knows.
     this.hillsHigh = (_form) => 0;
-    this.waitingTall = 0; // How high those that need you stand in the list, where they're many, which the view knows too.
+    this.waitingTall = 0; // How far down the list those that need you go, up to three, which the view knows too.
     this.airIn = (_whole) => 0; // How much of a list so high the sections leave the sky over the hills, which the view knows as well.
     this.skyIn = (_form, _whole, _free) => null; // How high that is with so much free under the list, or null where there's none.
     this.sky = null; // The same as it is now.
@@ -1454,10 +1456,11 @@ export class Sections {
     const isShut = isFolded(HILLS),
       forms = isShut ? SHUT : FORMS,
       headings = placed.filter(({ heading }) => heading).length,
-      // Whoever needs you, with the headings that are kept at the bottom of a list so high, which take their room from the rows.
+      // Whoever needs you, clear of the fade where the list goes on, with the headings that are kept at the bottom of a list so high, which take
+      // their room from the rows.
       waiting = (room) =>
         this.waitingTall && !isShut
-          ? this.waitingTall + keptTall(Math.min(headings, keptLimit(room))) + HEADING_TOP + 1
+          ? this.waitingTall + FADE + keptTall(Math.min(headings, keptLimit(room))) + HEADING_TOP + 1
           : 0;
     const given = (spare) => {
       const form = forms.find((form) => {

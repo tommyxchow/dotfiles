@@ -81,9 +81,9 @@ const HURRY = { ms: 140, px: 10 }, // and of one that needs you.
   FAR_OUT = 24; // How far past an edge nobody is seen, or, of one that flies, all but its tail.
 
 // The spots in sight, as { id, x, up } in px, where it's `wide` and has the land `aside` cells further to the left. None is where the house and its fir stand, which
-// are at `keeps` as { x, wide } in px.
+// are at `keeps` as { x, wide } in px. Whoever flies is so far `down` where the hills have less sky.
 /** @returns {{ id: string, x: number, up: number, isSea?: boolean, isHill?: boolean, animal?: string }[]} */
-export const spotsIn = (wide, aside, edge, keeps = null) => [
+export const spotsIn = (wide, aside, edge, { keeps = null, down = 0 } = {}) => [
   ...Object.entries(SPOTS)
     .map(([id, { x, up, ...more }]) => ({
       ...more,
@@ -97,7 +97,7 @@ export const spotsIn = (wide, aside, edge, keeps = null) => [
     ),
   ...SKY.filter(({ least = 0 }) => wide >= least).map(({ at, up, animal, id }) => {
     const [from, to] = [edge + WINGS[animal] / 2, wide - edge - WINGS[animal] / 2 - BUTTON];
-    return { id, animal, x: CELL * Math.round((from + at * Math.max(0, to - from)) / CELL), up: up * CELL };
+    return { id, animal, x: CELL * Math.round((from + at * Math.max(0, to - from)) / CELL), up: up * CELL - down };
   }),
 ];
 

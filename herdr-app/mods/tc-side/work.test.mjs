@@ -2786,27 +2786,35 @@ test("however long the lists are the hills keep all of their place with their sk
   }
 });
 
-test("there are no hills only where the lists would have fewer than six rows, and they come back with room to spare", async (t) => {
+test("the hills are lower before there are none, which is only where the lists would have fewer than six rows, and they come back with room to spare", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),
     { LIST_END } = await loadMod("tc-side/parts.js"),
-    withRows = (count) => 168 + count * 28 + LIST_END;
+    withRows = (count, high = 168) => high + count * 28 + LIST_END;
   assert.equal(placeIn(one, withRows(6), 440).hills, 168);
-  assert.equal(placeIn(one, withRows(6) - 1, 440).hills, 0);
-  assert.equal(placeIn(one, withRows(7), 440).hills, 0, "a row more doesn't bring them back at once");
+  assert.equal(placeIn(one, withRows(6) - 1, 440).hills, 120);
+  assert.equal(placeIn(one, withRows(7), 440).hills, 120, "a row more doesn't bring all of them back at once");
+  assert.equal(placeIn(one, withRows(6, 120), 440).hills, 120);
+  assert.equal(placeIn(one, withRows(6, 120) - 1, 440).hills, 0);
+  assert.equal(placeIn(one, withRows(7, 120), 440).hills, 0);
   assert.equal(placeIn(one, withRows(10), 440).hills, 168);
 });
 
-test("on a crowded day the hills in a low window give way, so at least three of those that need you are in sight", async (t) => {
+test("the hills in a low window give way, so up to three of those that need you are in sight, and first by their sky alone", async (t) => {
   atOne(t);
   const ask = (name) => worker(name, { status: "blocked" }),
     hillsWith = async (names, total, more) =>
       placeIn(await sidebar({ ...busyDay(), terminals: [hq, ...names.map(ask), worker("nav")], ...more }), total, 900)
         .hills;
   assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 400), 0);
-  assert.equal(await hillsWith(["a", "b", "c"], 400), 168, "an ordinary day keeps them");
+  assert.equal(await hillsWith(["a", "b", "c"], 400), 0, "three on an ordinary day come before them too");
   assert.equal(await hillsWith([], 400), 168);
-  assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 520), 168, "and with room for three they stay");
+  assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 560), 168, "and with room for three they stay");
+  for (const names of [["a"], ["a", "b", "c"]]) {
+    const had = [];
+    for (let total = 300; total <= 600; total += 10) had.push(await hillsWith(names, total));
+    assert.deepEqual([...new Set(had)], [0, 120, 168], `with ${names.length} they get lower before they go`);
+  }
   assert.equal(
     await hillsWith(["a", "b", "c", "d", "e"], 400, { localStorageMore: { "agents.folded": "true" } }),
     168,
@@ -2868,8 +2876,8 @@ test("the sky goes straight to where it ends as the list grows or shrinks, and i
 test("a sidebar that opens again has the whole hills at once where it fits, and not after two minutes", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });
-  assert.ok(placeIn(one, 320, 440).hills < 168);
-  let fits = 320;
+  assert.ok(placeIn(one, 290, 440).hills === 0);
+  let fits = 290;
   while (placeIn(await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }), fits, 440).hills < 168) fits += 10;
   assert.ok(placeIn(one, fits, 440).hills < 168, "a little more room alone doesn't have it swing back and forth");
   // Folded for a while with nothing new, and open again.
@@ -2929,7 +2937,7 @@ test("the hills fold away to a heading, Activity gets their room, folded they co
   assert.ok(has("hills-shut"));
   localStorage.setItem("hills.folded", "false");
   // In a sidebar too short for them there's no heading either.
-  assert.equal(placeIn(one, 320, 520).hills, 0);
+  assert.equal(placeIn(one, 290, 520).hills, 0);
   assert.ok(!has("hills-shut"));
 });
 
@@ -2985,7 +2993,7 @@ test("a short sidebar with no hills has none in the first draw after an update e
   globalThis.TC_CARRIES_ON = true;
   const how = () => ({ ...busyDay(), terminals: [hq, worker("nav")] }),
     was = await sidebar(how());
-  const { hills: high, rows } = placeIn(was, 320, 440);
+  const { hills: high, rows } = placeIn(was, 290, 440);
   assert.equal(high, 0);
   const { side, cx } = await sidebar(how());
   assert.equal(find(side.render(cx), "hills-strip-all"), null);

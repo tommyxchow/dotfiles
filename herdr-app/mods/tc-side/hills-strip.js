@@ -79,8 +79,11 @@ const SAYS_TEXT = typeSize.small,
   ROW_UP = 20; // Nobody in the row at the front stands higher than that.
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
-// How high its place is as the "hills", as its heading alone, or as nothing.
-export const placeOf = (form) => (form === "hills" ? HIGH * CELL : form === "shut" ? ROW + LIST_END : 0);
+// How high its place is as the "hills", as the "low" ones, as its heading alone, or as nothing. The low ones are all of the land, up to just over the
+// trees on the far ridge, with less sky: any lower and those were cut off.
+const LOW = 60 * CELL;
+export const placeOf = (form) =>
+  form === "hills" ? HIGH * CELL : form === "low" ? LOW : form === "shut" ? ROW + LIST_END : 0;
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -749,7 +752,10 @@ export class HillsStrip {
     // The rest are out on the land for as long as there's room, with a place past those at the front.
     const aside = asideIn(cellsIn(wide)),
       from = wide / 2 + CELL * homeIn(cellsIn(wide)),
-      spots = spotsIn(wide, aside, EDGE, { x: from + CELL * (HOUSE - 1), wide: CELL * (TREE + 6 - HOUSE) }),
+      spots = spotsIn(wide, aside, EDGE, {
+        keeps: { x: from + CELL * (HOUSE - 1), wide: CELL * (TREE + 6 - HOUSE) },
+        down: this.down,
+      }),
       outside = pets
         .filter(({ address, animal, state }) => !this.places.has(address) && isAnimal(animal) && !asks({ state }))
         .slice(0, MOST - 1 - this.places.size);
@@ -963,10 +969,12 @@ export class HillsStrip {
       ...(says ? [{ left: says.left, bottom: says.bottom - 6, wide: says.px, tall: SAYS_HIGH + 14 }] : []),
       {
         left: wide - FOLD.right - FOLD.size,
-        bottom: HIGH * CELL - FOLD.top - FOLD.size,
+        bottom: placeOf(this.form) - FOLD.top - FOLD.size,
         wide: FOLD.size,
         tall: FOLD.size,
       },
+      // What the low ones have no room for, so no cloud is cut off where they end.
+      ...(this.down ? [{ left: 0, bottom: placeOf(this.form), wide, tall: this.down }] : []),
     ];
   }
   // Its layers from the back to the front, each for a view of its own, so a step of the clock draws only the fog and the crew.
@@ -1191,6 +1199,10 @@ export class HillsStrip {
         .children(this.isSaid() ? [this.says(t, wide, answer)] : [])
     );
   }
+  // How much lower the low ones end, and so whoever flies over them.
+  get down() {
+    return placeOf("hills") - placeOf(this.form ?? "hills");
+  }
   // Where one stands, in px: its middle `x`, its `left`, how far `up`, how much it takes `across`, and how large (`size`) and as which drawing it's there.
   spot(pet, wide) {
     const isHere = this.isOpen && wide === this.roam.wide,
@@ -1215,7 +1227,7 @@ export class HillsStrip {
   }
   // Its place in the row at the front, as { x, up }, with `x` its middle.
   homeAt(pet, wide) {
-    if (pet.hq) return { x: CELL * Math.round(wide / 2 / CELL), up: 132, isUp: true };
+    if (pet.hq) return { x: CELL * Math.round(wide / 2 / CELL), up: 132 - this.down, isUp: true };
     const place = Math.min(this.places.get(pet.address), placesIn(wide) - 1), // One with none there is never at it.
       step = (wide - 2 * EDGE) / placesIn(wide),
       x = CELL * Math.round((EDGE + step * (place + 0.5)) / CELL),
@@ -1280,7 +1292,7 @@ export class HillsStrip {
   sayAt(pet, wide) {
     const { up, size, isUp } = this.spot(pet, wide);
     if (isUp) return up - SAYS_HIGH - TAIL_HIGH - 2 * CELL; // Under one in the air, since the list is over it.
-    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf("hills") - SAYS_HIGH - 2);
+    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf(this.form) - SAYS_HIGH - 2);
   }
   // Whether something is said, by one that still stands there.
   isSaid() {
@@ -1293,7 +1305,7 @@ export class HillsStrip {
       px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((textPx(says, SAYS_TEXT) + 2 * SAYS_PAD + 2) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
       left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.round((spot?.x ?? wide / 2) - px / 2))),
-      bottom = pet ? this.sayAt(pet, wide) : placeOf("hills") - SAYS_HIGH;
+      bottom = pet ? this.sayAt(pet, wide) : placeOf(this.form) - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
   // A small bubble in the hills' own blocks, with its corners cut off and a tail down to whoever says it.

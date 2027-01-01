@@ -400,8 +400,8 @@ const MARK_PX = 14,
   ROW_UNDER = 8,
   LINES_APART = 1,
   TWO_LINES = ROW_Y + LINE_PX + LINES_APART + STATUS_LINE_PX + ROW_UNDER; // One that says something, before Herdr has said how tall it is.
-// On a crowded day, with more than SEES that need you, how far down the list so many of them end, or null on any other and with the group folded.
-// The hills under the list give way to them (`gives` in sections.js), and stay for the few of an ordinary day. Each row is as tall as `tallOf` says.
+// How far down the list those that need you end, up to SEES of them, or null with none and with the group folded. The hills under the list give way
+// to them (`gives` in sections.js), first with less sky and then altogether. Each row is as tall as `tallOf` says.
 const SEES = 3;
 export function waitingTall(groups, { isOpen, tallOf, endOf }) {
   let tall = 0;
@@ -411,7 +411,7 @@ export function waitingTall(groups, { isOpen, tallOf, endOf }) {
       open = leads || isOpen(group),
       rows = group.members.map(({ agent }) => tallOf(agent));
     if (!leads) tall += ROW + HEADING_BOTTOM;
-    if (waits) return open && rows.length > SEES ? rows.slice(0, SEES).reduce((sum, high) => sum + high, tall) : null;
+    if (waits) return open ? rows.slice(0, SEES).reduce((sum, high) => sum + high, tall) : null;
     if (open) tall += rows.reduce((sum, high) => sum + high, endOf(group));
   }
   return null;

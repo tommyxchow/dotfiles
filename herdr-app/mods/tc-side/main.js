@@ -1329,7 +1329,8 @@ export default class SheetSide extends View {
       .relative()
       .flex_none()
       .w(width)
-      .h(hillsHigh(isShut ? "shut" : this.sections.form));
+      .h(hillsHigh(isShut ? "shut" : this.sections.form))
+      .when(goes && !this.motion.folds.has("hills"), (el) => el.transition("height", SKY_GOES)); // To the low ones and back. A fold has its own.
     const head = () =>
       div()
         .id("hills-shut")
@@ -1353,6 +1354,8 @@ export default class SheetSide extends View {
       .bottom(0)
       .w(width)
       .h(hills.high)
+      .overflow_hidden()
+      .when(!this.motion.folds.has("hills"), (el) => el.transition("height", SKY_GOES))
       .on_hover(hills.points)
       .on_mouse_move(({ bounds }) => (this.agents.strip.box = bounds))
       .children(
@@ -1422,8 +1425,17 @@ export default class SheetSide extends View {
       hillsHigh: hillsHigh,
       waitingTall: folded ? null : this.agents.waitingTall,
       airIn: (whole) => Math.max(0, airIn(whole) - leastAir(windowTall())),
+      // Over the low ones it always goes a little under the list, or it would end flat on their trees.
       skyIn: (form, whole, free) =>
-        form === "hills" ? skyTall({ hills: hillsHigh(form), horizon: HORIZON, free, whole, wide: width }) : null,
+        form === "hills" || form === "low"
+          ? skyTall({
+              hills: hillsHigh(form),
+              horizon: HORIZON,
+              free: form === "low" ? Math.max(1, free) : free,
+              whole,
+              wide: width,
+            })
+          : null,
     });
     this.ground((!isShut && !this.motion.folds.has("hills") && hills?.foot) || null, cx);
     lap("the hills and what's under the list");
