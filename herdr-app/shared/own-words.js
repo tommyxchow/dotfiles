@@ -354,6 +354,9 @@ export class OwnWords {
       input,
       () => {
         if (this.input !== input) return false; // It gave way to the next one, and Herdr was stopped before anyone heard.
+        const now = this.input.value();
+        // Herdr can have stopped what notes that you typed them, and not saved they'd be handed on as if they were.
+        if (this.at && !this.typed && now !== this.had && now !== this.kept()) Object.assign(this, typesOn(this));
         this.keep();
         return Boolean(this.at) && { ...this.place(), words: this.input.value() }; // With no question it was closed, or never opened.
       },

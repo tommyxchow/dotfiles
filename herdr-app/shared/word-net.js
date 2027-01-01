@@ -276,6 +276,17 @@ export const savedMark = () =>
   Object.entries(all)
     .flatMap(([mod, list]) => [mod, list.length, ...new Set(list.map(({ net }) => `${net.version} ${net.wroteAt}`))])
     .join();
+// The mods with words that are only on disk, in a storage no other mod can write or read. Asked right after `keepBoxes`, which finds those saved by then.
+export const heldOnDisk = () =>
+  Object.keys(all).filter((mod) =>
+    all[mod].some((one) => {
+      try {
+        return one.words !== null && !one.net.isWaiting(one);
+      } catch {
+        return true;
+      }
+    }),
+  );
 // What's kept by now, as right before a press takes it along.
 export function looksAtAll() {
   for (const list of Object.values(all)) for (const one of [...list]) one.net.checks(one);

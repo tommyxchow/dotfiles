@@ -15,7 +15,7 @@ const { Answering } = await get("tc-side/answering.js"),
   { questionsIn } = await get("tc-docs/questions.js"),
   { answersTo, keepAnswers } = await get("../shared/doc-answers.js"),
   { RequestWords } = await get("../shared/request-words.js"),
-  { goesOn, heard, lets, savedMark } = await get("../shared/word-net.js"),
+  { goesOn, heard, heldOnDisk, lets, savedMark } = await get("../shared/word-net.js"),
   { keeps: docKeeps } = await get("tc-docs/keeps.js"),
   { parseDoc } = await get("tc-docs/docs.js"),
   { Editing } = await get("tc-files/editing.js"),
@@ -955,4 +955,41 @@ test("whether anything was typed, let go of or written to disk since is told, an
   own.input.text = "Ship it now"; // Nothing told of it, so it's held.
   changes("a letter nobody told of", () => sideKeeps.looks());
   changes("what was held, let go of with its box", () => lets(own.input));
+});
+test("words nobody noted as typed when a reload comes are still yours to keep, wherever that was stopped", () => {
+  for (const goesOn of [false, true, "after", "since"])
+    for (let nth = 1; nth < 40; nth++) {
+      const { asks, own, opens } = twoAsked();
+      opens(0);
+      own.input.focus();
+      own.input.listeners.focus({}, cx);
+      own.input.text = "Ship it";
+      runsOut(nth, goesOn, () => own.input.listeners.change({}, cx));
+      const said = sideKeeps.now.box?.input === own.input && sideKeeps.now.box.what();
+      if (!said) continue;
+      const fresh = new Answering(() => [{ id: "hq", asks }]),
+        waits = [...stillDown()].map(({ words }) => words);
+      assert.ok([fresh.kept(asks[0]).note, ...waits].includes("Ship it"), `stopped ${goesOn} ${nth}: "${said.words}"`);
+    }
+});
+test("a closed box whose save was refused is named as only on disk until its words are put back", () => {
+  const { own, opens } = twoAsked();
+  opens(0);
+  own.input.focus();
+  own.input.listeners.focus({}, cx);
+  types(own.input, "Ship");
+  assert.deepEqual([keepBoxes(), heldOnDisk()], [true, []]);
+  const { input } = own;
+  input.text = "Ship it"; // Nothing told of it.
+  sideKeeps.net.looks();
+  sideKeeps.net.writes();
+  net("tc-side").find((one) => one.input === input).input = null; // It went, and the page has the older words again.
+  input.text = "Ship";
+  assert.equal(keepBoxes(), true);
+  assert.deepEqual(heldOnDisk(), ["tc-side"]);
+  for (let i = 0; i < 30; i++) {
+    clock += 500;
+    sideKeeps.looks();
+  }
+  assert.deepEqual(heldOnDisk(), []);
 });
