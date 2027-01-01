@@ -1,3 +1,5 @@
+import { FRAME } from "./folded.js";
+
 // The width of a page whose draw is long. The first change counts at once, like a fold of the sidebar. In a drag, where one
 // comes right after another, the page keeps the width it was drawn for and moves along with the edge, and takes the last one
 // once the edge holds still, or with any draw it makes anyway, like the one Herdr asks for as the edge is let go.
@@ -42,4 +44,12 @@ export class Widths {
     this.next = null;
     take?.();
   }
+}
+
+// How wide a page that was `width` is with the sidebar gone from `was` to `now`, in a window this wide. Herdr says so only after it has drawn the
+// page once, so that picture had it in its new place and laid out for the old width, and the next one moved all of it: on Home by 208 px (2027-01-01).
+// Only for one that fills the window beside the sidebar: where two panes share it, each waits for its own.
+export function widthBeside(width, { was, now, window }) {
+  const past = window - was - width;
+  return width > 0 && was !== now && past >= -1 && past <= FRAME + 1 ? width + was - now : width;
 }

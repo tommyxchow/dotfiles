@@ -7,9 +7,12 @@ import { setShared, shared } from "./one-read.js";
 import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, TOP_IN, blocksTall, railFor } from "./folded.js";
 import { apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
+import { wake } from "./tell.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export const SIDEBAR_ROOM = "tc.sidebar.room";
+// Woken as a press folds or opens it, for the page beside it to be laid out for its new width in the same picture (`widthBeside` in widths.js).
+export const SIDEBAR_GOES = "tc.sidebar.goes";
 export { DEFAULT_SIDEBAR_WIDTH };
 // The least it takes to show the pages' names, all but Analytics', past where their row starts. The tight row gives its words 6px a side, with counts in
 // place of icons (page-buttons.js). After macOS's buttons it takes a bit less, since Home isn't over the rows' icons there.
@@ -136,8 +139,10 @@ export function toggleSidebar() {
       run("layout.show", SIDEBAR);
       run("layout.hide", { id: "sheet-left-margin" });
     }
+    wake(SIDEBAR_GOES);
     return;
   }
   setShared(sidebarWidthKey(), width);
   resizeSidebar(railWidth());
+  wake(SIDEBAR_GOES);
 }

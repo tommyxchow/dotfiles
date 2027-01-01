@@ -73,6 +73,7 @@ import {
   props,
   notify,
   home,
+  layout,
   panes,
   window,
 } from "herdr";
@@ -293,7 +294,7 @@ import { asName, capital, named, shownLetter } from "./shared/decision.js";
 import { answerMark } from "./shared/decided-view.js";
 import { MOVED, answersTo, askedAt, goingSince, isChanged, keyNow } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
-import { Widths } from "./shared/widths.js";
+import { Widths, widthBeside } from "./shared/widths.js";
 import { focused, oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
 import { hasRoom, lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
@@ -516,7 +517,7 @@ import {
 } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
 import { LIGHT } from "./shared/window-light.js";
-import { SIDEBAR_ROOM } from "./shared/sidebar.js";
+import { SIDEBAR, SIDEBAR_GOES, SIDEBAR_ROOM, findNode, sidebarWidth } from "./shared/sidebar.js";
 import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
@@ -1372,7 +1373,7 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The list of the part in the sidebar is here already, so no other doc flashes by.
-    hear(this, cx, [WHY, TESTING, HANDOFF], (cx) => cx.notify());
+    hear(this, cx, [WHY, TESTING, HANDOFF, SIDEBAR_GOES], (cx) => cx.notify());
     const hasClosed = ownClosed();
     hear(this, cx, [CLOSED], (cx) => hasClosed() && cx.notify());
     // Your answer in the Inbox can change where Next goes.
@@ -13039,6 +13040,18 @@ export default class Docs extends View {
     if (this.here() === ANALYTICS) return page.child(this.numbersPage(t, cx));
     return page.child(this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()));
   }
+  // As the sidebar folds or opens, its width is in the layout before Herdr has said this page's.
+  followsSidebar() {
+    const sidebar = findNode(layout(), SIDEBAR.id),
+      now = !sidebar || sidebar.hidden ? 0 : sidebarWidth(sidebar),
+      was = this.sideWas,
+      whole = (globalThis.window?.viewport_size?.().width ?? 0) / (settings().zoom ?? 1),
+      width = widthBeside(this.width, { was, now, window: whole });
+    this.sideWas = now;
+    if (width === this.width) return;
+    this.holdPlace();
+    this.width = width;
+  }
   draw(cx, motion = this.motion) {
     this.drew = true;
     this.cheers = false;
@@ -13047,6 +13060,7 @@ export default class Docs extends View {
     if (this.sender) return this.sender.render(t);
     if (this.inSidebar) return this.sidebarPart(t, cx);
     if (this.onlyPicture) return this.alonePicture(t, cx);
+    this.followsSidebar();
     this.groups.measures = this.pairs.measures = false; // A draw that was cut off never got to say so.
     this.lookUp(cx);
     this.findsPlace();
