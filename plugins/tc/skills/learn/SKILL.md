@@ -1,6 +1,6 @@
 ---
 name: learn
-description: 'A paced learning session with a log of takeaways: `build` makes a tiny real thing, a topic goes from first principles, `debrief` covers what agents shipped, `deep` is a long course, `check` goes over older entries. Use only for /learn or this skill by name, wanting to learn or get a subject, learn or teach me by building something, debrief me, or what did the agents ship; never unasked or in an unattended worker. Not a summary of changes (tldr), or a how, why, or "teach me" question mid-task, which gets a normal answer.'
+description: 'A paced learning session with a log of takeaways. `build` makes a tiny real thing, a topic goes from first principles, `debrief` covers what agents shipped, `deep` is a long course, `check` goes over older entries. Use only for /learn or this skill by name, wanting to learn or get a subject, learn or teach me by building something, debrief me, or what did the agents ship; never unasked or in an unattended worker. Not a summary of changes (tldr), or a how, why, or "teach me" question mid-task, which gets a normal answer.'
 argument-hint: "[build <thing> | <topic> | debrief [scope] | deep [<topic>] | check | anything loose]"
 ---
 

@@ -85,9 +85,9 @@ or a paste into a web app, say so in the close.
 
 ## Playbooks
 
-- **Resync**: when I say resync, update this machine, sync this machine, or
-  catch this machine up, read `docs/resync.md` and follow it. It pulls first and
-  is then read again, since the copy here can be weeks old. Refreshing a
+- **A resync catches this computer up with the repo**: when I say `resync`, or
+  to update, sync or catch up this machine, read `docs/resync.md` and follow
+  it. It pulls first and is then read again, since the copy here can be weeks old. Refreshing a
   product repo is the `refresh` skill, and there resync means only a `git pull`.
 - **Audit**: when I say audit the setup, meta review, optimize my workflow, or
   self review, read `docs/audit.md` and follow it. It proposes changes and waits.
@@ -95,9 +95,9 @@ or a paste into a web app, say so in the close.
   kind like 3D, say a model is out or I got another subscription, or name a
   model to use or stop using on this computer, read `docs/models.md` and follow
   it. The table is `.claude/references/models.md`.
-- **Upstream**: when I say upstream note, sync from personal, or upstream from
-  work, or paste an `UPSTREAM NOTE`, read `docs/upstream.md` and follow it. In
-  the work fork, a sync or resync that names dotfiles or my personal repo as the
+- **An upstream note carries rule changes between work and here**: when I say
+  `upstream note`, sync from personal, or upstream from work, or paste an
+  `UPSTREAM NOTE`, read `docs/upstream.md` and follow it. In the work fork, a sync or resync that names dotfiles or my personal repo as the
   source is `sync from personal`, not a resync.
 
 ## Read first

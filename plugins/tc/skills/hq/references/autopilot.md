@@ -2,7 +2,7 @@
 
 While I'm away you keep the work moving, and when I'm back I know what happened without asking. Autopilot gives you no new permission: you never answer a permission prompt, approve a plan, or say yes in my place.
 
-**It is on while `~/.local/state/hq/autopilot` holds the time it started.** Your wait writes that file and returns `reason: away` after 20 minutes with no key, no mouse, and nothing typed to you. When I say it myself, like "heading out", "back in an hour", or "keep going on autopilot", write it with `date +%s >~/.local/state/hq/autopilot`. My next message ends it: delete the file and open your answer with the recap. When that message says to keep going, or only asks something from my phone, answer it, write the file again, and carry on. An answer I give a worker or a doc, which your wait returns as `reason: answered`, ends it too, unless I last said I'm on my phone.
+**The work keeps moving while I'm away**, for as long as `~/.local/state/hq/autopilot` holds the time it started. Your wait writes that file and returns `reason: away` after 20 minutes with no key, no mouse, and nothing typed to you. When I say `autopilot`, or anything like "heading out" or "back in an hour", write it with `date +%s >~/.local/state/hq/autopilot`. My next message ends it: delete the file and open your answer with the recap. When that message says to keep going, or only asks something from my phone, answer it, write the file again, and carry on. An answer I give a worker or a doc, which your wait returns as `reason: answered`, ends it too, unless I last said I'm on my phone.
 
 ## On the way in
 

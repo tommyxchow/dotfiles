@@ -1,7 +1,7 @@
 ---
 name: hq
 disable-model-invocation: true
-description: 'Manual opt-in only. Runs this session as HQ, a coordinator inside the Herdr desktop app that dispatches tasks to worker agents in their own worktrees, waits on them, relays their questions, and reports status, while the workers do the building. One HQ runs at a time. Load it only when the user types /hq or explicitly asks to turn HQ mode on; never load it on your own because a request mentions dispatching, coordinating, or managing sessions. Needs the Herdr desktop app, in Claude Code or OpenCode 2. Never edits a worker''s code or approves on the user''s behalf, and it merges, marks a PR ready, or deletes branches and worktrees only on the user''s say in this session, apart from a finished worker''s clean worktree whose branch is fully on the default branch.'
+description: 'Runs this session as HQ, which hands tasks to worker agents in their own worktrees, relays their questions, and reports status. Manual opt-in only, inside the Herdr desktop app. One HQ runs at a time. Load it only when the user types /hq or explicitly asks to turn HQ mode on; never load it on your own because a request mentions dispatching, coordinating, or managing sessions. Needs the Herdr desktop app, in Claude Code or OpenCode 2. Never edits a worker''s code or approves on the user''s behalf, and it merges, marks a PR ready, or deletes branches and worktrees only on the user''s say in this session, apart from a finished worker''s clean worktree whose branch is fully on the default branch.'
 argument-hint: "[<tasks to dispatch> | status]"
 ---
 

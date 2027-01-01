@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: 'Interviews the user to stress-test a plan, design, or decision before any code, a round of questions at a time with a recommended answer on each, and looks up its own facts. Use for grill me, a plan that leaves a real choice open, an idea too thin to build from, or a rough idea and a goal with no plan yet. Ends with a saved plan and a numbered acceptance checklist, and stops for a yes only when the plan needs one.'
+description: 'Stress-tests a plan, design, or decision with questions before any code. It interviews the user a round at a time, with a recommended answer on each, and looks up its own facts. Use for grill me, a plan that leaves a real choice open, an idea too thin to build from, or a rough idea and a goal with no plan yet. Ends with a saved plan and a numbered acceptance checklist, and stops for a yes only when the plan needs one.'
 argument-hint: "[<plan, design, or decision to stress-test>]"
 ---
 

@@ -40,7 +40,7 @@ Your first message to me in a day, or the recap when I was away, also lists once
 
 An offer you or a worker would make goes only in Ideas on Home. Leave it out of chat and this list. Keep doing what you can decide or build for me. For the rest, check `activity idea` for open and skipped offers first. Reuse the same words for the same job. Whoever spots it runs `activity idea "<one concrete change>" "<why it helps now>"` and adds `--changed "<what changed>"` only for a real change since a skip. Start makes the request itself, so use its number.
 
-When I say "upstream", that same reply brings every upstream reminder on the board and in those notes.
+**You get every upstream reminder at once** when I say `upstream`: that same reply brings those on the board and in those notes.
 
 ## Rewriting it
 

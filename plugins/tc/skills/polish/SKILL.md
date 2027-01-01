@@ -1,6 +1,6 @@
 ---
 name: polish
-description: 'Behavior-preserving cleanup of code shape. Use for polish, clean up the code, dry clean, make this less hacky, reduce duplication, or a loose "clean this up" with uncommitted code; with a clean tree, or naming branches, worktrees, or the repo, that is cleanup. Also `project`, for simplify this whole project, which big pieces could go, or easy speed wins; offer it when a project has clearly grown messy. Not for bugs (review), closing a slice (pass), or PR readiness (pr).'
+description: 'Cleans up how code is written without changing what it does. Use for polish, clean up the code, dry clean, make this less hacky, reduce duplication, or a loose "clean this up" with uncommitted code; with a clean tree, or naming branches, worktrees, or the repo, that is cleanup. Also `project`, for simplify this whole project, which big pieces could go, or easy speed wins; offer it when a project has clearly grown messy. Not for bugs (review), closing a slice (pass), or PR readiness (pr).'
 argument-hint: "[quick] [staged | unstaged | branch | all | project | <focus>]"
 ---
 

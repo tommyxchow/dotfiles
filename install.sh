@@ -389,6 +389,7 @@ set_claude_global_config leftArrowOpensAgents false
 # OpenCode's tc-context.
 # It prints its own line, a WARN when it can't, and a missing node has its own.
 if command -v node > /dev/null 2>&1; then
+  node "$DOTFILES/bin/words.mjs" || true # Before the history, which then saves it.
   node "$DOTFILES/bin/docs-history.mjs" init || true
 fi
 

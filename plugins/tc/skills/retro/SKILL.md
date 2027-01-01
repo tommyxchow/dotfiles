@@ -1,6 +1,6 @@
 ---
 name: retro
-description: 'Daily retro of agent sessions. Use for retro, what went wrong today, or when HQ starts it. Optional date, `recap YYYY-MM-DD` for the recap alone, `look back` for seven or more retros. Propose fixes and update Activity. Never edit code, rules or the board. For setup audits use docs/audit.md, code reviews use review, session summaries use tldr.'
+description: 'Goes over a day of agent sessions for what went wrong and how to fix it. Use for retro, what went wrong today, or when HQ starts it. Optional date, `recap YYYY-MM-DD` for the recap alone, `look back` for seven or more retros. Propose fixes and update Activity. Never edit code, rules or the board. For setup audits use docs/audit.md, code reviews use review, session summaries use tldr.'
 argument-hint: "[YYYY-MM-DD | recap YYYY-MM-DD | look back]"
 ---
 

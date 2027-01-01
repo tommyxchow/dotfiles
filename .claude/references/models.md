@@ -28,7 +28,7 @@ Read this before you start a session, a worker or a helper that doesn't carry it
 | One small edit repeated over many files, when a script can't do it | Sonnet | `low` | Sonnet at `medium` | 2026-12-31 |
 | One small step that edits nothing, repeated over many items, like sorting or labeling | Haiku | `high` | Sonnet at `low` | 2026-12-31 |
 | A helper started with no model, `CLAUDE_CODE_SUBAGENT_MODEL` | Sonnet | its own default | Name the model, by its row | 2026-10-01 |
-| A second opinion, when I say ask Fable | Fable | its own default | A fresh Opus, also where the account has no Fable | 2026-12-19 |
+| A second opinion from Fable, when I say `ask Fable` | Fable | its own default | A fresh Opus, also where the account has no Fable | 2026-12-19 |
 
 **Claude designs and builds anything I look at**, whatever else a computer has, since I prefer it by far.
 
