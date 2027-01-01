@@ -5,6 +5,7 @@
 // To tune it, as a work fork would, change what is above the line below: the kinds, in their order,
 // with their icons and colors, how long a day is kept, and the repos to leave out.
 
+import { createHash } from "crypto";
 import { clock, daysAgo, longDay } from "./format.js";
 import { tookOf } from "./ship-times.js";
 import { bare, plainly } from "./titles.js";
@@ -756,15 +757,15 @@ const LINES_A_STEP = 100,
 export function* entriesInSteps(given) {
   return (yield* entriesByDay([yield* partsInSteps(given)])).entries;
 }
-// The comparison keys can hold thousands of requests. Produce the same array JSON a piece at a time.
+// These keys only tell whether the list changed. Feed whole pieces to the digest so
+// a comparison doesn't keep another copy of thousands of requests and pushes.
 export function* arrayKey(items) {
-  if (items.length <= LINES_A_STEP) return JSON.stringify(items);
-  const parts = [];
+  const hash = createHash("sha256");
   for (let i = 0; i < items.length; i += LINES_A_STEP) {
-    yield;
-    parts.push(JSON.stringify(items.slice(i, i + LINES_A_STEP)).slice(1, -1));
+    if (i) yield;
+    hash.update(JSON.stringify(items.slice(i, i + LINES_A_STEP)));
   }
-  return `[${parts.join(",")}]`;
+  return hash.digest("hex");
 }
 // From the parts of each day, and what this gave last time, which `entries` and `pushes` are the very same as where nothing of theirs
 // changed. How long work took and whether it's live can turn on lines days apart, a push and what its session said, so that's found for the

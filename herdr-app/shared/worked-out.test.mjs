@@ -177,6 +177,24 @@ test("what the log says is the same worked out from the look before as from all 
   }
 });
 
+test("a long log keeps short comparison keys and notices a change in the middle", () => {
+  const day = Array.from({ length: 1274 }, (_, i) => ({
+    id: `ask-${i + 1}`,
+    asked: START + i * 600000,
+    at: START + i * 600000,
+    ask: "live",
+    title: `A request ${i}`,
+    went: START + i * 600000 + 10,
+  }));
+  const first = look([day], null, null);
+  for (const key of [first.said.told, first.log.askedAs]) assert.ok(key.length <= 64, `${key.length} characters kept`);
+  const changed = day.with(613, { ...day[613], title: "A different request", went: day[613].went + 10000 });
+  const next = look([changed], null, first);
+  assert.notEqual(next.said.told, first.said.told);
+  assert.notEqual(next.log.askedAs, first.log.askedAs);
+  assert.equal(next.said.told, look([changed], null, null).said.told);
+});
+
 test("a week doesn't keep a growing copy of the log per day, and today's next line still takes one step", () => {
   let copies = 0,
     visits = 0;
