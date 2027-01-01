@@ -100,7 +100,7 @@ export function envFor(from, { made, desk }, holder = process.pid) {
     XDG_STATE_HOME: from.XDG_STATE_HOME ?? slash(join(home, ".local/state")),
     TRY_SOURCE_HOME: from.TRY_SOURCE_HOME ?? slash(join(home, ".config/herdr-app")),
     TRY_FOLDER: `${made}/Developer`,
-    TRY_SHOW: "1",
+    TRY_SHOW: from.TRY_SHOW === "away" ? "away" : "1",
     TRY_HOLDER: String(holder),
     TRY_MOCK: `${here}/mock.mjs`, // try.sh runs its `put` before the window opens.
     ...(from.APPDATA && { APPDATA: `${made}/AppData/Roaming` }),

@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   answering,
@@ -44,6 +45,46 @@ const RULES = { made: "/made", node: "/bin/node", agent: "/repo/stand-ins.mjs" }
 const refused = (rule) => Boolean(rule?.refused);
 const program = (name, args, options) => programRule(name, args, options, RULES);
 const scripts = "/made/try/home/mods";
+
+// On a Windows desktop with Herdr installed: MOCK_MINUTE=1 node --test --test-name-pattern="minute" herdr-app/mock.test.mjs
+if (process.platform === "win32" && process.env.MOCK_MINUTE === "1")
+  test("a minute in a made-up window leaves no new embedded consoles", async (t) => {
+    const line = tempFolder("mock-").replaceAll("\\", "/"),
+      env = { ...process.env, TRY_LINE: line, TRY_SHOW: "away", XDG_STATE_HOME: line },
+      mock = (...args) => execFileSync(process.execPath, [join(here, "mock.mjs"), ...args], { env, windowsHide: true }),
+      consoles = () =>
+        execFileSync(
+          "powershell.exe",
+          [
+            "-NoProfile",
+            "-Command",
+            `Get-CimInstance Win32_Process -Filter "Name='OpenConsole.exe'" -ErrorAction Stop | Where-Object CommandLine -Match ' -Embedding$' | ForEach-Object ProcessId`,
+          ],
+          { windowsHide: true, encoding: "utf8" },
+        ).match(/\d+/g) ?? [];
+    const before = consoles();
+    let opened, minute;
+    try {
+      mock("normal");
+      opened = consoles();
+      await wait(60_000);
+      minute = consoles();
+      const state = JSON.parse(readFileSync(join(line, "mock/mock/state.json"), "utf8"));
+      assert.equal(state.busy, null);
+      process.kill(state.keeper, 0);
+    } finally {
+      mock("close");
+    }
+    const after = consoles();
+    t.diagnostic(
+      `Embedded consoles before, open, after a minute, closed: ${[before, opened, minute, after].map((s) => s.length).join(", ")}`,
+    );
+    for (const sample of [opened, minute, after])
+      assert.deepEqual(
+        sample.filter((id) => !before.includes(id)),
+        [],
+      );
+  });
 
 // A stand-in for Herdr's world, and everything that got through to it.
 function world() {

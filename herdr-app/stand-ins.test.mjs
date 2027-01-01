@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { until } from "./test/patience.mjs";
+import { nodeAs } from "./test/node-as.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 import { SHELL_SAYS, coreOf, envOf, setOf, startedWith, written } from "./stand-ins.mjs";
 
@@ -48,6 +49,37 @@ test("they never start among your own sessions", () => {
   writeFileSync(join(dir, "core"), "default\n");
   assert.throws(() => coreOf(dir), /no core of its own/);
 });
+
+if (process.platform === "win32")
+  test("asking the private core from the detached keeper leaves no console behind", () => {
+    const dir = tempFolder("keeper-");
+    nodeAs(join(dir, "hc"));
+    writeFileSync(join(dir, "core"), "try-1-2\n");
+    // Only count the console of this call. Other tests can be opening their own at the same time.
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { coreOf } from ${JSON.stringify(new URL("stand-ins.mjs", import.meta.url).href)};
+         console.log(await coreOf(process.cwd(), { PATH: process.cwd() })("-p", "process.pid"));`,
+      ],
+      { cwd: dir, detached: true, windowsHide: true, encoding: "utf8" },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    const client = Number(run.stdout);
+    assert.ok(client > 0);
+    const left = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-Command",
+        `@(Get-CimInstance Win32_Process -Filter "Name='conhost.exe' AND ParentProcessId=${client}" -ErrorAction Stop).Count`,
+      ],
+      { windowsHide: true, encoding: "utf8" },
+    );
+    assert.equal(Number(left), 0, `consoles left by ${client}: ${left.trim()}`);
+  });
 
 test("its core is asked with the window's own surroundings, so a setup of yours can't name another", () => {
   const dir = tempFolder("stand-ins-env-");

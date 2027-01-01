@@ -235,7 +235,8 @@ export function coreOf(dir, from) {
   const env = envOf(dir, from);
   return (...args) =>
     new Promise((done, fail) =>
-      execFile("hc", args, { env, encoding: "utf8", timeout: 60_000 }, (error, out, err) =>
+      // The made-up window's detached keeper has no console to inherit. Windows can leave one behind per call.
+      execFile("hc", args, { env, windowsHide: true, encoding: "utf8", timeout: 60_000 }, (error, out, err) =>
         error ? fail(new Error(`hc ${args[0]}: ${err || error.message}`)) : done(out),
       ),
     );
@@ -280,7 +281,7 @@ export async function start(
     for (let i = 0; i < wave.length; i += atOnce)
       await Promise.all(wave.slice(i, i + atOnce).map((kind, k) => one(kind, i + k)));
   const last = Object.fromEntries(list.map((kind) => [at[kind.name ?? kind.title], kind.says.at(-1)]));
-  for (const until = Date.now() + 30_000; ; await sleep(100)) {
+  for (const until = Date.now() + 30_000; ; await sleep(desk ? 500 : 100)) {
     const { terminals } = JSON.parse(await hc("ls", "--json")),
       said = new Map(terminals.map((one) => [one.address, one.status]));
     // One that ends on screen counts as looked at, and Herdr calls that idle.

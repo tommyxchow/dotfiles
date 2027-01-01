@@ -602,7 +602,7 @@ function build(home) {
     execFileSync(
       "git",
       ["-C", repo, "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "-c", "commit.gpgsign=false", ...args],
-      { stdio: "ignore" },
+      { stdio: "ignore", windowsHide: true },
     );
   for (const [name, text] of Object.entries(COMMITTED)) put(join(repo, name), text);
   git("init", "-b", "main");
@@ -947,7 +947,7 @@ function addFew(home) {
   }
   // Git for Windows' cache of a folder doesn't have a file it wrote a moment ago, and calls that an error (12/27).
   const back = ["-C", join(home, "Developer/shop"), "-c", "core.fscache=false", "checkout", "--", "."];
-  execFileSync("git", back, { stdio: "ignore" });
+  execFileSync("git", back, { stdio: "ignore", windowsHide: true });
   rmSync(join(home, "Developer/shop/src/skeleton.js"));
 }
 
@@ -1099,7 +1099,7 @@ function pushes(set) {
   console.log(`import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const args = process.argv.slice(2),
-  said = execFileSync(process.execPath, [fileURLToPath(new URL("./badge-real.mjs", import.meta.url)), ...args], { encoding: "utf8" });
+  said = execFileSync(process.execPath, [fileURLToPath(new URL("./badge-real.mjs", import.meta.url)), ...args], { encoding: "utf8", windowsHide: true });
 if (args[0] !== "--pipeline") process.stdout.write(said);
 else {
   const all = JSON.parse(said);
