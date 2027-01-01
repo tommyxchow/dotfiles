@@ -1765,6 +1765,7 @@ test("the first wide sidebar frame leaves composing the agent rows for the next 
   const first = draw();
   assert.equal(rows.mock.callCount(), 0);
   assert.ok(find(first, "agents-opening"));
+  assert.ok(side.motion.parts.done.some(([name]) => name === "the opening bars"));
   let notified = false;
   cx.notify = (view) => {
     if (!view) notified = true;
@@ -2891,6 +2892,7 @@ test("the foot hears of the hills' ground only from a draw that finished, and th
   side.split.total = 1900;
   draw();
   assert.equal(after(), "#445566");
+  assert.ok(side.motion.parts.done.some(([name]) => name === "the moving lights on the hills"));
   foot = "#665544";
   const column = t.mock.method(side, "column", () => {
     throw new Error("interrupted");
@@ -2900,7 +2902,9 @@ test("the foot hears of the hills' ground only from a draw that finished, and th
   assert.equal(after(), "#445566", "nobody saw those hills");
   side.motion.missed = 2;
   assert.ok(find(draw(), "agents-opening"));
+  assert.ok(side.motion.parts.done.some(([name]) => name === "the gray bars after a cut"));
   assert.equal(after(), null, "a dark bar under no hills");
+  assert.ok(find(draw(), "agent-t1"));
 });
 
 test("only words of its own keep a row's second line: one that said where it is till its name was known has none after", async () => {

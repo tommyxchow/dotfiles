@@ -1391,7 +1391,9 @@ export default class SheetSide extends View {
         // Each in a view of its own, so a step draws the fog, and neither the hills nor what can be pointed at.
         ["back", "fog", "front", "more", "crew", "fliers", "people"].flatMap((layer) => [
           // In this view and no other, or Herdr would lay out all of the sidebar at each step they turn.
-          ...(layer === "crew" ? hills.lives("land") : []),
+          ...(layer === "crew"
+            ? partOf("tc-side lists", "the moving lights on the hills", () => hills.lives("land"))
+            : []),
           this.views.part(t, `hills-${layer}`, hills[layer], div().absolute().inset_0(), {
             look: hills.look(layer),
           }),
@@ -1694,8 +1696,10 @@ export default class SheetSide extends View {
         // previous picture even though `wasNarrow` and the split have already changed.
         const unmeasured = !this.drew && !this.split.total && !this.listHeight;
         const retry = !this.motion.finished && (!this.loadedWide || this.motion.missed > 1);
-        if (this.over && !narrow && (flips || retry || unmeasured) && !checking())
-          return panel(listsAt(node), this.opening(t, inside, cx));
+        if (this.over && !narrow && (flips || retry || unmeasured) && !checking()) {
+          const why = retry ? "the gray bars after a cut" : "the opening bars";
+          return partOf("tc-side lists", why, () => panel(listsAt(node), this.opening(t, inside, cx)));
+        }
         const draw = () =>
           this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, inside, cx, lap)));
         const lap = laps("tc-side lists");
