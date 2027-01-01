@@ -2,12 +2,10 @@
 // opens the small month with those days in it, and "Today" brings you back. The date is always there in full, since it's the page's own.
 
 import { dayOf } from "./shared/activity.js";
-import { longDay } from "./shared/format.js";
-import { STARTS } from "./shared/today-front.js";
+import { dayFrom, longDay } from "./shared/format.js";
 
-const HOURS = STARTS * 3_600_000; // A day goes on past midnight until it's five.
 const midnightOf = (day) => new Date(`${day}T00:00:00`).getTime();
-export const theDay = () => dayOf(Date.now() - HOURS);
+export const theDay = () => dayOf(dayFrom(Date.now()));
 
 export class TodayDays {
   // `page` is the TodayPage, which has the earlier days and opens one, and `home` opens Today.
@@ -35,7 +33,7 @@ export class TodayDays {
     return this.page.days.map(({ day }) => day);
   }
   now() {
-    return Date.now() - HOURS;
+    return dayFrom(Date.now());
   }
   words(at, isShort) {
     const says = (!this.shown && /^Today, (\w+, \w+ \d+)$/.exec(this.title)?.[1]) || longDay(at);

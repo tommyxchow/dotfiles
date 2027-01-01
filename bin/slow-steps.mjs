@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { landingOf, partsOf } from "../herdr-app/shared/ship-times.js";
+import { dayFrom as dayStart } from "../herdr-app/shared/format.js";
 import { allEntries } from "./activity.mjs";
 import { replaceFile } from "./replace-file.mjs";
 import { added, waitedDays } from "./waits.mjs";
@@ -53,14 +54,7 @@ export const limitOf = (step) =>
     : (LIMITS[step.startsWith("CI ") ? "ci" : step] ?? OTHER);
 
 // A day runs from 5am, as the retro's does.
-const dayStart = (at) => {
-  const d = new Date(at - 5 * 3600_000);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 5).getTime();
-};
-const daysBefore = (start, n) => {
-  const d = new Date(start);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 5).getTime();
-};
+const daysBefore = (start, n) => dayStart(start, -n);
 const middle = (values) => {
   const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.floor((sorted.length - 1) / 2)];

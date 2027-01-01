@@ -11,13 +11,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
+import { dayFrom } from "../herdr-app/shared/format.js";
 import { imagesIn, literal, plain, withoutComments } from "../herdr-app/shared/markdown.js";
 import { dayText } from "../herdr-app/shared/day-told.js";
 import { headlineOf } from "../herdr-app/shared/stories.js";
 import {
   AWAY,
   BETTER,
-  STARTS,
   TIP,
   TOMORROW,
   TOLD,
@@ -37,8 +37,8 @@ export const PAGE = "today/plan.md"; // In ~/docs.
 const HOUR = 3_600_000;
 // The day, like 2026-12-25, that `now` is in, and when that began. It's the retro's too, so what's done after midnight is in the day it began,
 // and nobody's page empties while they're up.
-export const theDay = (now) => dayOf(now - STARTS * HOUR);
-export const dayFrom = (now) => new Date(now - STARTS * HOUR).setHours(STARTS, 0, 0, 0);
+export { dayFrom };
+export const theDay = (now) => dayOf(dayFrom(now));
 // Midnight of that day, from which its page tells it: what went live while the person slept is on the page they wake up to.
 export const midnightOf = (now) => new Date(dayFrom(now)).setHours(0, 0, 0, 0);
 

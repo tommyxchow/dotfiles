@@ -186,7 +186,7 @@ import {
 import { hoursTold } from "../herdr-app/shared/day-hours.js";
 import { aheadOf, comingOf, scheduleIn } from "../herdr-app/shared/schedule.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
-import { AWAY, OPENED_AWAY, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
+import { AWAY, OPENED_AWAY, STARTS, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, closest, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import { replaceFile } from "./replace-file.mjs";
@@ -1890,14 +1890,13 @@ export function shippedBy(lines, during) {
 
 // What shipped on a day in a few numbers, for the retro. A session's cost is one thing's only when that's all it shipped, so
 // the others are left out, and so is one with no price here, like OpenCode's.
-const DAY_STARTS = 5; // The retro's day, from 5am, so the work after midnight is in the day it began.
 const SPENT_DAYS = 3; // The day itself, and those before it that work on it can have begun on. What a session spent later is other work.
 export function dayTimes(lines, day, projectsDir, now = Date.now()) {
-  const { shipped, sessionOf, many } = shippedBy(lines, (at) => dayOf(at - DAY_STARTS * 3600_000) === day),
+  const { shipped, sessionOf, many } = shippedBy(lines, (at) => theDay(at) === day),
     tooks = shipped.map((entry) => entry.took).filter(Boolean);
   if (!shipped.length) return `Nothing shipped on ${day}.`;
   const ids = new Set(shipped.map(sessionOf).filter((id) => id && many(id) === 1)),
-    end = Math.min(now, new Date(`${day}T00:00`).setHours(24 + DAY_STARTS) - 1);
+    end = Math.min(now, new Date(`${day}T00:00`).setHours(24 + STARTS) - 1);
   const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : [])
     .filter((one) => one.units && !one.unpricedTokens)
     .map((one) => one.units / UNITS_PER_DOLLAR)
@@ -2003,7 +2002,7 @@ function factsNow(now) {
     day: { ...day, ...(failed.length && { late: failed }) },
     waits,
     working: working.map(asRow),
-    before: summaries.get(theDay(now - 24 * 60 * 60_000))?.recap,
+    before: summaries.get(dayOf(dayFrom(now, -1)))?.recap,
     front: (before, here) =>
       frontOf({
         asks: [...asks, ...all.filter(({ stands }) => stands === "dropped")],

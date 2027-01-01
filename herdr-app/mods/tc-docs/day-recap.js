@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { dayOf, kindOf } from "./shared/activity.js";
 import { kindIcon } from "./shared/activity-view.js";
-import { clock, longDay, momentTip } from "./shared/format.js";
+import { clock, dayFrom, longDay, momentTip } from "./shared/format.js";
 import { evenLines, textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
@@ -26,7 +26,6 @@ const THEME_LINE = 1.25,
 const BESIDE = 720,
   BETWEEN = 32,
   LIGHTS_MOST = 0.42; // Of the page, so what happened keeps lines long enough to read. A longer highlight takes a second one.
-const NIGHT = 5 * 3_600_000;
 const DOC = "mods/tc-docs/file-text.svg",
   WEB = "mods/tc-docs/globe.svg";
 const BOLD = 1.05; // How much wider bolder letters are.
@@ -47,7 +46,7 @@ export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { col
     lightPx = Math.min(Math.round(column * LIGHTS_MOST), Math.ceil(longest) + ICON + GAP),
     room = beside ? Math.min(TEXT_WIDTH, column - lightPx - BETWEEN) : Math.min(TEXT_WIDTH, column),
     // The retro's day goes on to 5am, so one from that night has only its time, as the rows under it do.
-    when = dayOf(at - NIGHT) === day ? clock(at) : longDay(at).replace(/^.*, (\w{3})\w*/, "$1"),
+    when = dayOf(dayFrom(at)) === day ? clock(at) : longDay(at).replace(/^.*, (\w{3})\w*/, "$1"),
     written = `Written ${when}`, // Or it reads as the day's newest thing, over a column of those.
     wroteWide = Math.max(time, textPx(written, TEXT));
   const wrote = div()

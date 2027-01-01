@@ -824,6 +824,26 @@ test("a day runs from 5am to 5am, so the hours after midnight are in one day onl
   assert.deepEqual([dayName(time(23, 4)), dayName(time(23, 5))], ["2026-12-22", "2026-12-23"]);
 });
 
+test("retro names agree with the endpoints of the 23 and 25 hour days", (t) => {
+  const was = process.env.TZ;
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  t.after(() => {
+    process.env.TZ = was ?? local;
+    if (was === undefined) delete process.env.TZ;
+  });
+  process.env.TZ = "America/Los_Angeles";
+  for (const [day, next, hours] of [
+    ["2026-03-07", "2026-03-08", 23],
+    ["2026-10-31", "2026-11-01", 25],
+  ]) {
+    const { since, until } = localDay(day, Infinity);
+    assert.equal(until - since, hours * 3600_000);
+    assert.equal(until, localDay(next, Infinity).since);
+    assert.equal(dayName(until - 60_000), day);
+    assert.equal(dayName(until), next);
+  }
+});
+
 test("what's due is the last day with a retro or a recap to write, three days back at most", () => {
   const time = (day, hour) => new Date(2026, 11, day, hour).getTime(),
     busy = (day, n = 8) => Array.from({ length: n }, (_, i) => time(day, 20) + i),

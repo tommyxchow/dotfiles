@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { run } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { count, day, daysAgo } from "./shared/format.js";
+import { count, day, dayFrom, daysAgo } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf, textStyle } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
@@ -15,7 +15,6 @@ import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { programMark } from "./shared/program-mark.js";
 import { isMany, laneOf, lanes, isHere, lanesWith, only, projectIn, showOnly, spaceOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
-import { STARTS } from "./shared/today-front.js";
 import { withAnimal } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 import { cloudAgents, homeOf, opensIt } from "./home-cloud.js";
@@ -26,8 +25,7 @@ import { dayFill } from "./home-style.js";
 const DAYS = 7,
   GAP = 14,
   BESIDE = 8, // Between a name and what's after it.
-  MARK_GAP = 6,
-  NIGHT = STARTS * 3_600_000; // A day of mine ends some hours after midnight, so what was done in it still counts as today's till then.
+  MARK_GAP = 6;
 const daysTo = (now) =>
   Array.from({ length: DAYS }, (_, i) => {
     const at = new Date(now);
@@ -59,7 +57,7 @@ export function reposIn(days, pushes, now) {
 // one by the lane's name. Of the others a lane has a line of its own only for what's in none of its projects.
 export function standing(days, pushes, needs, agents, now) {
   const working = agents.filter(({ state }) => state !== "idle").map((agent) => ({ agent, project: homeOf(agent) })),
-    since = dayOf(now - NIGHT),
+    since = dayOf(dayFrom(now)),
     dates = daysTo(now),
     pushed = new Map(),
     weeks = new Map(); // By the name in small letters, since the log can have it in others than its folder.

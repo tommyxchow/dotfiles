@@ -39,6 +39,8 @@ import {
   summariesOf,
 } from "../../../../herdr-app/shared/activity.js";
 import { needingDocs } from "../../../../bin/activity.mjs";
+import { theDay as dayName } from "../../../../bin/today.mjs";
+import { STARTS, dayFrom } from "../../../../herdr-app/shared/format.js";
 import { decisionsOf, storiesOf, troubleIn } from "../../../../herdr-app/shared/stories.js";
 import { add, countRules, readKept } from "./kept.mjs";
 import { clock, longStretches, raisedIn, sourceRows, spell, usualReply } from "./sources.mjs";
@@ -106,22 +108,15 @@ const WAITING =
 const WORKER_BRIEF = /^You are \S+, a worker HQ started\b/;
 const MAX_ROWS = 15;
 const STORY_ROWS = 7;
-// When a day starts. By then the night's work has stopped and the next day's hasn't begun.
-const DAY_STARTS = 5;
-export const dayName = (at) => {
-  const day = new Date(at - DAY_STARTS * 3600_000);
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-};
+export { dayName };
 
 // `arg` is the day, like 2026-12-06, or the one `now` is in.
 export function localDay(arg = dayName(Date.now()), now = Date.now()) {
   const start = new Date(`${arg}T00:00:00`);
   // A day past the month's end, like 2026-02-31, rolls over; refuse it.
   if (Number.isNaN(start.getTime()) || start.getDate() !== Number(arg.slice(8, 10))) return null;
-  start.setHours(DAY_STARTS);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  return { since: start.getTime(), until: Math.min(end.getTime(), now) };
+  const since = start.setHours(STARTS, 0, 0, 0);
+  return { since, until: Math.min(dayFrom(since, 1), now) };
 }
 
 // How many things shipping makes a day busy, and how many days back a missed retro is still worth writing.
@@ -1405,7 +1400,7 @@ export function render(data) {
   const lines = [
     `Retro evidence for ${dayName(window.since)}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
     "Claude Code tokens and minutes are whole-session totals; costs come from token-spend.",
-    `Its log: { activity --json ${dayName(window.since)}; activity --json ${dayName(window.since + 86400_000)}; } | jq -c 'select(.at >= ${window.since} and .at < ${window.until})'`,
+    `Its log: { activity --json ${dayName(window.since)}; activity --json ${dayName(dayFrom(window.since, 1))}; } | jq -c 'select(.at >= ${window.since} and .at < ${window.until})'`,
     ...(data.feedback
       ? [
           `Feedback to read: from ${new Date(data.feedback.from).toISOString()} to ${new Date(data.feedback.until).toISOString()}`,

@@ -8,14 +8,14 @@ import { DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { slash } from "./shared/doc-paths.js";
 import { dayOf } from "./shared/activity.js";
 import { hash } from "./shared/markdown.js";
-import { AWAY, OPENED_AWAY, STARTS, awayEdition, linesUnder } from "./shared/today-front.js";
+import { AWAY, OPENED_AWAY, awayEdition, linesUnder } from "./shared/today-front.js";
+import { dayFrom } from "./shared/format.js";
 
 const LIMIT_MS = 20_000,
   EVERY_MS = 5 * 60_000, // How often it's brought up to date while it's on screen,
   AGAIN_MS = 60_000, // and how soon after a try that failed.
   // Longer than gh is ever left alone for (ASK_MS in bin/pulls-today.mjs), since one that's killed can sign you out.
   PULLS_MS = 5 * 60_000;
-const DAY_STARTS = STARTS * 3_600_000;
 const SEEN = "today.seen";
 const OPENED = "today.away", // The away part you opened, and when.
   LEADS_MS = 30 * 60_000; // It leads for this long from then, so a look at something it links to doesn't lose it.
@@ -32,7 +32,7 @@ async function activity(...args) {
 // What it's made of that the log says nothing of: each line of the log writes it again by itself.
 const madeOf = () =>
   JSON.stringify([
-    dayOf(Date.now() - DAY_STARTS),
+    dayOf(dayFrom(Date.now())),
     (shared(NEEDS_DOCS) ?? []).map(({ path }) => path),
     /** @type {any[]} */ (shared(DOC_QUESTIONS) ?? [])
       .filter(({ needs }) => needs)
@@ -107,7 +107,7 @@ export class TodayPage {
       opened = away ? this.openedAt(away, wrote) : null;
     if (!away) return "gone";
     if (opened === null || Date.now() - opened < LEADS_MS) return "leads";
-    return opened - DAY_STARTS >= new Date(Date.now() - DAY_STARTS).setHours(0, 0, 0, 0) ? "part" : "gone";
+    return opened >= dayFrom(Date.now()) ? "part" : "gone";
   }
   // `isUp` is whether it's on screen, and then GitHub is asked now and then too, which no line of the log says anything of.
   // One that couldn't be read, `isLate`, is asked again sooner.

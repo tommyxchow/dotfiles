@@ -15,6 +15,7 @@ import { div } from "gpui-kit";
 import { appHome, checking, home, layout, panes, readTextFile, shared, window as frame, writeTextFile } from "herdr";
 import { focused, setShared } from "./one-read.js";
 import { counting } from "./counted.js";
+import { dayFrom } from "./format.js";
 import { BAR, MOD, pageIn } from "./pages.js";
 import { DOWN, PARTS, PLACES, TOGGLES, partOf } from "./part-names.js";
 import { findNode } from "./sidebar.js";
@@ -62,7 +63,7 @@ export const isCounting = () => !checking() && (own() ? shared(SWITCH) !== "off"
 
 // The day starts at 5am, as the retro's does.
 export const dayOf = (now) => {
-  const at = new Date(now - 5 * 3_600_000),
+  const at = new Date(dayFrom(now)),
     two = (n) => String(n).padStart(2, "0");
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 };

@@ -13,6 +13,7 @@ import {
   filled,
   isWritten,
   pageDay,
+  dayFrom,
   theDay,
   withWords,
   writeDay,
@@ -267,6 +268,33 @@ test("a page HQ wrote by hand keeps its words, and gets the lists", () => {
   assert.match(text, /## Something of its own\n\nKept\./);
   assert.doesNotMatch(text, /The old list|two picks/);
   assert.match(text, /## Being worked on\n\n- Work 1\n/);
+});
+
+test("Today starts at local five even on a short or long night", (t) => {
+  const was = process.env.TZ;
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  t.after(() => {
+    // On Windows deleting TZ alone leaves Node on the last test zone.
+    process.env.TZ = was ?? local;
+    if (was === undefined) delete process.env.TZ;
+  });
+  for (const zone of ["America/Los_Angeles", "Asia/Tokyo"]) {
+    process.env.TZ = zone;
+    for (const [before, day] of [
+      ["2026-03-07", "2026-03-08"],
+      ["2026-10-31", "2026-11-01"],
+    ]) {
+      const start = Date.parse(`${day}T05:00`);
+      for (const minutes of [-30, -1, 0, 30]) {
+        const now = start + minutes * 60_000,
+          expected = minutes < 0 ? before : day;
+        assert.equal(theDay(now), expected, `${zone} ${new Date(now)}`);
+        assert.equal(dayFrom(now), Date.parse(`${expected}T05:00`));
+        assert.notEqual(theDay(dayFrom(now) - 1), expected);
+        assert.equal(theDay(dayFrom(now) - 1), theDay(dayFrom(now, -1)));
+      }
+    }
+  }
 });
 
 test("the next day starts over, at five in the morning", () => {

@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOWN, PANELS, PARTS, PLACES, wordsOf } from "./shared/part-names.js";
+import { dayFrom } from "./shared/format.js";
 
 const MOST = 10,
   OFTEN = 3, // Fewer than this says nothing about a habit.
@@ -21,7 +22,7 @@ const MOST = 10,
 
 // The days up to now, a day being from 5am, as in the files' names.
 export function daysTo(now, many) {
-  const at = new Date(now - 5 * 3_600_000);
+  const at = new Date(dayFrom(now));
   return Array.from({ length: many }, (_, i) => {
     const day = new Date(at.getFullYear(), at.getMonth(), at.getDate() - i),
       two = (n) => String(n).padStart(2, "0");

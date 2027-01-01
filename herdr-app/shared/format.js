@@ -7,6 +7,15 @@
 export const fewOf = (all, most) => (all.length > most + 1 ? all.slice(0, most) : all);
 
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+// Today and retro follow the wall clock. Five elapsed hours after midnight can be 4am or 6am.
+export const STARTS = 5;
+export function dayFrom(now, offset = 0) {
+  const at = new Date(now);
+  const day = at.getDate() + offset - (at.getHours() < STARTS ? 1 : 0);
+  at.setHours(STARTS, 0, 0, 0);
+  return at.setDate(day);
+}
+
 const MONTHS = [
   "January",
   "February",

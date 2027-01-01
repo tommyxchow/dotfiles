@@ -4,10 +4,10 @@
 // The file says the same in plain Markdown, so a phone, a session and a day before it need none of this. A file without it is drawn as any
 // other doc.
 
-import { DAYS, clock, count, daysAgo, longDay } from "./format.js";
+import { DAYS, STARTS, clock, count, dayFrom, daysAgo, longDay } from "./format.js";
 import { hash, imagesIn, plain } from "./markdown.js";
 
-export const STARTS = 5; // The hour a day begins at, as bin/today.mjs and the retro have it.
+export { STARTS };
 const HOUR = 3_600_000;
 export const TOLD = 4; // How many stories it keeps, for a day nobody wrote lines for.
 
@@ -177,7 +177,7 @@ export function partOfDay(at) {
 
 export function leftOff(day, now = Date.now()) {
   const then = new Date(`${day}T12:00`),
-    ago = daysAgo(then, now - STARTS * HOUR);
+    ago = daysAgo(then, dayFrom(now));
   return ago === 1 ? "Yesterday" : `You left off on ${ago < 7 ? DAYS[then.getDay()] : longDay(then)}`;
 }
 
