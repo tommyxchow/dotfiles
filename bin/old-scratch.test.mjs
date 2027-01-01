@@ -18,7 +18,7 @@ import fs, {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import test from "node:test";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { folderOf, oldScratch } from "./old-scratch.mjs";
@@ -161,9 +161,13 @@ test("on a Mac a session's folder has its own id, and a fork's has the first one
 });
 
 test("nothing outside the Temp it was given is looked at, unless it's told where a Mac keeps them", async () => {
-  const { home, chat, run } = place(),
-    mac = join(home, "claude-501"),
-    theirs = write(join(mac, "-Users-me-app", uuid(3), "scratchpad/a.png"));
+  const { home: actual, chat, run } = place(),
+    home = join(tempFolder("alias-"), "home"),
+    temp = join(home, "temp"),
+    mac = join(dirname(home), "claude-501"),
+    theirs = join(mac, "-Users-me-app", uuid(3), "scratchpad/a.png");
+  symlinkSync(actual, home, "junction");
+  write(theirs);
   chat(uuid(1), LATER, join(mac, "-Users-me-app", uuid(1), "scratchpad"));
   const was = Object.getOwnPropertyDescriptor(process, "platform");
   const seen = [],
@@ -171,13 +175,17 @@ test("nothing outside the Temp it was given is looked at, unless it's told where
   fs.readdirSync = (at, ...more) => (seen.push(String(at)), list(at, ...more));
   Object.defineProperty(process, "platform", { ...was, value: "darwin" });
   try {
-    await run({ really: false });
+    const { stopped } = await run({ home, temp, really: false });
+    assert.equal(stopped, "");
   } finally {
     Object.defineProperty(process, "platform", was);
     fs.readdirSync = list;
   }
-  assert.deepEqual([seen.length > 3, seen.filter((at) => !at.startsWith(home)), existsSync(theirs)], [true, [], true]);
-  await run({ mac });
+  // The chat check resolves the home path, like /var becoming /private/var on a Mac.
+  const root = fs.realpathSync(home);
+  const outside = seen.map((at) => fs.realpathSync(at)).filter((at) => at !== root && !at.startsWith(root + sep));
+  assert.deepEqual([seen.length > 3, outside, existsSync(theirs)], [true, [], true]);
+  await run({ home, temp, mac });
   assert.ok(!existsSync(theirs));
 });
 
