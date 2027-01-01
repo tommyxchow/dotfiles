@@ -489,6 +489,8 @@ const UNFILMED = {
       'mods/tc-docs/home-agents.js transition "height"',
       'mods/tc-docs/home-agents.js transition "left"',
       'mods/tc-docs/home-agents.js transition "top"',
+      'mods/tc-docs/home-land.js transition "left"',
+      'mods/tc-docs/home-land.js transition "top"',
       'mods/tc-docs/parade.js transition "left"',
       'mods/tc-side/shipped-card.js transition "top"',
       'mods/tc-side/hills-strip.js transition "left"',

@@ -1030,6 +1030,24 @@ test("whoever swims is in a pond of its own, one of the shore stands beside one,
   }
 });
 
+test("a pond and a shadow go along with whoever they're for, and nothing further down shows past the land as it grows", async () => {
+  const page = await home([
+      agent("one", "working", { animal: "dolphin" }),
+      agent("two", "working", { animal: "wolf" }),
+    ]),
+    land = page.at("agents-land"),
+    walks = (el) => el.calls.filter(([name]) => name === "transition").map(([, [what, how]]) => [what, how]),
+    its = walks(page.at("crew-one-place"));
+  assert.deepEqual(
+    its.map(([what]) => what),
+    ["left", "top"],
+  );
+  const along = findAll(land, (n) => /^(pond-.*-one|shade-two$)/.test(n.elementId ?? ""));
+  assert.equal(along.length, 3, "under it, over it, and the other's shadow");
+  for (const el of along) assert.deepEqual(walks(el), its, el.elementId);
+  assert.ok(land.calls.some(([name]) => name === "overflow_hidden"));
+});
+
 test("rings go out on a pond only from one at work in it, in step with what it does", async () => {
   const { LOOPS } = await import("../../shared/loop-bits.js");
   for (const [state, animal, has] of /** @type {[string, string, boolean][]} */ ([

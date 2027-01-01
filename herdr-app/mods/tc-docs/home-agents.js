@@ -554,7 +554,7 @@ function hillsEnd(view, line, { over, tall }) {
   if (view.rings) view.rings.hills = tall - (over + line.rows[0] + lineOf().top + TALL - FEET + GRASS);
 }
 // `shades` are of whoever stands on it.
-const groundOf = (t, view, room, line, { over, tall, shades = [] }) => {
+const groundOf = (t, view, room, line, { over, tall, shades = [], pace = null }) => {
   const row = lineOf();
   return land(
     t,
@@ -565,7 +565,7 @@ const groundOf = (t, view, room, line, { over, tall, shades = [] }) => {
       w: x + w < room - 2 * AGENT_X ? w : w + 8, // The water at the end goes on toward the land's edge.
       row: line.rows.indexOf(y + TITLE),
     })),
-    { room, tall, shades, open: true },
+    { room, tall, shades, pace, open: true },
   );
 };
 
@@ -713,7 +713,6 @@ export function hqCard(t, view, room, doing) {
   hillsEnd(view, line, { over, tall });
   const isBare = Boolean(view.firstLand) && !view.firstLand.crew.shows; // No shadow, and no moving animal, before who it belongs to.
   // A different layout gets its own land and places. Walking between them crosses names over one another.
-  // Each pond is where its animal goes, and doesn't walk along.
   const wet = line.places.flatMap(({ agent, x, y, w }) => {
       const animal = bodyOf(agent)?.animal,
         kind = waterOf(animal),
@@ -724,7 +723,8 @@ export function hqCard(t, view, room, doing) {
         { key: agent.address, animal, x: at, feet: over + y + row.top + TALL - FEET + (kind === "swims" ? SINKS : 0) },
       ];
     }),
-    water = ponds(t, wet);
+    along = isStill() ? null : pace,
+    water = ponds(t, wet, { pace: along });
   // What each does goes on for as long as its agent does, and holds still while anyone walks.
   const walks = pace !== HELD,
     living = line.places.flatMap(({ agent, x, y, w }) => {
@@ -766,18 +766,24 @@ export function hqCard(t, view, room, doing) {
     .relative()
     .w(room)
     .h(tall)
+    .overflow_hidden() // While it grows, what stands further down isn't over your requests.
     .children(
       groundOf(t, view, room, line, {
         over,
         tall,
+        pace: along,
         // Whoever swims has a pond there instead.
         shades: isBare
           ? []
           : [
-              ...(hq ? [{ x: AGENT_X + HEAD / 2, feet: over + TITLE + row.top + TALL - FEET }] : []),
+              ...(hq ? [{ key: "hq", x: AGENT_X + HEAD / 2, feet: over + TITLE + row.top + TALL - FEET }] : []),
               ...line.places
                 .filter(({ agent }) => waterOf(bodyOf(agent)?.animal) !== "swims")
-                .map(({ x, y, w }) => ({ x: AGENT_X + x + w / 2, feet: over + y + row.top + TALL - FEET })),
+                .map(({ agent, x, y, w }) => ({
+                  key: agent.address,
+                  x: AGENT_X + x + w / 2,
+                  feet: over + y + row.top + TALL - FEET,
+                })),
             ],
       }),
     )
