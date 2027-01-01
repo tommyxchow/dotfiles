@@ -89,12 +89,18 @@ export function changed({ lines, done }, name, fields, where = {}) {
   return { lines: moves ? put(lines.toSpliced(i, 1), line, where) : lines.with(i, line), done };
 }
 export const begun = (its, name, now) => changed(its, name, { started: now, waits: null, why: null });
-export function finished({ lines, done }, name, now) {
+// Once an appointment only HQ has to know of is gone, what waits on its name is all that still says it was private.
+function without(lines, name) {
   const i = at(lines, name),
-    { says } = lines[i];
-  return { lines: lines.toSpliced(i, 1), done: [...done, { name, says, at: now }].slice(-KEPT) };
+    rest = lines.toSpliced(i, 1);
+  if (!lines[i].own) return rest;
+  return rest.map((line) => (line.waits?.job === name ? { ...line, waits: { ...line.waits, own: true } } : line));
 }
-export const dropped = ({ lines, done }, name) => ({ lines: lines.toSpliced(at(lines, name), 1), done });
+export function finished({ lines, done }, name, now) {
+  const { says } = lines[at(lines, name)];
+  return { lines: without(lines, name), done: [...done, { name, says, at: now }].slice(-KEPT) };
+}
+export const dropped = ({ lines, done }, name) => ({ lines: without(lines, name), done });
 
 // ---- what starts next
 
@@ -130,12 +136,14 @@ export function nextUp({ lines }, { night, live }) {
       .flatMap((part) => lines.filter((line) => line.part === part))
       .filter(isQueued),
     told = (line) => ({ ...line, hand: !line.start, screen: screenOf(line) }),
+    isDue = ({ part }) => part === "today" || night,
     { line, hand } = firstOf(
       some
         // One whose name a session still has would be refused, and waits for that to end.
-        .filter((one) => (one.part === "today" || night) && !live?.has(one.name) && isFree(one, lines, live))
+        .filter((one) => isDue(one) && !live?.has(one.name) && isFree(one, lines, live))
         .map(told),
-      lines.filter(({ started }) => started).map(told),
+      // A session can be up a moment before its line says it began, or without it ever saying so.
+      lines.filter((one) => one.started || (some.includes(one) && isDue(one) && live?.has(one.name))).map(told),
     );
   return {
     line: line && lines.find(({ name }) => name === line.name),
@@ -207,7 +215,11 @@ export function workOf({ lines }, { took, away = false, held = false }) {
         id: name,
         says,
         part,
-        ...(waits && { waits: { on: waits.on, ...(isLeft.has(waits.job) ? { never: true } : { job: waits.job }) } }),
+        ...(waits &&
+          // A private one that's over is told to nobody, and nothing waits for it any more.
+          (isLeft.has(waits.job) || !waits.own) && {
+            waits: { on: waits.on, ...(isLeft.has(waits.job) ? { never: true } : { job: waits.job }) },
+          }),
         ...(under && { under }),
         ...(why && { why }),
         ...(start ? { kind: kindOf(start.model, start.effort) } : { hand: true }),

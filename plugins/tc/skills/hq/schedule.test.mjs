@@ -148,16 +148,23 @@ test("a worktree counts as the repo it's from", () => {
 });
 
 test("what only HQ has to know of is told nowhere else", () => {
-  cli("add", "secret-gift", "PRIVATE REMINDER", "--at", "11:59pm", "--own");
-  assert.equal(cli("add", "notes", "The notes are sorted", "--waits-job", "secret-gift").status, 0);
-  const today = readFileSync(join(home, "docs/today/plan.md"), "utf8"),
-    roadmap = readFileSync(ROADMAP, "utf8");
-  for (const text of [today, roadmap]) {
-    assert.match(text, /The notes are sorted/);
-    assert.match(text, /After something else/);
-    assert.doesNotMatch(text, /PRIVATE|secret-gift/);
+  const told = () => {
+    const pages = [join(home, "docs/today/plan.md"), ROADMAP].map((file) => readFileSync(file, "utf8"));
+    for (const text of pages) {
+      assert.match(text, /The notes are sorted/);
+      assert.doesNotMatch(text, /PRIVATE|secret-gift/);
+    }
+    return pages;
+  };
+  for (const end of ["done", "drop"]) {
+    cli("add", "secret-gift", "PRIVATE REMINDER", "--at", "11:59pm", "--own");
+    assert.equal(cli("add", "notes", "The notes are sorted", "--tonight", "--waits-job", "secret-gift").status, 0);
+    for (const text of told()) assert.match(text, /After something else/);
+    assert.match(cli().stdout, /notes: .*After “PRIVATE REMINDER”/, "HQ's own list still says what");
+    cli(end, "secret-gift");
+    told(); // Also once it's over, while what waited for it hasn't begun.
+    cli("drop", "notes");
   }
-  assert.match(cli().stdout, /notes: .*After “PRIVATE REMINDER”/, "HQ's own list still says what");
 });
 
 test("commands at the same time all count", async () => {

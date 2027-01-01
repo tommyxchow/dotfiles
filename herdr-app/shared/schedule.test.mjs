@@ -3,16 +3,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY,
+  PARTS,
   added,
   aheadOf,
   begun,
   changed,
   comingOf,
+  dropped,
   finished,
   nextUp,
   roadmapWith,
   scheduleIn,
   timeOf,
+  workOf,
 } from "./schedule.js";
 
 const at = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute).getTime();
@@ -91,6 +94,26 @@ test("one that runs alone has its screen to itself, and keeps its turn", () => {
   // HQ starts this one itself, so nothing takes the screen before it.
   const hand = next(work("hand", { alone: true }), work("later", on("/shop")));
   assert.deepEqual([hand.line, hand.hand], [null, "hand"]);
+  // A session that's up before its line says it began has the screen already.
+  const up = (...lines) => nextUp(list(...lines), { night: false, live: new Set(["going"]) }).line;
+  assert.equal(up(work("going", { ...on("/shop"), alone: true }), work("later", on("/shop"))), null);
+  assert.equal(up(work("going", on("/shop")), alone), null);
+  // One that isn't due, or an appointment named like a session, holds nothing.
+  assert.equal(
+    up(work("going", { ...on("/shop"), alone: true, part: "later" }), work("later", on("/shop"))).name,
+    "later",
+  );
+  assert.equal(up({ name: "going", says: "Look at it", at: 5 }, alone).name, "alone");
+  // What waits for a session still does once an appointment of that name is over.
+  const over = finished(
+    list(
+      { name: "going", says: "Look at it", at: 5 },
+      work("tax", { ...on("/shop"), waits: { on: "job", job: "going" } }),
+    ),
+    "going",
+    6,
+  );
+  assert.equal(nextUp(over, { night: false, live: new Set(["going"]) }).line, null);
 });
 
 // A made-up few days: sessions start, end and pause, HQ moves lines and adds a follow-up under a name that still runs.
@@ -208,4 +231,42 @@ test("the Roadmap's lists are written between their comments and nothing else is
   ])
     assert.match(roadmapWith(text, its, at(15)), /Mine\.\n\n<!-- schedule times -->\n\n\| Time/);
   assert.equal(finished(its, "cart", at(16)).done[0].says, "A | B");
+});
+
+// Anyone can read a page, and a line's end or a wait on it once let a name out.
+test("over random changes, what only HQ has to know of never reaches a page", () => {
+  const roadmap = ["work", "times"].map((what) => `<!-- schedule ${what} -->\n<!-- schedule end -->`).join("\n\n"),
+    now = at(12);
+  assert.match(roadmapWith(roadmap, list(work("cart")), now), /Do cart/, "the blocks are the Roadmap's own");
+  let waited = 0;
+  for (let seed = 1; seed <= 100; seed++) {
+    let n = seed,
+      its = EMPTY;
+    const random = (most) => (n = (n * 48_271) % 2_147_483_647) % most;
+    for (let step = 0; step < 80; step++) {
+      const other = its.lines[random(its.lines.length || 1)]?.name,
+        when = { at: now + (random(9) - 2) * 600_000, ...(!random(3) && { every: "day" }) },
+        waits = { on: "job", job: other },
+        what = random(8);
+      if (what < 3 || !other)
+        its = random(3)
+          ? added(its, work(`job-${step}`, { part: PARTS[random(3)], ...(other && random(3) && { waits }) }), {
+              first: !random(3),
+            })
+          : added(its, { name: `secret-${step}`, says: `PRIVATE ${step}`, ...when, own: true });
+      else if (what === 3) its = finished(its, other, now);
+      else if (what === 4) its = dropped(its, other);
+      else if (what === 5) its = begun(its, other, now);
+      else its = changed(its, other, other.startsWith("job") ? { waits } : { says: `PRIVATE again ${step}`, ...when });
+      waited += its.lines.filter(({ waits }) => waits?.job.startsWith("secret")).length;
+      const told = [
+        workOf(its, { took: {} }),
+        comingOf(its, { now }),
+        aheadOf(its, { now, midnight: at(0, 0, 23) }),
+        roadmapWith(roadmap, its, now),
+      ];
+      assert.doesNotMatch(JSON.stringify(told), /secret|PRIVATE/, `seed ${seed}, step ${step}`);
+    }
+  }
+  assert.ok(waited > 1000, "some wait on a private one, or this looks at nothing");
 });

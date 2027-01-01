@@ -144,6 +144,11 @@ test("one that runs alone has its screen to itself, in its turn", () => {
   assert.equal(its.two, now + 100 * MINUTE);
   assert.equal(its.later, now + 160 * MINUTE, "it doesn't pass one that waits for the screen");
   assert.deepEqual([its.other, its.none], [now, now]);
+  // A session that has the name of one that's due holds the screen of it until it ends, as in `schedule.mjs run`.
+  const up = [{ id: "nav", says: "", since: now - 20 * MINUTE }],
+    held = (...some) => from(rowsOf(some, up, now));
+  assert.equal(held(line("nav", onScreen({ alone: true })), line("tax", onScreen())).tax, now + 100 * MINUTE);
+  assert.ok(held(line("nav", onScreen()), line("solo", onScreen({ alone: true }))).solo > now);
   // HQ starts this one once a worker ends, and until then nothing takes its screen either.
   const hand = from(
     rowsOf(
