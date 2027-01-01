@@ -62,10 +62,11 @@ async function foot({
   vitals = null,
   parts = {},
   left = [],
+  consoles,
   ended = [],
   ends = (which) => which,
   // What was found the last time, which the card is as tall as.
-  localStorage = { leftovers: String(left.length), "leftovers-ended": JSON.stringify(ended) },
+  localStorage = { leftovers: String(left.length + (consoles ? 1 : 0)), "leftovers-ended": JSON.stringify(ended) },
   ...state
 } = {}) {
   const every = [],
@@ -101,7 +102,7 @@ async function foot({
       if (path.endsWith("/token-spend")) return says({ at: Date.now(), total: 0, by: {}, others: [] }); // spent.test.mjs has it.
       if (path.endsWith("/leftovers.mjs")) {
         ran.push([what, ...args]);
-        return says(what === "end" ? ends(JSON.parse(args[1])) : { left, ended });
+        return says(what === "end" ? ends(JSON.parse(args[1])) : { left, ended, consoles });
       }
       ran.push([what, ...args]);
       // What finish.mjs says of each session it's asked about, null being done.
@@ -979,6 +980,28 @@ test("a leftover program says what it is, for how long and how much, and ends on
   draw();
   at("ring-computer").handlers.on_click({}, cx);
   assert.deepEqual(rows(), ["jqherdr-app20m0.4 MB"], "gone the next time it opens");
+});
+
+test("the computer card warns about Windows consoles even with nothing to end, and End all skips them", async () => {
+  const empty = await foot({ consoles: 51 });
+  await empty.card();
+  assert.match(text(empty.at("ring-computer-inside")), /Leftover programs51 hidden terminals open$/);
+  assert.equal(empty.at("leftover-all"), null);
+
+  const left = [7, 8].map((pid) => ({ pid, at: Date.now(), what: "vite", folder: "shop", bytes: 1000 }));
+  const { at, card, cx, side, ran } = await foot({ left, consoles: 1234, localStorage: {} });
+  await card();
+  assert.match(text(at("ring-computer-inside")), /1,234 hidden terminals open/);
+  assert.equal(at("leftover-all"), null);
+  at("leftovers-more").handlers.on_click({}, cx);
+  assert.match(text(at("ring-computer-inside")), /1,234 hidden terminals open/);
+  at("leftover-all").handlers.on_click({}, cx);
+  side.usage.leftovers.twice.armed.at -= 1000;
+  at("leftover-all").handlers.on_click({}, cx);
+  assert.deepEqual(
+    JSON.parse(ran.find(([what]) => what === "end")[2]).map(({ pid }) => pid),
+    [7, 8],
+  );
 });
 
 test("one that wouldn't end, or that turned out to be somebody's, says it still runs", async () => {

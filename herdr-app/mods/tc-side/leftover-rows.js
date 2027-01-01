@@ -11,7 +11,7 @@ import { LINE_PX, line } from "./parts.js";
 import { hung, iconButton, shortButton, textButton } from "./shared/buttons.js";
 import { Twice } from "./shared/close-twice.js";
 import { figures } from "./shared/figures.js";
-import { duration } from "./shared/format.js";
+import { duration, thousands } from "./shared/format.js";
 import { CARD_ROOM } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { buttonSide, distance, ROW, TEXT } from "./shared/look.js";
@@ -27,6 +27,7 @@ const COUNT = "leftovers",
   ALL = "all";
 
 const keyOf = ({ pid, at }) => `${pid}-${at}`;
+const roomFor = (all, consoles) => all.length + (consoles ? 1 : 0);
 
 // Why it's still there: somebody uses it, it may be a job that's at work, or its half hour isn't over. How old it is, when none of
 // them could be told.
@@ -88,10 +89,10 @@ export class LeftoverRows {
     cx.spawn(async (cx) => {
       const said = await this.run("sweep", [this.live()], LOOK_MS);
       this.looking = false;
-      this.found = { at: Date.now(), all: said?.left ?? null };
+      this.found = { at: Date.now(), all: said?.left ?? null, consoles: said?.consoles };
       if (said) {
         this.ended = said.ended;
-        localStorage.setItem(COUNT, String(said.left.length));
+        localStorage.setItem(COUNT, String(roomFor(said.left, said.consoles)));
         localStorage.setItem(ENDED, JSON.stringify(said.ended));
       }
       cx.notify();
@@ -134,14 +135,15 @@ export class LeftoverRows {
   // to be more, the last row says how many and shows them on a press, since the card grows upward and would move all that's in it.
   draw(t, now) {
     const all = this.found?.all ?? [],
+      consoles = this.found?.consoles,
       last = Number(localStorage.getItem(COUNT) ?? 0),
-      rows = Math.max(1, this.cards.asOpened(this.id, "leftover-room", this.found ? all.length : last)),
-      shows = this.whole || all.length <= rows ? all : all.slice(0, rows - 1),
+      needed = roomFor(all, consoles),
+      rows = Math.max(1, this.cards.asOpened(this.id, "leftover-room", this.found ? needed : last)),
+      // The warning shares the last row with Show more, so nothing moves when the count arrives.
+      shows = this.whole || needed <= rows ? all : all.slice(0, rows - 1),
+      more = shows.length < all.length,
       // Those that would be a loss are only ended one by one, and none is ended with the rest while it doesn't show.
-      left =
-        shows.length < all.length
-          ? []
-          : all.filter((one) => one.ends !== null && !one.maybe && !this.went.has(keyOf(one)));
+      left = more ? [] : all.filter((one) => one.ends !== null && !one.maybe && !this.went.has(keyOf(one)));
     if (t.motion?.cx) this.wait.look(Boolean(this.found), t.motion.cx);
     return v_flex()
       .child(
@@ -161,7 +163,7 @@ export class LeftoverRows {
               v_flex()
                 .min_h(rows * ROW)
                 .children(
-                  all.length
+                  needed
                     ? shows.map((one) => this.row(t, one, now))
                     : [
                         h_flex()
@@ -172,31 +174,7 @@ export class LeftoverRows {
                           .child(!this.found ? "" : this.found.all ? "None" : "Couldn't look for any"),
                       ],
                 )
-                .children(
-                  shows.length < all.length
-                    ? [
-                        h_flex()
-                          .h(ROW)
-                          .px(distance.side)
-                          .items_center()
-                          .child(
-                            hung(
-                              textButton(
-                                "leftovers-more",
-                                shows.length ? `Show ${all.length - shows.length} more` : `Show ${all.length}`,
-                                t,
-                                (cx) => {
-                                  this.whole = true;
-                                  cx.notify();
-                                },
-                                null,
-                                true,
-                              ),
-                            ),
-                          ),
-                      ]
-                    : [],
-                ),
+                .children(consoles || more ? [this.lastRow(t, consoles, shows.length, all.length)] : []),
               (come) =>
                 barRows(
                   t,
@@ -208,6 +186,23 @@ export class LeftoverRows {
           ),
       )
       .children(this.endedToday(t, now));
+  }
+  lastRow(t, consoles, shown, total) {
+    const row = h_flex().h(ROW).px(distance.side).items_center().justify_between();
+    if (consoles)
+      row.child(
+        div()
+          .text_color(t.nearly_full_words)
+          .child(`${thousands(consoles)} hidden terminals open`),
+      );
+    if (shown === total) return row;
+    const show = (cx) => {
+      this.whole = true;
+      cx.notify();
+    };
+    return row.child(
+      hung(textButton("leftovers-more", shown ? `Show ${total - shown} more` : `Show ${total}`, t, show, null, true)),
+    );
   }
   // "3 ended by themselves today", and under it which, as many as fit whole.
   endedToday(t, now) {

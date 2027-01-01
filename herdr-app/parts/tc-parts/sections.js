@@ -2206,6 +2206,7 @@ const WORKERS = {
           one.leftovers.found = { at: now, all: [] };
         }
         // Three are left where its last opening had room for two.
+        high.leftovers.found.consoles = 120;
         high.leftovers.found.all = ["vite", LONG, "jq"].map((what, i) => ({
           pid: i + 1,
           at: now - (i + 1) * 3_600_000,

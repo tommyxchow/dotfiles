@@ -3,8 +3,8 @@
 //
 //   node leftovers.mjs list <live>         [{ pid, at, what, folder, bytes }]
 //   node leftovers.mjs end <live> <which>  ends those of `which` ([{ pid, at }]) that it would still list, and says which are gone
-//   node leftovers.mjs sweep <live>        ends by itself what has been one for LEFT_MS, and says { left, ended }: the same list
-//                                          after that, and what ended by itself today
+//   node leftovers.mjs sweep <live>        ends by itself what has been one for LEFT_MS, and says { left, ended, consoles? }:
+//                                          the list after that, what ended today and any unusually high console count
 //
 // `live` is the terminals that are up, as [[address, folder]]. What's listed gets ended on a press, so it lists only what it can
 // prove, and leaves out whatever it can't tell. Never by a name alone. A program carries its session's marks in its own
@@ -127,6 +127,14 @@ export const readWindows = (text) =>
           },
         ];
   });
+
+// One per console, without its conhost partner. A high count alone says nothing about who can safely end one.
+export function manyConsoles(programs) {
+  let count = 0;
+  for (const { name, command } of programs)
+    if (/^openconsole$/i.test(name) && /\s-Embedding\s*$/i.test(command)) count++;
+  return count > 50 ? count : undefined;
+}
 
 // macOS adds the environment to the end of the command line, for the person's own programs. What it holds back, and what it adds
 // nothing for, can't be told. `commands` is the same list without it, so an argument is never taken for a mark.
@@ -717,15 +725,19 @@ export function starterOf(
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  let consoles;
   const [what, live, which] = process.argv.slice(2),
-    look = async (up = JSON.parse(live), { programs, ...more } = {}) =>
-      leftovers(programs ?? (await programsNow()), up, {
+    look = async (up = JSON.parse(live), { programs, ...more } = {}) => {
+      programs ??= await programsNow();
+      if (what === "sweep") consoles = manyConsoles(programs);
+      return leftovers(programs, up, {
         own: process.env.HC_SESSION ?? "",
         // It's run from its copy in there: <home>/mods/tc-side.
         appHome: process.env.HERDR_APP_HOME || dirname(dirname(dirname(fileURLToPath(import.meta.url)))),
         starter: starterOf,
         ...more,
-      }),
+      });
+    },
     // The sidebar's list of terminals can be a moment old, so Herdr is asked as well, and with no answer nothing ends.
     lookHard = async () => {
       const up = JSON.parse(await run("hc", ["ls", "--json"]))
@@ -753,7 +765,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       const left = (await look()).map((one) => ({ ...one, ...(one.near ? { ends: null } : { maybe: !one.rests }) }));
       return { left, ended: endedToday(readLog()) };
     });
-    said = { left: bare(left), ended };
+    said = { left: bare(left), ended, consoles };
   } else said = bare(await look());
   process.stdout.write(JSON.stringify(said));
 }

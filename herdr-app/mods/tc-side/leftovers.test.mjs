@@ -16,6 +16,7 @@ import {
   isListening,
   isServing,
   leftovers,
+  manyConsoles,
   named,
   programsNow,
   readFolders,
@@ -332,6 +333,24 @@ test("Windows' list, with folders that have spaces and marks that couldn't be re
       { pid: 4, from: 0, at: 0, bytes: 1, work: 0, name: "System", folder: "", command: "", marks: null },
     ],
   );
+});
+
+test("over 50 embedded Windows consoles are counted once each and never offered for ending", () => {
+  const windows = readWindows(
+    Array.from(
+      { length: 51 },
+      (_, i) =>
+        `${900 + i}\t400\t${NOW}\t2048\t70\tOpenConsole.exe\t\t"C:\\Program Files\\OpenConsole.exe" -Embedding\t?`,
+    ).join("\r\n"),
+  );
+  const others = [
+    program(801, { name: "OpenConsole", command: "OpenConsole.exe --headless" }),
+    program(802, { name: "conhost", command: "conhost.exe 0x4" }),
+    program(803, { name: "other", command: "other.exe -Embedding" }),
+  ];
+  assert.equal(manyConsoles([...windows.slice(1), ...others]), undefined);
+  assert.equal(manyConsoles([...windows, ...others]), 51);
+  assert.deepEqual(find(windows), []);
 });
 
 test("macOS' list takes marks from the environment alone, never from an argument, and none where it's held back", () => {
