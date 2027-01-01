@@ -680,6 +680,7 @@ export class ImageView {
       send = null,
       sendWide = 0,
       line: said = null,
+      lineAt = null,
     } = {},
   ) {
     const { among } = this;
@@ -1027,7 +1028,24 @@ export class ImageView {
               ),
           ),
         )
-        .when(Boolean(said && !(written && !written.at)), (e) =>
+        // A thread on a mark belongs beside it, just like the box it was written in.
+        .when(Boolean(said && lineAt && view), (e) =>
+          e.child(
+            this.beside(
+              t,
+              view,
+              {
+                id: "zoomed-said",
+                at: lineAt,
+                width: SAID,
+                draw: () => div().rounded(box).border_1().border_color(rim).bg(t.popover).child(said),
+              },
+              room,
+              quiet,
+            ),
+          ),
+        )
+        .when(Boolean(said && !lineAt && !(written && !written.at)), (e) =>
           e.child(
             div()
               .absolute()
@@ -1328,9 +1346,9 @@ export class ImageView {
   }
   // A pin's box, beside it and clear of the bar, and of the close button where it reaches that. How tall it is says Herdr once it has drawn it.
   // It's out of the way while something is drawn or moved, and still there, so what's typed in it goes on.
-  beside(t, view, { id, at, draw, keys = null }, room, quiet) {
+  beside(t, view, { id, at, draw, keys = null, width = PIN_BOX }, room, quiet) {
     const { x, y, left: toLeft = false } = spotOn(at, this.size),
-      wide = Math.min(PIN_BOX, room.width - 2 * EDGE),
+      wide = Math.min(width, room.width - 2 * EDGE),
       pin = { x: view.x + x * view.scale, y: view.y + y * view.scale, left: toLeft },
       areaOf = (spot) => (spot.area ? this.onScreen(spot, view) : null);
     const spot = (top, area) =>

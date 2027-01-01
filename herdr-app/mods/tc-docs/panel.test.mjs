@@ -9216,7 +9216,7 @@ test("a still opens ready for a comment, with a failure's words in the box, and 
 });
 
 // A still of the window as the button opens it, in a copy of Docs of its own. `reload` is what an update of the panel does.
-async function stillUp(panes = [], isQuestion = false) {
+async function stillUp(panes = [], isQuestion = false, history = null, prepare = null) {
   for (const kept of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) kept.box = kept.left = null; // An earlier test's.
   const { showPicture, showStill, shutPicture } = await loadMod("../shared/ask-picture.js"),
     { commentsOn } = await loadMod("../shared/doc-comments.js"),
@@ -9224,7 +9224,9 @@ async function stillUp(panes = [], isQuestion = false) {
     size = { width: 2000, height: 1000 },
     { cx, docs } = await open(
       {
-        "looks.md": "# Looks\n\nVerdict: good, nothing for you.\n\n![New](two.png)\n\nBetween.\n\n![Old](one.png)\n",
+        "looks.md":
+          "# Looks\n\nVerdict: good, nothing for you.\n\n![New](two.png)\n\nBetween.\n\n![Old](one.png)\n" +
+          (history ? "\n## Skipped\n\n![Empty](empty.png)\n\n## Earlier\n\n![Older](older.png)\n" : ""),
       },
       { focused: { tab: "t1", pane: "p1" }, panes },
     );
@@ -9237,13 +9239,14 @@ async function stillUp(panes = [], isQuestion = false) {
     },
     is_focused: () => false,
   });
+  prepare?.(docs.docs[0]);
   if (isQuestion)
     showPicture(
       "hq 7",
       { left: 0 },
       { doc: { key }, index: docs.docs[0].blocks.findIndex(({ src }) => src === "two.png") },
     );
-  else showStill(key, { src: "two.png", copy: "docs-ready/two.png", size });
+  else showStill(key, { src: "two.png", copy: "docs-ready/two.png", size, history });
   const [, spec] = host.ran.findLast(([name]) => name === "openOverlay"),
     overlay = `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}`,
     tick = (page) => {
@@ -9270,13 +9273,15 @@ async function stillUp(panes = [], isQuestion = false) {
         tick(page);
         assert.ok(!page.wasTyping.to, "the letters wait for its picture, since a box that isn't drawn gets none");
       }
-      for (const name of ["one", "two"])
+      for (const name of ["one", "two", ...(history ? ["older", "empty"] : [])]) {
+        page.wholes.set(`docs-ready/${name}.png`, {});
         page.images.set(`${key}|${name}.png`, {
           hash: page.docs?.[0].hash,
           path: `docs-ready/${name}.png`,
           size,
           reading: false,
         });
+      }
       tick(page);
       return page;
     };
@@ -9307,6 +9312,114 @@ async function stillUp(panes = [], isQuestion = false) {
     shut: () => shutPicture(false),
   };
 }
+test("the still arrows visit each commented picture with its own words and answer, skipping empty looks", async () => {
+  const { page, cx, tick, shut } = await stillUp([], false, ["one.png", "older.png"]),
+    { anchorOf } = await loadMod("tc-docs/comment-store.js"),
+    { keepComments } = await loadMod("../shared/doc-comments.js"),
+    { addReply } = await loadMod("../shared/doc-threads.js"),
+    doc = page.doc(),
+    list = ["one", "older"].map((id, i) => {
+      const src = `${id}.png`,
+        on = anchorOf(
+          doc,
+          doc.blocks.findIndex((b) => b.src === src),
+        );
+      if (i) on.spot = { area: [880, 840, 990, 960], shape: "box", of: [2000, 1000], src };
+      return { id, on, text: `Comment ${id}`, sent: Date.now() - 5000, at: Date.now() - 6000 };
+    });
+  keepComments(doc, { list });
+  for (const { id } of list) addReply(id, { by: { address: "t1", name: "HQ", app: null }, text: `Answer ${id}` });
+  const draw = () => page.render(cx);
+  assert.equal(text(find(draw(), "zoomed-at")), "1 of 3");
+  for (const [arrow, position, name] of [
+    ["next", 2, "one"],
+    ["next", 3, "older"],
+    ["prev", 2, "one"],
+  ]) {
+    click(find(draw(), `zoomed-${arrow}`), cx);
+    tick(page);
+    const tree = draw();
+    assert.equal(text(find(tree, "zoomed-at")), `${position} of 3`);
+    assert.equal(page.zoomed.src, `${name}.png`);
+    assert.ok(text(tree).includes(`Comment ${name}`), text(tree));
+    assert.ok(text(tree).includes(`Answer ${name}`), text(tree));
+    assert.ok(!text(tree).includes(`Answer ${name === "one" ? "older" : "one"}`));
+    if (name === "older") {
+      const card = find(tree, "zoomed-said"),
+        area = page.zoomed.onScreen(list[1].on.spot, page.zoomed.shown());
+      assert.ok(
+        style(card, "left") >= area.x + area.wide ||
+          style(card, "left") + style(card, "w") <= area.x ||
+          style(card, "top") + page.zoomed.boxTall <= area.y,
+        "the thread leaves the marked area visible",
+      );
+    }
+  }
+  shut();
+});
+
+test("only answers in view for two consecutive looks count as seen on a still", async () => {
+  const { page, cx, tick, steps, shut } = await stillUp([], false, ["one.png"]),
+    { anchorOf } = await loadMod("tc-docs/comment-store.js"),
+    { keepComments } = await loadMod("../shared/doc-comments.js"),
+    { addReply, answersOn } = await loadMod("../shared/doc-threads.js"),
+    doc = page.doc(),
+    on = anchorOf(
+      doc,
+      doc.blocks.findIndex((b) => b.src === "one.png"),
+    ),
+    list = ["first", "below"].map((id) => ({ id, on, text: `Comment ${id}`, sent: Date.now() - 5000 }));
+  keepComments(doc, { list });
+  for (const { id } of list) addReply(id, { by: { address: "t1", name: "HQ" }, text: `Answer ${id}` });
+  steps(page);
+  const line = find(page.render(cx), "zoomed-said");
+  assert.match(text(line), /Answer first.*Answer below/);
+  const scroll = style(kids(line)[0], "track_scroll");
+  for (const row of kids(kids(line)[0])) row.handlers.on_size_change?.({ width: 400, height: 180 }, cx);
+  if (scroll) Object.assign(scroll, { viewport: 200, content: 360 });
+  const seen = () => list.map(({ id }) => answersOn(id).seen);
+  tick(page);
+  assert.deepEqual(seen(), [0, 0]);
+  host.state.window.active = false;
+  tick(page);
+  host.state.window.active = true;
+  tick(page);
+  assert.deepEqual(seen(), [0, 0]);
+  tick(page);
+  assert.deepEqual(seen(), [1, 0]);
+  scroll.y = 160;
+  tick(page);
+  assert.deepEqual(seen(), [1, 0]);
+  tick(page);
+  assert.deepEqual(seen(), [1, 1]);
+  shut();
+});
+
+test("the still arrows show the heading's comment and the new picture's own comment on return", async () => {
+  const { anchorOf } = await loadMod("tc-docs/comment-store.js"),
+    { keepComments } = await loadMod("../shared/doc-comments.js"),
+    { page, cx, tick, types, shut } = await stillUp([], false, ["Earlier"], (doc) => {
+      const on = anchorOf(
+        doc,
+        doc.blocks.findIndex((b) => b.kind === "h2" && b.text === "Earlier"),
+      );
+      keepComments(doc, { list: [{ id: "heading", on, text: "On the heading" }] });
+    });
+  types(page, "On the new picture");
+  page.comments.add(page.doc());
+  for (const [arrow, words, other] of [
+    ["next", "On the heading", "On the new picture"],
+    ["prev", "On the new picture", "On the heading"],
+  ]) {
+    click(find(page.render(cx), `zoomed-${arrow}`), cx);
+    tick(page);
+    const shown = text(find(page.render(cx), "zoomed-said"));
+    assert.ok(shown.includes(words), `expected ${words}, saw ${shown}`);
+    assert.ok(!shown.includes(other));
+  }
+  shut();
+});
+
 const AREA = { area: [200, 100, 600, 300], shape: "box" },
   OTHER = { area: [900, 500, 1200, 700], shape: "box" };
 

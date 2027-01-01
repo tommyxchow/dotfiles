@@ -337,7 +337,7 @@ import {
   openOn,
   unsentOn,
 } from "./shared/doc-comments.js";
-import { addReply, answersOn, markSeen, nameReplies, replyIn } from "./shared/doc-threads.js";
+import { addReply, answersOn, markSeen, nameReplies, replyIn, signedBy } from "./shared/doc-threads.js";
 import { setWords } from "./shared/caret-in-sight.js";
 import { BUBBLE } from "./shared/comments.js";
 import { INSET as CONTROLS_INSET, Clips, LIFT, atFoot } from "./clip.js";
@@ -1324,6 +1324,7 @@ export default class Docs extends View {
       }
     }
     if (this.onlyPicture?.still) {
+      this.stillScroll = ScrollHandle.new();
       this.docs = null; // The list has its doc from before this still.
       this.askedAt = Date.now();
       cx.spawn((cx) => this.openStill(cx));
@@ -11605,7 +11606,10 @@ export default class Docs extends View {
     }
     this.typeOnPicture(cx);
     if (this.tickComments(doc)) cx.notify();
-    if (this.onlyPicture.still) this.sayStand();
+    if (this.onlyPicture.still) {
+      this.sayStand();
+      this.seeStillReplies(this.zoomed, menu);
+    }
     sayUnsent(
       this.comments.waiting(doc).some(({ on, text }) => on.kind === "image" && text.trim()) ||
         (this.writesOn(this.zoomed) && this.comments.input.value().trim() !== "") ||
@@ -11626,6 +11630,7 @@ export default class Docs extends View {
     this.freeKeys();
   }
   alonePicture(t, cx) {
+    this.shownThreads = null;
     // Herdr sizes the window to its content. Keep the keyboard but leave no area to catch a click.
     if (this.escapeClose && !this.answers.busy)
       return div()
@@ -11773,6 +11778,11 @@ export default class Docs extends View {
         positions = new Map();
       for (const i of picturesOf(blocks)) {
         const block = blocks[i];
+        const still = this.onlyPicture?.still;
+        if (still?.history && block.src !== still.src && !still.history.includes(block.src)) {
+          const heading = this.sectionOf(doc, i);
+          if (!heading || !still.history.includes(heading) || !this.wordsOnStill(doc, i).length) continue;
+        }
         const group = block.side && doc.blocks === blocks && groupAt(doc, i);
         if (!group || i === group.first || !this.isPair(doc, group)) all.push({ index: i, block });
         positions.set(i, all.length - 1);
@@ -12094,6 +12104,7 @@ export default class Docs extends View {
       },
       send: this.answers.sendOver(t, doc, Boolean(open), () => this.mayGoAlong(doc)),
       sendWide: sendsTo(doc).address ? SEND_OVER : COPY_OVER,
+      lineAt: this.onlyPicture?.still && !gone && !failed && pins.length === 1 ? pins[0].spot : null,
       line: gone
         ? comments.gone(t, doc, gone, true)
         : failed
@@ -12104,8 +12115,86 @@ export default class Docs extends View {
               .text_size(TEXT_PX)
               .text_color(t.foreground)
               .child(withSign(t, div().child(failed)))
-          : null,
+          : this.stillComments(t, view, doc, index),
     };
+  }
+  // Each capture has its own section. Two taken a second apart can share a
+  // heading, so use the comment's actual place for words beside the picture.
+  wordsOnStill(doc, index) {
+    const { blocks } = doc,
+      src = blocks[index].src;
+    let start = index,
+      end = index + 1;
+    while (start > 0 && blocks[start].kind !== "h2") start--;
+    while (end < blocks.length && blocks[end].kind !== "h2") end++;
+    return this.comments.all(doc).filter(({ on, text }) => {
+      if (!text.trim()) return false;
+      if (on.spot?.src) return on.spot.src === src;
+      const at = placeOf(doc, on).index;
+      if (on.kind === "image") return at === index && on.text.includes(`(${src})`);
+      return blocks[start].kind === "h2" && at >= start && at < end;
+    });
+  }
+  // Like seeReplies, count the end of a thread only after two looks in view.
+  // A new answer between looks needs two looks of its own.
+  seeStillReplies(view, menu) {
+    const shown = this.shownThreads,
+      up = new Map(),
+      seen = [];
+    if (shown?.view === view && view && !menu && window()?.active !== false && window()?.visible !== false) {
+      const y = this.stillScroll.offset().y,
+        bottom = y + this.stillScroll.viewport_size().height;
+      let end = 0;
+      for (const { id, replies } of shown.rows) {
+        const height = view.threadHeights.get(id);
+        if (!height) break;
+        end += height;
+        if (end > bottom) break;
+        if (end <= y || replies.length <= answersOn(id).seen) continue;
+        up.set(id, replies.length);
+        if (view.sawThreads?.get(id) === replies.length) seen.push({ had: { [id]: replies.length } });
+      }
+    }
+    if (view) view.sawThreads = up;
+    if (seen.length) this.comments.sawReplies(seen);
+  }
+  // In the still viewer there's no page below the picture to read the thread on.
+  // Leave its editor, undo and send errors the space first.
+  stillComments(t, view, doc, index) {
+    if (!this.onlyPicture?.still || this.writesOn(view)) return null;
+    const here = this.wordsOnStill(doc, index);
+    if (!here.length) return null;
+    const rows = here.map(({ id, text }) => ({ id, text, replies: this.comments.repliesTo(id) }));
+    this.shownThreads = { view, rows };
+    view.threadHeights ??= new Map();
+    return v_flex()
+      .id(`still-comments-${index}`)
+      .max_h(this.height / 3)
+      .overflow_y_scroll()
+      .track_scroll(this.stillScroll)
+      .on_scroll_wheel((_e, cx) => cx.stop_propagation())
+      .text_size(TEXT_PX)
+      .text_color(t.foreground)
+      .children(
+        rows.map(({ id, text, replies }) =>
+          v_flex()
+            .id(`still-thread-${id}`)
+            .on_size_change(({ height }) => view.threadHeights.set(id, height / (settings().zoom ?? 1)))
+            .flex_none()
+            .px(12)
+            .py(8)
+            .gap(6)
+            .child(div().child(text))
+            .children(
+              replies.map(({ by, text }) =>
+                v_flex()
+                  .gap(2)
+                  .child(div().text_color(t.muted).child(signedBy(by)))
+                  .child(div().child(text)),
+              ),
+            ),
+        ),
+      );
   }
   // The picture a spot is on, as it's on screen.
   seenOn(view, { doc, index }, spot, was = null) {
@@ -12482,6 +12571,12 @@ export default class Docs extends View {
     const to = this.marking.on && this.marking.shape === "box" && this.commentedAt(this.zoomed);
     const last = to && this.comments.lastOn(to.doc, to.index);
     if (!to || (last && this.comments.isAdded(to.doc, last))) return;
+    if (
+      this.onlyPicture?.still &&
+      !last &&
+      (this.comments.pinsOn(to.doc, to.index).length || this.wordsOnStill(to.doc, to.index).length)
+    )
+      return;
     this.writeAll(this.zoomed, to, cx);
     if (typed) this.comments.focused = true; // It's the same text box, which never lost the keyboard, so Herdr doesn't say that it has it.
   }

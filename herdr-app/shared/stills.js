@@ -215,7 +215,11 @@ export async function takeStill(failure = null) {
         "The new picture is kept, but not open",
       );
     closeCard(); // A failure's, which is in the still and would lie over it.
-    showStill(STILLS, still, failure && `${failure}\n`);
+    // The doc also holds recent looks without comments. Skip them in the viewer.
+    const history = saidOnStills()
+      .filter(([name, needed, recent]) => name && (needed || recent))
+      .map(([name]) => name);
+    showStill(STILLS, { ...still, history }, failure && `${failure}\n`);
     // Old ones go only now, by a second look: you can have written on one while this was taken. It's still this one's turn, since two programs
     // that write the doc at once would lose one's still.
     now.since = turn = Date.now();

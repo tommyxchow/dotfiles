@@ -12,12 +12,13 @@
 // `herdr-app shot` is Herdr's own picture of its window, so it needs no screen capture, and nothing here leaves this computer.
 
 import { execFile } from "node:child_process";
-import { copyFile, link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
+import { noteIn } from "../tc-docs/close-up.mjs";
 import { idOf } from "../tc-docs/picture-id.mjs";
 
 const DAY_MS = 86_400_000;
@@ -90,6 +91,7 @@ export function freeOf(stills, said, now) {
   if (said.some(([name, isNeeded]) => isNeeded && !NAME.test(name ?? ""))) return [];
   let count = 0;
   return stills.filter((still) => {
+    if (!NAME.test(still.src)) return false; // A hand-edited section can link another file.
     const its = said.filter(([name]) => isIn(still, name));
     if (its.some(([, isNeeded]) => isNeeded)) return false;
     const stays = its.length ? its.some(([, , isRecent]) => isRecent) : now - takenAt(still.src) < UNSAID_MS;
@@ -159,16 +161,42 @@ const allOf = (old, files) => [
     .reverse()
     .map((src) => ({ src, title: null })),
 ];
+// The note right after the PNG header remembers the generated body, including
+// any facts below the caption. Older captures can only tell us the shape.
+const bodyOf = (part) => part.slice(part.indexOf("\n") + 1).trim();
+async function hasNotes(folder, { src, part }) {
+  if (!part) return false;
+  const body = bodyOf(part);
+  let file;
+  try {
+    file = await open(join(folder, src), "r");
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(64 << 10)),
+      note = noteIn(buffer.subarray(0, bytesRead));
+    if (note?.bodyCrc != null) return note.bodyCrc !== crc32(body);
+    if (!note && bytesRead === buffer.length) return true;
+    return !/^!\[Taken [^\n\]]+\]\(still-[\w-]+\.png\)$/.test(body);
+  } catch {
+    return true;
+  } finally {
+    await file?.close();
+  }
+}
 // Lets go of those that were free as the new one was taken and still are.
 export async function drop({ folder, free, said }, { now = Date.now() } = {}) {
-  const old = stillsIn(await readDoc(folder)),
-    goes = freeOf(allOf(old, await readdir(folder)), said, now).filter(({ src }) => free.includes(src)),
-    there = old.filter((one) => !goes.includes(one));
-  if (there.length < old.length)
+  const text = await readDoc(folder),
+    old = stillsIn(text),
+    goes = [];
+  for (const one of freeOf(allOf(old, await readdir(folder)), said, now))
+    if (free.includes(one.src) && !(await hasNotes(folder, one))) goes.push(one);
+  const there = old.filter((one) => !goes.includes(one));
+  if (there.length < old.length) {
+    // A hand edit while the PNG headers were read wins. Try again next press.
+    if (text !== (await readDoc(folder))) return { gone: [] };
     await putDoc(
       folder,
       there.map(({ part }) => part),
     );
+  }
   // Only once the doc no longer shows them.
   for (const { src } of goes) await rm(join(folder, src), { force: true }).catch(() => {});
   return { gone: goes.map(({ src }) => src) };
@@ -190,9 +218,8 @@ export async function take(
     fresh = join(folder, `new-${process.pid}.png`);
   try {
     // The shot first, so it's the window as it was pressed, and the rest is read meanwhile.
-    const [, had, files, machine, errors, commit] = await Promise.all([
+    const [, files, machine, errors, commit] = await Promise.all([
       shoot(fresh),
-      readDoc(folder),
       readdir(folder),
       readOr(`${state}/herdr-machine.json`),
       readOr(app === `${home}/.config/herdr-app` ? `${state}/herdr-errors.jsonl` : `${app}/herdr-errors.jsonl`),
@@ -210,13 +237,13 @@ export async function take(
       ...wrong.map((one, i) => (i ? `also ${one}` : `errors in the last minute: ${one}`)),
     ].filter(Boolean);
     const panels = parts.map(({ cap, box }) => ({ cap, box: box.map((px) => Math.round(px * by)) }));
-    await writeFile(join(folder, src), withNote(png, { panels, marks: [] }));
+    const mine = sectionOf({ src, at: now, title, facts: all });
+    await writeFile(join(folder, src), withNote(png, { panels, marks: [], bodyCrc: crc32(bodyOf(mine)) }));
     const path = `${folder}/${src}`,
       copy = `docs-ready/${idOf(path, await stat(path))}.png`;
     await mkdir(`${app}/docs-ready`, { recursive: true });
     await link(path, `${app}/${copy}`).catch(() => copyFile(path, `${app}/${copy}`));
-    const old = stillsIn(had),
-      mine = sectionOf({ src, at: now, title, facts: all });
+    const old = stillsIn(await readDoc(folder));
     await putDoc(folder, [mine, ...old.map(({ part }) => part)]);
     for (const file of files)
       if (/^new-\d+\.png$/.test(file)) await rm(join(folder, file), { force: true }).catch(() => {});

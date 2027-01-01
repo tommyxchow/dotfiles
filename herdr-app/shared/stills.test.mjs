@@ -176,6 +176,25 @@ const comments = (state) => {
 };
 const onStill = (src) => ({ kind: "image", key: src, index: 1, text: `![Taken then](${src})` });
 
+test("five quick presses keep all five pictures but add only commented stops", async () => {
+  host.reset({});
+  const at = await taking(),
+    first = await at.take();
+  comments({ list: [{ id: "a", on: onStill(first), text: "First", ...SENT }] });
+  const second = await at.take(5000),
+    third = await at.take(5000);
+  comments({
+    list: [{ id: "a", on: onStill(first), text: "First", ...SENT }],
+    drafts: [{ id: "b", on: onStill(third), text: "Still typing" }],
+  });
+  const fourth = await at.take(5000),
+    last = await at.take(10000);
+  assert.ok([first, second, third, fourth, last].every(at.has));
+  assert.deepEqual(host.ran.findLast(([name]) => name === "openOverlay")[1].props.still.history, [first, third]);
+  assert.deepEqual(at.said, []);
+  shutPicture(false);
+});
+
 test("a still you comment on while another is being taken stays, and others go", async () => {
   host.reset({});
   let old = null;

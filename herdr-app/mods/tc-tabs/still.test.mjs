@@ -127,6 +127,55 @@ test("only what was free at both looks goes, with its file", async () => {
   );
 });
 
+test("after an hour hand-written notes stay but extra generated facts can go", async () => {
+  const at = place(),
+    facts = ["window details ".repeat(35)],
+    a = await at.take(),
+    b = await at.take({ facts }, NOW + 1000),
+    c = await at.take({ facts }, NOW + 2000),
+    now = NOW + UNSAID_MS + 3000;
+  const add = (text) => writeFileSync(join(at.folder, "stills.md"), text);
+  add(`${at.doc()}\nA note before the next press.\n`);
+  const { free } = await at.take({}, now, async (file) => {
+    writeFileSync(file, pngOf(40, 20));
+    add(at.doc().replace(`](${b.src})`, `](${b.src})\n\nAnother note during capture.`));
+  });
+  add(at.doc().replace(`](${a.src})`, `](${a.src})\n\nAnd while cleanup waits.`));
+  await drop({ folder: at.folder, free, said: [] }, { now });
+  assert.match(at.doc(), /A note before the next press/);
+  assert.match(at.doc(), /Another note during capture/);
+  assert.match(at.doc(), /And while cleanup waits/);
+  assert.deepEqual(
+    [a, b, c].map(({ src }) => existsSync(join(at.folder, src))),
+    [true, true, false],
+  );
+});
+
+test("a picture added by hand is never treated as an empty capture", async () => {
+  const at = place(),
+    now = NOW + UNSAID_MS;
+  await at.take();
+  const src = "still-reference.png";
+  writeFileSync(join(at.folder, src), "mine");
+  writeFileSync(join(at.folder, "stills.md"), `${at.doc()}\n## Reference\n\n![Mine](${src})\n`);
+  const { free } = await at.take({}, now);
+  assert.ok(!free.includes(src));
+  await drop({ folder: at.folder, free, said: [] }, { now });
+  assert.ok(at.doc().includes(src));
+  assert.equal(readFileSync(join(at.folder, src), "utf8"), "mine");
+});
+
+test("words added inside a picture caption survive the hour", async () => {
+  const at = place(),
+    { src } = await at.take(),
+    now = NOW + UNSAID_MS;
+  writeFileSync(join(at.folder, "stills.md"), at.doc().replace(`](${src})`, `, check this label](${src})`));
+  const { free } = await at.take({}, now);
+  await drop({ folder: at.folder, free, said: [] }, { now });
+  assert.match(at.doc(), /check this label/);
+  assert.ok(existsSync(join(at.folder, src)));
+});
+
 test("with no picture from Herdr nothing changes", async () => {
   const at = place();
   await at.take();
