@@ -858,15 +858,16 @@ export class HillsStrip {
   // Whoever stands or walks there with what they work on, what one of them says, and the button that folds it all.
   liesOver(wide) {
     const who = this.inView().flatMap((pet) => {
-      const { left, up, across, size } = this.spot(pet, wide);
+      const { left, up, across, size, isUp: flies } = this.spot(pet, wide);
       // One on its way goes there without a draw of the sidebar, so what turns stays clear of all of it from the start.
       return [
-        { left: left - 10, bottom: up - 2, wide: across + 20, tall: headOf(pet, size) + 8 },
+        { left: left - 10, bottom: up - 2, wide: across + 20, tall: headOf(pet, size) + 8, flies },
         ...(this.isOpen ? this.roam.wayOf(pet.address) : []).map((way) => ({
           left: way.left - across / 2 - 2,
           bottom: way.low - 2,
           wide: way.right - way.left + across + 4,
           tall: way.high - way.low + headOf(pet, "near") + 8,
+          flies,
         })),
       ];
     });

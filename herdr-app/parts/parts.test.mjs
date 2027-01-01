@@ -113,6 +113,7 @@ const NOT_ALONE = {
   dragBar: "unseen, under a scroll bar",
   dragCursor: "unseen, over the whole window while something is dragged",
   pinTile: "in the two rows of tabs, for a pinned one and for Today",
+  turning: "a small window onto a wheel, which the hills, Home's ponds and the fireworks are made of",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
