@@ -5,6 +5,17 @@ import { day, daysAgo, momentTip } from "./format.js";
 
 const at = (...when) => new Date(...when).getTime();
 
+test("a tooltip counts hours on the same day even when the clocks go back", (t) => {
+  const was = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  t.after(() => {
+    process.env.TZ = was;
+  });
+  process.env.TZ = "America/Los_Angeles";
+  const start = at(2026, 10, 1, 0, 5);
+  assert.equal(momentTip(start, { now: at(2026, 10, 1, 23, 35) }).title, "24 hours ago");
+  assert.equal(momentTip(start, { now: at(2026, 10, 2, 0, 5) }).title, "Yesterday");
+});
+
 test("when something happened steps down with age", () => {
   const now = at(2026, 11, 19, 0, 30),
     says = (when, more) => day(when, { now, ...more });

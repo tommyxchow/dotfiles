@@ -71,11 +71,13 @@ export function momentTip(at, { did = "", now = Date.now() } = {}) {
     ago =
       minutes < 1
         ? "just now"
-        : minutes < 24 * 60
+        : minutes < 60
           ? `${duration(now - at, { words: true })} ago`
-          : days === 1
-            ? "yesterday"
-            : `${count(days, "day")} ago`;
+          : minutes < 24 * 60 || days === 0
+            ? `${count(Math.floor(minutes / 60), "hour")} ago`
+            : days === 1
+              ? "yesterday"
+              : `${count(days, "day")} ago`;
   return {
     title: did ? `${did} ${ago}` : ago[0].toUpperCase() + ago.slice(1),
     under: `${longDay(at)}${year === new Date(now).getFullYear() ? "" : `, ${year}`} at ${clock(at)}`,
