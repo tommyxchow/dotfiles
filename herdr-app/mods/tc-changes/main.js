@@ -2279,7 +2279,8 @@ export default class Changes extends View {
       if (side === null) typed = { ...typed, id: (this.typedId = commentId()) };
     }
     const { typedId } = this;
-    if (typedId) this.setDraftOf(typedId, typed);
+    // One that's done here stays where another tab has gone on in it since.
+    if (typedId && (typed || !this.hasGoneOn())) this.setDraftOf(typedId, typed);
     if (typed) Object.assign(this, { kept: typed, mine: true });
     else Object.assign(this, { typedId: null, wordsOn: null, comesBack: false, kept: null, mine: false });
   }
@@ -2292,6 +2293,11 @@ export default class Changes extends View {
     const stands = ours.map((words, i) => standing(had[i], words, theirs[i]));
     if (stands.every((words, i) => words === ours[i])) return "ours";
     return stands.every((words, i) => words === theirs[i]) ? "theirs" : null;
+  }
+  // Whether another copy has kept other words in this draft than the ones this copy knows of.
+  hasGoneOn() {
+    const there = this.drafts().find(({ id }) => id === this.typedId);
+    return Boolean(there) && (there.words !== this.kept?.words || there.edit?.text !== this.kept?.edit?.text);
   }
   // As Herdr closes (`keepBoxes` in one-box.js).
   get input() {

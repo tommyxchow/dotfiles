@@ -2169,6 +2169,26 @@ test("a draft open in the side panel and in a tab goes from both once it's added
   );
 });
 
+test("adding or cancelling a draft in one tab leaves what you went on to type in another", async () => {
+  for (const press of ["addComment", "cancelBox"]) {
+    const { panel } = await followingPanel();
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    typed(panel, "half a thought");
+    const { panel: tab } = await reopened(panel);
+    typed(tab, "half a thought, and more");
+    tab.keepDraft();
+    panel[press](cx); // Before its next look at what the other kept.
+    tab.followDraft();
+    assert.equal(tab.comment.value(), "half a thought, and more", press);
+    assert.deepEqual(
+      tab.drafts().map(({ words }) => words),
+      ["half a thought, and more"],
+      press,
+    );
+    assert.deepEqual([panel.draft, texts(panel)], ["", press === "addComment" ? ["half a thought"] : []], press);
+  }
+});
+
 test("an edit's words wait with the new comment's when its comment went meanwhile", async () => {
   const { panel } = await followingPanel();
   panel.sel = { path: "src/a.js", a: 1, b: 1 };
