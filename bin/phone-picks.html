@@ -174,8 +174,10 @@ const isSaved = () => Boolean(done) && arrived && !out && !timer && !trouble;
 // Two devices share one record, a save replaces all of it, and a refused one can still land later. So each answer, and Done, has
 // its own time of change and who made it, which goes in the record as `e`. A page takes from what it hears only what's newer than
 // its own, and saves only while it knows something the record doesn't. Whatever order saves land in, both then end up the same.
-const E = {}, me = Math.random().toString(36).slice(2);
-let latest = 0;
+const E = {};
+// What an update of the page handed over, as the answer and its time: older than what's in the record by now, for all it knows.
+const handed = new Set();
+let latest = 0, me = Math.random().toString(36).slice(2);
 // Never earlier than one it has seen, or a device whose clock is behind could change nothing.
 const stamp = () => [(latest = Math.max(Date.now(), latest + 1)), me];
 const newer = (x, y) => Boolean(x) && (!y || x[0] > y[0] || (x[0] === y[0] && x[1] > y[1]));
@@ -185,7 +187,17 @@ const changedAt = (d, field, key) => d?.e?.[field + key] ?? (d?.[field]?.[key] ?
 const doneAt = (d) => ((d?.done?.round ?? d?.round) === round ? d.e?.done ?? (d.done ? [0, ""] : null) : null);
 const lacks = (d) =>
   FIELDS.some(([field, key, at]) => newer(E[at], changedAt(d, field, key))) || newer(E.done, doneAt(d)) || (!done && Boolean(d?.done) && Boolean(doneAt(d)));
-const edit = (q, field, value) => { S[field][q.key] = value; E[field + q.key] = stamp(); };
+// A note's time has what it was typed over as its third: the last time of each page whose words were in it, by `who`. That's how two notes typed with
+// neither page knowing of the other's are told from one that was changed. Forty of them, since a page that's opened again is another, and with
+// eight an old note came back on a laptop that had slept through nine.
+const seenIn = (...times) => {
+  const last = {}; // Each page once, by its latest: two notes put together have mostly the same ones.
+  for (const [when, who, seen] of times.filter(Boolean))
+    for (const [page, at] of [...Object.entries(seen ?? {}), [who, when]]) last[page] = Math.max(at, last[page] ?? 0);
+  return Object.fromEntries(Object.entries(last).sort((a, b) => a[1] - b[1]).slice(-40));
+};
+const knows = (one, [when, who]) => (one[2]?.[who] ?? -1) >= when;
+const edit = (q, field, value) => { const at = field + q.key; S[field][q.key] = value; E[at] = field === "w" ? [...stamp(), seenIn(E[at])] : stamp(); };
 const fits = (x) => x?.picks === covered() && (x.inChat ?? "") === reply(typed);
 // Whether a Done this page knows was taken back is in the record.
 const stale = () => !done && Boolean(known?.done) && Boolean(doneAt(known));
@@ -213,6 +225,15 @@ async function write() {
   for (let go = 0; go < 2 && !ok; go++) {
     if (go) await new Promise((next) => setTimeout(next, 300 + Math.random() * 500));
     if (lost || (go && trouble === "late")) break;
+    at = asks;
+    // It can have landed all the same, and another device can have saved since. So it's read before anything goes over it.
+    if (go || doubt) try {
+      const now = await record.get();
+      if (now.metadata?.fromCache || now.metadata?.hasPendingWrites) break;
+      see(now.exists ? now.data() : null);
+      if (lost) break;
+      if (!lacks(known)) { ok = true; doubt = false; break; }
+    } catch { break; }
     at = asks; since = null;
     const next = body();
     try { await record.set(next); ok = true; } catch { doubt = true; }
@@ -239,10 +260,10 @@ async function write() {
 }
 // What the record holds, each time it's heard.
 function see(d) {
-  const first = !arrived, isChange = first || JSON.stringify(d) !== JSON.stringify(known);
+  const had = known, first = !arrived, isChange = first || JSON.stringify(d) !== JSON.stringify(known);
   if (d?.round > round) { arrived = true; return gone("old"); }
   arrived = true; known = d; since = { d };
-  take(d, !first);
+  take(d, !first, had);
   if (stale()) undone = true;
   if (!busy && (!timer || stale())) {
     if (!lacks(d)) landed();
@@ -251,18 +272,36 @@ function see(d) {
   }
   foot();
 }
-function take(d, other) {
+// Two notes typed without either device knowing of the other's: both whole, one under the other, or the one that has all the other says.
+function both(ours, theirs, theirsIsNewer) {
+  const hasAll = (one, other) => one.startsWith(other) || other.split("\n").every((line) => one.split("\n").includes(line));
+  const [first, second] = theirsIsNewer ? [theirs, ours] : [ours, theirs];
+  return hasAll(first, second) ? first : hasAll(second, first) ? second : `${ours}\n${theirs}`;
+}
+// Whether a note that comes in was typed without knowing of the one here, or the other way round. Then both are here from now on, as a change of this page's.
+function keepsBoth(at, key, theirs, its, had = null) {
+  if (!theirs || !E[at] || E[at][1] === theirs[1]) return false;
+  const isNewer = newer(theirs, E[at]), ours = S.w[key] ?? "", all = both(ours, its, isNewer);
+  // A page from before notes had that knew of ours if it was in the record.
+  const knew = !isNewer ? knows(E[at], theirs) : theirs[2] ? knows(theirs, E[at]) : had?.e?.[at]?.[0] === E[at][0];
+  if (knew || all === (isNewer ? its : ours)) return false;
+  S.w[key] = all; latest = Math.max(latest, theirs[0]); E[at] = [...stamp(), seenIn(theirs, E[at])];
+  return true;
+}
+function take(d, other, had = null) {
   const before = reply();
   let replaced = false;
   // What was tapped here before the record was in is newer than anything in it, also when this clock is behind.
   if (!other) {
     latest = Math.max(latest, ...Object.values(d?.e ?? {}).map(([when]) => when));
-    for (const at in E) if (E[at][1] === me) E[at] = stamp();
+    for (const at in E) if (E[at][1] === me && !handed.has(at + E[at][0])) E[at] = [...stamp(), ...E[at].slice(2)];
   }
   for (const [field, key, at] of FIELDS) {
     const theirs = changedAt(d, field, key);
+    const isNewer = newer(theirs, E[at]);
+    if (field === "w" && keepsBoth(at, key, theirs, d?.w?.[key] ?? "", had)) continue;
     // Of two from before answers had a time, the record's stands.
-    if (E[at] && !newer(theirs, E[at]) && !(theirs && !theirs[0] && !E[at][0])) continue;
+    if (E[at] && !isNewer && !(theirs && !theirs[0] && !E[at][0])) continue;
     if (E[at]) replaced = true;
     if (d?.[field]?.[key]) S[field][key] = d[field][key]; else delete S[field][key];
     if (theirs) { E[at] = theirs; latest = Math.max(latest, theirs[0]); }
@@ -277,7 +316,7 @@ function take(d, other) {
   if (!other && !moved) S.i = resume();
   if (document.activeElement === area) {
     const words = S.w[Q[S.i].key] ?? "";
-    if (area.value !== words) { area.value = words; grow(); }
+    if (area.value !== words) { const at = area.selectionStart; area.value = words; area.setSelectionRange?.(at, at); grow(); }
     mark(true); top();
   } else if (!other || after !== before) { draw(); if (!other && !moved) main.scrollTop = 0; }
 }
@@ -295,7 +334,9 @@ function changed() {
   if (done) { done = null; E.done = stamp(); undone = true; save(); } else timer = setTimeout(save, 500);
 }
 // The half second may never come once the page is put away.
-document.addEventListener("visibilitychange", () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; save(); } });
+const flush = () => { if (timer) save(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+window.addEventListener("pagehide", flush);
 const resume = () => { const at = Q.findIndex((q) => !has(q)); return at < 0 ? N : at; };
 
 // ---- copying ----
@@ -488,7 +529,7 @@ area.onfocus = () => {
   (tall > above() ? field : opt).scrollIntoView({ block: "start", behavior: still.matches ? "auto" : "smooth" });
 };
 // A moment later, so what you tap next doesn't move from under your finger.
-area.onblur = () => { typing = setTimeout(() => { keysUp(false); if (field.isConnected && !field.closest(".picked")) mark(); }, 200); };
+area.onblur = () => { flush(); typing = setTimeout(() => { keysUp(false); if (field.isConnected && !field.closest(".picked")) mark(); }, 200); };
 // Where the page is told, the buttons stay above the keyboard too.
 const seen = window.visualViewport;
 seen?.addEventListener("resize", () => { const keys = seen.scale === 1 && innerHeight - seen.height > 120; root.classList.toggle("keys", keys); $("app").style.height = keys ? `${seen.height}px` : ""; });
@@ -563,7 +604,7 @@ $("pan").onclick = (e) => {
 // ---- starting ----
 const hot = window.claude?.hot;
 // What was saved goes along with its times too, since a refused save can land over it meanwhile.
-hot?.snapshot?.(() => ({ ...S, round, done, undone, unsaved: out || Boolean(timer), mine: Object.entries(E) }));
+hot?.snapshot?.(() => ({ ...S, round, done, undone, unsaved: out || Boolean(timer), me, mine: Object.entries(E) }));
 // An open page that's updated starts over with what was on it.
 function start(kept) {
   if (kept?.p) {
@@ -571,12 +612,14 @@ function start(kept) {
     if (!arrived) { S.p = { ...kept.p }; S.w = { ...kept.w }; }
     // A page from before 12/31 names them without when they changed.
     let owns = kept.unsaved;
+    me = kept.me ?? me;
     for (const one of kept.mine ?? []) {
       const [at, when = stamp()] = [one].flat(1), field = at[0], key = at.slice(1);
       owns ??= true;
       if (at === "done" && kept.round !== round) continue;
+      if (field === "w" && keepsBoth(at, key, when, kept.w?.[key] ?? "")) continue;
       if (!newer(when, E[at])) { if (at !== "done" && (kept[field]?.[key] ?? "") !== (S[field][key] ?? "")) elsewhere = true; continue; }
-      E[at] = when; latest = Math.max(latest, when[0]);
+      E[at] = when; handed.add(at + when[0]); latest = Math.max(latest, when[0]);
       if (at === "done") { done = kept.done; undone = kept.undone; } else S[field][key] = kept[field]?.[key];
     }
     S.i = Math.min(resume(), kept.i ?? 0); moved = true;

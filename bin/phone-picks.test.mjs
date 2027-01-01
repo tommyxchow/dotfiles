@@ -96,7 +96,7 @@ test("a refused save that lands right over a newer one is found by reading back,
   assert.deepEqual([...new Set(await p.js("said"))], ["12B"]);
 });
 
-test("a save that can't be read back after a refused one doesn't say Saved", async () => {
+test("after a refused save nothing goes over a record that can't be read, and it doesn't say Saved", async () => {
   const p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
   await p.until("Boolean(window.arrive)");
   await p.js("arrive(); window.failing = true");
@@ -106,9 +106,8 @@ test("a save that can't be read back after a refused one doesn't say Saved", asy
   await p.until('document.getElementById("next").textContent === "Try again"');
   await p.js("window.failing = false; window.unreadable = true");
   await p.next();
-  await p.until("window.kept !== null");
   await p.js("new Promise((done) => setTimeout(done, 900))");
-  assert.equal(await p.says("#next"), "Try again");
+  assert.deepEqual([await p.says("#next"), await p.js("window.kept")], ["Try again", null]);
   await p.js("window.unreadable = false");
   await p.next();
   await p.saved();
@@ -149,7 +148,9 @@ test("a refused save told of while the record is read back isn't covered by that
   await p.pick("b");
   await p.press("#list");
   await p.until('document.getElementById("next").textContent === "Try again"');
-  await p.js(`window.failing = false; window.holding = true; ${WATCHES_SAVED}`);
+  await p.js(
+    `window.failing = false; window.landsAfter = () => { window.landsAfter = null; window.holding = true; }; ${WATCHES_SAVED}`,
+  );
   await p.next();
   await p.until("Boolean(window.letRead) && kept?.done?.picks === '12B'");
   await p.js("window.holding = false; window.kept = old; elsewhere(old); letRead()");
@@ -568,4 +569,34 @@ test("one question is finished from where it's asked", async () => {
   await p.next();
   await p.saved();
   assert.equal((await p.record()).done.picks, "12B");
+});
+
+test("a save that landed but said it didn't is read before anything is sent again, so what another device did since stays", async () => {
+  const [one, two] = read(TRIP).questions,
+    p = await open(TRIP, { before: LATE({ p: {}, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive(); window.hanging = true; window.tried = []");
+  await p.pick("a");
+  await p.until("tried.length === 1");
+  // It's in, the other device goes on from there, and only then is this one told that it failed.
+  await p.js(`window.hanging = false;
+    window.kept = { ...tried[0], p: { ...tried[0].p, [${JSON.stringify(two.key)}]: "b" }, e: { ...tried[0].e, [${JSON.stringify(`p${two.key}`)}]: [Date.now(), "other"] } };
+    refuseSave(); new Promise((done) => setTimeout(done, 1500))`);
+  assert.deepEqual(await p.js("kept.p"), { [one.key]: "a", [two.key]: "b" });
+  assert.equal(await p.js("tried.length"), 1);
+});
+
+test("a note typed on two devices at once keeps both, one under the other", async () => {
+  const [one] = read(TRIP).questions,
+    p = await open(TRIP, { before: LATE({ p: { [one.key]: "a" }, w: {} }) });
+  await p.until("Boolean(window.arrive)");
+  await p.js("arrive()");
+  await p.press("#strip button");
+  await p.js('document.getElementById("note").focus()');
+  await p.type("from here");
+  await p.js(
+    `elsewhere(${JSON.stringify({ round: "this round", p: { [one.key]: "a" }, w: { [one.key]: "from there" }, e: { [`w${one.key}`]: AT(60_000) } })})`,
+  );
+  await p.until("(kept?.w ?? {}) && Object.values(kept?.w ?? {}).join().includes('from here')");
+  assert.equal(await p.js(`kept.w[${JSON.stringify(one.key)}]`), "from here\nfrom there");
 });
