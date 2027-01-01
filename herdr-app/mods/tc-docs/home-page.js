@@ -33,7 +33,8 @@ import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { SETTLES, agentsLine, forgetNeeds, needs, headlineOf } from "./home-needs.js";
 import {
-  byProjectPx,
+  groupSwitch,
+  groupSwitchPx,
   heading,
   HIDDEN,
   START,
@@ -42,8 +43,6 @@ import {
   awayButton,
   onAgents,
   onHeadline,
-  PROJECT_PAD,
-  projectButton,
   section,
   startButton,
 } from "./home-parts.js";
@@ -1058,7 +1057,7 @@ export class HomePage {
       ...view,
       motion,
       onPage,
-      toggleProjects: () => onPage(view.toggleProjects),
+      groupByProject: (on) => onPage((cx) => view.groupByProject(on, cx)),
       show: (id) => onPage((cx) => view.show(id, cx)),
       follow: (link) => onPage((cx) => view.follow(link, cx)),
       menu: (rows, e) => onPage((cx) => view.menu(rows, e, cx)),
@@ -1239,7 +1238,7 @@ export class HomePage {
       const both =
           textPx("Agents", at.headline) +
           distance.groups +
-          (any ? byProjectPx() : textPx(START, TEXT) + 2 * buttonSide.words),
+          (any ? groupSwitchPx() : textPx(START, TEXT) + 2 * buttonSide.words),
         fits = both + distance.groups + textPx(stands, LEAD) <= room,
         beside = this.rest.keep("agents-beside", fits, room),
         line =
@@ -1261,7 +1260,7 @@ export class HomePage {
         pick = h_flex()
           .items_center()
           .flex_none()
-          .child(any ? projectButton(t, mine).mr(-PROJECT_PAD) : startButton(t)),
+          .child(any ? groupSwitch(t, mine) : startButton(t)),
         says = line ? [line] : [],
         across = () => h_flex().gap(distance.groups).items_center().justify_between();
       // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
@@ -1286,7 +1285,7 @@ export class HomePage {
                 pick
                   .flex_wrap()
                   .max_w(room)
-                  .ml(any ? -PROJECT_PAD : -START_PAD),
+                  .ml(any ? 0 : -START_PAD),
               );
     };
     const draw = (part) => {
@@ -1516,8 +1515,9 @@ export class HomePage {
       scope,
       switched,
       byProject: this.byProject,
-      toggleProjects: (cx) => {
-        this.byProject = !this.byProject;
+      groupByProject: (on, cx) => {
+        if (on === this.byProject) return;
+        this.byProject = on;
         this.cards.reset();
         cx.notify();
       },

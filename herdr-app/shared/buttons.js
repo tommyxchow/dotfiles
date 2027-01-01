@@ -3,7 +3,7 @@
 // - toggleButton: an icon that stays lit while its option is on
 // - sendArrow: the main one in the field it sends, where there's no room for words
 // - lowButton: a plain one in a row of two lines, which 28 would make taller
-// - shortButton: a word or an icon in a line of text, quiet until it's pointed at, which Copy (page.js) and By project are
+// - shortButton: a word or an icon in a line of text, quiet until it's pointed at, which Copy (page.js) is
 // - actionButton (actions.js): the main one of a card, as wide for each thing it can say
 // - navButton: the pages' row, whose fill slides from one to the next
 // What's called after its job, like Undo or Send both now, is one of these with its words. The Inbox's Send is the main one as low as its line.

@@ -239,7 +239,13 @@ export const MOVES = [
     moves: [],
   },
   // Home
-  { name: "home-by-project", scene: "home", open: [["agents-by-project"]], atOnce: true, moves: [] },
+  {
+    name: "home-by-project",
+    scene: "home",
+    ...either("agents-by-project", "agents-by-together"),
+    atOnce: true,
+    moves: [],
+  },
   {
     name: "home-needs",
     scene: "home",
@@ -279,7 +285,13 @@ export const MOVES = [
   },
   { name: "board-card", scene: "board", open: [["asked-2"]], moves: ["mods/tc-docs/board-view.js fold id"] },
   // Agents, Activity and Analytics
-  { name: "agents-by-project", scene: "agents", open: [["agents-by-project"]], atOnce: true, moves: [] },
+  {
+    name: "agents-by-project",
+    scene: "agents",
+    ...either("agents-by-project", "agents-by-together"),
+    atOnce: true,
+    moves: [],
+  },
   {
     name: "activity-as",
     scene: "activity",
@@ -631,6 +643,7 @@ export const CONTROLS = {
   "mods/tc-docs/home-asked.js foldArrow name": "home-group",
   "mods/tc-docs/home-asked.js foldArrow by": "home-request",
   'mods/tc-docs/home-board.js switcher "asked-as"': "home-requests-as",
+  'mods/tc-docs/home-parts.js switcher "agents-by"': "agents-by-project",
   "mods/tc-docs/main.js foldArrow id": "docs-group",
   'mods/tc-docs/main.js foldArrow "all-updates-arrow"': "the made-up docs have no older versions: motion.js folds it",
   "mods/tc-docs/was-view.js foldArrow `${id}-arrow`": "the made-up docs have nothing taken out: motion.js folds it",

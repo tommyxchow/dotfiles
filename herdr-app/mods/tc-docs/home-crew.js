@@ -3,14 +3,14 @@
 // the sidebar's own card with the rest (home-opened.js).
 
 import { distance } from "./shared/look.js";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { laterThan } from "./shared/home-data.js";
 import { drawnPx } from "./shared/lines.js";
 import { inOnly, projectOf } from "./shared/projects.js";
 import { LIVE } from "./shared/work-states.js";
 import { cloudAgents, cloudDoing, homeOf, inCloud, restSays } from "./home-cloud.js";
 import { hqCard } from "./home-agents.js";
-import { PROJECT_PAD, heading, projectButton, section, startButton } from "./home-parts.js";
+import { groupSwitch, groupSwitchPx, heading, section, startButton } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
 
 // Those with something under way: a session that only sits there has a row on the Agents page.
@@ -70,41 +70,48 @@ function doingOf(t, view, agent) {
         : saysOf(agent);
   return words ? { words, color: loud ? t.foreground : t.muted } : null;
 }
-// What the heading of the agents has beside those words: its name, By project and the room between them.
-const BESIDE_REST = 206,
+// What the heading of the agents has beside those words and the switch: its name and the room between them.
+const BESIDE_REST = 111,
   SAYS_LEAST = 100; // Enough for "1 in the back…", which its tooltip has whole.
 // Home's: everyone once, on the land of the steps, and the way to the page with all of them.
 export function agents(t, view) {
   const { crew, at, running, inCloud, hq } = view,
     behind = running.alone.length,
     empty = !hq && !crew.line.length && !behind && !inCloud.length && view.needs && !view.needs.stale,
+    isBeside = crew.line.length > 0 && BESIDE_REST + SAYS_LEAST + groupSwitchPx() <= at.main,
     rest = [behind && `${behind} in the background`, restSays(inCloud, crew.line)].filter(Boolean).join(", "),
     // Cut to "1 more i…" it says nothing, and the page has them.
     says = empty
       ? `No agents running${inOnly()}`
-      : Math.min(drawnPx(rest, LEAD), SAYS_LEAST) <= at.main - BESIDE_REST
+      : Math.min(drawnPx(rest, LEAD), SAYS_LEAST) <= at.main - BESIDE_REST - (isBeside ? groupSwitchPx() : 0)
         ? rest || null
         : null;
   reads(
     view,
     crew.line.filter(({ row }) => !row),
   );
+  // With no room for both, the switch goes under the words, as the one of Your requests does.
+  const head = h_flex()
+    .items_center()
+    .gap(distance.blocks)
+    .child(
+      heading(t, "agents", "Agents", says, {
+        says: empty ? "Open Agents" : "See all",
+        go: (cx) => view.show("agents", cx),
+      })
+        .flex_1()
+        .min_w(0),
+    )
+    .when(empty, (el) => el.child(startButton(t)))
+    .when(isBeside, (el) => el.child(groupSwitch(t, view)));
   return section(
     "agents",
-    h_flex()
-      .items_center()
-      .gap(distance.blocks)
-      .child(
-        heading(t, "agents", "Agents", says, {
-          says: empty ? "Open Agents" : "See all",
-          go: (cx) => view.show("agents", cx),
-        })
-          .flex_1()
-          .min_w(0),
-      )
-      .when(empty, (el) => el.child(startButton(t)))
-      // Its words end where the column does, and only its fill reaches past it.
-      .when(crew.line.length > 0, (el) => el.child(projectButton(t, view).mr(-PROJECT_PAD))),
+    crew.line.length > 0 && !isBeside
+      ? v_flex()
+          .gap(distance.near)
+          .child(head)
+          .child(h_flex().justify_end().child(groupSwitch(t, view)))
+      : head,
     hqCard(t, view, at.main, (agent) => doingOf(t, view, agent)),
   );
 }

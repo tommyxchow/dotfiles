@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { shortButton, textButton, tickBox } from "./shared/buttons.js";
+import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
@@ -44,17 +44,16 @@ export const startButton = (t) =>
     true,
   );
 
-const BY_PROJECT = "By project";
-export const PROJECT_PAD = 6;
-export const byProjectPx = () => textPx(BY_PROJECT, TEXT) + 14 + 6 + 2 * PROJECT_PAD;
-export const projectButton = (t, view) =>
-  shortButton(t, "agents-by-project", 26, { pad: PROJECT_PAD })
-    .gap(distance.icon)
-    .text_size(TEXT)
-    .whitespace_nowrap()
-    .on_click((_e, cx) => view.toggleProjects(cx))
-    .child(tickBox(t, "agents-project-tick", view.byProject))
-    .child(BY_PROJECT);
+// Two ways to see the same agents, so it's the switch List and Board have. A tick is for choosing things or saying one is done.
+const GROUPED = [
+  { id: "together", label: "Together" },
+  { id: "project", label: "By project" },
+];
+export const groupSwitchPx = () => switchPx(GROUPED.map(({ label }) => label));
+export const groupSwitch = (t, view) =>
+  switcher("agents-by", GROUPED, view.byProject ? "project" : "together", t, (id, cx) =>
+    view.groupByProject(id === "project", cx),
+  );
 
 // A worktree can be identified while the pointer is moving. Keep even a null project until it rests.
 export const agentProject = (agent) => (agent.heldProject === undefined ? projectOf(agent) : agent.heldProject);

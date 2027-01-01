@@ -1118,7 +1118,7 @@ test("switching the hills replaces the layout without walking names across each 
   page.click("agents-by-project");
   layout("agents-project-land", "project-crew-menu-place");
   later(60, () => {
-    page.click("agents-by-project");
+    page.click("agents-by-together");
     layout("agents-land", "crew-menu-place");
   });
 });
@@ -1191,7 +1191,7 @@ test("By project keeps the same hills crew, counts worktrees together and follow
     agents: all.map((a) => (a.name === "menu" ? { ...a, ...at("uat"), says: "Checking it" } : a)),
   };
   assert.match(text(page.at("crew-menu")), /UAT.*Checking it/);
-  page.click("agents-by-project");
+  page.click("agents-by-together");
   assert.ok(page.at("crew-step-uat"));
   assert.deepEqual(line(page).sort(), before);
 });
@@ -1239,7 +1239,13 @@ test("one in the cloud that never said its step is only counted, and one of them
   find(page.draw(), "crew-cloud-asks").handlers.on_click({}, { ...page.cx, stop_propagation() {} });
   const after = findAll(find(page.draw(), "crew-cloud-asks"), (n) => text(n) === "Asks").at(-1);
   assert.equal(style(after, "text_color"), theme().needs_count, "opening it is no answer");
-  const slim = await home([agent("one")], { cloud: [inCloud("quiet", null)], width: 320 });
+  const narrow = await home([agent("one")], { cloud: [inCloud("quiet", null)], width: 320 });
+  assert.match(
+    text(narrow.at("agents-heading")),
+    /1 in the cloud/,
+    "the switch is under them there, so they have its room",
+  );
+  const slim = await home([agent("one")], { cloud: [inCloud("quiet", null)], width: 240 });
   assert.match(
     text(slim.at("agents-heading")),
     /^Agents$/,

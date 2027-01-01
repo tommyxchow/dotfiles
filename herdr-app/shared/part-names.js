@@ -221,6 +221,7 @@ export const PARTS = {
     retry: "Try again",
     "from-*": "Docs' list: go to a doc's session",
     "agents-by-project": "Home and Agents: group agents by project",
+    "agents-by-together": "Home and Agents: show all agents together",
     "agents-start": "Home, Today and Agents: start an agent",
     "agents-hq": "Agents: go to HQ",
     "agents-cloud-*": "Agents: open a cloud session",

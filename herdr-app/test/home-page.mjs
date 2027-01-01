@@ -2639,11 +2639,15 @@ test("how the agents stand goes under the page's name and its buttons where the 
   const agents = [agent("docs", "blocked", {}), agent("nav", "wrong", {}), agent("live", "shipped", {})],
     beside = async (width) => {
       const page = await mod({ page: "agents", ...shared(CLEAR, work(agents, [PR])), width });
-      return findAll(page.draw(), (n) => /^Agents(?=.)/.test(text(n)) && /By project$/.test(text(n))).at(-1);
+      return findAll(page.draw(), (n) => /^Agents(?=.)/.test(text(n)) && /TogetherBy project$/.test(text(n))).at(-1);
     };
-  assert.match(text(await beside(1200)), /^Agents1 needs you.*By project$/);
-  assert.equal(text(await beside(480)), "AgentsBy project", "so the words have the page's full width");
-  assert.equal(text(await beside(300)), "AgentsBy project", "with no room held for a button that isn't there");
+  assert.match(text(await beside(1200)), /^Agents1 needs you.*TogetherBy project$/);
+  assert.equal(text(await beside(480)), "AgentsTogetherBy project", "so the words have the page's full width");
+  assert.match(
+    text(await beside(300)),
+    /^Agents1 needs you.*TogetherBy project$/,
+    "and where the two don't either, the switch is last",
+  );
 });
 
 test("Agents has every agent in a table, and the work no agent has under it", async () => {
@@ -7545,7 +7549,10 @@ test("By project carries through to Agents, with attention pinned and the chosen
   page.click("agents-sort-project");
   page.click("agents-sort-project");
   assert.deepEqual(order(), ["help", "nav", "tax", "export", "scratch"]);
-  page.click("agents-by-project");
+  page.click("agents-by-project"); // The one that holds already, so nothing turns back.
+  assert.match(text(page.at("page-rows")), /billing2/);
+  page.click("agents-by-together");
+  assert.doesNotMatch(text(page.at("page-rows")), /billing2/);
   assert.equal(localStorage.getItem("agents.sort"), "project down");
   assert.equal(host.state.shared["tc.projects.only"], null);
   page.show("home");
