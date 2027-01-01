@@ -11238,9 +11238,9 @@ export default class Docs extends View {
           .children(news ? [toNew()] : [])
           .child(top().when(ownRow, (e) => e.ml_auto())),
       named = () =>
-        textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
-          tipOn(t, "comment-whole", says),
-        ),
+        textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner)
+          .pl((ROW - ICON_PX) / 2) // Its icon as far from the bar's end as the icon at the other end is.
+          .map(tipOn(t, "comment-whole", says)),
       icon = () => iconButton("comment-whole", BUBBLE, true, t, comment, says, corner),
       alone = (compact = false) => tools(compact ? icon() : named(), true),
       el = tools(icon()),
