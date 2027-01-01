@@ -1355,6 +1355,7 @@ test("a doc that asks has the same × as any, and a quick press still opens the 
   let stopped = false;
   cross.handlers.on_click({}, { ...r.cx, stop_propagation: () => (stopped = true) });
   if (!stopped) click(tab, r.cx);
+  r.settle();
   assert.deepEqual(r.pressed, ["open=Notes"]);
   cross.handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
   click(cross, r.cx);
@@ -1564,8 +1565,48 @@ test("the second press of two that lands on the tab that came under the pointer 
     r.tab(key).handlers["on_mouse_down left"]({ click_count, position: { x: 0, y: 0 } }, r.cx);
     r.row.drag.press = null;
     click(r.tab(key), r.cx);
+    r.settle();
   }
   assert.deepEqual(pressed, ["open=b", "open=c"]);
+});
+test("a press lights the tab and opens its name before the page hears of it, and of quick presses only the last is sent", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const r = await bar(pinnedDocs(3, { p1: { on: true } })),
+    wide = () => ["p1", "p2", "p3"].map((key) => style(r.tab(key), "w") > 28);
+  r.row.strip.hover(true, r.cx);
+  for (const key of ["p2", "p3"]) {
+    click(r.tab(key), r.cx);
+    assert.deepEqual([wide(), r.pressed], [["p1", "p2", "p3"].map((one) => one === key), []]);
+    assert.deepEqual(host.ran.splice(0), [["pane.focus", { pane: "p" }]], "what you type goes there at once");
+  }
+  const sends = r.waits.splice(0);
+  for (const { ms, fn } of sends) if (ms === 240) fn(r.cx);
+  assert.deepEqual(r.pressed, ["open=p3"]);
+  assert.deepEqual(wide(), [false, false, true], "and it stays so until the page has it");
+  r.open("p3");
+  assert.deepEqual(wide(), [false, false, true]);
+  r.open("p1");
+  r.draw();
+  t.mock.timers.tick(350);
+  assert.deepEqual(wide(), [true, false, false], "then the page leads again");
+
+  // A page that never came isn't shown as open.
+  click(r.tab("p2"), r.cx);
+  assert.deepEqual(wide(), [false, true, false]);
+  t.mock.timers.tick(2000);
+  r.draw();
+  t.mock.timers.tick(350);
+  assert.deepEqual(wide(), [true, false, false]);
+});
+test("as one of the docs closes, the rest start where they were and as wide, side by side", async () => {
+  const r = await bar([{ key: "a", on: true }, { key: "a longer name" }, { key: "c" }, { key: "d" }]),
+    were = new Map(["a", "c", "d"].map((key) => [key, r.from(key)])),
+    wide = r.takes("c");
+  r.close("a longer name");
+  r.draw();
+  const { slides } = r.row.drag;
+  for (const key of ["c", "d"]) assert.equal(r.from(key) + (slides.by.get(key) ?? 0), were.get(key), key);
+  assert.equal(r.takes("c"), wide);
 });
 test("a pinned doc's name comes a moment after it's opened, once the doc is drawn, and at once with less motion", async (t) => {
   const { setStill } = await import("../../shared/motion.js");

@@ -4,7 +4,7 @@
 import { isStill, sprung } from "./motion.js";
 import { PINS_APART, PIN_TILE, ROW } from "./look.js";
 import { NARROW, TAB_MOST, inSteps } from "./tab-strip.js";
-import { OPENS } from "./tab-drag.js";
+import { OPENS, OPEN_MS } from "./tab-drag.js";
 import { TabNames } from "./tab-name.js";
 
 // What's clear around a tile in its tab, and what's between them and the other tabs, among the places a tab can be dragged to.
@@ -22,8 +22,6 @@ const TICK = 16,
   ON_TIME = 40,
   IN_A_ROW = 2,
   MOST = 350;
-// Until the spring is home, with a late draw before it.
-const OPEN_MS = 320;
 // A name that hasn't come by now has lost its timer.
 const LATE_MS = 600;
 const sum = (list) => list.reduce((some, one) => some + one, 0);
@@ -41,6 +39,7 @@ export class SmallPins {
     this.words = new Map(); // how much those take that have their words drawn, also while they wait to come or are on their way out,
     this.lateAt = null; // since when a change of names waits,
     this.keepsUp = false; // and whether the window keeps up since.
+    this.leads = false; // Whether the row goes ahead of the page (tab-ahead.js), so there's no draw to wait for.
     this.movedAt = 0; // When the last one began to open or close.
     this.nudged = null; // The one on its way to one side, as { key, px }.
   }
@@ -112,7 +111,13 @@ export class SmallPins {
     this.keys = now;
     const isSame = now.every((key) => this.named.has(key) === opens.has(key)),
       isNew = !had?.length || [...opens].some((key) => !had.includes(key));
-    if (isSame || isNew || isStill() || (this.lateAt && (this.keepsUp || Date.now() - this.lateAt >= MOST))) {
+    if (
+      isSame ||
+      isNew ||
+      isStill() ||
+      this.leads ||
+      (this.lateAt && (this.keepsUp || Date.now() - this.lateAt >= MOST))
+    ) {
       this.lateAt = null;
       return false;
     }
@@ -142,8 +147,8 @@ export class SmallPins {
     return Date.now() - this.movedAt < OPEN_MS && !isStill();
   }
   // What the strip shows of its tabs, which changes with them where the row goes sideways.
-  strips(el) {
-    return sprung(el, this.isMoving ? OPENS : null, "width");
+  strips(el, glides = false) {
+    return sprung(el, this.isMoving || glides ? OPENS : null, "width");
   }
 
   // The box of one in its place, `px` wide with the gap after it.

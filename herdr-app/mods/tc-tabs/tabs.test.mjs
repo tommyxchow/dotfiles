@@ -487,11 +487,19 @@ test("opening the rename box or the tab menu lets go of the × even with no poin
   }
 });
 
+// Every tab is at its place, as it is a moment after one came or went.
+const home = (r) => {
+  r.draw();
+  const { slides } = r.row.drag;
+  if (slides) Object.assign(slides, { home: true, at: 0 });
+};
+
 test("a click opens a tab when it's let go on it, and a drag opens none", async () => {
   const r = await open();
   r.press("two", 150);
   r.tab("two").handlers["on_mouse_up left"](r.at(150), r.cx);
   r.drop();
+  r.settle();
   assert.deepEqual(r.ran("tab.select"), [{ id: "two" }]);
   // Herdr tells the row before the tab.
   r.press("three", 250);
@@ -620,7 +628,8 @@ test("a tab is as wide as its name, its mark and its ×, and none changes while 
       "Invoices",
     ],
     r = await open({ names, active: "FAQ" }),
-    widths = () => (r.draw(), r.row.drag.ids.map((id) => style(r.tab(id), "w"))),
+    onTheWay = () => (r.draw(), r.row.drag.ids.map((id) => style(r.tab(id), "w"))),
+    widths = () => (home(r), onTheWay()),
     left = (n) => {
       host.state.spaces = spacesOf(names.slice(0, n), "FAQ");
       return widths();
@@ -657,10 +666,11 @@ test("a tab is as wide as its name, its mark and its ×, and none changes while 
   r.drop();
   for (const { ms, fn } of [...r.waits]) if (ms === 100) fn(r.cx);
   assert.deepEqual(widths().toSorted(), own.slice(0, 5).toSorted());
-  // Each is at its new place at once, or they'd lie apart until they got there.
-  left(5);
-  left(7);
-  assert.equal(r.row.drag.slides, null);
+  // As two come, each starts out as wide as it was, and side by side with the next.
+  const were = left(5);
+  host.state.spaces = spacesOf(names, "FAQ");
+  assert.deepEqual(onTheWay().slice(0, 5), were);
+  assert.notDeepEqual(widths().slice(0, 5), were);
   // In a row that goes sideways too, until they'd all fit.
   over(false);
   r.row.rowWidth = 800;
@@ -723,7 +733,7 @@ test("the open tab keeps its × and its place in the tab as its name gets longer
   assert.deepEqual(look(), was);
   const names = ["Checkout totals wrong", "FAQ", "Late orders"],
     row = await open({ names, active: "FAQ" }),
-    ends = (id) => (row.draw(), style(row.tab(id), "w"));
+    ends = (id) => (home(row), style(row.tab(id), "w"));
   const first = ends(names[0]);
   assert.ok(ends("FAQ") < first);
   row.bar().on_hover(true, row.cx);
@@ -980,6 +990,7 @@ test("a closed tab taking a tiny tab's place keeps its picture clear of the ×",
   r.row.motion.hovering("tab-i")(true, r.cx);
   assert.equal(style(find(r.tab("i"), "ending-i"), "opacity"), 1);
   host.state.spaces = spacesOf(["one", long], "one");
+  home(r);
   const next = r.tab(long);
   assert.equal(style(next, "w"), before);
   assert.ok(find(next, `close-${long}`));
@@ -1000,6 +1011,7 @@ test("a short tab that comes where a shorter one closed under the pointer has it
     r.row.motion.hovering(`tab-${gone}`)(true, r.cx);
     r.tab(gone);
     host.state.spaces = spacesOf(["one", next], "one");
+    home(r);
     const tab = r.tab(next);
     assert.deepEqual([style(tab, "w"), style(find(tab, `ending-${next}`), "opacity")], [before, 1], `${gone}, ${next}`);
   }

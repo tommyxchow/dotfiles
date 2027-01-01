@@ -553,7 +553,9 @@ const UNFILMED = {
     "shared/small-pins.js sprung el",
     "shared/small-pins.js sprung el.w(px",
     'shared/tab-drag.js transition "opacity"',
-    "shared/tab-drag.js sprung el.w(had ? had - gap : px",
+    "shared/tab-drag.js sprung el",
+    "shared/tab-drag.js sprung el.relative(",
+    "shared/tab-drag.js sprung el.w(from ? Math.max(0",
     'shared/small-pins.js transition "left"',
   ],
   "it follows a drag, which has no two ends to press": [

@@ -50,6 +50,7 @@ import { PRESSED_AT, SEARCH } from "./search.js";
 import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { SEAM, SmallPins, TILED } from "./small-pins.js";
+import { TabAhead } from "./tab-ahead.js";
 import { SLIDE, TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
 import { CROSS_ROOM, besideCross, besideName } from "./tab-cross.js";
@@ -257,6 +258,7 @@ export class PageBar {
     this.middle = null; // The tab the middle button went down on.
     this.pressedPin = null; // The pin just pressed, as { key, off, inside, movedAt }, until the pointer has been off it for a moment.
     this.lastPin = this.pinDown = null; // The one the last press was on, by its doc, and the one this press is on.
+    this.ahead = new TabAhead();
     this.openedAt = null; // When the menu of pages opened, while it's open.
     this.width = 0;
     this.room = 0;
@@ -280,6 +282,7 @@ export class PageBar {
       this.settlePin(cx);
       this.drag.look(LATE_MS, cx);
       this.pins.look(cx);
+      this.ahead.look();
       for (const one of [this.pages, this.projects, this.pageMenu, this.list, this.pile, this.pinList, this.asks])
         one.closeIfLeft(cx);
     });
@@ -770,7 +773,7 @@ export class PageBar {
     this.strip.labels.inFont(t);
     this.pins.names.inFont(t);
     const { strip, asks, drag } = this,
-      all = this.arrange(given),
+      all = this.arrange(this.ahead.over(given, "key", "on")),
       names = all.map((doc) => doc.name),
       whole = this.room || Infinity;
     const pinning = new Set(); // The docs that stand small before the tabs, the open one of them with its name.
@@ -789,6 +792,7 @@ export class PageBar {
         held(doc)
           ? 0
           : besideName(doc.name, SIDE + tail(doc) - (doc.unsent ? MARKED : 0), size) - namePx(doc.name, size);
+    this.pins.leads = Boolean(this.ahead.goes);
     const { pins, takes: pinTakes, seam, hidden } = this.pinsIn(all, whole, held, wants, cx);
     for (const doc of pins) {
       pinning.add(doc);
@@ -844,7 +848,17 @@ export class PageBar {
     const go = (command, doc, cx) => {
       if (command === "close" && doc.kept) return this.pins.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
       asks.close(cx);
-      this.press(`${command}=${doc.key}`);
+      // Under the pointer the one you leave keeps its name, so only a pin that gets its own moves the row.
+      const ahead = command === "open" && !doc.on;
+      if (ahead && keepsKeys(`open=${doc.key}`)) run("pane.focus", { pane: this.pane }); // What you type next is never the last pane's.
+      if (ahead)
+        this.ahead.go(
+          doc.key,
+          () => this.press(`open=${doc.key}`),
+          pinning.has(doc) && !this.pins.named.has(doc.key),
+          cx,
+        );
+      else this.press(`${command}=${doc.key}`);
       if (command === "close") {
         this.closing.set(doc.key, { at: Date.now(), on: doc.on });
         cx.notify();
@@ -918,7 +932,14 @@ export class PageBar {
             ? drag.sized(e, doc.key, wide(doc), GAP)
             : titled
               ? e.min_w(0).w(wide(doc))
-              : strip.sized(e, wide(doc)),
+              : drag.isMoving && !lifted
+                ? drag.sized(
+                    e.when(drag.resizes(doc.key), (e) => e.overflow_hidden()),
+                    doc.key,
+                    wide(doc),
+                    GAP,
+                  )
+                : strip.sized(e, wide(doc)),
         )
         .flex_none()
         .pl(TILED)
@@ -948,7 +969,7 @@ export class PageBar {
         // Off the row, it has the edge of everything that floats.
         .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)))
         .when(!plain, (e) => e.hover((s) => s.text_color(t.foreground)))
-        .when(!lifted && !shows && !strip.moving && !this.pins.isMoving, (e) => e.invisible())
+        .when(!lifted && !shows && !strip.moving && !this.pins.isMoving && !drag.isMoving, (e) => e.invisible())
         .accessibility_label(doc.title)
         .when(!plain, (e) => e.on_mouse_move((_e, cx) => strip.onTab(id, this.motion, cx)))
         .on_click((_e, cx) => {
@@ -1146,7 +1167,7 @@ export class PageBar {
             .when(drag.isUp && !fits, (e) => e.py(8).my(-8))
             .map((e) =>
               // A swipe draws only what's in this, so it's as wide as the room for tabs, and the list's button stays where it is.
-              fits || solo ? e : this.pins.strips(e.flex_none().w(strip.seen - GAP)),
+              fits || solo ? e : this.pins.strips(e.flex_none().w(drag.ends(strip.seen) - GAP), drag.isMoving),
             )
             // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
             .child(

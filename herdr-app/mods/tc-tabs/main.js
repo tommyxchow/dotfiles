@@ -82,6 +82,7 @@ import {
   worst,
 } from "./shared/tab.js";
 import { SEAM, SmallPins, TILED } from "./shared/small-pins.js";
+import { TabAhead } from "./shared/tab-ahead.js";
 import { PinOrder, isPinned, pinnedFirst } from "./shared/tab-pins.js";
 import { LOOK, closeHere } from "./shared/close-tab.js";
 import { takeOver } from "./shared/carry-on.js";
@@ -274,6 +275,7 @@ export default class Tabs extends View {
     this.cards = new HoverCards();
     this.strip = new TabStrip();
     this.pins = new SmallPins(this.strip);
+    this.ahead = new TabAhead();
     this.pinOrder = new PinOrder();
     this.pinned = new Set(); // The ids of the pinned ones here.
     this.toKeep = null; // The tabs as last drawn, until Herdr was told of an order of ours.
@@ -366,6 +368,7 @@ export default class Tabs extends View {
       this.notice.look(cx);
       this.drag.look(LOOKS_MS, cx);
       this.pins.look(cx);
+      this.ahead.look();
       // After a draw and not in one, since it has Herdr move tabs.
       if (this.toKeep) this.pinOrder.keep(this.toKeep);
       this.toKeep = null;
@@ -751,7 +754,16 @@ export default class Tabs extends View {
       (
         pin && !lifted
           ? this.drag.sized(h_flex().id(`tab-${tab.id}`).overflow_hidden(), tab.id, wide, 2 * SIDE)
-          : this.strip.sized(h_flex().id(`tab-${tab.id}`), wide)
+          : !lifted && this.drag.isMoving
+            ? this.drag.sized(
+                h_flex()
+                  .id(`tab-${tab.id}`)
+                  .when(this.drag.resizes(tab.id), (el) => el.overflow_hidden()),
+                tab.id,
+                wide,
+                2 * SIDE,
+              )
+            : this.strip.sized(h_flex().id(`tab-${tab.id}`), wide)
       )
         .relative()
         .cursor_pointer()
@@ -836,7 +848,7 @@ export default class Tabs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.menu) return this.menu.render(t);
     const space = spaces().find((p) => p.active);
-    const arranged = pinnedFirst(space?.tabs ?? []),
+    const arranged = pinnedFirst(this.ahead.over(space?.tabs ?? [], "id", "active")),
       shown = this.drag.inOrder(arranged.tabs);
     this.pinned = new Set(arranged.tabs.slice(0, arranged.many).map(({ id }) => id));
     this.toKeep = space && !checking() && !this.drag.press && !this.drag.sent ? space.tabs : null;
@@ -1045,8 +1057,11 @@ export default class Tabs extends View {
             rename("tab", id);
           } else this.drag.pressed(e, id);
         })
-        .on_mouse_up("left", () => {
-          if (this.drag.isClick(id) && !this.slid) run("tab.select", { id });
+        .on_mouse_up("left", (_e, cx) => {
+          if (!this.drag.isClick(id) || this.slid) return;
+          // The tab lights at once. The rest waits for nothing, or what you type after the press would go to the tab before, so names move once that is drawn.
+          if (tab.active) run("tab.select", { id });
+          else this.ahead.go(id, () => run("tab.select", { id }), false, cx);
         })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
         .on_mouse_down("middle", (e, cx) => {
@@ -1093,8 +1108,15 @@ export default class Tabs extends View {
         this.drag
           .slot(id)
           .map((el) => this.labelsOf(id).measure(el, id, face.name, textStyle.name))
-          .map((el) => (look.pin ? this.pins : this.strip).sized(el, look.wide + gap))
-          .when(!this.strip.moving && !this.pins.isMoving && !inSight(tab) && !hasLeft(id), (el) => el.invisible())
+          .map((el) =>
+            !look.pin && this.drag.isMoving
+              ? this.drag.sized(el, id, look.wide + gap)
+              : (look.pin ? this.pins : this.strip).sized(el, look.wide + gap),
+          )
+          .when(
+            !this.strip.moving && !this.pins.isMoving && !this.drag.isMoving && !inSight(tab) && !hasLeft(id),
+            (el) => el.invisible(),
+          )
           // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
           .child(
             hasLeft(id)
@@ -1383,8 +1405,8 @@ export default class Tabs extends View {
             .ml((pins.length ? seam : lead) - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
             .when(!fits || !this.drag.isMoving, (el) => el.overflow_hidden())
             .when(!fits, (el) => {
-              const wide = el.w(tabsPx + 2 * ends).flex_none();
-              return this.strip.moving ? this.strip.slides(wide) : this.pins.strips(wide);
+              const wide = el.w(this.drag.ends(tabsPx) + 2 * ends).flex_none();
+              return this.strip.moving ? this.strip.slides(wide) : this.pins.strips(wide, this.drag.isMoving);
             })
             .pb(raised)
             .child(
@@ -1408,7 +1430,8 @@ export default class Tabs extends View {
         )
         .when(!fits && listed, (el) => el.child(list()))
         .child(
-          div()
+          this.drag
+            .follows(div().id("after-tabs"))
             .h(TAB_HEIGHT)
             .self_end()
             .mb(raised)

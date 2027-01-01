@@ -58,6 +58,7 @@ const PULL_MS = 260;
 const SENT_MS = 1500;
 // Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
 // put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
+/** @type {Transition} */
 export const SLIDE = { duration: 160, easing: "ease-out" },
   AT_ONCE = { duration: 1 };
 // A pinned tab that opens to its name or closes to its tile: a spring that goes nowhere past its end. It starts from standing still, where
@@ -67,6 +68,16 @@ export const OPENS = { response: 220, damping: 1, epsilon: 0.1 };
 /** @type {Transition} */
 const SHOWS = { duration: 140, easing: "ease-out" },
   NEAR = 16; // One that goes no further than this passes none, and slides like the rest.
+// How long the spring takes to be home, and how much of its way is left after `ms`, by which a move in the middle of another goes on from there.
+export const OPEN_MS = 320;
+const left = (ms, { response }) => {
+  const way = (2 * Math.PI * ms) / response;
+  return (1 + way) * Math.exp(-way);
+};
+// As one closes under the pointer, the × of the next is there before a second press can be.
+const CLOSES = { ...OPENS, response: 150 };
+// More tabs than this that come or go at once are another row, and all are at their place at once.
+const FEW = 2;
 
 // `strip` is the row's TabStrip and `tall` how tall the row is. `moves(id, place, order)` keeps a drop, `shuffled(ids)` hears that tabs are
 // about to be drawn in other places, `lifts(cx)` that one was picked up, and `span(id)` gives the first and the last place one may go.
@@ -116,6 +127,8 @@ export class TabDrag {
     this.order = "";
     this.drawnAt = new Map();
     this.slides = null;
+    this.ended = undefined; // How wide the row was drawn last where it goes sideways.
+    this.fitted = false; // Whether all of them fit as last drawn.
     this.turn = 0;
     this.steps = null;
     this.up = null; // The one off the row: { id, left, policy }.
@@ -326,16 +339,29 @@ export class TabDrag {
     // It closed, or another row came up, mid-drag.
     if (this.press && !ids.includes(this.press.id)) this.press = null;
     if (this.rest && !ids.includes(this.rest.id)) this.rest = null;
-    // Tabs that take another width as one comes or goes are all at their new place at once: they'd lie apart, or over each other, on a slide
-    // there. One that only moves slides, also where it gets narrower with it, as one does that was just pinned.
-    const isMove = ids.length === this.ids.length && ids.every((id) => this.widths.has(id));
-    if (!isMove && ids.some((id) => this.widths.has(id) && this.widths.get(id) !== takes.get(id))) this.drawnAt.clear();
+    // As one comes or goes the others take its room, or give it some, in one move: places and widths go by one spring, so at every moment they lie
+    // side by side. In a row that begins or ends to go sideways they're at their new place at once, as in another row.
+    const isMove = ids.length === this.ids.length && ids.every((id) => this.widths.has(id)),
+      came = ids.filter((id) => !this.widths.has(id)).length,
+      went = this.ids.length + came - ids.length,
+      { fits } = this.strip;
+    if (this.order !== ids.join("|")) this.now();
+    if (
+      came + went > FEW ||
+      came === ids.length ||
+      (!isMove &&
+        fits !== this.fitted &&
+        ids.some((id) => this.widths.has(id) && this.widths.get(id) !== takes.get(id)))
+    )
+      this.drawnAt.clear();
+    this.fitted = fits;
     // One that was pinned or let go of. Where the row goes sideways its start would cut off the others on a slide, so there they're home at once.
     const pinned = new Set(ids.slice(0, lead)),
       crossed = ids.filter((id) => id !== this.apart && this.widths.has(id) && pinned.has(id) !== this.pinned.has(id));
     this.pinned = pinned;
     if (crossed.length && (crossed.length > 1 || !this.strip.fits)) this.drawnAt.clear();
-    const had = this.widths;
+    const had = this.was ?? this.widths;
+    this.was = null;
     this.ids = ids;
     this.widths = takes;
     this.lead = lead;
@@ -361,21 +387,59 @@ export class TabDrag {
     // Each is named anew, or Herdr would take the step from the old place to the new one for a move of its own.
     this.turn++;
     this.shuffled(ids);
-    const at = starts(ids, this.widths);
+    const at = starts(ids, this.widths),
+      isHome = !this.drawnAt.size;
     if (crossed && Math.abs((this.drawnAt.get(crossed) ?? Infinity) - at.get(crossed)) <= NEAR) crossed = null;
+    // How wide each is at first: as it was, and one that comes opens out of nothing, unseen until the others make room.
+    const from = new Map(
+        ids.map((id) => {
+          const px = this.widths.get(id);
+          return [
+            id,
+            isHome || id === crossed || id === this.apart ? px : (had.get(id) ?? Math.min(px, this.strip.gap)),
+          ];
+        }),
+      ),
+      first = starts(ids, from);
     const by = new Map(
-      ids
-        .map((id) => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)])
-        .filter(([id, px]) => id !== crossed && Math.abs(px) > 1),
-    );
+        ids
+          .map((id) => [id, (this.drawnAt.get(id) ?? first.get(id)) - first.get(id)])
+          .filter(([id, px]) => id !== crossed && Math.abs(px) > 1),
+      ),
+      resized = ids.some((id) => Math.abs(from.get(id) - this.widths.get(id)) > 1),
+      after = isHome || !this.strip.fits ? 0 : total(had.size ? [...had.keys()] : ids, had) - total(ids, from);
+    const spring = this.strip.over && ids.length < had.size ? CLOSES : OPENS;
     const slides = (this.slides =
-      (by.size || crossed) && !isStill() ? { by, had, crossed, home: false, at: Date.now() } : null);
+      (by.size || crossed || resized) && !isStill()
+        ? {
+            by,
+            from,
+            after,
+            crossed,
+            came: new Set(isHome ? [] : ids.filter((id) => !had.has(id))),
+            spring,
+            home: false,
+            at: Date.now(),
+          }
+        : null);
     if (slides) cx.timer.after(NEXT, (cx) => this.goHome(slides, cx));
   }
   goHome(slides, cx) {
     if (!slides || slides.home) return;
     slides.home = true;
+    slides.at = Date.now();
     cx.notify();
+    cx.timer.after(OPEN_MS, (cx) => cx.notify()); // What's out of sight by then goes.
+  }
+  // Where each is at this moment, for a move that begins in the middle of another.
+  now() {
+    if (!this.isMoving || this.isOn) return;
+    const { by, from, home, at, spring } = this.slides,
+      some = home ? left(Date.now() - at, spring) : 1,
+      widths = new Map([...this.widths].map(([id, px]) => [id, px + ((from.get(id) ?? px) - px) * some])),
+      places = starts(this.ids, widths);
+    this.drawnAt = new Map(this.ids.map((id) => [id, places.get(id) + (by.get(id) ?? 0) * some]));
+    this.was = widths;
   }
   // Said now and then: a timer begun as another panel wakes this one ends with that one, and the tabs would stay where they start from.
   look(late, cx) {
@@ -390,20 +454,48 @@ export class TabDrag {
       .relative()
       .flex_none()
       .left(this.steps?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0)
-      .when(!isStill(), (el) => el.transition("left", coming ? AT_ONCE : SLIDE))
-      .when(Boolean(this.slides) && this.slides.crossed === id, (el) =>
+      .map((el) =>
+        this.slides && !this.steps
+          ? sprung(el, coming ? null : this.slides.spring, "left")
+          : isStill()
+            ? el
+            : el.transition("left", SLIDE),
+      )
+      .when(Boolean(this.slides) && (this.slides.crossed === id || this.slides.came.has(id)), (el) =>
         el.opacity(coming ? 0 : 1).transition("opacity", coming ? AT_ONCE : SHOWS),
       );
   }
   // Whether some may still be on their way, for a row that cuts off what's past its ends.
   get isMoving() {
-    return Boolean(this.slides) && Date.now() - this.slides.at < SLIDE.duration + 4 * NEXT;
+    return Boolean(this.slides) && Date.now() - this.slides.at < OPEN_MS;
+  }
+  // How wide what shows of a row that goes sideways is, `px` once the tabs are on their way, so its end goes with them.
+  ends(px) {
+    if (!this.slides || this.slides.home || this.ended === undefined) this.ended = px;
+    return this.ended;
+  }
+  // What stands after the last tab goes along with it.
+  follows(el) {
+    const coming = this.slides && !this.slides.home;
+    return sprung(
+      el.relative().left(coming ? this.slides.after : 0),
+      coming ? null : (this.slides?.spring ?? OPENS),
+      "left",
+    );
+  }
+  // Whether the tab `id` is on its way to another width as tabs come and go, and then its words are cut off at its edge.
+  resizes(id) {
+    return this.isMoving && Math.abs((this.slides.from.get(id) ?? 0) - (this.widths.get(id) ?? 0)) > 1;
   }
   // How wide the tab `id` is drawn in there, `px` once it's home: one that takes another width as it moves starts at the one it had.
   sized(el, id, px, gap = 0) {
     const coming = this.slides && !this.slides.home,
-      had = coming && this.slides.crossed !== id ? this.slides.had.get(id) : undefined;
-    return sprung(el.w(had ? had - gap : px), coming ? null : OPENS, "width");
+      from = coming ? this.slides.from.get(id) : undefined;
+    return sprung(
+      el.w(from ? Math.max(0, from - gap) : px),
+      coming ? null : this.isMoving ? this.slides.spring : OPENS,
+      "width",
+    );
   }
   // The box of the one off the row (`up`). It goes last in the strip, so it's over the ones it passes.
   lifted() {
