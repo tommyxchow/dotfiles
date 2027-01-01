@@ -6,7 +6,8 @@ import { isNews } from "./new-since.js";
 import { restSays, storiesSoon, troubleIn } from "./stories.js";
 import { fitting, lengthsOf } from "./short-title.js";
 
-// The stories of the newest day that has any and of the one before it, worked out as the log is read. The rest is the page's.
+export const RECENT_STORIES = 7;
+// Start with the newest two days. On quiet days reach back as far as the preview needs.
 // `places` are what says a project, { projectOf, askIn }, of an entry and of a request.
 export async function tellDay({ entries, asks }, places, cx, first) {
   // By what was done, since a day of only answers can come long after it. Those are left out of the stories too, or a session's row would have the
@@ -15,6 +16,14 @@ export async function tellDay({ entries, asks }, places, cx, first) {
   if (!newest) return [];
   const since = new Date(newest.at);
   since.setHours(-24, 0, 0, 0);
+  const work = new Set();
+  for (const entry of entries) {
+    if (!isNews(entry)) continue;
+    if (entry.at < since.getTime()) since.setTime(new Date(entry.at).setHours(0, 0, 0, 0));
+    // Separate projects and HQ entries can give a session more than one story.
+    work.add(`${dayOf(entry.at)}/${entry.by}`);
+    if (work.size >= RECENT_STORIES) break;
+  }
   const isLate = (at) => at >= since.getTime(),
     { stories } = await storiesSoon(
       {
@@ -31,20 +40,17 @@ export async function tellDay({ entries, asks }, places, cx, first) {
 }
 
 // Each row as { key, at, kind, title, entry, more }, `title` only where that isn't the entry's own: `entry` is the one its card and a press on it open, `more` the others of the same
-// work. With nothing yet today there are the `before` last ones from before it.
-export function dayRows(stories, { now = Date.now(), before = 0, most = Infinity } = {}) {
+// work. Earlier stories fill the preview up to `fill`, never the list behind Show more.
+export function dayRows(stories, { now = Date.now(), fill = 0, most = Infinity } = {}) {
   const day = dayOf(now),
-    today = [],
-    earlier = [];
+    rows = [];
   // storiesBy gives newest first. Home only needs the first few, even on a day with hundreds of stories.
   for (const story of stories) {
     if (!story.entries.length || story.day > day) continue;
-    if (story.day === day) today.push(story);
-    else if (today.length || earlier.length >= before) break;
-    else earlier.push(story);
-    if (today.length + earlier.length >= most) break;
+    if (rows.length >= most || (story.day < day && rows.length >= fill)) break;
+    rows.push(rowOf(story));
   }
-  return (today.length ? today : earlier).map(rowOf);
+  return rows;
 }
 function rowOf(story) {
   const { at, kind, title, entries, asks } = story,

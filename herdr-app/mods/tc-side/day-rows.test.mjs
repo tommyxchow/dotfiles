@@ -15,11 +15,11 @@ const answer = (id, ago, more) =>
     by: "nav",
     answers: [{ id: "9", key: id, title: `Question ${id}?`, ...more }],
   });
-async function rowsOf(lines, before = 3) {
+async function rowsOf(lines) {
   const read = linesIn([lines.map((one) => JSON.stringify(one)).join("\n")]),
     log = { entries: entriesOf(read), asks: asksOf(read) },
     stories = await tellDay({ ...log, decisions: decisionsOf(log.entries) }, {}, cx, false);
-  return dayRows(stories, { now: NOW, before }).map(({ kind, title, entry }) => [kind, title || entry.title]);
+  return dayRows(stories, { now: NOW, fill: 7 }).map(({ kind, title, entry }) => [kind, title || entry.title]);
 }
 
 test("with nothing yet today the last things show, however long ago, and none of what you decided", async () => {
@@ -28,6 +28,42 @@ test("with nothing yet today the last things show, however long ago, and none of
     assert.deepEqual(await rowsOf([ship, answer("a", ago, { pick: "a", says: "Yes" })]), [
       ["shipped", "The menu opens"],
     ]);
+});
+
+test("midnight and the first new entry keep seven recent stories in the sidebar", async () => {
+  const { Sections } = await loadMod("tc-side/sections.js"),
+    now = new Date(2027, 0, 1, 0, 2).getTime(),
+    entries = Array.from({ length: 11 }, (_, i) => ({
+      id: `s${i}`,
+      by: `job-${i}`,
+      title: `Change ${i}`,
+      kind: "shipped",
+      at: now - (i + 3) * 60_000,
+    })),
+    side = Object.create(Sections.prototype);
+  const check = async (all, expected) => {
+    side.log = { made: await tellDay({ entries: all, asks: [] }, {}, cx, false) };
+    const rows = side.dayRows(now),
+      { shown, more } = side.cut("activity", rows);
+    assert.deepEqual(
+      shown.map((r) => r.key),
+      expected,
+    );
+    assert.equal(more, rows.length === 7 ? null : `Show ${rows.length - 7} more`);
+    assert.deepEqual(
+      dayRows(side.log.made, { now, fill: 5, most: 5 }).map((r) => r.key),
+      expected.slice(0, 5),
+    );
+  };
+  const fresh = entries.slice(0, 10).map((e, i) => ({ ...e, id: `n${i}`, by: `new-${i}`, at: now - i * 1000 }));
+  await check(entries, ["s0", "s1", "s2", "s3", "s4", "s5", "s6"]);
+  await check([fresh[0], ...entries], ["n0", "s0", "s1", "s2", "s3", "s4", "s5"]);
+  await check(
+    [fresh[0], ...entries.map((e, i) => ({ ...e, at: e.at - i * DAY }))],
+    ["n0", "s0", "s1", "s2", "s3", "s4", "s5"],
+  );
+  await check([...fresh, ...entries], ["n0", "n1", "n2", "n3", "n4", "n5", "n6"]);
+  assert.equal(side.dayRows(now).length, 10, "Show more has only today's remaining work");
 });
 
 test("a session's row has neither the icon nor the time of what you decided in it", async () => {

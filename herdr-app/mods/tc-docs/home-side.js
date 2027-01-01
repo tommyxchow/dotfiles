@@ -26,7 +26,7 @@ const RECENT = 5;
 export function activity(view) {
   const now = Date.now(),
     stories = here(view.log.made?.stories ?? [], projectIn),
-    latest = dayRows(stories, { now, before: RECENT, most: RECENT }),
+    latest = dayRows(stories, { now, fill: RECENT, most: RECENT }),
     shown = view.rest.keepAll(`activity ${view.scope}`, latest, (row) => row.key);
   if (!shown.length) return null;
   const usual = usualIn(

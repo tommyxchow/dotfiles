@@ -49,7 +49,7 @@ import { AGENT_ROW, stepsPx } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, isYours, kindOf, linesOf, markOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { allSays, dayRows, moreSays, tellDay } from "./shared/day-rows.js";
+import { RECENT_STORIES, allSays, dayRows, moreSays, tellDay } from "./shared/day-rows.js";
 import { NAME_LEAST, activityTime, entryLine, entrySays } from "./shared/day-line.js";
 import { pretty } from "./shared/pretty.js";
 import { asksFor } from "./shared/stalls.js";
@@ -152,9 +152,8 @@ const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 // Less than that is taken too once it has been free this long, or a gap would stay over the hills.
 const FREE_MS = 2 * 60_000;
 const OPENS_MS = 2000; // By then every row has said how tall it is, also on a busy computer.
-// How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
-const BEFORE = 3,
-  EARLIER = 6;
+// How many of a session's earlier ones its card lists.
+const EARLIER = 6;
 // Fifty recent rows took 37ms together in Herdr. Give about half a frame to a group on the sidebar's existing tick.
 const TIMES_TOGETHER = 8;
 // Its card is a wide one: its sentences are what it's opened for, and a picture beside the title leaves that its room.
@@ -162,7 +161,7 @@ const CARD = cardWidth.wide;
 // How many rows of a section show in a short window before the rest are a press away: enough to see what kind of work it is, with the ones
 // under it still in sight, and what Activity had since you last looked. What's left of a taller one they share (room.js), and what needs
 // you is in sight whatever these say.
-const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, prs: 5, pushes: 5, folder: 5, activity: 7 };
+const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, prs: 5, pushes: 5, folder: 5, activity: RECENT_STORIES };
 // And in the folded sidebar's card, which has the whole height of the window.
 const CARD_MOST = 12;
 // The ones that say how many they are on the folded sidebar's strip.
@@ -1097,7 +1096,7 @@ export class Sections {
       day = dayOf(now),
       was = this.rowsOf;
     if (was?.made === made && was.day === day) return was.rows;
-    const rows = dayRows(made ?? [], { now, before: BEFORE });
+    const rows = dayRows(made ?? [], { now, fill: MOST.activity });
     this.rowsOf = { made, day, rows };
     return rows;
   }
@@ -1207,7 +1206,7 @@ export class Sections {
   }
   // What `id`'s rows come to while they're folded away (shared/folded-says.js).
   worth(id, { rows = [] }) {
-    // Only today's, and its rows are the last ones from before it while it has none.
+    // Only today's, even when the preview still has work from yesterday.
     const day = dayOf(Date.now());
     if (id === "activity")
       return this.dayRows()
