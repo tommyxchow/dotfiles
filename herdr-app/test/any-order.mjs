@@ -634,9 +634,10 @@ const AT_ONCE = 8;
 export const HEAP = "--max-old-space-size=1024";
 // `atOnce` is for a file whose rounds load more than most.
 // `known` are rounds that fail and why, { [seed]: reason }, for a fault that can't be mended yet.
-export function rounds(name, { from, runs, begins, atOnce = AT_ONCE, known = {} }) {
+export function rounds(name, { from, runs, begins, atOnce = AT_ONCE, known = {}, grouped = false }) {
   const { STEPS = 30, SAYS } = process.env;
-  if (runs > atOnce) {
+  // `grouped` keeps that shape, and the name that goes with it, for a file with no more than `atOnce`. The program it starts has a SEED.
+  if (runs > atOnce || (grouped && !process.env.SEED)) {
     leaveRoom();
     const { NODE_TEST_CONTEXT: _, ...env } = process.env; // With it, Node takes the program for a part of this one.
     for (let seed = from; seed < from + runs; seed += atOnce) {

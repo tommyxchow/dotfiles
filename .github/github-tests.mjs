@@ -343,7 +343,7 @@ async function sweep(ask, remove) {
   }
 }
 
-// test-seconds with what these logs say each file took, on Windows and on Linux, each the middle one of its times. What no log has
+// test-seconds with what these logs say each file took, on Windows, Linux and a Mac, each the middle one of its times. What no log has
 // keeps its own.
 export function secondsOf(old, ...logs) {
   const files = new Map(
@@ -351,7 +351,7 @@ export function secondsOf(old, ...logs) {
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split(" "))
-      .map(([windows, linux, file]) => [file, [Number(windows), Number(linux)]]),
+      .map(([windows, linux, mac, file]) => [file, [Number(windows), Number(linux), Number(mac)]]),
   );
   for (const [at, texts] of logs.entries()) {
     const found = texts.flatMap((text) =>
@@ -362,7 +362,7 @@ export function secondsOf(old, ...logs) {
     );
     for (const [file, all] of Map.groupBy(found, ({ file }) => file)) {
       const sorted = all.map(({ took }) => took).sort((a, b) => a - b),
-        its = files.get(file) ?? [0, 0];
+        its = files.get(file) ?? [0, 0, 0];
       its[at] = Math.max(1, Math.round(sorted[Math.floor(sorted.length / 2)]));
       files.set(file, its);
     }
@@ -372,7 +372,7 @@ export function secondsOf(old, ...logs) {
     .map(([file, its]) => `${its.join(" ")} ${file}\n`)
     .join("");
 }
-// From the five latest green runs on main and the eight latest before a push. A file that's gone, or that takes a second or two, isn't listed.
+// From the five latest green runs of each on main, on Windows and a Mac, and the eight latest before a push. A file that's gone, or that takes a second or two, isn't listed.
 async function fillSeconds() {
   const gh = async (...args) => run("gh", args, { cwd: path.dirname(HERE_FILE) }),
     logs = async (workflow, count, wanted) => {
@@ -389,20 +389,24 @@ async function fillSeconds() {
       ).filter(Boolean);
     };
   const file = path.join(path.dirname(HERE_FILE), "test-seconds"),
-    [windows, linux] = await Promise.all([logs("check.yml", 5, /windows/), logs("before-push.yml", 8, /\d\/\d/)]),
+    [windows, linux, mac] = await Promise.all([
+      logs("check.yml", 5, /windows/),
+      logs("before-push.yml", 8, /\d\/\d/),
+      logs("mac.yml", 5, /macos/),
+    ]),
     there = new Set(
       (await run("git", ["ls-files", "--full-name", ":/"], { cwd: path.dirname(HERE_FILE) })).split("\n"),
     ),
-    said = secondsOf(readFileSync(file, "utf8"), windows, linux);
+    said = secondsOf(readFileSync(file, "utf8"), windows, linux, mac);
   writeFileSync(
     file,
     said.replace(/^.*\n/gm, (line) => {
-      const [onWindows, onLinux, name] = line.trim().split(" ");
-      return there.has(name) && Math.max(onWindows, onLinux) > 2 ? line : "";
+      const [onWindows, onLinux, onMac, name] = line.trim().split(" ");
+      return there.has(name) && Math.max(onWindows, onLinux, onMac) > 2 ? line : "";
     }),
   );
   console.log(
-    `test-seconds is from ${windows.length} logs of Windows and ${linux.length} of Linux. Look at the diff before you commit it.`,
+    `test-seconds is from ${windows.length} logs of Windows, ${linux.length} of Linux and ${mac.length} of a Mac. Look at the diff before you commit it.`,
   );
 }
 

@@ -573,10 +573,11 @@ test("the list of seconds has the middle time of each file on Windows and on Lin
     file = (name, seconds) => `2026-12-31T18:01:05.1Z took ${seconds}s ${name}.test.mjs\n`;
   assert.equal(
     secondsOf(
-      "90 40 gone.test.sh\n25 20 b/one.test.mjs\n5 7 a.test.sh\n",
+      "90 40 0 gone.test.sh\n25 20 3 b/one.test.mjs\n5 7 9 a.test.sh\n",
       [suite(300), suite(100) + file("b/one", "61.4"), suite(120) + file("new", "8.0")],
       [file("b/one", "30.2")],
+      [suite(44)],
     ),
-    "120 7 a.test.sh\n90 40 gone.test.sh\n61 30 b/one.test.mjs\n8 0 new.test.mjs\n",
+    "120 7 44 a.test.sh\n90 40 0 gone.test.sh\n61 30 3 b/one.test.mjs\n8 0 0 new.test.mjs\n",
   );
 });

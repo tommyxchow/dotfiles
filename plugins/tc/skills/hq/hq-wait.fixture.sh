@@ -182,7 +182,7 @@ mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 part=$1
 state=${handoff%/*}
 [ "$part" = landed ] || : >"$state/landed-reviewed-told"
-[ "$part" = one-run ] || : >"$state/stay-awake"
+[ "$part" = one-run ] || [ "$part" = holds ] || : >"$state/stay-awake"
 
 reset() {
   rm -f "$stub"/holds "$HOME/.local/state/hq/awake" "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/ls-fail "$stub"/end-at "$stub/bin/cat" "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$stub"/own "$stub"/own-runs "$stub"/own-fails "$stub"/own-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq"/own* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"

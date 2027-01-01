@@ -17,9 +17,9 @@ jobs:
     name: ${{ matrix.tests }} (macos)
     strategy:
       fail-fast: false
-      # One Node job reached the 900s limit on December 27 with about 20 files left.
+      # One Node job reached the 900s limit on December 27 with about 20 files left, and on January 1 one of two did.
       matrix:
-        tests: [node 1/2, node 2/2, shell]
+        tests: [node 1/3, node 2/3, node 3/3, shell]
     runs-on: macos-latest
     # The tests' own limits come first: a step that runs out of time fails the run, and a job that does only cancels it.
     timeout-minutes: 20

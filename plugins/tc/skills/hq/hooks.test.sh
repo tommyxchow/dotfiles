@@ -12,7 +12,7 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 # Hook launches dominate on Windows. Run independent groups beside each
 # other, each with its own home. Keep the cases that share a record in order.
-parts="waits sessions closes kept startup reminders"
+parts="${parts:-waits sessions closes}" # hooks-start.test.sh runs the rest.
 if [ $# = 0 ]; then
   for part in $parts; do
     bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed" &

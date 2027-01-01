@@ -95,6 +95,9 @@ jobs:
           } finally { $jq.StandardInput.Close() }
           $tools >> $env:GITHUB_PATH
 
+      # The tests' scratch files go on the drive the checkout is on, which on GitHub's Windows computers is the quicker one.
+      - run: echo "TMPDIR=$(cygpath -u "$RUNNER_TEMP")" >>"$GITHUB_ENV"
+
       - run: |
           jq=$(type -P jq)
           echo "Git Bash found $jq"

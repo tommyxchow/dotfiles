@@ -23,7 +23,7 @@ esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
 redact() { node "$here/../bin/leak-check.mjs" redact; }
-# How long each takes on GitHub, as `<seconds on Windows> <on Linux> <file>` a line, with 0 for not known. A stale one only makes the
+# How long each takes on GitHub, as `<seconds on Windows> <on Linux> <on a Mac> <file>` a line, with 0 for not known. A stale one only makes the
 # parts less even, but then one took 11 minutes beside one of 2 (2026-12-31). `node .github/github-tests.mjs seconds` fills it from the latest runs.
 seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
@@ -55,8 +55,11 @@ temp=${TMPDIR:-/tmp} # Which ends in a slash on a Mac.
 out=$(mktemp -d "${temp%/}/tc-tests-$pid-XXXXXX") && mkdir "$out/tmp" || exit 1
 trap 'rm -rf "${out:?}"' EXIT
 export out TMPDIR="$out/tmp" TEMP="$out/tmp" TMP="$out/tmp"
-# `<seconds> <file>` as this kind of computer has it, or as the other does when that's all that's known.
-awk -v at="$([ "$RUNNER_OS" = Linux ] && echo 2 || echo 1)" '{ print ($at ? $at : $1 + $2), $3 }' "$seconds" >"$out/seconds"
+# `<seconds> <file>` as this kind of computer has it, or as another does when that's all that's known.
+at=1
+[ "$RUNNER_OS" != Linux ] || at=2
+[ "$RUNNER_OS" != macOS ] || at=3
+awk -v at="$at" '{ print ($at ? $at : $1 ? $1 : $2 ? $2 : $3), $4 }' "$seconds" >"$out/seconds"
 # A Mac's own mktemp only looks at TMPDIR when it's given a whole path.
 if [ "$(uname)" = Darwin ]; then
   mktemp() {
@@ -116,7 +119,8 @@ if [ "$1" = node ]; then
   [ "$code" = 0 ] || sed -En '/ # TODO([[:space:]]|$)/d; s/^ *not ok [0-9]+ - /::error::a Node test failed: /p' "$out/tap" | head -n 8 | redact
   exit "$code"
 fi
-# The seconds a suite may take. The slowest, hq-wait-notices.test.sh and restart.test.sh, took 173 on GitHub on 2026-12-26. The job has 14 minutes for all of them.
+# The seconds a suite may take, and the job has 14 minutes for all of them. test-seconds.test.mjs names one that usually takes half of it,
+# while it still passes.
 export SUITE_LIMIT=${SUITE_LIMIT:-600}
 # Each suite's output is kept until it ends, so two never mix.
 one() {

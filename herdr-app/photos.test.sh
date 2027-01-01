@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for photos.sh: what is photographed, in which code and theme. Run: bash herdr-app/photos.test.sh
+# The sets that aren't a screen before and after are in photos-sets.test.sh.
 # photos.fixture.sh has the rest of its parts and what they share. What it takes from this folder or stands in for is
 # named here, so a change to one still runs a suite: photos-demo.mjs, settle.mjs, stand-ins.mjs, windows.mjs, make-layout.mjs, try.sh.
 . "$(dirname "$0")/photos.fixture.sh" || exit 1
@@ -30,24 +31,8 @@ check "$(grep -oE 'tab.new|tab.close --id tb9|child [a-z]+' "$LOG" | tr '\n' ' '
   "a scene looks the same alone: Docs' tab is gone before the Changes one, whatever order they were asked in"
 check "$(grep -oE 'tab.select --id tb[0-9]+|child [a-z]+' "$LOG" | grep -B1 child | grep -v '^--' | tr '\n' ' ')" "tab.select --id tb3 child changes tab.select --id tb3 child changes " \
   "Changes is beside a session in a repo, and not HQ, whose folder has none"
-photos few home none >/dev/null
-check "$(grep -oE '^sessions .*' "$LOG" | tr '\n' ' ')$(ls "$mine/few" | tr '\n' ' ')" \
-  "sessions start few sessions end undefined home-dark.png home-light.png index.html none-dark.png none-light.png " \
-  "the set with next to nothing has a session with no HQ, and then none"
-rm -rf "${mine:?}/few"
 photos after files >/dev/null
 check "$(ls "$mine/after" | sed 's/-.*//' | sort -u)" files "a new run replaces the last set"
-
-photos heavy docs home >/dev/null
-check "$(ls "$mine/heavy" | tr '\n' ' ')$(grep '^probed' "$LOG" | sort -u)" "docs-dark.png docs-light.png home-dark.png home-light.png index.html probed my edit" \
-  "a set of parts takes the scenes named, of this checkout with the probe in, and writes their page"
-check "$(photos heavy nowhere | grep -c 'no scene called nowhere')" 1 "a scene there isn't is said"
-photos heavy docs --dark >/dev/null
-check "$(ls "$mine/heavy" | tr '\n' ' ')$(grep -c 'docs-light' "$mine/heavy/index.html")" "docs-dark.png home-dark.png home-light.png index.html 0" \
-  "dark alone leaves no older light photo of what it took, on the page either"
-rm -rf "${mine:?}/heavy"
-photos after --dark files >/dev/null
-check "$(ls "$mine/after" | tr '\n' ' ')" "files-1920x1080-dark.png files-1920x2160-dark.png " "--dark takes a screen in dark alone, at both sizes"
 
 out="$(photos after files)"
 case "$out" in *"run before again"*) fail "after a before set of the same main says nothing: $out" ;; *) pass "after a before set of the same main says nothing" ;; esac

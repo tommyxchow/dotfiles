@@ -3,9 +3,11 @@
 # side, since each worker costs the script a few seconds on Windows.
 #   finished-workers.test.sh         what a look says, and all --apply does to one it ends
 #   finished-workers-asks.test.sh    the asks on Home it marks, and words left unsent
-#   finished-workers-prs.test.sh     a worker's PRs, and pausing on one
+#   finished-workers-prs.test.sh     whose an open PR is
+#   finished-workers-prs-pause.test.sh  pausing on one
 #   finished-workers-shared.test.sh  worktrees two sessions share, and unpushed work
-#   finished-workers-closes.test.sh  what a close, a board line or a last turn says
+#   finished-workers-closes.test.sh  whether a close asks, and what a board line says
+#   finished-workers-closes-running.test.sh  what a close leaves running, and a turn cut short
 # A case goes in the part it fits, with the worker in $gone or $kept.
 # Fake hc and gh commands answer from files in a temp folder, and each worker
 # gets a real git checkout there, so the hints come from real git state.
