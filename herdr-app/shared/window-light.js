@@ -61,3 +61,9 @@ export function meets(px) {
   const each = MEET / (settings()?.zoom ?? 1);
   return Math.round(px / each) * each;
 }
+// A place in the window on a whole pixel at your zoom. Herdr rounds where a piece starts and how tall it is each by itself, so two that should
+// meet had a row of pixels between them at some zooms, a faint line across the Inbox.
+export function onPixel(px) {
+  const zoom = settings()?.zoom ?? 1;
+  return Math.round(px * zoom) / zoom;
+}

@@ -13,7 +13,7 @@ import { floats, insideOf, withinWindow } from "./sidebar.js";
 import { sidebarGrip } from "./sidebar-grip.js";
 import { apart } from "./gaps.js";
 import { at as part, box, down, solid } from "./shapes.js";
-import { meets, windowLight } from "./window-light.js";
+import { meets, onPixel, windowLight } from "./window-light.js";
 import { windowTall } from "./motion.js";
 
 export { FRAME, ROUND, floats, insideOf };
@@ -40,15 +40,15 @@ export function sidePanel(t, { y, width, narrow }, el) {
     slice = (from, to, it, fill, ring = 0) =>
       div()
         .absolute()
-        .top(over + from - y)
+        .top(onPixel(over + from) - onPixel(y))
         .left(edge)
         .w(wide)
-        .h(to - from)
+        .h(onPixel(over + to) - onPixel(over + from))
         .overflow_hidden()
         .child(
           div()
             .absolute()
-            .top(-from)
+            .top(over - onPixel(over + from))
             .left(0)
             .w(wide)
             .h(high)
