@@ -31,7 +31,7 @@ const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
 const { comesBack, keepDraft, press, pressed, takeBack: undoPress } = await loadMod("../shared/request-notes.js");
 const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
-const { isPutAway, putAway, start } = await loadMod("../shared/request-do.js");
+const { checkSays, isPutAway, putAway, start } = await loadMod("../shared/request-do.js");
 const { cheer } = await loadMod("../shared/cheer.js"),
   { labelOf } = await loadMod("../shared/agent-animals.js");
 const REPO = "/code/app/.git",
@@ -2076,7 +2076,7 @@ test("a reload or a second window while it's being sent sends nothing again, and
   await ended();
 });
 
-test("where nothing can tell whether it arrived, it goes again only once the first can't be on its way any more", async () => {
+test("where nothing can tell whether it arrived, it goes again only by a press", async () => {
   const { side, sent, look, ended } = await checking("nav", [worker("nav")], { arrived: () => "unknown" }),
     cutOff = async (until_) => {
       const { 1: was } = host.state.shared["tc.asks.did"];
@@ -2093,6 +2093,11 @@ test("where nothing can tell whether it arrived, it goes again only once the fir
   await cutOff(Date.now() + 60_000);
   assert.deepEqual(sent, ["nav"], "it can still be waiting there");
   await cutOff(0);
+  assert.deepEqual(sent, ["nav"]);
+  const [check] = side.inbox.checks.list;
+  assert.equal(checkSays(check), "Nav may have it already");
+  side.inbox.sendsAgain(check.unsure, { notify() {} });
+  await look();
   assert.deepEqual(sent, ["nav", "nav"]);
   await ended();
 });

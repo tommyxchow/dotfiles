@@ -62,6 +62,7 @@ import {
 } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
+import { keepBoxes } from "./shared/one-box.js";
 import { agentCard, cardFacts, saysMore } from "./shared/agent-card.js";
 import { SPENT } from "./shared/spent.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
@@ -367,6 +368,7 @@ export default class Tabs extends View {
   }
 
   close() {
+    keepBoxes(); // Whichever of ours Herdr tells as it closes.
     if (this.menu instanceof OffRow) this.menu.gone();
   }
 

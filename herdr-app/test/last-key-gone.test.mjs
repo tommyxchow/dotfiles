@@ -66,7 +66,7 @@ test("a letter is kept though Herdr stops the press it would have gone with", ()
     await givenUp(it, by, "request 1", "side");
     stopsNext(2, "refuseShared");
     becomes(it, "Ship to");
-    await closes(["request 1"]);
+    await assert.rejects(async () => closes(["request 1"]), /Herdr stopped this/); // Nothing is sent without it.
     await it.pass(3000);
     assert.equal(draft(), "Ship to");
   }));

@@ -131,7 +131,7 @@ import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./s
 import { hiddenRepos } from "./shared/hidden-repos.js";
 import { openHidden } from "./shared/work-rows.js";
 import { SETTLED } from "./shared/asked-settled.js";
-import { CLOSED } from "./shared/one-box.js";
+import { CLOSED, keepBoxes } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE, leaveChanged } from "./shared/leave.js";
 import {
@@ -1606,6 +1606,11 @@ export default class SheetSide extends View {
     );
   }
 
+  // Herdr is closing, or this sidebar is.
+  close() {
+    keepBoxes();
+    saveComments(true);
+  }
   render(cx) {
     const drawn = this.motion.drawing(cx, () => this.draw(cx));
     this.drew++; // Only here, since one that's cut off never gets this far.

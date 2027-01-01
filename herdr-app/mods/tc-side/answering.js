@@ -431,9 +431,16 @@ export class Answering {
     if (isChanged(this.kept(ask)) && !this.since(group, ask)) {
       const words = note?.trim() && note.trim() !== (was.note ?? "").trim() ? note : null;
       this.unfail([ask]);
-      this.keep(ask, { ...was, copied: null, was: null });
+      // In one save where they're in one place. A doc's answer is in another, so there they're put aside first.
+      if (words && ask.doc) this.shelve(ask, words);
+      this.keep(
+        ask,
+        { ...was, copied: null, was: null },
+        null,
+        null,
+        words && !ask.doc ? this.withShelved(ask, words) : null,
+      );
       if (ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
-      if (words) this.shelve(ask, words);
       this.setWrote(own().wrote.filter((one) => !isSameAsk(one.ask, ask) || !hasWords(note, one.note))); // Or they'd be up as words whose question is gone.
     }
     if (this.opened === idOf(group, ask)) this.opened = null;
@@ -445,13 +452,19 @@ export class Answering {
   }
   // Under its doc as well, since two docs can ask the same. What you dropped from it before is kept in front.
   shelve(ask, words) {
+    keepOwn(this.withShelved(ask, words));
+  }
+  // Gives what to save, for the same save as what takes them out of the answer: Herdr can stop between two.
+  withShelved(ask, words) {
     const { shelved = {} } = own(),
       ids = shelvesOf(this, ask),
       had = this.shelvedOf(ask),
-      all = had && !`\n${words}\n`.includes(`\n${had}\n`) ? `${had}\n${words}` : words;
-    keepOwn({
+      hasAll = (one, other) => `\n${one}\n`.includes(`\n${other}\n`),
+      // Pressed again where Herdr stopped it halfway, they're in front already.
+      all = !had || hasAll(words, had) ? words : hasAll(had, words) ? had : `${had}\n${words}`;
+    return {
       shelved: Object.fromEntries([...Object.entries(without(shelved, ...ids)).slice(1 - SHELVED), [ids[0], all]]),
-    });
+    };
   }
   // What a press can put back: nothing over words you're typing now.
   canUnshelve(ask) {
@@ -467,10 +480,20 @@ export class Answering {
     const { shelved = {} } = own(),
       words = this.shelvedOf(ask);
     if (!words) return;
-    keepOwn({ shelved: without(shelved, ...shelvesOf(this, ask)) });
     const { was, note } = this.kept(ask),
-      typed = (note ?? "").trim() === ((was ?? this.kept(ask)).note ?? "").trim() ? null : note;
-    this.note(ask, typed?.trim() && !hasWords(words, typed) ? `${words}\n${typed}` : words);
+      typed = (note ?? "").trim() === ((was ?? this.kept(ask)).note ?? "").trim() ? null : note,
+      shelf = { shelved: without(shelved, ...shelvesOf(this, ask)) };
+    // They leave here in the save that has them in the answer, or for a doc's, which is kept elsewhere, in the one after it: Herdr can stop
+    // between two, and with this one first they were nowhere.
+    this.note(
+      ask,
+      typed?.trim() && !hasWords(words, typed) ? `${words}\n${typed}` : words,
+      null,
+      this.reading(ask),
+      null,
+      shelf,
+    );
+    if (this.shelvedOf(ask) !== null) keepOwn(shelf); // They were the answer already.
   }
   // Those you closed with nothing changed, or whose change went, are only in the log again. Another window can have one open, which says so
   // here, or in shared state only that it was opened lately.
@@ -576,25 +599,26 @@ export class Answering {
   told(ask) {
     return lastSaidOf((ask.doc ? answersTo(ask.doc) : own()).said, ask.key, ask.id);
   }
-  keep(ask, value, before = null, from = null) {
+  // `along` is what else of ours is saved with it.
+  keep(ask, value, before = null, from = null, along = null) {
     // One the board asks too is joined to its doc's question at once, so it stays with that one if HQ gives its number to another.
     if (ask.doc) {
       say(ask.doc, ask, value);
       if (ask.boardKey) this.join(ask);
     }
-    this.track(ask, value, before, from, ask.doc ? null : { said: { ...own().said, [ask.key]: value } });
+    this.track(ask, value, before, from, ask.doc ? along : { ...along, said: { ...own().said, [ask.key]: value } });
   }
   // Keeps what you wrote with a question's answer. One that went is changed by it, as by another pick, and Docs has to hear of
   // that, since its doc may count as done.
   // `had` is what of it was kept last, which its question may have lost since, and `read` what you read as you wrote it. `first` is what was kept before
   // Herdr stopped this the last time, where that's another.
-  note(ask, words, had = null, read = this.reading(ask), first = had) {
+  note(ask, words, had = null, read = this.reading(ask), first = had, along = null) {
     this.catchUp();
     const kept = this.saved(ask), // A pick that still waits goes on top of it.
       next = noted(ask, kept, words, read, this.isUnsure(ask, kept)),
       early = this.early(ask);
     if (next === kept) return;
-    this.keep(ask, next, [kept.note, had, first]);
+    this.keep(ask, next, [kept.note, had, first], null, along);
     if (ask.doc && ask.path && (Boolean(kept.sent) !== Boolean(next.sent) || (early && isChanged(next))))
       tellDocs(`changed=${ask.path}`);
   }

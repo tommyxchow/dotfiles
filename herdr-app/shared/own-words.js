@@ -23,7 +23,7 @@ import { sendArrow } from "./buttons.js";
 import { NOTE, OWN } from "./choice-row.js";
 import { ICON, ROW, TEXT, lookOf, nested } from "./look.js";
 import { alive } from "./keep-typing.js";
-import { joinBoxes } from "./one-box.js";
+import { joinBoxes, standAside } from "./one-box.js";
 import { isDue, typesOn } from "./typing-rest.js";
 
 const ROWS = 8;
@@ -115,14 +115,22 @@ class Leftover {
       },
     );
   }
-  keep() {
+  get isKept() {
     const { words, had } = this,
       bare = (one) => one.replace(/\n+$/, ""); // An Enter that came too late adds no line. A space is one of the text.
-    if (!this.isSaving && (bare(words) === bare(had) || (!words.trim() && !had.trim()))) return;
+    return !this.isSaving && (bare(words) === bare(had) || (!words.trim() && !had.trim()));
+  }
+  keep() {
+    if (this.isKept) return;
+    const { words, had } = this;
     this.isSaving = true;
     this.take(words, had, this);
     this.isSaving = false;
     this.had = words;
+  }
+  // As Herdr closes (`keepBoxes` in one-box.js).
+  keepsNow() {
+    if (!this.isOver) this.keep();
   }
   // They go along with the press, and nothing after it does. There's no box here to draw again, so it says there was none.
   isFor(names) {
@@ -161,6 +169,11 @@ export class Standing extends Leftover {
     super.keep();
     const { was } = this.left;
     if (!was.down) was.words = this.had;
+  }
+  // You went on in another box. What that has by now is the note, or one you cleared there would be back with the next letter here. Words that aren't kept
+  // yet are in neither, so those wait for their box.
+  standsAside(names) {
+    if (!this.left.real && this.isKept) this.closeFor(names);
   }
   // The press took them along or dropped them, so its box comes back with none of them.
   closeFor(names) {
@@ -280,6 +293,10 @@ export class OwnWords {
     this.keeps.forget(input);
     this.input = this.made();
   }
+  // As Herdr closes (`keepBoxes` in one-box.js). Behind an answer on its way they're only written down, as `rest` has them.
+  keepsNow() {
+    this.keep(false);
+  }
   closeFor(names) {
     const isIts = Boolean(this.at) && this.namesOf(this.at.ask).some((name) => names.includes(name));
     if (isIts) this.close();
@@ -335,6 +352,7 @@ export class OwnWords {
     if (!this.at || (!this.typed && words === this.kept())) return;
     const first = !this.typed;
     Object.assign(this, typesOn(this));
+    if (first) standAside(this.namesOf(this.at.ask)); // Herdr can stop what that saves, and these are noted by then.
     this.read = this.answering.reading(this.at.ask);
     // The box draws its own words, so the rest is drawn again only when they change what it says.
     if (first || !words.trim() !== !this.before.trim() || this.answering.fails().length) {

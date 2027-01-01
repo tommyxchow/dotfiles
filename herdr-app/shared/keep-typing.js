@@ -362,11 +362,27 @@ export class KeepTyping {
       typed = words.slice(start, caret.end);
     if (words === had.words && caret.start === start && caret.end === end) return false; // You can have moved the caret in the real one since.
     if (now.words === had.words) put(input, { words, caret });
-    else if (words !== had.words && words === had.words.slice(0, start) + typed + had.words.slice(end))
-      put(input, {
-        words: now.words.slice(0, start) + typed + now.words.slice(start),
-        caret: { start: now.caret.start + typed.length, end: now.caret.end + typed.length },
-      });
+    else if (words !== had.words) {
+      const isAtCaret = words === had.words.slice(0, start) + typed + had.words.slice(end),
+        { from, to, puts } = isAtCaret ? { from: start, to: end, puts: typed } : changeOf(had.words, words),
+        moves = (at) => (at >= to ? at + puts.length - (to - from) : Math.min(at, from));
+      // The real one can have gone on since, and that stays. With the very words changed there too it's two versions, both kept whole.
+      if (from === to || now.words.startsWith(had.words.slice(0, to)))
+        put(input, {
+          words: now.words.slice(0, from) + puts + now.words.slice(to),
+          caret: { start: moves(now.caret.start), end: moves(now.caret.end) },
+        });
+      else put(input, { words: `${now.words}\n${words}`, caret: now.caret });
+    }
     return words !== had.words;
   }
+}
+// What turned `was` into `now`: the letters from `from` to `to` became `puts`.
+function changeOf(was, now) {
+  let from = 0,
+    back = 0;
+  const least = Math.min(was.length, now.length);
+  while (from < least && was[from] === now[from]) from++;
+  while (back < least - from && was.at(-1 - back) === now.at(-1 - back)) back++;
+  return { from, to: was.length - back, puts: now.slice(from, now.length - back) };
 }

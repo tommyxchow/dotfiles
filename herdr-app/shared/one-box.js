@@ -34,7 +34,7 @@ export function ownClosed() {
     if (asked === since) return true; // Woken by a panel from before this, as an update goes in, which doesn't say whose it was.
     let any = false;
     for (const weak of own) {
-      const box = weak.deref();
+      const box = boxes.has(weak) && weak.deref(); // Out of everyone's list, it's gone.
       if (!box) own.delete(weak);
       else if (box.closedIn > since) any = true;
     }
@@ -42,7 +42,56 @@ export function ownClosed() {
   };
 }
 
-export function closeBoxes(names) {
+// A box goes with the copy that made it, and can't be read any more then.
+function isGone(box) {
+  try {
+    box.input?.value();
+    return false;
+  } catch {
+    return true;
+  }
+}
+// What's typed and isn't kept yet, from every box of every panel, as Herdr closes: whichever panel hears of that first does it for all, since
+// another may not get its turn. Each by itself, so one that can't be kept holds up no other.
+export function keepBoxes() {
+  for (const weak of [...boxes]) {
+    const box = weak.deref();
+    if (!box) {
+      boxes.delete(weak);
+      continue;
+    }
+    if (isGone(box)) {
+      boxes.delete(weak); // Its words are with the copy that took its place, and have been typed on since.
+      continue;
+    }
+    try {
+      box.keepsNow?.();
+    } catch (e) {
+      console.log(`a box that couldn't keep its words: ${String(e?.message ?? e)}`);
+    }
+  }
+}
+
+// Whether another page has the keyboard in a box for one of these. One whose page is gone can't be read any more.
+export function isTypedElsewhere(names, but) {
+  for (const weak of [...boxes]) {
+    const box = weak.deref();
+    try {
+      if (box && box !== but && box.isTypedIn?.(names)) return true;
+    } catch {
+      boxes.delete(weak);
+    }
+  }
+  return false;
+}
+
+// As you type in another box for these: what takes the letters while a page of Docs loads (`Standing` in own-words.js) hands over what it has, and begins empty.
+export function standAside(names) {
+  for (const weak of [...boxes]) weak.deref()?.standsAside?.(names);
+}
+
+// `but` is the box that stays: it's being typed in from here on, and there's one for the same words at a time.
+export function closeBoxes(names, but = null) {
   let any = false;
   for (const weak of [...boxes]) {
     const box = weak.deref();
@@ -50,13 +99,16 @@ export function closeBoxes(names) {
       boxes.delete(weak);
       continue;
     }
+    if (box === but) continue;
     try {
-      if (!box.closeFor(names)) continue;
+      if (!box.closeFor?.(names)) continue;
       box.closedIn = closings.times + 1;
       any = true;
     } catch (e) {
-      boxes.delete(weak); // A box is gone with the copy that made it, and can't be read any more.
-      console.log(`a box that's gone: ${e?.message ?? e}`);
+      // One whose save was stopped still has its words, and with them only there the press isn't to go on without.
+      if (box.input && !isGone(box)) throw e;
+      boxes.delete(weak);
+      console.log(`a box that's gone: ${String(e?.message ?? e)}`);
     }
   }
   if (!any) return;
