@@ -339,7 +339,9 @@ export class OwnWords {
   }
 
   kept() {
-    return this.answering.kept(this.at.ask).note ?? "";
+    const { ask } = this.at;
+    // Moved by another window to words of its line that this one has yet to read: gone from here isn't gone.
+    return this.answering.kept(ask).note ?? (this.answering.isBehind?.(ask) ? this.had : "");
   }
   changed(cx) {
     caretInSight(this.input, cx);
@@ -398,7 +400,9 @@ export class OwnWords {
         else if (down && note === down.words) this.had = note; // Another window's Inbox kept what waited here, and hasn't taken it off yet.
       };
     catchesUp();
-    if (!always && this.answering.sending(this.at.group, [this.at.ask]))
+    // Or another window has read its line's new words already, and moved its answer there: kept with the old ones, they'd be a note beside it.
+    const { group, ask } = this.at;
+    if (!always && (this.answering.sending(group, [ask]) || this.answering.isBehind?.(ask)))
       return this.answering.waits(this.at.ask, this.input.value(), this.had, this.read);
     this.renew(this.groups());
     catchesUp(); // Its answer can be in another place now.
