@@ -4666,10 +4666,15 @@ test("one from before the days that are read has them read, and one the log no l
 });
 
 test("one you don't need leaves the timeline as it leaves the log's list, and one you marked as done stays", async () => {
-  const page = await mod({
+  const latest = Date.now() - 9 * HOUR,
+    page = await mod({
       ...shared(CLEAR, work()),
       localStorage: { ...LOOKED, "home.asked": "timeline" },
-      asked: [want(1, "next", HOUR), want(2, "live", 2 * HOUR), want(3, "next", HOUR)],
+      asked: [
+        want(1, "next", HOUR, { asked: latest }),
+        want(2, "live", 2 * HOUR, { asked: latest - HOUR }),
+        want(3, "next", HOUR, { asked: latest - 2 * HOUR }),
+      ],
       height: 1080,
     }),
     { settled } = page.it.list,
@@ -5247,7 +5252,10 @@ test("a group of 26 new ones shows its newest few, and opening one adds no more"
 });
 
 test("one that was answered or done as it was noted is new all the same", async () => {
-  const now = (n, stands) => want(n, stands, 60_000, { asked: Date.now() - 60_000 }),
+  const now = (n, stands) => {
+      const ask = want(n, stands, 60_000);
+      return { ...ask, asked: ask.at };
+    },
     page = await mod({
       ...shared(CLEAR, work()),
       localStorage: LOOKED,

@@ -663,13 +663,14 @@ test("GitHub is asked every two minutes while the window shows, not again by a n
 
 test("more reveals the other authored PRs from the same answer, with no extra read", async () => {
   const repo = "git.example.org/me/shop",
+    now = Date.now(),
     own = Array.from({ length: 100 }, (_, i) => ({
       repo,
       number: i + 1,
       title: `Part ${i + 1}`,
       url: `https://${repo}/pull/${i + 1}`,
       review: "open",
-      at: Date.now() - i,
+      at: now - i,
     }));
   const { row, cx, asks, opened } = await sidebar({
     says: () => ({ "git.example.org": { ...answer([]), own } }),
