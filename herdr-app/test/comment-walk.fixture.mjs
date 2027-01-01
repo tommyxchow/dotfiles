@@ -1,4 +1,4 @@
-// The walk of comment-saves-walk.test.mjs and comment-saves-walk-2.test.mjs, which says what it is.
+// The walk of comment-saves-walk.test.mjs, -2 and -3, which says what it is.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { describeStep, kinds, replay } from "./comment-saves.fixture.mjs";

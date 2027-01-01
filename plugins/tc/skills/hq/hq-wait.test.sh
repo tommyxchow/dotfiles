@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh, with untouched.sh and inbox-check.sh. Run with bash. The rest of them are in hq-wait-stops.test.sh.
-parts="one-run holds idle crashed"
+parts="${parts:-one-run holds}" # hq-wait-idle.test.sh runs the rest.
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 
 can_go="$HOME/.local/state/hq/can-go.json"

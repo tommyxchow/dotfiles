@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh: what one run leaves for the next, which news is told, and once. Run with bash.
 # The last of them are in hq-wait-answers.test.sh.
-parts="cut gaps told"
+parts="${parts:-cut gaps}" # hq-wait-next-run-told.test.sh runs the rest.
 . "$(dirname "$0")/hq-wait-next-run.fixture.sh" || exit 1
 
 if [ "$1" = cut ]; then

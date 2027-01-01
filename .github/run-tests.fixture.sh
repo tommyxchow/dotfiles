@@ -1,5 +1,6 @@
 # What the run-tests*.test.sh suites share: a small repo of its own and the helpers. It's split so the parts can run side by side.
-#   run-tests.test.sh          the parts, the order after a push, and red or hung suites
+#   run-tests.test.sh          the parts and the order after a push
+#   run-tests-red.test.sh      red and hung suites
 #   run-tests-node.test.sh     the Node tests, what hangs or dies there, and the hook check
 #   run-tests-changed.test.sh  what changed and touched run, and the limit of each Node file
 run="$(cd "$(dirname "$0")" && pwd)/run-tests.sh"
