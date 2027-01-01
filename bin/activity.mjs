@@ -2065,7 +2065,7 @@ function factsNow(now) {
     // Whether the few words HQ said of today still say it, as Activity has it.
     says: Boolean(
       wordsOn(
-        few,
+        said ?? few,
         stories.filter(({ at }) => at >= began),
         true,
       ),

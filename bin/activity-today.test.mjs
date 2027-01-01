@@ -535,6 +535,24 @@ test("the cards of Today are the lines written for them, each with its picture, 
   assert.deepEqual(second, { title: "Search is calmer now" });
 });
 
+test("what HQ first says of an evening after midnight leads its page, while nothing bigger went live", () => {
+  const home = docsHome(),
+    then = time.ahead,
+    evening = at(19, 22) - realNow(),
+    says = () => frontIn(pageIn(home)).says?.title;
+  try {
+    time.ahead = evening;
+    cli(["add", "shipped", "The menu opens much faster now", "--id", "m"], { home });
+    assert.equal(says(), undefined);
+    time.ahead = evening + 3 * 3_600_000;
+    cli(["summary", "The menu is fast. Every page opens at once"], { home });
+    assert.match(pageIn(home), /^# Today, Saturday, December 19\n/, "it's still the evening's page");
+    assert.equal(says(), "The menu is fast");
+  } finally {
+    time.ahead = then;
+  }
+});
+
 test("Today keeps the day's hours from midnight, so the night's work is there in the morning", () => {
   const home = docsHome();
   for (const [id, when] of [
