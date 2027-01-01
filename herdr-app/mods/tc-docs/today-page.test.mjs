@@ -1231,6 +1231,33 @@ test("Tomorrow comes at night, without the writer's labels, and the roadmap has 
   assert.equal(p.docs.active, "~/docs/roadmap/plan.md");
 });
 
+test("two numbers of the same half hour stand to both sides of its square", async () => {
+  const its = [
+      [500, "An order says when it left", "a"],
+      [505, "The menu stays put", "b"],
+    ],
+    leftsOf = async (ids) => {
+      const better = its
+          .filter(([, , id]) => ids.includes(id))
+          .map(([, title, id]) => ({ title, id, picture: shot(id) })),
+        p = await openFront({ ...FRONT, better, hours: { lanes: [{ name: "Orders", its }], here: [], wrong: [] } });
+      seen(p);
+      const chart = find(p.draw(), "front-hours");
+      return better.map((_, i) =>
+        style(
+          findAll(
+            chart,
+            (n) => style(n, "left") !== undefined && style(n, "top") === 0 && text(n) === String(i + 1),
+          )[0],
+          "left",
+        ),
+      );
+    },
+    [alone] = await leftsOf(["a"]),
+    [one, two] = await leftsOf(["a", "b"]);
+  assert.ok(one < alone && two > alone && Math.abs(one + two - 2 * alone) <= 1, `${one} and ${two}, around ${alone}`);
+});
+
 test("the chart goes on past now with HQ's schedule: what runs, what's next, a set time, and what has none", async () => {
   const real = Date.now,
     now = new Date(2026, 11, 22, 13, 5).getTime(),
@@ -1242,6 +1269,7 @@ test("the chart goes on past now with HQ's schedule: what runs, what's next, a s
         line("place", { waits: { on: "you" }, under: "Waits on you: pick one", why: "Two people asked" }),
         line("menu"),
         line("tax", { part: "tonight", waits: { on: "job", job: "menu" }, under: "After “Do menu”" }),
+        line("rent", { part: "tonight" }),
       ],
       later: 9,
       took: { all: Array(20).fill(60), kinds: {}, sizes: { any: 60 } },
@@ -1272,9 +1300,14 @@ test("the chart goes on past now with HQ's schedule: what runs, what's next, a s
     const words = p.words();
     assert.match(
       words,
-      /5pm: The carrier.s prices change.*waits.*Do place.*Waits on you: pick one.*now.*Do shop.*next.*Do menu.*tonight.*Do tax.*After “Do menu”.*Each one to come usually takes under an hour\..*9 more on the roadmap/,
+      /5pm: The carrier.s prices change.*waits.*Do place.*Waits on you: pick one.*now.*Do shop.*next.*Do menu.*tonight.*Do tax.*After “Do menu”.*Do rent.*Each one to come usually takes under an hour\..*9 more on the roadmap/,
     );
     assert.doesNotMatch(words, /It was earlier|Up next|HQ is off/);
+    const ends = findAll(
+      find(p.draw(), "front-hours"),
+      (n) => style(n, "h") === 1 && style(n, "bottom") === 0 && style(n, "right") === 0,
+    ).map((n) => style(n, "left") === 0);
+    assert.deepEqual(ends, [true, true, true, false], "a line goes under the name of a part only where the part ends");
     assert.doesNotMatch(
       words,
       /around|this evening|usually under/,

@@ -67,11 +67,23 @@ export const pin = (t, number, isLit = false) =>
     .map(textStyle.name)
     .child(String(number));
 
-// Where each number goes over its column, pushed apart so none covers another, and back from the edge.
+// Where each number goes over its column. Those with no room beside each other stand around the middle of theirs, and back from the edge.
 function pinsAt(middles, room) {
   const least = PIN + 4,
-    lefts = [];
-  for (const middle of middles) lefts.push(Math.max(middle - PIN / 2, (lefts.at(-1) ?? -Infinity) + least));
+    groups = [];
+  for (const middle of middles) {
+    let group = { middle, its: 1 };
+    const isNear = (last) => group.middle - last.middle < ((last.its + group.its) / 2) * least;
+    while (groups.length && isNear(groups.at(-1))) {
+      const last = groups.pop(),
+        its = last.its + group.its;
+      group = { middle: (last.middle * last.its + group.middle * group.its) / its, its };
+    }
+    groups.push(group);
+  }
+  const lefts = groups.flatMap(({ middle, its }) =>
+    Array.from({ length: its }, (_, i) => Math.round(middle + (i - (its - 1) / 2) * least - PIN / 2)),
+  );
   for (let i = lefts.length - 1, most = room - PIN; i >= 0 && lefts[i] > most; i--, most -= least) lefts[i] = most;
   return lefts;
 }
@@ -199,6 +211,7 @@ export function dayChart(
         isStacked: talls[i] === STACKED,
         isOver: over === PLAN + row.id,
         isLast: i === planRows.length - 1,
+        endsPart: row.turn !== planRows[i + 1]?.turn,
         at: way.get(row.who),
         isSame: i > 0 && row.turn === planRows[i - 1].turn, // Said once for those that share it, as a calendar does.
       }),
@@ -340,7 +353,7 @@ const sizeOn = ({ turn, size }) => (turn === "now" ? undefined : size),
   hasMore = (row, work) => Boolean(row.under || sizeOn(row) || work?.steps);
 // One thing of the list: its turn, what it is and what it waits for, and at the end its steps while it runs or else how long such work usually takes. Stacked,
 // all but its words has a line of its own.
-function planRow(t, row, { top, tall, name, room, isStacked, isOver, isLast, isSame, at: work }) {
+function planRow(t, row, { top, tall, name, room, isStacked, isOver, isLast, endsPart, isSame, at: work }) {
   const { who, says, turn, under, isMany } = row,
     size = sizeOn(row),
     words = room - name,
@@ -377,8 +390,20 @@ function planRow(t, row, { top, tall, name, room, isStacked, isOver, isLast, isS
       .top(top)
       .w(room)
       .h(tall)
-      // A faint line between them, as the lanes have, since the end of a row can be far from its words.
-      .children(isLast ? [] : [div().absolute().left(name).right(0).bottom(0).h(1).bg(lookOf(t).over)])
+      // A faint line between them, as the lanes have, since the end of a row can be far from its words. Where a part ends it goes under its name too.
+      .children(
+        isLast
+          ? []
+          : [
+              div()
+                .absolute()
+                .left(endsPart ? 0 : name)
+                .right(0)
+                .bottom(0)
+                .h(1)
+                .bg(lookOf(t).over),
+            ],
+      )
       .children(
         isOver
           ? [div().absolute().left(-8).right(-8).top(0).bottom(0).rounded(lookOf(t).corner).bg(lookOf(t).over)]
