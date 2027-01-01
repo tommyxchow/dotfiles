@@ -350,7 +350,20 @@ import { PER, Updates, noStop, updatesByDay, shortNews, whenOf } from "./updates
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
 import { isPhoto, photoOf } from "./doc-photo.js";
 import { Pictures, cornerIn } from "./pictures.js";
-import { DRAGGED, PIN_OFF, SMALL_PIN, areaFrom, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
+import { PinCards } from "./pin-cards.js";
+import {
+  DRAGGED,
+  PIN_OFF,
+  SMALL_PIN,
+  areaFrom,
+  areaOn,
+  clearOf,
+  pinFace,
+  pinPlace,
+  ringOf,
+  spotOn,
+  spotTo,
+} from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
@@ -1255,6 +1268,19 @@ export default class Docs extends View {
       this.picked = this.quoted = null; // `picked` is the words selected in the doc, by piece.
       this.cards = new HoverCards();
       this.cards.still = this.cards.anew = true;
+      this.pinCards = new PinCards(this.comments, {
+        focus: () => this.handle.focus(),
+        // Where the page is scrolled to, and what of the window it has, for a card whose pin went out of view.
+        view: () => {
+          const doc = !this.zoomed && this.doc(),
+            scroll = doc && this.scrolls.get(doc.key);
+          if (!scroll || !this.pane) return null;
+          const zoom = settings().zoom ?? 1,
+            bottom = this.pane.y / zoom + this.height;
+          return { y: scroll.offset().y, top: bottom - scroll.viewport_size().height, bottom };
+        },
+      });
+      this.comments.isUp = (id) => this.pinCards.shows(id);
       this.sideWidth = CARD; // What a card beside the list has, until a row says where the list is.
       this.marked = new Set();
       this.resting = new Resting();
@@ -1535,6 +1561,7 @@ export default class Docs extends View {
       if (!areReady(doc)) this.recall(doc, cx); // As after it's marked unread again, when its marks go by another version.
       this.answers.tick(doc);
       this.seeReplies(doc, cx);
+      if (this.pinCards.tick(doc, cx)) cx.notify();
       if (this.tickComments(doc)) asksFor("a comment's box in a doc", cx);
       else if (this.answers.heard(doc)) asksFor("a session that began on answers", cx);
     }
@@ -2769,6 +2796,7 @@ export default class Docs extends View {
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.leave();
+    this.pinCards.leave();
     this.wantsReply = null;
     this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;
@@ -5543,7 +5571,9 @@ export default class Docs extends View {
     // What's typed in the box over a picture is only words: no key there moves it or goes to the next. Asked of Herdr here,
     // since it says that the box has the keyboard only while its window is in front.
     else if (this.writesOn(this.zoomed) && !this.handle.is_focused()) return;
-    else if (e.key === "escape" && this.comments.focused && this.comments.onAll(this.doc())) this.shutBox(); // Its words wait as a draft.
+    else if (e.key === "escape" && this.pinCards.escape(cx)) {
+      /* only the card at a pin went */
+    } else if (e.key === "escape" && this.comments.focused && this.comments.onAll(this.doc())) this.shutBox(); // Its words wait as a draft.
     else if (e.key === "escape" && this.contents) {
       this.contents = false;
       this.motion.asides.delete("contents");
@@ -11050,6 +11080,7 @@ export default class Docs extends View {
                 this.arriving = null;
                 this.glide.stop();
                 this.pieces.wheeled();
+                this.pinCards.scrolled(cx);
                 this.followScroll(cx);
               })
               .children(down(this.scrolls.get(doc.key), anchor && scrollAnchor(anchor)))
@@ -11852,6 +11883,7 @@ export default class Docs extends View {
     this.home.views.putOut(true);
     this.home.cards.reset();
     this.cards.reset();
+    this.pinCards.leave();
     if (this.here() === null) {
       this.over = null;
       this.resting.here.clear();
@@ -12174,6 +12206,7 @@ export default class Docs extends View {
       gone =
         view.undoes && !comments.all(doc).some((c) => c.id === view.undoes) && comments.undoRow(view.undoes)?.comment,
       failed = this.answers.failedOn(doc),
+      news = comments.unread(doc),
       all = view.size
         ? (view.pair?.shown ?? [{ index }]).flatMap(({ index }, side) =>
             comments.pinsOn(doc, index).map(({ id, on, text, sent }) => ({
@@ -12185,6 +12218,10 @@ export default class Docs extends View {
               sent: Boolean(sent),
               words: text,
               fresh: id === view.fresh,
+              lit: comments.isLit(id),
+              number: comments.numbers(doc, index).get(id) ?? null,
+              news: news.has(id),
+              points: (on, cx) => comments.pointsAt(on, id, cx),
             })),
           )
         : [],
@@ -12192,7 +12229,9 @@ export default class Docs extends View {
       pins = all.filter((pin) => {
         const second = this.secondOf(view, pin);
         return pin.open || second === null || this.clips.shows(second);
-      });
+      }),
+      lineAt = this.onlyPicture?.still && !gone && !failed && pins.length === 1 ? pins[0].spot : null,
+      carded = !lineAt;
     return {
       all,
       pins,
@@ -12211,13 +12250,25 @@ export default class Docs extends View {
           comments.reshape(doc, id, { ...spotTo(pin.spot, to.area), ...to });
         },
       },
-      openPin: (id) => {
+      openPin: (id, cx) => {
         if (id === open) this.shutBox();
+        else if (carded && pins.some((one) => one.id === id && one.sent)) this.pinCards.press(`pin-${id}`, id, cx);
         else this.openPin(id);
       },
+      // The pin with its conversation on it, which a still has in view already where it's about one spot.
+      cardOn: (one, face, where) =>
+        carded && !one.open
+          ? this.pinCards.on(t, `pin-${one.id}`, doc, one.id, face, {
+              ...where,
+              edits: (cx) => {
+                this.openPin(one.id);
+                cx.notify();
+              },
+            })
+          : face,
       send: this.answers.sendOver(t, doc, Boolean(open), () => this.mayGoAlong(doc)),
       sendWide: sendsTo(doc).address ? SEND_OVER : COPY_OVER,
-      lineAt: this.onlyPicture?.still && !gone && !failed && pins.length === 1 ? pins[0].spot : null,
+      lineAt,
       line: gone
         ? comments.gone(t, doc, gone, true)
         : failed
@@ -12431,12 +12482,16 @@ export default class Docs extends View {
   // The small ones on the picture in the page. A press on one opens the picture with its comment.
   // Where the page isn't what draws them, `onPage` runs that as if it were. Only those right of `from` are there.
   pinnedIn(t, el, { id, path, wide, high }, set, { onPage = null, from = 0 } = {}) {
+    if (this.groups.measures) return el; // Drawn only for how tall it is, and a card on it would be there twice.
     const { size, clip } = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`) ?? {},
       // The page has a video's first frame, so what's on a later one is only in the enlarged view, and these are away while it plays.
       pins =
         size && high && (!clip || this.clips.isFirst(clip.file))
           ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim() && !c.on.spot.second)
           : [];
+    const numbers = pins.length ? this.comments.numbers(set.doc, set.index) : new Map(),
+      news = pins.length ? this.comments.unread(set.doc) : new Set(),
+      inPage = (cx, does) => (onPage ? onPage(does) : does(cx));
     // Only for a picture with ink, whose size is known then. One drawn again at another height can leave ink past its end.
     const inked = pins
         .filter((c) => c.on.spot.ink)
@@ -12455,7 +12510,7 @@ export default class Docs extends View {
           t,
           `small-area-${c.id}`,
           { x: at.x * across, y: at.y * down, wide: at.wide * across, high: at.high * down },
-          { shape: c.on.spot.shape, sent: Boolean(c.sent), open: this.comments.points === c.id },
+          { shape: c.on.spot.shape, sent: Boolean(c.sent), open: this.comments.isLit(c.id) },
           true,
         );
       });
@@ -12469,36 +12524,53 @@ export default class Docs extends View {
           const at = spotOn(c.on.spot, size),
             pin = `small-pin-${c.id}`,
             off = c.on.spot.area ? PIN_OFF / 2 : 0;
-          return pinAt(
+          const opens = (cx) =>
+            inPage(cx, (cx) => {
+              const group = onPage && groupAt(set.doc, set.index);
+              if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index, c.id);
+              this.openImage(
+                { path, size, clip, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
+                null,
+                set,
+              );
+              this.openPin(c.id);
+              cx.notify();
+            });
+          const face = pinFace(
             t,
             pin,
             {
               left: at.left,
-              x: (at.x * wide) / size.width + (at.left ? -off : off),
-              y: (at.y * high) / size.height - off,
               sent: Boolean(c.sent),
-              open: this.comments.points === c.id,
+              open: this.comments.isLit(c.id),
+              number: numbers.get(c.id) ?? null,
+              news: news.has(c.id),
             },
             SMALL_PIN,
           )
-            .map(tipOn(t, pin, c.text))
+            .accessibility_label(`Your comment: ${c.text}`)
+            .on_hover((on, cx) => inPage(cx, (cx) => this.comments.pointsAt(on, c.id, cx)))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => {
               cx.stop_propagation();
-              const opens = () => {
-                const group = onPage && groupAt(set.doc, set.index);
-                if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index, c.id);
-                this.openImage(
-                  { path, size, clip, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
-                  null,
-                  set,
-                );
-                this.openPin(c.id);
-              };
-              if (onPage) return onPage(opens);
-              opens();
-              cx.notify();
+              // One that hasn't gone is still yours to write on, and that's over the large picture.
+              if (c.sent) this.pinCards.press(pin, c.id, cx);
+              else opens(cx);
             });
+          return pinPlace(
+            {
+              left: at.left,
+              x: (at.x * wide) / size.width + (at.left ? -off : off),
+              y: (at.y * high) / size.height - off,
+            },
+            SMALL_PIN,
+          ).child(
+            this.pinCards.on(t, pin, set.doc, c.id, face, {
+              edits: opens,
+              left: at.left,
+              clear: clearOf(c.on.spot, size, high),
+            }),
+          );
         }),
     );
   }
@@ -12590,6 +12662,7 @@ export default class Docs extends View {
   // Escape, Back and a press beside the picture end what's on top: an area being drawn, then a pin's box, whose words wait as a draft, then
   // commenting, with the box it opened, then the picture.
   backOut(cx, close = () => this.closeImage(cx)) {
+    if (this.pinCards.escape(cx)) return;
     if (this.zoomed.letGo(cx)) {
       this.writeOn();
       return;
@@ -12835,6 +12908,7 @@ export default class Docs extends View {
     const view = this.zoomed;
     this.leaving = null;
     if (!view) return;
+    this.pinCards.leave();
     if (this.writesOn(view)) this.shutBox();
     // What was just sent goes first, since closing ends that too. A second press doesn't wait.
     if (this.onlyPicture && cx) {

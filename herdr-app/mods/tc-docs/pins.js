@@ -8,8 +8,10 @@
 // comments from before the marker still have one.
 
 import { div, svg } from "gpui-kit";
-import { isDark, lookOf, raised } from "./shared/look.js";
+import { isDark, lookOf, raised, textStyle } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
+import { uiFont } from "./shared/interface-font.js";
+import { NEW, ringedMark, unreadDot } from "./shared/news-dot.js";
 import { ringed } from "./shared/ringed.js";
 import { closeUps, pinOf, isPagesCopy } from "./shared/close-ups.js";
 import { placeOf } from "./comment-store.js";
@@ -20,41 +22,64 @@ export const PIN = 24,
   SMALL_PIN = 18;
 // The check on a sent one, by the pin's size: each leaves whole pixels around it, or its strokes would be soft on one side.
 const CHECK = { [PIN]: 14, [SMALL_PIN]: 12 };
+// Its number's size, with two digits still clear of the line around it.
+const DIGITS = { [PIN]: 13, [SMALL_PIN]: 10.5 };
 const RIM = 2,
   TIP = 4; // The line around a pin, and how round its tip is outside that, so it's still a little round inside.
 export const PIN_BOX = 320; // How wide a pin's comment is: two or three short lines, so it covers little of what it's about.
 
 // A drop whose sharp corner is on the spot, up and to the right of it, so it never covers what it's about. A mark in a mock-up is
 // a violet ring with a number: this has neither. The picture under it doesn't change with the theme, so a pin doesn't either: light
-// while it waits, dark with a check once it's sent, and each with a line of the other around it, so it shows on any picture.
-// With `left` it goes to the left of its spot instead.
-export function pinAt(t, id, { x, y, open = false, sent = false, left = false }, size = PIN) {
+// while it waits, dark once it's sent, and each with a line of the other around it, so it shows on any picture. With more than one on a picture
+// it has its `number`, which its row under the picture has too, and alone it has a check once it's sent. `news` is an answer you haven't read.
+// A mark that goes `left` stands to the left of its spot instead. It's drawn here as it is, and `pinAt` puts it on its spot.
+// In a row it's `flat`, with nothing under it to stand off from.
+export function pinFace(
+  t,
+  id,
+  { open = false, sent = false, left = false, number = null, news = false, flat = false },
+  size = PIN,
+) {
   const [light, dark] = isDark(t) ? [t.foreground, t.background] : [t.background, t.foreground],
     went = sent && !open,
+    line = open || went ? light : dark,
     rounds = (el, inset) => {
       const round = el.rounded(size / 2 - inset);
       return left ? round.rounded_br(TIP - inset) : round.rounded_bl(TIP - inset);
     };
   return rounds(div().id(id), 0)
-    .absolute()
-    .left(left ? x - size - 1 : x + 1)
-    .top(y - size - 1)
+    .relative()
+    .flex_none()
     .size(size)
     .flex()
     .items_center()
     .justify_center()
-    .cursor_pointer()
-    .map(raised.tip)
-    .map((e) =>
-      ringed(e, {
-        width: RIM,
-        line: open || went ? light : dark,
-        fill: open ? t.focus : went ? dark : light,
-        rounds,
-      }),
+    .when(!flat, raised.tip)
+    .map((e) => ringed(e, { width: RIM, line, fill: open ? t.focus : went ? dark : light, rounds }))
+    .when(number !== null, (e) =>
+      e.child(
+        div()
+          .id(`number-${id}`)
+          .text_size(DIGITS[size])
+          .line_height(`${size}px`)
+          .map(textStyle.mark)
+          .text_color(open || went ? light : dark)
+          .font_family(uiFont())
+          .child(String(number)),
+      ),
     )
-    .when(went, (e) => e.child(svg("mods/tc-docs/check-bold.svg").size(CHECK[size]).text_color(light)));
+    .when(number === null && went, (e) =>
+      e.child(svg("mods/tc-docs/check-bold.svg").size(CHECK[size]).text_color(light)),
+    )
+    .when(news, (e) => e.child(ringedMark(left ? RIM : size - RIM, RIM, NEW, line, unreadDot(t)).id(`news-${id}`)));
 }
+// Where a pin stands for its spot at x and y.
+export const pinPlace = ({ x, y, left = false }, size = PIN) =>
+  div()
+    .absolute()
+    .left(left ? x - size - 1 : x + 1)
+    .top(y - size - 1);
+export const pinAt = (t, id, at, size = PIN) => pinPlace(at, size).child(pinFace(t, id, at, size));
 
 // How far an area's pin stands off its line, so it's clear of the handle there.
 export const PIN_OFF = 6;
@@ -239,6 +264,15 @@ export function besidePin({ x, y, left: toLeft = false }, { wide, tall }, { left
   };
 }
 
+// How far what a pin is about reaches under the pin, on a picture drawn `high`, for a card that has to go under it.
+const ROUND_SPOT = 24; // What's left in view around a spot with no area.
+export function clearOf(spot, size, high) {
+  const { area, ink, of } = spot;
+  if (!area) return ROUND_SPOT;
+  const by = high / size.height,
+    down = ink ? size.width / of[0] : size.height / of[1];
+  return Math.max(ROUND_SPOT, (area[3] * down - spotOn(spot, size).y) * by + PIN_OFF);
+}
 // Where a spot is on a picture of `size`, which can have been drawn again at another one. An area's is where its pin stands.
 export function spotOn(spot, size) {
   if (spot.ink) {

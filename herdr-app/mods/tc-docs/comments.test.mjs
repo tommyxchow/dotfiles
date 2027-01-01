@@ -2783,7 +2783,12 @@ async function pinning(found = {}, now = "one.png") {
     for (let i = 0; i < 6; i++) await settle();
     return page.sent.at(-1)[2];
   };
-  return { ...page, asked, press, drag, area, pins, send };
+  // One that went opens its conversation, whose pencil opens its box.
+  const rewrite = async () => {
+    await page.click(pins()[0]);
+    await page.click(pins("card-edit-")[0]);
+  };
+  return { ...page, asked, press, drag, area, pins, send, rewrite };
 }
 
 test("a click on an enlarged picture pins a comment to that pixel, and what's sent says the spot, the mark and the close-up", async () => {
@@ -3681,7 +3686,7 @@ test("an area is moved and resized while its box is open, keeps what's typed, an
   await page.click("comment-add");
   assert.deepEqual([kept().list[0].on.spot.area, kept().list[0].text], [[100, 250, 1101, 851], "Half"]);
   await page.send();
-  await page.click(page.pins()[0]);
+  await page.rewrite();
   assert.equal(part("hold-"), undefined);
   await page.click("comment-remove");
   assert.deepEqual(page.pins("area-"), []);
@@ -3702,13 +3707,13 @@ test("an area sent already stays where the session has it until its new words ar
   await page.drag([400, 300], [800, 600]);
   page.type("Here");
   await page.send();
-  await page.click(page.pins()[0]);
+  await page.rewrite();
   page.type("Here too");
   await page.drag([500, 400], [600, 400], { on: hold() });
   assert.deepEqual(page.area().area, [500, 300, 901, 601]);
   await page.click("comment-cancel");
   assert.deepEqual([kept().list[0].on.spot.area, Boolean(kept().list[0].sent)], [[400, 300, 801, 601], true]);
-  await page.click(page.pins()[0]);
+  await page.rewrite();
   page.type("Here too");
   await page.drag([500, 400], [600, 400], { on: hold() });
   await page.click("comment-add");

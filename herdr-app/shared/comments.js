@@ -37,8 +37,8 @@ export const BUBBLE = "mods/tc-docs/message-square.svg",
 
 // What a comment, its box and a removed one share, so its words stay where they are from one to the next: its bubble at the left, then
 // its words. `line` is the one around it, which is inside its size. It's in Herdr's own font, since a doc in the serif is
-// someone else's words, and so is a diff's code.
-export function commentRow(el, icon, color, line = 0) {
+// someone else's words, and so is a diff's code. `mark` is what stands there in place of the bubble, like the pin it's on.
+export function commentRow(el, icon, color, line = 0, mark = null) {
   return el
     .px(SIDE - line)
     .py(PAD - line)
@@ -47,7 +47,13 @@ export function commentRow(el, icon, color, line = 0) {
     .font_family(uiFont())
     .text_size(WORDS)
     .line_height(`${LINE}px`)
-    .child(h_flex().h(LINE).flex_none().items_center().child(svg(icon).size(ICON).text_color(color)));
+    .child(
+      h_flex()
+        .h(LINE)
+        .flex_none()
+        .items_center()
+        .child(mark ?? svg(icon).size(ICON).text_color(color)),
+    );
 }
 
 // Makes `el` the box a comment is written in: a text box sunk into the page like every other, with its buttons

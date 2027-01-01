@@ -60,7 +60,9 @@ import {
   areaSized,
   besidePin,
   handleAt,
-  pinAt,
+  clearOf,
+  pinFace,
+  pinPlace,
   ringOf,
   spotOn,
   spotTo,
@@ -669,7 +671,7 @@ export class ImageView {
   // `copy` is the button that copies it, or null, and `ask` hears a right click. `comment` has the buttons for what you say of it, each
   // { label, draw(wide) }, with `wide` as 0 for its icon alone. `box` is what a comment is being written in: { id, draw(wide) }, with `at` for
   // one on a pin and `keys` as the name its keys are bound by. `back` is what a press beside the picture does.
-  // `pins` are { id, spot, open, sent, words }, and `openPin` what a press on one does. `marks` is what a comment put here does:
+  // `pins` are { id, spot, open, sent, words }, and `openPin` what a press on one does and `cardOn` puts its conversation on it. `marks` is what a comment put here does:
   // { put, draw, ink, reshape, none }, with `none` for a drag that came to nothing, `shape` as what a drag draws while you're commenting and
   // `pen` as what draws wet ink. `send` is the button that sends the comments, `sendWide` wide, and `line` what has to be said over the bar,
   // like what was just removed.
@@ -689,6 +691,7 @@ export class ImageView {
       pins = [],
       marks = null,
       openPin = null,
+      cardOn = (_one, face) => face,
       send = null,
       sendWide = 0,
       line: said = null,
@@ -962,11 +965,11 @@ export class ImageView {
                           .top(0)
                           .w(room.width)
                           .h_full()
-                          .child(this.pinned(t, view, some, openPin, shape, side)),
+                          .child(this.pinned(t, view, some, openPin, shape, side, cardOn)),
                       ),
                   ];
                 })
-              : [this.pinned(t, view, pins, openPin, shape)]
+              : [this.pinned(t, view, pins, openPin, shape, null, cardOn)]
             : [],
         )
         .when(Boolean(this.pair && view), (e) => e.child(this.slider(t, view, playing ? LIFT : 0)))
@@ -1249,7 +1252,7 @@ export class ImageView {
 
   // The pins and areas, over the picture wherever it's moved to. They fade in once it has grown, and a pin just put there drops onto its spot.
   // The area whose box is open can be moved and resized until it's sent.
-  pinned(t, view, pins, open, tool = null, side = null) {
+  pinned(t, view, pins, open, tool = null, side = null, on = (_one, face) => face) {
     const active = side === null || side === this.markSide,
       now = active || this.drag?.kind === "grab" ? this.drawing() : null,
       of = [this.size.width, this.size.height],
@@ -1327,18 +1330,25 @@ export class ImageView {
         .left(0)
         .top(0)
         .child(
-          pinAt(t, id, at)
-            .when(!one.open && Boolean(one.words), (e) => e.map(tipOn(t, id, one.words)))
-            .on_mouse_down("left", (_e, cx) => {
-              this.hauled = false;
-              if (!this.handOn()) cx.stop_propagation();
-            })
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              if (this.hauled) return; // The picture was moved by it.
-              open(one.id, cx);
-              cx.notify();
-            }),
+          pinPlace(at).child(
+            on(
+              one,
+              pinFace(t, id, { ...at, open: one.open || Boolean(one.lit) })
+                .accessibility_label(`Your comment: ${one.words ?? ""}`)
+                .on_hover((on, cx) => one.points?.(on, cx))
+                .on_mouse_down("left", (_e, cx) => {
+                  this.hauled = false;
+                  if (!this.handOn()) cx.stop_propagation();
+                })
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  if (this.hauled) return; // The picture was moved by it.
+                  open(one.id, cx);
+                  cx.notify();
+                }),
+              { left, clear: clearOf(one.spot, this.size, this.size.height * view.scale) },
+            ),
+          ),
         );
       return [...outline, ...handles, pin];
     });

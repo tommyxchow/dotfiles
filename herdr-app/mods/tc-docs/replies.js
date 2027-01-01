@@ -17,17 +17,22 @@ import { exactly, neat } from "./shared/quotes.js";
 
 export const replyId = (id, i) => `${id}-${i}`;
 
-// `all` is whether all of a long one shows, and `turns` changes that.
-export function reply(t, { id, i, by, at, text, isNew, isAnswered }, width, lines, { all, turns }) {
-  const name = replyId(id, i),
+// `all` is whether all of a long one shows, and `turns` changes that. The card at a pin has its own room around it and scrolls (`inCard`).
+export function reply(
+  t,
+  { id, i, by, at, text, isNew, isAnswered },
+  width,
+  lines,
+  { all = true, turns = null, inCard = false },
+) {
+  const name = `${inCard ? "card-" : ""}${replyId(id, i)}`,
     drawn = neat(text),
     room = width - WORDS_AT - SIDE,
     tall = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line, WORDS) / room)), 0),
     long = tall > lines + 2;
   return h_flex()
     .id(`reply-${name}`)
-    .px(SIDE)
-    .py(PAD)
+    .when(!inCard, (e) => e.px(SIDE).py(PAD))
     .gap(BETWEEN)
     .items_start()
     .font_family(uiFont())

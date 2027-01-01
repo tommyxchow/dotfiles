@@ -61,12 +61,13 @@ import { hung, lowButton, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { distance, ICON, TEXT, lookOf, LINE_TALL } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
-import { Motion, lit } from "./shared/motion.js";
+import { Motion, foldArrow, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
 import { heard, lets, letsAbout, letsGo, sets, skips } from "./shared/word-net.js";
 import { lengthOf } from "./shared/clip-length.js";
 import { isVideo } from "./shared/markdown.js";
 import { pretty } from "./shared/pretty.js";
+import { SMALL_PIN, pinFace } from "./pins.js";
 import { quickMarks } from "./quick-marks.js";
 import { spaced } from "./shared/spaced.js";
 
@@ -88,6 +89,7 @@ const EMPTIED = 200; // How long an empty box on the whole doc stays once the ke
 const CARET = 18; // Room for one more of the widest letters, since a line that wraps before its buttons have moved is taller for a moment.
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
+const FOLDS_OVER = 3; // How many comments on a picture stay as they are once all of them are read.
 const IN_THREAD = 6; // From a reply being written to the edges of its thread.
 const FIELD = "field", // What trades places in a thread: the box for a reply, and the Reply that opens it.
   LINK = "link",
@@ -144,6 +146,7 @@ export class Comments {
     this.had = null; // how many each comment had at the last look, as { key, counts },
     this.asParts = false; // Whether a front page shows its text, for an answer on a part of it, till you leave it.
     this.came = new Set(); // and the comments that got one since.
+    this.folds = new Map(); // The lists under a picture that are one line (`foldsUp`), by that picture, as { ids, isOpen }, settled once a visit.
     this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
     joinBoxes(this);
   }
@@ -457,6 +460,8 @@ export class Comments {
     forgetUndo(this.undoKey);
     this.seen = null;
     this.fresh.clear();
+    this.folds.clear();
+    this.points = null;
     this.asParts = false;
   }
 
@@ -883,24 +888,85 @@ export class Comments {
       if (!threads.has(c.id)) continue; // In another's.
       const how = (c) => ({ c, removed: isGone(c), box: c.id === box?.id && c.id !== above, leaves: c === left }),
         ones = isGone(c) ? [c] : threads.get(c.id);
-      const more = ones
-        .flatMap((one) => {
-          const at = one.sent ?? one.was ?? Infinity,
-            got = isGone(c) ? [] : this.repliesTo(one.id);
-          // What answers one is never over it, also when it came before the Send was noted.
-          return [
-            ...(one === c ? [] : [{ ...how(one), order: at }]),
-            ...got.map((r) => ({ ...r, order: Math.max(r.at, at) })),
-          ];
-        })
-        .sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
-      // One you've answered since has no dot, seen or not.
-      const answered = Math.max(0, ...more.map((one) => one.c?.sent ?? 0));
-      for (const one of more) one.isAnswered = one.order < answered;
+      const more = this.after(c, ones, how, !isGone(c));
       if (c.id !== above || more.length) put(c.on, { ...how(c), more });
     }
     this.now = now;
     this.arrived(doc, all);
+    this.foldsUp(doc);
+  }
+  // What's on a thread after its first, in the order it was said: each reply, and each comment you added, as `how` has it.
+  after(first, ones, how, answers = true) {
+    const more = ones
+      .flatMap((one) => {
+        const at = one.sent ?? one.was ?? Infinity,
+          got = answers ? this.repliesTo(one.id) : [];
+        // What answers one is never over it, also when it came before the Send was noted.
+        return [
+          ...(one === first ? [] : [{ ...how(one), order: at }]),
+          ...got.map((r) => ({ ...r, order: Math.max(r.at, at) })),
+        ];
+      })
+      .sort((a, b) => (a.order === b.order ? 0 : a.order - b.order));
+    // One you've answered since has no dot, seen or not.
+    const answered = Math.max(0, ...more.map((one) => one.c?.sent ?? 0));
+    for (const one of more) one.isAnswered = one.order < answered;
+    return more;
+  }
+  // A conversation by its first comment, for the card at its pin, which can be up where no list is drawn. Null for one that's gone or has no words yet.
+  thread(doc, id) {
+    const all = this.asShown(doc),
+      c = all.find((one) => one.id === id);
+    if (!c?.text.trim()) return null;
+    const ones = all.filter((one) => one === c || (one.on.re && rootOf(all, one) === id));
+    return { c, more: this.after(c, ones, (c) => ({ c })) };
+  }
+  // The comments with an answer on their thread you haven't read, nor answered since.
+  unread(doc) {
+    const all = this.asShown(doc);
+    return new Set(
+      all.flatMap((one) => {
+        const { replies, seen } = answersOn(one.id);
+        if (replies.length <= seen) return [];
+        const root = rootOf(all, one);
+        return all.some((c) => c.sent > replies.at(-1).at && rootOf(all, c) === root) ? [] : [root];
+      }),
+    );
+  }
+  // The number each comment on a spot has, on its pin and its row: in the list's order, through all the pictures that share a place, and none
+  // where there's only one.
+  numbers(doc, index) {
+    const ids = (groupAt(doc, index)?.all ?? [index]).flatMap((i) => this.pinsOn(doc, i)).map(({ id }) => id);
+    return new Map(ids.length > 1 ? ids.map((id, i) => [id, i + 1]) : []);
+  }
+  isLit(id) {
+    return this.points === id || Boolean(this.isUp?.(id));
+  }
+  // A long list under a picture is one line from the next time you open the doc, once all of it is sent, something was answered and you've read
+  // that. It's settled as the doc opens, so nothing folds away under you, and an answer that comes opens it again.
+  foldsUp(doc) {
+    const news = this.unread(doc),
+      isNew = ({ c, more }) => news.has(c.id) || more.some((one) => one.isNew && !one.isAnswered);
+    const seats = Map.groupBy(
+      [...this.now].filter(([index]) => doc.blocks[index]?.kind === "image"),
+      ([index]) => groupAt(doc, index)?.first ?? index,
+    );
+    for (const [seat, places] of seats) {
+      const key = this.foldKey(doc, seat),
+        entries = places.flatMap(([, entries]) => entries),
+        fold = this.folds.get(key);
+      if (fold?.ids && entries.some((one) => fold.ids.has(one.c.id) && isNew(one))) this.folds.set(key, { ids: null });
+      if (fold) continue;
+      const isDone = (one) => one.c.sent && !one.box && !one.leaves && !one.removed && !isNew(one),
+        folds =
+          entries.length > FOLDS_OVER &&
+          entries.every((one) => isDone(one) && one.more.every((its) => its.by || isDone({ more: [], ...its }))) &&
+          entries.some((one) => one.more.some((its) => its.by));
+      this.folds.set(key, { ids: folds ? new Set(entries.map(({ c }) => c.id)) : null, isOpen: false });
+    }
+  }
+  foldKey(doc, seat) {
+    return `${doc.key}|${doc.blocks[seat].src}`;
   }
   repliesTo(id) {
     const { replies, seen } = answersOn(id);
@@ -957,6 +1023,7 @@ export class Comments {
             this.box?.id,
             this.removed.map((r) => r.comment.id),
             ...this.whole,
+            ...[...this.folds.values()].map(({ ids, isOpen }) => `${ids?.size ?? 0}${isOpen}`),
           )
           .join()
       : "";
@@ -1066,28 +1133,71 @@ export class Comments {
       const drawn = el ? this.writer(t, doc, entry, room, tint) : this.card(t, doc, entry, room);
       return group ? v_flex().gap(distance.near).child(group.label(entry)).child(drawn) : drawn;
     };
-    const shown = under
-      .map((entry, i) =>
-        alone
-          ? this.placed(t, doc, entry, (entry) => space.child(draws(entry)), wide)
-          : this.placed(
-              t,
-              doc,
-              entry,
-              (entry) =>
-                div()
-                  .pt(i && APART)
-                  .child(draws(entry)),
-              room,
-            ),
-      )
-      .filter(Boolean); // With less motion an empty one that closes is gone at once.
+    const fold = this.folds.get(doc.blocks[seat] && this.foldKey(doc, seat)),
+      isIn = ({ c, removed, box, leaves }) => fold?.ids?.has(c.id) && c.sent && !removed && !box && !leaves,
+      folded = under.filter(isIn);
+    const drawn = (entry, i) =>
+      alone
+        ? this.placed(t, doc, entry, (entry) => space.child(draws(entry)), wide)
+        : this.placed(
+            t,
+            doc,
+            entry,
+            (entry) =>
+              div()
+                .pt(i && APART)
+                .child(draws(entry)),
+            room,
+          );
+    const rows = (all, from = 0) => all.map((entry, i) => drawn(entry, from + i)).filter(Boolean); // With less motion an empty one that closes is gone at once.
+    const shown = folded.length
+      ? [
+          this.foldedLine(t, doc, seat, folded, fold),
+          ...(t.motion instanceof Motion
+            ? t.motion.folded(`comments-${seat}`, fold.isOpen, () => rows(folded, 1))
+            : fold.isOpen
+              ? rows(folded, 1)
+              : []),
+          ...rows(
+            under.filter((entry) => !folded.includes(entry)),
+            1,
+          ),
+        ]
+      : rows(under);
     if (!shown.length) return bare();
     return v_flex()
       .relative()
       .when(Boolean(marked), fill)
       .child(row)
       .child(alone ? shown[0] : space.children(shown));
+  }
+  // The line a long list under a picture is once you've read all of it, which opens and closes it. It looks like the rows it stands for.
+  foldedLine(t, doc, seat, entries, fold) {
+    const id = `comments-fold-${seat}`,
+      answered = entries.filter(({ more }) => more.some((one) => one.by)).length,
+      { box, over } = lookOf(t);
+    return lit(t, id, commentRow(h_flex(), BUBBLE, t.muted).bg(over), { radius: box })
+      .cursor_pointer()
+      .on_click((_e, cx) => {
+        const isOpen = !fold.isOpen;
+        this.folds.set(this.foldKey(doc, seat), { ...fold, isOpen });
+        if (t.motion instanceof Motion) t.motion.fold(`comments-${seat}`, isOpen, cx);
+        cx.notify();
+      })
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .text_size(TEXT)
+          .text_color(t.muted)
+          .child(`${entries.length} comments, ${answered === entries.length ? "all" : answered} answered`),
+      )
+      .child(
+        h_flex()
+          .h(LINE)
+          .flex_none()
+          .child(foldArrow(t, `${id}-arrow`, fold.isOpen)),
+      );
   }
   // What's on all of the doc, after its last part. One is written in the bar, and `starts` is for a pane whose bar may have no room for the button.
   atEnd(t, doc, width, starts = false) {
@@ -1276,10 +1386,7 @@ export class Comments {
       c.on.kind === "doc"
         ? spaced(how, "whole doc")
         : c.on.spot
-          ? spaced(
-              how,
-              `${c.on.spot.area ? "area" : "pinned"}${c.on.spot.second ? ` at ${lengthOf(c.on.spot.second)}` : ""}`,
-            )
+          ? spaced(how, c.on.spot.second ? `at ${lengthOf(c.on.spot.second)}` : null)
           : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE,
       ends = textPx(status, TEXT) + (sent ? ICON + distance.icon : 0) + 2 * BUTTON + 2;
@@ -1368,15 +1475,9 @@ export class Comments {
             ),
           ),
       );
-    return commentRow(h_flex(), BUBBLE, sent ? t.muted : t.foreground)
+    return commentRow(h_flex(), BUBBLE, sent ? t.muted : t.foreground, 0, this.pinOf(t, doc, c))
       .id(`comment-words-${c.id}`)
-      .when(Boolean(c.on.spot), (e) =>
-        e.on_hover((on, cx) => {
-          if (on) this.points = c.id;
-          else if (this.points === c.id) this.points = null;
-          cx.notify();
-        }),
-      ) // Its pin lights up on the picture.
+      .when(Boolean(c.on.spot), (e) => e.on_hover((on, cx) => this.pointsAt(on, c.id, cx))) // Its pin lights up on the picture.
       .child(
         v_flex()
           .flex_1()
@@ -1410,6 +1511,19 @@ export class Comments {
             ),
           ),
       );
+  }
+  // The pin a comment on a spot has on its picture, for its row: the same number, and lit together. Null for any other.
+  pinOf(t, doc, { id, on, sent }) {
+    if (!on.spot) return null;
+    const number = this.numbers(doc, placeOf(doc, on).index).get(id) ?? null,
+      look = { sent: Boolean(sent), open: this.isLit(id), number, flat: true };
+    return pinFace(t, `row-pin-${id}`, look, SMALL_PIN).mx((ICON - SMALL_PIN) / 2); // In the bubble's column, over its middle.
+  }
+  pointsAt(on, id, cx) {
+    if (on) this.points = id;
+    else if (this.points === id) this.points = null;
+    else return;
+    cx.notify();
   }
   // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
   // Over a picture (`floats`) there was no x, so its end is as far from Undo as its start is from the icon.
@@ -1537,6 +1651,7 @@ export class Comments {
       BUBBLE,
       t.foreground,
       1,
+      floats ? null : this.pinOf(t, doc, box),
     )
       .when(edge > 0, (e) => e.pl(SIDE - edge))
       .when(this.lacks === box.id && !saysOf(box), (e) => e.border_color(t.wrong)) // As an answer's field has it.

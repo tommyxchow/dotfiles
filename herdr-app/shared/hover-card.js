@@ -293,6 +293,7 @@ export class HoverCards {
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
   // `tall` is for one that says more than a card should, and is asked for by a press.
+  // `clear` is how far under the trigger what it's about reaches, like an area under its pin, so a card that has to go below starts after that.
   // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over. `amid` is the box a small trigger is in, as
   // { left, right } in the window: the card stands over the middle of what it's for, slid in only as far as that box has it, as a tooltip does.
   // With `fits` it's as wide as its longest line, up to `width`, for one that opens by itself. Rows read down a list leave that out, so their cards
@@ -312,6 +313,7 @@ export class HoverCards {
       past = 0,
       beside = false,
       below = false,
+      clear = 0,
       end = false,
       amid = null,
       head = null,
@@ -347,8 +349,9 @@ export class HoverCards {
     const want = beside ? "right" : below ? "below" : "above",
       gap = (beside ? BESIDE : OVER) + past;
     const headed = head?.high ?? 0;
-    const settle = (box) => {
-      const isAmid = amid && Number.isFinite(box?.x) && box.width > 0,
+    const settle = (trigger) => {
+      const box = trigger && clear ? { ...trigger, height: trigger.height + clear } : trigger,
+        isAmid = amid && Number.isFinite(box?.x) && box.width > 0,
         x = isAmid && overMiddle(box, width, amid),
         at = this.place.at(
           id,
@@ -383,7 +386,7 @@ export class HoverCards {
           )
           .w(width)
           .when(at.side === "right", (el) => el.ml(gap))
-          .when(at.side === "below", (el) => el.mt(gap))
+          .when(at.side === "below", (el) => el.mt(gap + clear))
           .rounded(lookOf(t).box)
           .border_1()
           .border_color(lookOf(t).rim)
