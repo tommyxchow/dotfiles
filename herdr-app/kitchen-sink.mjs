@@ -270,15 +270,15 @@ async function main(asked, { keep = false, ...how } = {}) {
     came = [];
   for (const [i, its] of windows.entries())
     came.push(
-      await drawn(its, { ...how, keep: keep && i === windows.length - 1, adds: i > 0, alone: windows.length === 1 }),
+      await drawn(its, { ...how, keep: keep && i === windows.length - 1, adds: i > 0, isOnly: windows.length === 1 }),
     );
   return how.forPage
     ? { order: came[0].order, parts: came.flatMap(({ parts }) => parts), errors: came.flatMap(({ errors }) => errors) }
     : Math.max(...came);
 }
-// Draws these in one window. With `adds` its sheets go beside the last one's, and only one that's `alone` goes on in a window that was kept, or
+// Draws these in one window. With `adds` its sheets go beside the last one's, and only one that is `isOnly` goes on in a window that was kept, or
 // that would hold two windows' worth.
-async function drawn(asked, { keep, check = false, forPage = false, dark = false, named = null, adds, alone }) {
+async function drawn(asked, { keep, check = false, forPage = false, dark = false, named = null, adds, isOnly }) {
   const from = Date.now(),
     took = () => `${((Date.now() - from) / 1000).toFixed(1)}s`,
     say = (words) => process.env.SINK_TIMES && console.error(took(), words);
@@ -338,7 +338,7 @@ async function drawn(asked, { keep, check = false, forPage = false, dark = false
   for (const signal of SIGNALS) process.once(signal, stopped);
   try {
     const stamp = Date.now(),
-      isUp = alone && existsSync(app) && sameStill(app) && answers();
+      isUp = isOnly && existsSync(app) && sameStill(app) && answers();
     let waited = false;
     while (isUp && lending().hold(dir, process.pid) === "wait") {
       waited = true; // It's on its way out.
