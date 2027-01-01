@@ -113,6 +113,16 @@ test("the activity log says which session made a commit and what it had been ask
     at: when(1),
   });
   assert.equal(whoAsked({ sha: "e".repeat(40), at, title: "calm nav (#7)" }, home).by, "nav");
+  const merged = {
+      kind: "shipped",
+      merged: "https://git.example.com/x/y/pull/8",
+      title: "Small menu",
+      by: "menu",
+      at: when(1),
+    },
+    asked = { ask: "next", asked: when(-1), by: "menu", title: "A menu", links: [`${doc}#menu`], at: when(-1) };
+  day("2026-12-20", { id: "ask-4", ...asked }, { id: "m2", ...merged });
+  assert.equal(whoAsked({ sha: "f".repeat(40), at, title: "small menu (#8)" }, home).doc, doc, "its part of a doc");
 });
 
 test("who a line is by has their icon, by a name in plain words", async () => {

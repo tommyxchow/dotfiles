@@ -38,7 +38,7 @@ export function rangeOf({ from, to }, { lines, asks, reportOf, docs, page, histo
     pages: frontsKept(history, copies, page, from),
     now,
     reportOf,
-    pictureOf: (story) => whole(pictureOf(story, docs, { fits: true })),
+    pictureOf: (story) => whole(pictureOf(story, docs)),
     linkOf: (story) => absolute(linkOf(story, docs), address(folder)), // A link's own folder has its signs as the rest of it does.
   });
 }

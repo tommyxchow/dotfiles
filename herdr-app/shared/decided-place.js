@@ -1,6 +1,7 @@
 // Where something decided is told whole: its doc, at that question, for every list of decisions (Today, Activity and the Inbox). No Herdr imports, so
 // Node can test it.
 
+import { wholeDoc } from "./activity.js";
 import { sameQuestion } from "./answer-text.js";
 
 const DOC = /\.md$/i,
@@ -21,7 +22,7 @@ export function decisionFrom(entry, asked = null) {
   return {
     entry: entry.id,
     ...(one && { id: one.id, key: one.key, title: one.title, pick: one.pick }),
-    path: (one && one.doc) || entry.links?.find((link) => DOC.test(link)) || null,
+    path: (one && one.doc) || entry.links?.map(wholeDoc).find((link) => DOC.test(link)) || null,
   };
 }
 // Which of a doc's pieces has it, or -1. A doc is rewritten once a question is answered, so the question itself is often gone and one line says what was

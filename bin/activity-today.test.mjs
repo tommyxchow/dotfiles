@@ -257,7 +257,7 @@ test("a comparison whose photos are marked up is passed over for the next pictur
     },
     first = (...marks) => {
       const home = docsHome({
-          "docs/rows/plan.md": "# Rows\n\n![Both](both.png)\n\n![The page](page.png)\n",
+          "docs/rows/plan.md": "# Even rows\n\n![Both](both.png)\n\n![The page](page.png)\n",
           "docs/rows/both.png": sheet(...marks),
           "docs/rows/page.png": png(1600, 900),
         }),
@@ -576,6 +576,87 @@ test("a card without a picture of its own has the one of its doc that fits it, o
     ),
     ["../menu/press.png", undefined, "../menu/table.png"],
   );
+});
+
+// A made-up doc about three changes of a shop, of which one has no picture.
+const SHOP = `# The shop in May
+
+![The front of the shop](front.png)
+
+## The cart
+
+![Before: five steps](before.png)
+![After: one page](after.png)
+
+### Coupons
+
+![Two of them on an order](coupons.png)
+
+## The label printer
+
+It prints again.
+
+## Parcels
+
+![The day it left, on an order](parcel.png)
+`;
+const shopHome = () =>
+  docsHome({
+    "docs/shop/plan.md": SHOP,
+    ...Object.fromEntries(
+      ["front", "before", "after", "coupons", "parcel"].map((name) => [`docs/shop/${name}.png`, png(1600, 900)]),
+    ),
+  });
+const nameOf = (picture) => picture?.src.split("/").at(-1);
+test("a card has the picture of the part its link goes to, or the nearest one that fits it, and else none", () => {
+  const home = shopHome(),
+    wrote = cli(["today", "-"], {
+      home,
+      input: `## Better now
+
+- [Paying is one step](../shop/plan.md#the-cart).
+- [Two go on one order](../shop/plan.md#coupons).
+- [An order says which day it left](../shop/plan.md#the-label-printer).
+- [Labels come out again](../shop/plan.md#the-label-printer).
+- [Nobody waits at the counter](../shop/plan.md).
+- [Nobody waits at the till](../shop/plan.md#a-part-that-is-gone).
+`,
+    });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  const cards = frontIn(pageIn(home)).better;
+  assert.deepEqual(
+    cards.map(({ picture }) => nameOf(picture)),
+    ["after.png", "coupons.png", "parcel.png", undefined, undefined, undefined],
+  );
+  assert.equal(cards[0].picture.was, "../shop/before.png");
+});
+test("a Before and its After are one picture on both sides of a heading, and one in a heading is of its part", () => {
+  const home = docsHome({
+      ...Object.fromEntries(["a", "b", "c", "d"].map((name) => [`docs/till/${name}.png`, png(1600, 900)])),
+      "docs/till/plan.md":
+        "# The till\n\n![The drawer](d.png)\n\n## Before\n\n![Before: gray](a.png)\n\n## After\n\n![After: green](b.png)\n\n## Keys ![Larger](c.png)\n",
+    }),
+    wrote = cli(["today", "-"], {
+      home,
+      input:
+        "## Better now\n\n- [Paying stands out](../till/plan.md#after).\n- [Big thumbs get along](../till/plan.md#keys-larger).\n",
+    });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  const [pay, thumbs] = frontIn(pageIn(home)).better.map(({ picture }) => picture);
+  assert.deepEqual([nameOf(pay), pay?.was], ["b.png", "../till/a.png"]);
+  assert.equal(nameOf(thumbs), "c.png");
+});
+test("the day's own stories have the picture of their own change too, and none of another's", () => {
+  const home = shopHome(),
+    doc = `${join(home, "docs/shop/plan.md").replaceAll("\\", "/")}`,
+    shows = (title, link, by) => {
+      const added = cli(["add", "shipped", title, "--by", by, "--link", link], { home });
+      assert.equal(added.status, 0, added.stderr);
+      return nameOf(frontIn(pageIn(home)).stories.find((one) => one.title === title).picture);
+    };
+  assert.equal(shows("Discounts add up", `${doc}#coupons`, "a"), "coupons.png");
+  assert.equal(shows("An order says which day it left", doc, "b"), "parcel.png");
+  assert.equal(shows("Labels come out of the machine again", doc, "c"), undefined);
 });
 
 test("a card never has its doc's first picture by way of the day's own line, and an After has its Before", () => {

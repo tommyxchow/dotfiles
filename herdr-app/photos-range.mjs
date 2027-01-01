@@ -14,7 +14,7 @@ const LIVE = [
   [
     "shop",
     "Every invoice goes out, also one with no email",
-    "invoices.webp",
+    "plan.md#invoices",
     "The six that failed in November were sent again.",
   ],
   [
@@ -23,8 +23,8 @@ const LIVE = [
     "menu-after.webp",
     "Gray bars hold its place until it knows.",
   ],
-  ["website", "Help is one press away on every page", "help.webp", "Press the question mark to ask."],
-  ["shop", "Two coupons can be used on one order"],
+  ["website", "Help is one press away on every page", "plan.md#help-on-every-page", "Press the question mark to ask."],
+  ["shop", "Two coupons can be used on one order", "plan.md#coupons"],
   ["shop", "The cart keeps what you put in it for 30 days"],
   ["shop", "A plant that doesn't travel well says so before you pay"],
   ["shop", "The search finds a plant by its old name"],
@@ -85,6 +85,23 @@ const PLANTS = [
       [repo, says] = ABOUT[i % ABOUT.length];
     return [repo, says(PLANTS[(i + Math.floor(i / ABOUT.length)) % PLANTS.length])];
   };
+// One doc about several of them, so each card has to find the picture of its own part, and the coupons have none.
+const DOC = `# The shop this month
+
+![An order with its parcel](parcel.webp)
+
+## Help on every page
+
+![The question mark beside the cart](help.webp)
+
+## Coupons
+
+Both are taken off before the postage.
+
+## Invoices
+
+![The list with each one sent](invoices.webp)
+`;
 const PICKS = [
   ["shop", "How long does a cart stay?", "30 days"],
   ["shop", "Which coupon goes first?", "The one that runs out first"],
@@ -131,6 +148,7 @@ export function addRange(home) {
   mkdirSync(log, { recursive: true });
   const SHOP = join(import.meta.dirname, "test/shop");
   for (const name of readdirSync(SHOP)) copyFileSync(join(SHOP, name), join(shop, name));
+  writeFileSync(join(shop, "plan.md"), DOC);
   let n = 0,
     picked = 0;
   for (let ago = 1; ago <= 60; ago++) {

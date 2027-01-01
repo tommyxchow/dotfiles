@@ -462,6 +462,8 @@ function askSaid(asks, line) {
     ...(position && { position }),
   });
 }
+// A link to a part of a doc, as its doc alone. Any other is as it was.
+export const wholeDoc = (link) => link.replace(/(\.md)#.*$/i, "$1");
 const slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, ""),
   docsOf = ({ links }) => links.filter((link) => /\.md(?:#|$)/i.test(link)).map(slashed),
   NUMBER = /(?<![\w.:/$-])[a-z]{0,2}\d+(?=[a-z]?(?![\w%/]|[.:]\d))/gi,

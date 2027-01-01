@@ -4,7 +4,7 @@
 // Which picture a story has goes by a rule, and one with none is told in words alone. In this order:
 //   - one that it, or what was asked for, links to
 //   - the one its agent saved for its card on Home, from the same work (herdr-app/shared/saved-picture.js has how long that is)
-//   - the first in a doc it links to
+//   - in a doc it links to, the one in the part the link goes to, or else the one that fits its words (`fittingIn`)
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +13,7 @@ import {
   imagesIn,
   isVideo,
   outsideCode,
+  plain,
   resolvePath,
   withoutComments,
 } from "../herdr-app/shared/markdown.js";
@@ -21,6 +22,7 @@ import { headlineOf } from "../herdr-app/shared/stories.js";
 import { storySays } from "../herdr-app/shared/day-told.js";
 import { standsAlone } from "../herdr-app/shared/stands-alone.js";
 import { ASK_OPEN } from "../herdr-app/shared/activity.js";
+import { slugOf } from "../herdr-app/shared/range-text.js";
 import { daysAgo } from "../herdr-app/shared/format.js";
 import { address } from "./today.mjs";
 import {
@@ -94,61 +96,84 @@ function lightOf(docs, file, view) {
   const { view: part = [0, 0, size.width, size.height] } = viewIn(noteOf(head));
   return { light: onPage(docs, light), viewLight: part };
 }
-// What a doc has of pictures, in its order: what each says, the heading it's under, where its file is on the page, and `see()` for the picture itself.
+// What a doc has of pictures, in its order: what each says, the heading it's under, which for one at the top is the doc's own title, its line, where its
+// file is on the page, and `see()` for the picture itself. `parts` is where each heading's part is, as { from, to } in lines by what a link calls it.
 function picturesOf(docs, doc) {
   const text = bytesOf(doc, MOST_DOC)?.toString("utf8") ?? "",
     from = doc.replaceAll("\\", "/"),
     lines = withoutComments(text.split(/\r?\n/)),
-    all = [];
-  let under = "";
+    all = [],
+    parts = new Map(),
+    times = new Map(),
+    open = []; // The parts a line is in, which a heading as large as theirs ends.
+  let under = /^# +(.+)/m.exec(text)?.[1] ?? "";
   for (const i of outsideCode(lines)) {
-    under = /^#{2,} +(.+)/.exec(lines[i])?.[1] ?? under;
+    const [, { length: size } = "", words] = /^(#{2,}) +(.+)/.exec(lines[i]) ?? [];
+    if (words) {
+      under = words;
+      while (open.at(-1)?.size >= size) open.pop().to = i;
+      const slug = slugOf(plain(words)),
+        n = times.get(slug) ?? 0,
+        part = { from: i, to: lines.length, size };
+      if (size <= 3) {
+        times.set(slug, n + 1); // As slugsOf in markdown.js counts them.
+        parts.set(n ? `${slug}-${n}` : slug, part);
+      }
+      open.push(part);
+    }
     for (const [, alt, wrapped, bare] of imagesIn(lines[i])) {
       const file = resolvePath(wrapped ?? bare, from),
         isHere = Boolean(file) && !file.startsWith("//");
       all.push({
         alt: alt ?? "",
         under,
+        line: i,
         on: isHere ? onPage(docs, file) : null,
         see: () => (isHere ? shown(docs, file) : null),
       });
     }
   }
-  return { title: /^# +(.+)/m.exec(text)?.[1] ?? "", all };
+  return { all, parts };
 }
 const sideOf = (one) => /^(before|after)\b/i.exec(one?.alt ?? "")?.[1].toLowerCase();
-// That one, or for a Before the After behind it with what it was.
-function seenAt(all, at) {
-  const its = all[at].see(),
-    after = its && sideOf(all[at]) === "before" && sideOf(all[at + 1]) === "after" && all[at + 1].see();
-  return after ? { ...after, was: its.src } : its;
-}
-function firstIn(docs, doc) {
-  const { all } = picturesOf(docs, doc);
-  // A sheet with no photo to show by itself is passed over for the next picture.
-  let at = all.findIndex((one) => {
-    const seen = one.see();
-    return seen && !seen.isSheet;
-  });
-  if (at < 0) at = all.findIndex((one) => one.see());
-  return at < 0 ? null : seenAt(all, at);
-}
-// The one that fits a card's words best, by what it says and the heading it's under, or null where the doc is about other things. Of two that fit as
-// well, one with a photo to show by itself goes before a sheet.
-const FITS = 2; // Words they share. One alone is "week" or "docs", which fits anything.
-function fittingIn(docs, doc, words) {
-  const { title, all } = picturesOf(docs, doc),
-    its = wordsOf(words),
-    fits = (says) => [...wordsOf(says)].filter((word) => its.has(word)).length;
-  let best = null;
-  for (const [i, { alt, under }] of all.entries()) {
-    const at = sideOf(all[i]) === "after" && sideOf(all[i - 1]) === "before" ? i - 1 : i, // A pair is one picture.
-      many = fits(`${alt} ${under}`),
-      picture = many >= FITS && seenAt(all, at),
-      rank = picture ? many + (picture.isSheet ? 0 : 0.5) : 0;
-    if (rank > (best?.rank ?? 0)) best = { rank, picture };
+// Each of them that's there, where a Before and the After behind it are one: the After, with what it was, on the lines from the one to the other.
+function seenIn(all) {
+  const out = [];
+  for (let i = 0; i < all.length; i++) {
+    const one = all[i],
+      its = one.see(),
+      next = its && sideOf(one) === "before" && sideOf(all[i + 1]) === "after" ? all[i + 1] : null,
+      after = next?.see();
+    if (!its) continue;
+    out.push({
+      ...one,
+      alt: next ? `${one.alt} ${next.alt}` : one.alt,
+      end: after ? next.line : one.line,
+      picture: after ? { ...after, was: its.src } : its,
+    });
+    if (after) i++;
   }
-  return best?.picture ?? (all.length === 1 || fits(title) >= FITS ? firstIn(docs, doc) : null);
+  return out;
+}
+// The one of a doc that's about what `words` say. `part` is what of the doc they're a link to: then it's one from there, or the nearest that fits them.
+// A picture fits by what it says and the heading it's under, and the only one of a doc fits all that's about the doc. Null where none does, since a
+// picture of something else says less than none. Of two that fit as well, one with a photo to show by itself goes before a sheet, and then the first.
+const FITS = 2; // Words they share. One alone is "week" or "docs", which fits anything.
+function fittingIn(docs, doc, words, part = "") {
+  const { all, parts } = picturesOf(docs, doc),
+    its = wordsOf(words),
+    seen = seenIn(all).map((one) => ({
+      ...one,
+      many: [...wordsOf(`${one.alt} ${one.under}`)].filter((word) => its.has(word)).length,
+    })),
+    best = (some, sizeOf) => some.reduce((a, b) => (a && sizeOf(a) >= sizeOf(b) ? a : b), null)?.picture ?? null,
+    rank = ({ many, picture }) => many + (picture.isSheet ? 0 : 0.5),
+    fit = seen.filter(({ many }) => many >= FITS),
+    at = parts.get(part);
+  if (!at) return best(fit.length || seen.length > 1 ? fit : seen, rank);
+  const isIn = ({ line, end }) => end >= at.from && line < at.to, // One can be in the heading itself.
+    away = ({ line, end }) => (end < at.from ? at.from - end : line - at.to);
+  return best(seen.filter(isIn), rank) ?? best(fit, (one) => -away(one));
 }
 // The one an agent saved for its card, whose folder has its name. `small` is that spot alone, for a story that's drawn small.
 function cardOf(docs, story) {
@@ -172,22 +197,30 @@ function cardOf(docs, story) {
   const small = { ...dark, ...(light && { light: light.src }), ...(ground && { ground }) };
   return whole ? { ...whole, small } : { ...small, small };
 }
+// The part of a doc a link goes to, as its heading is called there, or "".
+function partOf(link) {
+  const part = /#(.+)$/.exec(link ?? "")?.[1] ?? "";
+  try {
+    return decodeURIComponent(part).toLowerCase();
+  } catch {
+    return part.toLowerCase(); // A literal %.
+  }
+}
 const fileOf = (link) => (/^[a-z][a-z+.-]+:/i.test(link) || /^[\\/]{2}/.test(link) ? null : link.replace(/#.*$/, ""));
-// With `fits`, one in a doc has to be about what came of the story, since the first of a long doc is often of something else.
 const wordsIn = ({ entries, asks }) =>
   [...asks.map(({ title, more }) => more || title), ...entries.map(({ title }) => title)].join(" ");
-export function pictureOf(story, docs, { fits = false } = {}) {
-  const links = [...story.entries.flatMap(({ links = [] }) => links), ...story.asks.flatMap(({ links = [] }) => links)],
-    files = [...new Set(links.map(fileOf).filter(Boolean))];
+export function pictureOf(story, docs) {
+  const links = new Set([...story.entries, ...story.asks].flatMap(({ links = [] }) => links).filter(fileOf)),
+    files = new Set([...links].map(fileOf));
   for (const file of files) {
     const its = shown(docs, file);
     if (its) return its;
   }
   const card = cardOf(docs, story);
   if (card) return card;
-  for (const file of files)
-    if (/\.md$/i.test(file) && onPage(docs, file)) {
-      const its = fits ? fittingIn(docs, file, wordsIn(story)) : firstIn(docs, file);
+  for (const link of links)
+    if (/\.md$/i.test(fileOf(link)) && onPage(docs, fileOf(link))) {
+      const its = fittingIn(docs, fileOf(link), wordsIn(story), partOf(link));
       if (its) return its;
     }
   return null;
@@ -298,7 +331,8 @@ function pictureIn({ says, link, picture }, docs) {
     own = fileAt(picture);
   return (
     (own && shown(docs, own)) ||
-    (file && (/\.md$/i.test(file) ? onPage(docs, file) && fittingIn(docs, file, says) : shown(docs, file))) ||
+    (file &&
+      (/\.md$/i.test(file) ? onPage(docs, file) && fittingIn(docs, file, says, partOf(link)) : shown(docs, file))) ||
     null
   );
 }

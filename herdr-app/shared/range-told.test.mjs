@@ -555,7 +555,7 @@ test("a question with no repo is of the project its session worked in, or its do
       [
         { ...shipped("a", "The roof keeps the rain out", 22), by: "hq" },
         { ...shipped("b", "The till prints a receipt", 22), repo: "till", by: "receipts" },
-        ask(1, "working", "Build the house", "", [22], { project: "house", links: [doc] }),
+        ask(1, "working", "Build the house", "", [22], { project: "house", links: [`${doc}#windows`] }),
         answer(31, "receipts"),
         answer(32, "hq", { doc }),
         answer(33, "hq"),

@@ -67,7 +67,10 @@ export function whoAsked({ sha, at, title }, home = homedir()) {
       .sort((a, b) => Date.parse(a.asked) - Date.parse(b.asked)),
     ask = mine.findLast((one) => Date.parse(one.asked) <= at) ?? null;
   links.push(...(ask?.links ?? []));
-  const doc = [/^[\w.-]+$/.test(by) && join(home, "docs", by, "plan.md"), ...links]
+  const doc = [
+    /^[\w.-]+$/.test(by) && join(home, "docs", by, "plan.md"),
+    ...links.map((link) => link.replace(/(\.md)#.*$/i, "$1")),
+  ]
     .filter((path) => path && /\.md$/i.test(path) && !/^https?:/i.test(path))
     .find((path) => existsSync(path));
   return {

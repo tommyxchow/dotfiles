@@ -39,6 +39,7 @@ test("a doc handed over twice is one doc", () => {
   const entries = [
     read("a", 1, ["https://example.com", "/docs/nav/plan.md"]),
     read("b", 2, ["/docs/nav/plan.md"]),
+    read("b2", 2, ["/docs/nav/plan.md#the-menu"]),
     read("c", 3, []),
     read("d", 26 * 60, ["/docs/old/plan.md"]),
   ];

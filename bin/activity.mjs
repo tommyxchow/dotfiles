@@ -70,7 +70,7 @@
 //                                 worth saying under "## Better now", "## When you have a few minutes", "## For you",
 //                                 "## What I'd do tomorrow", with its goal, and "## While you were away", which
 //                                 leads the page until it's read: each line with a picture of its own or
-//                                 the first in the doc it links. Both of the last two are still there the next morning when
+//                                 the one that fits it in the doc it links. Both of the last two are still there the next morning when
 //                                 they're written at night. A part you leave out stays, and one with nothing under it goes.
 //                                 The first line of each also is the day's summary above, so that one needs no telling.
 //   activity today --behind       what happened since HQ last summed the day up, once that's enough to say it anew, and what went live that the
@@ -401,7 +401,7 @@ With - it takes HQ's words first: a **TL;DR** list, "## Better now", "## When yo
 "## While you were away" and "## For you" (one tip). No part has a most, only the list, which has four lines.
 The list's first sentence is the page's headline, or while it's unread the first line of what happened while you were
 away. A headline is a statement of 84 letters at most. The first thing worth trying gets an Open button where it has a
-link, and a line of "While you were away" shows its own picture, or the first in the doc it links to. What's written
+link, and a line of "While you were away" shows its own picture, or the one that fits it in the doc it links to. What's written
 of those last two at night is there the next morning too. --days lists the days before, and --day writes one to be read and says where.`,
   recap: `Tells any days the log still has (it keeps ${KEEP_DAYS}) as plain text that can go into a report as it is: what changed most, then what went
 live, what was decided and what's still open, by project. With no days it's the last seven. A list of more than ${RECAP_MOST} says how
@@ -419,9 +419,10 @@ class Misuse extends Error {}
 // A web address as it is, and a file by its full path, since whoever opens it is in another folder.
 function linkFrom(value, whose = "--link") {
   if (/^https?:\/\//i.test(value)) return value;
-  const file = path.resolve(value.replace(/^~(?=[\\/])/, os.homedir()));
+  const [, named, part = ""] = (!fs.existsSync(value) && /^(.+\.md)(#[^\\/]+)$/i.exec(value)) || [null, value], // A doc's link can go to a part of it.
+    file = path.resolve(named.replace(/^~(?=[\\/])/, os.homedir()));
   if (!fs.existsSync(file)) throw new Misuse(`${whose} ${value} is neither a web address nor a file that exists`);
-  return file.replaceAll("\\", "/");
+  return file.replaceAll("\\", "/") + part;
 }
 
 // Text as it was typed. Git Bash makes a path of what starts with a /, which can't be undone here.
