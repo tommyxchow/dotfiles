@@ -9,6 +9,8 @@
 //                                            and --again, for one that has begun and has to start once more
 //   both take                                [--note "<words only HQ sees, like what a reminder has it do>"]
 //                                            [--alone | --not-alone]: nothing else on its repo's screens runs beside it, and `run` keeps its turn
+//                                            [--ahead | --not-ahead]: first in the order, and started with every place taken, as long as
+//                                            start-worker.sh finds room, for something broken or a quick change they're waiting to see
 //   schedule.mjs started|done|drop <name>    start-worker.sh and finished-workers.sh say the first two by themselves
 //   schedule.mjs run                         starts today's work in its order as the computer has room, and tonight's from 6pm on or on autopilot,
 //                                            and none while ~/.local/state/hq/holding is there. It reads the list again before each start.
@@ -189,6 +191,8 @@ export function asked(args, now) {
     else if (flag === "--free") fields.waits = null;
     else if (flag === "--alone") fields.alone = true;
     else if (flag === "--not-alone") fields.alone = null;
+    else if (flag === "--ahead") fields.ahead = true;
+    else if (flag === "--not-ahead") fields.ahead = null;
     else if (flag === "--again") fields.started = null;
     else if (flag === "--waits-for") fields.waits = { on: "else", says: word(flag) };
     else if (flag === "--waits-you") {
@@ -220,7 +224,7 @@ function checkName(name, start) {
 function checked(line, where) {
   const isTimed = list.isTimed(line);
   if (!line.says.trim()) throw new Usage("say in one line what they get");
-  if (isTimed && (line.part || line.waits || line.start || line.alone || where.first || where.before))
+  if (isTimed && (line.part || line.waits || line.start || line.alone || line.ahead || where.first || where.before))
     throw new Usage("what has a time has no place in the order, and nothing starts it");
   if (!isTimed && (line.every || line.own || line.cron)) throw new Usage("--daily, --own and --cron go with --at");
   checkName(line.name, line.start);
@@ -254,6 +258,7 @@ export function listing(its, { now, running, away }) {
             line.why,
             line.start ? "" : "by hand",
             line.alone ? "alone" : "",
+            line.ahead ? "goes ahead" : "",
             line.note,
           ].filter(Boolean);
           return `${i + 1}. ${line.name}: ${line.says}${more.length ? ` (${more.join("; ")})` : ""}`;
@@ -311,17 +316,13 @@ export async function run(its = {}) {
         { line, waiting } = list.nextUp(read(), {
           night: isAway() || list.isNight(Date.now()),
           live: now?.live ?? null,
+          isFull: now?.busy >= Number(process.env.MOST || (isAway() ? list.AT_ONCE.away : list.AT_ONCE.here)),
         });
       if (!line && !waiting) {
         console.log("Nothing is left that can start by itself.");
         return 0;
       }
-      if (
-        !line ||
-        !now ||
-        isHeld() ||
-        now.busy >= Number(process.env.MOST || (isAway() ? list.AT_ONCE.away : list.AT_ONCE.here))
-      ) {
+      if (!line || !now || isHeld()) {
         await world.rest(LOOKS);
         continue;
       }

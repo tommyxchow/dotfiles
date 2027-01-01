@@ -6,7 +6,7 @@
 
 import { STARTS } from "./today-front.js";
 import { clock } from "./format.js";
-import { AT_ONCE, firstOf, isNight, kindOf } from "./schedule.js";
+import { AT_ONCE, firstOf, inTurn, isNight, kindOf } from "./schedule.js";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE,
@@ -134,14 +134,16 @@ export function planned({ lines, took, at: written, away = false, held = false }
     const some = [...left],
       // Until HQ gets to one of its own it can't start, but one that runs alone keeps its turn.
       { line: next } = firstOf(
-        ["today", "tonight"]
-          .flatMap((part) => some.filter((line) => line.part === part))
+        inTurn(
+          ["today", "tonight"].flatMap((part) => some.filter((line) => line.part === part)),
+          busy.filter((end) => end > t).length >= most,
+        )
           .filter((line) => canStart(line, t))
           .map((line) => ({ ...line, hand: line.hand && t < byHand })),
         // One whose name a session still has holds its screens as well, as in `nextUp`.
         lines.filter((line) => ends.get(line.id) > t || (left.has(line) && isDue(line, t) && !isGone(line.id, t))),
       );
-    if (next && busy.filter((end) => end > t).length < most) {
+    if (next) {
       const takes = leftOf(took, next.kind),
         to = t + takes.mid * MINUTE;
       starts.set(next.id, { from: t, to, low: t + takes.low * MINUTE, high: t + takes.high * MINUTE });

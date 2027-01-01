@@ -32,6 +32,13 @@ test("what comes next starts as a place gets free, in HQ's order", () => {
   assert.equal(from(rowsOf([line("a")], over, now)).a, now + 40 * MINUTE);
 });
 
+test("what goes ahead starts now, with every place taken", () => {
+  const now = at(13),
+    its = from(rowsOf([line("nav"), line("fix", { ahead: true })], busy(AT_ONCE.here, now - 20 * MINUTE), now));
+  assert.equal(its.fix, now);
+  assert.equal(its.nav, now + 40 * MINUTE, "and the one it went ahead of waits for a free place");
+});
+
 test("tonight's work waits for the evening, and a job for the one before it", () => {
   const now = at(13),
     after = (job) => ({ waits: { on: "job", job } }),

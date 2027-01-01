@@ -121,6 +121,18 @@ test("a line says by itself that it runs alone, and HQ hears when that keeps the
   assert.equal(cli("add", "rent", "The rent is due", "--at", "5pm", "--alone").status, 2);
 });
 
+test("one flag lets a line go ahead, and another takes that back", () => {
+  put(work("nav"));
+  assert.equal(cli("add", "fix", "The list opens again", "--ahead").status, 0);
+  assert.equal(kept().lines[1].ahead, true);
+  const told = () =>
+    listing(kept(), { now: new Date(2026, 11, 31, 15, 20).getTime(), running: { live: new Set() }, away: false });
+  assert.match(told(), /2\. fix: The list opens again \(by hand; goes ahead\)/);
+  assert.equal(cli("change", "fix", "--not-ahead").status, 0);
+  assert.equal("ahead" in kept().lines[1], false);
+  assert.equal(cli("add", "rent", "The rent is due", "--at", "5pm", "--ahead").status, 2);
+});
+
 test("a worktree counts as the repo it's from", () => {
   const repo = join(home, "shop"),
     tree = join(home, "trees/shop-nav"),
@@ -264,6 +276,16 @@ test("work starts in its order, once each, and again only when there was no room
       ["tax", false],
     ],
   );
+});
+test("four at once is full, but for what goes ahead, which waits only for room", async () => {
+  put(work("nav"), work("fix", { ahead: true }));
+  const full = { live: new Set(), busy: 4 },
+    its = await runs({
+      turns: [full, full, full, full, { live: new Set(), busy: 3 }],
+      codes: [3, 0, 0],
+      between: (looks, started) => looks === 4 && assert.deepEqual(started, ["fix", "fix"]),
+    });
+  assert.deepEqual(its, { code: 0, started: ["fix", "fix", "nav"] });
 });
 test("a start goes through start-worker.sh, which refuses this one", async () => {
   put(work("nav", { start: { ...start, brief: join(state, "notes/gone.md") } }));

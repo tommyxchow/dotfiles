@@ -75,6 +75,19 @@ test("what starts next goes by the order, the hour and what each waits for", () 
   );
 });
 
+test("what goes ahead starts first, also with every place taken, and still waits for its own job", () => {
+  const ahead = (name, fields) => work(name, { start, ahead: true, ...fields }),
+    next = (isFull, ...lines) => nextUp(list(...lines), { night: false, live: NOBODY, isFull }).line?.name;
+  assert.equal(next(false, work("nav", { start }), ahead("fix")), "fix");
+  assert.equal(next(true, work("nav", { start }), ahead("fix")), "fix");
+  assert.equal(next(true, work("nav", { start })), undefined);
+  assert.equal(next(true, work("nav", { start }), ahead("fix", { waits: { on: "job", job: "nav" } })), undefined);
+  assert.equal(next(true, ahead("fix", { part: "tonight" })), undefined, "tonight's still waits for the evening");
+  assert.equal(nextUp(list(work("nav", { start })), { night: false, live: NOBODY, isFull: true }).waiting, true);
+  const on = { start: { options: ["--repo", "/shop", "--screen"] } };
+  assert.equal(next(true, work("solo", { ...on, alone: true, started: 5 }), ahead("fix", on)), undefined);
+});
+
 test("one that runs alone has its screen to itself, and keeps its turn", () => {
   const on = (repo, screen = "--screen") => ({ start: { options: ["--repo", repo, screen] } }),
     next = (...lines) => nextUp(list(...lines), { night: false, live: NOBODY }),
