@@ -2,7 +2,7 @@
 
 Check whether `.claude/references/models.md` still names the best model for each kind of work, and change only the rows that should change. The table is what every session picks from. This file is only how to update it.
 
-Run it when I ask to check or refresh the models in any words, or say a model is out, a price changed or I got another subscription. It should take under 15 minutes. Do the judging yourself, on the model this session runs on, and give the gathering in steps 1 to 3 to `lookup` helpers in one turn, each with its links and the shape to report back: model, effort, score, cost, and the day the page was read.
+Run it when I ask to check or refresh the models in any words, or say a model is out, a price changed or I got another subscription. When I only name a model to use or stop using on this computer, go straight to [that part](#when-i-name-a-model-on-this-computer). It should take under 15 minutes. Do the judging yourself, on the model this session runs on, and give the gathering in steps 1 to 3 to `lookup` helpers in one turn, each with its links and the shape to report back: model, effort, score, cost, and the day the page was read.
 
 If I named one kind of work or one model, check only the rows it could change.
 
@@ -22,11 +22,11 @@ Under eight jobs of a kind is too few to judge by. Say the count instead.
 - [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) and [choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model)
 - [Models in Claude Code](https://code.claude.com/docs/en/model-config) and [its costs](https://code.claude.com/docs/en/costs), also for what a short name like `opus` now means
 - [Prices](https://platform.claude.com/docs/en/about-claude/pricing)
-- For another vendor, only when this computer's own file names it: its own model and price pages.
+- For another lab, its own model and price pages, when this computer's own file names it or its row under [Other labs](#other-labs) is due.
 
 ## 3. The benchmarks, by kind of work
 
-**Before a benchmark counts, check who runs it**, what they sell, whether every model got the same prompt, and how many votes or runs sit behind it. One that names nobody is out. Greptile, Capy, CodeRabbit and Cursor sell tools in the field they test, and orchestrator-bench is one person's project from December 2026, so none of them settles a row alone.
+**Before a benchmark counts, check who runs it**, what they sell, whether every model got the same prompt, and how many votes or runs sit behind it. One that names nobody is out. Cursor belongs to SpaceX, which makes Grok, so its CodeBench never counts as independent for Grok. Greptile, Capy, CodeRabbit and Cursor sell tools in the field they test, and orchestrator-bench is one person's project from December 2026, so none of them settles a row alone.
 
 Always compare at the same effort, and with the cost of a task beside the score. A gap smaller than the page's own margin is a tie. A helper reads a page through a smaller model, so open the page yourself for any number that would change a row, and fetch it another way when only a title comes back. These were the pages worth reading on December 30, 2026. Swap one that stopped updating.
 
@@ -40,13 +40,26 @@ Always compare at the same effort, and with the cost of a task beside the score.
 
 ### 3D and games
 
-| Work | Boards | Ahead on December 30, 2026 |
+| Work | Boards | Ahead on December 31, 2026 |
 |---|---|---|
-| Games, web 3D and environments | [Three.js Eval](https://threejseval.com/ranking) and [Arena, 3D](https://arena.ai/leaderboard/code/3d) | Opus 5.6 by 25 points on the first, both at `high`, for twice Astra's cost. Astra by 21 on the second, both at `max`, for less. No clear leader |
-| Detailed modeling, like in Blender | [Intelligence, Blender](https://intelligence.ai/leaderboard/code/blender) | Astra, by 159 points over Opus. The row stays on Opus, my pick |
+| Games, web 3D and environments | [Three.js Eval](https://threejseval.com/ranking) and [Arena, 3D](https://arena.ai/leaderboard/code/3d) | Grok 5 at `max` is new on top of the first, with 2383 from only 83 battles. Opus 5.6 has 2284 and Astra 2250, both at `high`, and Opus costs twice as much. Astra by 21 on the second, both at `max`, for less. No clear leader |
+| Detailed modeling, like in Blender | [Intelligence, Blender](https://intelligence.ai/leaderboard/code/blender) | Astra, by 154 points over Opus. The row stays on Opus, my pick |
 | Cross-check, at `max` only | [Artificial Analysis, 3D](https://artificialanalysis.ai/evaluations/aa-3d) | Astra. Sonnet and Opus tie behind it |
 
 Read the effort, the cost and the number of votes beside each score. A lead inside the error range is a tie, and a new model with a few hundred votes can still move. The last column is what the weekly look back compares with, so rewrite it, with its date, whenever a leader changes.
+
+### Other labs
+
+The best model of each lab I'd use, beside Claude at the effort with about the same score. It's read again when a big model comes out and in the weekly look back, and a changed row gets its new day.
+
+| Lab | Best now | Ahead at | Where Claude stays ahead | Checked |
+|---|---|---|---|---|
+| OpenAI | GPT-6.3 Astra | Blender: 1575 at `max`, Opus 1421 at an effort the board doesn't name ([Intelligence](https://intelligence.ai/leaderboard/code/blender)). Time on code: `medium` has 50.0 in 8.1 minutes, Sonnet `medium` 50.2 in 15.4 ([coding index](https://artificialanalysis.ai/agents/coding-agents)) | Code: Opus `low` has 57.5 for $1.56, Astra `max` 55.3 for $6.20 (coding index) | 2026-12-31 |
+| Grok (SpaceXSI) | Grok 5, in a closed beta and Grok's Ultra plan | Time: `medium` has 57 in 3.2 minutes, Opus `low` 59 in 4.4. Office work: 1726 and 1614 ([both](https://artificialanalysis.ai/models/comparisons/grok-5-vs-claude-opus-5-6)). Web 3D, on few votes: see above | Code a maintainer would accept: Opus `low` 54.3%, Grok `medium` 45.2% (same page) | 2026-12-31 |
+| Google | Gemini 4 Neon | Only CodeBench: 65.4% at `xhigh` for $10.67, Opus `max` 63.9% for $15.62 ([Cursor](https://cursor.com/evals)) | Cost and time: Opus `low` has 59 for $1.44 in 4.4 minutes, Neon `high` 57 for $4.36 in 14.8 ([general index](https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-claude-opus-5-6)) | 2026-12-31 |
+| Best open model | DeepSeek V4.1 Flash | Price, by a little: `max` has 49.0 for $0.43, Sonnet `low` 48.5 for $0.51 (coding index) | Time there: 12.9 minutes and 19.4. Web apps: Sonnet passes 27%, DeepSeek 4% ([Next.js](https://nextjs.org/evals)) | 2026-12-31 |
+
+These are for knowing when to switch. A session still uses only what its own computer's `builders.md` names.
 
 ## 4. Decide
 
@@ -54,6 +67,16 @@ Read the effort, the cost and the number of votes beside each score. A lead insi
 - **The cost of a job is all of it**: the build, the review and every repair. The cheaper model wins a tie.
 - **I settle design, 3D and games.** For 3D and games, show me what the boards say and what you'd change, and leave the row until I pick. A leaderboard never settles a look.
 - **A new model or subscription goes into this computer's own file first**, `~/.local/state/hq/builders.md`, as a row with an end date. It reaches the shared table once it held up and every computer has it.
+- **Another lab's model becomes the main one in three steps:** it's ahead of Claude in two independent tests, then in the replay from step 1, which waits for my yes to its cost, and then I'm offered the switch.
+
+### When I name a model on this computer
+
+Saying in plain words that I want to use a model here, or stop using one, is enough. The shared table never changes for it.
+
+1. **Check that it runs here** with one tiny prompt, a Claude model in Claude Code and any other in OpenCode. If it doesn't, write nothing and say what it needs.
+2. **Pick the kinds of work it gets** from Other labs and the boards. How a screen looks, 3D and games go to it only when I said so. Read on the seller's page whether it trains on what I send, and if it does, say so and give it nothing private.
+3. **Write those rows into `~/.local/state/hq/builders.md`**, in the table's columns with `Until` as the last one. That's the day its plan ends, or four weeks from now. Make the file if it's missing, and never commit it.
+4. **Show me the rows.** To stop using a model, take its rows out, and Claude has that work back.
 
 ## 5. Show me
 

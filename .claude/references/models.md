@@ -38,4 +38,4 @@ Read this before you start a session, a worker or a helper that doesn't carry it
 
 **The roles.** Other files name a role instead of a model: the daily driver is Opus 5.6, the middle model Sonnet 5.6, the cheapest Haiku 5.5, and the top one Fable 5.2, which works only when I name it. When I give a role to another vendor's model, read its name in that role's rows.
 
-**When I ask to check, refresh or update the models**, in any words, for all of it or one kind of work like 3D, follow `docs/models.md` in dotfiles. `docs/decisions.md` there says why each row is what it is.
+**When I ask to check, refresh or update the models**, in any words, for all of it or one kind of work like 3D, or name a model to use or stop using on this computer, follow `docs/models.md` in dotfiles. `docs/decisions.md` there says why each row is what it is.

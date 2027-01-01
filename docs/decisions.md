@@ -176,6 +176,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   all the same, with Astra when I name it. "I'll want to know which models are best
   overall at 3D work and be updated with that", so the weekly look back opens
   those boards.
+  **The other labs get a dated list in `docs/models.md`, never rows in the table
+  (2026-12-31).** "I'll be using whichever model is the best", and it "usually"
+  is Claude. So the list shows when that changes, and a model I name on one
+  computer goes into that computer's `builders.md`.
   The pairings follow Artificial Analysis's score and cost per task,
   where Opus 5.6 scores above Fable 5.2 at every level and costs less
   (2026-12-21), so one model is both the daily driver and the top one, and HQ runs on it too
