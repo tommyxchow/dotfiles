@@ -1250,7 +1250,6 @@ export default class Docs extends View {
       this.goneOpen = new Set(); // Where a long part that was taken out is open.
       this.askSteps = new Stepper();
       this.handle = cx.focus_handle();
-      if (this.onlyPicture) this.handle.focus(); // The window opens before its picture has loaded.
       this.said = new Said();
       this.order = new InOrder();
       this.ownTab = null; // The doc whose tab came with it, so the arrows take that along.
@@ -1297,7 +1296,9 @@ export default class Docs extends View {
       forgetReplies();
       nameReplies();
     }
-    this.wasTyping = this.inSidebar || this.onlyPicture ? null : keeps.back();
+    this.wasTyping = this.inSidebar || (this.onlyPicture && !this.onlyPicture.still) ? null : keeps.back();
+    // The window opens before its picture has loaded. The page behind a still can have started first, and given the stand-in the keyboard.
+    if (this.onlyPicture && !(this.wasTyping && keeps.has(this.wasTyping))) this.handle.focus();
     goAlong(); // A doc can have moved right before this copy of Docs, and nothing tells it of that.
     if (this.onlyPicture?.pair && this.onlyPicture.doc) {
       const doc = pairSource();
@@ -11430,12 +11431,18 @@ export default class Docs extends View {
   }
   standAgain({ src, shape, open }, doc, cx) {
     const at = this.commentedAt(this.zoomed),
-      { comments } = this;
+      { comments } = this,
+      typed = this.wasTyping,
+      its = typed?.was.comment;
     if (shape) this.holdTool(shape, cx);
     if (!open || !at || doc.blocks[at.index].src !== src) return; // Its picture can have gone.
     const { id, spot, wasSent } = open,
       { list, drafts } = commentsOn(doc);
     if (this.isSent(id) && !wasSent) return; // It went as this loaded, and words typed now aren't a change to it.
+    if (its?.id === id) {
+      this.writeOver(this.zoomed, at, () => comments.typeOn(doc, typed));
+      if (typed.to?.input || comments.box?.id === id) return;
+    } // Another window can have added it since, and then it opens with what that says.
     if ([...list, ...drafts].some((c) => c.id === id)) this.openPin(id);
     // With no word in it yet it's kept nowhere else.
     else
@@ -11463,6 +11470,10 @@ export default class Docs extends View {
     menu?.closeIfLeft(cx);
     if (!doc) return;
     if (!this.zoomed) {
+      const typed = this.wasTyping;
+      // Its box gets letters only once it's drawn, which takes a size. Until then the stand-in has them.
+      if (typed && !this.width && !keeps.overdue(typed)) return;
+      if (typed && !keeps.mine(typed) && !keeps.claim(typed)) this.wasTyping = null;
       const { pair, pin, still } = this.onlyPicture,
         left = still && standNow(), // It was loaded again, with an update.
         placeIn = (src) => doc.blocks.findIndex((block) => block.src === src),
@@ -11492,6 +11503,12 @@ export default class Docs extends View {
       if (still) {
         if (left) this.standAgain(left, doc, cx);
         else this.pickTool("box", cx);
+        // Its box didn't open, so what's typed waits as a draft, and Escape closes this again.
+        if (this.wasTyping && !this.wasTyping.to) {
+          const typing = keeps.has(this.wasTyping);
+          keeps.give(this.wasTyping);
+          if (typing) this.handle.focus();
+        }
         const words = takeWords();
         if (words && this.writesOn(this.zoomed) && !this.comments.input.value()) {
           this.comments.typed(words);
@@ -11583,6 +11600,15 @@ export default class Docs extends View {
             this.height = size.height / zoom;
             cx.notify();
           })
+          .children(
+            this.wasTyping
+              ? [
+                  keeps.stand(this.wasTyping, cx, () => {
+                    this.wasTyping = null;
+                  }),
+                ]
+              : [],
+          )
           .when(Boolean(view) && this.width > 0, (e) =>
             e.child(view.draw(t, room, ICON, (cx) => this.closeImage(cx), this.enlarged(t, view))),
           )
@@ -11648,7 +11674,8 @@ export default class Docs extends View {
       this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from } };
     }
     this.pressed = null;
-    this.handle.focus();
+    // A still that loads again while you type in it leaves the keyboard with what takes the letters meanwhile.
+    if (!this.onlyPicture || !this.wasTyping || !keeps.has(this.wasTyping)) this.handle.focus();
   }
   // The page's pictures and which one is enlarged, as { at, all }.
   among({ doc, blocks, index }) {
@@ -12267,6 +12294,7 @@ export default class Docs extends View {
   shutBox() {
     this.comments.shut(true);
     if (this.zoomed) this.zoomed.writes = null;
+    if (this.zoomed && this.onlyPicture?.still) this.sayStand(); // An update can come before the next tick.
     this.handle.focus();
   }
   // Escape, Back and a press beside the picture end what's on top: an area being drawn, then a pin's box, whose words wait as a draft, then

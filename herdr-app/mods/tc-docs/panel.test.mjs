@@ -9085,7 +9085,8 @@ test("a still opens ready for a comment, with a failure's words in the box, and 
 });
 
 // A still of the window as the button opens it, in a copy of Docs of its own. `reload` is what an update of the panel does.
-async function stillUp() {
+async function stillUp(panes = []) {
+  for (const kept of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) kept.box = kept.left = null; // An earlier test's.
   const { showStill, shutPicture } = await loadMod("../shared/ask-picture.js"),
     { commentsOn } = await loadMod("../shared/doc-comments.js"),
     key = "~/.claude/plans/looks.md",
@@ -9094,8 +9095,17 @@ async function stillUp() {
       {
         "looks.md": "# Looks\n\nVerdict: good, nothing for you.\n\n![New](two.png)\n\nBetween.\n\n![Old](one.png)\n",
       },
-      { focused: { tab: "t1", pane: "p1" } },
+      { focused: { tab: "t1", pane: "p1" }, panes },
     );
+  cx.focus_handle = () => ({
+    focus() {
+      host.ran.push(["page.focus"]);
+      const was = InputState.focused; // The box that had the keyboard loses it.
+      InputState.focused = null;
+      was?.listeners.blur?.({}, cx);
+    },
+    is_focused: () => false,
+  });
   showStill(key, { src: "two.png", copy: "docs-ready/two.png", size });
   const [, spec] = host.ran.findLast(([name]) => name === "openOverlay"),
     overlay = `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}`,
@@ -9103,12 +9113,21 @@ async function stillUp() {
       page.aloneTick(cx);
       page.render(cx);
     },
-    opened = async () => {
+    opened = async ({ starts = null } = {}) => {
+      const { default: Docs } = await loadMod("tc-docs/main.js");
+      host.state.props = {};
+      if (starts) new Docs().init({}, cx); // The page behind it is loaded again too, and first.
       host.state.props = { ...spec.props, width: 1200, height: 900, overlay };
-      const page = new (await loadMod("tc-docs/main.js")).default();
+      const page = new Docs();
       page.init({}, cx);
       page.height = 900;
+      starts?.(); // It waits for its doc now.
       await settle();
+      if (page.wasTyping) {
+        tick(page);
+        assert.equal(page.zoomed, null, "its box waits for a size, or it gets no letters");
+      }
+      page.width = 1200;
       for (const name of ["one", "two"])
         page.images.set(`${key}|${name}.png`, {
           hash: page.docs?.[0].hash,
@@ -9248,10 +9267,199 @@ for (const [where, check] of Object.entries(STOOD))
     still.shut();
   });
 
+// Starts a still again while you type in it. `types` is asked before each step until the box has its words back, for letters of that moment.
+async function typedThrough(still, page, types) {
+  const { cx, tick, loads } = still,
+    { after } = cx.timer,
+    waits = [],
+    old = page.comments.input,
+    keys = () => {
+      const more = types(),
+        input = InputState.focused;
+      if (!more || !input || input === old) return; // With no box, or one that went with its copy, the letter is gone.
+      const { start } = input.selected_range(),
+        words = input.value();
+      input.set_value(words.slice(0, start) + more + words.slice(start));
+      input.set_selected_range({ start: start + more.length, end: start + more.length });
+      input.listeners.change({}, cx);
+    };
+  tick(page);
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null; // A test's copies share the build that says so.
+  cx.timer.after = (_ms, fn) => waits.push(fn);
+  old.listeners.blur = null; // Herdr tells a copy that's ending nothing more.
+  const next = await loads({
+    starts() {
+      old.value = () => {
+        throw new Error("gone");
+      };
+      old.listeners = {};
+      keys();
+    },
+  });
+  for (let i = 0; i < 5; i++) {
+    keys();
+    tick(next);
+    await settle();
+    for (const fn of waits.splice(0)) {
+      keys();
+      fn(cx);
+    }
+  }
+  cx.timer.after = after;
+  return next;
+}
+const writesIn = ({ comments }, words, cx) => {
+  const end = words.length;
+  InputState.focused = comments.input;
+  comments.input.listeners.focus({}, cx);
+  comments.input.set_value(words);
+  comments.input.set_selected_range({ start: end, end });
+  comments.input.listeners.change({}, cx);
+};
+const letters = (from = 0) => {
+  let n = from;
+  return {
+    next: () => String.fromCharCode(97 + (n++ % 26)),
+    all: () => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + (i % 26))).join(""),
+  };
+};
+
+test("what you type in a still as Docs loads is all in its box, in order, through one reload after another", async () => {
+  for (const [start, docsPanes] of [
+    ["This gap ", 1],
+    ["", 1],
+    ["This gap ", 2],
+  ]) {
+    const still = await stillUp(
+        Array.from({ length: docsPanes }, (_, i) => ({ pane: `p${i + 1}`, mod: "tc-docs", tab: "t1" })),
+      ),
+      { cx, said, shut } = still,
+      typed = letters();
+    let { page } = still;
+    page.putSpot(AREA);
+    writesIn(page, start, cx);
+    for (let i = 0; i < 3; i++) {
+      page = await typedThrough(still, page, typed.next);
+      assert.equal(
+        page.comments.input.value(),
+        start + typed.all(),
+        `after reload ${i + 1}, with Docs panes: ${docsPanes}`,
+      );
+      assert.deepEqual(page.comments.box.on.spot.area, AREA.area);
+      assert.ok(page.writesOn(page.zoomed), "its box is the one over the picture");
+      assert.equal(InputState.focused, page.comments.input, "with the keyboard");
+      assert.equal(page.wasTyping, null);
+      assert.deepEqual(said(), [[start + typed.all(), 200]]);
+    }
+    shut();
+  }
+});
+
+test("a still's comment that another window added with more words as Docs loads opens with those, and no other does", async () => {
+  const still = await stillUp(),
+    { cx, page, tick, types, kept, key, shut } = still,
+    { keepComments } = await loadMod("../shared/doc-comments.js");
+  page.putSpot(OTHER);
+  types(page, "Another");
+  page.putSpot(AREA);
+  const { id } = page.comments.box;
+  writesIn(page, "This gap", cx);
+  tick(page);
+  let added = false;
+  const next = await typedThrough(still, page, () => {
+    if (!added) {
+      added = true;
+      const { list, drafts } = kept(),
+        its = drafts.find((d) => d.id === id);
+      keepComments(
+        { key },
+        { list: [...list, { ...its, text: "This gap and more" }], drafts: drafts.filter((d) => d !== its) },
+      );
+    }
+    return "";
+  });
+  assert.deepEqual([next.comments.box?.id, next.comments.input.value()], [id, "This gap and more"]);
+  assert.ok(next.writesOn(next.zoomed));
+  assert.equal(InputState.focused, next.comments.input, "with the keyboard");
+  shut();
+});
+
+test("a still that two quick reloads start twice keeps its words with the later one, beside two Docs panes", async () => {
+  const still = await stillUp([1, 2].map((n) => ({ pane: `p${n}`, mod: "tc-docs", tab: "t1" }))),
+    { cx, page, tick, shut } = still,
+    { default: Docs } = await loadMod("tc-docs/main.js");
+  page.putSpot(AREA);
+  writesIn(page, "This gap", cx);
+  // The start before hears of its doc only after the later one has.
+  tick(page);
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null;
+  const [first, second] = [new Docs(), new Docs()];
+  for (const one of [first, second]) one.init({}, cx);
+  await settle();
+  for (const one of [first, second]) Object.assign(one, { width: 1200, height: 900 });
+  tick(second);
+  tick(first);
+  assert.ok(second.wasTyping.to.input, "the later one has the words");
+  assert.equal(first.wasTyping, null);
+  shut();
+});
+
+test("a box you just closed on a still stays closed as it loads again", async () => {
+  const { page, types, tick, loads, shut } = await stillUp();
+  page.putSpot(AREA);
+  types(page, "This gap");
+  tick(page);
+  page.shutBox();
+  assert.equal((await loads()).comments.box, null);
+  shut();
+});
+
+test("a still's comment sent from elsewhere as Docs loads stays as it went, and a letter typed since goes on as a change to it", async () => {
+  for (const more of ["", "x"]) {
+    const still = await stillUp(),
+      { cx, page, tick, kept, key, shut } = still,
+      { keepComments } = await loadMod("../shared/doc-comments.js");
+    page.putSpot(AREA);
+    writesIn(page, "This gap", cx);
+    tick(page);
+    let went = false;
+    const next = await typedThrough(still, page, () => {
+      if (went) return "";
+      went = true; // This copy hasn't read its doc by then.
+      host.ran.length = 0;
+      const { list, drafts } = kept();
+      keepComments({ key }, { list: [...list, ...drafts].map((c) => ({ ...c, sent: 5, to: "t1" })), drafts: [] });
+      return more;
+    });
+    const { list, drafts } = kept();
+    assert.deepEqual(
+      list.map((c) => [c.text, c.sent]),
+      [["This gap", 5]],
+    );
+    assert.equal(next.wasTyping, null);
+    if (more) {
+      assert.deepEqual(
+        drafts.map((d) => [d.id, d.text]),
+        [[list[0].id, "This gapx"]],
+      );
+      assert.equal(next.comments.input.value(), "This gapx");
+      assert.equal(InputState.focused, next.comments.input);
+    } else {
+      assert.deepEqual([drafts, next.comments.box], [[], null]);
+      assert.ok(
+        host.ran.some(([name]) => name === "page.focus"),
+        "Escape closes the picture again",
+      );
+    }
+    shut();
+  }
+});
+
 // Whatever you did before it, a reload changes nothing you'd see: the picture, the tool, the box and its words, and what's kept.
 test("at random, a reload leaves a still as it was, and never opens what has been sent", async () => {
   for (let seed = 1; seed <= 12; seed++) {
-    const { page: first, cx, key, tick, reload, loads, types, steps, kept, shut } = await stillUp(),
+    const still = await stillUp(),
+      { page: first, cx, key, tick, reload, loads, types, steps, kept, shut } = still,
       { keepComments } = await loadMod("../shared/doc-comments.js"),
       did = [];
     let page = first,
@@ -9303,9 +9511,24 @@ test("at random, a reload leaves a still as it was, and never opens what has bee
       tick(page);
       if (random(3)) continue;
       const was = stands();
-      page = await reload(page);
+      if (was.box && random(2)) {
+        const { id } = open(),
+          before = kept(),
+          typed = letters();
+        writesIn(page, was.box.words, cx);
+        page = await typedThrough(still, page, () => (random(2) ? typed.next() : ""));
+        was.box.words += typed.all();
+        const { list } = before; // One that was added or sent stays as it was, beside its change.
+        was.said = [...list, ...before.drafts.filter((d) => d.id !== id && d.text.trim()), { id, text: was.box.words }]
+          .filter((c) => c.text.trim())
+          .map((c) => `${c.id} ${c.text}`)
+          .sort();
+        did.push("typed through a reload");
+      } else {
+        page = await reload(page);
+        did.push("reload");
+      }
       assert.deepEqual(stands(), was, `seed ${seed} after ${did.join(", ")}`);
-      did.push("reload");
       // It can go to its session as the panel loads.
       const { list, drafts } = kept(),
         waits = [...list.filter((c) => !c.sent), ...drafts].some((c) => c.id === open()?.id && c.text.trim());
