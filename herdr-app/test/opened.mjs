@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { focus_handle, host, loadMod } from "./fake-host.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 import { DOCS, REQUESTS } from "./searches.mjs";
+import { DOC_WORDS } from "../shared/docs-page.js";
 
 const HOUR = 3_600_000,
   settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -17,7 +18,7 @@ export async function opened(t, { docs = DOCS, requests = REQUESTS, state = {} }
     files = new Map(),
     days = new Map();
   t.after(() => {
-    globalThis.tcTold?.by.delete("tc.docs.words");
+    globalThis.tcTold?.by.delete(DOC_WORDS);
     rmSync(home, { recursive: true, force: true });
   });
   const save = ({ path, text, ago }) => {

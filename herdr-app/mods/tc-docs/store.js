@@ -463,6 +463,8 @@ export async function readyWords(docs, wait) {
       words.add({ ...wordsIn(doc, ""), heads: "" });
       if (await isOver()) return;
     }
+  // Let go of the old index. A search still on that code can use its title list until it reloads.
+  if (told("tc.docs.words")) tell("tc.docs.words", null, { quiet: true });
   if (told(DOC_WORDS) !== words) tell(DOC_WORDS, words, { quiet: true });
   for (const { path } of docs) {
     const { doc, text } = parsed.get(path) ?? {},

@@ -41,7 +41,8 @@ export const READS = "tc.docs.reads";
 export const DOC_LIST = "tc.docs.list";
 // Under this one `told` (tell.js) has every word of those docs, as the `Words` of words.js with each by its path, for whoever searches them. It's only in
 // memory, on this computer: what docs say is never written down or logged by it.
-export const DOC_WORDS = "tc.docs.words";
+// Search and Docs can reload in either order. Older searches only understand arrays.
+export const DOC_WORDS = "tc.docs.words.packed";
 // Whether a doc that was in the first of those was dealt with. One that was deleted or moved has left both.
 export const isDealtWith = (path, needs, list) =>
   !(needs ?? []).some((doc) => doc.path === path) && (list ?? []).some((doc) => doc.path === path);

@@ -86,6 +86,13 @@ function many(bits) {
   return n;
 }
 
+// A posting is just a number. For most words a short string of 16-bit units
+// holds the whole list, without a growable array per word. Read by code unit,
+// never by code point (two adjacent numbers can look like a surrogate pair).
+const posting = (list, i) => (typeof list === "string" ? list.charCodeAt(i) : list[i]);
+const unpack = (list) =>
+  typeof list === "string" ? Array.from({ length: list.length }, (_, i) => list.charCodeAt(i)) : list;
+
 export class Words {
   // `short` has three letters find the start of a word in the text as well, for things that say only a few words.
   constructor({ short = false } = {}) {
@@ -115,7 +122,7 @@ export class Words {
     const all = [...words],
       first = all.slice(0, FIRST).filter((word) => {
         const its = this.where[this.numbers.get(word)] ?? [];
-        for (let fields = 1; fields < FIELDS; fields++) if (its.includes(no * FIELDS + fields)) return true;
+        for (let i = 0; i < its.length; i++) if (posting(its, i) >> BITS === no) return true;
         return false;
       });
     if (first.length || all.length <= FIRST) return first;
@@ -136,7 +143,7 @@ export class Words {
       start = name.slice(0, 3);
     id = this.names.push(name) - 1;
     this.numbers.set(name, id);
-    this.where.push([]);
+    this.where.push("");
     this.shapes.push(shapeOf(name));
     this.letters.push(lettersOf(name));
     if (this.begins.has(start)) this.begins.get(start).push(id);
@@ -207,7 +214,11 @@ export class Words {
       const id = own[i],
         now = marks[id];
       if (now) {
-        where[id].push(no * FIELDS + now);
+        const one = no * FIELDS + now,
+          list = where[id];
+        // Common words mustn't copy a long list on every addition.
+        if (typeof list === "string" && list.length < 256 && one <= 0xffff) where[id] = list + String.fromCharCode(one);
+        else (where[id] = unpack(list)).push(one);
         if (now & (TITLE | NAMED)) {
           if (this.called.has(id)) this.called.get(id).push(no * FIELDS + now);
           else this.called.set(id, [no * FIELDS + now]);
@@ -232,7 +243,12 @@ export class Words {
   }
   // A thing no longer has a word there.
   lose(id, one) {
-    for (const list of [this.where[id], one & (TITLE | NAMED) ? this.called.get(id) : null]) {
+    const its = this.where[id];
+    if (typeof its === "string") {
+      const at = its.indexOf(String.fromCharCode(one));
+      this.where[id] = its.slice(0, at) + its.slice(at + 1);
+    }
+    for (const list of [typeof its === "string" ? null : its, one & (TITLE | NAMED) ? this.called.get(id) : null]) {
       if (!list) continue;
       list[list.indexOf(one)] = list.at(-1);
       list.pop();
@@ -274,7 +290,7 @@ export class Words {
     for (const id of ids) {
       const its = only & (HEADS | TEXT) ? this.where[id] : (this.called.get(id) ?? []);
       for (let i = 0; i < its.length; i++) {
-        const one = its[i],
+        const one = posting(its, i),
           worth = worths[one & (FIELDS - 1)];
         if (into[one >> BITS] < worth) into[one >> BITS] = worth;
       }
@@ -360,7 +376,8 @@ function findsOf(words, { word, alone, isOver, nears }) {
       const name = words.names[id];
       if (names.has(name)) continue;
       names.add(name);
-      for (const one of words.where[id]) if (one & TITLE && worth[one >> BITS] < INSIDE) worth[one >> BITS] = INSIDE;
+      for (const one of words.called.get(id) ?? [])
+        if (one & TITLE && worth[one >> BITS] < INSIDE) worth[one >> BITS] = INSIDE;
     }
   // "sidebar" where it says "side bar".
   if (word.length > 4)
@@ -507,7 +524,7 @@ function lookNow(query, sources, facts = null) {
       if (slips[i]) {
         const near = new Uint8Array(all.length);
         for (const id of words.numbersOf([...slips[i]]))
-          for (const one of words.where[id])
+          for (const one of unpack(words.where[id]))
             if (near[one >> BITS] < SLIPPED[one & (FIELDS - 1)]) near[one >> BITS] = SLIPPED[one & (FIELDS - 1)];
         for (let no = 0; no < near.length; no++) if (!all[no]) all[no] = near[no];
       }

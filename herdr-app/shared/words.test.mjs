@@ -207,6 +207,21 @@ test("typing in another list retires old results but keeps the one still on scre
   assert.notEqual(find("a"), old);
 });
 
+test("a large index keeps rare words compact and still finds additions past the first 4096 items", () => {
+  const words = new Words();
+  for (let i = 0; i < 4100; i++)
+    words.add({ key: String(i), title: `Page ${i}`, text: i % 4096 ? `Word${i}` : "lantern" });
+  assert.ok(words.where.filter(Array.isArray).length < 100, "no separate growable array per rare word");
+  assert.deepEqual(sorted(words, "lantern"), ["Page 0", "Page 4096"]);
+  assert.deepEqual(titles(words, "Word4095"), ["Page 4095"]);
+  words.drop("0");
+  words.drop("4095");
+  assert.deepEqual(titles(words, "lantern"), ["Page 4096"]);
+  assert.equal(words.has("word4095"), false);
+  words.add({ key: "new", title: "Porch", text: "lantern" });
+  assert.deepEqual(sorted(words, "lantern"), ["Page 4096", "Porch"]);
+});
+
 test("what's changed is found as it is now, however often it changes, and what's gone isn't", () => {
   let seed = 11;
   const any = (n) => (seed = (seed * 48271) % 2147483647) % n,

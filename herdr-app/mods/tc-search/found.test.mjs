@@ -14,6 +14,19 @@ beforeEach((t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
 });
 
+test("a search still on the previous code never sees the packed lists during an update", async (t) => {
+  const { tell, told } = await import("../../shared/tell.js");
+  const previous = "tc.docs.words";
+  tell(previous, new Words());
+  t.after(() => globalThis.tcTold.by.delete(previous));
+  const { search } = await opened(t, {
+    docs: [{ path: "garden/plan.md", text: "# Garden\n\nPear trees.\n", ago: 1 }],
+    requests: [],
+  });
+  assert.ok(search.docWords().has("pear"));
+  assert.ok(!told(previous), "the old search falls back to titles and lets go of the old index");
+});
+
 test("each of the searches has what it should first", async (t) => {
   const search = await opened(t),
     missed = [];
