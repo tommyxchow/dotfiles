@@ -26,6 +26,7 @@ import {
   dropNotice,
   flare,
   isFailure,
+  isReminder,
   isLit,
   isShort,
   lightUp,
@@ -101,9 +102,9 @@ export class StripNotice {
     } else if (this.up !== one.id) {
       if (this.drawn !== one.id) return cx.notify(); // Drawn once where it comes from, or it would just be there.
       this.up = one.id;
-      if (stays(one) && this.isCut && !isLit(one.id)) openCard(one, this.at, true);
+      if (stays(one) && !isReminder(one) && this.isCut && !isLit(one.id)) openCard(one, this.at, true);
       cx.notify();
-    } else if (window()?.active === false) {
+    } else if (window()?.active === false || isReminder(one)) {
       return;
     } else if (stays(one) && !isLit(one.id)) {
       lightUp(one.id);
@@ -181,7 +182,7 @@ export class StripNotice {
         .text_color(t.foreground)
         // On the bare row a press would start to move the window.
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .when(stays(one), (el) => el.child(flare(t, one, isLit(one.id), navCorner(t))))
+        .when(stays(one) && !isReminder(one), (el) => el.child(flare(t, one, isLit(one.id), navCorner(t))))
         // It hears the pointer either way, since its time stands still under it.
         .map(lights(t, "notice", { radius: navCorner(t), color: one.action?.name || !whole ? t.hover : NO_FILL }))
         .when(Boolean(one.action?.name) || !whole, (el) => el.cursor_pointer())

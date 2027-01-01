@@ -162,6 +162,26 @@ const drawings = (el) =>
     )
     .map((path) => path.split("/").at(-1));
 
+test("a draw that runs out of memory marks the whole engine unsafe, even after the next draw works", (t) => {
+  const motion = new Motion(),
+    engine = globalThis.tcEngine;
+  const before = engine.exhausted;
+  t.after(() => (engine.exhausted = before));
+  const cx = { timer: { after() {} } };
+  assert.throws(
+    () =>
+      motion.drawing(cx, () => {
+        throw Error("out of memory");
+      }),
+    /out of memory/,
+  );
+  assert.equal(
+    motion.drawing(cx, () => "page"),
+    "page",
+  );
+  assert.equal(engine.exhausted, true);
+});
+
 test("a draw Herdr cut off is drawn again a moment later, and one that finished isn't", () => {
   const motion = new Motion(),
     waits = [];

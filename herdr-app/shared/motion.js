@@ -15,7 +15,7 @@ import { drawnBy } from "./counted.js";
 import { CUT, failed, kindOf } from "./error-log.js";
 import { onPc } from "./where.js";
 import { panelIn } from "./panel-in.js";
-import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
+import { ranOut } from "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
 // A light that comes and goes, like the scroll bar's. A highlight does it at once (`layer`).
 /** @type {Transition} */
@@ -450,6 +450,7 @@ export class Motion {
         el = this.own ? div() : drawn();
       }
     } catch (e) {
+      if (e == null || /out of memory/i.test(e?.message ?? e)) ranOut();
       this.told = true;
       if (!checking()) failed({ panel: panel(), drawing: this.last, says: e?.message ?? e, stack: e?.stack });
       throw e;

@@ -537,7 +537,7 @@ export default class Files extends View {
     this.who = new WhoWrote(this);
     this.names = new NamePeek(this);
     this.problems = new Problems(this);
-    this.find = new FindInCode(this);
+    this.find = new FindInCode(this, keeps);
     this.side = new SideList(this);
     this.history = new History(this);
     this.pinned = null;

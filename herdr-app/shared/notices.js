@@ -44,7 +44,10 @@ export const markOf = ({ level }) => MARKS[level] ?? ["mods/tc-search/info.svg",
 const LOGIN = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/;
 const loginOf = ({ body }) => LOGIN.exec(body)?.[1];
 // What went wrong stays until you close it, and so does what waits for a sign-in.
-export const stays = (one) => one.level === "error" || Boolean(loginOf(one));
+// A panel waiting for a save can clear its own reminder.
+export const isReminder = (one) =>
+  one.level === "info" && Boolean(one.title) && one.title === globalThis.tcEngine?.reminder;
+export const stays = (one) => one.level === "error" || Boolean(loginOf(one)) || isReminder(one);
 export function saysOf(one) {
   const login = loginOf(one);
   return {

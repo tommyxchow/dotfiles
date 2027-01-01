@@ -115,6 +115,19 @@ test("nothing happens and nothing is said with little piled up, with no window o
   assert.match(await herdr(t, { loads: 11 }).run({ now: true }), /^OK/);
 });
 
+test("the installer waits for the ordinary minute before starting its 45-second request", async (t) => {
+  const one = herdr(t, { still: (ms) => ms });
+  assert.match(await one.run({ now: true }), /^OK/);
+  assert.ok(one.at.now - 1_000_000 >= 60_000);
+  const tight = herdr(t, { still: () => 3000 });
+  writeFileSync(
+    join(tight.app, "panel-engine.json"),
+    JSON.stringify({ id: "old", loads: MANY, sound: true, tight: true, checked: tight.at.now }),
+  );
+  assert.match(await tight.run(), /^OK/);
+  assert.ok(tight.at.now - 1_000_000 < 60_000);
+});
+
 test("it waits while you type or have something open, and gives up in the end", async (t) => {
   const typing = herdr(t, { still: (ms) => (ms < 100_000 ? 0 : 90_000) });
   assert.match(await typing.run(), /^OK/);

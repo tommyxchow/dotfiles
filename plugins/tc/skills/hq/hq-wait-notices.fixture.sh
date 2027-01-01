@@ -398,6 +398,23 @@ check "another one ends the next" 0 "^tc-docs: no title" "$code" "$out"
 grep -q "stopped at the limit" <<<"$out" && { echo "FAIL  the first was told again: $out"; failed=1; }
 { panel_error "stopped at the limit" 2026-12-23; panel_error "no title" 2026-12-23; } >"$HOME/.local/state/herdr-errors.jsonl"
 quiet_for "an error told today was told again"
+# A full engine can have no errors in Herdr's status. The sidebar reports it while the log still works.
+memory_warning() {
+  printf '{"key":"tc-side | %s","last":"2026-12-23T01:00:00.000Z","count":1,"panel":"tc-side","drawing":"","says":"%s","trace":["Engine %s"]}\n' "$2" "$2" "$1" >"$HOME/.local/state/herdr-errors.jsonl"
+}
+pressure="Panel memory is nearly full. Hold installs, keep the window open and protect unsaved drafts. Do not force a refresh."
+memory_warning first "$pressure"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "memory wakes HQ before the panels fail" 0 "^tc-side: Panel memory .*Hold installs, keep the window open.*Do not force a refresh" "$code" "$out"
+grep -qx "reason: error" <<<"$out" || { echo "FAIL  memory warning didn't end the wait: $out"; failed=1; }
+memory_warning second "$pressure"
+quiet_for "the same warning woke HQ for another engine"
+memory_warning second "Panel restart limit reached. Hold installs and protect unsaved drafts. Do not force a refresh."
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the limit wakes HQ even after a pressure warning" 0 "^tc-side: Panel restart limit reached" "$code" "$out"
+memory_warning second "Panel memory is full. Hold installs. Copy any drafts you can. Some saves couldn’t be confirmed. Close Herdr’s window and open it again."
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an unconfirmed save reaches HQ even after the limit" 0 "^tc-side: Panel memory is full.*Copy any drafts" "$code" "$out"
 panel_error "no title" 2026-12-24 >"$HOME/.local/state/herdr-errors.jsonl"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and one that's back another day is told again" 0 "^tc-docs: no title" "$code" "$out"

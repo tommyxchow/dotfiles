@@ -23,7 +23,7 @@ const run = promisify(execFile);
 // where it stops clearing what isn't used anymore (a private window, 2026-12-24).
 export const MANY = 30,
   DANGER = 42;
-const QUIET_MS = 3000, // The same pause as an ordinary update. The sidebar checks again just before the swap.
+const QUIET_MS = 60_000, // Before asking, since the request expires sooner. The sidebar checks again before the swap.
   WAIT_MS = 4 * 60_000, // For that, since the installer's caller waits too.
   BACK_MS = 45_000; // For the fresh engine, on a busy computer.
 
@@ -196,8 +196,9 @@ export async function freshEngine(app, { now = false, platform = process.platfor
     const still = await idle();
     if (still === null)
       return `${danger}  ${full}, and whether you're typing couldn't be read, so it was left; ${REOPEN}`;
-    let wait = Math.max(2000, QUIET_MS - still);
-    if (still >= QUIET_MS) {
+    const pause = engine()?.tight ? HANDS_OFF : QUIET_MS;
+    let wait = Math.max(2000, pause - still);
+    if (still >= pause) {
       const seen = await look();
       if (seen && exhausted(app, engine(), seen, clock())) return EXHAUSTED;
       if (seen && !seen.overlays.some((name) => name !== "tc-notice")) break;

@@ -15,6 +15,7 @@ import { CloseCheck, UNDER, actionOf, asking } from "./shared/close-check.js";
 import { closing, stillSends } from "./shared/close-tab.js";
 import { bindTab, INSIDE, dialog, nextStop, ringed, shut } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
+import { KeepTyping } from "./shared/keep-typing.js";
 import { ICON, ROW, dress, lookOf, distance } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { openSession } from "./shared/session-window.js";
@@ -33,6 +34,7 @@ const SLIP_MS = 300,
 // One still held down from what opened the box isn't an answer to it.
 const PRESSES = new Set(["enter", "space"]);
 const STEPS = { tab: 1, right: 1, down: 1, left: -1, up: -1 };
+const keeps = new KeepTyping("tc-ask");
 
 export default class Ask extends View {
   init(_props, cx) {
@@ -56,9 +58,11 @@ export default class Ask extends View {
       if (given.name) this.input.set_selected_range({ start: 0, end: given.name.length });
       this.input.on("submit", () => this.save());
       this.input.on("focus", (_e, cx) => {
+        keeps.on(this.input, () => false);
         this.on = "input";
         cx.notify();
       });
+      this.input.on("blur", () => keeps.off(this.input));
       this.input.focus();
     }
     if (checking()) return;
@@ -115,6 +119,7 @@ export default class Ask extends View {
   // Herdr calls this as it goes, also for its own Escape, which never comes by here. Whoever left while it read what's typed there doesn't
   // want the session closed.
   close() {
+    if (this.input) keeps.forget(this.input);
     this.over = true;
     asking(null, this);
   }

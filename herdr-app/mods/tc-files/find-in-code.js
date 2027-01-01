@@ -14,7 +14,7 @@ const MOST = 2000,
   HALF = BAR / 2;
 
 export class FindInCode {
-  constructor(panel) {
+  constructor(panel, keeps) {
     this.panel = panel;
     this.open = this.focused = false;
     this.words = "";
@@ -30,6 +30,8 @@ export class FindInCode {
     });
     for (const on of [true, false])
       this.input.on(on ? "focus" : "blur", (_e, cx) => {
+        if (on) keeps.on(this.input, () => false);
+        else keeps.off(this.input);
         this.focused = on;
         cx.notify();
       });

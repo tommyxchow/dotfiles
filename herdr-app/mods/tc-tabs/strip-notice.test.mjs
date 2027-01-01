@@ -116,6 +116,23 @@ test("said again it's still one notice", () => {
   assert.equal(notices().length, 1);
 });
 
+test("a quiet save reminder stays through activity and leaves once the panel catches up", (t) => {
+  const leave = gone(t);
+  const title = "Open Docs so Herdr can finish saving what you typed.";
+  const engine = globalThis.tcEngine;
+  t.after(() => delete engine.reminder);
+  engine.reminder = title;
+  const at = start({ ...info, title });
+  at.pass(30_000);
+  assert.equal(find(at.draw(), `notice-flare-${notices()[0].id}`), null);
+  leave(at);
+  assert.equal(at.says(), title);
+  delete engine.reminder;
+  at.pass(6000);
+  leave(at);
+  assert.equal(at.says(), null);
+});
+
 test("a press runs what it's about, and a sign-in's button copies its command", () => {
   const at = start({ ...info, action: { name: "tab.select", args: { id: "t1" } } });
   at.press("notice-" + notices()[0].id);

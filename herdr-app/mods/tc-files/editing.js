@@ -45,6 +45,7 @@ import {
   writeDrafts,
 } from "./drafts.js";
 import { joinBoxes } from "./shared/one-box.js";
+import { offeredUndo } from "./shared/undo-time.js";
 import { called } from "./shared/session-name.js";
 
 // Up to this many letters each key's words are kept at once. Reading more takes longer than a key may, so those wait for a pause.
@@ -500,6 +501,7 @@ export class Editing {
     this.panel.letOldGo(cx);
     if (now.saving) return; // What was typed since the save began would be left out of the list once it's done.
     const thrown = { text: now.code.value(), base: now.base, code: now.code };
+    offeredUndo();
     this.put(now.base, cx);
     // Thrown away again after it came back, it goes behind the others, so Put back goes round all of them.
     now.thrown = thrown.text === now.back ? [thrown, ...now.thrown] : [...now.thrown, thrown];
@@ -579,8 +581,10 @@ export class Editing {
       return;
     }
     // A plain Reload takes nothing of yours.
-    if (now.dirty && which === "disk")
+    if (now.dirty && which === "disk") {
+      offeredUndo();
       now.thrown = [...now.thrown, { text: now.code.value(), base: now.base, code: now.code }];
+    }
     this.renew(theirs, text, cx);
     now.code.focus();
   }

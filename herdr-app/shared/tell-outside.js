@@ -30,23 +30,27 @@ const IDLE = {
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      `$last = Add-Type -PassThru -Namespace TC -Name Last -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(uint[] info);'
+      `$last = Add-Type -PassThru -Namespace TC -Name Last -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(uint[] info); [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);'
 $info = [uint32[]](8, 0)
+foreach ($button in 1,2,4,5,6) { if ($last::GetAsyncKeyState($button) -lt 0) { 0; exit } }
 if ($last::GetLastInputInfo($info)) { [math]::Floor((([Environment]::TickCount - $info[1]) -band 0xffffffffL) / 1000) }`,
     ],
   ],
   macos: ["sh", ["-c", `ioreg -c IOHIDSystem | awk '/"HIDIdleTime"/ { print int($NF / 1000000000); exit }'`]],
 };
 const THERE_S = 120;
-export async function isBack() {
+export async function idleSeconds() {
   const how = IDLE[window()?.platform];
-  if (!told(AWAY)?.byItself || !how) return false;
+  if (!how) return null;
   try {
     const { code, stdout } = await onPc(...how, { timeout: 15000 });
-    return code === 0 && /^\d+$/.test(stdout.trim()) && Number(stdout) < THERE_S;
+    return code === 0 && /^\d+$/.test(stdout.trim()) ? Number(stdout) : null;
   } catch {
-    return false;
+    return null;
   }
+}
+export async function isBack() {
+  return Boolean(told(AWAY)?.byItself) && ((await idleSeconds()) ?? Infinity) < THERE_S;
 }
 
 // A newer one takes the place of the last, so the system's list never has more than one of ours: the Inbox has them all.

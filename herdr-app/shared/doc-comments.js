@@ -9,6 +9,7 @@ import { hash, inShort as cutShort, plain } from "./markdown.js";
 import { isHq } from "./session-name.js";
 import { forgetCopy, read, shared, terminals, write } from "./one-read.js";
 import { freeSecondOf, standing } from "./two-versions.js";
+import { offeredUndo } from "./undo-time.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
 // { [doc's key]: { list: [{ id, on, text, at, sent, to, copied, was, loose }], drafts: [{ id, on, text, at, quote, was }], gone: [{ id, text, sent, to, copied }] } }.
@@ -199,6 +200,7 @@ export function commitComments(all, options = {}) {
     { now } = m;
   let undo = now.undo;
   if (options.owner) {
+    if (options.rows.length > (undo.get(options.owner)?.length ?? 0)) offeredUndo();
     undo = new Map(undo);
     if (options.rows.length) undo.set(options.owner, options.rows);
     else undo.delete(options.owner);

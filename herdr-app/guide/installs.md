@@ -11,8 +11,33 @@ The script engine all panels share, and how a panel's next copy takes over from 
     log does in `shared/activity-view.js`: each kept a whole old Docs page or log, and an install left 45 MB with the real docs in it.
     `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
-    The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
-    `--now` does it at once. With 150 MB kept after a clearing, or under 40 MB free, the sidebar does it by itself, installer or not. That file says how to take it out
+    The installer asks after about five installs. `herdr-app/fresh-engine.mjs --now` skips that count. Both wait for the same safe pause.
+    Nobody asks in the first minute. After that the sidebar asks at 150 MB kept after a clearing or under 40 MB free.
+    Only a failed clearing or an installer request can skip the ten-minute wait. Even then, at most two starts in ten minutes across engines.
+    Under 16 MB free or after a draw runs out of memory, the engine stays put. The sidebar asks every box to save and tells HQ and the
+    person at the window whether it could confirm the saves. Only the button on the notice can restart the window. Terminals keep running.
+    In the active Windows window the sidebar waits a minute without input and checks for held mouse buttons. Only near the memory or task
+    limit does it take a three-second pause. Ordinary pressure restarts are limited to one an hour across engines. If a replacement
+    starts over the line, the sidebar tells HQ once and waits for memory to recover before another ordinary restart.
+    An urgent restart or installer request still goes through the usual safety checks. On a Mac it waits for another window
+    to be active. Before replacing the engine it asks every box to save and checks that a later write reached the shared file on disk.
+    It waits for a full second without changes so a panel can remove a sent or canceled draft. If the only copy is in
+    a panel's local storage, that panel has to confirm the write or put the words back in the draft.
+    It waits for its own local storage to finish writing, then asks the boxes again without giving up its turn before the restart.
+    Only an explicit yes with no change to shared state or held drafts lets it restart. A pending Files edit or an
+    emptied comment whose save failed waits for the next check. A box with the keyboard, even a temporary one during a reload,
+    a send, a drag or an overlay other than a notice blocks both a swap and the restart button.
+    Removing a comment in Docs or Changes, or setting aside a Files edit, protects Undo for one minute. A restart after that can end Undo.
+    A stalled save retries silently. Only near exhaustion, after 30 seconds, does a notice name the panel to open or warn about unsaved drafts.
+    Moving the pointer or typing doesn't hide a pending save. The line naming the panel stays until you close it or the save catches up.
+    The sidebar records the last 90 seconds of reasons in `~/.config/herdr-app/panel-engine.json`
+    and copies them to `~/.config/herdr-app/mods/tc-side/engine.json` at the swap. Neither log needs the words or pointer locations.
+    Herdr can report no errors even after every panel has failed. The installer looks for a recent answer from the sidebar too.
+    A blocked emergency wakes HQ through one entry in the panel error log shared by all engines. Hold updates, keep the window open
+    and save or copy drafts. If the panels stay gray, HQ arranges a normal window close.
+    Wait for the window to exit, reopen Herdr on the same home and running core, then check the draft and terminal before updating.
+    Forcing a reload by touching a panel file can lose the last words. Never kill the process or stop the core to recover the panels.
+    `shared/fresh-engine.js` says how to take it out
     when Herdr fixes #1681, #1578 and #1643. Swapping the engine ended the whole window on 2026-12-26, for what the engine had lost count of
     (`herdr-app/guide/code.md`, "What ends the whole window"). So a window whose engine is from before that fix is never swapped on purpose and gets no new
     code from 11 loads on, and `./install.sh` says loudly when the window that was open before it isn't after.

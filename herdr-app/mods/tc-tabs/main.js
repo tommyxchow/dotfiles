@@ -63,6 +63,7 @@ import {
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { keepBoxes } from "./shared/one-box.js";
+import { restartWindow } from "./shared/fresh-engine.js";
 import { agentCard, cardFacts, saysMore } from "./shared/agent-card.js";
 import { SPENT } from "./shared/spent.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
@@ -341,6 +342,7 @@ export default class Tabs extends View {
           // One Herdr refuses, as with no pane in front, mustn't end the loop that listens for the rest.
           try {
             if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
+            else if (said === "restart-window") await restartWindow(cx);
             else if (`${LISTENS}.${said}` === PASTE) pasteHere();
             else if (said === MOVES_TAB) doJob(cx);
             else if (/^still(?:=\d+)?$/.test(said)) this.still(cx, said.slice("still=".length));

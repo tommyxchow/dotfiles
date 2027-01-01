@@ -356,6 +356,7 @@ import { panelInSight } from "./shared/sidebar.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { joinBoxes, keepBoxes } from "./shared/one-box.js";
+import { offeredUndo } from "./shared/undo-time.js";
 import { freeSecondOf, standing } from "./shared/two-versions.js";
 import { isIn, lets, looksAtAll } from "./shared/word-net.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
@@ -1223,10 +1224,12 @@ export default class Changes extends View {
     this.focusInput = InputState.new({ placeholder: "Find, like “reconnect”" });
     this.focusInput.on("change", (_e, cx) => this.reader.look(this.focusInput.value(), cx));
     this.focusInput.on("focus", (_e, cx) => {
+      keeps.on(this.focusInput, () => false);
       this.isLooking = true;
       cx.notify();
     });
     this.focusInput.on("blur", (_e, cx) => {
+      keeps.off(this.focusInput);
       this.isLooking = false;
       cx.notify();
     });
@@ -2103,13 +2106,15 @@ export default class Changes extends View {
         cx.notify();
         return;
       } // Its lines went, so the words wait for the next box.
-      if (c)
+      if (c) {
+        offeredUndo();
         this.removed.push({
           c,
           before: this.withRemoved(this.pending()).map((item) => item.c.id),
           key: this.commentsKey(),
           from: "card",
         });
+      }
       this.clearSelection(cx);
       this.settleDraft();
       return;
@@ -2409,6 +2414,7 @@ export default class Changes extends View {
   keepsNow() {
     this.keepDraft();
     if (this.unkept.length) this.keepAgain();
+    return this.unkept.length === 0;
   }
   close() {
     keepBoxes();
@@ -2595,6 +2601,7 @@ export default class Changes extends View {
       c = list.find((c) => c.id === id);
     if (!c) return;
     const order = this.withRemoved(list).map((item) => item.c.id);
+    offeredUndo();
     this.removed.push({ c, before: order.slice(0, order.indexOf(id)), key: this.commentsKey(), from });
     this.setPending(list.filter((c) => c.id !== id));
     cx.notify();
@@ -2737,6 +2744,7 @@ export default class Changes extends View {
           on,
         );
         if (here()) {
+          if (gone.length) offeredUndo();
           this.removed.push(...gone);
           this.sentTo = target;
           this.sent = null;
