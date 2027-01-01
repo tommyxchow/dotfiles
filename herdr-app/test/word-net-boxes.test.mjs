@@ -146,6 +146,36 @@ test("a comment counts as kept once Herdr has it, and not while only we do", () 
   assert.match(JSON.stringify(host.state.shared), /Ship it/);
 });
 
+test("words put back in the comment you have open are still there after your next letter, wherever the first was stopped", () => {
+  console.log = () => {};
+  let times = 0;
+  for (let nth = 1; nth <= 20; nth++)
+    for (const goesOn of [false, true, "after", "since"]) {
+      starts("tc-docs");
+      const page = new Comments(),
+        texts = () => commentsOn(PAGE).drafts.map(({ text }) => text);
+      page.ready(PAGE);
+      page.open(PAGE, 1);
+      types(page.input, "Ship");
+      page.keep();
+      runsOut(nth, goesOn, () => types(page.input, "Ship it today"));
+      clock += 600;
+      page.tick(PAGE);
+      if (page.input.text !== "Ship") continue; // That letter got there, and the next one goes on from it.
+      times++;
+      for (let at = 0; at < 20_000 && !texts().includes("Ship it today"); at += 500) {
+        clock += 500;
+        docKeeps.looks();
+      }
+      types(page.input, "Ship now");
+      page.keep();
+      assert.deepEqual(texts().sort(), ["Ship it today", "Ship now"], `stopped ${goesOn} ${nth}`);
+      page.leave();
+      net("tc-docs").length = 0;
+    }
+  assert.ok(times > 0);
+});
+
 test("an edit in Files counts as kept once it's on disk", async () => {
   let writes = async () => {
     throw new Error("out of memory");

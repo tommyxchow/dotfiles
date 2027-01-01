@@ -242,6 +242,7 @@ export class Comments {
   }
   // Puts in the box what's kept of its comment. In this order, since what it's known to show says later whose words are whose.
   fills(text) {
+    this.box.wrote = []; // None of what was typed before is in it from here on, so that can be what was put back since, and isn't this box's to save over.
     setWords(this.input, text);
     this.beforeChange = text;
   }
