@@ -272,7 +272,6 @@ export const PARTS = {
     "front-line-*": "Today: a line of HQ's",
     "front-change-*": "Today: change what was decided for you",
     "front-decisions": "Today: all that was decided",
-    "front-way-*": "Today: something on its way",
     "front-before": "Today: the day before",
     "front-text": "Today: as plain text, or back",
     "today-before": "Today: the day before",

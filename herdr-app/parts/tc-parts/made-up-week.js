@@ -4,6 +4,7 @@
 
 import { setOf } from "./sink-sessions.js";
 import { LONG, SENTENCE } from "./made-up.js";
+import { stepsOf } from "./shared/steps.js";
 import { withFront } from "./shared/today-front.js";
 import { BRANCH, COUNTS, FILE, NAMES, REPO as SETTLEMENTS, boardQuestion, statements } from "./worst-day.js";
 
@@ -446,6 +447,30 @@ export function dayPage(isQuiet = false) {
     ],
   };
 }
+// The first `many` of those at work on that day, at every step, one with none known and one with too long a name.
+export const atWork = (many) =>
+  [
+    ["nav-flicker", "The menu stops jumping when you sign in", { now: "review", done: ["plan", "build"] }],
+    ["totals", "Totals are rounded once", { now: "build", done: ["plan"] }],
+    ["label", "The label printer says when it's out of paper", null],
+    ["long-name", SENTENCE, { now: "shipped", done: ["plan", "build", "review"] }],
+    ["tax", "Every price has its tax beside it", { now: "plan" }],
+    ["photos", "A plant's page loads before its photos do", { now: "uat", done: ["build"] }],
+    ["coupons", "Coupons say when they end", { now: "build" }],
+    ["reviews", "Reviews with a photo come first", { now: "review", done: ["plan", "build"] }],
+    ["growers", "The grower's own name is on each plant", { now: "build", done: ["plan"] }],
+    ["colors", "Search finds a plant by its color", { now: "build", done: ["plan"] }],
+    ["cart", "The cart remembers pots that go with a plant", { now: "plan" }],
+    ["hours", "The shop's hours change with the season", { now: "build" }],
+  ]
+    .slice(0, many)
+    .map(([name, task, steps], i) => ({
+      name,
+      task,
+      state: "working",
+      born: now() - (12 + i * 9) * MIN,
+      steps: steps && stepsOf(steps),
+    }));
 const BOARD = `# Board
 
 ## Needs you

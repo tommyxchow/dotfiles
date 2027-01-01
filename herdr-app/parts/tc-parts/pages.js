@@ -18,6 +18,7 @@ import {
   BOARD_FILE,
   manyAsked,
   NOTHING,
+  atWork,
   busy,
   calmDay,
   checkedOut,
@@ -367,9 +368,10 @@ const opensReport = (it, cx) => {
   cx.notify();
 };
 const PLAN = "~/docs/nav-flicker/plan.md";
-// Today's front page, as it is at a part of the day.
-const front = (says, size, at, isQuiet) =>
+// Today's front page, as it is at a part of the day, with so many at work.
+const front = (says, size, at, { isQuiet = false, many = 0 } = {}) =>
   docs(says, size, {
+    tells: () => tell(WORK, { at: Date.now(), agents: atWork(many), loose: [] }),
     world: { pages: dayPage(isQuiet) },
     does: ["open=~/docs/today/plan.md", `today=${at}`],
     rests: 250,
@@ -535,9 +537,15 @@ const DOCS = {
         rests: 1200,
       }),
     ]),
-    part("Today, as a front page", [front("In the day", [900, 1040], "day")]),
-    part("Today, as a front page late at night", [front("Narrow", [517, 1040], "night")]),
-    part("Today on a quiet day", [front("Nothing yet", [640, 560], "morning", true)]),
+    part("Today, as a front page", [
+      front("In the day", [900, 1040], "day", { many: 2 }),
+      front("With twelve at work", [1060, 960], "day", { many: 12 }),
+    ]),
+    part("Today, as a front page late at night", [front("Narrow", [517, 1040], "night", { many: 3 })]),
+    part("Today on a quiet day", [
+      front("Nothing yet", [640, 560], "morning", { isQuiet: true }),
+      front("Nothing yet, and two at work", [640, 620], "morning", { isQuiet: true, many: 2 }),
+    ]),
     part("The walk through every question", [
       docs("One that's in no doc, picked", [900, 460], { tells: walks("a"), does: ["tour"] }),
       docs("One in its doc", [900, 700], { tells: walks(), does: ["tour", "tour=skip"], rests: 250 }),

@@ -810,7 +810,7 @@ test("Today opens with its headline, the hours, the things worth trying and what
       day: { groups: [{ name: "Shop", lines: [line] }], counts: { decided: 4 } },
     });
   seen(p);
-  assert.deepEqual(p.rows(), ["head", "needs", "hours", "cards", "work"]);
+  assert.deepEqual(p.rows(), ["head", "needs", "hours", "cards", "decided"]);
   assert.match(
     p.words(),
     /Nobody has to ask.*The day.*Open an old order.*Small things.*The footer says this year.*You decided/,
@@ -959,6 +959,7 @@ test("what you decided has those made for you first, each with its Change, and s
 
 const EMPTY = { stories: [], went: [], working: [], under_way: 0, waits: 0 };
 test("Today shows who is at work now and what waits for you, and leaves stale ones out", async () => {
+  const { stepsOf } = await loadMod("../shared/steps.js");
   const p = await openFront(
       {
         ...EMPTY,
@@ -980,7 +981,12 @@ test("Today shows who is at work now and what waits for you, and leaves stale on
     work = {
       at: Date.now(),
       agents: [
-        { name: "shop", state: "working", task: "Duplicate words" },
+        {
+          name: "shop",
+          state: "working",
+          task: "Duplicate words",
+          steps: stepsOf({ now: "review", done: ["plan", "build"] }),
+        },
         { name: "tax", state: "working", task: "Round the totals" },
         { name: "menu", state: "idle", task: "Nobody is on this" },
       ],
@@ -995,22 +1001,30 @@ test("Today shows who is at work now and what waits for you, and leaves stale on
     needs = { at: Date.now(), open: 4, older: 0, items };
   host.state.shared["tc.home.work"] = work;
   host.state.shared["tc.home.needs"] = needs;
-  assert.deepEqual(p.rows(), ["head", "needs", "work", "lists"]);
+  assert.deepEqual(p.rows(), ["head", "needs", "hours", "lists"]);
   const words = p.words();
   assert.match(words, /Nothing yet today/);
   assert.match(words, /Ship on Friday\?.*Recommended: Yes\. The mail is ready.*Answer.*1 more on Home/);
   assert.match(
     words,
-    /Under way.*Orders say when they left.*Next: Send the last parcel.*Round the totals.*Up next.*Pack the orders/,
+    /The day.*now.*Orders say when they left.*Review.*now.*Round the totals.*Up next.*Pack the orders/,
   );
+  // Where each one is stands at its row, and what comes after it over the chart. Both are live, while the rows hold still.
+  p.front.touch();
+  p.front.pointed.to("plan:shop", p.cx, "front-hours");
+  assert.match(p.words(), /Next: Send the last parcel\./);
+  work.agents[0].steps = stepsOf({ now: "shipped", done: ["plan", "build", "review"] });
+  assert.match(p.words(), /Orders say when they left.*To ship/);
   assert.doesNotMatch(words, /Duplicate|paused|Nobody is on|Choose a date|Which font/);
   await p.click("front-answer-0");
   const { told } = await loadMod("../shared/tell.js");
   assert.equal(told("tc.home.answers").at(-1).id, "question 0");
-  await p.click("front-way-0");
+  p.front.pointed.to("plan:shop", p.cx, "front-hours");
+  await p.click("front-hours");
   assert.equal(p.docs.active, "~/docs/nav/plan.md");
   p.docs.show(TODAY, p.cx);
   work.at = needs.at = 0;
+  p.front.touched = 0; // Nobody reads it, so the rows needn't hold still.
   assert.doesNotMatch(p.words(), /Round the totals|Ship on Friday|Which side/);
 });
 
@@ -1215,13 +1229,61 @@ test("what's planned is worked out again only when it has to be, and never while
     assert.equal(page.isOld(doc, false), true);
     assert.notEqual(plan(way), first);
     assert.equal(page.isOld(doc, false), false);
-    // The morning after, until the day has a page of its own, nothing of the old one is ahead.
+    // The morning after, until the day has a page of its own, nothing of the old one is ahead. Who's at work is still told, with no time.
     page.touch();
-    assert.equal(plan(way, midnight + 86_400_000), null);
-    assert.equal(planOn(front, "day", way, { midnight: midnight + 86_400_000, now: at(32, 0) }), null);
+    const after = plan(way, midnight + 86_400_000);
+    assert.deepEqual(
+      after.rows.map(({ id, kind, from }) => [id, kind, from]),
+      [["nav", "now", undefined]],
+    );
+    assert.equal(planOn(front, "day", [], { midnight: midnight + 86_400_000, now: at(32, 0) }), null);
   } finally {
     Date.now = real;
   }
+});
+
+test("what comes next for a work keeps its room beside a long title over the chart", async () => {
+  const { chartSays } = await loadMod("tc-docs/day-chart.js"),
+    says = "A title that would take the whole line over the chart by itself and then some more",
+    drawn = (way) =>
+      chartSays(theme(), {
+        hours: { lanes: [], here: [], wrong: [], ahead: [] },
+        over: "plan:nav",
+        room: 440,
+        plan: { rows: [{ id: "nav", who: "nav", says, more: "Began at 3pm." }] },
+        way: new Map(way),
+      }),
+    wideOf = (el) =>
+      findAll(el, (one) => text(one) === says)
+        .map((one) => style(one, "max_w"))
+        .find(Boolean);
+  const its = drawn([["nav", { id: "nav", next: "Send the last parcel" }]]);
+  assert.match(text(its), /Next: Send the last parcel\. Began at 3pm\./);
+  assert.equal(wideOf(its), 220);
+  assert.equal(wideOf(drawn([])), 440, "alone it may have all of it");
+});
+
+test("with more at work than the chart has rows for, one says how many and leads Home", async () => {
+  const { planOn } = await loadMod("tc-docs/today-front.js"),
+    now = new Date(2026, 11, 22, 17, 5).getTime(),
+    way = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, title: `Work ${i}`, born: now - i * 60_000 })),
+    took = { all: Array(20).fill(60), kinds: {}, miss: 30 },
+    of = (n, planned = { lines: [], later: 0, took }) =>
+      planOn({ planned }, "day", way(n), { midnight: new Date(now).setHours(0, 0, 0, 0), now }).rows;
+  assert.equal(of(8).length, 8);
+  const rows = of(12),
+    rest = rows.at(-1);
+  assert.deepEqual([rows.length, rest.says, rest.when], [8, "And 5 more", "now to around 6pm"]);
+  assert.match(rest.more, /^“Work \d”, “Work \d”, “Work \d” and 2 more$/);
+  // With no schedule, as without HQ, they have a row each and no time.
+  assert.deepEqual(
+    of(2, null).map(({ says, when, from }) => [says, when, from]),
+    [
+      ["Work 0", "now", undefined],
+      ["Work 1", "now", undefined],
+    ],
+  );
+  assert.equal(of(12, null).at(-1).when, "now");
 });
 
 test("a follow-up keeps its own name while the worker it's called after runs", async () => {
@@ -1290,6 +1352,15 @@ test("a quiet day is a line and the day before, with no empty part, and a page w
   const p = await openFront({ ...EMPTY, before: FRONT.before }, today());
   assert.deepEqual(p.rows(), ["head"]);
   const { request } = await loadMod("../shared/pages.js");
+  // Also with somebody at work already.
+  host.state.shared["tc.home.work"] = {
+    at: Date.now(),
+    agents: [{ name: "nav", state: "working", task: "Fix the nav" }],
+  };
+  assert.deepEqual(p.rows(), ["head", "hours"]);
+  assert.match(p.words(), /now.*Fix the nav/);
+  assert.doesNotMatch(p.words(), /12am|6pm|Now/, "no hours with nothing on them");
+  assert.match(p.words(), /You left off|left off/i);
   await p.click("front-before");
   assert.equal(request().path, `${HOME}/.local/state/today/${FRONT.before.day}.md`);
   assert.match(p.words(), /Nothing yet today/);

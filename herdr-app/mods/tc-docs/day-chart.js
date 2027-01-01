@@ -26,6 +26,9 @@ import { LINE_TALL, SMALL_TALL, TEXT, lookOf, mix, typeSize, textStyle, tallAt }
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { across, at as alpha, paint, pathOf } from "./shared/shapes.js";
+import { nameOf } from "./shared/steps.js";
+import { stepLine } from "./shared/steps-view.js";
+import { ended } from "./shared/today-front.js";
 
 export const CHART = "front-hours";
 const LANE = 28,
@@ -38,6 +41,7 @@ const LANE = 28,
   LABEL_MOST = 300,
   ROW = 28, // One thing ahead, as tall as a lane,
   STACKED = 48, // or with its bar under its words, where the morning leaves them no room.
+  STEP_SAYS = 440, // From how much room for the words of a row what it's at is said beside its steps.
   WORDS = 340, // As little room as words get beside their bar.
   OVER_PLAN = 10, // What's ahead starts this far under the hours.
   BAR = 10, // Its bar, half as tall as what went live gets.
@@ -83,7 +87,7 @@ export const planOver = (over, plan) =>
 // `hours` are the day's (`hoursIn`), `cards` those told under it (`placed`), `now` in minutes or null for a day that's over, `over` the column the pointer is on
 // and `point(column, cx)` says so. `open(id, cx)` shows that hour in Activity. `plan` is what's ahead (`planOn` in today-front.js) or null, and `goTo(row, cx)`
 // opens what one of it is about.
-export function dayChart(t, { hours, cards, now, room, over, point, open, plan = null, goTo }) {
+export function dayChart(t, { hours, cards, now, room, over, point, open, plan = null, way = new Map(), goTo }) {
   const { lanes, here, wrong } = hours,
     ahead = plan ? [] : hours.ahead, // Each has a row of its own there.
     planRows = plan?.rows ?? [],
@@ -173,10 +177,12 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
       pinned.map((card) => name + Math.round((columnOf(card.at) + 0.5) * step)),
       room,
     ),
-    planTop = foot + rows * LABEL + OVER_PLAN,
-    isStacked = now !== null && x(now) - name < WORDS,
-    tall = isStacked ? STACKED : ROW,
     timed = planRows.filter(({ kind, from }) => kind !== "none" && from !== undefined).length,
+    // With nothing that has an hour, like two at work on a morning with no schedule, there are only the rows.
+    isBare = !lanes.length && !marks.length && !here.length && !timed,
+    planTop = isBare ? 0 : foot + rows * LABEL + OVER_PLAN,
+    isStacked = !isBare && now !== null && x(now) - name < WORDS,
+    tall = isStacked ? STACKED : ROW,
     first = Math.max(
       0,
       planRows.findIndex(({ from }) => from !== undefined),
@@ -213,6 +219,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
           isStacked,
           isOver: over === PLAN + row.id,
           isLast: i === first + timed - 1,
+          at: way.get(row.who),
         }),
       ),
     ],
@@ -286,7 +293,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
       }),
     )
     .children(
-      now === null
+      now === null || isBare
         ? []
         : [
             div().absolute().left(x(now)).top(top).w(1).h(high).bg(t.dim),
@@ -295,7 +302,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
               : at(nowNamed.left, top + high + 7, small("Now", t.foreground)),
           ],
     )
-    .children(hoursNamed.map(({ words, left }) => at(left, top + high + 7, small(words, t.muted))))
+    .children((isBare ? [] : hoursNamed).map(({ words, left }) => at(left, top + high + 7, small(words, t.muted))))
     .children(
       marks.flatMap((mark, i) => [
         div()
@@ -333,8 +340,8 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
 // One thing ahead: about when, what it is, and its bar or its mark. Stacked, the words have a line of their own and the rest is under them.
 function planRow(
   t,
-  { says, when, kind, from, low, high, under, yours, isMany },
-  { top, tall, name, room, x, now, isStacked, isOver, isLast },
+  { who, says, when, kind, from, low, high, under, yours, isMany },
+  { top, tall, name, room, x, now, isStacked, isOver, isLast, at: work },
 ) {
   const hasBar = from !== undefined,
     left = isStacked ? 0 : name,
@@ -344,6 +351,10 @@ function planRow(
     // What one with no time waits for stands where its bar would be, or its time.
     waits = !hasBar && under ? under : null,
     color = yours ? t.needs_words : t.muted,
+    // How far one at work is, by its five steps, at the end of its words, and what it's at where that has room too.
+    steps = work?.steps ?? null,
+    step = steps?.find(({ at }) => at === "now"),
+    stepSays = step && words >= STEP_SAYS ? nameOf(step) : null,
     time =
       isStacked && waits
         ? small(set(waits), color).w(room).truncate()
@@ -400,6 +411,19 @@ function planRow(
                     ).child(set(waits)),
                   ]
                 : [],
+            )
+            .children(
+              steps
+                ? [
+                    div().flex_1(),
+                    ...(stepSays ? [small(stepSays, t.muted).flex_none()] : []),
+                    h_flex()
+                      .flex_none()
+                      .h(20)
+                      .items_center()
+                      .child(stepLine(t, `front-${who}`, steps, work.state)),
+                  ]
+                : [],
             ),
         ),
       )
@@ -439,7 +463,7 @@ const columnId = (hours, column) => {
 
 // The line over it: the day's count, or what the half hour under the pointer had.
 // `isCounted` is for a page whose headline is that count already.
-export function chartSays(t, { hours, over, room, isCounted, plan = null }) {
+export function chartSays(t, { hours, over, room, isCounted, plan = null, way = new Map() }) {
   const line = (words, color) =>
     div()
       .min_w(0)
@@ -450,10 +474,20 @@ export function chartSays(t, { hours, over, room, isCounted, plan = null }) {
       .child(set(words));
   const row = h_flex().w(room).min_w(0).gap(8).min_h(LINE_TALL);
   const ahead = planOver(over, plan);
-  if (ahead)
-    return row
-      .child(line(ahead.says, t.foreground).flex_none().max_w(room))
-      .children(ahead.more ? [line(ahead.more, t.muted)] : []);
+  if (ahead) {
+    const { next } = way.get(ahead.who) ?? {},
+      more = [next && `Next: ${ended(next)}`, ahead.more].filter(Boolean).join(" ");
+    return (
+      row
+        // What comes next is said nowhere else, so a long title leaves it half the line.
+        .child(
+          line(ahead.says, t.foreground)
+            .flex_none()
+            .max_w(next ? Math.round(room / 2) : room),
+        )
+        .children(more ? [line(more, t.muted)] : [])
+    );
+  }
   if (typeof over === "number") {
     const some = inColumn(hours.lanes, over),
       [mark] = marksIn(hours, over),
