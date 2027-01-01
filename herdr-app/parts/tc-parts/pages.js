@@ -560,7 +560,7 @@ const DOCS = {
     part("The card at a pin", [
       docs("With a long answer", [900, 900], pinTalk({ opens: 1 })),
       docs("Replying in it", [640, 640], pinTalk({ opens: 0, writes: true })),
-      docs("Enlarged", [900, 700], pinTalk({ large: true, opens: 2 })),
+      docs("Enlarged", [900, 700], pinTalk({ large: true, opens: 1 })),
     ]),
     part("Statements, full width and beside the folded sidebar", [
       docs("Six choices and forty pictures", [900, 1100], {

@@ -202,7 +202,24 @@ test("the card opens at the first answer you haven't read, once, and at your wor
   laidOut();
   page.draw();
   laidOut();
-  assert.deepEqual(went, [2]);
+  assert.deepEqual(went, [1]);
+});
+
+test("your words stay over the answers as they scroll, and many lines of them scroll too", async () => {
+  const many = Array.from({ length: 7 }, (_, i) => `${i + 1}.`).join("\n"),
+    page = await pinned(["Too tight.", many]);
+  await page.send();
+  for (const words of ["Too tight.", many]) {
+    await page.answer(words, "Made it 8px.");
+    const id = page.idOf(words);
+    page.rest(id);
+    const card = page.at(`small-pin-${id}-inside`),
+      scrolls = text(find(card, `small-pin-${id}-says`));
+    assert.match(text(card), /Made it 8px\./);
+    assert.match(scrolls, /Made it 8px\./);
+    assert.equal(scrolls.includes(words), words === many);
+    page.leave();
+  }
 });
 
 test("an answer under the card's foot isn't read until you scroll to it", async () => {

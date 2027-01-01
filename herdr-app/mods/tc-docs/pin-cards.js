@@ -22,6 +22,7 @@ const WIDE = cardWidth.wide,
   NARROW = 320, // So Cancel and Add fit beside a first line, and nothing moves sideways as you press Reply.
   ASIDE = 14; // What a card keeps to what it's beside (hover-card.js).
 const WORDS_IN = ICON + BETWEEN; // From a card's own edge to its words: what it says is in two columns, as in the list.
+const TOP_LINES = 6; // Your words stay over the answers up to this many lines, as the name or question of any card does.
 
 // Whether a press on a comment's pin opens its conversation. One that hasn't gone is still yours to write on, and that's in its box. It can
 // have an answer all the same, when Herdr couldn't tell whether it went.
@@ -73,7 +74,7 @@ export class PinCards {
       cards.asOpened(name, "starts", true);
       // A long talk you've read part of opens where the new part begins, or you'd scroll past the old one each time.
       const first = thread.more.findIndex((one) => one.by && one.i >= (seen[one.id] ?? 0));
-      if (first > 0) cards.starts = first + 1; // Your own words are the body's first part.
+      if (first > 0) cards.starts = first;
     }
     return cards.card(name, t, face, () => this.says(t, doc, thread, seen, edits, onPage), {
       width: WIDE,
@@ -114,6 +115,10 @@ export class PinCards {
             : this.yours(t, one.c, !doc.visits && (one.c === c || !one.c.sent) && changes(one)),
         ),
       lines = [c.text, ...more.map((one) => one.text ?? one.c.text)].flatMap((words) => words.split("\n")),
+      high = c.text
+        .split("\n")
+        .reduce((n, line) => n + Math.max(1, Math.ceil(textPx(line, WORDS) / (WIDE - 2 * CARD_SIDE - WORDS_IN))), 0),
+      [top, ...body] = rows,
       heads = more.filter((one) => one.by).map((one) => textPx(`${signedBy(one.by)} ${whenIn(one.at)}`, TEXT) + 24);
     return new CardParts({
       words: Math.max(
@@ -122,7 +127,9 @@ export class PinCards {
         ...lines.map((line) => textPx(line, WORDS) + WORDS_IN + 4),
       ),
       gap: distance.groups,
-      body: rows,
+      top, // So a long conversation still says what it's about.
+      body,
+      long: high > TOP_LINES,
       // It stays in sight while a long conversation scrolls over it.
       foot: writes
         ? this.comments.writer(t, doc, {}, WIDE - 2 * CARD_SIDE, true)

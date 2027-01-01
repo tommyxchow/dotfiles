@@ -22,7 +22,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
   A pin you sent opens its conversation in a card beside it, on the page and on the enlarged picture (`pin-cards.js`), and the list under the picture
-  has the same ones. With more than one, a pin and its row carry one number (`numbers` in `comments.js`). There's one comment box per page, so Reply in
+  has the same ones. Your comment is the card's `top`, so it stays over a long conversation. With more than one, a pin and its row carry one number (`numbers` in `comments.js`). There's one comment box per page, so Reply in
   the card moves that box there (`opens`), and the list leaves it out while `isAside` says so. Whatever takes the card down shuts the box first
   (`shuts`), which keeps its words as a draft, so a new way for a card to go calls `hide` or `leave` and never only `cards.reset`.
   `ink.js` turns a hand's moves into a line, for the page and for the close-up alike, and `pen.js` draws it. While the button is down only `Pen`
