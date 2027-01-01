@@ -17,7 +17,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, deflate } from "node:zlib";
 import { chunk, chunksOf, isSolid, opened, pixelsOf, withoutAlpha } from "../herdr-app/mods/tc-docs/png.mjs";
-import { hold, replaceFile } from "./replace-file.mjs";
+import { hold, plainWhy, replaceFile } from "./replace-file.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 const squeeze = promisify(deflate);
@@ -185,7 +185,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 async function alone(lock, work) {
   let letGo;
   for (const end = Date.now() + LONGEST_MS; !(letGo = hold(lock)); await sleep(200))
-    if (Date.now() > end) throw new Error(`another one is still packing, or ${lock} can't be written`);
+    if (Date.now() > end) throw new Error(`another one is still packing, or its lock can't be written`);
   try {
     return await work();
   } finally {
@@ -220,7 +220,7 @@ export async function shrinkPictures({
     fs.rmSync(failed, { force: true });
     return done;
   } catch (err) {
-    save(failed, { at: new Date().toISOString(), why: err.message.split("\n")[0] });
+    save(failed, { at: new Date().toISOString(), why: plainWhy(err) });
     throw err;
   }
 }
@@ -359,7 +359,7 @@ export function packJob({
         if (isLate || !left) again();
         else fs.writeFileSync(file, String(due));
       } catch (err) {
-        save(failed, { at: new Date().toISOString(), why: err.message.split("\n")[0] });
+        save(failed, { at: new Date().toISOString(), why: plainWhy(err) });
         throw err;
       }
     },

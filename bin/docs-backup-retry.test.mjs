@@ -435,7 +435,7 @@ test("a failed lock lookup is reported, while another owner and a fresh legacy l
     };`,
   );
   assert.equal(busy.code, 1, busy.out);
-  assert.match(c.run("status").out, /Failing since .+: busy/);
+  assert.match(c.run("status").out, /Failing since .+: a file is busy or can.t be opened \(EBUSY\)/);
   fs.writeFileSync(c.state("docs.git/refs/heads/main.lock"), "another writer");
   assert.equal(c.run("preview").code, 1);
   assert.equal(fs.readFileSync(c.state("docs.git/refs/heads/main.lock"), "utf8"), "another writer");

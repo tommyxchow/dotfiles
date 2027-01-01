@@ -30,7 +30,8 @@
 //
 // What never goes, in files of ~/.local/state/docs-backup that stay on this computer:
 //   left-out    a file or a folder a line: `docs/nav/plan.md`, `memory/<project>/memory/<note>.md` or
-//               `state/hq/notes/<note>.md`. The same file under another name stays too, since HQ files its closes away.
+//               `state/hq/notes/<note>.md`. The same file under another name stays too, since HQ files its closes away,
+//               also when the one on the list is an old copy, a package or a link, which never go by themselves.
 //               Once in use, a missing or empty list stops the send. Write `// intentionally empty` alone to clear it.
 //               A removed line still protects one successful send. Add a private note's new path before moving it.
 //   ~/docs/phone stays here. The phone tools can make those files again.
@@ -57,7 +58,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isLightCopy } from "../herdr-app/shared/markdown.js";
 import { FAILED, WAS, blobId, namer, notPacked } from "./docs-pictures.mjs";
-import { hold, replaceFile } from "./replace-file.mjs";
+import { hold, plainWhy, replaceFile } from "./replace-file.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
@@ -131,17 +132,25 @@ const SETTINGS = Object.entries({
   "user.email": "docs-backup@localhost",
 }).flatMap(([key, value]) => ["-c", `${key}=${value}`]);
 
-const run = (command, args, { input = "", encoding = "utf8", timeout = 5 * 60_000, ...options } = {}) =>
-  execFileSync(command, args, {
-    input: Buffer.from(input),
-    encoding,
-    timeout,
-    windowsHide: true,
-    maxBuffer: 1024 * 1024 * 1024,
-    env: ENV,
-    stdio: ["pipe", "pipe", "pipe"],
-    ...options,
-  });
+const run = (command, args, { input = "", encoding = "utf8", timeout = 5 * 60_000, ...options } = {}) => {
+  try {
+    return execFileSync(command, args, {
+      input: Buffer.from(input),
+      encoding,
+      timeout,
+      windowsHide: true,
+      maxBuffer: 1024 * 1024 * 1024,
+      env: ENV,
+      stdio: ["pipe", "pipe", "pipe"],
+      ...options,
+    });
+  } catch (error) {
+    throw Object.assign(error, {
+      command,
+      asksGitHub: command === "gh" || args.some((arg) => /^(?:ls-remote|push)$/.test(arg)),
+    });
+  }
+};
 // From outside every tree, since inside one git takes a name to be in the folder it runs in, and `state` holds this folder.
 const git = (part, args, options) =>
   run("git", [...SETTINGS, ...args], {
@@ -225,7 +234,7 @@ function mustBeMine(id, adopt) {
     if (adopt && !entry(madeOn(part))) fs.writeFileSync(madeOn(part), id, { flag: "wx" });
     if (!entry(madeOn(part)) || fs.readFileSync(madeOn(part), "utf8") !== id)
       throw elsewhere(
-        `what ${HERE} holds is another computer's, so nothing was sent; delete that folder to start one for this computer, in a repo of its own`,
+        `what ~/.local/state/docs-backup holds is another computer's, so nothing was sent; delete that folder to start one for this computer, in a repo of its own`,
       );
   }
 }
@@ -320,7 +329,7 @@ function decision({ name, id, why, work, spare, waiting }, { lines, copies }) {
 }
 
 function listedFiles(lines) {
-  const files = (lines.length ? PARTS_HERE() : []).flatMap((part) => {
+  return (lines.length ? PARTS_HERE() : []).flatMap((part) => {
     const { files, kept } = filesOf(part);
     return [...files.map((file) => ({ file })), ...kept].map(({ file, why }) => ({
       name: `${part.branch}/${file}`,
@@ -328,24 +337,68 @@ function listedFiles(lines) {
       why,
     }));
   });
-  // Never walk the generated folder. Only an explicit file there needs
-  // an identity, to keep its copies elsewhere out too.
-  for (const name of lines.filter((line) => phone(line) && line.split("/").length > 2)) {
-    let at = PARTS[0].tree;
-    if (!entry(at)?.isDirectory()) continue;
-    for (const segment of name.split("/").slice(1)) {
-      at = path.join(at, segment);
-      const stat = entry(at);
-      if (!stat) break;
-      if (stat.isSymbolicLink()) {
-        files.push({ name, at, why: "a link" });
-        break;
-      }
-      if (stat.isFile() && at === path.join(PARTS[0].tree, name.slice(5))) files.push({ name, at });
-    }
-  }
-  return files;
 }
+
+// The files these lines cover that the backup passes over, like an old copy, a package, a phone file or what a link leads to.
+// None of them goes by itself, but the same bytes under another name would. `stop` is told which line can't be gone through and why.
+function passedOver(files, lines, stop) {
+  const found = [],
+    done = new Set(),
+    others = new Set(files.filter(({ why }) => !why).map(({ name }) => fold(name))),
+    unseen = files.filter(({ why }) => why),
+    roots = PARTS_HERE().map(({ tree }) => fs.realpathSync.native(tree));
+  const walk = (name, at) => {
+    const about = lines.filter((line) => touches(line, name)),
+      covered = about.some((line) => covers(line, name));
+    if (!about.length) return;
+    // A package manager links to other projects of the backup, which aren't in this folder.
+    const isPackage = /\/node_modules\//.test(name) && !about.some((line) => covers(name, line));
+    try {
+      const stat = entry(at);
+      if (stat?.isSymbolicLink()) {
+        const target = linkTarget(at),
+          real = backupName(target),
+          // Nothing there goes by its own name either, like the folder of packages that projects share.
+          isUnseen = real && unseen.some(({ name: one }) => covers(one, real)),
+          out = real && about.find((line) => !lines.some((one) => covers(one, throughLink(line, name, real))));
+        if (!real || isUnseen) walk(name, target);
+        else if (out && !isPackage) stop(out, LINKS_BACK);
+      } else if (stat?.isDirectory()) {
+        const real = fs.realpathSync.native(at);
+        if (roots.some((root) => root === real || root.startsWith(real.replace(/[\\/]?$/, path.sep))))
+          return (
+            isPackage ||
+            stop(about[0], "links to a folder with a whole backup folder in it; remove the link or the line")
+          );
+        // Links can lead around in a circle, or many times to one folder.
+        const key = JSON.stringify([real, about]);
+        if (covered && done.has(key)) return;
+        if (covered) done.add(key);
+        for (const one of fs.readdirSync(at)) walk(`${name}/${one}`, path.join(at, one));
+      } else if (stat?.isFile() && covered && !others.has(fold(name))) found.push({ name, at, passed: true });
+    } catch (error) {
+      // Gone since, or a link to itself, which holds nothing.
+      if (!error.code) throw error;
+      if (!["ENOENT", "ELOOP"].includes(error.code)) stop(about[0], "has a folder or a link that can't be read");
+    }
+  };
+  for (const { name, at, why } of files)
+    if (why && why !== "can't be read" && !(why === "over 50 MB" && isTooBig(name, Infinity))) walk(name, at);
+  // A line can cover more than the backup ever looks in, like `state/hq`.
+  for (const line of lines) if (isAbove(line)) walk(line, onDisk(line));
+  return found;
+}
+const isAbove = (line) =>
+  line.startsWith("memory/")
+    ? line.split("/").length === 2
+    : STATE.some((root) => covers(line, `state/${root}`) && !covers(`state/${root}`, line));
+const onDisk = (line) =>
+  path.join(PARTS.find(({ branch }) => line.startsWith(`${branch}/`)).tree, line.slice(line.indexOf("/")));
+// A file over the limit never goes, and neither can a copy of it, but for a picture, which is packed tighter first.
+const isTooBig = (name, size) => size > MAX_BYTES && !/\.png$/i.test(name);
+const LINKS_BACK = "links into a backup folder; list the real path instead or remove the link";
+// Where a line leads once the link at `name` is followed to `real`.
+const throughLink = (line, name, real) => real + (covers(name, line) ? line.slice(name.length) : "");
 
 function linkTarget(at) {
   try {
@@ -379,20 +432,38 @@ function checkLeftOut({ preview = false } = {}) {
     rules = rulesNow(),
     files = listedFiles(lines),
     links = [];
+  const whichLine = (line) =>
+    numbers.has(line) ? `left-out line ${numbers.get(line)}` : "a line taken off the left-out list";
   for (const { name, at, why } of files) {
     if (why !== "a link" || !lines.some((line) => touches(line, name))) continue;
-    const target = linkTarget(at),
-      real = backupName(target);
+    let target;
+    try {
+      target = linkTarget(at);
+    } catch (error) {
+      if (["ELOOP", "ENOENT"].includes(error.code)) continue; // One to itself, or nothing at all.
+      throw error;
+    }
+    const real = backupName(target);
     // The old line still protects copies during the send that replaces it
     // with the real path. The link itself can stay on disk.
     for (const line of lines) {
       if (!real || !touches(line, name)) continue;
-      const resolved = real + (covers(name, line) ? line.slice(name.length) : "");
+      const resolved = throughLink(line, name, real);
       if (removed.includes(line) && requested.some((current) => covers(current, resolved))) continue;
-      throw new Error("a left-out path links into a backup folder; list the real path instead");
+      throw new Error(`${whichLine(line)} ${LINKS_BACK}, so nothing was sent`);
     }
     links.push([name, target]);
   }
+  const stop = (line, what) => {
+    throw new Error(`${whichLine(line)} ${what}, so nothing was sent`);
+  };
+  const passed = passedOver(files, requested, stop),
+    // What's known of a line that was taken off still holds for its last send, so nothing in there can stop that one.
+    gone = [...new Set([...removed, ...Object.keys(known)])].filter((line) => !requested.includes(line));
+  if (gone.length)
+    for (const one of passedOver(files, gone, () => {}))
+      if (!requested.some((line) => covers(line, one.name))) passed.push(one);
+  for (const one of passed) files.push(one); // A folder of packages can have too many for one call.
   const matched = lines.filter(
       (line) => before.includes(line) || Object.hasOwn(known, line) || files.some(({ name }) => covers(line, name)),
     ),
@@ -412,27 +483,41 @@ function checkLeftOut({ preview = false } = {}) {
       for (const { at, why } of free)
         try {
           const stat = entry(at);
-          if (why || !stat?.isFile() || stat.size > MAX_BYTES) continue;
+          if (why || !stat?.isFile() || isTooBig(at, stat.size)) continue;
           ids[line].delete(noteId(stat));
           for (const id of alike(blobId(fs.readFileSync(at)))) ids[line].delete(id);
         } catch {}
     }
   const sources = [];
-  for (const { name, at, why } of files) {
-    if (why === "can't be read" && lines.some((line) => touches(line, name)))
-      throw new Error("couldn't check all files on the left-out list, so nothing was sent");
+  const unread = (line) => new Error(`${whichLine(line)} has a file that can't be read, so nothing was sent`);
+  for (const { name, at, why, passed } of files) {
+    // Asked only when needed, since there are thousands of files.
+    const listed = () => [...requested, ...lines].find((line) => touches(line, name));
+    if (why === "can't be read" && listed()) throw unread(listed());
     if (why || !lines.length) continue;
     const note = /\.m(?:d|arkdown)$/i.test(name);
     if (!note && !lines.some((line) => covers(line, name))) continue;
-    const stat = entry(at);
-    if (!stat?.isFile()) throw new Error("a file changed during the check");
-    if (stat.size > MAX_BYTES) continue;
-    const key = note && noteId(stat);
-    const matches = lines.filter((line) => covers(line, name) || (key && ids[line].has(key)));
-    if (!matches.length) continue;
-    const bytes = fs.readFileSync(at),
-      id = blobId(bytes);
-    sources.push([name, id]);
+    let stat, matches, key, bytes;
+    try {
+      stat = entry(at);
+      if (!stat?.isFile()) {
+        if (passed) continue; // A lock or a log can go at any time.
+        throw new Error("a file changed during the check");
+      }
+      if (isTooBig(name, stat.size)) continue;
+      key = note && noteId(stat);
+      matches = lines.filter((line) => covers(line, name) || (key && ids[line].has(key)));
+      if (!matches.length) continue;
+      bytes = fs.readFileSync(at);
+    } catch (error) {
+      if (!error.code) throw error;
+      const line = matches?.[0] ?? listed();
+      if (passed && (error.code === "ENOENT" || !requested.includes(line))) continue;
+      throw line ? unread(line) : error;
+    }
+    const id = blobId(bytes);
+    // One that's written all day, like a log, can't stop every send. A copy of what it says by then is found before the push.
+    if (note && (!passed || listed())) sources.push([name, id]);
     for (const line of matches) {
       if (key) ids[line].add(key);
       if (bytes.length) ids[line].add(id);
@@ -447,17 +532,7 @@ function checkLeftOut({ preview = false } = {}) {
     if (Object.keys(known).some((line) => !(line in next))) save(LEFT_OUT_IDS, next);
   }
   const copies = copiesOf(ids, alike),
-    snapshot = hash(
-      JSON.stringify([
-        requested,
-        removed,
-        sources.sort(),
-        lines.map((line) => [...ids[line]].sort()),
-        rules.id,
-        mustRead(ALLOWED),
-        links.sort(),
-      ]),
-    );
+    snapshot = hash(JSON.stringify([requested, removed, sources.sort(), rules.id, mustRead(ALLOWED), links.sort()]));
   return { copies, lines, snapshot, rules, removed };
 }
 function copiesOf(ids, alike) {
@@ -1631,17 +1706,31 @@ function failedSend(err) {
     });
 }
 
+// Why it failed, for the terminal and the Activity log. Only what's written in this file goes as it is: the system's errors and
+// Git's can name any file here, a left-out one too.
 function whyOf(err) {
   const broken = damagedObject(err);
   if (broken) return broken.message;
-  if (err.code === "ENOENT" && err.syscall?.startsWith("spawn")) return `${err.path} is missing`;
   if (err.code === "ETIMEDOUT") return "GitHub took too long";
-  const lines = ((err.stderr && String(err.stderr)) || err.message).trim().split("\n");
-  // A push that's refused says where it was going first.
-  return (lines.find((line) => /^\s*(?:fatal|error|remote|!)\b|^\s*!/.test(line)) ?? lines[0])
-    .trim()
-    .replace(/[.:]$/, "");
+  if (err.command && err.code === "ENOENT") return `${path.basename(err.command)} is missing`;
+  if (err.asksGitHub) {
+    const lines = ((err.stderr && String(err.stderr)) || err.message).trim().split("\n");
+    // A push that's refused says where it was going first.
+    return withoutFiles(lines.find((line) => /^\s*(?:fatal|error|remote|!)\b|^\s*!/.test(line)) ?? lines[0])
+      .trim()
+      .replace(/[.:]$/, "");
+  }
+  if (err.command)
+    return `${path.basename(err.command)} failed on this computer (${err.code ?? err.status ?? err.signal})`;
+  return plainWhy(err);
 }
+// A name is a quoted word, or one with a slash or an ending. GitHub's own address, a branch and `HTTP/2` aren't.
+const withoutFiles = (text) =>
+  /[\\/"`]|(?<!\w)'|'(?!\w)|\.[a-z]\w*/i.test(
+    text.replace(/['"(]*(?:https:\/\/)?(?:[\w-]+\.)*github\.com\S*|\brefs\/heads\/\w+|\bHTTP\/\d|\bi\/o\b/gi, ""),
+  )
+    ? "it was refused, and the answer isn't shown since it may name a file"
+    : text;
 
 function isMine(on) {
   try {
@@ -1662,7 +1751,16 @@ function status() {
     numbers = new Map(),
     lines = mine || !on ? leftOut(false, numbers) : [],
     here = listedFiles(lines),
-    missing = lines.filter((line) => !here.some(({ name, why }) => why !== "a link" && covers(line, name))),
+    // One in a place the backup passes over is only looked up, since going through it is for the send.
+    missing = lines.filter(
+      (line) =>
+        !(isAbove(line) && fs.existsSync(onDisk(line))) &&
+        !here.some(
+          ({ name, at, why }) =>
+            (why !== "a link" && covers(line, name)) ||
+            (why && covers(name, line) && fs.existsSync(path.join(at, line.slice(name.length)))),
+        ),
+    ),
     copies = mine && lines.length ? copiesOf(json(LEFT_OUT_IDS) ?? {}, (id) => id) : new Map(),
     names = mine
       ? [
