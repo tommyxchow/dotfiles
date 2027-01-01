@@ -333,6 +333,7 @@ export function follow(motion, cx) {
   }
   if (!row) {
     drewMeanwhile(motion.panel);
+    if (motion.within?.size && !motion.pendingRows && cx.timer?.every) retryRows(motion, cx);
     return hearing(motion, cx);
   }
   let top = row.list?.motion;
@@ -419,6 +420,39 @@ export function hasRoom(motion) {
   takesTurn(motion);
   return true;
 }
+// A task woken by another panel still runs in that panel's turn. Herdr accepts notify() there but rejects
+// notify(entity) for a row in this panel. Only a list with listening rows needs a timer in its own turn.
+function retryRows(motion, cx) {
+  const pending = (motion.pendingRows = new Map()),
+    failed = new Map();
+  cx.timer.every(PASS_MS, (cx) => {
+    if (!pending.size) return;
+    const waiting = failed.size;
+    for (const [row, used] of pending) {
+      pending.delete(row);
+      if (row.gone) motion.within.delete(row);
+      else if (motion.within.get(row) === used) {
+        try {
+          cx.notify(row.entity);
+        } catch {
+          failed.set(row, used);
+        }
+      }
+    }
+    // Even our own turn failed. Give the list one draw for all those still waiting after a second.
+    if (!waiting && failed.size)
+      cx.timer.after(1000, (cx) => {
+        let redraw = false;
+        for (const [row, used] of failed) {
+          if (row.gone || motion.within.get(row) !== used) continue;
+          row.look = null; // RowViews would otherwise keep what it last showed.
+          redraw = true;
+        }
+        failed.clear();
+        if (redraw) cx.notify();
+      });
+  });
+}
 function hearing(motion, cx) {
   if (motion.ear || !cx?.spawn || !cx.timer?.every || !(motion.used.size || motion.within?.size)) return;
   let wake = null,
@@ -470,16 +504,23 @@ function hearing(motion, cx) {
         asked = motion.used;
         cx.notify();
       }
+      let beforeTimer = false;
       for (const [row, used] of [...(motion.within ?? [])]) {
         if (row.gone) motion.within.delete(row);
         else if (meets(whole ? [...used].filter((one) => one !== LIST) : used, news))
           // The list draws those that look different.
           try {
             cx.notify(row.entity);
+            motion.pendingRows?.delete(row);
           } catch {
-            motion.within.delete(row); // Its view went with what it was in. Thrown on, no row would hear anything again.
+            if (motion.pendingRows) motion.pendingRows.set(row, used);
+            else {
+              row.look = null;
+              beforeTimer = true;
+            }
           }
       }
+      if (beforeTimer && !asks) cx.notify(); // The first row appeared since its list drew. That draw starts the timer.
     }
   }
   // Without the row this one reads for all of them, which has Herdr draw it from then on.

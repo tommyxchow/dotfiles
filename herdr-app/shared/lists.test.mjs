@@ -22,6 +22,7 @@ async function panel() {
     cx,
     view,
     drawn,
+    timers,
     lend: () => lend(view, cx),
     // All of its timers, or those due at `now`.
     beat: (now = 0) => timers.forEach(({ ms, run }) => now % ms || run(cx)),
@@ -526,6 +527,98 @@ test("what only a row in a list shows draws that row", async () => {
   row.draw(() => {});
   await tick();
   assert.deepEqual(list.drawn, [], "one that went is told nothing");
+});
+
+test("only a panel with listening rows starts a retry timer, even if the rows come later", async () => {
+  reset(one("t1"));
+  const source = await panel(),
+    list = await panel(),
+    retries = () => list.timers.filter(({ ms }) => ms === 30).length;
+  source.lend();
+  list.draw((all) => all.length);
+  assert.equal(retries(), 0, "nothing here to retry");
+  const first = list.draw(([k]) => k.report.msg, "first").own,
+    notify = list.cx.notify;
+  first.look = "same";
+  list.cx.notify = (view) => {
+    if (view) throw new Error("row rejected");
+    notify();
+  };
+  host.state.terminals = [one("t1", { msg: "Editing" })];
+  source.draw(() => {});
+  await tick();
+  assert.deepEqual(list.drawn, ["itself"], "the first row needs a draw before the timer can start");
+  assert.equal(first.look, null);
+  list.draw((all) => all.length);
+  list.draw(([k]) => k.report.msg, "second");
+  list.draw((all) => all.length);
+  assert.equal(retries(), 1, "one timer shared by both rows");
+});
+
+test("news from another panel wakes just the live rows in their own panel's turn", async () => {
+  reset(one("t1"), one("t2"));
+  const row = await panel(),
+    list = await panel(),
+    notify = list.cx.notify;
+  let here = false;
+  list.cx.notify = (view) => {
+    if (view && !here) throw new Error("cx.notify(entity) expects a live Entity from the current application");
+    notify(view);
+  };
+  row.lend();
+  const first = list.draw(([k]) => k.report.msg, "first");
+  list.draw(([, k]) => k.report.msg, "second");
+  list.draw((all) => all.length);
+  for (const msg of ["Editing", "Testing", "Already drawn", "Closed"]) {
+    host.state.terminals = [one("t1", { msg }), one("t2")];
+    row.draw(() => {});
+    await tick();
+    if (msg === "Already drawn") list.view.within.set(first.own, new Set(first.used));
+    if (msg === "Closed") first.own.gone = true;
+    here = true;
+    list.beat(30);
+    list.beat(60);
+    here = false;
+    assert.deepEqual(list.drawn.splice(0), ["Editing", "Testing"].includes(msg) ? ["first"] : [], msg);
+  }
+});
+
+test("if the row retry also fails, one list draw covers the rows still waiting within a second", async () => {
+  reset(one("t1"));
+  const source = await panel(),
+    list = await panel(),
+    notify = list.cx.notify,
+    later = [];
+  source.lend();
+  const rows = ["first", "second"].map((id) => list.draw(([k]) => k.report.msg, id).own);
+  list.draw((all) => all.length);
+  list.cx.timer.after = (ms, run) => later.push({ ms, run });
+  list.cx.notify = (view) => {
+    if (view) throw new Error("row rejected");
+    notify();
+  };
+  for (const msg of ["Editing", "Testing"]) {
+    for (const row of rows) row.look = "same";
+    host.state.terminals = [one("t1", { msg })];
+    source.draw(() => {});
+    await tick();
+    list.beat(30);
+    list.beat(60);
+    assert.equal(later.length, 1, "one fallback for both rows");
+    const { ms, run } = later.shift();
+    assert.ok(ms <= 1000);
+    if (msg === "Testing") {
+      rows[0].gone = true;
+      list.view.within.set(rows[1], new Set());
+    }
+    run(list.cx);
+    assert.deepEqual(list.drawn.splice(0), msg === "Editing" ? ["itself"] : []);
+    if (msg === "Editing")
+      assert.ok(
+        rows.every((row) => row.look === null),
+        "the list must refresh retained rows",
+      );
+  }
 });
 
 test("a row whose view went without a word doesn't keep the others from hearing", async () => {
