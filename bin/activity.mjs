@@ -1375,7 +1375,8 @@ function close(input, now = Date.now()) {
 // The commits that closing messages waited on and this push took to main. A branch is often rebased on its way there, by its
 // own session or by one that lands several, which gives its commits other names, and a commit keeps the time it was
 // written and its subject through that. Only what's new since the last push CI passed counts, so one after a failed push
-// has what that one brought, and what was reverted on the way is left out.
+// has what that one brought, and what was reverted on the way is left out. `from` is the last one that passed, and `undone` what was
+// reverted since. As { carries, from, undone }.
 function carried(cwd, repo, branch, sha, since) {
   const lines = linesIn(dayTexts(logDir()).slice(-3)),
     here = lines.filter((line) => (line.repo ?? "") === repo);
@@ -1384,7 +1385,7 @@ function carried(cwd, repo, branch, sha, since) {
     .filter((line) => line.push === "passed" && line.branch === branch && line.sha !== sha && startOf(line) < since)
     .sort((a, b) => startOf(a) - startOf(b))
     .at(-1);
-  if (!waited.length || !before) return [];
+  if (!waited.length || !before) return { carries: [] };
   const commits = (...args) =>
     git(cwd, "log", "--format=%H%x09%at %s", ...args)
       .split("\n")
@@ -1406,22 +1407,26 @@ function carried(cwd, repo, branch, sha, since) {
     }
     arrived.add(written);
   }
-  return arrived.size
+  const carries = arrived.size
     ? commits("--no-walk", "--ignore-missing", ...waited)
         .filter(([, written]) => arrived.has(written))
         .map(([name]) => name)
     : [];
+  return { carries, from: before.sha, undone };
 }
 
 // The commits a push took to the main branch, the newest first, by Git's own note of where that branch was before it. Only
 // a push made here has one: what a fetch brought can be anyone's. One that landed another session's work, as `carried` found
-// it, says so by that `session`, since the entry of each is told by its own.
+// it, says so by that `session`, since the entry of each is told by its own. What such a session had in an earlier push that no CI run
+// ever passed is here too, or its entry would keep an old report's words and this push's link (seven did on 2026-12-31).
 const COMMITS_MOST = 200; // It was 30 until 12/27, when a push of 40 left four sessions' work told by "in local commit 5b50e00ed".
-function commitsOf(cwd, repo, branch, sha, carries) {
+function commitsOf(cwd, repo, branch, sha, { carries, from, undone }) {
   const moves = git(cwd, "reflog", "show", "--format=%H %gs", `refs/remotes/origin/${branch}`).split("\n"),
     i = moves.findIndex((line) => line === `${sha} update by push`),
     was = moves[i + 1]?.split(" ")[0];
-  if (i < 0 || !was) return [];
+  const isOwnPush = i >= 0 && Boolean(was);
+  if (!isOwnPush && !carries.length) return [];
+  const base = carries.length ? from : was;
   // A rebase keeps when a commit was written and its subject. The session with the fewest names it, for one built on another's, this one's own too, and on a tie the one that closed first.
   const mine = sessionHere(),
     theirs = new Map(),
@@ -1430,26 +1435,33 @@ function commitsOf(cwd, repo, branch, sha, carries) {
       : linesIn(dayTexts(logDir()).slice(-3)).filter(
           (line) => line.closed && line.ahead && line.session && line.repo === repo && carries.includes(line.sha),
         );
-  const wrote = [...new Map(waited.toReversed().map((line) => [line.sha, line.session]))].map(([tip, session]) => ({
+  // Only as many as it waited with are its own: under them can be what others had on main by then, also from a push that never passed.
+  const wrote = [...new Map(waited.toReversed().map((line) => [line.sha, line]))].map(([tip, { session, ahead }]) => ({
     session,
-    all: git(cwd, "log", "--no-merges", "--format=%at %s", `${was}..${tip}`).split("\n").filter(Boolean),
+    all: git(cwd, "log", "--first-parent", `-${ahead}`, "--format=%at %s", `${base}..${tip}`)
+      .split("\n")
+      .filter(Boolean),
   }));
   for (const { session, all } of wrote.sort((a, b) => b.all.length - a.all.length))
     for (const one of all) theirs.set(one, session);
-  return git(cwd, "log", "--no-merges", `-${COMMITS_MOST}`, "--format=%H%x00%at %s%x00%s%x00%b%x01", `${was}..${sha}`)
-    .split("\x01")
-    .map((one) => one.trim())
-    .filter(Boolean)
-    .map((one) => {
-      const [sha, wrote, title, body] = one.split("\0"),
-        session = theirs.get(wrote);
-      return {
-        sha,
-        title: plain(title),
-        more: summaryIn(untrailed(body)),
-        ...(session && session !== mine && { session }),
-      };
-    });
+  const logged = (range) =>
+    git(cwd, "log", "--no-merges", `-${COMMITS_MOST}`, "--format=%H%x00%at %s%x00%s%x00%b%x01", range)
+      .split("\x01")
+      .map((one) => one.trim())
+      .filter(Boolean)
+      .map((one) => {
+        const [sha, wrote, title, body] = one.split("\0"),
+          session = theirs.get(wrote);
+        return {
+          sha,
+          title: plain(title),
+          more: summaryIn(untrailed(body)),
+          ...(session && session !== mine && { session }),
+        };
+      });
+  const own = isOwnPush ? logged(`${was}..${sha}`) : [],
+    earlier = carries.length ? logged(`${from}..${isOwnPush ? was : sha}`) : [];
+  return [...own, ...earlier.filter((one) => one.session && !undone.has(one.sha))].slice(0, COMMITS_MOST);
 }
 // A commit's message without the lines at its end that are for programs, like "Co-Authored-By: ".
 function untrailed(body) {
@@ -1496,7 +1508,8 @@ function pushed(args) {
     (values.by !== undefined && /^[0-9a-f]{40}$/.exec(values.commit)?.[0]);
   if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
   const since = Number(values.since) * 1000 || at,
-    carries = carried(cwd, repo, values.branch, sha, since);
+    landed = carried(cwd, repo, values.branch, sha, since),
+    { carries } = landed;
   append(
     {
       id: `push-${sha.slice(0, 12)}`,
@@ -1510,7 +1523,7 @@ function pushed(args) {
       by,
       title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
       links: values.link ?? [],
-      commits: commitsOf(cwd, repo, values.branch, sha, carries),
+      commits: commitsOf(cwd, repo, values.branch, sha, landed),
     },
     at,
   );

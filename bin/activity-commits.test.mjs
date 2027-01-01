@@ -377,6 +377,85 @@ test("work another session landed is told by its own commits, and the one that l
   );
 });
 
+test("work another session's push took live links its own commit, or is told by the report after it where none is known", () => {
+  const on = (sha) => `https://github.com/t/app/commit/${sha}`,
+    waits = closed("b", 8, 40, { ahead: 1, sha: "two", session: "s2", title: "All findings are addressed" }),
+    lands = (commits) =>
+      push("z", "passed", 9, 10, {
+        sha: "z",
+        carries: ["two"],
+        title: "fix: mine",
+        commits,
+        links: ["https://github.com/t/app/actions/runs/1"],
+      }),
+    after = (minute, more) =>
+      closed("b", 9, minute, { ahead: 0, sha: "landed", session: "s2", title: "The tabs stay put", ...more }),
+    says = (...lines) => {
+      const one = only(...lines).find((one) => one.id === "b");
+      return [one.title, one.last, one.links];
+    };
+  const theirs = [{ ...commit("y", "feat: tabs"), session: "s2" }, commit("z", "fix: mine")];
+  assert.deepEqual(says(waits, lands(theirs)), ["Tabs", "All findings are addressed", [on("y")]]);
+  assert.deepEqual(
+    says(waits, lands(theirs), after(20)),
+    ["Tabs", "All findings are addressed", [on("y")]],
+    "what it says later can be of anything",
+  );
+  // It can close before CI has passed, and a push kept before commits had a session names none of its own.
+  for (const minute of [5, 20])
+    assert.deepEqual(says(waits, lands(), after(minute)), ["The tabs stay put", undefined, [on("z")]]);
+  const other = after(40, { sha: "more", title: "Something else" });
+  assert.equal(says(waits, lands(), after(20), other)[0], "The tabs stay put", "only the first tells of it");
+  assert.equal(
+    says(waits, lands(), after(20, { ahead: 2 }))[0],
+    "All findings are addressed",
+    "never one that waits itself",
+  );
+});
+
+test("a push that passed names what an earlier one without a verdict took for another session, unless it was undone", () => {
+  const { git, commit, close, said, folder, env, home } = project(),
+    server = join(temp(), "app.git"),
+    as = ["-c", "user.name=t", "-c", "user.email=t@t.test"],
+    ago = (n) => String(Math.floor(Date.now() / 1000) - n * 60);
+  assert.equal(spawnSync("git", ["init", "-q", "--bare", "-b", "main", server]).status, 0);
+  git("remote", "add", "origin", server);
+  git("push", "-q", "origin", "main");
+  const land = (minutes) =>
+    cli(["pushed", "passed", "--branch", "main", "--since", ago(minutes)], {
+      env: { ...env, CLAUDE_CODE_SESSION_ID: "land" },
+      home,
+      cwd: folder,
+    });
+  land(30);
+  commit("feat: another's, on main before"); // GitHub replaced its run too, and the tabs are built on it.
+  git("push", "-q", "origin", "main");
+  git("checkout", "-q", "-b", "tabs");
+  commit("feat: tabs");
+  commit("fix: a wrong turn");
+  commit("test: the tabs");
+  close("All findings are addressed.\n\nChecks: ran.");
+  git("checkout", "-q", "main");
+  commit("fix: someone's own");
+  git(...as, "cherry-pick", "--allow-empty", "tabs~2", "tabs~1", "tabs");
+  git(...as, "revert", "--no-edit", "HEAD~1");
+  git("push", "-q", "origin", "main"); // GitHub replaced its run, so nothing was written of it.
+  commit("fix: the landing's own");
+  git("push", "-q", "origin", "main");
+  land(10);
+  const session = said().find((one) => one.closed).session;
+  assert.deepEqual(
+    said()
+      .at(-1)
+      .commits.map((one) => [one.title, one.session]),
+    [
+      ["fix: the landing's own", undefined],
+      ["test: the tabs", session],
+      ["feat: tabs", session],
+    ],
+  );
+});
+
 test("a one-commit repair of a failed batch names each session's own work, even for plain pushes", () => {
   // December 26: four waiting tips from three workers, 25 commits, then only the upgrade test.
   const carries = ["fa46186", "f402a91", "bfe87bc", "5d73491"],

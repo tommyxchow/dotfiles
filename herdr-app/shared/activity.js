@@ -61,7 +61,7 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // What shipped is titled by the whole of the work, since a closing message often tells only of its last step. A merged pull
 // request says it by its own title and description. A push says it by its `commits`, the newest first, each { sha, title,
-// more }, with no more than the first paragraph of its message in `more`, and `session` on one it landed for another session. What the session said last is then in `last`.
+// more }, with no more than the first paragraph of its message in `more`, and `session` on one that is another session's, which it or an earlier push that never passed took there. What the session said last is then in `last`.
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in one line as they'd say it, and later ones only what changed: those two, `said`, their
@@ -882,8 +882,12 @@ function entrySaid({ entries, apart }, [said, went, merge, read]) {
     });
     return;
   }
-  // Once something is live, only more said of that same commit changes it, or what went live after it.
-  if (was?.live && !went && (was.sha !== said.sha || was.repo !== said.repo)) return;
+  // Once something is live, only more said of that same commit changes it, or what went live after it. Where another
+  // session's push took it there and its own commits aren't known, the first message after it with nothing waiting tells of it.
+  const isAfter = Boolean(
+    was?.live?.landed && !was.live.commits?.length && !went && !said.ahead && !was.isAfter && was.repo === said.repo,
+  );
+  if (was?.live && !went && !isAfter && (was.sha !== said.sha || was.repo !== said.repo)) return;
   // A doc is still there to read after a message that neither has one nor is live.
   if (was?.doc?.is && !was.live && !went && !said.doc?.is) return;
   // A message says all of it again, so nothing of the last one is left but what was named for it. Once the work is live, it's
@@ -902,6 +906,7 @@ function entrySaid({ entries, apart }, [said, went, merge, read]) {
     ...said,
     id,
     live: now,
+    isAfter: isAfter || Boolean(!went && was?.isAfter),
     read: read || was?.read, // What it says next of other work doesn't take that away.
     ...told,
     ...(whole && { title: whole.title, more: whole.more, last: said.title }),
@@ -1161,7 +1166,8 @@ function* shipped(closes, pushed) {
         // Only an explicit credit belongs to a worker. Untagged commits are the pusher's, even on a plain push.
         const commits = together(...[push, ...batch].map((one) => ownOf(one, close, undone)));
         if (!commits?.length && [...undone].some((one) => one.session === close.session)) continue;
-        live.set(close, { at: push.at, commit: commitAt(push), push, commits });
+        const sha = mainOf(commits)?.sha ?? push.sha;
+        live.set(close, { at: push.at, commit: commitAt({ ...push, sha }), push, commits, landed: true });
       }
   }
   yield;

@@ -143,7 +143,7 @@ test("a push says what waited is on main, and leaves out what was reverted on th
   };
   assert.deepEqual(
     [shipped(false), shipped(true), shipped(false, true), shipped(true, true)],
-    [[], ["The nav is ready"], [], ["The nav is ready"]],
+    [[], ["Nav"], [], ["Nav"]],
   );
 });
 
