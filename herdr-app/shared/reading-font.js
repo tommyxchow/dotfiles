@@ -44,6 +44,10 @@ export const titleSize = (width, isShort = false) =>
 // A section's heading: how large it is, how tall its line, and the space over and under it.
 const SANS_SECTION = { size: typeSize.heading, line: headingLine, over: 36, under: 5 };
 export const readingSection = () => readingSerif()?.section ?? SANS_SECTION;
+// As much room as words in the picked font have of `room`, for what measures them in the app's (lines.js). Of 300 titles in the
+// three serifs, the widest ran 7% past that measure, which a line already has 3% less of.
+const SERIF_WIDE = 1.1;
+export const readingRoom = (room) => (readingSerif() ? room / SERIF_WIDE : room);
 // Even a paragraph in Serif can contain inline code and interface labels.
 export function textLayout() {
   const { font_family, font_weight } = onceADraw(settings, settings);

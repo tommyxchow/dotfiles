@@ -10,7 +10,9 @@ import { evenLines, textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
-import { TEXT_WIDTH } from "./shared/page.js";
+import { TEXT_WIDTH, reading, sectioned } from "./shared/page.js";
+import { curly } from "./shared/quotes.js";
+import { readingRoom, readingSerif } from "./shared/reading-font.js";
 import { tipOn } from "./shared/tip.js";
 
 const THEME_LINE = 1.25,
@@ -29,10 +31,11 @@ const BESIDE = 720,
 const DOC = "mods/tc-docs/file-text.svg",
   WEB = "mods/tc-docs/globe.svg";
 const BOLD = 1.05; // How much wider bolder letters are.
-// The theme fills its lines, and only one that would leave a word alone in the last has them even.
-function themeLines(theme, size, room) {
-  const full = wordLines(theme, size, room / BOLD, Infinity);
-  return full.length < 2 || full.at(-1).includes(" ") ? full : evenLines(theme, size, room / BOLD);
+// The theme fills its lines, and only one that would leave a word alone in the last has them even. In a serif it isn't bold.
+function themeLines(theme, size, column) {
+  const room = readingSerif() ? readingRoom(column) : column / BOLD,
+    full = wordLines(theme, size, room, Infinity);
+  return full.length < 2 || full.at(-1).includes(" ") ? full : evenLines(theme, size, room);
 }
 const lines = (words, size, room) => wordLines(words, size, room, Infinity).map((line) => div().child(line));
 
@@ -64,7 +67,8 @@ export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { col
       .text_size(SAYS)
       .line_height(`${SAYS_LINE}px`)
       .text_color(mix(t.background, t.foreground, 0.86))
-      .children(lines(happened, SAYS, room));
+      .map(reading)
+      .children(lines(curly(happened), SAYS, readingRoom(room)));
   const light = (one, i) => {
     const name = `${id}-${i}`,
       out = one.link && !one.story && isOut(one.link),
@@ -113,10 +117,10 @@ export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { col
   const says = v_flex()
     .text_size(size)
     .line_height(THEME_LINE)
-    .map(textStyle.title)
+    .map(readingSerif() ? sectioned : textStyle.title)
     .text_color(t.foreground)
     .children(
-      themeLines(theme.replace(/(?<!\.)\.$/, ""), size, column - (time && wroteWide + BY_TIME)).map((line) =>
+      themeLines(curly(theme.replace(/(?<!\.)\.$/, "")), size, column - (time && wroteWide + BY_TIME)).map((line) =>
         div().child(line),
       ),
     );
