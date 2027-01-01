@@ -3,10 +3,10 @@
 
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { SEARCHES } from "./searches.mjs";
+import { SEARCHES } from "../../test/searches.mjs";
 import { findAll, style, text } from "../../test/fake-host.mjs";
 import { look, Words } from "../../shared/words.js";
-import { opened } from "./opened.mjs";
+import { opened } from "../../test/opened.mjs";
 
 // A busy runner can spend the 6 ms for descriptions on the first row alone.
 // Only the slow-draw test advances the clock between rows.

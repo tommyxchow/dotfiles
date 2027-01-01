@@ -1,4 +1,4 @@
-// Forty searches as someone would type them, over made-up docs and requests, each with what should come first. found.test.mjs types them
+// Forty searches as someone would type them, over made-up docs and requests, each with what should come first. tc-search/found.test.mjs types them
 // in the real search and counts how many it gets right, so a change to the matching (shared/words.js) has one number.
 
 const doc = (path, title, ago, ...lines) => ({ path, ago, text: `# ${title}\n\n${lines.join("\n\n")}\n` });

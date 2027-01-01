@@ -2,8 +2,8 @@
 
 import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { focus_handle, host, loadMod } from "../../test/fake-host.mjs";
-import { tempFolder } from "../../test/temp-folder.mjs";
+import { focus_handle, host, loadMod } from "./fake-host.mjs";
+import { tempFolder } from "./temp-folder.mjs";
 import { DOCS, REQUESTS } from "./searches.mjs";
 
 const HOUR = 3_600_000,
