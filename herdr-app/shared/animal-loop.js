@@ -21,9 +21,11 @@ export const wheelTimes = (px, ms) => px * Math.max(1, Math.round(ms / FAST));
 const FAST = 1440;
 const isOnFirst = (when, from) => when[(when.length - from) % when.length] === "1";
 // The bits over its drawing `as` in a square of `size`, each where it belongs from that square's corner. `id` is whose it is, so no two go in step. One that's `held`, or with
-// less motion asked for, has its first picture.
+// less motion asked for, has its first picture. An animal with no such loop has none, and stands still: an agent can turn into one while it works, as HQ does.
 export function loopBits(animal, as, size, id, held = false) {
-  const { ms, bits } = LOOPS[as][animal],
+  const loop = LOOPS[as]?.[animal];
+  if (!loop) return [];
+  const { ms, bits } = loop,
     { left, top, px } = cornerOf(animal, size),
     late = (Number.parseInt(hash(`loop ${id}`), 36) % 12) / 12,
     large = wheelTimes(px, ms),

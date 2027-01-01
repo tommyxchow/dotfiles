@@ -460,3 +460,19 @@ test("the other half of a drawing that moves is there unseen, so neither has to 
   assert.match(unseen(true), /dog-digs/);
   assert.match(unseen(false), /dog-busy/);
 });
+
+test("one that turns into an animal with no loop, as a session that becomes HQ at work does, stands still", async () => {
+  const { Motion } = await import("./motion.js"),
+    { workOver } = await loadMod("../shared/plays.js"),
+    motion = new Motion(),
+    cx = { timer: { after() {} }, notify() {}, spawn() {} },
+    over = (animal) =>
+      workOver({ animal }, { state: "working", since: Date.now() }, "a", {
+        left: 0,
+        top: 0,
+        t: motion.on(theme(), cx),
+      });
+  assert.ok(over("dog"));
+  assert.equal(over("dragon"), null);
+  assert.ok(over("cat"), "and another animal goes on");
+});

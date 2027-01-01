@@ -212,15 +212,15 @@ export function workOver(program, agent, id, { left, top, held = false, t = null
     now = liveAs(animal, poseOf(agent)),
     it = t?.motion?.key?.(`does-${id}`) ?? {};
   if (!("as" in it) || isStill() || t.motion.here(`does-${id}-${now}`)) it.as = now;
-  const { as } = it;
-  if (!as) return null;
+  const bits = it.as ? loopBits(animal, it.as, HALF.size, id, held) : [];
+  if (!bits.length) return null;
   return div()
     .id(`does-${id}`)
     .absolute()
     .left(left + inFrom(animal, agent) + HALF.left)
     .top(top + HALF.top)
     .size(HALF.size)
-    .children(loopBits(animal, as, HALF.size, id, held));
+    .children(bits);
 }
 
 // Over the head of one that waits, where one asleep has its z: three dots, as its mark has them.
