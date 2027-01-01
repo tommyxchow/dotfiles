@@ -14,6 +14,21 @@ import {
   stillThere,
 } from "./docs-backup.fixture.mjs";
 
+test("an exception belongs to one path and the bytes approved there", (t) => {
+  const c = computer(t);
+  const example = ["-----BEGIN", "PRIVATE KEY-----\nexample only"].join(" ");
+  c.doc("lesson.md", example);
+  c.doc("twin.md", example);
+  c.doc("other.md", `${example} two`);
+  assert.equal(c.run("allow", "docs/../docs/lesson.md").code, 1);
+  assert.equal(c.run("allow", "docs/lesson.md").code, 0);
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["lesson.md", "nav/plan.md"]);
+  c.doc("lesson.md", `${example} changed`);
+  sent(c);
+  assert.equal(c.git("show", "docs:lesson.md"), example);
+});
+
 test("allow lets go only of what it names, a secret before anything else", (t) => {
   const c = computer(t);
   history(c);
@@ -29,6 +44,7 @@ test("allow lets go only of what it names, a secret before anything else", (t) =
   sent(c);
   assert.equal(c.everything().includes(ticket), false);
   assert.ok(c.everything().includes(KEY));
+  assert.match(c.run("allow", "state/hq/notes/both.md").out, /GitHub token on line 1/);
   assert.match(c.run("allow", "state/hq/notes/both.md").out, /ticket id on line 2\. It goes with the next send\./);
   sent(c);
   assert.match(lastOf(c, "hq/notes/both.md"), new RegExp(ticket));
@@ -86,7 +102,8 @@ test("a file left out goes from GitHub with every copy of it, whatever it was ca
   // Off the list, all of it goes again. What was only on it for a preview was never kept.
   fs.writeFileSync(c.state("left-out"), "state/hq/board.md\n");
   assert.equal(c.run("preview").code, 0);
-  fs.writeFileSync(c.state("left-out"), "");
+  c.doc("other.md", "unrelated\n");
+  fs.writeFileSync(c.state("left-out"), "docs/other.md\n");
   sent(c);
   assert.ok(
     ["hq/board.md", "hq/notes/twin.md", "activity/reports/r.md"].every((file) => c.files("state").includes(file)),

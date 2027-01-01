@@ -110,8 +110,9 @@ test("every doc and note comes back from a clone as the header says, and nothing
   const before = fs.statSync(c.noteFile("MEMORY.md"));
   assert.equal(
     sent(c),
-    "Sent to me/copy: 9 docs files, 1 memory notes, and 0 files of the activity log and HQ's notes.\n",
+    "Sent to me/copy: 8 docs files, 1 memory notes, and 0 files of the activity log and HQ's notes.\n",
   );
+  assert.ok(!c.files("docs").includes("phone/copy.pdf"));
   const clone = (branch) => {
     const to = path.join(path.dirname(c.remote), branch);
     c.clone(branch, to);

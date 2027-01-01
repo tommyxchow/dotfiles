@@ -14,11 +14,26 @@ test("an entry that went while its file was off the list is known to be in the o
   c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "see docs/client/plan.md" }));
   fs.writeFileSync(c.state("left-out"), "docs/client/plan.md\n");
   sent(c);
-  fs.writeFileSync(c.state("left-out"), "");
+  c.doc("other.md", "unrelated\n");
+  fs.writeFileSync(c.state("left-out"), "docs/other.md\n");
+  const tips = c.git("show-ref");
   fs.rmSync(c.state("seen-state.json"));
   fs.mkdirSync(c.state("seen-state.json"));
   assert.equal(c.run("send").code, 1);
+  assert.equal(c.git("show-ref"), tips);
+  for (const branch of ["docs", "state"])
+    assert.equal(fs.readFileSync(c.state(`${branch}.git/refs/heads/main`), "utf8").trim(), c.git("rev-parse", branch));
   fs.rmdirSync(c.state("seen-state.json"));
+  // A failed scan can't publish even a local commit now. Fail just the
+  // memory push so the doc and its activity really reach the other side.
+  const hook = path.join(c.remote, "hooks", "update");
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\n[ "$1" != refs/heads/memory ]\n', { mode: 0o755 });
+  c.note("extra.md", "not sent\n");
+  assert.equal(c.run("send").code, 1);
+  assert.equal(c.git("show", "docs:client/plan.md"), "x");
+  assert.match(lastOf(c, `activity/${DAY}.jsonl`), /see docs\/client/);
+  fs.unlinkSync(hook);
   fs.writeFileSync(c.state("left-out"), "docs/client/plan.md\n");
   sent(c);
   assert.deepEqual(stillThere(c), ["docs/client/plan.md", `state/activity/${DAY}.jsonl`]);

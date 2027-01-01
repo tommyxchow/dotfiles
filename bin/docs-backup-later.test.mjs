@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import {
   DAY,
   KEY,
@@ -57,20 +58,25 @@ test("a key or a work word taken out of the log and its reports lets them go", (
   assert.equal(lastOf(c, "activity/reports/a.md"), "clean too");
 });
 
-test("a send that failed right after its commit is looked through again by the next", (t) => {
+test("a refused local commit never goes into history after the rules change", (t) => {
   const c = computer(t);
   history(c);
   c.words("quill feather");
   c.put("hq/notes/later.md", "for quill feather\n");
   sent(c);
   c.words("");
-  fs.rmSync(c.state("seen-state.json"));
-  fs.mkdirSync(c.state("seen-state.json"));
+  const hook = path.join(c.remote, "hooks", "update"),
+    previous = c.git("rev-parse", "state");
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\n[ "$1" != refs/heads/state ]\n', { mode: 0o755 });
   assert.equal(c.run("send").code, 1);
-  fs.rmdirSync(c.state("seen-state.json"));
+  assert.equal(c.git("rev-parse", "state"), previous);
+  assert.notEqual(fs.readFileSync(c.state("state.git/refs/heads/main"), "utf8").trim(), previous);
+  fs.unlinkSync(hook);
   c.words("quill feather");
   sent(c);
-  assert.deepEqual(stillThere(c), ["state/hq/notes/later.md"]);
+  assert.deepEqual(stillThere(c), []);
+  assert.equal(c.git("log", "-p", "state").includes("for quill feather"), false);
   startedOver(c, "state");
   assert.equal(c.git("log", "-p", "state").includes("for quill feather"), false);
 });

@@ -37,6 +37,27 @@ test("a file or folder on the left-out list is nowhere in what's sent, however i
   assert.deepEqual([c.files("docs"), stillThere(c)], [[], ["docs/other.md"]]);
 });
 
+test("losing the left-out list stops a send without forgetting earlier exclusions", (t) => {
+  const c = computer(t);
+  c.doc("local.md", "private");
+  fs.writeFileSync(c.state("left-out"), "docs/local.md\n");
+  sent(c);
+  const ids = fs.readFileSync(c.state("left-out-ids.json"));
+  c.doc("copy.md", "private");
+  fs.unlinkSync(c.state("left-out"));
+  for (const text of [null, "", "# only a comment\n"]) {
+    if (text !== null) fs.writeFileSync(c.state("left-out"), text);
+    assert.equal(c.run("send").code, 1);
+    assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+    assert.deepEqual(fs.readFileSync(c.state("left-out-ids.json")), ids);
+  }
+  fs.writeFileSync(c.state("left-out"), "docs/local.md\n");
+  fs.renameSync(path.join(c.docs, "local.md"), path.join(c.docs, "gone.md"));
+  fs.unlinkSync(c.state("left-out-ids.json"));
+  assert.equal(c.run("send").code, 1);
+  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+});
+
 test("a left-out list that can't be understood or read sends nothing", (t) => {
   const c = computer(t);
   for (const line of [
@@ -91,7 +112,7 @@ test("a file with a key in it stays here and is told of once without the key, un
   assert.deepEqual(c.files("docs"), ["keys/a.md", "keys/b.md", "nav/plan.md"]);
   assert.equal(
     c.run("allow", "docs/keys/a.md").out,
-    "Allowed in docs/keys/a.md, and anywhere else: GitHub token on line 2. It goes with the next send.\n",
+    "Allowed only in this version of docs/keys/a.md: GitHub token on line 2. It goes with the next send.\n",
   );
   sent(c);
   assert.equal(c.git("show", "docs:keys/a.md"), `one\ntoken ${KEY}`);
