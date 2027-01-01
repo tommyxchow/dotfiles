@@ -2,10 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
+import { linesIn } from "../../../../herdr-app/shared/activity.js";
 import {
   cameBack,
   costs,
@@ -13,6 +14,7 @@ import {
   learnedIn,
   lessonsIn,
   mayBeBack,
+  measure,
   picks,
   report,
   rules,
@@ -136,6 +138,41 @@ test("cost is the usual thing's, by kind, and says how many are only a share", (
     types: { fix: [2, 10], new: [1, 90] },
   });
   assert.equal(costs([]).of, 0);
+});
+
+test("a deep review counts only for the landing it read, even when the same reviewer returns", () => {
+  const projectsDir = tempFolder("better-reviews-"),
+    folder = join(projectsDir, "app", "worker", "subagents"),
+    iso = (minute) => new Date(at + minute * 60_000).toISOString(),
+    log = (rows) => rows.map((row) => JSON.stringify(row)).join("\n"),
+    land = (sha, ask, live) => {
+      const job = { session: "worker", repo: "app", by: "nav", sha, title: `Work ${sha}` };
+      return [
+        { ...job, id: sha, closed: true, ahead: 1, at: iso(live - 1) },
+        { ...job, id: `push-${sha}`, branch: "main", push: "passed", since: iso(live), at: iso(live + 1) },
+        { id: `ask-${live}`, title: job.title, by: job.by, ask: "live", asked: iso(ask), at: iso(live + 3) },
+      ];
+    },
+    lines = linesIn([log([...land("a", 0, 10), ...land("b", 15, 45), ...land("c", 50, 70), ...land("d", 75, 115)])]);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(projectsDir, "app", "worker.jsonl"), "");
+  writeFileSync(join(folder, "agent-x.meta.json"), JSON.stringify({ agentType: "reviewer-deep" }));
+  writeFileSync(
+    join(folder, "agent-x.jsonl"),
+    log([
+      { timestamp: iso(4), type: "attachment" },
+      ...[20, 83].flatMap((minute) => [
+        { timestamp: iso(minute), type: "user", message: { content: "Review" } },
+        {
+          timestamp: iso(minute + 5),
+          type: "assistant",
+          message: { content: [{ type: "tool_use", name: "SubagentHandback" }] },
+        },
+      ]),
+    ]),
+  );
+  const got = measure("1970-01-11", window, { lines, projectsDir, kept: [], trend: "" });
+  assert.deepEqual(got["to-live"], { of: 2, value: 20, careful: { of: 2, value: 40 } });
 });
 
 test("the time from an ask to live is the usual quick thing's, with careful work apart", () => {

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { allEntries } from "../../../../bin/activity.mjs";
 import { partsOf } from "../../../../herdr-app/shared/ship-times.js";
-import { listTranscripts } from "../hq/transcripts.mjs";
+import { fileLines, listTranscripts } from "../hq/transcripts.mjs";
 import { dayName, localDay } from "./day.mjs";
 
 const REPO = fileURLToPath(new URL("../../../..", import.meta.url));
@@ -173,6 +173,17 @@ export function looksIn(lines) {
   }
   return looks;
 }
+export function looksFrom(file) {
+  function* entries() {
+    for (const line of fileLines(file)) {
+      if (!line.includes('"user"') && !line.includes("SubagentHandback")) continue;
+      try {
+        yield JSON.parse(line);
+      } catch {} // A new line can still be half written.
+    }
+  }
+  return looksIn(entries());
+}
 function reviews(window) {
   const during = inside(window),
     found = [],
@@ -182,12 +193,7 @@ function reviews(window) {
     try {
       const { agentType } = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
       if (!/^reviewer(-quick|-deep)?$/.test(agentType)) continue;
-      const lines = fs
-        .readFileSync(file, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line));
-      for (const look of looksIn(lines).filter(({ at }) => during(at))) {
+      for (const look of looksFrom(file).filter(({ at }) => during(at))) {
         found.push({ clean: foundNothing(look.report), minutes: look.minutes });
         sessions.add(id);
       }

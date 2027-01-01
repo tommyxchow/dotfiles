@@ -617,6 +617,9 @@ case "$(last)" in *"{when}"* | *"{doc}"* | *"{about}"* | *"{others}"* | *"{hq}"*
 
 # A repo of mine gets the word to push, and another's doesn't.
 [[ "$(last)" = *"A red run is yours"*"this prompt is your authority to push"* ]] || fail "a repo of mine gets the push authority: $(last)"
+start --report-only --in "$tmp/app" survey "$tmp/brief.md" high g
+[[ "$code" = 0 && "$(last)" = *"Report only"*"HQ reads your last message"* && "$said" != *"what it may push"* ]] || fail "a report in my repo gets the task and reporting instructions: $said"
+case "$(last)" in *"Build what"* | *"push"* | *"careful lane"*) fail "a report gets no build or push instructions" ;; esac
 git -C "$tmp/app" remote add upstream "$tmp/blog.git"
 start --in "$tmp/app" forked "$tmp/brief.md" high g
 [[ "$(last)" != *"authority to push"* && "$said" = *"say in the brief what it may push"* ]] || fail "a fork gets none, and HQ is told: $said"
@@ -695,6 +698,9 @@ jq -n --arg app "$(git -C "$tmp/app" rev-parse --show-toplevel)" --arg wt "$(git
 start --in "$tmp/app" newcomer "$tmp/brief.md" high g
 [[ "$(last)" = *"Other sessions are in this repo: "*"nav"*"me-nav"* ]] || fail "it's told who else is here: $(last)"
 case "$(last)" in *blogger* | *"server ("* | *'`hq`'*) fail "only other agents of this repo: $(last)" ;; esac
+start --report-only --in "$tmp/app" reader "$tmp/brief.md" high g
+[[ "$code" = 0 && "$(last)" = *"Report only"*"Never touch Tommy's own window"* ]] || fail "a report keeps the safety instructions"
+case "$(last)" in *"rebase"* | *"push"* | *"install"* | *"commit"*) fail "other workers don't turn a report into a build" ;; esac
 rm "$tmp/terminals"
 start --in "$tmp/app" alone "$tmp/brief.md" high g
 [[ "$(last)" != *"Other sessions are in this repo"* ]] || fail "alone, nothing is said of others"
@@ -736,6 +742,11 @@ rm -f "$HOME/.local/state/hq/builders.md" "$tmp/oc.create"
 start --in "$tmp/app" --opencode maker/model-x mini "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [ -z "$ran" ] && [ ! -e "$tmp/oc.create" ] || fail "without builders.md there is no OpenCode worker: $code $said"
 : >"$HOME/.local/state/hq/builders.md"
+HC_TERMINAL_ID=t77 start --report-only --in "$tmp/app" --opencode maker/model-x findings "$tmp/brief.md" medium g
+text=$(jq -r .text "$tmp/oc.prompt")
+[[ "$code" = 0 && "$text" = *"Report only"*"hc send t77"* ]] || fail "an OpenCode report can still reach HQ: $said"
+case "$text" in *"Build what"* | *"commit"* | *"push"*) fail "OpenCode gets no instruction to ship a report" ;; esac
+rm -f "$tmp/oc.prompt" "$tmp/oc.create"
 start --in "$tmp/app" --opencode model-x mini "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [ -z "$ran" ] || fail "a model is named with its provider: $code $said"
 touch "$tmp/delayed"
@@ -808,7 +819,7 @@ for option in "--model sonnet" --workflow "--cache 1h" --chrome --continue --sho
 done
 
 # dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.
-for option in $(grep -oE -- '`--[a-z]+' "$here/references/dispatch.md" | tr -d '`' | sort -u); do
+for option in $(grep -oE -- '`--[a-z-]+' "$here/references/dispatch.md" | tr -d '`' | sort -u); do
   grep -qE -- "(^| )$option( [a-z|-]+)*\)( |$)" "$script" || grep -qE -- "^    $option \|.*\) |\| $option( \||\) )" "$script" || fail "dispatch.md names $option, which this script doesn't take"
 done
 grep 'hc keys' "$here/references/dispatch.md" | grep -qi trust && fail "dispatch.md answers a trust prompt with hc keys"

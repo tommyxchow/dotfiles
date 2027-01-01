@@ -1,4 +1,4 @@
-The words start-worker.sh adds under a brief, so a brief holds only the task. It takes the sections that fit the worker, in this order, and fills what's in braces.
+start-worker.sh appends the matching sections in order and fills the braces.
 
 ## doc
 
@@ -10,17 +10,23 @@ To avoid permission prompts on this account, redirect long output to a file in y
 Keep each command's output under 20,000 characters, and if a result says the full output was saved to a file, run the command again in parts and never open that file with a command, since that stops at a permission prompt.
 Put anything worth saving in your close instead of writing a memory note.
 
-## all
+## report
+
+Report only. Leave the repo unchanged. Give HQ your findings, the evidence and anything you couldn't verify.
+
+## build
 
 Build what was asked. Also build a small extra that fixes a confusion someone hit or saves a step people really take, and name it in your close with how to undo it. One that's only for looks or fun goes in your close as an idea. A rename or tidy-up nobody sees on screen, in code you touch, is part of the work; in a repo that isn't Tommy's alone, only what the task touches. Never change or add an exception to a rule of Tommy's to fit your work: that is a question for them. A detail you had to choose is in your close as one you chose.
 
-Delete no branch, worktree or file you didn't make, and leave your temp folders where they are, since deleting one can stop at a permission prompt: name them in your close. Send long output to a file there. Never touch Tommy's own window or terminals: whatever clicks or types is tried in a private window, and `herdr-app do` runs only when `HERDR_APP_HOME` is a private window's. Run one copy of a test file at a time.
-
 To try something on a copy of the repo, use `git worktree add --detach <your scratchpad>/<name> <commit>`, never a clone or a copied folder, and undo your edits there when done, so it clears itself after a week.
 
-HQ reads your last message when your turn ends, so send your full close there. When the result is a doc, your close names it by full path, says what to look at first, and holds anything Tommy has to pick, since HQ asks it and sends the doc. With no doc, a lesson Tommy would use again goes in one line that opens `Worth knowing:`.
-
 Before you write or change a test, read ~/.claude/references/testing.md.
+
+## all
+
+Delete no branch, worktree or file you didn't make, and leave your temp folders where they are, since deleting one can stop at a permission prompt: name them in your close. Send long output to a file there. Never touch Tommy's own window or terminals: whatever clicks or types is tried in a private window, and `herdr-app do` runs only when `HERDR_APP_HOME` is a private window's. Run one copy of a test file at a time.
+
+HQ reads your last message when your turn ends, so send your full close there. When the result is a doc, your close names it by full path, says what to look at first, and holds anything Tommy has to pick, since HQ asks it and sends the doc. With no doc, a lesson Tommy would use again goes in one line that opens `Worth knowing:`.
 
 ## others
 
@@ -34,13 +40,19 @@ This is work on a screen. Read ~/.claude/references/ui.md first, with the parts 
 
 Never type into HQ's terminal.
 
-Start what can run side by side in the same turn: the tests, your look, and on the careful lane the review of the part at risk, while you go on with the rest. Never wait for a quieter computer.
-
 Ask HQ any questions in your closing message. Question and plan tools are unavailable. Calls that need permission are denied, and 20 consecutive denials end the turn. Name each denied step and what it was for in your close. Never retry it another way.
+
+## claude-build
+
+Start what can run side by side in the same turn: the tests, your look, and on the careful lane the review of the part at risk, while you go on with the rest. Never wait for a quieter computer.
 
 ## cache
 
 Your chat is cached for five minutes. While tests, an install or a helper you started still runs and you have nothing else to do, don't end your turn: run `wait-for --job` in the Bash tool with a timeout of 300000, and again until that job's notice arrives. If it will run well past an hour, write your plan and stop instead. Once you've sent your close, don't check in.
+
+## opencode-report
+
+Send blockers with `hc send {hq} "<note>"`.
 
 ## opencode
 

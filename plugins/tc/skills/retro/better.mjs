@@ -21,6 +21,7 @@ import { lengthOf } from "../../../../herdr-app/shared/ship-times.js";
 import { listTranscripts } from "../hq/transcripts.mjs";
 import { dayName, localDay, logLines } from "./day.mjs";
 import { STATE, add, foundBy, readKept } from "./kept.mjs";
+import { looksFrom } from "./overkill.mjs";
 
 const DAY = 86400_000,
   BACK_DAYS = 14, // Brought up again this long after it was finished, a request is new.
@@ -253,22 +254,25 @@ export function toLive(things) {
   };
   return { ...usual(false), careful: usual(true) };
 }
-// Work is careful when its session had a deep review, which the rules ask of that and nothing else.
+// The same worker can ship both kinds. Count a deep report only between
+// this ask and its push, including a second look from a returning reviewer.
 function live(lines, window, projectsDir) {
   const { shipped, sessionOf } = shippedBy(lines, inside(window)),
     timed = shipped.filter(({ took }) => took?.asked),
+    jobs = Map.groupBy(timed, sessionOf),
     careful = new Set();
   if (!timed.length) return toLive([]);
-  for (const { file, id, main } of listTranscripts(projectsDir, window.since - SPENT_DAYS * DAY)) {
-    if (main || careful.has(id)) continue;
+  const since = Math.min(...timed.map(({ took }) => took.asked.at));
+  for (const { file, id, main } of listTranscripts(projectsDir, since)) {
+    if (main || !jobs.has(id)) continue;
     try {
       const { agentType } = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
-      if (agentType === "reviewer-deep") careful.add(id);
+      if (agentType !== "reviewer-deep") continue;
+      for (const { at } of looksFrom(file))
+        for (const job of jobs.get(id)) if (job.took.asked.at <= at && at < job.took.live.at) careful.add(job);
     } catch {} // A helper with no note of its kind is no reviewer.
   }
-  return toLive(
-    timed.map((entry) => ({ minutes: lengthOf(entry.took) / 60_000, careful: careful.has(sessionOf(entry)) })),
-  );
+  return toLive(timed.map((entry) => ({ minutes: lengthOf(entry.took) / 60_000, careful: careful.has(entry) })));
 }
 
 // A rule's thing still happens when a day has at least half of what the day it was made had.

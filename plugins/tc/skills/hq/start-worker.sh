@@ -9,6 +9,7 @@
 #
 #   --screen           the work is on a screen, which adds the design words
 #   --no-screen        it isn't
+#   --report-only      give findings to HQ without changing the repo
 #   --opencode <provider/model>  an OpenCode worker, only where ~/.local/state/hq/builders.md is
 #   --plan             with --opencode, its plan waits for a yes, so it starts in the plan agent
 #   --size small|medium|big   expected size at launch
@@ -205,7 +206,7 @@ record_start() {
   echo "$(date +%s) $1" >"$state/last-start" || echo "start-worker: couldn't record the start time" >&2
 }
 
-size="" guess=""
+size="" guess="" report=""
 user="" from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" shorten="" cache=5m anyway="" its_hooks="" reserving="" version_name="" screen="" opencode="" plan="" claude_only="" left=""
 while :; do
   case "$1" in
@@ -219,6 +220,7 @@ while :; do
     --reserve-opencode) reserving=1; shift ;;
     --screen) screen=1; shift ;;
     --no-screen) screen=0; shift ;;
+    --report-only) report=1; shift ;;
     --opencode) opencode=$2; shift 2 ;;
     --plan) plan=1; shift ;;
     --version-name) version_name=1; shift ;;
@@ -344,7 +346,7 @@ if [ -z "$opencode" ]; then
   [ "$trusted" = true ] || stop "I couldn't read whether Claude Code trusts $main. Check this account's .claude.json before starting a worker"
 fi
 
-exec 4< <(git -C "${folder:-$main}" config --get-regexp '^remote\..*\.(push)?url$' 2>/dev/null; echo "exit $?")
+[ -n "$report" ] || exec 4< <(git -C "${folder:-$main}" config --get-regexp '^remote\..*\.(push)?url$' 2>/dev/null; echo "exit $?")
 reserve
 
 # Even a failed checkout hook can leave work. Check ignored files too: Git's
@@ -444,15 +446,19 @@ fi
 want=" all "
 [ ! -f "$doc" ] || want="$want doc "
 [ "$screen" != 1 ] || want="$want screen "
+if [ -n "$report" ]; then want="$want report "; else want="$want build "; fi
 if [ -n "$opencode" ]; then
-  want="$want opencode "
+  if [ -n "$report" ]; then want="$want opencode-report "; else want="$want opencode "; fi
   when="Once HQ says it's reviewed and its findings are fixed, "
 else
   want="$want claude "
   when="From the start, "
   case "${CLAUDE_CONFIG_DIR%[/\\]}" in *[/\\].claude2) want="$want claude2 " ;; esac
   # A turn that ends to wait would leave the cache to run out, and would wake HQ at each check-in.
-  [ "$cache" != 5m ] || want="$want cache "
+  if [ -z "$report" ]; then
+    want="$want claude-build "
+    [ "$cache" != 5m ] || want="$want cache "
+  fi
 fi
 # A sign-in can change between starts. Only whether the repo is a fork belongs to the repo.
 own_repo() {
@@ -475,27 +481,27 @@ own_repo() {
 }
 # A repo is mine when every remote is on this computer or is my own on github.com and no fork, with none called upstream.
 # Anything it can't tell for sure counts as someone else's, since mine carries the word to push.
-mine="" proven=1 found="" unknown_login=""
-github='^(https://([^/@]*@)?|(ssh://)?git[@])github\.com[/:]([^/]+/[^/]+)/?$'
-while read -r key url <&4; do
-  url=${url%$'\r'}
-  case "$key" in exit) found=$url; continue ;; remote.upstream.*) proven= ;; esac
-  case "$url" in "" | /* | ./* | ../* | [A-Za-z]:[/\\]* | file:///*) continue ;; esac
-  [[ $url =~ $github ]] && own_repo "${BASH_REMATCH[4]%.git}" || proven=
-done
-exec 4<&-
-# The word to push is given only when all of it is proven: a repo, git's own answer (1 is no remote), and no address
-# that isn't mine. A plain folder proves nothing, since it can hold anyone's clones.
-if [ -n "$git_dir" ] && { [ "$found" = 0 ] || [ "$found" = 1 ]; } && [ -n "$proven" ]; then mine=1; fi
-if [ -n "$mine" ]; then
-  want="$want mine "
-  if [ -n "$opencode" ]; then want="$want opencode-ci "; else want="$want claude-ci "; fi
-elif [ -n "$unknown_login" ]; then
-  echo "start-worker: GitHub didn't say who you are, so say in the brief what it may push" >&2
-else
-  echo "start-worker: this repo isn't one of yours by its remote, so say in the brief what it may push" >&2
+if [ -z "$report" ]; then
+  proven=1 found="" unknown_login=""
+  github='^(https://([^/@]*@)?|(ssh://)?git[@])github\.com[/:]([^/]+/[^/]+)/?$'
+  while read -r key url <&4; do
+    url=${url%$'\r'}
+    case "$key" in exit) found=$url; continue ;; remote.upstream.*) proven= ;; esac
+    case "$url" in "" | /* | ./* | ../* | [A-Za-z]:[/\\]* | file:///*) continue ;; esac
+    [[ $url =~ $github ]] && own_repo "${BASH_REMATCH[4]%.git}" || proven=
+  done
+  exec 4<&-
+  # Git must confirm the repo and every remote (exit 1 means no remote).
+  if [ -n "$git_dir" ] && { [ "$found" = 0 ] || [ "$found" = 1 ]; } && [ -n "$proven" ]; then
+    want="$want mine "
+    if [ -n "$opencode" ]; then want="$want opencode-ci "; else want="$want claude-ci "; fi
+  elif [ -n "$unknown_login" ]; then
+    echo "start-worker: GitHub didn't say who you are, so say in the brief what it may push" >&2
+  else
+    echo "start-worker: this repo isn't one of yours by its remote, so say in the brief what it may push" >&2
+  fi
+  [ -z "$others" ] || want="$want others "
 fi
-[ -z "$others" ] || want="$want others "
 words="" on=""
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in
