@@ -164,9 +164,15 @@ const twoHex = (part) =>
     .padStart(2, "0");
 // How many of its lights are on: all of them at night, the first of them at dusk, and next to none left by dawn.
 export const lightsOn = (lamps) => lamps ** 4.5;
+// On some days most of it is lit in the day's own colors, `tints` from the left to the right, as City Hall is.
+const TINT = 8; // How many cells wide each of those is.
+export const tintAt = (tints, x, seed, tone) =>
+  tints && tone !== "red" && chance(seed, 71) < 0.8
+    ? tints[Math.floor((x - 56) / TINT + 99 * tints.length) % tints.length]
+    : LIGHTS[tone];
 // As shapes from the back to the front, each { fill, cells } with a cell as { x, up }. `wall(color, isLit)` is a color as it looks from over here, `lamps` how much of
 // what's lit shows, from 0 to 1, `side` which one of a building is in the shade, -1 for its left and 1 for its right, and `fog` the fog's color.
-export function* cityOf({ wall, lamps, side, fog }) {
+export function* cityOf({ wall, lamps, side, fog, tints = null }) {
   const paint = (color, part, cells) => ({ fill: `${color.slice(0, 7)}${part < 1 ? twoHex(part) : ""}`, cells });
   if (lamps > 0.05) {
     // Its light in the air over it, and a little over the bridge.
@@ -198,10 +204,10 @@ export function* cityOf({ wall, lamps, side, fog }) {
     for (const [key, cells] of Map.groupBy(
       // As it gets dark they come on one after another.
       STEADY.filter(({ seed }) => chance(seed, 25) < lightsOn(lamps)),
-      ({ tone, strong }) => `${tone} ${strong}`,
+      ({ x, seed, tone, strong }) => `${tintAt(tints, x, seed, tone)} ${strong}`,
     )) {
-      const [tone, strong] = key.split(" ");
-      yield paint(LIGHTS[tone], Number(strong) * Math.min(1, 0.35 + 0.65 * lamps), cells);
+      const [color, strong] = key.split(" ");
+      yield paint(color, Number(strong) * Math.min(1, 0.35 + 0.65 * lamps), cells);
     }
     // Lamps along the deck and by the water.
     const { from, to, deck } = BRIDGE;
@@ -246,7 +252,7 @@ export const ISLAND = ["....#...", ".##.#...", ".#####..", "########"].flatMap((
 
 // Its lights on the water at night, as shapes of { x, down, wide }: under each a long line, broken by the waves, wider apart and fainter the nearer it comes.
 const REACH = 26;
-export function* lightsOnWater(lamps) {
+export function* lightsOnWater(lamps, tints = null) {
   const columns = new Map(); // By column, how far down its light goes and which color it is.
   for (const { x, up, tone, strong } of CELLS.lights) {
     const had = columns.get(x) ?? { tall: 0, tones: [] };
@@ -260,12 +266,12 @@ export function* lightsOnWater(lamps) {
   const sheets = new Map();
   for (const [x, { tall, tones }] of columns) {
     const long = Math.min(REACH, 4 + 1.9 * tall),
-      tone = tones[Math.floor(chance(x, 31) * tones.length)];
+      color = tintAt(x < BRIDGE.to ? null : tints, x, x, tones[Math.floor(chance(x, 31) * tones.length)]);
     for (let down = 1; down <= long; down++) {
       const far = down / long;
       if (chance(x, down + 40) < 0.28 + 0.5 * far + (down % 2 ? 0.16 : 0)) continue;
       const shade = Math.ceil(3 * (1 - far) + 0.01),
-        key = `${tone} ${Math.min(3, shade)}`;
+        key = `${color} ${Math.min(3, shade)}`;
       if (!sheets.has(key)) sheets.set(key, []);
       sheets.get(key).push({
         x: x + Math.round((chance(down, x) - 0.5) * 2 * far),
@@ -275,7 +281,7 @@ export function* lightsOnWater(lamps) {
     }
   }
   for (const [key, cells] of sheets) {
-    const [tone, shade] = key.split(" ");
-    yield { fill: `${LIGHTS[tone]}${twoHex([0, 0.14, 0.24, 0.4][shade] * lightsOn(lamps))}`, cells };
+    const [color, shade] = key.split(" ");
+    yield { fill: `${color}${twoHex([0, 0.14, 0.24, 0.4][shade] * lightsOn(lamps))}`, cells };
   }
 }

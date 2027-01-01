@@ -82,6 +82,7 @@ export function* livesIn({
   grass,
   leaves,
   lights,
+  hasSleigh = false,
   colors,
 }) {
   const { orb = null } = land,
@@ -147,6 +148,9 @@ export function* livesIn({
     slots.push(...cloudsIn({ hour, from, to, isDark: colors.isDark }));
     const birds = yield* birdsIn({ from: from + SPARE, to: to - BESIDE, land, color: colors.birds });
     if (birds) slots.push(birds);
+  } else if (hasSleigh) {
+    const way = yield* birdsIn({ from: from + SPARE, to: to - BESIDE, land, color: "#e6cf9c" });
+    if (way) slots.push(...comesAndGoes({ ...way, wheel: "sleigh" }));
   }
   // What the next hour hasn't. The fog is there at every hour, and the fir's lights are, which come after this.
   if (own < 1) for (const one of [...slots, ...more]) if (one.wheel !== "wisp") one.color = faint(one.color, own);
@@ -253,6 +257,22 @@ function* birdsIn({ from, to, land, color }) {
   };
 }
 
+// One that's as wide as the birds' way in pieces, fainter toward both of its ends, for what's too large to come out of nowhere. Each shows the same wheel.
+const ENDS = ["28", "60", "98", "d0"],
+  END = 4; // How long each is, in cells.
+function comesAndGoes({ x, y, wide, high, far, color, ...one }) {
+  const mid = { x: x + wide / 2, y: y + high / 2 + (WHEELS[one.wheel].far - far) / CELL },
+    inner = ENDS.length * END,
+    put = (from, wide, color) => ({ ...one, x: from, y, wide, high, color, mid, goes: 1 });
+  return [
+    put(x + inner, wide - 2 * inner, color),
+    ...ENDS.flatMap((part, i) => [
+      put(x + i * END, END, color + part),
+      put(x + wide - (i + 1) * END, END, color + part),
+    ]),
+  ];
+}
+
 // What the pointer adds, `pace` of it, after `lived` ms, as shapes like the scene's own.
 const SHADES = 5;
 export function livelierAt({ more = [] }, lived, pace) {
@@ -271,7 +291,7 @@ export function livelierAt({ more = [] }, lived, pace) {
 }
 
 // What drifts through a slot, which is much longer than what may lie over a part of it.
-const DRIFTS = new Set(["wisp", "cloud", "birds"]);
+const DRIFTS = new Set(["wisp", "cloud", "birds", "sleigh"]);
 /** @type {Transition} */
 const FADES = { duration: 240, easing: "ease-out" };
 // One slot, `left` and `bottom` in px in what it's in. `turned` is how far around the wheel it is.

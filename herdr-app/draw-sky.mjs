@@ -14,6 +14,7 @@ import { coatFiles } from "./coats.mjs";
 import { landPictures } from "./land-pictures.mjs";
 import { isCalmer, isDeep, skyFile } from "./shared/sky.js";
 import { onWheel } from "./mods/tc-side/hills-road.js";
+import { SLEIGH } from "./mods/tc-side/hills-feasts.js";
 import { FIRE, fireFile, fireWheels, onShow } from "./shared/fireworks.js";
 import { CALMER, DEEP, GLOWS, INK, SKY, WHEELS, WIDER, left, turned, wheelFile } from "./mods/tc-side/hills-sky.js";
 
@@ -201,6 +202,14 @@ const flying = ({ size, far }) =>
         `<path d="${wings}" transform="rotate(${at} ${size / 2} ${size / 2}) translate(${size / 2} ${n(size / 2 - far - out)}) scale(${times})"/>`,
     )
     .join("")}</g></svg>\n`;
+// A sleigh and its two reindeer, each cell as large as the land's.
+const sleigh = ({ size, far }) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><path d="${SLEIGH.flatMap((row, y) =>
+    [...row.matchAll(/#+/g)].map(
+      ({ index, 0: run }) =>
+        `M${size / 2 + 2 * index - row.length} ${size / 2 - far - 6 + 2 * y}h${2 * run.length}v2h-${2 * run.length}z`,
+    ),
+  ).join("")}"/></svg>\n`;
 // The cars, each a stretch of the rim in the shape of the road under it, so high that all of the road is on it from one end to the other.
 export const DEEP_IN = 18,
   FAR_OUT = 30;
@@ -226,7 +235,9 @@ export const wheels = () => [
         ? drifting(PATCHES[name], how)
         : name === "birds"
           ? flying(how)
-          : swelling(SWELLS[name], how),
+          : name === "sleigh"
+            ? sleigh(how)
+            : swelling(SWELLS[name], how),
   })),
 ];
 

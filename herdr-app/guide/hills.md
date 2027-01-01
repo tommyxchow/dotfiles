@@ -61,6 +61,10 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   the road's own cells shows of one. So they glide at rest at 12px a second, with their lights on the road and the grass by it, and no draw of ours. One lane is at the top of
   its wheel and the other at the foot, so they go opposite ways. `TRAFFIC` is how many there are by the hour, `PACES` how fast, and `PARTS` what a car looks like by day and its lights
   at night. Nearly half of downtown's windows go on and off too (`isLive`), one about every other second.
+- **A holiday has something small of its own in the land**: lit pumpkins and bats on Halloween, lanterns over the bay for the Lantern Festival, a duck on April 1, a menorah with one more candle
+  each night. `land` in `shared/holidays.js` is which day has what, with where each date comes from, and two on one day have both. `THINGS` in `hills-feasts.js` is what each looks like, as rows of letters. A day can also have
+  another moon (`moon`, `isYoungMoon`), the city lit in its colors (`lights`), a sleigh at night (`hasSleigh`) or more falling stars (`hasShower`). All of it is in the picture and holds still, but for flames, which are
+  slots like the fir's lights. Home's land has only the fireworks. To add a day, give it a line in `LAND_DAYS`.
 - **Some nights have fireworks over the bay** (`shared/fireworks.js`): New Year's, Lunar New Year and the Fourth of July, from dark to dawn, two small shows and a big one in every
   five minutes, and the sky is dark in between. `land` in `shared/holidays.js` says which day has them and in which colors. Each block is a slot over a wheel like the stars, lit in
   the moment its wheel has its bright piece there, so nothing draws them and no panel can say when the next show is. They're on Home too, over the bay at the land's right end

@@ -59,6 +59,7 @@ export const WHEELS = {
   wisp: { size: 200, far: 84 },
   cloud: { size: 640, far: 300 },
   birds: { size: 440, far: 204 },
+  sleigh: { size: 440, far: 204 }, // On Christmas Eve, where the birds go by day.
   ...Object.fromEntries(carWheels.map((name) => [name, { size: 660, far: RIM }])),
 };
 export const wheelFile = (name) => `turns-${name}.svg`;

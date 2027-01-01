@@ -20,6 +20,7 @@ import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
+import { landOn } from "./shared/holidays.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { told } from "./shared/tell.js";
@@ -277,6 +278,7 @@ const PATS_MS = 1200,
 // the sidebar again on each frame, so none falls on a full processor, during a scroll or a slide, or while a box of ours has
 // words you haven't sent. Keys that go to a terminal are nothing a panel hears of.
 const FALLS = { least: 6 * 60_000, more: 9 * 60_000, late: 60_000 },
+  SHOWER = { least: 40_000, more: 80_000 }, // On the nights with a shower of them (`hasShower` in shared/holidays.js).
   FALLS_BY = { x: 92, y: 46 }, // In px, over that second.
   TAIL = 7; // Its blocks, each fainter than the one before.
 /** @type {Transition} */
@@ -520,7 +522,8 @@ export class HillsStrip {
       !isStill() &&
       window()?.visible !== false;
     if (!isNight || !this.fallsAt || now - this.fallsAt > FALLS.late) {
-      this.fallsAt = isNight ? now + FALLS.least + chance(Math.floor(now / 1000), 95) * FALLS.more : null;
+      const { least, more } = isNight && landOn(now).hasShower ? SHOWER : FALLS;
+      this.fallsAt = isNight ? now + least + chance(Math.floor(now / 1000), 95) * more : null;
       return;
     }
     if (now < this.fallsAt || this.star || told(FULL)) return;
