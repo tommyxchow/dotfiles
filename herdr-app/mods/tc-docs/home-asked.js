@@ -545,7 +545,9 @@ function drawn(whole, view, cx, rows = null) {
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
       // The dot lives in the space before the time. Reading it mustn't rewrap the title.
-      last = textPx(ask.startsNext ? "Starts next" : when, TEXT) + NEW + 6,
+      // In the timeline each is an hour, so those keep one width and what's before them ends on one line.
+      last =
+        Math.max(isTimed ? whenPx() : 0, textPx(ask.startsNext ? "Starts next" : when, TEXT)) + NEW + distance.icon,
       atEdge = last + distance.next + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =

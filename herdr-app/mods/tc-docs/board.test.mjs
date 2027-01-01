@@ -1878,6 +1878,18 @@ test("a card is drawn again when its request was begun elsewhere, or its session
   });
 });
 
+test("in the timeline every row keeps the same room for its hour, so what's before it ends on one line", async () => {
+  const page = await mod(
+    [1, 2.4, 30].map((hours, i) => want(i + 1, "working", HOUR, { asked: Date.now() - hours * HOUR })),
+  );
+  page.click("asked-as-timeline");
+  const wide = findAll(page.at("section-asked"), (n) => /^asked-\d+-when$/.test(n.elementId ?? "")).map((n) =>
+    style(n, "w"),
+  );
+  assert.equal(wide.length, 3);
+  assert.equal(new Set(wide).size, 1, `${wide}`);
+});
+
 // ---- what went live today besides
 
 const live = (id, by, title, ago = HOUR, more = {}) => ({
