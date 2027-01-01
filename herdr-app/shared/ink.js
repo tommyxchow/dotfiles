@@ -65,7 +65,7 @@ const DRAWN = {
   "animal-dragon-stands": [-1, -8],
   "animal-eagle-14": [0, 0],
   "animal-eagle-faces": [0, -3],
-  "animal-eagle-rests": [-1, -1],
+  "animal-eagle-rests": [-1, -2],
   "animal-eagle-sits": [-1, -2],
   "animal-eagle-stands": [-1, -2],
   "animal-eagle-stuck": [0, -3],

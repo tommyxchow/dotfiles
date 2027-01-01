@@ -42,10 +42,10 @@ export function markIn({ id, x, w }) {
 // The lights whose pictures show, and how much of each. It's always day on a light window.
 const lightsOf = (t, now) => /** @type {[string, number][]} */ (isDark(t) ? landsOf(lightAt(now)) : [["light", 1]]);
 // One pond, by the middle and the feet of whoever it's for. It's on whole pixels, or a picture is blurred and has a faint line at its side.
-const pond = (lights, which, { x, feet }) => {
+const pond = (lights, which, { x, feet, isLeft = false }) => {
   const { wide, right, up, down } = PONDS[which];
   return lights.map(([light, part]) =>
-    image(`mods/tc-docs/pond-${which}-${light}.png`)
+    image(`mods/tc-docs/pond-${which}${isLeft ? "-left" : ""}-${light}.png`)
       .absolute()
       .left(Math.round(x + CELL * right - (CELL * wide) / 2))
       .top(Math.round(feet - CELL * up))
@@ -54,17 +54,18 @@ const pond = (lights, which, { x, feet }) => {
       .opacity(part),
   );
 };
-// The ponds of `all` who live in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { animal, x, feet }: its middle, and
+// Whose pond is the other way round, or several beside each other are one stamp. The boat's is too, whose right end is where the grass ends.
+const REEDS_LEFT = new Set(["whale", "octopus"]);
+// The ponds of `whoever` lives in the water or beside it, as what goes `under` everybody and what goes `over` them. Each is { animal, x, feet }: its middle, and
 // where its drawing ends.
-export function ponds(t, all, now = Date.now()) {
-  const lights = lightsOf(t, now);
+export function ponds(t, whoever, now = Date.now()) {
+  const lights = lightsOf(t, now),
+    all = whoever.map((one) => ({ ...one, isLeft: REEDS_LEFT.has(one.animal) }));
   return {
     under: all.flatMap((one) => pond(lights, waterOf(one.animal), one)),
     over: all.filter(({ animal }) => waterOf(animal) === "swims").flatMap((one) => pond(lights, "over", one)),
   };
 }
-// Where the light moves on each pond, from its middle and its feet: over water nobody is in.
-export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
 // Where something grows on the meadow, as { kind, x, top, w, h }: one in each patch of it where no box of `taken` is, and none stands on the path, though a crown may hide
 // where it bends further off. Each is by its patch alone,
 // counted from the right end and the first row's foot, so somebody who comes takes away what stood there and moves nothing else.
@@ -231,7 +232,7 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
       { wide, high, isWater } = MARKS[id],
       middle = x + w - POND / 2;
     return [
-      ...(isWater ? pond(lights, "swims", { x: middle, feet: foot - FLOATS }) : []),
+      ...(isWater ? pond(lights, "swims", { x: middle, feet: foot - FLOATS, isLeft: true }) : []),
       image(`mods/tc-docs/steps-${id}-${dark ? "dark" : "light"}.svg`)
         .absolute()
         .left(isWater ? middle - wide / 2 : x)

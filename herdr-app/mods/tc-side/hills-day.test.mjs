@@ -533,6 +533,20 @@ test("on Home it does too, right up to where the bridge starts", async () => {
   for (const [i, { y }] of its.entries()) if (i) assert.ok([0, 1].includes(its[i - 1].y - y), `a jump at ${its[i].x}`);
 });
 
+test("only water lies over whoever swims, and none of the bank behind them", async () => {
+  const { pondOf } = await import("../../land-pictures.mjs");
+  for (const light of ["night", "dawn", "day", "dusk", "light"]) {
+    const { width, height, data } = pondOf(light, "over"),
+      sum = (x, y) => [0, 1, 2].reduce((all, i) => all + data[4 * (y * width + x) + i], 0),
+      shows = (x, y) => data[4 * (y * width + x) + 3] > 0;
+    for (let y = 0; y < height; y++) {
+      if (!shows(width / 2, y)) continue;
+      for (let x = 0; x < width; x++)
+        if (shows(x, y)) assert.ok(sum(x, y) >= 0.8 * sum(width / 2, y), `${light}: a dark one at ${x}, ${y}`);
+    }
+  }
+});
+
 test("the land goes from one season to the next over four weeks, and never turns overnight", () => {
   const noon = (day) => new Date(2027, 0, day, 12).getTime(),
     foots = Array.from({ length: 366 }, (_, i) => sceneOf({ wide: 60, now: noon(i + 1), dark: true, still: true })).map(

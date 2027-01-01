@@ -160,16 +160,17 @@ test("it says once in which parts a ring came or went, since each shows its stil
 });
 
 const COLORS = { working: "#fc0", background: "#100f0f", foreground: "#e6e4d9" };
-test("the light on a pond is there while it's in sight, stays through a press, and is no ring", () => {
+const FIRES = { key: "one", up: 40, left: 8, high: 20, looks: "a", draw: () => div() };
+test("the fireworks are there while they're in sight, stay through a press, and are no ring", () => {
   const { rings, keys, settle, it } = page(),
     cx = { timer: { after: () => {} } },
-    glints = () => rings.on.filter(({ isGlint }) => isGlint).map(({ key }) => key);
+    fires = () => rings.on.filter(({ isFire }) => isFire).map(({ key }) => key);
   rings.changed();
-  rings.glint("needs", [{ key: "one", up: 40, left: 8 }], cx);
+  rings.fires("needs", FIRES, cx);
   rings.look();
   settle();
-  assert.deepEqual(glints(), ["one"]);
-  const moves = () => findAll(rings.over(COLORS, "needs", div()), (n) => n.elementId === "glint-one").length;
+  assert.deepEqual(fires(), ["one"]);
+  const moves = () => findAll(rings.over(COLORS, "needs", div()), (n) => n.elementId === "fires-one").length;
   assert.equal(moves(), 1);
   setStill(true);
   try {
@@ -179,16 +180,16 @@ test("the light on a pond is there while it's in sight, stays through a press, a
   }
   assert.deepEqual(rings.changed(), [], "no ring came or went");
   const { draws } = it;
-  rings.glint("needs", [{ key: "one", up: 40, left: 8 }], cx);
+  rings.fires("needs", FIRES, cx);
   rings.look();
   assert.equal(it.draws, draws, "and what's the same draws nothing");
   rings.over(COLORS, "needs", div()).handlers.on_mouse_down({}, cx);
-  assert.deepEqual(keys(), ["one"], "the light alone");
+  assert.deepEqual(keys(), ["one"], "the fireworks alone");
   assert.equal(rings.has("one"), false);
   rings.held = 0;
   it.from = 400;
   rings.look();
-  assert.deepEqual(glints(), []);
+  assert.deepEqual(fires(), []);
 });
 
 test("a press holds the rings in their lines until what it opened is there", () => {

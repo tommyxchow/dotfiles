@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { WALK, hopsNow, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { firesOn } from "./home-fires.js";
-import { GLINTS, MARKS, POND, grows, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
+import { MARKS, POND, grows, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -31,7 +31,6 @@ import { figures } from "./shared/figures.js";
 import { NAME_WIDER, taskWords } from "./shared/names.js";
 import { animalAt, namesOf } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
-import { isFlying } from "./shared/agent-animals.js";
 import { holiday } from "./shared/holidays.js";
 
 // HQ's own size, the room it has at the land's left end, and how far that is from the first step.
@@ -70,10 +69,8 @@ const BETWEEN = 8;
 // Where they stand in a row, from its top, and how tall it is, `on` a holiday or not.
 const TALL = WALKER.size,
   FEET = WALKER.under; // The air a drawing has under its feet.
-// How far over the grass one is that flies: HQ, and the eagle as it works. Its shadow stays on the ground, over its name.
-// The eagle has its wings up, so less of that keeps it clear of the title over it.
-const LIFT = 12,
-  EAGLE_LIFT = OVER;
+// How far over the grass HQ flies, whose shadow stays on the ground, over its name. The eagle's drawing has its own gap.
+const LIFT = 12;
 const BIG_FEET = Math.round((FEET * BIG) / TALL);
 export function lineOf(on) {
   const top = OVER + overhead(TALL, on);
@@ -367,13 +364,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
             moving: view.cards.moving(id),
             onLine: true,
             lives: Boolean(view.rings?.has(livesAt(address))),
-          }).map((el) =>
-            waterOf(bodyOf(agent)?.animal) === "swims"
-              ? el.relative().top(SINKS)
-              : isFlying(agent)
-                ? el.relative().top(-(agent.animal === "eagle" ? EAGLE_LIFT : LIFT))
-                : el,
-          ),
+          }).map((el) => (waterOf(bodyOf(agent)?.animal) === "swims" ? el.relative().top(SINKS) : el)),
         )
         .when(loud, (e) =>
           e.child(
@@ -720,7 +711,7 @@ export function hqCard(t, view, room, doing) {
           ),
       ];
   hillsEnd(view, line, { over, tall });
-  const isBare = Boolean(view.firstLand) && !view.firstLand.crew.shows; // No shadow, and no light on water, before who it belongs to.
+  const isBare = Boolean(view.firstLand) && !view.firstLand.crew.shows; // No shadow, and no moving animal, before who it belongs to.
   // A different layout gets its own land and places. Walking between them crosses names over one another.
   // Each pond is where its animal goes, and doesn't walk along.
   const wet = line.places.flatMap(({ agent, x, y, w }) => {
@@ -734,17 +725,6 @@ export function hqCard(t, view, room, doing) {
       ];
     }),
     water = ponds(t, wet);
-  // The light on them moves only while someone works, as on the hills.
-  view.rings?.glint(
-    "agents",
-    isBare || !every.some(({ state }) => state === "working")
-      ? []
-      : wet.map(({ key, animal, x, feet }) => {
-          const { x: on, down } = GLINTS[waterOf(animal)];
-          return { key, up: tall - feet - down, left: x + on };
-        }),
-    view.motion.cx,
-  );
   // What each does goes on for as long as its agent does, and holds still while anyone walks.
   const walks = pace !== HELD,
     living = line.places.flatMap(({ agent, x, y, w }) => {
@@ -753,7 +733,7 @@ export function hqCard(t, view, room, doing) {
         { size } = walkerOf(agent);
       if (!as || holiday()?.is || hopsNow(t, `crew-${agent.address}`)) return [];
       const sinks = waterOf(animal) === "swims" ? SINKS : 0,
-        foot = over + y + row.top + TALL + sinks - (isFlying(agent) ? EAGLE_LIFT : 0);
+        foot = over + y + row.top + TALL + sinks;
       return [
         {
           key: livesAt(agent.address),

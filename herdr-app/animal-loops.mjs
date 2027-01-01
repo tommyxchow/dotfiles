@@ -3,7 +3,7 @@
 // `node herdr-app/draw-sky.mjs` makes the drawing without what moves, animal-<look>-busy.svg, and shared/loop-bits.js, and a test fails while they differ.
 //
 // An entry is the drawing it starts `from` (animal-rows.mjs, or a file in tc-docs), its `inks`, and `goes`: each a picture of the loop as [how many of its TURN steps it lasts,
-// what's another way in it]. That's "x,y:letters" from the left of row y, a letter a cell by `inks`, `_` for none. `other` in front of that is its `other` drawing, and `~` the first as it is.
+// what's another way in it]. That's "x,y:letters" from the left of row y, a letter a cell by `inks`, `_` for none. `other` or `third` in front of that is that drawing of it, and `~` the first as it is.
 // Two quick beats and a rest read as work, and an even tick as a clock. The first picture is the one a still has.
 import { cellsOf, svgFrom } from "./animal-cells.mjs";
 import { handOf, headsOf, napsOf } from "./animal-states.mjs";
@@ -235,15 +235,20 @@ export const LOOPS = {
     ],
   },
   eagle: {
-    from: "soars",
-    other: "glides",
+    from: "glides",
+    other: "soars",
+    third: "dips",
     inks: {},
     ms: 1680,
     goes: [
-      [2, "~"],
-      [2, "other"],
-      [2, "~"],
-      [6, "other"],
+      [3, "~"],
+      [1, "other"],
+      [1, "~"],
+      [2, "third"],
+      [1, "other"],
+      [1, "~"],
+      [2, "third"],
+      [1, "~"],
     ],
   },
   kangaroo: {
@@ -411,11 +416,11 @@ function edited(cells, edits, inks) {
 }
 // Its pictures for each step of the loop.
 export function picturesOf(look) {
-  const { from, other, inks, clear, goes } = LOOPS[look],
+  const { from, other, third, inks, clear, goes } = LOOPS[look],
     plain = edited(cellsOf(look, from), clear, inks),
-    second = other && cellsOf(look, other);
+    others = { other: other && cellsOf(look, other), third: third && cellsOf(look, third) };
   return goes.flatMap(([steps, edits]) => {
-    const its = edited(edits.startsWith("other") ? second : plain, edits, inks);
+    const its = edited(others[edits.split(" ")[0]] ?? plain, edits, inks);
     return Array(steps).fill(its);
   });
 }
@@ -504,6 +509,25 @@ function breathsOf(look) {
     return boxesOf(columns.map((x) => [x, Number(y)])).map((box) => [...box, color, ...wheelOf(BREATH.goes)]);
   });
 }
+// The ring one makes on its pond on Home where its work has it touch the water: how far from the left of its drawing, and at which step. It's a short line that
+// parts into two with a longer one in front, and is gone. Its drawing ends where that water starts, at row TALL. An octopus juggles and never touches it.
+const RINGS = {
+  dolphin: [15, 7], // Where it goes back in.
+  whale: [1, 9], // Under its tail.
+  narwhal: [12, 2], // By its head.
+  turtle: [3, 1], // Behind the flipper it strokes with.
+};
+const RING = "#AFCFDD";
+function ringsOf(look) {
+  const lit = (from, long) =>
+    wheelOf(Array.from({ length: TURN }, (_, i) => Number((i - from + TURN) % TURN < long)).join(""));
+  const [x, from] = RINGS[look];
+  return [
+    [x - 1, TALL, 3, 1, RING, ...lit(from, 1)],
+    ...[x - 4, x + 2].map((at) => [at, TALL, 3, 1, RING, ...lit(from + 1, 2)]),
+    [x - 2, TALL + 1, 5, 1, RING, ...lit(from + 1, 2)],
+  ];
+}
 // All the files that come of it, each with the mod whose folder it's in.
 export function loopFiles() {
   const looks = Object.keys(LOOPS),
@@ -512,6 +536,7 @@ export function loopFiles() {
       busy: Object.fromEntries(all.map(({ look, bits }) => [look, { ms: LOOPS[look].ms, bits }])),
       waving: Object.fromEntries(looks.map((look) => [look, { ms: WAVE.ms, bits: wavesOf(look) }])),
       naps: Object.fromEntries(looks.map((look) => [look, { ms: BREATH.ms, bits: breathsOf(look) }])),
+      rings: Object.fromEntries(Object.keys(RINGS).map((look) => [look, { ms: LOOPS[look].ms, bits: ringsOf(look) }])),
     },
     wheels = new Set(
       Object.values(loops).flatMap((its) => Object.values(its).flatMap(({ bits }) => bits.map((bit) => bit[5]))),

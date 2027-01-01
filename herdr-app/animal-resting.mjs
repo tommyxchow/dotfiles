@@ -31,10 +31,34 @@ export const RESTING = {
         .aacccccaa....cfff`,
     },
   },
+  // It comes down on a branch, in any of them.
   eagle: {
-    inks: { a: "#C9C6BC", b: "#F4F1E8", c: "#E8CC6A", k: "#2A2726", z: "#8E8A84", e: "#7A5642", f: "#54392E" },
+    inks: {
+      ...{ a: "#C9C6BC", b: "#F4F1E8", c: "#E8CC6A", k: "#2A2726", z: "#8E8A84", e: "#7A5642", f: "#54392E" },
+      ...{ h: "#A08A6C", H: "#7D6A50", g: "#78B070" },
+    },
+    sits: {
+      head: [11.5, 1],
+      rows: `
+        .........abbbb....
+        ........abbbbbb...
+        ........abbbbccc..
+        ........abbkbcccc.
+        ........abbbbbccc.
+        .......aabbbbb.c..
+        ......eaabbbbb....
+        .....feeebebee....
+        ....fffeeeeeee....
+        ...ffffeeeeeee....
+        ..fffffeeeeeee....
+        ..ffff.eeeeee.....
+        .bbff..eee.ee...h.
+        bbbb....cc.cc..hh.
+        bbb..hhhcchcchhhh.
+        hhhhhhhhHHHH..gg..`,
+    },
     rests: {
-      head: [11, 7],
+      head: [11, 6],
       rows: `
         .........abbb.....
         ........abbbbb....
@@ -43,19 +67,21 @@ export const RESTING = {
         ....eeeeebbbb.c...
         ..ffeeeeeebbee....
         .fffeeeeeeeeee....
-        bfffffeeeeeeee....
-        bbbffffeeeeee.....
-        .bb...ccccc.......`,
+        bfffffeeeeeeee..h.
+        bbbffffeeeeee..hh.
+        .b...hhhcchcchhhh.
+        hhhhhhhhHHHH..gg..`,
     },
     naps: {
-      head: [13, 12],
+      head: [13, 11],
       rows: `
         ....eeeeee........
         ..eeeffeeeebbbb...
         .eeffffeeebbbbbb..
         ffffffeeeebbzzbb..
         bbfffeeeeeebbbbcc.
-        bbb.eeeeee..bb..c.`,
+        bb...hhhhhhhhhhchh
+        hhhhhhhhHHHH..gg..`,
     },
   },
   penguin: {

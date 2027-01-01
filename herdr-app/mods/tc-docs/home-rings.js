@@ -6,10 +6,8 @@
 
 import { div } from "gpui-kit";
 import { settings } from "herdr";
-import { isDark } from "./shared/look.js";
-import { loopBits } from "./shared/animal-loop.js";
+import { loopBits, ringsBy } from "./shared/animal-loop.js";
 import { NEXT, isStill } from "./shared/motion.js";
-import { turning } from "./shared/turning.js";
 import { stateColor, stateMark, turningRing } from "./shared/work-states.js";
 
 // In each box's id: Herdr doesn't say the size of one it knew before a reload.
@@ -21,19 +19,6 @@ const FOLDS_MS = 80, // How often it looks again while rows fold.
   HELD_MS = 2000; // A press let go of elsewhere is over by then.
 const highOf = ({ height }) => height / (settings().zoom ?? 1);
 
-// The light on a pond (home-agents.js): a wheel seen through a slot, as the glints of the hills' water are (tc-side/hills-alive.js), and so it's drawn like the rings.
-const GLINT = { wide: 6, tall: 2, wheel: 48, far: 16, ms: 17_000, more: 2300 };
-const glint = (t, i) =>
-  turning({
-    file: "turns-glint.svg",
-    size: GLINT.wheel,
-    far: GLINT.far,
-    wide: GLINT.wide,
-    tall: GLINT.tall,
-    color: isDark(t) ? "#cfdcf4b0" : "#ffffffe0",
-    ms: GLINT.ms + i * GLINT.more, // Or they'd blink as one.
-  });
-
 export class HomeRings {
   // `redraw(then)` runs `then` and draws the page.
   constructor(redraw) {
@@ -42,7 +27,6 @@ export class HomeRings {
     this.tall = new Map(); // How tall each part is, by its name.
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
     this.given = new Set(); // The parts `spot` was told of.
-    this.glints = new Map(); // Where the light on a part's ponds is, each { key, up, left } from its end.
     this.living = new Map(); // The animals of a part that go on with what they do (shared/animal-loop.js), each { key, up, left, size, animal, as }.
     this.fired = new Map(); // The fireworks over a part (home-fires.js).
     this.waits = Infinity; // When it looks next.
@@ -88,11 +72,6 @@ export class HomeRings {
     };
     return Object.assign(lay, { sized });
   }
-  glint(part, all, cx) {
-    if (JSON.stringify(all) === JSON.stringify(this.glints.get(part) ?? [])) return;
-    this.glints.set(part, all);
-    this.soon(cx);
-  }
   // An animal is drawn without what moves of it for as long as `has(key)` says that's laid over it here, and as a still picture otherwise.
   lives(part, all, cx) {
     if (JSON.stringify(all) === JSON.stringify(this.living.get(part) ?? [])) return;
@@ -112,8 +91,7 @@ export class HomeRings {
   // still in its line, and turns again once what the press did is there.
   press(cx) {
     this.held = Date.now();
-    if (this.on.some(({ isGlint }) => !isGlint))
-      this.redraw(() => (this.on = this.on.filter(({ isGlint }) => isGlint)));
+    if (this.on.some(({ isFire }) => !isFire)) this.redraw(() => (this.on = this.on.filter(({ isFire }) => isFire)));
     this.soon(cx, HELD_MS);
   }
   // What a part's rings stand on goes sideways, which they'd stay behind for.
@@ -130,14 +108,14 @@ export class HomeRings {
   changed() {
     const keys = (rings, part) =>
         rings
-          .filter((ring) => ring.part === part && !ring.isGlint)
+          .filter((ring) => ring.part === part && !ring.isFire)
           .map(({ key }) => key)
           .join("\n"),
       { told, on } = this;
     this.told = on;
     return [...new Set([...this.parts.keys(), ...this.given])].filter((part) => keys(told, part) !== keys(on, part));
   }
-  has = (key) => this.on.some((ring) => ring.key === key && !ring.isGlint);
+  has = (key) => this.on.some((ring) => ring.key === key && !ring.isFire);
   // One look for all that asks at once, and only one that finds a change draws the page.
   soon(cx, after = NEXT) {
     const due = Date.now() + after;
@@ -181,10 +159,6 @@ export class HomeRings {
         const y = worked * grown;
         if (under + y - px / 2 >= top / 2 && under + y + px / 2 <= height) found.push({ part, key, x, y, px });
       }
-      for (const one of this.glints.get(part) ?? []) {
-        const y = under + tall - one.up;
-        if (y >= top / 2 && y <= height) found.push({ part, ...one, isGlint: true });
-      }
       for (const one of this.living.get(part) ?? []) {
         const foot = under + tall - one.up;
         if (foot - one.size >= top / 2 && foot <= height) found.push({ part, ...one });
@@ -196,7 +170,7 @@ export class HomeRings {
         under + tall - fires.up - fires.high >= top / 2 &&
         under + tall - fires.up <= height + fires.high / 2
       )
-        found.push({ part, key: fires.key, up: fires.up, left: fires.left, looks: fires.looks, isGlint: true });
+        found.push({ part, key: fires.key, up: fires.up, left: fires.left, looks: fires.looks, isFire: true });
       if (its && !this.folds(its) && laid.every(({ id }) => heights.has(id))) {
         let up = low;
         const above = Math.max(top / 2, its.roof?.() ?? 0);
@@ -218,7 +192,7 @@ export class HomeRings {
       under += tall + gap;
     }
     // With less motion none turns, and each mark stays in its line.
-    return isStill() ? found.filter(({ isGlint }) => isGlint) : found;
+    return isStill() ? found.filter(({ isFire }) => isFire) : found;
   }
   // How far the part's bottom is from the window's top. Null until it's there and measured.
   endOf(name) {
@@ -264,18 +238,14 @@ export class HomeRings {
       .child(lift > 0 ? el.mt(0) : el)
       .children(
         this.on
-          .filter((ring) => ring.part === part && ring.isGlint && !isStill())
-          .map(({ key, up, left, looks }, i) =>
-            (looks === undefined ? glint(t, i) : (this.fired.get(part)?.draw() ?? div()))
-              .id(`glint-${key}`)
-              .absolute()
-              .left(left)
-              .bottom(up),
+          .filter((ring) => ring.part === part && ring.isFire && !isStill())
+          .map(({ key, up, left }) =>
+            (this.fired.get(part)?.draw() ?? div()).id(`fires-${key}`).absolute().left(left).bottom(up),
           ),
       )
       .children(
         this.on
-          .filter((ring) => ring.part === part && !ring.isGlint)
+          .filter((ring) => ring.part === part && !ring.isFire)
           .map(({ key, up, left, x, y, px = RING, animal, as, size }) =>
             animal
               ? div()
@@ -285,6 +255,7 @@ export class HomeRings {
                   .bottom(up)
                   .size(size)
                   .children(loopBits(animal, as, size, key))
+                  .children(as === "busy" ? ringsBy(animal, size, key) : [])
               : div()
                   .id(`turns-${key}`)
                   .absolute()

@@ -451,62 +451,91 @@ function growth(name, which) {
   return picture(its);
 }
 
-// A pond cut into the ground, rounder on one side than on the other. The far bank's earth shows over the water, the near one hides its own, and the grass
-// there has the light on it. `over` is only the water in front of whoever is in it: they show through under its line, and not further down.
-function pondOf(name, which) {
+// A pond cut into the ground, by `PONDS` in shared/sky.js, each of its cells a letter. The far bank's (e)arth shows over the water and has its (d)ark side to it, and the
+// grass of the near one hangs over it in tufts (g). It's (w)ater with a shine here and there (h), shallow along the near shore (s), where a few stones lie (S, and t under
+// them), and reeds (r, R) with their seed heads (T) stand on the far side of it, past whoever is in it.
+const WATERS = {
+  swims: `
+    ..................................T.
+    ................................T.T.
+    ................................r.T.
+    ................................r.R.
+    ................................r.R.
+    ...........eeeeeeeeeee..........R.Rr
+    ......eeeeedddddddddddeeeee.....RrRR
+    ...eeeddddddwwwwwwwwwdddddddeeeeRRrR
+    .eeddddwwwwwwwwwwwwwwwwwwwwdddddddde
+    .eddwwwwhhhwwwwwwwwwwwwwwwwwwwwddde.
+    eddwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwde
+    .swwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwss
+    .sswwwwwwwhhhhwwwwwwwwwwwwwwwwwwwws.
+    SSSswwwwwwwwwwwwwwwwwwwwwwwwwwwwsss.
+    .ttsswwwwwwwwwwwwwwwwwwwwwwwwsssSSg.
+    ...gssswwwwwwwwwwwwwwwwwwwwssssg.tt.
+    ......gsssgssssssssssgssssssssg.g...`,
+  shore: `
+    ....................T.
+    ..................T.T.
+    ..................r.T.
+    ..................r.R.
+    ......eeeeeeee....R.Rr
+    ..eeeeddddddddeeeeRrRR
+    .edddddwwwwwddddddddde
+    eddwwhhhwwwwwwwwwwwdde
+    .sswwwwwwwwwwwwwwwwwss
+    .ssswwwwwwwwwwwwwwwss.
+    ..gssswwwwwwwwwwwSSSg.
+    ...gssswwwwwwwsssgttt.
+    ......gsssgssssssg.g..`,
+  front: `
+    ................r..
+    ..............r.r..
+    ..............r.R.r
+    ....eeeeeee...RrRrR
+    .eeedddddddeeeddRde
+    eddwwhhwwwwwwwwwdde
+    .sSSwwwwwwwwwwwwss.
+    ..ttgssssssssssgg..`,
+};
+// `over` is only the water in front of whoever is in the first: they show through under its line, and not further down.
+export function pondOf(name, which, isLeft = false) {
   // It ends over the names, so it's brighter than the ground they're on. The hills have none at all.
   const { hour, dark, seen, of, ...light } = lightOf(name, which === "front" ? 0 : 0.5),
     { wide, up, down } = PONDS[which],
     its = canvas(up, down, wide),
-    { put } = its,
-    middle = (up - down) / 2 - 0.5,
-    tall = (up + down) / 2 - 1,
-    half = wide / 2 - 1.5,
-    // Whether there's water at that cell.
-    isIn = (x, y) => {
-      const on = (x - (wide - 1) / 2) / half,
-        over = (y - middle) / tall;
-      return Math.abs(on + 0.07 * over) ** 2.6 + Math.abs(over) ** 2.2 < 0.93;
-    },
+    rows = (WATERS[which] ?? WATERS.swims).trim().split(/\s+/),
+    top = rows.length - down - 1,
+    bank = rows.findIndex((row) => row.includes("w")),
     // Much of the day's blue at any hour, or in a low sun it's a puddle of mud and at night a hole.
     [far, deep] = light.sea.map((color, i) =>
       of(hexOf(between(rgb(color), rgb(HOURS.day.sea[i]), hour === "night" ? 0.32 : 0.55))),
     ),
+    water = (row) => between(far, deep, soft(within((row - bank) / (rows.length - bank - 2))) ** 1.2),
+    // The reeds and the stones have the light of the hour on them, or at night they'd be holes in the grass.
+    lit = (color, part = 0.06) => between(seen(color, 0), of(light.rim), dark ? part * 2 : part),
     earth = seen("#7a5a3c", 0, false),
-    lip = between(seen(grass, 0), of(light.rim), dark ? 0.12 : 0.25);
-  const water = (y) => between(deep, far, soft(within((y + down - 1) / (up + down - 2))) ** 0.8);
-  for (let x = 0; x < wide; x++)
-    for (let y = -down; y < up; y++) {
-      if (which === "over") {
-        if (isIn(x, y) && y < 4) put(x, y, water(y), y > 1 ? [0.6, 0.2][y - 2] : 1);
-        continue;
-      }
-      if (isIn(x, y)) put(x, y, isIn(x, y + 1) ? water(y) : between(earth, deep, 0.45));
-      else if (isIn(x, y - 1)) put(x, y, earth);
-      else if (isIn(x, y + 1)) put(x, y, lip);
-      else if (isIn(x + 1, y) || isIn(x - 1, y)) put(x, y, earth, 0.7);
-    }
-  // The light on it: a line that breaks where they come out of it, and a few ripples nearer by.
-  const shine = between(far, of(light.rim), 0.6),
-    lines =
-      which === "shore"
-        ? [
-            [9, 0, 5],
-            [13, -2, 4],
-          ]
-        : which === "front"
-          ? [
-              [3, 0, 3],
-              [11, -2, 4],
-            ]
-          : [
-              [4, 1, 4],
-              [28, 1, 4],
-              [9, -2, 5],
-              [21, -3, 6],
-            ];
-  for (const [from, y, long] of lines)
-    for (let on = 0; on < long; on++) if (isIn(from + on, y)) put(from + on, y, shine, 0.55);
+    colors = {
+      e: earth,
+      d: between(earth, deep, 0.6),
+      g: between(seen(grass, 0), of(light.rim), dark ? 0.12 : 0.25),
+      S: lit("#b4b1a2", 0.1),
+      t: lit("#7c7a72"),
+      r: lit("#7d9c4e"),
+      R: lit("#5b7940"),
+      T: lit("#8a5a36"),
+    };
+  rows.forEach((row, i) =>
+    [...row].forEach((letter, x) => {
+      const y = top - i;
+      if (letter === "." || (which === "over" && (y > 3 || !"wshd".includes(letter)))) return;
+      const color =
+        (letter === "d" && which === "over" ? water(i) : colors[letter]) ??
+        (letter === "w"
+          ? water(i)
+          : between(water(i), letter === "h" ? of(light.rim) : lit("#a9d3c2"), letter === "h" ? 0.38 : 0.7));
+      its.put(isLeft ? wide - 1 - x : x, y, color, which === "over" && y > 1 ? [0.6, 0.2][y - 2] : 1);
+    }),
+  );
   return picture(its);
 }
 
@@ -523,4 +552,5 @@ export const landPictures = (skyOf) =>
     { name: `land-path-${name}.png`, its: meadowOf(name, "path") },
     ...Object.keys(GROWS).map((which) => ({ name: `grows-${which}-${name}.png`, its: growth(name, which) })),
     ...Object.keys(PONDS).map((which) => ({ name: `pond-${which}-${name}.png`, its: pondOf(name, which) })),
+    ...["swims", "over"].map((which) => ({ name: `pond-${which}-left-${name}.png`, its: pondOf(name, which, true) })),
   ]);

@@ -55,3 +55,5 @@ export function loopBits(animal, as, size, id, held = false) {
     );
   });
 }
+// The rings one at work in the water makes on it, in step with what it does, for where it has a pond around it (tc-docs/home-rings.js).
+export const ringsBy = (animal, size, id) => (LOOPS.rings[animal] ? loopBits(animal, "rings", size, id) : []);

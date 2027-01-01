@@ -93,7 +93,7 @@ export const MOVES = inCoats({
   // Lifts its tusk out of the water.
   narwhal: { ms: 280, goes: ["rears", "rears", "dips", "dips"] },
   // Beats its wide wings, and glides.
-  eagle: { ms: 280, goes: ["soars", "glides", "soars", "glides", "glides", "glides"] },
+  eagle: { ms: 280, goes: ["glides", "soars", "dips", "soars", "dips", "glides"] },
   // Hops, there and back.
   kangaroo: {
     ms: 140,

@@ -66,10 +66,10 @@ export const GROWS = { oak: [40, 29], young: [26, 20], stones: [14, 7], poppies:
 export const landsOf = ({ was, next, part }) =>
   /** @type {[string, number][]} */ ([[was, Math.min(1, 5 * (1 - part))], ...(part ? [[next, part]] : [])]);
 // And of the ponds on it, by who's at one: whoever `swims` is in the middle of the first, and has the `over` one in front of them, and one of the `shore`
-// stands at the second. `front` is for the small ones at the front of the sidebar's hills. How wide each is, how far to the right its middle is of theirs, and how many cells it goes up over their feet and down under them.
+// stands at the second. `front` is for the small ones at the front of the sidebar's hills. How wide each is, how far to the right its middle is of theirs, and how many cells it goes up over their feet and down under them, the reeds too.
 export const PONDS = {
-  swims: { wide: 36, right: 0, up: 5, down: 6 },
+  swims: { wide: 36, right: 0, up: 11, down: 6 },
   over: { wide: 36, right: 0, up: 5, down: 6 },
-  shore: { wide: 22, right: 14, up: 3, down: 5 },
-  front: { wide: 19, right: 0, up: 2, down: 3 },
+  shore: { wide: 22, right: 14, up: 8, down: 5 },
+  front: { wide: 19, right: 0, up: 5, down: 3 },
 };

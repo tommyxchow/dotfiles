@@ -67,6 +67,7 @@ const cellsOf = (name, px) => {
 const far = (a, b) =>
   Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
 
+const IN_THE_AIR = new Set(["busy", "glides", "soars", "dips"].map((pose) => `eagle-${pose}`));
 test("every animal has each of its drawings, all of whole boxes on its grid", () => {
   const poses = ["14", "busy", "ghost", "naps", "peeks", "stands", ...STATES],
     of = (thing) => [...new Set([...poses, ...drawingsOf(MOVES[thing])])];
@@ -93,7 +94,10 @@ test("every animal has each of its drawings, all of whole boxes on its grid", ()
         assert.ok(
           x < right && right <= wide && y < foot && foot <= tall && [x, y, right, foot].every((n) => n % px === 0),
         );
-      assert.ok(Math.max(...all.map(([, , , , foot]) => foot)) >= tall, `${name} stands on the ground`);
+      const low = Math.max(...all.map(([, , , , foot]) => foot));
+      // One in the air has a gap under it, which is what says at 14 pixels that it flies.
+      if (px === 2 && IN_THE_AIR.has(`${thing}-${pose}`)) assert.ok(tall - low >= 4, `${name} is off the ground`);
+      else assert.ok(low >= tall, `${name} stands on the ground`);
       const high = (tall - Math.min(...all.map(([, , y]) => y))) / px,
         { tall: stands, works = stands } = ANIMALS[thing];
       if (pose === "stands") assert.equal(high, stands, `${name}: its height`);

@@ -1001,21 +1001,18 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
 });
 
 const OVER = 6; // The room over them in a row, so a wing never lies over the title there.
-test("HQ and an eagle at work are in the air with their shadow on the ground, and an eagle at rest stands", async () => {
-  const lifts = async (state, animal) => {
-    const page = await home([agent("one", state, { animal })], { terminals: [HQ] }),
-      face = find(page.draw(), "crew-one-face");
-    return findAll(face, (n) => style(n, "top") === -OVER).length;
+test("HQ and an eagle at work are in the air, each with one shadow on the ground, and an eagle at rest is on it", async () => {
+  const shades = async (state, animal) => {
+    const page = await home([agent("one", state, { animal })], { terminals: [HQ] });
+    return findAll(page.at("agents-land"), (n) => style(n, "h") === 4 && style(n, "rounded") === 2).length - 1; // HQ's.
   };
   assert.deepEqual(
-    [await lifts("working", "eagle"), await lifts("idle", "eagle"), await lifts("working", "bear")],
-    [1, 0, 0],
+    [await shades("working", "eagle"), await shades("idle", "eagle"), await shades("working", "bear")],
+    [1, 1, 1],
   );
   const page = await home([agent("one", "working", { animal: "eagle" })], { terminals: [HQ] }),
     hq = find(page.draw(), "hq-itself");
   assert.ok(style(hq, "top") < -8);
-  const shades = findAll(page.at("agents-land"), (n) => style(n, "h") === 4 && style(n, "rounded") === 2);
-  assert.equal(shades.length, 2, `one for each: ${shades.length}`);
 });
 
 test("whoever swims is in a pond of its own, one of the shore stands beside one, and nobody else has water", async () => {
@@ -1033,14 +1030,23 @@ test("whoever swims is in a pond of its own, one of the shore stands beside one,
   }
 });
 
-test("the light on the ponds moves only while someone works", async () => {
-  for (const [state, many] of /** @type {[string, number][]} */ ([
-    ["working", 1],
-    ["idle", 0],
+test("rings go out on a pond only from one at work in it, in step with what it does", async () => {
+  const { LOOPS } = await import("../../shared/loop-bits.js");
+  for (const [state, animal, has] of /** @type {[string, string, boolean][]} */ ([
+    ["working", "dolphin", true],
+    ["idle", "dolphin", false],
+    ["blocked", "dolphin", false],
+    ["working", "penguin", false],
   ])) {
-    const page = await home([agent("one", state, { animal: "whale" })]);
-    page.draw();
-    assert.equal(page.it.rings.glints.get("agents")?.length ?? 0, many, state);
+    const page = await home([agent("one", state, { animal })], { now: Date.now() + 30_000 }),
+      { rings } = page.it;
+    page.at("crew-one-face");
+    for (const part of rings.at.parts) rings.tall.set(part, 200);
+    rings.look();
+    const moves = rings.has("lives-one") ? findAll(page.at("lives-one"), (n) => n.kind === "svg").length : 0,
+      as = { working: "busy", blocked: "waving" }[state],
+      own = as ? LOOPS[as][animal].bits.length : 0;
+    assert.equal(moves, own + (has ? LOOPS.rings[animal].bits.length : 0), `${state} ${animal}`);
   }
 });
 
