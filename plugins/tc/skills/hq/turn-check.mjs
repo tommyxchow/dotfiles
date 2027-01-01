@@ -61,28 +61,16 @@ function recent(file) {
   }
 }
 
-// The seven-day replay still flagged over one in ten human turns. Keep this reminder off.
-export function assess(event, home = os.homedir(), remindQuestions = false) {
+export function assess(event, home = os.homedir()) {
   if (event.stop_hook_active || !event.session_id || event.agent_id) return [];
   const root = path.join(home, ".local/state/hq");
   try {
     if (fs.readFileSync(path.join(root, "session-id"), "utf8").trim() !== event.session_id) return [];
     const rows = recent(event.transcript_path);
     if (!rows.length) return [];
-    const { prompts, commands, reply } = turnOf(rows);
-    const missing = remindQuestions ? questions(prompts, commands) : [];
+    const { commands, reply } = turnOf(rows);
     const last = event.last_assistant_message ?? reply;
     const reminders = claims(last, commands);
-    if (missing.length) {
-      const marker = path.join(root, "questions-reported");
-      const digest = questionHash(event.session_id, missing);
-      if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== digest) {
-        fs.writeFileSync(marker, digest, { mode: 0o600 });
-        reminders.push(
-          `Check Activity and save missing questions with activity ask, including the answer if known: ${missing.join(" ")}`,
-        );
-      }
-    }
     const board = path.join(root, "board.md");
     const text = fs.existsSync(board) ? fs.readFileSync(board, "utf8") : null;
     if (waitsForUser(last, text))

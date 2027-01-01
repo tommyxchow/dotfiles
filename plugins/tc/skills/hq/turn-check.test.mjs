@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
-test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => {
+test("HQ checks claims and broken board links without prompting about unsaved questions", (t) => {
   const home = tempFolder("turn-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, ".local/state/hq");
@@ -54,10 +54,7 @@ test("HQ gets one reminder for a human turn, unless the save succeeded", (t) => 
   assert.match(first.stdout, /"decision":"block"/);
   assert.doesNotMatch(first.stdout, /Why did it stop/);
   assert.equal(invoke({ ...event, last_assistant_message: "Done." }).stdout, "");
-  assert.match(assess(event, home, true).join("\n"), /Why did it stop/);
   assert.equal(invoke({ ...event, stop_hook_active: true }).stdout, "");
-  assert.equal(assess(event, home, true).length, 1);
-  assert.equal(invoke({ ...event, last_assistant_message: "Done." }).stdout, "");
   assert.deepEqual(assess({ ...event, stop_hook_active: true }, home), []);
   assert.deepEqual(assess({ ...event, session_id: "worker" }, home), []);
   save(false);
