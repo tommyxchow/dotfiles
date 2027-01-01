@@ -808,9 +808,11 @@ export default class Tabs extends View {
     const windowIcon = windows && !compact ? 16 : 14,
       caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
     // What's last in it ends on the page's line too, by its ink.
-    const lastIn = w?.buttons
-        ? LINE - (caption.size - windowIcon) / 2 - blankRight("mods/tc-docs/x.svg", windowIcon)
-        : TOP_IN,
+    const lastIn =
+        LINE -
+        (w?.buttons
+          ? (caption.size - windowIcon) / 2 + blankRight("mods/tc-docs/x.svg", windowIcon)
+          : (TALL - ICON) / 2 + blankRight("mods/tc-docs/message-area.svg", ICON)), // The still's button, with no window's own.
       right = (apart() ? FRAME : 0) + (compact ? 4 : lastIn);
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const allRoom = rowWidth - left - right - restore - captionWidth - STILL - 28;
