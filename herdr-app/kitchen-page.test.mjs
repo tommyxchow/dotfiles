@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { dirname, join } from "node:path";
 import { isLightCopy } from "./shared/markdown.js";
 import { decodePng, encodePng } from "./settle.mjs";
-import { touched } from "./kitchen-sink.mjs";
+import { inWindows, touched } from "./kitchen-sink.mjs";
 import {
   alike,
   isSaid,
@@ -325,4 +325,17 @@ test("a page that can't tell what's new says so in the doc, since Docs shows not
   });
   assert.equal(status, 1);
   assert.match(readFileSync(placesIn(dir, env.XDG_STATE_HOME).doc, "utf8"), /^A newer one couldn't be drawn: .*JSON/m);
+});
+
+test("a run draws the big pages in windows of their own, as GitHub's computers have them", () => {
+  assert.deepEqual(inWindows(["sidebar", "home-page", "docs-page", "buttons", "colors"]), [
+    ["sidebar"],
+    ["home-page"],
+    ["docs-page"],
+    ["buttons", "colors"],
+  ]);
+  const flow = readFileSync(join(import.meta.dirname, "../.github/workflows/empty-room.yml"), "utf8"),
+    onGitHub = [...flow.matchAll(/sections: ([\w -]+) \}/g)].map(([, its]) => its.split(" "));
+  assert.ok(onGitHub.length > 5);
+  for (const its of onGitHub) assert.deepEqual(inWindows(its), [its]);
 });

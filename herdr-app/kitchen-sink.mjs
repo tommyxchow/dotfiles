@@ -7,7 +7,7 @@
 // facts, like sidebar or changes-page. With none it draws the ones this branch's changes touch, and with `all` every one, for a change to
 // what everything is drawn with. The sheets go to ~/.local/state/herdr-photos/<checkout>/kitchen-sink/, in place of the last
 // run's, each small enough to be seen at full size, and it prints which parts changed since the last run. It opens a private window out of
-// sight (try.sh) and closes it. On a Mac that shows meanwhile. With --keep the window stays for the next run, which then takes half as
+// sight (try.sh) and closes it, one after another for the big pages, since a window's memory doesn't hold them all. On a Mac that shows meanwhile. With --keep the last window stays for the next run of a few parts, which then takes half as
 // long. The first run without it closes it. --theme draws one of ours in place of the Tidy that's as dark or light, with its sheets
 // in a folder of their own, like kitchen-sink-oled. --dark leaves light out, for the rounds before the last look. It fails for a part that doesn't draw, and with --check for room that's
 // uneven (parts/room.mjs), as GitHub runs it (.github/workflows/empty-room.yml). What else it finds is printed, for you to judge.
@@ -74,6 +74,21 @@ const THEMES = ["dark", "light"],
   MANY = 24; // Past this, which parts changed says nothing.
 
 // ---- the window's own copy of our code
+
+// What one window draws. Herdr gives the panels of a window one fixed amount of memory, and our pages fill it: with all of them in one, those after
+// it's full never opened. What isn't here is small, and goes together. GitHub has each of these on a computer of its own (empty-room.yml).
+const WINDOWS = [
+  ["sidebar"],
+  ["home-page"],
+  ["docs-page"],
+  ["activity-page", "files-page", "search-tabs", "over-page"],
+  ["changes-page"],
+  ["analytics-page"],
+];
+export const inWindows = (sections) =>
+  [...WINDOWS, null]
+    .map((some) => sections.filter((id) => (some ? some.includes(id) : !WINDOWS.flat().includes(id))))
+    .filter((some) => some.length);
 
 // Each file's Herdr is a made-up one whose kit says where icons are (parts/tc-parts/sink-*.js), and a page of ours uses the one copy of what's shared.
 const JS = /\.js$/;
@@ -237,16 +252,33 @@ function enlarge(it, from, to) {
 }
 // ---- the run
 
+const SIGNALS = ["SIGINT", "SIGTERM"];
+
 // With `forPage` it only photographs, and gives back { parts, order, errors } for the page.
 const workOf = () =>
     slash(join(realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"), `herdr-sink-${checkout}`)),
   lockOf = () => `${workOf()}.pid`;
-async function main(asked, { keep = false, check = false, forPage = false, dark = false, named = null } = {}) {
-  const known = ["sections.js", "pages.js"].flatMap((name) =>
-      [...readFileSync(join(here, "parts/tc-parts", name), "utf8").matchAll(/^  id: "(.+)",$/gm)].map(([, id]) => id),
-    ),
+const knownSections = () =>
+  ["sections.js", "pages.js"].flatMap((name) =>
+    [...readFileSync(join(here, "parts/tc-parts", name), "utf8").matchAll(/^  id: "(.+)",$/gm)].map(([, id]) => id),
+  );
+async function main(asked, { keep = false, ...how } = {}) {
+  const known = knownSections(),
     odd = asked.filter((id) => !known.includes(id));
   if (odd.length) throw new Error(`no section is called ${odd.join(" or ")}. There are ${known.join(", ")}`);
+  const windows = inWindows(asked.length ? asked : known),
+    came = [];
+  for (const [i, its] of windows.entries())
+    came.push(
+      await drawn(its, { ...how, keep: keep && i === windows.length - 1, adds: i > 0, alone: windows.length === 1 }),
+    );
+  return how.forPage
+    ? { order: came[0].order, parts: came.flatMap(({ parts }) => parts), errors: came.flatMap(({ errors }) => errors) }
+    : Math.max(...came);
+}
+// Draws these in one window. With `adds` its sheets go beside the last one's, and only one that's `alone` goes on in a window that was kept, or
+// that would hold two windows' worth.
+async function drawn(asked, { keep, check = false, forPage = false, dark = false, named = null, adds, alone }) {
   const from = Date.now(),
     took = () => `${((Date.now() - from) / 1000).toFixed(1)}s`,
     say = (words) => process.env.SINK_TIMES && console.error(took(), words);
@@ -298,14 +330,15 @@ async function main(asked, { keep = false, check = false, forPage = false, dark 
     reader,
     isFine = false; // A window something went wrong in is no use to the next run.
   const shut = (keeps) =>
-    (closing ??= (keeps ? Promise.resolve(lending().letGo(dir)) : close()).finally(() =>
-      rmSync(lock, { force: true }),
-    ));
-  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => shut().finally(() => process.exit(130)));
+    (closing ??= // Given back here, since this program can go on to another window, and would wait for its own place.
+      (keeps ? Promise.resolve(lending().letGo(dir)) : close().finally(() => lending().give(dir, true))).finally(() =>
+        rmSync(lock, { force: true }),
+      ));
+  const stopped = () => shut().finally(() => process.exit(130));
+  for (const signal of SIGNALS) process.once(signal, stopped);
   try {
     const stamp = Date.now(),
-      isAll = !asked.length || known.every((id) => asked.includes(id)),
-      isUp = !isAll && existsSync(app) && sameStill(app) && answers(); // Everything fits once in what a window may keep in memory, and not three times.
+      isUp = alone && existsSync(app) && sameStill(app) && answers();
     let waited = false;
     while (isUp && lending().hold(dir, process.pid) === "wait") {
       waited = true; // It's on its way out.
@@ -461,11 +494,12 @@ async function main(asked, { keep = false, check = false, forPage = false, dark 
     const out = `${state}/herdr-photos/${checkout}/kitchen-sink${named ? `-${slugOf(named)}` : ""}`,
       was = existsSync(`${out}/run.json`) ? JSON.parse(readFileSync(`${out}/run.json`, "utf8")) : { prints: {} },
       fresh = `${out}.new`,
-      prints = asked.length || dark ? { ...was.prints } : {}, // Light keeps its last ones for the next run that draws it.
+      prints = { ...was.prints }, // The others keep their last ones for the next run that draws them.
       changed = new Set(),
       names = [];
     rmSync(fresh, { recursive: true, force: true });
     mkdirSync(fresh, { recursive: true });
+    if (adds) for (const file of was.files ?? []) cpSync(`${out}/${file}`, `${fresh}/${file}`);
     for (const theme of looks)
       for (const [i, turn] of turns.entries()) {
         const photo = seen(photos[`${theme}-${i}`]);
@@ -488,7 +522,7 @@ async function main(asked, { keep = false, check = false, forPage = false, dark 
         }
       }
     say("cut");
-    const found = drawnTwice();
+    const found = adds ? [] : drawnTwice(); // It's of the icons' files, and not of what this window draws.
     for (const { tall, parts } of sheets)
       if (tall > first.height)
         found.push({ part: parts.at(-1).id, says: `is ${tall - first.height}px taller than this screen has room for` });
@@ -549,7 +583,14 @@ async function main(asked, { keep = false, check = false, forPage = false, dark 
       .sort((a, b) => (b.all ?? Infinity) - (a.all ?? Infinity) || 0);
     writeFileSync(
       `${fresh}/run.json`,
-      JSON.stringify({ at: Date.now(), prints, found, speed, errors, files: names.map(({ file }) => file) }),
+      JSON.stringify({
+        at: Date.now(),
+        prints,
+        found: [...((adds && was.found) || []), ...found],
+        speed: [...((adds && was.speed) || []), ...speed],
+        errors: [...((adds && was.errors) || []), ...errors],
+        files: [...((adds && was.files) || []), ...names.map(({ file }) => file)],
+      }),
     );
     rmSync(out, { recursive: true, force: true });
     renameSync(fresh, out);
@@ -589,6 +630,7 @@ async function main(asked, { keep = false, check = false, forPage = false, dark 
   } finally {
     reader?.end();
     await shut(keep && isFine);
+    for (const signal of SIGNALS) process.off(signal, stopped); // Or it would end the program before the next window is closed.
   }
 }
 // Reads the photos of each sheet while the next ones are taken (parts/ink-worker.mjs), one sheet after another.
