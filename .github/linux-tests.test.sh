@@ -73,8 +73,11 @@ echo 3.0.5 >"$tmp/newest"
 out=$(bash .github/linux-tests.sh here changed 2>&1)
 [ "$out" = "run-tests here: changed" ] || fail "with no such Linux the tests run here"
 
+export index="$tmp/my-index" pressed="$tmp/my-presses"
+touch "$index" "$pressed"
 echo 0 >"$tmp/github"
 out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = "github: changed" ] || fail "GitHub's pass is the answer, and nothing runs here"
+[ -f "$index" ] || fail "a GitHub run leaves an inherited index alone"
 grep -qE '^note tests [0-9]+$' "$tmp/noted" || fail "and how long it took is noted"
 out=$(bash .github/linux-tests.sh here changed 2>&1); [ "$out" = "run-tests here: changed" ] || fail "here sends nothing to GitHub"
 out=$(bash .github/linux-tests.sh shell 1/2 2>&1); [ "$out" = "run-tests here: shell 1/2" ] || fail "nor does a part"
@@ -115,10 +118,12 @@ out=$(bash .github/linux-tests.sh changed 2>&1) && grep -q "couldn't get them" <
 rm "$tmp/github" "$tmp/types" "$tmp/types-end" herdr-app/tsconfig.json .github/type-check.sh
 # Stopped by its own id, as a session's stop does.
 echo 0 >"$tmp/github"; : >"$tmp/hangs"
+touch "$index"
 bash .github/linux-tests.sh changed >/dev/null 2>&1 &
 stops=$!
 for _ in $(seq 200); do [ ! -e "$tmp/pressing" ] || break; sleep 0.1; done; kill -TERM "$stops"; wait "$stops"
 out=$(cat "$tmp/stopped" 2>&1); [ "$out" = true ] || fail "a stop has the presses close their window"
+[ -f "$index" ] || fail "a stopped run leaves an inherited index alone"
 rm -f "$tmp/github" "$tmp/hangs" "$tmp/pressing" "$tmp/stopped"
 
 # Making it, beside a Linux of the user's own.
@@ -178,6 +183,7 @@ out=$(git status --porcelain); [ "$out" = "$before" ] || fail "and the checkout 
 
 echo 1 >"$tmp/code-run"
 out=$(bash .github/linux-tests.sh here node 2>&1) && fail "a failing test fails the run"
+[ -f "$pressed" ] || fail "local tests leave an inherited presses file alone"
 rm "$tmp/code-run"
 
 # A week on, and the last try too.

@@ -110,7 +110,7 @@ case "$1" in
       # Random presses in a private window, for a committed change to a panel, while GitHub has the tests. It says nothing for any other.
       pressed=
       if [ "$1" = changed ] && pressed=$(mktemp); then
-        trap 'rm -f "$pressed" "$pressed".* "$index"' EXIT
+        trap 'rm -f "$pressed" "$pressed".{stop,tested,code}' EXIT
         PRESSES_BESIDE=$(cygpath -m "$pressed" 2>/dev/null || echo "$pressed") node "$here/../herdr-app/presses.mjs" --push >"$pressed" 2>&1 &
         pressing=$!
         # A stop here closes its window too. By a file, since a kill from Git Bash ends it before it can.
@@ -149,7 +149,7 @@ start=$SECONDS
 
 # The checkout as one commit on top of HEAD, made beside the real index so nothing here changes.
 index=$(mktemp) || exit 1
-trap 'rm -f "$index" "$pressed"' EXIT
+trap 'rm -f "$index"' EXIT
 cp "$(git rev-parse --git-path index)" "$index"
 now=$(GIT_INDEX_FILE=$index bash -c 'git add -A && git write-tree') &&
   now=$(git -c user.name=tests -c user.email=tests@localhost commit-tree -p HEAD -m "the checkout as it is" "$now") || exit 1

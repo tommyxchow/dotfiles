@@ -45,7 +45,6 @@ user=${user:-me}
 if [ -z "${LINUX_TURN:-}" ]; then
   LINUX_TURN=taken exec /usr/bin/perl "$here/install-turn.pl" "$state/turn" 600 bash "$here/linux.sh" "$name"
 fi
-trap 'rm -f "$bundle"' EXIT
 
 id=$(id_of)
 if [ -n "$id" ]; then
@@ -81,6 +80,7 @@ as root tools "$(cat "$here/.bun-version")" || stop "its programs didn't all go 
 say "this repo and its installer"
 from=$(git -C "$here" remote get-url origin 2>/dev/null | sed -E 's#^(https?://)[^/@]*@#\1#')
 bundle=$(mktemp) || exit 1
+trap 'rm -f "$bundle"' EXIT
 git -C "$here" bundle create -q - HEAD >"$bundle" 2>/dev/null || stop "this repo couldn't be packed"
 to=/tmp/dotfiles-$$.bundle
 wsl -d "$name" -u "$user" --cd / -e sh -c 'umask 077; cat >"$0"' "$to" <"$bundle" && as "$user" dotfiles "$to" "$from" || stop "the installer in there failed, as it says above"

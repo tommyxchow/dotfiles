@@ -69,8 +69,11 @@ out=$(bash linux.sh box 2>&1) || fail "a second time works too"
 out=$(asked); grep -q -- "--install\|--unregister\|first" <<<"$out" && fail "and makes and removes nothing"
 grep -q "root tools" <<<"$out" || fail "but brings its programs up to date"
 
+export bundle="$tmp/my-bundle"
+touch "$bundle"
 echo "theirs {1-1}" >>"$tmp/names"
 out=$(bash linux.sh theirs 2>&1) && fail "one that somebody else made is refused"
+[ -f "$bundle" ] || fail "a refusal leaves an inherited bundle alone"
 out=$(asked); [ -z "$out" ] || fail "and nothing in it is touched"
 
 touch "$tmp/fails-first"
