@@ -14,7 +14,7 @@ import { askNumber } from "./activity.js";
 import { capital } from "./decision.js";
 import { isHow, isStatus, newsIn, sentences, shippedWords, subject } from "./gist.js";
 import { isByNumber, standsAlone } from "./stands-alone.js";
-import { plain } from "./markdown.js";
+import { literalHeading, plain } from "./markdown.js";
 import { ASKED, ELSE, PLACES, pickedOf, resultOf, shipFor, shippedAs, under } from "./stories.js";
 import { areaName } from "./shipped.js";
 import { bare, changeIn } from "./titles.js";
@@ -522,7 +522,7 @@ export function dayText({ groups, more }, { literal, address }) {
   return groups
     .map(({ name, lines }) =>
       [
-        name && `### ${literal(name)}`,
+        name && `### ${literalHeading(name)}`,
         lines
           .map(({ title, says, note, asked, link, web }) => {
             const to = web ?? link,

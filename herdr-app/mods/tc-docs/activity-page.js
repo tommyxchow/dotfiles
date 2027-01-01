@@ -998,7 +998,7 @@ export class ActivityPage {
     this.wanted = this.scrollTo = this.aim = this.anchor = null;
     this.visit = null;
     this.pointed = false;
-    if (this.calendar.dates.open) this.calendar.dates.setOpen(false, cx);
+    for (const menu of [this.calendar.dates, this.calendar.recap]) if (menu.open) menu.setOpen(false, cx);
     this.views.leave(cx);
   }
 

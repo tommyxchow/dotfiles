@@ -66,6 +66,7 @@ When Tommy says how something should look or feel from now on, or picks between 
 | A doc, its comments, its pictures | `tc-docs/docs.js`, `shared/page.js`, `tc-docs/comments.js` | `docs.md` |
 | Today, the front page | `tc-docs/today-front.js`, its chart in `tc-docs/day-chart.js`, the hours in `shared/day-hours.js`, its cards in `shared/recap.js`, its facts in `shared/day-told.js`, what comes next in `shared/schedule.js`, and its order and sizes in `shared/plan-order.js` | `docs.md`, "The doc called Today" |
 | Activity: a day, the week, the month | `tc-docs/activity-page.js`, `tc-docs/activity-calendar.js` | `activity.md`, "The day, the week and the month" |
+| A recap of any days: its menu and its page | `tc-docs/activity-recap.js`, `tc-docs/range-front.js`, its words in `shared/range-told.js` and `shared/range-text.js` | `activity.md`, "The day, the week and the month" |
 | An entry of Activity, the headline on it | `shared/gist-view.js`, `shared/gist.js` | `activity.md`, "An entry" |
 | Analytics, a chart | `tc-docs/analytics-page.js`, `shared/charts.js` | `activity.md`, "Analytics" |
 | Changes, Files, code | `tc-changes/reader-view.js`, `tc-files/code-view.js` | `changes.md` |

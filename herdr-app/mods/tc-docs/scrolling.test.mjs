@@ -217,6 +217,20 @@ test("a link into a doc that takes long to measure waits for that, and gets to i
   assert.equal(page.scroll().y, page.top(page.piece("Part 380")));
 });
 
+test("a link to a section near the top of a very long doc gets there before the rest is measured", async () => {
+  const page = await open(400),
+    first = "part-0";
+  await page.run(3);
+  page.docs.arriving = { section: `#${first}`, until: clock + 300 };
+  page.cx.notify();
+  for (let i = 0; i < 40 && page.docs.arriving; i++) await page.run(1);
+  assert.equal(page.docs.arriving, null);
+  assert.equal(page.docs.measured(page.docs.doc()), false, "most of it isn't measured yet");
+  await page.measured();
+  await page.run(200);
+  assert.equal(page.scroll().y, page.top(page.piece("Part 0")));
+});
+
 test("someone who scrolls while a link still waits stays where they are", async () => {
   const page = await open(400);
   await linked(page);

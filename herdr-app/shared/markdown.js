@@ -38,6 +38,9 @@ export const withCode = (written) => (/`/.test(written) && /["']/.test(written) 
 
 // Plain words as Markdown that draws them unchanged.
 export const literal = (s) => s.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+// The same for a heading, whose words the outline shows as they're written, so only what would be a mark there gets one: not the _ in a_b or the & in R&D.
+export const literalHeading = (s) =>
+  s.replace(/[\\`*[\]<>~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|&(?=#?\w+;)/gu, "\\$&");
 
 export const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
