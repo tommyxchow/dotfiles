@@ -1,9 +1,10 @@
 // Run: node --test herdr-app/test/room.test.mjs
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
+import { until } from "./patience.mjs";
 import { Room } from "./room.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 
@@ -24,12 +25,25 @@ const computer = (free) => {
     });
     one.file = join(dir, `${++came}-${process.pid}.in`);
     one.isIn = false;
-    one.done = one.enter(need, { look: 5, ...more }).then(() => (one.isIn = true));
+    // Each turn either admits this job or appends a line to its own wait log.
+    const waited = more?.waited ?? `${one.file}.waited`,
+      size = () => statSync(waited, { throwIfNoEntry: false })?.size ?? 0;
+    one.checked = () => {
+      const before = size();
+      return until(() => one.isIn || size() > before, `${basename(one.file)} to enter or report another wait`);
+    };
+    one.done = one.enter(need, { look: 5, waited, ...more }).then(() => (one.isIn = true));
     return one;
   };
   return it;
 };
-const looks = () => new Promise((done) => setTimeout(done, 100));
+// Move the queue's clock only after it has observed the previous change. The
+// shared until() keeps its real clock even while this one stands still.
+function clock(t) {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  return (ms) => (now += ms);
+}
 
 test("a test waits while the ones inside may still take the memory, and goes in once they have left", async () => {
   const pc = computer(6 * GB),
@@ -37,7 +51,7 @@ test("a test waits while the ones inside may still take the memory, and goes in 
   await first.done;
   const waited = join(pc.dir, "waited"),
     second = pc.comes(2 * GB, { name: "big.test.mjs", waited });
-  await looks();
+  await second.checked();
   assert.equal(second.isIn, false);
   assert.deepEqual(pc.said, ["big.test.mjs waits for room: other tests have this computer's memory."]);
   assert.match(readFileSync(waited, "utf8"), /^\d{10}\n/);
@@ -62,43 +76,57 @@ test("they go in as they came, so a big one isn't passed by small ones for ever"
     first = pc.comes(1 * GB);
   await first.done;
   const big = pc.comes(3 * GB);
-  await looks();
+  await big.checked();
   const small = pc.comes(0.1 * GB);
-  await looks();
+  await small.checked();
   assert.deepEqual([big.isIn, small.isIn], [false, false]);
   pc.free = 9 * GB;
   await Promise.all([big.done, small.done]);
   for (const one of [first, big, small]) one.leave();
 });
 
-test("one runs however little is free, and one that waited for long goes in too", async () => {
-  const pc = computer(0),
+test("one runs however little is free, and one that waited for long goes in too", async (t) => {
+  const advance = clock(t),
+    pc = computer(0),
     first = pc.comes(2 * GB);
   await first.done;
   const second = pc.comes(2 * GB, { longest: 50 });
-  await second.done;
+  for (const step of [49, 1]) {
+    advance(step);
+    await second.checked();
+    assert.equal(second.isIn, false);
+  }
+  advance(1);
+  await second.checked();
+  assert.equal(second.isIn, true);
   for (const one of [first, second]) one.leave();
 });
 
-test("one in a line that moves goes on waiting, and only one that nothing moves for goes in anyway", async () => {
-  const pc = computer(4 * GB),
+test("one in a line that moves goes on waiting, and only one that nothing moves for goes in anyway", async (t) => {
+  const advance = clock(t),
+    pc = computer(4 * GB),
     first = pc.comes(3 * GB);
   await first.done;
-  const all = [first],
-    last = pc.comes(3 * GB, { longest: 1000 });
-  // Others that came before it leave and come, for longer than it would wait with nothing going on. Each step is far shorter than that, since one
-  // of 300 ms on a slow computer let it in (12/31).
+  const last = pc.comes(3 * GB, { longest: 1000 });
+  await last.checked();
   for (let i = 0; i < 14; i++) {
     const other = new Room(pc.dir, { free: async () => 0, has: () => 0, says() {} });
     other.file = join(pc.dir, `0${String(i).padStart(2, "0")}-${process.pid}.in`);
     other.need = GB;
     other.write(true);
-    await looks();
+    advance(100);
+    await last.checked();
+    assert.equal(last.isIn, false);
     other.leave();
   }
+  await last.checked();
+  advance(1000);
+  await last.checked();
   assert.equal(last.isIn, false);
-  await last.done;
-  for (const one of [...all, last]) one.leave();
+  advance(1);
+  await last.checked();
+  assert.equal(last.isIn, true);
+  for (const one of [first, last]) one.leave();
 });
 
 test("one that others took for gone while the computer slept is in line again", async () => {
@@ -106,27 +134,31 @@ test("one that others took for gone while the computer slept is in line again", 
     first = pc.comes(3 * GB);
   await first.done;
   const second = pc.comes(3 * GB);
-  await looks();
+  await second.checked();
   rmSync(second.file);
-  await looks();
+  await second.checked();
   assert.ok(readdirSync(pc.dir).includes(basename(second.file)));
   first.leave();
   await second.done;
   second.leave();
 });
 
-test("a line that waited out one that never ends goes in one by one, not all at once", async () => {
-  const pc = computer(0),
+test("a line that waited out one that never ends goes in one by one, not all at once", async (t) => {
+  const advance = clock(t),
+    pc = computer(0),
     first = pc.comes(1 * GB);
   await first.done;
   const line = [1, 2, 3].map(() => pc.comes(1 * GB, { longest: 300 }));
-  await line[0].done;
-  await looks();
-  assert.deepEqual(
-    line.map(({ isIn }) => isIn),
-    [true, false, false],
-  );
-  await Promise.all(line.map(({ done }) => done));
+  await Promise.all(line.map((one) => one.checked()));
+  for (const [i, next] of line.entries()) {
+    advance(301);
+    await next.checked();
+    await Promise.all(line.map((one) => one.checked()));
+    assert.deepEqual(
+      line.map(({ isIn }) => isIn),
+      line.map((_, index) => index <= i),
+    );
+  }
   for (const one of [first, ...line]) one.leave();
 });
 
@@ -195,13 +227,13 @@ test("while I'm at the computer only a few run at once, and all that fit once I'
   const suites = [1, 2].map(() => pc.comes(0.1 * GB, { cores: 2 }));
   await Promise.all(suites.map(({ done }) => done));
   suites.push(pc.comes(0.1 * GB, { cores: 2 }));
-  await looks();
+  await suites[2].checked();
   assert.equal(suites[2].isIn, false);
   assert.equal(pc.said.at(-1), "This test waits for room: I'm at this computer, and a few tests run already.");
   suites[0].leave();
   await suites[2].done; // The place of one that's over is the next one's.
   const other = pc.comes(0.1 * GB, { cores: 2 });
-  await looks();
+  await other.checked();
   assert.equal(other.isIn, false);
   assert.equal(pc.looks, 1, "one look at whether I'm there does for all of them");
   pc.there = false;
@@ -227,10 +259,10 @@ test("one started by a suite never waits behind a suite that waits for that one'
   const suites = [1, 2].map(() => pc.comes(0.1 * GB, { cores: 2 }));
   await Promise.all(suites.map(({ done }) => done));
   const next = pc.comes(0.1 * GB, { cores: 2 });
-  await looks();
+  await next.checked();
   assert.equal(next.isIn, false);
   const its = pc.comes(0.1 * GB, { cores: 0 });
-  await looks();
+  await its.checked();
   assert.deepEqual([its.isIn, next.isIn], [true, false]);
   for (const one of [its, ...suites]) one.leave();
   await next.done;
@@ -263,7 +295,7 @@ test("a suite keeps its place until its program ends, though it says nothing", a
   const old = Date.now() / 1000 - 5 * 60;
   utimesSync(kept, old, old);
   const next = pc.comes(0.1 * GB, { cores: 4 });
-  await looks();
+  await next.checked();
   assert.equal(next.isIn, false);
   const over = new Promise((done) => suite.once("exit", done));
   suite.kill("SIGKILL");
