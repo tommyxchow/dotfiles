@@ -22,13 +22,15 @@ import {
 } from "./last-key.mjs";
 import { begins } from "./your-words.mjs";
 
-const { SEED, RUNS = SEED ? 1 : 12 } = process.env,
+// FIRST is the seed to start from, which typed-through-2.test.mjs sets for the other half.
+const { SEED, FIRST = 1, RUNS = SEED ? 1 : 6 } = process.env,
   STOPS = Number(process.env.STOPS ?? 0),
   SAVED = STOPS ? 5000 : 3100, // A box keeps its words within a second of the last key, or two after the first where they go on, and later where a save was stopped.
   TEXT = "ship the new menu today and tell them about it after all of that is done ".repeat(99);
 
 rounds("what you type is kept once and whole, however often its box goes and comes back", {
-  from: Number(SEED ?? 1),
+  from: Number(SEED ?? FIRST),
+  grouped: true,
   runs: Number(RUNS),
   atOnce: 6, // Eight ended at 991 of the 1024 MB they may have, and on Windows some went over (12/31).
   begins: async (it) => {
