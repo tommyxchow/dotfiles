@@ -647,7 +647,7 @@ test("with no agent to receive the send, each session in the folder shows the co
 // The element that draws a state line's text, like "No uncommitted changes".
 const stateLine = (root, words) => findAll(root, (node) => style(node, "min_h") === 28 && text(node) === words)[0];
 
-test("a git error says what failed under a red sign, with why in gray, and tries again; a folder with no repo isn't an error", async () => {
+test("a git error says what failed under a red sign, with why in gray, and tries again", async () => {
   const panel = await panelOnRepo([]),
     asked = [];
   panel.error = "Error: fatal: unable to read index file";
@@ -661,10 +661,27 @@ test("a git error says what failed under a red sign, with why in gray, and tries
   assert.equal(findAll(line, (node) => style(node, "text_color") === theme().error).length, 1, "only its sign is red");
   find(panel.render(cx), "state-way").handlers.on_click({}, cx);
   assert.deepEqual(asked, [true]);
+});
 
-  panel.error = "This folder isn't in a Git repository, so it has no changes to show";
-  assert.equal(style(stateLine(panel.render(cx), panel.error), "text_color"), theme().muted);
-  assert.equal(find(panel.render(cx), "state-way"), null, "trying again finds the same");
+test("a folder with no repository, like the one that holds all projects, says so by its name and where the changes are", async () => {
+  const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]],
+    at = (address, cwd) => ({ address, state: "live", agent: "claude", cwd, name: address, status: "idle" }),
+    open = async (...terminals) => {
+      const panel = await panelOnRepo([], { terminals, localStorage: { roots: JSON.stringify(roots) } });
+      panel.pinned = "t1";
+      panel.context = { key: panel.key() };
+      panel.root = null;
+      panel.error = "no repository";
+      return panel.render(cx);
+    },
+    says = "repos isn't a Git repository, so it has no changes of its own. ";
+  const drawn = await open(at("t1", "C:/repos"), at("t2", "C:/repos/api")),
+    line = stateLine(drawn, `${says}To see a project's changes, pick one of its sessions in the menu above.`);
+  assert.equal(style(line, "text_color"), theme().muted);
+  assert.equal(find(drawn, "state-way"), null, "trying again finds the same");
+  assert.ok(
+    stateLine(await open(at("t1", "C:/repos")), `${says}Open a session in a project to see what changed there.`),
+  );
 });
 
 test("ticking Viewed opens the next file you haven't viewed, skipping ones you have", async () => {
