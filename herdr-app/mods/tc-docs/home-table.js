@@ -9,7 +9,7 @@ import { openDoc } from "./shared/open-page.js";
 import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { LEAD_TALL, ICON, TEXT, lookOf, shortCorner, WORDS_TALL } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, buttonSide, distance, lookOf, shortCorner, WORDS_TALL } from "./shared/look.js";
 import { lightsWords, lit } from "./shared/motion.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { sinceOf } from "./shared/steps-view.js";
@@ -21,8 +21,9 @@ import { agentProject, goTo, groupHeading, inGroups, pressable, section, stepBes
 import { LEAD, SMALL } from "./home-style.js";
 
 const TALL = 36,
+  HEADS = TALL, // So the line under the headings has as much room over it as under it.
   TALL_TWO = 50, // With the project under the name. Details have another line even when empty, so rows stay put.
-  GAP = 20;
+  GAP = distance.groups;
 const UNDER_AT = 620; // Less room than this, and what it's doing goes under its name.
 const SORT = "agents.sort";
 
@@ -82,7 +83,7 @@ const COLUMNS = [
     px: 150,
     grow: 1.4,
     from: 960,
-    lead: 16,
+    lead: distance.blocks,
     by: ({ doc }) => doc?.title?.toLowerCase() ?? null,
   },
 ];
@@ -159,10 +160,10 @@ const words = (t, id, says, { wide }, tip = cut(says, TEXT, wide)) =>
 const CELLS = {
   name: (t, row, column, { under, compact }) => {
     const { lead } = namesOf(row.name, row.id),
-      room = column.wide - ICON - 8;
+      room = column.wide - ICON - distance.next;
     return h_flex()
       .min_w(0)
-      .gap(8)
+      .gap(distance.next) // As in every list of the page. An animal is wider than an icon.
       .items_start()
       .child(
         h_flex()
@@ -179,7 +180,6 @@ const CELLS = {
             h_flex()
               .min_w(0)
               .h(20)
-              .gap(6)
               .items_start()
               .child(
                 div()
@@ -214,10 +214,10 @@ const CELLS = {
     const name = stepBesideState(row),
       loud = row.state === "blocked" || row.state === "wrong",
       says = stateName(row.state) ?? "",
-      step = name && textPx(`${says}  ${name}`, TEXT) <= column.wide - ICON - 6 ? name : "";
+      step = name && textPx(`${says}  ${name}`, TEXT) <= column.wide - ICON - distance.icon ? name : "";
     return h_flex()
       .min_w(0)
-      .gap(6)
+      .gap(distance.icon)
       .items_center()
       .child(
         h_flex()
@@ -227,11 +227,19 @@ const CELLS = {
           .children(turned ? [] : [stateMark(t, row.state, true)].filter(Boolean)),
       )
       .child(
-        words(t, `step-${row.id}`, says, { wide: column.wide - ICON - 6 }).text_color(
+        words(t, `step-${row.id}`, says, { wide: column.wide - ICON - distance.icon }).text_color(
           loud ? stateWords(t, row.state) : row.state === "idle" ? lookOf(t).faint : t.muted,
         ),
       )
-      .when(Boolean(step), (el) => el.child(div().flex_none().text_color(t.dim).child(step)));
+      .when(Boolean(step), (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .pl(distance.next - distance.icon)
+            .text_color(t.dim)
+            .child(step),
+        ),
+      );
   },
   time: (t, row, _column, { now }) => {
     const spent = spentOf(row, now);
@@ -277,7 +285,7 @@ const CELLS = {
 function headings(t, columns, sort, pick) {
   return h_flex()
     .gap(GAP)
-    .h(28)
+    .h(HEADS)
     .items_center()
     .children(
       columns.map((column) => {
@@ -294,9 +302,9 @@ function headings(t, columns, sort, pick) {
         return cell(column).child(
           lit(t, `agents-sort-${id}`, h_flex(), { radius: shortCorner(t, 24) })
             .h(24)
-            .mx(-6)
-            .px(6)
-            .gap(3)
+            .mx(-buttonSide.short)
+            .px(buttonSide.short)
+            .gap(distance.near)
             .items_center()
             .cursor_pointer()
             .text_size(SMALL)
@@ -310,15 +318,15 @@ function headings(t, columns, sort, pick) {
     );
 }
 
-// Where the page turns the ring of each row at work, from the corner of the table. Over the rows are the headings, 28 high, a group by its project
-// takes 36 (20 and its room), and a row is 1 more than `high` for the rule over it.
+// Where the page turns the ring of each row at work, from the corner of the table. Over the rows are the headings, a group by its project
+// takes 20 and its room, and a row is 1 more than `high` for the rule over it.
 function turningIn(groups, byProject, columns, high) {
   const at = columns.findIndex(({ id }) => id === "step"),
     x = columns.slice(0, at).reduce((sum, { wide }) => sum + wide + GAP, 0) + ICON / 2,
     spots = [];
-  let top = 28;
+  let top = HEADS;
   for (const group of groups) {
-    if (byProject) top += 36;
+    if (byProject) top += 20 + distance.blocks + distance.near;
     for (const agent of group.agents) {
       if (agent.state === "working") spots.push({ key: `work-${agent.address}`, x, y: top + 1 + high / 2 });
       top += 1 + high;
@@ -353,7 +361,7 @@ export function table(t, view) {
       .child(headings(t, columns, sort, pick))
       .children(
         groups.flatMap((group) => [
-          ...(view.byProject ? [groupHeading(t, group).mt(12).mb(4)] : []),
+          ...(view.byProject ? [groupHeading(t, group).mt(distance.blocks).mb(distance.near)] : []),
           ...group.agents.map((agent) => {
             const row = { ...agent, id: agent.address },
               says = clicks.says(row.id) ?? doing(row),

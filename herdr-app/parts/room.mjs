@@ -171,7 +171,6 @@ export const LEFT = [
   },
   { kind: "box", id: /^asked-\d+$/, by: 3, why: "an opened request on Home, 10 over and 13 under" },
   { kind: "between", id: /^line$/, by: 7, why: "the lines of an opened request on Home, 19 and 26 apart" },
-  { kind: "line", id: /^section-table$/, by: 4, why: "the head of the Agents table, 10 over its line and 14 under it" },
   {
     kind: "upright",
     id: /^pile-shape$/,

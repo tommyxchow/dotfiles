@@ -13,14 +13,14 @@ import { rowAnimal } from "./shared/plays.js";
 import { here, leftOut, placeOf, projectIn } from "./shared/projects.js";
 import { NAME_GAP, named, programAt } from "./shared/session-line.js";
 import { keptForDay, shippedOn } from "./shared/shipped.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, distance } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { nameOf } from "./shared/titles.js";
 import { cloudAgents, cloudDoing, homeOf, opensIt } from "./home-cloud.js";
 import { LINE, LINE_PAD, goTo, heading, line, pressable, rows, section } from "./home-parts.js";
 
 // From an icon to the name after it, as in Steps and the table, so every name on the page starts in one column.
-const NAME_AT = 8;
+const NAME_AT = distance.next;
 
 export function hqRow({ hq }) {
   if (!hq) return null;
@@ -47,7 +47,7 @@ export function background({ running, usual }) {
           return h_flex()
             .h(LINE)
             .items_center()
-            .gap(10)
+            .gap(distance.next)
             .child(
               div()
                 .min_w(0)
@@ -150,7 +150,7 @@ export function finished({ ended, team, jobs, cloud, terminalNames, crew, runnin
     };
     return section(
       "finished",
-      pressable(t, FOLD, h_flex().items_center().gap(6), toggle)
+      pressable(t, FOLD, h_flex().items_center().gap(distance.icon), toggle)
         .child(foldArrow(t, FOLD, fold.open))
         .child(heading(t, "finished", "Finished today", done.length)),
       ...t.motion.folded(FOLD, fold.open, () => [
@@ -162,8 +162,9 @@ export function finished({ ended, team, jobs, cloud, terminalNames, crew, runnin
               words = ship?.words || last.title,
               row = ship
                 ? line(t, id, () => openActivity(`shipped/${ship.entry.id}`))
-                : h_flex().h(LINE).items_center().gap(10);
+                : h_flex().h(LINE).items_center();
             return row
+              .gap(distance.next)
               .map(tipOn(t, id, [name, words].filter(Boolean).join(": "), { cut: TEXT }))
               .child(
                 h_flex()

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
+import { distance } from "../../shared/look.js";
 
 const { columnsIn, pressed, sortOf, sorted, spentOf } = await loadMod("tc-docs/home-table.js");
 const NOW = new Date(2026, 11, 24, 15).getTime(),
@@ -55,7 +56,7 @@ test("the columns fill the page's width and never pass it, with fewer of them th
   let last = 0;
   for (let room = 300; room <= 1400; room += 7) {
     const columns = columnsIn(room),
-      all = columns.reduce((sum, { wide }) => sum + wide, 0) + 20 * (columns.length - 1);
+      all = columns.reduce((sum, { wide }) => sum + wide, 0) + distance.groups * (columns.length - 1);
     assert.ok(all <= room || room < 400, `${all} in ${room}`);
     assert.ok(all > room - 8 || columns.length < 5, `${all} in ${room}`);
     assert.ok(columns.length >= last);

@@ -7,7 +7,7 @@ import { figuresPx, lineCounts } from "./shared/figures.js";
 import { clock, pullAge, pullDates } from "./shared/format.js";
 import { hueIn } from "./shared/agent-card.js";
 import { textPx } from "./shared/lines.js";
-import { LEAD_TALL, ICON, ROW, TEXT, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, distance, textStyle } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { stateName, stateWords } from "./shared/work-states.js";
 import { called } from "./shared/session-name.js";
@@ -74,14 +74,14 @@ function failed(t, row, clicks, cards) {
   })
     .map(failureMenu(t, failure, leaving, row.repo))
     .h(ROW)
-    .gap(8)
+    .gap(distance.next)
     .items_center()
     .child(icon(row.icon, has.on ? t.dim : hueIn(t, "wrong")))
     .child(
       h_flex()
         .flex_1()
         .min_w(0)
-        .gap(8)
+        .gap(distance.next)
         .items_baseline()
         .child(
           div()
@@ -134,9 +134,9 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
     const whole = said(byline(row.by)),
       left =
         room -
-        2 * (ICON + 8) -
+        2 * (ICON + distance.next) -
         textPx(row.name, LEAD * MEDIUM) -
-        8 -
+        distance.next -
         (counts ? figuresPx(`${counts.added ?? ""}${counts.removed ?? ""}`, TEXT) + 10 : 0);
     const short = !clicked && namedPx(whole, whoAre(row.by)) > left && shareline(row.by),
       stands = clicked ?? (short ? said(short) : whole);
@@ -152,7 +152,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
       .when(code, (e) => e.map(changeMenu(row)))
       .when(Boolean(row.repo), (e) => e.map(pullMenu(row)))
       .h(ROW)
-      .gap(8)
+      .gap(distance.next)
       .items_center()
       .child(
         div()
@@ -165,7 +165,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
         h_flex()
           .flex_1()
           .min_w(0)
-          .gap(8)
+          .gap(distance.next)
           .items_baseline()
           .child(
             div()
@@ -214,11 +214,11 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
     return section(
       "loose",
       h_flex()
-        .gap(20)
+        .gap(distance.groups)
         .items_center()
         .child(heading(t, groups[0].id, groups[0].name, null, null, groups[0].says))
         .child(
-          line(all[0], at.main - textPx(groups[0].name, LEAD * MEDIUM) - 20)
+          line(all[0], at.main - textPx(groups[0].name, LEAD * MEDIUM) - distance.groups)
             .flex_1()
             .min_w(0),
         ),

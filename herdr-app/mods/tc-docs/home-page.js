@@ -72,7 +72,17 @@ import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
-import { LINE_HIGH, LINE_TALL, ROW, TEXT, headlineLine, onLane, textStyle } from "./shared/look.js";
+import {
+  buttonSide,
+  distance,
+  LINE_HIGH,
+  LINE_TALL,
+  ROW,
+  TEXT,
+  headlineLine,
+  onLane,
+  textStyle,
+} from "./shared/look.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -1244,8 +1254,11 @@ export class HomePage {
       away = elsewhere(stuck, agentProject);
     const head = (t) => {
       const mine = this.within(t, view); // Its presses draw the page, where its own `cx` would draw the heading alone.
-      const both = textPx("Agents", at.headline) + 24 + (any ? byProjectPx() : textPx(START, TEXT) + 20),
-        fits = both + 18 + textPx(stands, LEAD) <= room,
+      const both =
+          textPx("Agents", at.headline) +
+          distance.groups +
+          (any ? byProjectPx() : textPx(START, TEXT) + 2 * buttonSide.words),
+        fits = both + distance.groups + textPx(stands, LEAD) <= room,
         beside = this.rest.keep("agents-beside", fits, room),
         line =
           stands &&
@@ -1265,29 +1278,28 @@ export class HomePage {
           .child("Agents"),
         pick = h_flex()
           .items_center()
-          .gap(12)
           .flex_none()
           .child(any ? projectButton(t, mine).mr(-PROJECT_PAD) : startButton(t)),
         says = line ? [line] : [],
-        across = () => h_flex().gap(24).items_center().justify_between();
+        across = () => h_flex().gap(distance.groups).items_center().justify_between();
       // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
       return beside
         ? across()
             .child(
               h_flex()
                 .items_baseline()
-                .gap(18)
+                .gap(distance.groups)
                 .min_w(0)
                 .child(name)
                 .children(says.map((el) => onHeadline(el, at.headline))),
             )
             .child(pick)
         : both <= room
-          ? v_flex().gap(4).child(across().child(name).child(pick)).children(says)
+          ? v_flex().gap(distance.near).child(across().child(name).child(pick)).children(says)
           : v_flex()
-              .gap(12)
+              .gap(distance.blocks)
               .items_start()
-              .child(v_flex().gap(4).min_w(0).child(name).children(says))
+              .child(v_flex().gap(distance.near).min_w(0).child(name).children(says))
               .child(
                 pick
                   .flex_wrap()
@@ -1300,7 +1312,7 @@ export class HomePage {
       // The agents have their rings turned over them, by the box that's as wide as they are.
       return el && part === table ? this.turns.over(t, part.name, el) : el;
     };
-    const apart = at.short ? 12 : 20,
+    const apart = at.short ? distance.blocks : distance.groups,
       named = [hqRow, table, background, cloudRows, finished],
       // What's over the agents is measured as one, which says where they start.
       [hq, drawn, ...rest] = named.map(draw),
@@ -1332,8 +1344,8 @@ export class HomePage {
     const column = (...children) => v_flex().w(room).flex_none().children(children.filter(Boolean)),
       // While the bars are up they stand for HQ's row too.
       waits = Boolean(waiting.wait && !waiting.wait.over),
-      over = column(v_flex().gap(apart).pb(apart).children(top), !waits && hq && v_flex().pb(SECTION).child(hq)),
-      lower = column(waits && hq, drawn, ...below).gap(SECTION);
+      over = column(v_flex().gap(apart).pb(apart).children(top), !waits && hq && v_flex().pb(apart).child(hq)),
+      lower = column(waits && hq, drawn, ...below).gap(distance.sections);
     return v_flex()
       .w(room)
       .flex_none()
