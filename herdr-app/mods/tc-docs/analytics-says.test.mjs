@@ -293,10 +293,10 @@ test("what to change next is said only when a kind beside the work grew a lot or
   );
   assert.equal(
     next([
-      ["workers", 0.83, 0.9],
-      ["hq", 0.17, 0.1],
+      ["workers", 0.76, 0.88],
+      ["hq", 0.24, 0.12],
     ]),
-    "To change next: have HQ wake up less often, since it went from 10% to 17%.",
+    "To change next: have HQ wake up less often and start a fresh chat sooner, since it went from 12% to 24%.",
   );
   assert.match(
     next([

@@ -116,8 +116,8 @@ export const WORK = {
   workers: { name: "Workers" },
   reviews: { name: "Reviews", next: "have small fixes reviewed together" },
   helpers: { name: "Other helpers", next: "have sessions look small things up themselves, with no helper" },
-  // Its usage goes by how many answers it gives. One in a long chat costs no more than one in a fresh chat.
-  hq: { name: "HQ", next: "have HQ wake up less often" },
+  // Each time it wakes it reads its whole chat again, and a long one is also saved anew each time it's shortened.
+  hq: { name: "HQ", next: "have HQ wake up less often and start a fresh chat sooner" },
   own: { name: "Your chats" },
 };
 // `now` is when it's looked at, which can be days after an old count.
@@ -144,7 +144,7 @@ export function workNote({ share, was }, span, isShort = false) {
   if (!was) return `none last ${periodOf(span)}`;
   return `${share > was ? "up" : "down"} from ${percent(was)}`;
 }
-// From here on a kind grew by enough to say so: in two weeks of real use most moved by up to 6 points, and the jumps worth a look by 8 to 13.
+// From here on a kind grew by enough to say so, more than one moves from week to week by itself.
 // Under so many days with any usage it's chance.
 const GREW = 0.07,
   DAYS_LEAST = 3;
