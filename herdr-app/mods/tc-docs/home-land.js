@@ -1,6 +1,7 @@
 // The land the agents stand in on Home (home-agents.js): one open meadow with the light, the colors and the blocks of the sidebar's hills. It has one horizon, with the
 // hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. It ends on the column's own
-// edges with a card's corners at its foot. Only the sky goes into the page, at its top.
+// edges with a card's corners at its foot. Only the sky goes into the page, at its top, and on Home the hills and the city go into that sky at both ends, or they'd
+// look cut off where the sky goes on.
 // Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. Trees, stones and poppies
 // stand where there's room for them (`growsAt`). All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, and none of it moves.
 
@@ -11,10 +12,11 @@ import { waterOf } from "./shared/animals.js";
 import { chance } from "./home-sky.js";
 import { GROWS, LAND_PICTURES, PONDS, farIn, landsOf, lightAt, pathAt } from "./shared/sky.js";
 
-const { wide: WIDE, view: VIEW, meadow: MEADOW, city: CITY } = LAND_PICTURES,
+const { wide: WIDE, view: VIEW, meadow: MEADOW } = LAND_PICTURES,
   CELL = 2;
 const SOFT = 28, // How far down the sky comes out of the page where a short one has no room for all of it.
   SOLID = 10, // How far over the first row's foot the meadow is solid all along.
+  ENDING = { wide: 8, count: 8 }, // The strips in which the hills go into the sky at each end, so many px wide and so many of them.
   SHADE = 28, // How wide the shadow under one is.
   STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
   FLOATS = 10;
@@ -39,14 +41,14 @@ export function markIn({ id, x, w }) {
 }
 // The lights whose pictures show, and how much of each. It's always day on a light window.
 const lightsOf = (t, now) => /** @type {[string, number][]} */ (isDark(t) ? landsOf(lightAt(now)) : [["light", 1]]);
-// One pond, by the middle and the feet of whoever it's for.
+// One pond, by the middle and the feet of whoever it's for. It's on whole pixels, or a picture is blurred and has a faint line at its side.
 const pond = (lights, which, { x, feet }) => {
   const { wide, right, up, down } = PONDS[which];
   return lights.map(([light, part]) =>
     image(`mods/tc-docs/pond-${which}-${light}.png`)
       .absolute()
-      .left(x + CELL * right - (CELL * wide) / 2)
-      .top(feet - CELL * up)
+      .left(Math.round(x + CELL * right - (CELL * wide) / 2))
+      .top(Math.round(feet - CELL * up))
       .w(CELL * wide)
       .h(CELL * (up + down))
       .opacity(part),
@@ -63,8 +65,6 @@ export function ponds(t, all, now = Date.now()) {
 }
 // Where the light moves on each pond, from its middle and its feet: over water nobody is in.
 export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
-// Whether what ends at `x` in the first row is over San Francisco, whose lights are too much to read a word on.
-export const isOverCity = (x, room) => x > room - CELL * CITY;
 // Where something grows on the meadow, as { kind, x, top, w, h }: one in each patch of it where no box of `taken` is, and none stands on the path, though a crown may hide
 // where it bends further off. Each is by its patch alone,
 // counted from the right end and the first row's foot, so somebody who comes takes away what stood there and moves nothing else.
@@ -197,13 +197,36 @@ function groundsOf(first, tall, from = -Infinity) {
   }
   return all;
 }
+// The hills `room` px wide, as strips beside one another, the first and last ones with less of the picture in them.
+function hillsIn(lights, room, top, high, tall) {
+  const { wide, count } = ENDING,
+    ends = wide * count,
+    strip = (left, w, part) =>
+      div()
+        .absolute()
+        .left(left)
+        .top(0)
+        .w(w)
+        .h(high)
+        .overflow_hidden()
+        .opacity(part)
+        .children(drawnIn(lights, room - left, "hills", top, tall)),
+    parts = Array.from({ length: count }, (_, i) => {
+      const part = (i + 0.5) / count;
+      return part * part * (3 - 2 * part);
+    });
+  return [
+    ...parts.map((part, i) => strip(wide * i, wide, part)),
+    strip(ends, room - 2 * ends, 1),
+    ...parts.toReversed().map((part, i) => strip(room - ends + wide * i, wide, part)),
+  ];
+}
 // The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its feet stand.
 // With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
 export function land(t, rows, steps, { room, tall, shades = [], open = false, now = Date.now() }) {
   const dark = isDark(t),
     lights = lightsOf(t, now),
     first = rows[0].foot;
-  const drawn = (name, top, { up, down = 0 }) => drawnIn(lights, room, name, top, CELL * (up + down));
   const mark = (step, foot) => {
     const { id, x, w } = step,
       { wide, high, isWater } = MARKS[id],
@@ -222,7 +245,11 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
   const over = first - CELL * VIEW.up;
   return [
     // It's behind the meadow, and ends before the ground there is see-through.
-    piece("crew-view", 0, first - SOLID).children(drawn(open ? "hills" : "view", over, VIEW)),
+    piece("crew-view", 0, first - SOLID).children(
+      open
+        ? hillsIn(lights, room, over, first - SOLID, CELL * VIEW.up)
+        : drawnIn(lights, room, "view", over, CELL * VIEW.up),
+    ),
     ...(over < 0 && !open
       ? [
           piece("crew-view-top", 0, SOFT).child(

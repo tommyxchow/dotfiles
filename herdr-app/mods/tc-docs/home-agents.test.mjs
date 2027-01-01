@@ -358,12 +358,15 @@ test("the name of a step with nobody is over what it's known by, the boat too, a
   assert.ok(Math.abs(style(shipped, "left") + 16 - style(water, "left")) <= 24, `${style(shipped, "left")}`);
 });
 
-test("a step's name has a backing where it stands over San Francisco's lights, and only there", async () => {
-  const page = await home([agent("nav")], { width: 1119 }),
-    backed = ["plan", "build", "review", "uat", "to-ship", "shipped"].filter((id) =>
-      style(find(page.draw(), `crew-step-${id}`), "bg"),
-    );
-  assert.ok(backed.includes("shipped") && !backed.includes("plan") && !backed.includes("build"), backed.join(" "));
+test("every step's name on the sky has a backing, or it's lost at dusk, and none on the grass has", async () => {
+  const page = await home(crowd(12), { width: 900 }),
+    steps = findAll(page.draw(), (n) => /^crew-step-/.test(n.elementId ?? "")),
+    first = Math.min(...steps.map((n) => style(n, "top")));
+  assert.ok(
+    steps.some((n) => style(n, "top") > first),
+    "there's a second row",
+  );
+  for (const n of steps) assert.equal(Boolean(style(n, "bg")), style(n, "top") === first, n.elementId);
 });
 
 const pictures = (root) => findAll(root, (n) => n.kind === "image" && /\/land-/.test(n.arg)),
@@ -383,7 +386,7 @@ test("all the rows stand in one meadow with one horizon, and it goes on without 
       if (grouped && !agents.length) continue;
       if (grouped) page.click("agents-by-project");
       const grounds = findAll(page.draw(), (n) => /^crew-land-\d+$/.test(n.elementId ?? ""));
-      assert.equal(pictures(page.at("crew-view")).length, 1);
+      assert.equal(new Set(pictures(page.at("crew-view")).map(nameOf)).size, 1);
       assert.ok(laps === 1 ? grounds.length === 1 : grounds.length >= laps, `${grounds.length} of them`);
       assert.ok(grounds.flatMap(pictures).every((n) => /^meadow-/.test(nameOf(n))));
       for (const [i, ground] of grounds.slice(0, -1).entries())
@@ -492,6 +495,7 @@ test("the land ends on the column's own edges, with its pictures under all of it
         pieces = findAll(ground, (n) => /^crew-(view|land-\d+)$/.test(n.elementId ?? ""));
       for (const piece of pieces) {
         assert.deepEqual([style(piece, "left"), style(piece, "w")], [0, room], `${piece.elementId} at ${width}`);
+        if (piece.elementId === "crew-view") continue; // The next test has the hills, which go into the sky there.
         for (const image of pictures(piece)) {
           const left = style(image, "left");
           assert.ok(left <= 0 && left + style(image, "w") >= room, nameOf(image));
@@ -506,6 +510,36 @@ test("the land ends on the column's own edges, with its pictures under all of it
     }
   } finally {
     SECTIONS.side = side;
+  }
+});
+
+test("the land's hills go over into the page's sky at both ends, and nowhere twice", async () => {
+  for (const width of [1800, 1490, 1100, 340]) {
+    const page = await home([agent("one")], { width }),
+      view = page.at("crew-view"),
+      wide = style(view, "w"),
+      strips = findAll(view, (n) => n !== view && n.kind !== "image" && style(n, "w") > 0),
+      parts = strips.map((n) => style(n, "opacity"));
+    for (const [i, n] of strips.entries()) {
+      assert.equal(style(n, "left"), i ? style(strips[i - 1], "left") + style(strips[i - 1], "w") : 0);
+      assert.equal(
+        style(n, "left") + style(pictures(n)[0], "left"),
+        wide - LAND_PICTURES.wide,
+        "the same picture goes on",
+      );
+    }
+    assert.equal(style(strips.at(-1), "left") + style(strips.at(-1), "w"), wide);
+    assert.ok(parts[0] < 0.1 && parts.at(-1) < 0.1, `${parts}`);
+    const all = parts.indexOf(Math.max(...parts));
+    assert.equal(parts[all], 1);
+    assert.deepEqual(
+      parts.slice(0, all),
+      parts.slice(0, all).toSorted((a, b) => a - b),
+    );
+    assert.deepEqual(
+      parts.slice(all),
+      parts.slice(all).toSorted((a, b) => b - a),
+    );
   }
 });
 
@@ -1187,4 +1221,14 @@ test("one in the cloud you open while the pointer's there is calm at once, and i
   );
   assert.equal(restSays([row(null)], line), null);
   assert.equal(restSays([row(null)], []), "1 in the cloud, no step yet");
+});
+
+test("a pond is on whole pixels wherever who it's for stands, or it's blurred with a faint line at its side", async () => {
+  const { ponds } = await loadMod("tc-docs/home-land.js");
+  for (const animal of ["dolphin", "seal"])
+    for (const by of [0, 0.25, 0.5]) {
+      const { under, over } = ponds(LIGHT, [{ animal, x: 300 + by, feet: 120 + by }]);
+      for (const n of [...under, ...over])
+        assert.ok(Number.isInteger(style(n, "left")) && Number.isInteger(style(n, "top")), `${animal} at ${by}`);
+    }
 });

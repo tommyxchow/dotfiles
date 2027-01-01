@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { WALK, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { firesOn } from "./home-fires.js";
-import { GLINTS, MARKS, POND, grows, isOverCity, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
+import { GLINTS, MARKS, POND, grows, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -487,13 +487,13 @@ function title(t, { id, name, x, y, w, all, project }, inside, first) {
           .child(name),
       )
       .child(figures(all.length, SMALL));
-  const { left, wide } = titleAt({ id, name, x, w, all }, inside);
-  const isOver = y === first && isOverCity(AGENT_X + left + wide, inside + 2 * AGENT_X);
+  const { left } = titleAt({ id, name, x, w, all }, inside);
+  const isOnSky = y === first; // Where no gray reads at dusk, nor any word over the city's lights, so the name has some of the page's own color under it.
   return h_flex()
     .id(`crew-step-${id}`)
     .absolute()
-    .left(isOver ? left - 6 : left)
-    .when(isOver, (el) =>
+    .left(isOnSky ? left - 6 : left)
+    .when(isOnSky, (el) =>
       el
         .px(6)
         .rounded(TITLE / 2)
@@ -504,7 +504,7 @@ function title(t, { id, name, x, y, w, all, project }, inside, first) {
     .items_center()
     .whitespace_nowrap()
     .text_size(SMALL)
-    .text_color(y === first ? mix(t.muted, t.foreground, 0.5) : t.muted) // On the sky, where a gray word is faint by day.
+    .text_color(isOnSky ? mix(t.muted, t.foreground, 0.5) : t.muted)
     .child(name);
 }
 
