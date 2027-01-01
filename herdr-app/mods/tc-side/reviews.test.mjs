@@ -190,6 +190,36 @@ test("a repo filter still reports 32 requests when only 20 are shown", () => {
   assert.equal(asked.length, 1);
 });
 
+test("an unassigned repository filter stays local with two hosts", () => {
+  const page = { stdout: firstTwenty() };
+  const held = run({ "github.com": page, "git.example.com": page }, { repos: ["c/undecided"] });
+  assert.doesNotMatch(JSON.stringify(held.asked), /undecided/);
+  for (const result of Object.values(held.hosts)) {
+    assert.match(result.warning, /host\/owner\/repo/);
+    assert.deepEqual(result.reviews, []);
+    assert.equal(result.total, 0);
+    assert.deepEqual(result.own, []);
+  }
+});
+
+test("each page uses only that host's filters, and an ambiguous name stays local", () => {
+  const page = { stdout: firstTwenty(), second: { stdout: found([], [pr()]) } };
+  const servers = { "github.com": page, "git.example.com:8443": page };
+  const { hosts, asked } = run(servers, {
+    byHand: true,
+    repos: ["git.example.com:8443/a/shop", "github.com/" + "b/books", "c/undecided"],
+  });
+  assert.equal(asked.length, 4);
+  for (const args of asked) {
+    const host = args[args.indexOf("--hostname") + 1];
+    const work = host === "git.example.com:8443";
+    assert.match(args.join(" "), work ? /repo:a\/shop/ : /repo:b\/books/);
+    assert.doesNotMatch(args.join(" "), work ? /books|undecided/ : /shop|undecided/);
+    assert.match(hosts[host].warning, /host\/owner\/repo/);
+    assert.doesNotMatch(hosts[host].warning, /undecided/);
+  }
+});
+
 test("by hand finds a personal request behind twenty automatic ones without fetching Your PRs twice", () => {
   const second = {
     stdout: JSON.stringify({

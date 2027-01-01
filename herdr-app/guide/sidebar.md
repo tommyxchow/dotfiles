@@ -24,6 +24,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   A sign-out shows at once and stays until the server answers again or you dismiss it.
   The newest request comes first. GitHub can sort the search by when a pull opened, so each list starts with the newest 20 and the sidebar orders those by when you or your team were asked. With `byHand`, it reads the remaining pages of requests for you by name too, since automatic requests can fill the first page.
   `~/.config/tc/reviews.json` is optional. For example, `{"repos":["example/shop"],"byHand":true,"added":"chat.json"}` keeps only requests for you by name in that repo, leaving out automatic code owner requests. Omit `repos` for all repos.
+  With more than one server, include the host, as in `git.example.com/example/shop`. An entry without a host stays on this computer and logs a warning.
   `added` can name a JSON file beside it, or hold that list itself. For a request in chat a session can write
   `[{"pr":"https://github.com/example/shop/pull/7","at":"2026-12-03T12:00:00Z","why":"Check the totals"}]`.
   The card gives the reason. The request leaves the list once you review the latest commit or the pull closes or merges.

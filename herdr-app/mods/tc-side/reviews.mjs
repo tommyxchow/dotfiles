@@ -157,7 +157,7 @@ async function settings() {
       Array.isArray(config) ||
       typeof byHand !== "boolean" ||
       !Array.isArray(repos) ||
-      !repos.every((r) => typeof r === "string" && /^[\w-]+\/[\w.-]+$/.test(r)) ||
+      !repos.every((r) => typeof r === "string" && /^(?:[\w.-]+(?::\d+)?\/)?[\w-]+\/[\w.-]+$/.test(r)) ||
       !Array.isArray(added)
     )
       throw new Error();
@@ -177,11 +177,30 @@ async function settings() {
   }
 }
 
-function requested(data, { repos, byHand, added }, errors = []) {
+function forHost(options, host, onlyHost) {
+  const repos = [];
+  let held = false;
+  for (const filter of options.repos) {
+    const parts = filter.split("/");
+    if (parts.length === 3) {
+      if (parts.shift() === host.toLowerCase()) repos.push(parts.join("/"));
+    } else if (onlyHost) repos.push(filter);
+    else held = true;
+  }
+  return {
+    ...options,
+    repos,
+    none: options.repos.length > 0 && !repos.length,
+    held,
+    added: options.added.filter((one) => one.host === host.toLowerCase()),
+  };
+}
+
+function requested(data, { repos, byHand, added, none }, errors = []) {
   const me = data.viewer?.id,
     missing = [],
     found = new Map();
-  for (const pr of [...data.named.nodes, ...data.all.nodes]) {
+  for (const pr of none ? [] : [...data.named.nodes, ...data.all.nodes]) {
     if (!pr?.url || !pr.repository) continue;
     if (repos.length && !repos.includes(pr.url.split("/").slice(3, 5).join("/").toLowerCase())) continue;
     if (byHand && (!me || !pr.reviewRequests?.nodes?.some((r) => r?.requestedReviewer?.id === me && !r.asCodeOwner)))
@@ -204,7 +223,7 @@ function requested(data, { repos, byHand, added }, errors = []) {
   }
   return {
     ...(missing.length && { warning: `Couldn't find chat requests: ${missing.join(", ")}` }),
-    total: byHand ? found.size : Math.max(data.all.issueCount ?? 0, found.size),
+    total: byHand || none ? found.size : Math.max(data.all.issueCount ?? 0, found.size),
     reviews: [...found.values()],
   };
 }
@@ -258,7 +277,7 @@ async function ask(host, options, most = MOST) {
     return { error: `gh api graphql on ${host}: ${error || "no answer"}` };
   }
   // Automatic requests can fill the first page. Read only the named search again.
-  if (options.byHand && reviews) {
+  if (options.byHand && reviews && !options.none) {
     const seen = new Set();
     let info = data.named.pageInfo;
     while (info?.hasNextPage) {
@@ -285,15 +304,24 @@ async function ask(host, options, most = MOST) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
   try {
-    const options = await settings();
+    const options = await settings(),
+      servers = hosts();
     console.log(
       JSON.stringify({
         hosts: Object.fromEntries(
           await Promise.all(
-            hosts().map(async (host) => [
-              host,
-              await ask(host, { ...options, added: options.added.filter((one) => one.host === host.toLowerCase()) }),
-            ]),
+            servers.map(async (host) => {
+              const scoped = forHost(options, host, servers.length === 1);
+              const result = await ask(host, scoped);
+              if (scoped.held)
+                result.warning = [
+                  result.warning,
+                  "Kept unassigned filters here. Use host/owner/repo in reviews.json with multiple hosts.",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+              return [host, result];
+            }),
           ),
         ),
       }),
