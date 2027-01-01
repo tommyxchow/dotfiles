@@ -48,7 +48,7 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function dated(title, year) {
   const m = /^(.*?)[\s,(-]*\b(\d{4})-(\d{2})-(\d{2})\)?$/.exec(title);
   const month = m && MONTHS[Number(m[3]) - 1];
-  if (!month) return title;
+  if (!month || new Date(`${m[2]}-${m[3]}-${m[4]}T00:00:00Z`).getUTCDate() !== Number(m[4])) return title;
   const day = `${month} ${Number(m[4])}${Number(m[2]) === year ? "" : `, ${m[2]}`}`;
   return m[1] ? `${m[1]}, ${day}` : day;
 }

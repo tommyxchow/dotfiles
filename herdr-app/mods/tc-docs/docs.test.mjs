@@ -172,6 +172,13 @@ test("a doc with no verdict has none, and the word further down isn't one", () =
   assert.equal(doc(`# T\n\n${"para\n\n".repeat(20)}Verdict: good\n`).verdict, null);
 });
 
+test("only real dates in file names and headings become calendar dates", () => {
+  assert.equal(doc("", "draft-2027-01-00.md").title, "Draft 2027-01-00");
+  assert.equal(doc("", "retro-2027-02-29.md").title, "Retro 2027-02-29");
+  assert.equal(doc("# Notes (2026-04-31)").title, "Notes (2026-04-31)");
+  assert.equal(doc("# Notes (2028-02-29)").title, "Notes, February 29, 2028");
+});
+
 test("a hash line inside code is never the title", () => {
   const d = doc("Some intro.\n\n```sh\n# Run from a shell\nls\n```\n", "herdr-issue-silent-wait-2026-12-06.md");
   assert.equal(d.title, "Herdr issue silent wait, December 6");
