@@ -1,6 +1,7 @@
 // What the sidebar's Activity section and the Docs page's Activity share: reading the log as it
 // grows, and drawing an entry. activity.js holds what the log says, and bin/activity.mjs writes it.
 
+import { createHash } from "crypto";
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
@@ -70,7 +71,7 @@ const logHeld = () => {
   const now =
     weak?.deref() ??
     together("log", globalThis.TC_LOG_CODE, () => ({
-      read: new Map(), // By a day file's path: { text, lines }.
+      read: new Map(), // By path: the lines and either the unfinished text or the finished file's length and digest.
       worked: new Map(), // By how many days: { days, said, kept }, the few asked for last. `kept` is for the next look (worked-out.js).
       under: new Map(), // By how many days: { days, at }, what's being worked out, and when it last got on.
       readers: new Set(), // Whoever reads it, each by a WeakRef: a day none of them asks for is let go.
@@ -90,6 +91,7 @@ const noneYet = async (error) => {
 };
 
 const textOf = (name) => readTextFile(`${dir()}/${name}`).catch(() => null);
+const digest = (text) => createHash("sha256").update(text).digest("hex");
 // A file that's being written can be shut to others for a moment, so its first read has a few more goes, this long after each other.
 const GOES_MS = [100, 300, 900];
 
@@ -112,13 +114,14 @@ export class LogReader {
   // A press knows the date. Leave the shared range, its watcher and its last complete results alone.
   async linesOn(at, cx) {
     const name = dayFile(dayOf(at)),
+      before = this.held.read.get(`${dir()}/${name}`),
       text = await textOf(name);
     cx.checkDay?.();
     if (text == null) {
       const files = await readdir(dir()).catch(noneYet);
       if (!files.some((file) => (typeof file === "string" ? file : file.name) === name)) return [];
     }
-    return this.linesOf(name, cx, text);
+    return this.linesOf(name, cx, text, before ?? null);
   }
 
   // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
@@ -137,12 +140,13 @@ export class LogReader {
       days = [];
     // Side by side, since on a full PC each read waits its turn. After one that never came, a disk that gives nothing holds up only one more.
     cx?.checkDay?.();
+    const known = names.map((name) => read.get(`${dir()}/${name}`) ?? null);
     const texts = this.held.tries ? [] : names.map(textOf);
     await Promise.all(texts);
     cx?.checkDay?.();
     let since = Date.now();
     for (const [i, name] of names.entries()) {
-      days.push(await this.linesOf(name, cx, texts[i]));
+      days.push(await this.linesOf(name, cx, texts[i], known[i]));
       if (!cx || i === names.length - 1 || Date.now() - since < BUSY_MS) continue;
       await cx.sleep(1);
       since = Date.now();
@@ -165,7 +169,7 @@ export class LogReader {
   // A day's file only ever grows, so each look reads what was added.
   // A whole day of it takes the engine up to half a second as a panel starts, so that's done a piece at a time. Each piece is kept as it's
   // read, and whoever reads the same day meanwhile goes on from there. Nobody gets a list before it has all of the text they saw.
-  async linesOf(name, cx, reading = textOf(name)) {
+  async linesOf(name, cx, reading = textOf(name), before = this.held.read.get(`${dir()}/${name}`) ?? null) {
     const path = `${dir()}/${name}`,
       { read } = this.held,
       isNew = () => !read.get(path)?.whole;
@@ -189,24 +193,37 @@ export class LogReader {
     const now = text.slice(0, text.lastIndexOf("\n") + 1);
     for (let begun = false; ; begun = true) {
       const was = read.get(path);
-      if (was?.text.startsWith(now)) return was.lines; // Another look may already have more.
-      const goesOn = was && now.startsWith(was.text);
+      if (was?.text?.startsWith(now)) return was.lines; // Another look may already have more.
+      // Keeping the original alongside the parsed lines cost 10 MB for eight days.
+      // Compare the entire old prefix, so an edit in the middle starts the day over.
+      const goesOn =
+        was &&
+        (was.text != null
+          ? now.startsWith(was.text)
+          : now.length >= was.length && digest(now.slice(0, was.length)) === was.digest);
+      if (goesOn && now.length === was.length) return was.lines;
       // Another found the file replaced meanwhile. Each starting over from its own text would go on for good.
-      if (begun && !goesOn) return this.linesOf(name, cx);
+      if (!goesOn && (begun || (was ?? null) !== before)) return this.linesOf(name, cx);
       const grew = goesOn ? was : { text: "", lines: [] };
       job("reading the log", () => {
         const from = Date.now(),
           lines = [...grew.lines];
-        let end = grew.text.length;
+        let end = grew.length ?? grew.text.length;
         do {
           const start = end;
           for (let i = 0; i < LINES_A_PIECE && end < now.length; i++) end = now.indexOf("\n", end) + 1;
           lines.push(...linesIn([now.slice(start, end)]));
         } while (end < now.length && (!cx || Date.now() - from < BUSY_MS));
         // `whole` is the last list that was all of a text, for when the file can't be read.
-        read.set(path, { text: now.slice(0, end), lines, whole: end === now.length ? lines : was?.whole });
+        read.set(
+          path,
+          end === now.length
+            ? { length: end, digest: digest(now), lines, whole: lines }
+            : { text: now.slice(0, end), lines, whole: was?.whole },
+        );
       });
-      if (cx && !read.get(path).text.startsWith(now)) await cx.sleep(1);
+      if (read.get(path).length === now.length) return read.get(path).lines;
+      if (cx) await cx.sleep(1);
     }
   }
 

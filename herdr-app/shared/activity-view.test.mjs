@@ -658,6 +658,60 @@ test("a long log is worked out in short steps, once for all who ask meanwhile, a
   assert.ok(folder);
 });
 
+test("a finished day keeps its entries without a second copy of the file, even across a replacement", async () => {
+  const { LogReader } = await logs([]),
+    log = new LogReader(1),
+    at = new Date(),
+    first = line("a", at),
+    last = line("🪴", at),
+    old = first + line("b", at) + last,
+    changed = first + line("c", at) + last;
+  const day = await log.linesOf("today", null, old);
+  assert.equal(await log.linesOf("today", null, old + '{"id":"partial'), day);
+  const again = await log.linesOf("today", null, changed);
+  assert.deepEqual(
+    again.map(({ id }) => id),
+    ["a", "c", "🪴"],
+  );
+  const more = await log.linesOf("today", null, changed + line("d", at));
+  assert.equal(more[1], again[1]);
+  assert.equal(more[3].id, "d");
+  assert.ok(![...log.held.read.values()].some((entry) => entry.text), "no complete file beside the parsed lines");
+});
+
+test("a late read of a shorter day cannot roll back the latest complete list", async () => {
+  const { LogReader, folder } = await logs([]),
+    log = new LogReader(1),
+    name = dayFile(dayOf(Date.now())),
+    old = line("before"),
+    fresh = old + line("new");
+  writeFileSync(join(folder, name), fresh);
+  const slow = Promise.withResolvers();
+  const earlier = log.linesOf(name, null, slow.promise);
+  const latest = await log.linesOf(name, null);
+  slow.resolve(old);
+  assert.equal(await earlier, latest);
+  writeFileSync(join(folder, name), line("other"));
+  assert.deepEqual(
+    (await log.linesOf(name, null)).map(({ id }) => id),
+    ["other"],
+  );
+});
+
+test("a late read cannot replace a day another reader finished at the same length", async () => {
+  const { LogReader, folder } = await logs([]),
+    log = new LogReader(1),
+    name = dayFile(dayOf(Date.now())),
+    old = line("before"),
+    fresh = line("newest"),
+    slow = Promise.withResolvers();
+  writeFileSync(join(folder, name), fresh);
+  const earlier = log.linesOf(name, null, slow.promise);
+  const latest = await log.linesOf(name, null);
+  slow.resolve(old);
+  assert.equal(await earlier, latest);
+});
+
 test("a day of the log is read in short pieces, which two who read it at a time share", async (t) => {
   const { LogReader, add } = await logs(Array.from({ length: 1200 }, (_, i) => "w" + i));
   let clock = Date.now();
