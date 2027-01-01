@@ -42,15 +42,15 @@ Your chat is cached for five minutes. While tests, an install or a helper you st
 
 ## opencode
 
-Keep going until each part is done or blocked, and report once, with the result and check for each. Test what would cost something to break, extending an existing test first. Once checks pass, commit and stop without a review or push: HQ starts the review and sends you the findings. Once HQ says it's reviewed, change the commit's `Checked:` line to say who read it. Mid-task, report a blocker with `hc send {hq} "<note>"`.
+Finish unblocked work. Report each result and check once. Test costly failures, extending a test first. When checks pass, commit and stop without a review or push. HQ sends findings. After review, name the reviewer in `Checked:`. Send blockers with `hc send {hq} "<note>"`.
 
 ## opencode-ci
 
-Watch CI after a push with `push-watch --expect <full-commit-hash> <branch> 480` in the foreground with a shell timeout of 600000, again with the same hash while it says CI hadn't finished.
+Run `push-watch --expect <full-commit-hash> <branch> 480` in the foreground (shell timeout 600000). For dotfiles on main, use `0` first. On confirmed push, install once from the fast-forwarded permanent checkout, then always rerun with `480` and the same hash, even if the first look found no run. Repeat while CI is unfinished.
 
 ## claude-ci
 
-Watch CI with `push-watch` in the background. Close after the push and install, then end your turn without waiting. Say you're watching CI only while the watch runs. When it ends it wakes you. Report the verdict, including why it says `NO RESULT`. Fix or revert a red run.
+Watch CI with `push-watch` in the background. Close after the push and install, then end your turn without waiting. Say you're watching CI only while the watch runs. When it ends it wakes you. Report the verdict, including why it says `NO RESULT`. A red run is yours to fix or revert.
 
 Push each small fix as soon as it's checked, or a few that touch the same spot together, and small fixes that need a review before the push share one push.
 
