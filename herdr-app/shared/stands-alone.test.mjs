@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { standsAlone } from "./stands-alone.js";
+import { readsLater, standsAlone } from "./stands-alone.js";
 
 // From six real days of Today, December 26 to 31.
 test("a scrap of a message, a label, a question and a half sentence don't make sense alone", () => {
@@ -42,4 +42,60 @@ test("a whole sentence does, whether it says what something does or what you can
     "Repeated drags stop at 480px and all five page buttons, search and fold stay visible",
   ])
     assert.equal(standsAlone(words), true, words);
+});
+
+// All of these are made up. Each was fine, or never looked at, beside the day it's from.
+test("weeks later, words that lean on a commit, a session or something said before them are no words", () => {
+  for (const words of [
+    "It opens twice as fast",
+    "It's quicker now",
+    "Also works on a phone",
+    "Now it prints the receipt",
+    "Press it to see the date",
+    "Then the cart opens",
+    "Same for the footer of the website",
+    "The fix keeps both coupons",
+    "The fixes work in the till",
+    "Another fix keeps the totals",
+    "The change works on a phone too",
+    "The commit has the new totals",
+    "The rest is on the website",
+    "As you asked, the footer is smaller",
+    "Makes the cart open at once",
+    "Opens twice as fast now",
+    "Has a page of its own now",
+    "Now works on a phone",
+    "The footer fix is in",
+    "Done",
+    "1a2b3c4d",
+    "Fixed in 1a2b3c4d",
+    "Commit 1a2b3c4d is in the shop",
+    "Merge 1a2b3c4d into main",
+    "",
+  ])
+    assert.equal(readsLater(words), null, words);
+});
+
+test("weeks later, whole sentences and the names people gave things still read, without the hash at their end", () => {
+  for (const words of [
+    "Two coupons can be used on one order",
+    "Links open in a tab of their own",
+    "Notices no longer hide the cart",
+    "There is a page on care",
+    "There's a page on care",
+    "The patch notes have a page",
+    "The PR page opens at once",
+    "Same-day delivery can be picked",
+    "Now orders say when they left",
+    "This year's plants come first",
+    "Both shops show their opening hours",
+    "The changes page opens at once",
+    "The rest of the year has its own calendar",
+    "Read the price list once a day",
+    "Fixed header on a phone",
+    "Help by phone",
+  ])
+    assert.equal(readsLater(words), words);
+  assert.equal(readsLater("Two coupons go on one order (1a2b3c4d)"), "Two coupons go on one order");
+  assert.equal(readsLater("Two coupons go on one order, in commit 1a2b3c4d."), "Two coupons go on one order");
 });

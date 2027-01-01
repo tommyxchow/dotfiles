@@ -9,6 +9,7 @@ import { count } from "./format.js";
 import { plain } from "./markdown.js";
 import { daysIn, later, midnight, rangeName } from "./range-days.js";
 import { MOST, biggestOf, clearOf, worth } from "./recap.js";
+import { readsLater, standsAlone } from "./stands-alone.js";
 import { ASKED, ELSE, headlineOf, stillStands, storiesWith, wordsOn } from "./stories.js";
 import { headlineIn } from "./today-front.js";
 
@@ -199,10 +200,19 @@ function counted({ shipped, decided }, most, all) {
 const chose = (many) => `${many === 1 ? "one decision was" : `${count(many, "decision")} were`} made`; // Nobody's, so it can go into a report as it is.
 const went = (many) => `${many === 1 ? "One thing" : count(many, "thing")} went live`;
 
+// The words of one thing as they still read after its day: its title, or else what it says you can do, if that names all it's about. Null for none.
+const POINTS = /\b(?:it|they|them|this|that|these|those)\b/i;
+function wordsLater({ title, says }) {
+  const its = readsLater(title);
+  if (its) return { title: its };
+  const does = says && !POINTS.test(says) && standsAlone(says) && readsLater(says);
+  return does ? { title: does.replace(/\.$/, ""), says: undefined } : null;
+}
 // The lines of what went live in the words somebody wrote for a page or a recap, where there are any, also of one that had none that make sense alone.
+// It's { told, mute }, and those in `mute` have no words that do, so they're only counted.
 function withWords(lines, { stories, cards, highlights, isIn, project }) {
   const byId = new Map(lines.map((line) => [line.id, { ...line }])),
-    told = shipSays(stories), // An entry is told by the request it was for.
+    by = shipSays(stories), // An entry is told by the request it was for.
     live = new Map(
       stories.flatMap(({ entries, asks }) => [
         ...entries.filter(({ kind }) => kind === "shipped").map(({ id, at }) => [id, at]),
@@ -211,11 +221,14 @@ function withWords(lines, { stories, cards, highlights, isIn, project }) {
     );
   const add = (id, words) => {
     const was = byId.get(id);
-    if (was) Object.assign(was, words, { project: was.project });
-    else byId.set(id, { id, kind: "live", place: "", ...words });
+    if (was) {
+      // Words that lean on their day never take the place of better ones.
+      const keeps = readsLater(was.title) && !readsLater(words.title);
+      Object.assign(was, words, { project: was.project, ...(keeps && { title: was.title, says: was.says }) });
+    } else byId.set(id, { id, kind: "live", place: "", ...words });
   };
   for (const { says, link } of highlights) {
-    const id = told.get(link)?.id ?? link,
+    const id = by.get(link)?.id ?? link,
       at = live.get(id);
     if (byId.has(id)) add(id, { isPicked: true, main: true });
     else if (isIn(at)) add(id, { title: says, at, project: project(id), isPicked: true, main: true });
@@ -230,7 +243,14 @@ function withWords(lines, { stories, cards, highlights, isIn, project }) {
       main: true,
     });
   }
-  return [...byId.values()];
+  const told = [],
+    mute = [];
+  for (const line of byId.values()) {
+    const words = wordsLater(line);
+    if (words) told.push({ ...line, ...words });
+    else mute.push(line);
+  }
+  return { told, mute };
 }
 
 // What stands over all of it: of one day its own words, of more of them those of the biggest day that has any, and else where most changed.
@@ -239,7 +259,9 @@ function headline({ days, live, counts, isQuiet }) {
   if (isQuiet) return { title: isOne ? "A quiet day" : "Nothing was logged on these days", rest: "" };
   const most = mostIn(live),
     size = ({ lines }) => lines.filter(({ kind, main }) => kind === "live" && main).length,
-    [big] = days.filter(({ own }) => own && headlineIn(own.title)).sort((a, b) => size(b) - size(a));
+    [big] = days
+      .filter(({ own }) => own && headlineIn(own.title) && readsLater(own.title))
+      .sort((a, b) => size(b) - size(a));
   if (big) return { title: big.own.title, rest: (isOne && big.own.rest) || counted(counts, most, live.length) };
   if (most.length) return { title: `${listed(most)} changed most`, rest: counted(counts, [], live.length) };
   const { shipped, decided } = counts;
@@ -334,7 +356,13 @@ export function rangeTold({
         (isIn(at) || (kind === "built" && web && openThen.has(web))) && (kind !== "wrong" || wrong.has(id)),
     );
   const of = (kind) => lines.filter((line) => line.kind === kind),
-    changed = withWords(of("live"), { stories, cards, highlights, isIn, project: (id) => projectOf(id) }),
+    { told: changed, mute } = withWords(of("live"), {
+      stories,
+      cards,
+      highlights,
+      isIn,
+      project: (id) => projectOf(id),
+    }),
     picked = of("decided"),
     reviewed = of("reviewed"),
     unfinished = [
@@ -353,11 +381,12 @@ export function rangeTold({
       reviewed: its(reviewed, name),
     }))
     .sort((a, b) => Number(a.name === ELSE) - Number(b.name === ELSE) || b.changed.length - a.changed.length);
-  const unsaid = [
-      ...new Set(days.flatMap(({ unsaid }) => unsaid.map(({ id }) => id))).difference(
+  const untold = new Map(mute.map(({ id, project, place }) => [id, { project, place }])),
+    unsaid = [
+      ...new Set([...days.flatMap(({ unsaid }) => unsaid.map(({ id }) => id)), ...untold.keys()]).difference(
         new Set(changed.map(({ id }) => id)),
       ),
-    ].map((id) => ({ project: projectOf(id), place: "" })),
+    ].map((id) => untold.get(id) ?? { project: projectOf(id), place: "" }),
     // As many as the lists have with those, so it adds up. Activity counts pushes, and a request that was finished without one is a thing here too.
     counts = { shipped: changed.length + unsaid.length, decided: picked.length },
     says = headline({ days, live: [...changed, ...unsaid], counts, isQuiet: !projects.length && !unsaid.length });
