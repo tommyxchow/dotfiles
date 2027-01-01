@@ -8,17 +8,18 @@ import { div, image } from "gpui-kit";
 import { v_virtual_list } from "gpui-base";
 import { isDark } from "./shared/look.js";
 import { across, at, box, down, paint, pathOf, solid } from "./shared/shapes.js";
+import { HEAD, MELTS } from "./shared/page-edge.js";
 import { lightAt, skiesOf } from "./shared/sky.js";
 
-const UNDER = 90, // How far it goes on under the hills' foot, which shows only beside the land, and how far over that it starts to end.
-  ENDS = 50,
+const UNDER = 26, // It ends beside the first ridge: this far under the hills' foot, and it starts to this far over it. Any lower the ground stands in it.
+  ENDS = 84,
   OPEN = 190, // How far over the hills' foot no words stand, so there are stars all the way across.
   CUT = 0.02, // Its first and last rows are left out: each has a bit of the other in it, which shows as a line.
   WIDER = 7, // How wide its pictures are, in shares of how high.
   // How much of it there is, less by day, where its blue is as bright as a gray word, and how much less again behind the column beside the land, whose
   // words stand right in it. It gets there over so many px.
-  PART = { dark: 1, darkDay: 0.68, light: 0.8 },
-  THINS = { dark: 0.3, light: 0.55 },
+  PART = { dark: 1, darkDay: 0.46, light: 0.48 },
+  THINS = { dark: 0.5, light: 0.55 },
   SOFT = 260;
 const STAR = "#dfe6ff",
   CELL = 2,
@@ -58,8 +59,9 @@ function starsIn(width, high, part, words) {
 }
 
 // `foot()` is how far the foot of the hills is under the page's top edge as it's scrolled now, or null while that can't be told, and `split` where the
-// column beside the land starts. `words` are the columns with words in them, each from and to, where a star would look like a stray dot.
-export function homeSky(t, { width, split = null, words = [], foot, now = Date.now() }) {
+// column beside the land starts. `words` are the columns with words in them, each from and to, where a star would look like a stray dot. While `isLined()` the slim
+// line (home-top-line.js) is over the column with the land, and its band goes on here beside it, under the other column's words.
+export function homeSky(t, { width, split = null, words = [], foot, isLined = () => false, now = Date.now() }) {
   const dark = isDark(t),
     theme = dark ? "dark" : "light",
     skies = skiesOf({ sky: dark ? lightAt(now) : { was: "day", next: "day", part: 0 }, dark }),
@@ -113,6 +115,23 @@ export function homeSky(t, { width, split = null, words = [], foot, now = Date.n
           .child(solid(box(0, 0, width, UNDER + ENDS, 0), down(at(t.background, 0), t.background, 0, 0.96))),
       );
   };
+  const band = () => {
+    const wide = width - split;
+    return div()
+      .id("home-sky-band")
+      .absolute()
+      .top(0)
+      .left(split)
+      .w(wide)
+      .h(HEAD + MELTS)
+      .child(div().w(wide).h(HEAD).bg(t.background))
+      .child(
+        div()
+          .w(wide)
+          .h(MELTS)
+          .child(solid(box(0, 0, wide, MELTS, 0), down(t.background, at(t.background, 0)))),
+      );
+  };
   return div()
     .id("home-sky")
     .absolute()
@@ -131,7 +150,7 @@ export function homeSky(t, { width, split = null, words = [], foot, now = Date.n
             div()
               .relative()
               .h(1)
-              .children(y !== null && y + UNDER > 0 ? [sky(y)] : []),
+              .children(y !== null && y + UNDER > 0 ? [sky(y), ...(split !== null && isLined() ? [band()] : [])] : []),
           ];
         },
       ).size_full(),

@@ -1686,6 +1686,7 @@ export class HomePage {
                   ...(split ? [[split + at.gap / 2, split + at.gap / 2 + at.side]] : []),
                 ],
                 foot: () => this.rings.foot(),
+                isLined: () => Boolean(slim) && this.isPast(),
                 now,
               }),
             ]

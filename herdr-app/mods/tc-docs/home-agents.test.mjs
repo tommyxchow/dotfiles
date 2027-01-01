@@ -433,7 +433,7 @@ test("the sky is the whole page's: the land's own hills have none, and nothing m
   }
 });
 
-test("the page's sky goes from its top to a bit under the hills' foot, has stars at night alone, and is gone once they've scrolled by", async () => {
+test("the page's sky goes from its top to the horizon, has stars at night alone, and is gone once they've scrolled by", async () => {
   const { homeSky } = await loadMod("tc-docs/home-sky.js"),
     drawn = (foot, t, hour) =>
       homeSky(t, { width: 1400, split: 980, words: [[0, 900]], foot: () => foot, now: hourAt(hour) }),
@@ -441,10 +441,10 @@ test("the page's sky goes from its top to a bit under the hills' foot, has stars
     all = (tree) => findAll(tree, () => true).length;
   const night = drawn(700, DARK, 2),
     day = drawn(700, DARK, 12),
-    [sky] = findAll(night, (n) => style(n, "w") === 1400 && style(n, "h") === 790);
-  assert.ok(sky, "down to 90px under the foot");
+    [sky] = findAll(night, (n) => style(n, "w") === 1400 && style(n, "h") === 726);
+  assert.ok(sky, "it ends beside the ridge, or the ground would stand in it with a hard edge");
   for (const n of [...skies(night), ...skies(day)]) {
-    assert.ok(style(n, "top") < 0 && style(n, "top") + style(n, "h") > 790, "over both edges, so neither shows");
+    assert.ok(style(n, "top") < 0 && style(n, "top") + style(n, "h") > 726, "over both edges, so neither shows");
     assert.ok(style(n, "left") <= 0 && style(n, "left") + style(n, "w") >= 1400, "and all the way across");
   }
   assert.equal(all(night) - all(day), 3, "stars of three brightnesses");
@@ -454,6 +454,18 @@ test("the page's sky goes from its top to a bit under the hills' foot, has stars
   );
   assert.match(skies(drawn(700, LIGHT, 2))[0].arg, /sky-day\.png/, "always daylight in a light window");
   for (const gone of [-100, null]) assert.deepEqual(skies(drawn(gone, DARK, 2)), []);
+});
+
+test("while the slim line is there its band goes on over the sky beside it, under that column's own words", async () => {
+  const { homeSky } = await loadMod("tc-docs/home-sky.js"),
+    band = (isLined, split = 980) =>
+      findAll(
+        homeSky(DARK, { width: 1400, split, foot: () => 300, isLined: () => isLined, now: hourAt(12) }),
+        (n) => n.elementId === "home-sky-band",
+      ).map((n) => [style(n, "left"), style(n, "w"), style(n, "h")]);
+  assert.deepEqual(band(true), [[980, 420, 40]]);
+  assert.deepEqual(band(false), []);
+  assert.deepEqual(band(true, null), [], "the line itself goes all the way there");
 });
 
 test("gray and red words read on the ground at every hour, wherever a stroke of grass is under them", () => {
