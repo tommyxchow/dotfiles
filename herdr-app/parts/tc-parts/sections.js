@@ -811,10 +811,10 @@ const FLOATS = {
       (t, v) => {
         const lead = () => svg(FILE).size(ICON),
           rows = () => [
-            { id: "m1", label: "Open in a tab", lead: lead(), action: none, title: "Page position" },
+            { id: "m1", label: "Open in a tab", lead: lead(), action: none, title: "This doc" },
             { id: "m2", label: LONG, note: "from a session far away", checked: true, lead: lead(), action: none },
             { id: "m3", label: "Mark all read", count: "12", action: none, line: true },
-            { id: "m4", label: "Only says something" },
+            { id: "m4", label: "Lines are as wide as the page" } /* A row that only says something. */,
             v.turns("m5", true, (on, turn) => ({ id: "m5", label: "Full width", on, action: turn })),
             v.turns("m6", false, (on, turn) => ({ id: "m6", label: "Wrap lines", on, action: turn, line: true })),
             {
@@ -966,10 +966,14 @@ const FLOATS = {
       "Dialog",
       (t, v) => [
         [
-          "",
+          "In the middle of the window",
           div()
             .relative()
             .w(400 + SHADE.left + SHADE.right) // As wide as its overlay, which has room for its shadow.
+            .ml(-SHADE.left) // That room goes over what's beside it, as in the window, or the two stood in a hole.
+            .mr(-SHADE.right)
+            .mt(-SHADE.bottom) // It has as much over it as under it.
+            .mb(-SHADE.bottom)
             .child(
               dialog(t, {
                 title: "Close nav-flicker?",
@@ -989,6 +993,10 @@ const FLOATS = {
           div()
             .relative()
             .w(UNDER.width + SHADE.left + SHADE.right)
+            .ml(-SHADE.left)
+            .mr(-SHADE.right)
+            .mt(-SHADE.top)
+            .mb(-SHADE.bottom)
             .child(
               dialog(t, {
                 title: "Close tab “Check that the stock is right before checkout”?",
@@ -1562,10 +1570,10 @@ const ROWS = {
       ["Small", letterBox(t, "l4", "b", false, SMALL_LETTER)],
     ]),
     part("Kind of doc", (t) =>
-      // A plan says nothing, as most docs are one.
       KIND_DOCS.map((doc) => [
         aboutOf(doc).kind.many,
-        DocsMod.prototype.tag.call(DocsMod.prototype, t, doc)?.el ?? div(),
+        DocsMod.prototype.tag.call(DocsMod.prototype, t, doc)?.el ??
+          div().text_size(TEXT).text_color(lookOf(t).faint).child("No word, as most docs are one"),
       ]),
     ),
     part("Git", (t) => [
