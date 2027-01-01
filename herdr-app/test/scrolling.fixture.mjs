@@ -128,6 +128,17 @@ async function open(
   const docs = new Docs();
   docs.init(null, cx);
   docs.born = Infinity;
+  // Every load, including a save, looks on the real disk for which program wrote the doc.
+  // Its reply asks for a draw. Finish those reads within the frame or that draw can land
+  // among the ones counted at rest (seed 13 on a slow disk).
+  const history = [],
+    { harnesses } = docs,
+    { learn } = harnesses;
+  harnesses.learn = (...args) => {
+    const reading = learn.apply(harnesses, args);
+    history.push(reading);
+    return reading;
+  };
   await settle();
   Object.assign(docs, { width, height: view + 44 });
   Object.defineProperty(docs.motion, "spent", { get: () => 4 + docs.sized.drawn.length * pieceMs });
@@ -224,6 +235,7 @@ async function open(
       lay(fresh || aside);
       if (docs.sized === sized && sized.pieces.size > many && aside) page.took.push(docs.measurer.view.motion.spent);
       await settle();
+      if (history.length) await Promise.all(history.splice(0));
     },
     async run(frames) {
       for (let i = 0; i < frames; i++) await page.frame();
