@@ -246,6 +246,29 @@ test("what HQ and the retro write at night is on the morning's page, with when y
   }
 });
 
+test("a comparison whose photos are marked up is passed over for the next picture of its doc", () => {
+  const panel = { cap: "After", box: [80, 300, 1000, 560] },
+    sheet = (...marks) => {
+      const plain = png(2240, 1000),
+        note = Buffer.from(`iTXtherdr\0\0\0\0\0${JSON.stringify({ panels: [panel], marks })}`),
+        size = Buffer.alloc(4);
+      size.writeUInt32BE(note.length - 4);
+      return Buffer.concat([plain.subarray(0, 33), size, note]);
+    },
+    first = (...marks) => {
+      const home = docsHome({
+          "docs/rows/plan.md": "# Rows\n\n![Both](both.png)\n\n![The page](page.png)\n",
+          "docs/rows/both.png": sheet(...marks),
+          "docs/rows/page.png": png(1600, 900),
+        }),
+        doc = `${home.replaceAll("\\", "/")}/docs/rows/plan.md`;
+      cli(["add", "shipped", "The rows are even", "--by", "rows", "--link", doc], { home });
+      return frontIn(pageIn(home)).stories[0].picture.src;
+    };
+  assert.equal(first(), "../rows/both.png");
+  assert.equal(first({ n: "", says: "52px", box: [900, 400, 16, 120] }), "../rows/page.png");
+});
+
 test("a picture shown only as code in a doc is nobody's", () => {
   const home = docsHome({
       "docs/code/plan.md": "# Code\n\n```md\n![An example](../menu/x.png)\n```\n",

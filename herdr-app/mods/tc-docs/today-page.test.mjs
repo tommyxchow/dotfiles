@@ -771,6 +771,13 @@ test("what comes in while you read Today waits behind a count, and a press shows
   assert.equal(find(p.draw(), "front-new"), null);
 });
 
+test("a card shows as much of a sheet's photo as can be read, from its top left", async () => {
+  const { readable } = await import("./today-front.js");
+  assert.deepEqual(readable([84, 300, 2072, 1379], 496), [84, 300, 1240, 698]);
+  assert.deepEqual(readable([84, 300, 992, 552], 496), [84, 300, 992, 552], "one that's small enough stays whole");
+  assert.equal(readable(undefined, 496), undefined);
+});
+
 test("on Today only the headline and the line under it are in the serif picked for docs", async () => {
   const p = await openFront(FRONT),
     { setReadingFont } = await loadMod("../shared/reading-font.js"),

@@ -101,13 +101,18 @@ function firstIn(docs, doc) {
   const from = doc.replaceAll("\\", "/"),
     lines = withoutComments(text.split(/\r?\n/)),
     all = [...outsideCode(lines)].flatMap((i) => imagesIn(lines[i])),
-    at = all.findIndex(([, , wrapped, bare]) => {
+    its = ([, , wrapped, bare]) => {
       const file = resolvePath(wrapped ?? bare, from);
-      return file && !file.startsWith("//") && shown(docs, file);
-    });
+      return file && !file.startsWith("//") ? shown(docs, file) : null;
+    };
+  // A sheet with no photo to show by itself is passed over for the next picture.
+  let at = all.findIndex((one) => {
+    const seen = its(one);
+    return seen && !seen.isSheet;
+  });
+  if (at < 0) at = all.findIndex(its);
   if (at < 0) return null;
-  const its = ([, , wrapped, bare]) => shown(docs, resolvePath(wrapped ?? bare, from) ?? ""),
-    side = (one) => /^(before|after)\b/i.exec(one?.[1] ?? "")?.[1].toLowerCase();
+  const side = (one) => /^(before|after)\b/i.exec(one?.[1] ?? "")?.[1].toLowerCase();
   const first = its(all[at]),
     after = side(all[at]) === "before" && side(all[at + 1]) === "after" && its(all[at + 1]);
   return after ? { ...after, was: first.src } : first;

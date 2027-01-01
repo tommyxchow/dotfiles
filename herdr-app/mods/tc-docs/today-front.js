@@ -89,6 +89,14 @@ const big = (t, words, px, room) =>
         div().whitespace_nowrap().child(line),
       ),
     );
+// As much of one photo of a sheet as can be read on a card `wide` across: from its top left, where a page says what it is. All of a whole page at a fifth of its
+// size is a gray pattern.
+const READ_AT = 2.5;
+export const readable = (part, wide) => {
+  if (!part || part[2] <= wide * READ_AT) return part;
+  const across = Math.round(wide * READ_AT);
+  return [part[0], part[1], across, Math.min(part[3], Math.round(across * SHAPE))];
+};
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
 // One heading for each part, always the same, with the way to the rest of it at its end.
@@ -1040,7 +1048,7 @@ export class TodayFront {
   // A card's picture: as wide as the card where it's about its shape, and else all of it on a ground of its own. Null once it turns out to be gone.
   picture({ t, doc, picture, copy, arrived, cx }, id, its, wide, high) {
     const src = this.src(t, its),
-      part = (!isDark(t) && its.viewLight) || its.view, // Of a sheet of several photos only one is shown.
+      part = readable((!isDark(t) && its.viewLight) || its.view, wide), // Of a sheet of several photos only one is shown.
       found = this.asked.has(src) ? picture(src, doc, cx, part && { of: part[2], wide }) : null,
       whole = found?.size ?? (its.size && { width: its.size[0], height: its.size[1] }),
       view = whole && part,

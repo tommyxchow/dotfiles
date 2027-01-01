@@ -21,6 +21,13 @@ test("of a comparison sheet the page shows what came out, never the Before", () 
   assert.deepEqual(viewIn(null), {}, "a picture that's no sheet is shown whole");
 });
 
+test("a photo with a mark drawn on it is never the one shown by itself", () => {
+  const two = sheet(["After: The rows", 80, 300, 1000, 560], ["After: The page", 1160, 300, 1000, 560]),
+    on = (...box) => ({ ...two, marks: [...two.marks, { n: "", box }] });
+  assert.deepEqual(viewIn(on(900, 400, 16, 120)).view, [1164, 304, 992, 552]);
+  assert.deepEqual(viewIn({ panels: two.panels.slice(0, 1), marks: on(900, 400, 16, 120).marks }), { isSheet: true });
+});
+
 test("a light page gets the sheet's light photo where it has one", () => {
   const its = viewIn(sheet(["Page, light", 80, 300, 1000, 400], ["Page, dark", 80, 900, 1000, 400]));
   assert.equal(its.view[1], 904);

@@ -25,17 +25,18 @@ export function viewIn(note) {
   const listOf = (some) => (Array.isArray(some) ? some.filter((one) => one?.box?.length === 4) : []),
     panels = listOf(note?.panels),
     marks = listOf(note?.marks);
+  // One with a mark drawn on it is for who reads the sheet. By itself, and cut, the mark looks like a fault.
+  const isMarked = ({ box: [x, y, wide, high] }) =>
+    marks.some(({ box: [left, top] }) => left >= x && left <= x + wide && top >= y && top <= y + high);
   const all = panels
-    .filter(({ cap = "" }) => !WAS.test(cap))
+    .filter((one) => !WAS.test(one.cap ?? "") && !isMarked(one))
     .map(({ cap = "", box: [x, y, wide, high] }) => {
       /** @type {[number, number, number, number]} */
       const box = [x + EDGE, y + EDGE, wide - 2 * EDGE, high - 2 * EDGE];
       return { cap, box };
     })
     .filter(({ box }) => box[2] >= LEAST && box[3] >= LOW && shapeOf(box) <= WIDEST);
-  const isMarked = ({ box: [x, y, wide, high] }) =>
-      marks.some(({ box: [left, top] }) => left >= x && left <= x + wide && top >= y && top <= y + high),
-    worth = (one) => 4 * Number(NOW.test(one.cap)) + 2 * Number(isGood(one.box)) + Number(!isMarked(one)),
+  const worth = (one) => 2 * Number(NOW.test(one.cap)) + Number(isGood(one.box)),
     best = (other) =>
       all.filter(({ cap }) => !other.test(cap)).sort((a, b) => worth(b) - worth(a))[0]?.box ?? all[0]?.box;
   const view = best(/\blight\b/i),
