@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for inbox-check.sh, on a made-up board and Herdr shared state in a temp
 # home. Run: bash plugins/tc/skills/hq/inbox-check.test.sh
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for window-guard.sh. Run: bash .claude/hooks/window-guard.test.sh
 # A stand-in hc, first on PATH, says which terminal is an hq worker's.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/window-guard.sh"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

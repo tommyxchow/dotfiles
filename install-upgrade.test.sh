@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run from a checkout: bash install-upgrade.test.sh [old commit]
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 set -eo pipefail
 cd "$(dirname "$0")"
 here="$PWD"

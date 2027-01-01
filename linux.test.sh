@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for linux.sh and linux-inside.sh, with a stand-in for WSL. Run: bash linux.test.sh
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d) || exit 1
 trap 'cd /; rm -rf "${tmp:?}"' EXIT

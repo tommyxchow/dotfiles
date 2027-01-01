@@ -3,6 +3,7 @@
 # to the next wait, and leaves nothing behind a killed one. What would hold the
 # computer is a stand-in that notes it was started and lives as long as the
 # holder does. Every wait for something to happen has a generous deadline.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT

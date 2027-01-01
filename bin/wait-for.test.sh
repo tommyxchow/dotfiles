@@ -2,6 +2,7 @@
 # Tests for wait-for's process check. Run: bash bin/wait-for.test.sh
 # Port 1 on this machine answers nothing, so only the process and the deadline
 # decide how each case ends.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 cmd="$(cd "$(dirname "$0")" && pwd)/wait-for"
 failed=0
 

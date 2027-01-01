@@ -2,6 +2,7 @@
 # Tests for install.sh itself. Run: bash install.test.sh
 # Runs the real installer from a small copy of this repo into a throwaway home,
 # with no fonts or mods to install, so no case touches this machine's setup.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

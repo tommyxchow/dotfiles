@@ -4,6 +4,7 @@
 # The hooks run from a temp copy of this folder, where process-table.sh and
 # finished-workers.sh are stand-ins that print fixtures, and fake hc and
 # claude commands answer from files.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

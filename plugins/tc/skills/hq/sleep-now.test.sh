@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for sleep-now.sh, with fakes in place of what would put this computer to sleep.
 # Run: bash plugins/tc/skills/hq/sleep-now.test.sh
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

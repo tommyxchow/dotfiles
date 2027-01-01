@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for type-check.sh, on a small repo of its own with a stand-in for Bun and for Herdr. Run: bash .github/type-check.test.sh
+. "$(dirname "$0")/no-runaway.sh" watch "$@" || exit 1
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d) || exit 1
 trap 'cd /; rm -rf "${tmp:?}"' EXIT

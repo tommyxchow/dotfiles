@@ -2,6 +2,7 @@
 # Tests for cloud.sh and pointer.sh. Run: bash herdr-app/cloud.test.sh
 # Every program they start is a stub that notes its call, so nothing is installed and no window opens, on any system.
 # A real Mac only tries that cloud.sh does nothing there.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

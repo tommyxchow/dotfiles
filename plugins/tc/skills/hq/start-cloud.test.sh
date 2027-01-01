@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for start-cloud.sh. Run: bash plugins/tc/skills/hq/start-cloud.test.sh
 # hc, gh, claude and what notes a session are stand-ins first on PATH, so no session starts.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

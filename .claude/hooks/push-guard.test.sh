@@ -3,6 +3,7 @@
 # Each case feeds the guard the JSON Claude Code sends a PreToolUse hook, from
 # a terminal a stub hc describes, against real repos, and checks whether it
 # blocks.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/push-guard.sh"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

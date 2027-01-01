@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for pipe-guard.sh. Run: bash .claude/hooks/pipe-guard.test.sh
 # The first five commands are from real sessions of 2026-12-20 to 12-22, cut short.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/pipe-guard.sh"
 failed=0
 

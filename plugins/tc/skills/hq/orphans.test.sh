@@ -4,6 +4,7 @@
 # answer from a fixture process table, so process-table.sh's macOS branch and
 # every rule in orphans.sh run on the same processes. kill only logs. When the
 # real machine is Windows, a last case reads its real process table.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/orphans.sh"
 # The stubs sit on PATH in the shell's own form, since the colon of a

@@ -2,6 +2,7 @@
 # Tests for package-guard.sh. Run: bash .claude/hooks/package-guard.test.sh
 # Each case feeds the guard the JSON Claude Code sends a PreToolUse hook and
 # checks its exit code: 2 blocks the command, 0 lets it run.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/package-guard.sh"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

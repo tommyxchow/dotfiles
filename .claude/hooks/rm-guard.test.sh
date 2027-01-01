@@ -3,6 +3,7 @@
 # Every delete here was run through Claude Code's own check in a scratch folder
 # on 2026-12-22 or 12-25, and this guard has to answer the same. This file is written with
 # a file tool, since a heredoc that holds these deletes is stopped too.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/rm-guard.sh"
 failed=0
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for bundle-mods.mjs and what install-mods.sh does with it. Run: bash herdr-app/bundle-mods.test.sh
 # Each case installs a fake repo's panels into a scratch folder, with a stub herdr-app on PATH and the real Bun.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

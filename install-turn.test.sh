@@ -2,6 +2,7 @@
 # Tests for install-turn.pl. Run: bash install-turn.test.sh
 # Runs small stand-in installs through it, and install.sh itself from a copy
 # holding nothing to install, so no case touches this machine's setup.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

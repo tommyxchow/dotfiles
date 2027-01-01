@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for run-tests.sh, on a small repo of its own. Run: bash .github/run-tests.test.sh
+. "$(dirname "$0")/no-runaway.sh" watch "$@" || exit 1
 run="$(cd "$(dirname "$0")" && pwd)/run-tests.sh"
 tmp=$(mktemp -d) || exit 1
 trap 'cd /; rm -rf "${tmp:?}"' EXIT

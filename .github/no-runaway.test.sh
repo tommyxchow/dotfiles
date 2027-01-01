@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for no-runaway.sh, and that waiting for room counts toward no time limit. Run: bash .github/no-runaway.test.sh
 # Nothing here starts itself again: a fixed number of programs that sleep is too many as well, with the limit at 10.
+. "$(dirname "$0")/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp=$(mktemp -d) || exit 1
 trap 'cd /; rm -rf "${tmp:?}"' EXIT
@@ -60,6 +61,15 @@ EOF
 git add waits.test.mjs; git commit -qm waits
 out=$(WAITS=1 NODE_FILE_LIMIT=3 bash "$here/run-tests.sh" node) || fail "a file that waited for room has its whole time after that"
 out=$(NODE_FILE_LIMIT=3 bash "$here/run-tests.sh" node) && fail "one that didn't wait is stopped at its limit"
+
+# Sessions run one suite by itself more often than all of them, and 44 of them took no place then (2026-12-31).
+cd "$here/.." || exit 1
+without=$(git ls-files '*.test.sh' | while read -r each; do
+  grep -q 'no-runaway.sh" watch "$@"' "$each" && continue
+  shared=$(sed -n 's|^\. "$(dirname "$0")/\([^"]*\)".*|\1|p' "$each" | head -n 1)
+  [ -n "$shared" ] && grep -q 'no-runaway.sh" watch "$@"' "$(dirname "$each")/$shared" || echo "$each"
+done)
+out=$without; [ -z "$without" ] || fail "each suite is watched and takes a place when it's run by itself, with the line the others have at their top"
 
 [ "$failed" = 0 ] && echo "no-runaway: all cases pass"
 exit "$failed"

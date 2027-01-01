@@ -2,6 +2,7 @@
 # Tests for install-sweep.sh. Run: bash install-sweep.test.sh
 # Plants links in a throwaway HOME, runs sweep_managed with a fake repo, and
 # checks which links it prunes and which it leaves alone.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

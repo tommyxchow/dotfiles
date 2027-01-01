@@ -5,6 +5,7 @@
 # need zsh to parse are skipped on a machine without it, like Windows. This
 # file is written with a file tool, never a shell heredoc, since a heredoc that
 # ended early would run the broken commands below.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/shell-parse-guard.sh"
 bash_path="$(command -v bash)"
 tmp="$(mktemp -d)" || exit 1

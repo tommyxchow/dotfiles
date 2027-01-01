@@ -2,6 +2,7 @@
 # Tests for machine-tools.sh. Run: bash machine-tools.test.sh
 # Each case runs check_tools with PATH set to a folder holding stub tools, so
 # what counts as present is exactly the stubs, and checks the lines it prints.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/machine-tools.sh"
 left_out() { return 1; } # As at home. install-outside-tools.test.sh has the work computer.

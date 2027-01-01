@@ -2,6 +2,7 @@
 # Tests for the pre-push leak hook. Run: bash git/hooks/pre-push.test.sh
 # Each case pushes from a throwaway clone to a bare remote, and checks that the
 # push lands or is stopped. The work names in it are made up.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 hook="$here/pre-push"
 checker="$here/../../bin/leak-check.mjs"

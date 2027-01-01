@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 file=$(mktemp)

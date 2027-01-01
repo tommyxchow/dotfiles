@@ -2,6 +2,7 @@
 # Tests for install-claude-config.sh. Run: bash install-claude-config.test.sh
 # Runs set_claude_global_config against a made-up ~/.claude.json in a
 # throwaway HOME, never the real one.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

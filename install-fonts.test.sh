@@ -3,6 +3,7 @@
 # Each case runs install_fonts against a fake repo and a scratch home, with a
 # stub fc-cache on PATH, and checks the lines it prints and the files it
 # leaves. On Windows the registry case writes to a scratch key and deletes it.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 test_key='HKCU\Software\dotfiles-install-fonts-test'

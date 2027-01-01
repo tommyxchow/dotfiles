@@ -3,6 +3,7 @@
 # Run: bash plugins/tc/skills/hq/save-close.test.sh
 # A fake hc answers `hc get` from a file, so each case sets whether the
 # terminal has an hc name (a worker hq started) or only a tc.agent label.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

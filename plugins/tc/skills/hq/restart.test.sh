@@ -2,6 +2,7 @@
 # Tests for restart.sh and quit.sh --to-shell. Run: bash plugins/tc/skills/hq/restart.test.sh
 # hc, opencode and node are stand-ins first on PATH, and home is a throwaway
 # folder, so no session is closed or started.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

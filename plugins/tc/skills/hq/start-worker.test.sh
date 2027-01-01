@@ -2,6 +2,7 @@
 # Tests for start-worker.sh. Run: bash plugins/tc/skills/hq/start-worker.test.sh
 # Everything it could start, ask, or measure is a stand-in first on PATH, and the
 # home folder is a throwaway one, so no worker starts and no real close is touched.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/start-worker.sh"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1

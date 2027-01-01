@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for mac-photos.sh, with real Git and a stand-in for gh. Run: bash herdr-app/mac-photos.test.sh
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'cd /; rm -rf "${tmp:?}"' EXIT

@@ -2,6 +2,7 @@
 # Tests for install-mods.sh. Run: bash herdr-app/install-mods.test.sh
 # Each case runs copy_herdr_app_mods against a fake repo and a scratch app
 # folder, with a stub herdr-app on PATH, and checks the lines it prints.
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

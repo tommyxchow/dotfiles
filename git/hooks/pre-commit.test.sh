@@ -4,6 +4,7 @@
 # checks two things: the hook exits 0 every time (the budget is a guide, not a
 # gate), and its NOTE line prints only when the staged file is over budget and
 # grew.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 hook="$(cd "$(dirname "$0")" && pwd)/pre-commit"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

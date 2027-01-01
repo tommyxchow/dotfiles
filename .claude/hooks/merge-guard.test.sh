@@ -2,6 +2,7 @@
 # Tests for merge-guard.sh. Run: bash .claude/hooks/merge-guard.test.sh
 # Each case feeds the guard the JSON Claude Code sends a PreToolUse hook, with
 # a stub gh first on PATH, and checks whether it asks and what it says.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 guard="$(cd "$(dirname "$0")" && pwd)/merge-guard.sh"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

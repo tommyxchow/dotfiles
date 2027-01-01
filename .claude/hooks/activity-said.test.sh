@@ -2,6 +2,7 @@
 # Tests for activity-said.sh. Run: bash .claude/hooks/activity-said.test.sh
 # What counts as an answer is herdr-app/shared/chat-answers.test.mjs's to test;
 # this is only that the hook hands over what may count, quietly, and nothing else.
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 hook="$(cd "$(dirname "$0")" && pwd)/activity-said.sh"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

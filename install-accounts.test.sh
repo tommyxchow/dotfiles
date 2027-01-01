@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for install-accounts.sh. Run: bash install-accounts.test.sh
 # Runs link_second_account in a throwaway home, never the real one.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

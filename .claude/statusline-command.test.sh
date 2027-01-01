@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for statusline-command.sh: the labels it writes in the Herdr desktop app, and its place and numbers. Run: bash .claude/statusline-command.test.sh
+. "$(dirname "$0")/../.github/no-runaway.sh" watch "$@" || exit 1
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # In the shell's own form, since the colon of a C:/ path would split PATH.

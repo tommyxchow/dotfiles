@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for install-outside-tools.sh. Run: bash install-outside-tools.test.sh
 # Plays a home computer and a work one, each a small clone with a made-up list, and looks at what the installer's steps say there.
+. "$(dirname "$0")/.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT

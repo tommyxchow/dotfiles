@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for lasting-wish.sh, run the way settings.json runs it. Run: bash .claude/hooks/lasting-wish.test.sh
+. "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "${tmp:?}"' EXIT

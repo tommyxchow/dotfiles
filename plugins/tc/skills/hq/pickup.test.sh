@@ -4,6 +4,7 @@
 # Run: bash plugins/tc/skills/hq/pickup.test.sh
 # pickup.sh runs from a temp copy with a fake hc and gh. The activity command is
 # the real one, on a log in a throwaway home folder, so the two can't drift.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 here="$(cd "$(dirname "$0")" && pwd)"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
