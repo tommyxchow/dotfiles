@@ -4321,7 +4321,7 @@ test("a group's heading opens the rest of it, a few more with each press, and fo
 
 test("what finished while you were away is in a group of its own, and what you've read of it stays there until you've been away again", async () => {
   const its = [1, 2, 3, 4, 5].map((n) => want(n, n > 3 ? "answered" : "live", n * 60_000)),
-    old = want(9, "live", 72 * HOUR, { at: Date.now() - 60_000 }), // Noted again just now.
+    old = want(9, "live", 72 * HOUR, { at: Date.now() - 90_000 }), // Noted again just now, between 1 and 2.
     page = await mod({
       ...shared(CLEAR, work()),
       localStorage: LOOKED,
