@@ -269,6 +269,8 @@ test("each part in the kitchen sink draws, in each state its code has", async ()
         motion,
         made: make?.(cx),
         held: (draw) => HELD.map(([says, end]) => [says, draw(end)]),
+        picks: (_name, start, t) => [start, t, () => {}],
+        turns: (_name, start, draw) => draw(start, () => {}),
       };
       try {
         motion.drawing(cx, () => {

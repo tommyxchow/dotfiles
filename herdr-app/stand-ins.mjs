@@ -10,11 +10,14 @@
 // that never had one doesn't. Sets: `few` is a single session with no HQ, `parts` and `heavy` add the harder cases of a list.
 
 import { execFile } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { statementSessions } from "./parts/tc-parts/worst-day.js";
+import { AGENTS } from "./mock/mock-seal.js";
+import { STATES } from "./parts/tc-mock/states.js";
 
 const here = fileURLToPath(import.meta.url),
   resetsIn = (hours) => Math.round(Date.now() / 1000 + hours * 3600),
@@ -205,8 +208,12 @@ export const setOf = (set) =>
 
 const b64 = (words) => Buffer.from(words).toString("base64");
 // What the program of one writes, in the order it does: its title and its last line on its screen, then each state as an OSC 7501 report.
-export function written({ says, line, title, name, app = "claude-code", runs }) {
-  const left = runs ? `\x1b]7501;id=b1:state=working:app=${app}:title=${b64(runs)}\x1b\\` : "";
+export function written({ says, line, title, name, app = "claude-code", runs, ran }) {
+  const left = runs
+    ? `\x1b]7501;id=b1:state=working:app=${app}:title=${b64(runs)}\x1b\\`
+    : ran
+      ? `\x1b]7501;id=b1:state=done:app=${app}\x1b\\`
+      : "";
   return [
     `\x1b]0;${title ?? name}\x07\x1b[2J\x1b[H\x1b[?25l${line ? `● ${line}\n` : "> "}${left}`,
     ...says.map(
@@ -283,16 +290,136 @@ export async function start(
   return at;
 }
 
+// A turn that's over before the window has seen it begin counts as one you watched end, and most end while you're elsewhere.
+async function play(kind, isOld = () => false) {
+  for (const [i, words] of written(kind).entries()) {
+    if (i > 1) await sleep(1200);
+    if (isOld()) return;
+    process.stdout.write(words);
+  }
+}
+// One that was just opened, or that works on what it was started with.
+export function startedWith(agent, args) {
+  const app = agent === "opencode" ? "opencode" : agent === "codex" ? "codex" : "claude-code",
+    task = args
+      .map((word) => word.replace(/^--prompt=/, ""))
+      .findLast((word) => !word.startsWith("-") && word !== "mini"),
+    name = app === "opencode" ? "OpenCode" : app === "codex" ? "Codex" : "✳ Claude Code";
+  return task
+    ? { app, title: name, says: ["working", "done"], line: answered(task) }
+    : { app, title: name, says: ["idle"], line: "" };
+}
+const SHORT = 60;
+const answered = (words) => {
+  const plain = words.replace(/\s+/g, " ").trim();
+  return `Made up, so nothing was done: ${plain.length > SHORT ? `${plain.slice(0, SHORT)}…` : plain}`;
+};
+// Hears what's typed, a line at a time, and gives back what stops it. `first` goes before a line's first letter.
+function typing({ first = "", enters, stops }) {
+  let typed = "";
+  const hear = (keys) => {
+    if (keys === "\x03") {
+      typed = "";
+      return void stops();
+    }
+    if (keys === "\x04") process.exit();
+    // A paste comes between two marks of its own, and the arrows and the like are more than one letter.
+    for (const key of keys.replace(/\x1b\[20[01]~/g, "").replace(/\x1b\[<?[\d;]*[A-Za-z~]/g, "")) {
+      if (key === "\r" || key === "\n") {
+        const words = typed.trim();
+        typed = "";
+        enters(words);
+      } else if (key === "\x7f" || key === "\b") {
+        if (typed) process.stdout.write("\b \b");
+        typed = typed.slice(0, -1);
+      } else if (key >= " ") {
+        if (!typed) process.stdout.write(first);
+        typed += key;
+        process.stdout.write(key);
+      }
+    }
+  };
+  process.stdin.setRawMode?.(true);
+  // It asks for the mouse's presses, which it then ignores: on Windows and Linux a middle click would paste the real clipboard.
+  process.stdout.write("\x1b[?1000h\x1b[?1006h");
+  process.stdin.setEncoding("utf8").on("data", hear).resume();
+  return () => process.stdin.off("data", hear);
+}
+// A plain terminal there. A real shell would reach this computer's own files, sign-ins and the internet, whatever it was started with.
+export const SHELL_SAYS = "A made-up terminal. What you type here doesn't run.";
+function shell() {
+  const asks = (words = "") => process.stdout.write(`${words}\r\n$ `);
+  const stop = typing({
+    stops: () => asks("^C"),
+    enters: async (words) => {
+      const [name = "", ...args] = words.split(/\s+/);
+      if (name === "exit") process.exit();
+      if (!AGENTS.test(name)) return asks(name && `\r\n${name}: made up, so nothing was run`);
+      stop();
+      const task = args.filter((word) => !word.startsWith("-")).join(" "),
+        kind = startedWith(name, task ? [task] : []);
+      await play(kind);
+      live(kind);
+    },
+  });
+  asks(`${SHELL_SAYS}\r\n`);
+}
+// Goes on as a session you can use: what's typed or sent is a turn that ends a moment later, Ctrl+C stops it, and a file with its address
+// in `desk`/sessions puts it in one of STATES, which the strip writes.
+const TURN_MS = 4000;
+// Only the made-up Herdr's home has one. A core hands a program few of the variables it was started with, and the home is one of them.
+const deskOf = (home) => (existsSync(join(home, "mock/state.json")) ? join(home, "mock") : null);
+function live(kind, desk = deskOf(homedir())) {
+  const file = desk && join(desk, "sessions", `${process.env.HC_TERMINAL_ID}.json`);
+  let at = 0, // Of the newest thing it was told, so an older turn says nothing over it.
+    ran = Boolean(kind.runs),
+    seen = null;
+  const now = async (more, before = 0) => {
+    const mine = ++at;
+    if (before) await sleep(before);
+    if (mine !== at) return;
+    await play({ ...kind, runs: undefined, ran, ...more }, () => mine !== at);
+    ran = Boolean(more.runs);
+  };
+  const take = (words) => {
+    now({ says: ["working"], line: `> ${words}` }).then(() => now({ says: ["done"], line: answered(words) }, TURN_MS));
+  };
+  typing({
+    first: "\r\n> ",
+    stops: () => now({ says: ["idle"], line: "" }),
+    enters: (words) => (words === "/exit" ? process.exit() : words && take(words)),
+  });
+  if (!file) return;
+  setInterval(() => {
+    let asked;
+    try {
+      asked = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return; // Nothing yet, or it's being written.
+    }
+    if (asked.n === seen) return;
+    seen = asked.n;
+    if (asked.typed) return void process.stdin.emit("data", asked.typed);
+    const state = STATES.find(({ id }) => id === asked.state);
+    if (state?.id === "closed") process.exit();
+    if (state) now(state);
+  }, 250);
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(here)) {
   const [what, dir, home, set] = process.argv.slice(2);
   if (what === "be") {
-    // A turn that's over before the window has seen it begin counts as one you watched end, and most end while you're elsewhere.
-    for (const [i, words] of written(JSON.parse(Buffer.from(dir, "base64").toString())).entries()) {
-      if (i > 1) await sleep(1200);
-      process.stdout.write(words);
-    }
-    setInterval(() => {}, 1e6);
-  } else if (what === "start") {
+    const kind = JSON.parse(Buffer.from(dir, "base64").toString());
+    await play(kind);
+    if (deskOf(homedir())) live(kind);
+    else setInterval(() => {}, 1e6);
+  } else if (what === "new") {
+    // A session somebody starts in the made-up Herdr, in place of the real agent: `new <agent> <what it was started with>`.
+    const kind = startedWith(dir, process.argv.slice(4));
+    await play(kind);
+    live(kind);
+  } else if (what === "shell") shell();
+  else if (what === "start") {
     const list = setOf(set);
     const at = await start(coreOf(dir), home, list);
     writeFileSync(join(home, "made-up.json"), JSON.stringify(Object.values(at))); // For the judge of an unused window (try-safe/idle.mjs).

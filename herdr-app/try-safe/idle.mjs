@@ -81,11 +81,32 @@ export function isPrivate(home, { HERDR_APP_HOME = "", HC_SESSION = "" }, own = 
 }
 
 const STOPPED = "its script was stopped";
+// What closes it, for bash, and where that runs. The made-up Herdr (../mock.mjs) has a made-up home around its window that the script that
+// opened it takes away. With that one stopped this does, once the window is gone: a close that failed leaves it for the next one.
+export function closes(dir, turn, by = join(dir, "home/mods/try-safe/try.sh")) {
+  const script = (path) => path.replace(/\\/g, "/"),
+    down = [script(by), "down", script(dir)],
+    made = dirname(dir);
+  return turn?.mock && basename(dir) === "try" && existsSync(join(made, "mock/state.json"))
+    ? {
+        args: [
+          "-c",
+          'bash "$1" "$2" "$3" && [ ! -e "$3/app.pid" ] && rm -rf -- "$4" && { [ -s "$4.log" ] || rm -f -- "$4.log"; }',
+          "bash",
+          ...down,
+          script(made),
+        ],
+        cwd: dirname(made),
+      }
+    : { args: down, cwd: homedir() };
+}
 // Why it goes though something may still be at work in it, or null. `turn` is what the list of lent windows has on it (windows.mjs): who
 // holds it by now, with nobody for one that `--keep` left open, and `bed` for one a session goes back to. Only that says it, since the window
 // was started with the number of the script that opened it, and another can have taken it over.
-export function isOver({ stopped, turn, opened, now = Date.now() }) {
+export function isOver({ stopped, turn, opened, seen = 0, now = Date.now() }) {
   if (stopped) return STOPPED;
+  // The made-up Herdr somebody clicks around in (../mock.mjs) stays for as long as it's looked at now and then.
+  if (turn?.mock) return opened && now - Math.max(opened, seen) >= KEPT * HOUR ? `${KEPT} hours` : null;
   const most = turn && !turn.bed && !turn.holder ? KEPT : MOST,
     from = Math.max(opened ?? 0, turn?.heldAt ?? 0); // Another run that took it over has its own two hours.
   return from && now - from >= most * HOUR ? `${most} hours` : null;
@@ -259,14 +280,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     );
   writeFileSync(join(dir, "looked"), ""); // The window is there, which its turn goes by (windows.mjs).
   const isOurs = isPrivate(home, process.env);
-  let over = null;
+  let over = null,
+    turn = null;
   if (isOurs) {
     const { lending } = await import(existsSync(join(here, "windows.mjs")) ? "./windows.mjs" : "../windows.mjs"),
-      lent = lending(),
-      turn = lent.turns().find((one) => real(one.dir) === real(dir)),
-      [stopped] = turn ? lent.orphans(turn.dir) : [];
+      lent = lending();
+    turn = lent.turns().find((one) => real(one.dir) === real(dir));
+    const [stopped] = turn ? lent.orphans(turn.dir) : [];
     if (turn?.state === "closing" && now - turn.at < CLOSING_MS) process.exit(); // A second close could meet the next window here.
-    over = isOver({ stopped, turn, opened: statSync(join(dir, "app.pid"), { throwIfNoEntry: false })?.mtimeMs });
+    over = isOver({
+      stopped,
+      turn,
+      opened: statSync(join(dir, "app.pid"), { throwIfNoEntry: false })?.mtimeMs,
+      seen: Number(process.argv[2]) || 0,
+    });
   }
   if (
     over ||
@@ -274,8 +301,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   ) {
     // It has to outlast the window that ran this.
     const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
-      down = spawn(bash, [join(here, "try.sh").replace(/\\/g, "/"), "down", dir.replace(/\\/g, "/")], {
-        cwd: homedir(),
+      { args, cwd } = closes(dir, turn, join(here, "try.sh")),
+      down = spawn(bash, args, {
+        cwd,
         env: {
           ...process.env,
           [over ? "TRY_OVER" : "TRY_UNUSED"]: [Math.floor(now / 1000), over].filter(Boolean).join(" "),

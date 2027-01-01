@@ -82,6 +82,9 @@ export class Part extends View {
       return [says[i], el];
     });
   }
+  // For a switch what's picked, and for a button whether it's on. Nothing is pressed here, so each is as it starts.
+  picks = (_name, start, t) => [start, t, () => {}];
+  turns = (_name, start, draw) => draw(start, () => {});
   states(t, cx) {
     const { draw, id, pages } = this.own;
     if (pages) {

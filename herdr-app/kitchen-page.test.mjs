@@ -116,7 +116,7 @@ test("every section of the real one has a hash of its own", () => {
 
 test("what makes a thing look pointed at counts for every section, and so do this computer's fonts", (t) => {
   const real = room(t);
-  for (const name of ["parts", "shared", "mods", "themes", "stand-ins.mjs", "kitchen-sink.mjs"])
+  for (const name of ["parts", "shared", "mods", "themes", "mock", "stand-ins.mjs", "kitchen-sink.mjs"])
     cpSync(join(import.meta.dirname, name), join(real, name), {
       recursive: true,
       filter: (path) => !path.endsWith(".test.mjs"),

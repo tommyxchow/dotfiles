@@ -448,6 +448,8 @@ open_window() {
   # What the last window opened and copied goes too, or a check could read it as this one's.
   rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt" "$home/try-safe/delayed"
   make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
+  # The made-up Herdr to click around in (mock.mjs), whose panels are all kept from what's real before one of them loads.
+  [ -z "${TRY_MOCK:-}" ] || node "$TRY_MOCK" put "$home" || { printf 'try.sh: the made-up window could not be kept from what is real, so it was not opened\n' >&2; return 1; }
   if [ -z "${TRY_REAL_SPACES:-}" ]; then
     start_core "$dir" || return 1
     # The app finds its core the way hc does.

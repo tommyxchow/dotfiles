@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { until } from "./test/patience.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { coreOf, setOf, written } from "./stand-ins.mjs";
+import { SHELL_SAYS, coreOf, setOf, startedWith, written } from "./stand-ins.mjs";
 
 test("a week's sessions hold each kind that comes about, and the small set one with no HQ", () => {
   const week = setOf("after"),
@@ -42,4 +45,56 @@ test("they never start among your own sessions", () => {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "core"), "default\n");
   assert.throws(() => coreOf(dir), /no core of its own/);
+});
+
+test("one somebody starts says at once that it's made up, whatever it was started with", () => {
+  const { app, says, line } = startedWith("claude", ["--model", "opus", "Fix the nav"]);
+  assert.deepEqual([app, says.at(-1), line], ["claude-code", "done", "Made up, so nothing was done: Fix the nav"]);
+  assert.deepEqual(startedWith("opencode", ["mini"]).says, ["idle"]);
+});
+test("one in the made-up home answers what's typed, goes where the strip puts it, and closes", async () => {
+  const home = tempFolder("stand-ins-home-"),
+    file = join(home, "mock/sessions/t1.json");
+  mkdirSync(join(home, "mock/sessions"), { recursive: true });
+  writeFileSync(join(home, "mock/state.json"), "{}");
+  const one = spawn(process.execPath, [fileURLToPath(new URL("stand-ins.mjs", import.meta.url)), "new", "claude"], {
+    env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "t1" },
+  });
+  try {
+    let said = "";
+    one.stdout.setEncoding("utf8").on("data", (words) => (said += words));
+    const says = (words) => until(() => said.includes(words), words);
+    await says("state=idle");
+    one.stdin.write("hello\r");
+    await says("> hello");
+    await says("state=working");
+    writeFileSync(file, JSON.stringify({ n: 1, state: "asks" }));
+    await says("Push it to main?");
+    await says("state=blocked");
+    assert.ok(!said.includes("nothing was done"), "the turn before says nothing over it");
+    writeFileSync(file, JSON.stringify({ n: 2, state: "closed" }));
+    await until(() => one.exitCode !== null, "it closes");
+  } finally {
+    one.kill();
+  }
+});
+test("a plain terminal there runs nothing, but for a made-up agent", async () => {
+  const home = tempFolder("stand-ins-shell-"),
+    made = join(home, "it-ran"),
+    one = spawn(process.execPath, [fileURLToPath(new URL("stand-ins.mjs", import.meta.url)), "shell"], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+  try {
+    let said = "";
+    one.stdout.setEncoding("utf8").on("data", (words) => (said += words));
+    const says = (words) => until(() => said.includes(words), words);
+    await says(SHELL_SAYS);
+    one.stdin.write(`mkdir ${made}\r`);
+    await says("mkdir: made up, so nothing was run");
+    assert.ok(!existsSync(made));
+    one.stdin.write("claude --model opus fix the nav\r");
+    await says("Made up, so nothing was done: opus fix the nav");
+  } finally {
+    one.kill();
+  }
 });

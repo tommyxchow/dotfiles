@@ -145,7 +145,7 @@ export function build(app, stamp) {
     'import { View, div } from "gpui-kit";\nimport { props, closeOverlay } from "herdr";\nexport default class Toast extends View {\n  init() { closeOverlay(props().overlay); }\n  render() { return div(); }\n}\n',
   );
 }
-const iconFiles = (kind = /\.svg$/) =>
+export const iconFiles = (kind = /\.svg$/) =>
   readdirSync(join(here, "mods")).flatMap((name) =>
     readdirSync(join(here, "mods", name))
       .filter((file) => kind.test(file))
