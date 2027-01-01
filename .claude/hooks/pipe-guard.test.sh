@@ -2,12 +2,13 @@
 # Tests for pipe-guard.sh. Run: bash .claude/hooks/pipe-guard.test.sh
 # The first five commands are from real sessions of 2026-12-20 to 12-22, cut short.
 . "$(dirname "$0")/../../.github/no-runaway.sh" watch "$@" || exit 1
-guard="$(cd "$(dirname "$0")" && pwd)/pipe-guard.sh"
+guard="$(cd "$(dirname "$0")" && pwd)/guards.sh"
+unset HC_TERMINAL_ID
 failed=0
 
 # run <command> [tool]: the guard's stderr, and its exit code last.
 run() {
-  jq -n --arg tool "${2:-Bash}" --arg command "$1" '{tool_name: $tool, cwd: "/", tool_input: {command: $command}}' |
+  jq -ncj --arg tool "${2:-Bash}" --arg command "$1" '{tool_name: $tool, cwd: "/", tool_input: {command: $command}}' |
     bash "$guard" 2>&1
   echo "exit=$?"
 }
@@ -30,6 +31,9 @@ stops '`timeout 110 bash hq/save-close.test.sh`' 'timeout 110 bash hq/save-close
 stops '`bash photos.test.sh`' "cd x; bash photos.test.sh | grep -v '^ok'; echo \"t=\$?\""
 stops '`.github/linux-tests.sh changed`' '.github/linux-tests.sh changed | tail -5 && push-watch main'
 stops '`bash .github/run-tests.sh node 1/2`' 'bash .github/run-tests.sh node 1/2 2>&1 | tail -5; echo "exit $?"'
+stops '`bash .github/run-tests.sh hooks`' 'bash .github/run-tests.sh hooks | tail && git push'
+passes 'set -o pipefail; .github/linux-tests.sh changed | tail && push-watch main'
+passes '.github/run-tests.sh hooks | tail'
 stops '`./photos.test.sh`' './photos.test.sh | tail -3 && git push'
 stops '`node --test --test-name-pattern="$n" a.test.mjs`' 'for n in a b; do node --test --test-name-pattern="$n" a.test.mjs 2>&1 | grep -E "✔|✖|message" | head -8; echo "[$n] $?"; done'
 stops '`pnpm run typecheck`' 'pnpm run typecheck | tail -20 && git push origin HEAD'
@@ -90,8 +94,8 @@ passes 'cat > notes.md <<EOF
 pnpm test | tail -5 && git push
 EOF'
 passes 'pnpm test | tail -5 && echo ok' PowerShell
-printf 'pnpm test | tail && but not json' | bash "$guard" 2>/dev/null
-[ $? = 1 ] || { echo "FAIL  input it can't read exits 1, which guards.sh blocks on"; failed=1; }
+printf 'bun test | tail && but not json}' | bash "$guard" 2>/dev/null
+[ $? = 2 ] || { echo "FAIL  guards.sh should block unreadable input"; failed=1; }
 
 [ "$failed" = 0 ] && echo "pipe-guard: all cases pass"
 exit "$failed"

@@ -88,7 +88,7 @@ elif [[ $input == *[rR][mM]* && (
 fi
 case "$input" in *npm* | *npx* | *pnx* | *yarn*) guard package-guard ;; esac
 # A check's name, then a pipe, then something that acts on an exit code.
-checks='(--test|[.]test[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'
+checks='(--test|tests?[.]sh|vitest|jest|pytest|mocha|playwright|tsc|lint|biome|prettier|check|(npm|pnpm|yarn|bun|cargo|go|flutter|dart) [^|]*(test|vet|analyze|clippy))[^|]*[|].*(&&|[|][|]|[$][{]?[?])'
 [[ $input == *'|'* && $input =~ $checks ]] && guard pipe-guard
 case "$input" in *git*push*) guard push-guard ;; esac
 case "$input" in *gh*watch*|*gh*checks*"-w"*) guard watch-guard ;; esac
