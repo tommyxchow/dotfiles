@@ -184,7 +184,11 @@ test("an old key handler can't open the wrong plan.md after another tab closes",
   const { bar, t, cx } = header(),
     opened = [],
     docs = ["one", "two", "three"].map((folder) => ({ key: `~/docs/${folder}/plan.md`, name: "plan.md" })),
-    draw = () => find(bar.rest(t, docs), "tab-list-list")?.handlers.on_key_down;
+    draw = () =>
+      find(
+        bar.rest(t, docs, () => null),
+        "tab-list-list",
+      )?.handlers.on_key_down;
   bar.press = (command) => opened.push(command);
   bar.strip.shows = () => false;
   draw();

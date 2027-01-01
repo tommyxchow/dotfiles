@@ -1,4 +1,4 @@
-// What stands for a page you can be on where there's no room for its name (page-bar.js, tab.js): on a quiet ground the picture of a session or of
+// What stands for a page you can be on, on its tab and wherever there's no room for its name (page-bar.js, tab.js): on a quiet ground the picture of a session or of
 // Today, or the first letter of a doc, since those all have the same icon. One with a photo of its own has a bit of that.
 
 import { div, image } from "gpui-kit";
@@ -44,7 +44,7 @@ export function pinTile(
       .rounded(corner)
       .bg(lookOf(t).key)
       .text_color(ink)
-      .text_size(typeSize.small)
+      .text_size([...letters].length > 1 ? typeSize.smallChoice : typeSize.small) // Two at the larger size touch its edges.
       .line_height(SMALL_TALL)
       .map(textStyle.label)
       .child(picture ?? letters);

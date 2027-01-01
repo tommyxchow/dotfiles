@@ -6055,7 +6055,10 @@ test("only a pinned tab has a pin, or any room for one, and only a short name ha
   r.wide().forEach((wide, i) => {
     const spare = wide - namePx(names[i], 13),
       most = names[i] === "FAQ" ? 8 : 0; // Past its two ends. Tabs come in steps of 4px.
-    assert.ok(spare >= 20 + most && spare < 24 + most + 1, `${names[i]} has ${spare}px beside it`);
+    assert.ok(
+      spare >= 40 + most && spare < 44 + most + 1,
+      `${names[i]} has ${spare}px beside it, its picture's 30 included`,
+    );
   });
 });
 
@@ -6096,7 +6099,7 @@ test("a doc's tab holds its width as you open another, point at one, or pin it u
   assert.deepEqual(others, [was[0], was[2]], "under the pointer");
 });
 
-test("a doc's dot gives way to the ×, but a quick press still opens the doc", async (t) => {
+test("a doc that asks has the same × as any, and a quick press still opens the doc", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await bar([
     { key: "Today", on: true },
@@ -6107,7 +6110,7 @@ test("a doc's dot gives way to the ×, but a quick press still opens the doc", a
   const tab = r.tab("Notes"),
     cross = find(tab, "close-Notes");
   assert.ok(cross);
-  assert.equal(nameSeen(find(tab, "tab-name-Notes")), "Notes");
+  assert.match(nameSeen(find(tab, "tab-name-Notes")), /^No/);
   t.mock.timers.tick(199);
   cross.handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
   t.mock.timers.tick(1);
@@ -6420,6 +6423,108 @@ test("a name that waits for its doc is forgotten once the row has no tabs", asyn
   assert.ok(r.row.pins.lateAt);
   draw("home", []);
   assert.equal(r.row.pins.lateAt, null);
+});
+
+test("a doc's picture and the dot on it stay as they are as it's opened, pinned or named like another", async () => {
+  const { stateColor } = await loadMod("../shared/work-states.js"),
+    t = theme(),
+    red = stateColor(t, "blocked"),
+    names = ["Tax rules", "Two weeks away", "Garden"];
+  // What's in the tab before its name: its letters, and each dot with where it is.
+  const seen = async (docs) => {
+    const r = await bar(docs);
+    return names.map((key) => {
+      const tab = r.tab(key),
+        dots = findAll(tab, (n) => findAll(n, (one) => [t.unread, red].includes(style(one, "bg"))).length === 2);
+      return {
+        says: text(tab).replace(names.find((name) => text(tab).includes(name)) ?? "", ""),
+        starts: style(tab, "pl"),
+        dots: dots.filter((n) => style(n, "left") !== undefined).map((n) => [style(n, "left"), style(n, "top")]),
+        reds: findAll(tab, (n) => style(n, "bg") === red).length,
+        blues: findAll(tab, (n) => style(n, "bg") === t.unread).length,
+      };
+    });
+  };
+  const docs = (on, kept) =>
+      names.map((key, i) => ({ key, on: key === on, kept: key === kept, asks: i === 0, news: i === 2 })),
+    was = await seen(docs("Two weeks away", null));
+  assert.deepEqual(
+    was.map(({ says, reds, blues }) => [says, reds, blues]),
+    [
+      ["Tr", 1, 0],
+      ["Tw", 0, 0],
+      ["G", 0, 1],
+    ],
+  );
+  assert.deepEqual(await seen(docs("Tax rules", null)), was, "opened");
+  assert.deepEqual(await seen(docs("Two weeks away", "Tax rules")), was, "pinned");
+  assert.deepEqual(await seen(docs("Tax rules", "Tax rules")), was, "pinned and open");
+  // The tabs are lower in a row that goes sideways, and the dot is as far over the picture there.
+  const over = async (room) => {
+    const r = await bar(
+        [...docs("Two weeks away", null), ...Array.from({ length: 9 }, (_, i) => ({ key: `t${i}` }))],
+        room,
+      ),
+      tab = r.tab("Tax rules"),
+      [ring] = findAll(
+        tab,
+        (n) => style(n, "left") !== undefined && findAll(n, (one) => style(one, "bg") === red).length,
+      );
+    return [style(tab, "h"), style(tab, "h") / 2 - style(ring, "top")];
+  };
+  const [[high, whole], [low, sideways]] = [await over(3000), await over(600)];
+  assert.ok(low < high);
+  assert.equal(sideways, whole);
+  // And a pinned one's is as high as those, since the row lifts both by the same.
+  const many = (...kept) => [
+      ...docs("Two weeks away", ...kept),
+      ...Array.from({ length: 9 }, (_, i) => ({ key: `t${i}` })),
+    ],
+    r = await bar(many("Tax rules"), 600);
+  assert.equal(style(r.tab("Tax rules"), "h"), low);
+  assert.equal(style(find(r.draw(), "pinned-docs"), "mt"), low - 32);
+  // The count of more pins is no higher than they are, nor is Today's tab, or the row cuts their tops.
+  const more = await bar([...pinnedDocs(12), ...many()], 900);
+  assert.equal(style(find(more.draw(), "pin-list-button"), "h"), low);
+  const today = find(
+    r.row.draw(
+      r.row.motion.on(theme(), r.cx),
+      { pane: "p", tab: "t" },
+      {
+        page: "docs",
+        back: true,
+        today: { phase: "day" },
+        docs: many("Tax rules").map((doc) => ({ name: doc.key, ...doc })),
+        tools: null,
+      },
+      r.cx,
+    ),
+    "today-tab",
+  );
+  assert.deepEqual([style(today, "h"), style(today, "mt")], [low, low - 32]);
+  assert.ok(!style(find((await bar(many("Tax rules"), 3000)).draw(), "pinned-docs"), "mt"));
+});
+
+test("a doc's tab has the small copy of its photo, and its letter until there is one", async () => {
+  const { photoOf } = await loadMod("tc-docs/doc-photo.js"),
+    { READY } = await loadMod("tc-docs/doc-pictures.js"),
+    path = "C:/docs/house/photo-of-tab.jpg",
+    doc = { path: "C:/docs/house/plan.md", blocks: [{ kind: "image", src: "photo-of-tab.jpg" }] },
+    known = globalThis.tcDocPictures.known,
+    size = { width: 4000, height: 3000 };
+  known.set(path, { size, name: null });
+  assert.equal(photoOf(doc), null);
+  known.set(path, { size, name: "whole.jpg", small: null });
+  assert.equal(photoOf(doc), null, "the page's own copy is too large for a tab");
+  globalThis.tcDocPictureSources.set(`${READY}/whole.jpg`, { from: path, small: `${READY}/small.png` });
+  assert.deepEqual(photoOf(doc), { path: `${READY}/small.png`, ...size });
+  // One whose name says nothing is a photo once its copy is one.
+  const unsaid = { path: doc.path, blocks: [{ kind: "image", src: "walk.webp" }] };
+  assert.equal(photoOf(unsaid), null);
+  known.set("C:/docs/house/walk.webp", { size, name: "whole.jpg" });
+  assert.equal(photoOf(unsaid)?.path, `${READY}/small.png`);
+  known.delete("C:/docs/house/walk.webp");
+  known.delete(path);
 });
 
 test("a small pinned doc has the dot of what needs you or is new, on its corner and by the count it's behind", async () => {

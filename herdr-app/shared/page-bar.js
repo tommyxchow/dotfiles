@@ -32,6 +32,7 @@ import {
   lookOf,
   nested,
   raised,
+  seenOver,
   textStyle,
   typeSize,
 } from "./look.js";
@@ -79,20 +80,21 @@ const GAP = 4; // Between two open docs.
 const END = LINE - (ROW - ICON) / 2 - blankLeft("arrow-left.svg");
 const TOOL = ROW + 2,
   APART = 6; // A tool with its gap, and what's clear between two groups of them.
-// A tab's ends, which are alike, and what it can have after its name, each with the gap before it: the mark of comments that haven't gone, the
-// place of the dot or the arrow of one with a list, and its pin, whose box reaches PIN_PAST into the end.
+// What's after a tab's name, and what it can have there, each with the gap before it: the mark of comments that haven't gone, the arrow of
+// the only one that shows, and its pin, whose box reaches PIN_PAST into the end.
 const SIDE = 10,
   BESIDE_NAME = 6,
   MARKED = BESIDE_NAME + ICON,
   PIN_PAST = 6,
   PINNED = BESIDE_NAME - 2 + 20 - PIN_PAST;
-// The pinned docs are small ones right after Today, each a tile (pin-tile.js) with TILED clear around it, and only the open one has its name too.
-// From one more than FEW and its count on, the rest are behind that count, which is as wide as one of them.
+// Every doc's tab starts with its tile (pin-tile.js), with TILED clear around it. The pinned ones stand right after Today, and only the open one
+// of those has its name too, so a pin takes the name away and nothing else. From one more than FEW and its count on, the rest are behind that
+// count, which is as wide as one of them.
 const FEW = 3,
-  NAMED = TILED + PIN_TILE + BESIDE_NAME; // Where the open one's name starts.
-// Where a dot on a tile has its middle.
-/** @type {[number, number]} */
-const TILE_CORNER = [TILED + PIN_TILE - 1, ROW / 2 - NEW];
+  NAMED = TILED + PIN_TILE + BESIDE_NAME; // Where a name starts.
+// Where a dot on a tile has its middle, in a tab that's `tall`.
+/** @returns {[number, number]} */
+const tileCorner = (tall = ROW) => [TILED + PIN_TILE - 1, tall / 2 - NEW];
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -325,6 +327,10 @@ export class PageBar {
               ? projectPx + TOOL
               : projectPx,
       });
+    // First, since what stands before them goes up with them.
+    this.rise = 0;
+    this.high = ROW;
+    const middle = tabs ? this.docs(t, open, cx) : div().flex_1();
     const start = [
         h_flex()
           .flex_none()
@@ -335,7 +341,14 @@ export class PageBar {
           : []),
         this.name(t, page, Boolean(doc), !fits.word, front, bar),
         // As far from a tab as the pinned ones are, and beside one of those like one of them.
-        ...(today ? [this.todayTab(t, today).when(!open[0]?.kept, (e) => e.mr(PINS_APART))] : []),
+        ...(today
+          ? [
+              this.todayTab(t, today)
+                .h(this.high)
+                .mt(this.rise)
+                .when(!open[0]?.kept, (e) => e.mr(PINS_APART)),
+            ]
+          : []),
         ...(hasProjects && !hasTabs ? [this.project(t)] : []),
       ],
       ends = h_flex()
@@ -370,7 +383,7 @@ export class PageBar {
     } else
       row
         .children(start)
-        .child(tabs ? this.docs(t, open, cx) : div().flex_1())
+        .child(middle)
         // What Forward isn't using, so the tabs are as wide with it as without.
         .children(tabs && fits.forward ? [this.slides(div().id("forward-rest"), !this.isAhead).ml(-2)] : [])
         .children(page.id === "home" ? [this.finds(t, width)] : [])
@@ -732,7 +745,7 @@ export class PageBar {
       // On a tile as the pinned docs beside it are, since it's a page to be on as they are, and the arrows and the house are not.
       icon = pinTile(t, { picture }, { ink });
     return toggleButton(id, icon, on, "Today", t, () => this.press(`open=${TODAY}`)).when(news, (e) =>
-      e.child(ringedDot(t, ...TILE_CORNER, { ground: on ? t.selected : t.background }).id("today-news")),
+      e.child(ringedDot(t, ...tileCorner(this.high), { ground: on ? t.selected : t.background }).id("today-news")),
     );
   }
 
@@ -750,14 +763,14 @@ export class PageBar {
     // Whether a tab's pin is in the place of its ×. One just let go stays until the pointer has left it, so the next press there undoes the
     // last and never closes the doc.
     const held = (doc) => doc.kept || this.pressedPin?.key === doc.key,
-      tail = (doc) => (doc.unsent ? MARKED : 0) + (doc.asks ? MARKED : 0) + (held(doc) ? PINNED : 0),
+      tail = (doc) => (doc.unsent ? MARKED : 0) + (held(doc) ? PINNED : 0),
       labels = (doc) => (this.pins.names.sizes.has(doc.key) || pinning.has(doc) ? this.pins.names : strip.labels),
       // A pinned one has no ×, and the mark of unsent comments stays beside it.
       wants = (doc) => {
         const size = labels(doc).size(doc.key, doc.name);
-        return 2 * SIDE + tail(doc) + namePx(doc.name, size) + spare(doc, size);
+        return NAMED + SIDE + tail(doc) + namePx(doc.name, size) + spare(doc, size);
       },
-      // The bit more room a short name's tab has for the ×. Half of it goes before the name, so at rest it's as clear on both sides.
+      // The bit more room a short name's tab has for the ×, all of it after the name, or its picture would move as it's pinned.
       spare = (doc, size) =>
         held(doc)
           ? 0
@@ -787,8 +800,12 @@ export class PageBar {
     const { fits } = strip,
       alone = all.length === 1 && !pins.length && !strip.last.closed, // The last one keeps its tab until the pointer has left, so its × is still under it.
       solo = !fits && at >= 0 && strip.seen < 2 * (NARROW + GAP),
+      sideways = !fits && !solo,
       title = alone || solo;
     const drawn = solo ? [open[at]] : open;
+    // The bar under tabs that go sideways lifts them, and the tiles before them too, so every picture is at one height.
+    this.rise = sideways ? -BAR_ROOM : 0;
+    this.high = sideways ? 32 - BAR_ROOM : ROW;
     if (this.list.open && (fits || solo)) this.list.setOpen(false, null);
     if (this.pinList.open && !hidden.length) this.pinList.setOpen(false, null);
     const pinTake = new Map(pins.map((doc, i) => [doc.key, pinTakes[i]]));
@@ -798,15 +815,16 @@ export class PageBar {
       cx,
       pins.length && pins.length + 1,
     );
-    const letters = pinLetters(pins.map((doc) => (doc.photo ? "" : doc.name))),
-      tile = (doc, look) => pinTile(t, { photo: doc.photo, letters: letters[pins.indexOf(doc)] }, look);
+    // Among all of them, so a doc has the same letters pinned or not, and keeps them as another's photo comes.
+    const letters = pinLetters(all.map((doc) => doc.name)),
+      tile = (doc, look) => pinTile(t, { photo: doc.photo, letters: letters[all.indexOf(doc)] }, look);
     const { up } = drag;
     const lists = (doc) => doc.asks || (solo && doc.on && !pinning.has(doc)),
       wide = (doc) =>
         pinning.has(doc)
           ? pinTake.get(doc.key) - GAP
           : title
-            ? Math.min(room, wants(doc) + (solo && !doc.asks ? MARKED : 0))
+            ? Math.min(room, wants(doc) + (solo ? MARKED : 0))
             : strip.wide(doc.key);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
@@ -819,9 +837,6 @@ export class PageBar {
       }
       strip.pressed();
     };
-    // The dot of one that needs you, which on the open one is the arrow of its list, in the same color and place.
-    const place = () => h_flex().size(ICON).flex_none().items_center().justify_center();
-    const arrow = (color) => place().child(svg(`${OWN}/chevron-down.svg`).size(ICON).text_color(color));
     // A tab as the row has it and, `lifted`, as it is under the pointer, where it only looks the same.
     const tabOf = (doc, i, lifted = false) => {
       const id = `tab-${doc.key}`,
@@ -832,26 +847,24 @@ export class PageBar {
         listed = lists(doc) && shows,
         boxed = doc.on && (pinned || (!alone && !solo)),
         plain = lifted || drag.isOn, // Nothing lights up or says anything while one is dragged.
-        lone = solo && doc.on && !doc.asks && !pinned, // Its list has only the others.
+        lone = solo && doc.on && !pinned, // Its list has the others, which show nowhere else.
         after = SIDE + tail(doc) + (lone ? MARKED : 0),
         size = labels(doc).size(doc.key, doc.name),
-        lean = pinned || titled || doc.unsent || doc.asks ? 0 : Math.floor(spare(doc, size) / 2),
-        starts = pinned ? NAMED : SIDE + lean,
-        most = wide(doc) - starts - after,
+        most = wide(doc) - NAMED - after,
         kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
         { least, cross } = besideCross(most, after - kept),
         closes = cross && !held(doc),
         points = this.motion.has(id) || this.motion.has(`close-${doc.key}`),
-        over = !lifted && strip.cross.show(doc.key, points, !plain && closes),
-        named = over ? least : most;
+        crossed = !lifted && strip.cross.show(doc.key, points, !plain && closes),
+        named = crossed ? least : most;
       const { corner, rim, page } = lookOf(t),
-        tall = pinned || fits || solo ? ROW : 32 - BAR_ROOM;
-      const face = doc.on || doc.asks || lifted ? t.foreground : t.muted;
-      const el = (
-        plain
-          ? h_flex().id(id).relative().rounded(corner)
-          : lit(t, id, h_flex(), { color: boxed ? NO_FILL : titled || small ? t.hover : lookOf(t).tab.over })
-      )
+        tall = this.high;
+      const face = doc.on || doc.asks || lifted ? t.foreground : t.muted,
+        fill = titled ? NO_FILL : boxed ? page : lifted ? liftedTab(t) : small ? NO_FILL : lookOf(t).tab.rest,
+        over = boxed ? NO_FILL : titled || small ? t.hover : lookOf(t).tab.over,
+        // What its picture and its dot stand on, the lowest first.
+        grounds = [t.background, fill, points && !plain ? over : NO_FILL];
+      const el = (plain ? h_flex().id(id).relative().rounded(corner) : lit(t, id, h_flex(), { color: over }))
         // The short pane header has 32px for the tab and its bar together.
         .relative()
         .h(tall)
@@ -863,19 +876,17 @@ export class PageBar {
               : strip.sized(e, wide(doc)),
         )
         .flex_none()
-        .pl(pinned ? TILED : SIDE + lean)
-        .pr(small ? TILED : over ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
+        .pl(TILED)
+        .pr(small ? TILED : crossed ? CROSS_ROOM : SIDE - (held(doc) ? PIN_PAST : 0))
         // What's behind the edge comes out as it widens.
         .when(pinned, (e) => e.overflow_hidden())
         .gap(BESIDE_NAME)
         .items_center()
-        // A pin and the mark of unsent comments are right after its word, also in a tab with room to spare.
-        .when(!held(doc) && !doc.unsent, (e) => e.justify_between())
         .cursor_pointer()
         .text_size(TEXT)
         .map(textStyle.label)
         .text_color(face)
-        .when(!titled, (e) => e.bg(boxed ? page : lifted ? liftedTab(t) : small ? NO_FILL : lookOf(t).tab.rest))
+        .when(!titled, (e) => e.bg(fill))
         // Off the row, it has the edge of everything that floats.
         .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)))
         .when(!plain, (e) => e.hover((s) => s.text_color(t.foreground)))
@@ -919,27 +930,13 @@ export class PageBar {
           );
         })
         .when(small && !plain && !listed, (e) => e.map(tipOn(t, id, this.pinSays(doc))))
-        .when(pinned, (e) =>
-          e.child(
-            tile(doc, {
-              ink: this.motion.has(id) ? t.foreground : face,
-              grounds: [
-                t.background,
-                ...(boxed
-                  ? [page]
-                  : lifted
-                    ? [liftedTab(t)]
-                    : small
-                      ? this.motion.has(id) && !plain
-                        ? [t.hover]
-                        : []
-                      : [lookOf(t).tab.rest]),
-              ],
-            }).map((e) => (small ? this.pins.nudges(doc.key, e) : e.relative())),
+        .child(
+          tile(doc, { ink: points ? t.foreground : face, grounds: grounds.filter((color) => color !== NO_FILL) }).map(
+            (e) => (small ? this.pins.nudges(doc.key, e) : e.relative()),
           ),
         )
-        // On its corner, as on any picture. The open one's dot is the arrow of its list.
-        .when(small && Boolean(doc.asks || doc.news), (e) => e.child(this.pinDot(t, doc)))
+        // On its corner in every state, as on any picture, so opening one or pinning it moves no dot.
+        .when(Boolean(doc.asks || doc.news), (e) => e.child(this.cornerMark(t, doc, grounds.reduce(seenOver), tall)))
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
         .when(!small, (e) =>
           e.child(
@@ -963,13 +960,7 @@ export class PageBar {
                 .text_color(t.muted)
                 .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
                 .child(svg(`${OWN}/message-square.svg`).size(ICON)),
-            !over &&
-              !small &&
-              (doc.asks
-                ? doc.on && listed
-                  ? arrow(t.needs_words)
-                  : place().justify_end().pr(1).child(rowMark(t, "blocked"))
-                : lone && listed && arrow(t.muted)),
+            !crossed && lone && listed && svg(`${OWN}/chevron-down.svg`).size(ICON).flex_none().text_color(t.muted),
             held(doc) && !small && this.pin(t, doc, plain).ml(-2),
           ].filter(Boolean),
         )
@@ -979,7 +970,7 @@ export class PageBar {
               .absolute()
               .top((tall - 20) / 2)
               .right(4)
-              .when(!over, (e) => e.opacity(0))
+              .when(!crossed, (e) => e.opacity(0))
               .accessibility_label("Close")
               .map(tipOn(t, `close-${doc.key}`, "Close"))
               .map((el) =>
@@ -1011,6 +1002,7 @@ export class PageBar {
                   doc,
                   small || isCut(doc.name, named, size),
                   solo && !pinned ? open.filter((other) => !other.on) : [],
+                  tile,
                 ),
             this.width - 16,
           )
@@ -1077,6 +1069,7 @@ export class PageBar {
             h_flex()
               .id("pinned-docs")
               .relative()
+              .mt(this.rise)
               .flex_none()
               .children([
                 ...pins.map((doc) => (hidden.includes(doc) ? this.pins.sized(drag.slot(doc.key), 0) : placed(doc))),
@@ -1124,7 +1117,7 @@ export class PageBar {
               ),
             ),
         )
-        .when(!fits && !solo, (e) => e.child(this.rest(t, open)))
+        .when(!fits && !solo, (e) => e.child(this.rest(t, open, tile)))
     );
   }
 
@@ -1141,7 +1134,7 @@ export class PageBar {
           key: doc.key,
           on: doc.on,
           more: doc.unsent ? MARKED : 0,
-          want: wants(doc) - SIDE + NAMED + GAP,
+          want: wants(doc) + GAP,
         })),
         all.slice(pins.length).map((doc) => wants(doc) + GAP),
         room,
@@ -1152,9 +1145,9 @@ export class PageBar {
       ? { ...shared, pins, hidden: pins.filter((doc) => shared.hidden.includes(doc.key)) }
       : { pins: [], takes: [], seam: 0, hidden: [] };
   }
-  // The dot on a small one: red for what needs you, and blue for what's new since you read it.
-  pinDot(t, doc) {
-    return ringedDot(t, ...TILE_CORNER, doc.asks ? { color: stateColor(t, "blocked") } : {});
+  // The dot on a doc's picture: red for what needs you, and blue for what's new since you read it.
+  cornerMark(t, doc, ground, tall) {
+    return ringedDot(t, ...tileCorner(tall), { ground, ...(doc.asks && { color: stateColor(t, "blocked") }) });
   }
   pinSays({ title, news, unsent }) {
     const under = [news && "New since you read it", unsent > 0 && `${count(unsent, "comment")} not sent`].filter(
@@ -1193,6 +1186,7 @@ export class PageBar {
         icon: morePx(hidden.length, asking || isNew),
         tint: lookOf(t).tab.rest,
         lead: PIN_TILE,
+        high: this.high,
       },
     );
   }
@@ -1286,7 +1280,7 @@ export class PageBar {
   }
 
   // What's to answer in an open doc: its questions, or what it asks where that's none of them.
-  listOf(t, { key, title, asks, questions = [], ask }, cut, others) {
+  listOf(t, { key, title, asks, questions = [], ask }, cut, others, tile) {
     const heading = cut
       ? title
       : questions.length
@@ -1314,6 +1308,7 @@ export class PageBar {
         el: h_flex()
           .gap(8)
           .items_center()
+          .child(tile(doc, { grounds: [t.popover] }))
           .child(div().flex_1().min_w(0).truncate().child(doc.name))
           .when(doc.asks, (e) =>
             e.child(
@@ -1331,7 +1326,7 @@ export class PageBar {
   }
 
   // The open docs that don't fit, those that need you first, with a dot when there's one. They stay as they were while it's open.
-  rest(t, open) {
+  rest(t, open, tile) {
     const out = open.filter((_doc, i) => !this.strip.shows(i)),
       asking = out.some((doc) => doc.asks);
     if (!this.list.open)
@@ -1348,6 +1343,7 @@ export class PageBar {
       rows.map((doc) => ({
         id: `tab-list-${doc.key}`,
         label: doc.name,
+        lead: tile(doc, { grounds: [t.popover] }),
         mark: doc.asks
           ? rowMark(t, "blocked")
           : doc.unsent
@@ -1366,6 +1362,7 @@ export class PageBar {
         align: "right",
         icon: morePx(out.length, asking),
         tint: lookOf(t).tab.rest,
+        lead: PIN_TILE,
       },
     );
   }

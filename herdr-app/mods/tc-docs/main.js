@@ -8480,12 +8480,8 @@ export default class Docs extends View {
         on: one === doc,
         kept: keeps.includes(one.key),
         unsent: one.hash ? unsentOn(one).length + openOn(one).length : 0,
-        // For its small tab, which has no name (shared/pin-tile.js).
-        ...(keeps.includes(one.key) &&
-          one.hash && {
-            photo: photoOf(one, (src) => this.images.get(`${one.key}|${src}`)),
-            news: one !== doc && statusOf(one, s) !== "read",
-          }),
+        // For its picture (shared/pin-tile.js) and the dot on that.
+        ...(one.hash && { photo: photoOf(one), news: one !== doc && statusOf(one, s) !== "read" }),
         ...(one.hash && needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
       // Each tool is there or not, on or not. The list of sections is off while it's beside the text.

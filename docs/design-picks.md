@@ -304,7 +304,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** A small tile right after Today, with a bit of the doc's own photo or its first letter. It has its name only while it's open, one press opens it, and past four the rest are behind a count. "i feel like the pinned tabs will take too much space and take up too much, more compact way perhaps? cuz im not always gonna seee pinned just reviist here and there you know"
 - **Lost:** One pin button with a count and a list: 62px less with eight pinned, but two presses for every visit and nothing to know a doc by. Icons alone with no letters, as browsers have them: VS Code tried that and went back, since they couldn't be told apart. A name cut to 80px, as VS Code has now, is three times as wide.
 - **Why:** What you come back to now and then needs to be found, not read. **The principle:** give room by how often something is read, and keep its place the same so your hand learns it.
-- **Source:** 12/31, `compact-pins`. Live, and HQ's pick until he says.
+- **Since, every open doc has its picture** (1268, 12/31): "I feel like it should always be there. It's pretty nice when the tab has that, to be honest. It's like the favorite con for like on Chrome". A doc's picture is on its tab always, and a pin only takes the name away. It's the same tile in the same place either way, and what's new or needs you is a dot on its corner. Lost: the letter with no ground, which read as the start of the name, and the red arrow at the end of an open doc that asks, which said what the dot says and took 22px from the name.
+- **Source:** 12/31, `compact-pins` and `doc-tab-pictures`. Live, and HQ's pick until he says.
 
 ### The window's tabs pin too, and HQ is (12/31)
 

@@ -180,6 +180,7 @@ export class Menu {
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
   // A row of a few choices that a picture says each, as a switch, has `choices` and `picked` as `switcher` has them, and `pick` in place of `action`.
   // One that isn't a list, like a month to pick a day from, has no rows and says what it `draws` in the same box, and how `tall` that is.
+  // `high` is how high the button is, where a row has less room than most.
   // `beside` is what stands before the button in one shape with it, like the name it's the arrow of. The menu starts at the left edge of the whole, and a
   // press there is that part's own. The whole is what Herdr hangs the menu from: one pulled left by a margin instead is drawn outside the box Herdr goes
   // by, so a press on most of its rows counted as one beside it and only shut it (2026-12-31).
@@ -189,7 +190,7 @@ export class Menu {
    *   tip?: unknown, under?: string, end?: unknown, here?: boolean, choices?: { id: string, label: string, icon?: string, tip?: unknown, off?: boolean }[],
    *   picked?: string, pick?: (id: string, cx) => void }} MenuRow
    * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null,
-   *   draws?: (() => unknown) | null, tall?: number, lead?: number, beside?: import("gpui-kit").NativeElement[] }} MenuLook
+   *   draws?: (() => unknown) | null, tall?: number, high?: number, lead?: number, beside?: import("gpui-kit").NativeElement[] }} MenuLook
    */
   render(t, face, /** @type {MenuRow[]} */ rows, /** @type {MenuLook} */ look) {
     const {
@@ -200,6 +201,7 @@ export class Menu {
       tint = null,
       draws = null,
       tall = 0,
+      high = ROW,
       lead = ICON,
       beside = [],
     } = look;
@@ -218,7 +220,7 @@ export class Menu {
       if (bounds) this.box = bounds;
     };
     const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover })
-      .h(ROW)
+      .h(high)
       .when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center())
       .when(!icon, (e) => e.px(8).gap(4))
       .flex_none()

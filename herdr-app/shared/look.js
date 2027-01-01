@@ -118,7 +118,7 @@ export const chartSize = { tall: 160, axis: 22, corner: 2 };
 export const ROW = 28;
 // A row of controls: 4px above and below them, and the 1px line under it.
 export const BAR = ROW + 8 + 1;
-// A pinned doc's picture or letter in its small tab, which leaves the same room on each side, and what's between the last of them and the first tab
+// A doc's picture or letter on its tab, which leaves the same room on each side, and what's between the last of them and the first tab
 // with a name, so every gap there is 12px from edge to edge.
 export const PIN_TILE = 20,
   PINS_APART = 4;

@@ -95,6 +95,8 @@ export function readyPicture(path) {
       }
     : { size, loading: true, slow: false };
 }
+// Another word once any picture is known better than before, for what goes through all of a doc's.
+export const picturesAt = () => `${all.turn}|${all.known.size}`;
 export const isReady = (copy) => Boolean(copy?.startsWith(`${READY}/`));
 // The file a copy is of, for whoever takes the picture itself, and the small one made with it.
 export const sourceOf = (copy) => sources.get(copy)?.from ?? null;
