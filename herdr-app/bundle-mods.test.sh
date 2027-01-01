@@ -114,6 +114,19 @@ red="$(code red)" blue="$(code blue)"
 printf 'import { color } from "./shared/looks.js";\nexport const reads = (doc) => [color, doc];\n' > "$fork/mods/tc-docs/read.js"
 [ "$(code blue)" != "$blue" ] || fail "code that reads a doc another way has another name; got: $blue"
 
+# The widths of Activity titles are worked out by each panel. Only a change to the reader needs a fresh log.
+printf 'import { title } from "./shared/gist.js";\nexport default [globalThis.TC_LOG_CODE, title];\n' > "$fork/mods/tc-docs/main.js"
+printf 'import { size } from "./look.js";\nexport const title = () => size;\n' > "$fork/shared/gist.js"
+log_code() {
+  printf 'export const size = %s;\n' "$1" > "$fork/shared/look.js"
+  "$DOTFILES/.github/bun.sh" "$from/bundle-mods.mjs" "$fork" "$tmp/kept" || return 1
+  grep -o '"[a-z0-9]*", title' "$tmp/kept/tc-docs/main.js"
+}
+small="$(log_code 12)" large="$(log_code 16)"
+[ -n "$small" ] && [ "$small" = "$large" ] || fail "a new text size made Activity read the log again"
+printf 'export const title = () => "updated";\n' > "$fork/shared/gist.js"
+[ "$(log_code 16)" != "$large" ] || fail "a new headline reader needs a new log"
+
 # A long panel goes in as pieces, before its main.js, and the panels on screen are asked to read those of a panel that changed.
 printf 'export const used = "used by both";\nexport const spare = "changed";\n' > "$from/shared/both.js"
 long() { # long <name> <word>: a file of 70KB that says the word

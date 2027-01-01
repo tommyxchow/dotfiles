@@ -2,10 +2,12 @@
 // you. A closing message says all of it in full, with commits, paths and what CI did in between, and the
 // whole of it is a click away, so what's left out here is never lost. Calls nothing of Herdr's, so Node can test it.
 
+import { createHash } from "crypto";
 import { fewOf } from "./format.js";
 import { capital, shownTitle } from "./decision.js";
 import { together } from "./carry-on.js";
 import { panelIn } from "./panel-in.js";
+import { forFont } from "./lines.js";
 import { plain } from "./markdown.js";
 import { fitting, lengthsOf } from "./short-title.js";
 
@@ -434,38 +436,37 @@ const SPARE = 500,
       was.kept.clear();
       was.keys = new WeakMap();
     }
-    // The log hands the same entries to the sidebar and Activity. Share the full-text keys as well as the headlines.
+    // The log hands the same entries to the sidebar and Activity. Share the keys as well as the headlines.
     return together("activity headlines", globalThis.TC_LOG_CODE, () => ({
       kept: new Map(),
       keys: new WeakMap(),
       lists: new Map(),
-      lengths: new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
       replaced: false,
     }));
   });
 export const keyOf = (entry) => {
   const { keys } = headlines;
-  if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry));
+  if (!keys.has(entry)) keys.set(entry, createHash("sha256").update(JSON.stringify(entry)).digest("hex"));
   return keys.get(entry);
 };
 export function atFirst(entry) {
   const key = keyOf(entry);
-  if (!headlines.kept.has(key)) {
-    const gist = gistOf(entry);
-    headlines.lengths.set(gist, lengthsOf(entry, gist.title));
-    headlines.kept.set(key, gist);
-  }
+  if (!headlines.kept.has(key)) headlines.kept.set(key, gistOf(entry));
   return headlines.kept.get(key);
 }
 // The same for a draw, which can ask for any number, since it never works one out: one that isn't ready yet has the log's own words.
 export const glance = (entry) =>
   headlines.kept.get(keyOf(entry)) ?? { title: entry.title, points: [], more: 0, says: [], state: null };
 export const titleOf = (entry) => glance(entry).title;
-// Its headline for a row with this much room for it.
+// Only Home and the sidebar need widths. They depend on this panel's font and
+// text size, so a new look can reuse the log without carrying over measurements.
+const titleWidths = forFont(() => new WeakMap());
 export function shortTitleOf(entry, room) {
-  const gist = glance(entry),
-    said = headlines.lengths.get(gist);
-  return said ? fitting(said, room) : gist.title;
+  const gist = headlines.kept.get(keyOf(entry));
+  if (!gist) return entry.title;
+  const lengths = titleWidths();
+  if (!lengths.has(gist)) lengths.set(gist, lengthsOf(entry, gist.title));
+  return fitting(lengths.get(gist), room);
 }
 // Lets go of those no entry in the log has any more, once there are enough of them.
 export function forget(entries) {

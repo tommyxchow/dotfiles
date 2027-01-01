@@ -1,5 +1,5 @@
 // An entry's headline short enough for the row it stands in, so a list says whole things and not the starts of them. It's worked out
-// from the entry's own words, by no model, as the log is read (`ready` in gist.js): the row then only picks the longest that fits. The
+// from the entry's own words the first time a row needs it (`shortTitleOf` in gist.js), then the row picks the longest that fits. The
 // whole headline is on the entry's card and on Activity's page. Calls nothing of Herdr's, so Node can test it.
 
 import { capital } from "./decision.js";

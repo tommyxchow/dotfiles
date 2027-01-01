@@ -21,7 +21,10 @@ const timing = import.meta.main && process.argv[2] === "--here";
 // What one copy of a panel may hand on to the next as it is (shared/carry-on.js): its code is the same as long as all these are, with all
 // they import but what's `apart`.
 const SAME = {
-  TC_LOG_CODE: () => ({ files: ["shared/activity.js", "shared/gist.js", "shared/stories.js", "shared/worked-out.js"] }),
+  TC_LOG_CODE: () => ({
+    files: ["shared/activity.js", "shared/gist.js", "shared/stories.js", "shared/worked-out.js"],
+    apart: ["shared/look.js"], // Only the widths of visible titles depend on the look. Each panel measures its own.
+  }),
   TC_WORDS_CODE: () => ({ files: ["shared/words.js"] }),
   TC_DOCS_CODE: readersOf,
   TC_STORE_CODE: readersOf,

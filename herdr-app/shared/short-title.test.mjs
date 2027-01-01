@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atFirst, shortTitleOf } from "./gist.js";
-import { textPx } from "./lines.js";
+import { textPx, useWidths } from "./lines.js";
 import { TEXT } from "./look.js";
 
 // The room a title has in the sidebar at 455px, with a time beside it, and in a narrow one.
@@ -23,6 +23,14 @@ const decided = (answers, room = ROOM) => {
   atFirst(entry);
   return shortTitleOf(entry, room);
 };
+
+test("a headline kept across a font change fits the new font", (t) => {
+  t.after(() => useWidths());
+  const title = "The road has a new name";
+  assert.equal(shipped(title), title);
+  useWidths(new Map([...title].map((letter) => [letter, 3])));
+  assert.notEqual(shipped(title), title);
+});
 
 test("how many more changes came along is the card's to say", () => {
   assert.equal(shipped("Each worker starts with its doc, and 4 more changes"), "Each worker starts with its doc");

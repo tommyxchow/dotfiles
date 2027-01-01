@@ -337,6 +337,26 @@ test("a message that only says how work went gives way to the news before it, an
     assert.equal(isStatus(...said), false, said[0]);
 });
 
+test("a closed Activity page keeps short keys and only measures the titles its rows need", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "compact" });
+  const { useWidths } = await import("./lines.js"),
+    widths = new Map();
+  useWidths(widths);
+  t.after(() => useWidths());
+  const measured = t.mock.method(widths, "get"),
+    { atFirst, keyOf, shortTitleOf } = await import("./gist.js?titles"),
+    entry = { title: "A document listing now has a photo beside each entry", more: "A report. ".repeat(500) },
+    gist = atFirst(entry);
+  assert.ok(keyOf(entry).length <= 64);
+  assert.equal(keyOf({ ...entry }), keyOf(entry));
+  assert.notEqual(keyOf({ ...entry, more: `${entry.more}New.` }), keyOf(entry));
+  assert.equal(measured.mock.callCount(), 0);
+  assert.equal(shortTitleOf(entry, 1000), gist.title);
+  assert.ok(measured.mock.callCount() > 0);
+  assert.notEqual(shortTitleOf(entry, 100), gist.title);
+});
+
 test("after an update the headlines are there before the log is read again", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "a" });
