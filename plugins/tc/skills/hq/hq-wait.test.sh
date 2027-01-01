@@ -3,13 +3,14 @@
 parts="one-run holds idle crashed"
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 
-if [ "$1" = one-run ]; then
-# What Herdr says "You can go" by: who this listens for, each with its turn,
-# while it listens, HQ's own turn once it has ended, and nothing once HQ stops it.
 can_go="$HOME/.local/state/hq/can-go.json"
 told() { [ -f "$can_go" ] && jq -c 'del(.at)' "$can_go" | tr -d '\r'; }
 tells() { [ "$(told)" = "$1" ]; }
 wants() { within 30 tells "$1" || { echo "FAIL  $2: wanted $1, got: $(told)"; failed=1; }; }
+
+if [ "$1" = one-run ]; then
+# What Herdr says "You can go" by: who this listens for, each with its turn,
+# while it listens, HQ's own turn once it has ended, and nothing once HQ stops it.
 reset
 children t7g nav 0 working t7n menu 3 done t7p docs 2 blocked >"$stub/ls"
 bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
