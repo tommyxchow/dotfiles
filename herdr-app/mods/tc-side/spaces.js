@@ -28,6 +28,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, window, checking, settings } from "herdr";
+import { newSpace } from "./shared/new-terminal.js";
 import { setShared, shared } from "./shared/one-read.js";
 import { helper, watchFolder } from "./shared/where.js";
 import { BADGE, badgeColor, badgeTip } from "./badge-words.js";
@@ -989,7 +990,7 @@ export class SpaceList {
                   .map(tipOn(t, `machine-add-${m ?? "local"}`, `New space on ${m ?? "this computer"}`))
                   .on_click((_e, cx) => {
                     cx.stop_propagation();
-                    run("space.new", { machine: m ?? "" });
+                    newSpace({ machine: m ?? "" });
                   })
                   .child(svg("mods/tc-docs/plus.svg").size(ICON)),
               ),
@@ -1031,7 +1032,7 @@ export class SpaceList {
         .text_color(t.dim)
         .map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner }))
         .hover((s) => s.text_color(t.foreground))
-        .on_click(() => run("space.new", { machine: m ?? "" }))
+        .on_click(() => newSpace({ machine: m ?? "" }))
         .when(collapsed, (el) =>
           el
             .w(RAIL_W)

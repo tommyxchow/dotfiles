@@ -96,6 +96,7 @@ import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
+import { lookForProjects, newSpace, newTab } from "./shared/new-terminal.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { landingSlot } from "./shared/landing.js";
 import {
@@ -305,7 +306,8 @@ export default class Tabs extends View {
     takeOver("the row of tabs", this, ["rowEdgeMoved"], ["rowWidth", "rowFrom", "rowInset", "rowScale", "rowGap"]);
     if (this.rowWidth !== undefined) this.rowFrom ??= sidebarEdge(findNode(layout(), SIDEBAR.id));
     startCounting(cx);
-    // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
+    lookForProjects().catch(() => {});
+    // The keys that close, rename or make something, which ask as the × and a second press do, a paste a page passes on, and the
     // switch for counting what you use.
     if (!checking())
       cx.spawn(async (cx) => {
@@ -341,7 +343,9 @@ export default class Tabs extends View {
           }
           // One Herdr refuses, as with no pane in front, mustn't end the loop that listens for the rest.
           try {
-            if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
+            if (command === "tab.new") newTab();
+            else if (command === "space.new") newSpace();
+            else if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
             else if (said === "restart-window") await restartWindow(cx);
             else if (`${LISTENS}.${said}` === PASTE) pasteHere();
             else if (said === MOVES_TAB) doJob(cx);

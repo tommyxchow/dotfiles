@@ -305,7 +305,9 @@ test("the + menu follows HQ after a resume on the other account with shared hist
       },
     );
     menu.click("menu-agent-claude");
-    assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: [...command, "--model", "opus"] }]]);
+    assert.deepEqual(menu.ran(), [
+      ["tab.new", { space: "s1", argv: [...command, "--model", "opus"], folder: "/code/api" }],
+    ]);
   }
 });
 test("the + menu offers only Claude Code and OpenCode, by click or by number, whatever else is installed", async () => {
@@ -313,7 +315,7 @@ test("the + menu offers only Claude Code and OpenCode, by click or by number, wh
   const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
   assert.deepEqual(menu.names(), ["Terminal", "claude1", "opencode2", ...PAGES]);
   menu.keys("2", "3");
-  assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode", "mini"] }]]);
+  assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode", "mini"], folder: "/code/api" }]]);
 });
 
 test("the + menu leaves out the one that isn't installed, and names both when neither is", async () => {

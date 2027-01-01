@@ -11,6 +11,7 @@
 
 import { readdir, readFile } from "fs/promises";
 import { commands, openOverlay, panes, run, settings, spaces, themes, window as win } from "herdr";
+import { newSpace, newTab } from "./shared/new-terminal.js";
 import { focused } from "./shared/one-read.js";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import { closeHere } from "./shared/close-tab.js";
@@ -379,5 +380,7 @@ export function runCommand({ name, args }) {
   if (CLOSES.has(name)) closeHere(name);
   else if (WORKTREES.some((one) => one.name === name)) openWorktree(name);
   else if (name.endsWith(".rename") && !Object.keys(args).length) renameHere(name);
+  else if (name === "tab.new" && !args.mod) newTab(args);
+  else if (name === "space.new") newSpace(args);
   else run(name, args);
 }

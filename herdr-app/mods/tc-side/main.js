@@ -23,6 +23,7 @@
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
+import { newSpace } from "./shared/new-terminal.js";
 import { saveComments } from "./shared/doc-comments.js";
 import { dragCursor } from "./shared/drag-cursor.js";
 import { SPENT } from "./shared/spent.js";
@@ -1081,14 +1082,7 @@ export default class SheetSide extends View {
                 .gap(distance.icon)
                 .child(div().map(textStyle.section).text_color(t.foreground).child("Spaces"))
                 .when(folded, (el) => el.child(figures(allSpaces.length, TEXT))),
-              this.headingButton(
-                t,
-                "sheet-new-space",
-                "plus",
-                "New space",
-                () => run("space.new"),
-                keysFor("space.new"),
-              ),
+              this.headingButton(t, "sheet-new-space", "plus", "New space", () => newSpace(), keysFor("space.new")),
               undefined,
               {
                 width,

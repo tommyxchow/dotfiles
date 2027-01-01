@@ -1,4 +1,4 @@
-// Points the shortcut for Herdr's command list at our search, or back (shared/search.js says which), and the ones that close
+// Points the shortcut for Herdr's command list at our search, or back (shared/search.js says which), and the ones that close, make
 // or rename something at our own commands, which ask in our own box (shared/own-keys.js). Takes the key that goes to the next
 // layout out, since one slip on it swaps the whole window.
 //
@@ -40,7 +40,7 @@ const commandOf = (action) => (action?.command && Object.keys(action).length ===
 // A line of ours for a command that's gone goes too, or after a revert the key would do nothing.
 export function withOwn(keys) {
   const ours = new Map(Object.entries(OWN_KEYS).map(([name, command]) => [command, `${LISTENS}.${name}`])),
-    line = new RegExp(`^${LISTENS}\\.(close|rename)-`);
+    line = new RegExp(`^${LISTENS}\\.(close|rename|new)-`);
   const had = keys[LAYOUT_KEYS] ?? {},
     own = Object.entries(had).filter(([, action]) => !line.test(commandOf(action))),
     taken = new Set(own.map(([key]) => key));

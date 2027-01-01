@@ -7,6 +7,7 @@ import { svg } from "gpui-kit";
 import { exec, openOverlay, panes, readTextFile, run, spaces } from "herdr";
 import { focused, setShared, shared, terminals } from "./shared/one-read.js";
 import { apartRow, besideRows } from "./shared/beside.js";
+import { newTab } from "./shared/new-terminal.js";
 import { closePane, closeSpace, closeTab, holdsHq, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/open-page.js";
 import { goToSession } from "./shared/doc-session.js";
@@ -357,7 +358,7 @@ export function newRows(t, known, failed) {
       ? {
           hint: i < 9 ? String(i + 1) : "",
           digit: i < 9 ? String(i + 1) : null,
-          go: () => run("tab.new", { space, argv: agentCommand(one, space) }),
+          go: () => newTab({ space, argv: agentCommand(one, space) }),
         }
       : { hint: "not installed", off: true }),
   });
@@ -370,7 +371,7 @@ export function newRows(t, known, failed) {
       label: "Terminal",
       icon: svg("mods/tc-docs/terminal.svg").size(ICON),
       hint: shortcutFor("tab.new"),
-      go: () => run("tab.new", { space }),
+      go: () => newTab({ space }),
     },
     ...list.map((row, i) => (i ? row : { ...row, title: "Start an agent" })),
     ...pages.map(({ id, name, icon, go }, i) => ({
