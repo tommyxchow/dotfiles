@@ -1,1 +1,1 @@
-{"at":1798816115330,"step":"review","since":1798816115330,"done":["plan","build"],"waits":true,"says":"a fresh review reads the finished recap"}
+{"at":1798816686332,"step":"shipped","since":1798816686332,"done":["plan","build","review"],"waits":false,"says":"the recap of a week or a month is finished and pushed"}
