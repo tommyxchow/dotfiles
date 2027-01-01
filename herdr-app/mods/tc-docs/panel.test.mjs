@@ -805,7 +805,7 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
       Boolean(find(draw(), "close-doc")),
     ];
   };
-  assert.deepEqual([700, 380, 250].map(short), [
+  assert.deepEqual([700, 410, 270].map(short), [
     ["2 changes", true, true],
     ["2", true, true],
     ["", false, true],
@@ -817,11 +817,11 @@ test("the bar is the same row from the top of a doc to its end, with Close at it
     docs.width = width;
     return text(find(draw(), "changes-words"));
   };
-  assert.deepEqual([700, 420].map(says), ["2 not seen yet", ""]);
+  assert.deepEqual([700, 445].map(says), ["2 not seen yet", ""]);
   assert.equal(text(find(draw(), "highlights")), "2 changes");
   find(draw(), "changes-next").handlers.on_click({}, page.cx);
   assert.deepEqual(
-    [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
+    [700, 445, 405].map((width) => says(width).replace(/ since .*/, " since")),
     ["1 of 2Words added", "1 of 2", "1 of 2"],
   );
 });

@@ -545,7 +545,7 @@ test("once all of the last doc has gone, Close is where Next was: it goes back t
   await p.click("recommend");
   assert.equal(p.at("close-doc"), null, "a pick hasn't gone yet");
   await p.click("answers-send");
-  assert.equal(p.says("close-doc"), "Close");
+  assert.equal(p.says("close-doc"), "Close doc");
   assert.doesNotMatch(p.says("answer-bar"), /No other doc/, "Close says that");
   p.at("close-doc").handlers.on_click({ click_count: 2 }, p.cx);
   assert.equal(p.title(), "Three", "the second press of a double click on Send isn't one on Close");
@@ -609,7 +609,7 @@ test("a doc that asks nothing has Close from the start, and closing it halfway t
     notes = [];
   host.state.notify = (note) => notes.push(note.title);
   Object.assign(scroll, { viewport: 800, content: 3000 });
-  assert.equal(p.says("close-doc"), "Close");
+  assert.equal(p.says("close-doc"), "Close doc");
   p.at("close-doc").handlers.on_click({ click_count: 2 }, p.cx);
   assert.equal(p.title(), "Read", "the end of a double click on what stood there isn't a press on it");
   p.docs.runCommand("comment=open 1", p.cx);

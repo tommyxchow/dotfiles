@@ -690,7 +690,7 @@ export class Editing {
         : [];
     if (now.dirty) return row([unsavedDot(t), div().flex_none().child("Unsaved"), ...note], discard, save);
     const thrown = now.thrown.at(-1),
-      done = quiet("edit-done", "Done", (cx) => this.stop(cx));
+      done = quiet("edit-done", "Stop editing", (cx) => this.stop(cx));
     if (thrown)
       return row(
         [says(thrown.code === now.code ? "Discarded" : "Yours was set aside", t.dim)],

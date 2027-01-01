@@ -289,7 +289,7 @@ async function freeBox(address, isGoing, seen, cx) {
 }
 // `which` is what waits, where nothing beside it says so.
 export const waitsIn = (name, which = null, one = true) =>
-  `${which ? `${which} ${one ? "waits" : "wait"}` : "Waiting"} for your draft in ${name}`;
+  `${which ? `${which} ${one ? "waits" : "wait"}` : "Waiting"} for what you typed in ${name}`;
 export const onItsWay = (name) => `Still on its way to ${name}`;
 export const heldTip = (one = true) => `${one ? "It goes" : "They go"} once you send or clear what you typed there.`;
 
@@ -305,10 +305,10 @@ const BLOCKED = "it's waiting on a prompt. Answer it there first",
   LOOKED_UP = "Herdr was updated while it waited, and is looking up whether it arrived. It goes by itself",
   MAY_HAVE = "it may have arrived already. Look there before you send it again",
   SLEPT = "it took too long. Press it again",
-  EDITING = "your draft is open in an editor there. Close that first",
+  EDITING = "what you typed is open in an editor there. Close that first",
   COVERED = "something is open over its box there. Close that first",
   UNSEEN = "Herdr couldn't see what's open there. Press it again",
-  LINE_LEFT = "Your draft has a blank line at its end now";
+  LINE_LEFT = "What you typed has a blank line at its end now";
 
 // What waits here for a draft to go, in the order it was sent: each { address, chat, words, fresh, more, seen, by, back }. The Inbox, Docs and Changes
 // each have a copy of this file, so they share it. `more` gives what's behind it in line, as { words, back }, and `by` is the press that
@@ -584,7 +584,7 @@ export const bothButton = (t, id, address, since) =>
     .map(
       tipOn(t, id, {
         title: "Goes as one message",
-        lesson: { name: "send-both", under: "Your draft, a blank line, then this" },
+        lesson: { name: "send-both", under: "What you typed there, a blank line, then this" },
       }),
     );
 

@@ -363,7 +363,7 @@ test("nothing is sent before Send, and then every answer goes as one message and
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", '20b\n21: both, for now\n\nAnswered in Docs, on "Picks".']]);
   assert.match(text(page.draw()), /You picked 20B21 is with HQ.*BThe readerSent \S+.*With HQsince \S+both, for now/s);
-  assert.match(bar(page), /^All sent to HQ at \d+:\d\d[ap]m(?:Close)?$/);
+  assert.match(bar(page), /^All sent to HQ at \d+:\d\d[ap]m(?:Close doc)?$/);
   const hq = host.state.terminals.find((k) => k.address === "t14");
   hq.turn = 1;
   assert.doesNotMatch(bar(page), /is on it/, "not known when it went, so nothing is claimed");
@@ -379,7 +379,11 @@ test("it says HQ is on what was sent only once HQ has begun a turn since", async
   const least = () => style(page.at("answer-told"), "min_w");
   assert.ok(!least(), "no room kept at rest for a longer receipt");
   hq.turn = 5;
-  assert.match(bar(page), /^HQ is on it, sent at \d+:\d\d[ap]mClose$/, "in place of the other, so it names HQ once");
+  assert.match(
+    bar(page),
+    /^HQ is on it, sent at \d+:\d\d[ap]mClose doc$/,
+    "in place of the other, so it names HQ once",
+  );
   assert.ok(!least(), "no space left behind by the receipt");
 });
 
@@ -1068,13 +1072,13 @@ test("what hasn't arrived after four seconds says so in place of sent, until it 
   t.mock.timers.tick(100);
   assert.match(bar(page), /^Still on its way to HQ1 of 2 sent/, "being slow says nothing of a draft");
   host.state.shared["tc.send.drafts"] = { t14: Date.now() };
-  assert.match(bar(page), /^Waiting for your draft in HQSend both now1 of 2 sent/);
+  assert.match(bar(page), /^Waiting for what you typed in HQSend both now1 of 2 sent/);
   assert.match(text(page.at(`answered-${page.q[0]}`)), /On its way$/, "nor does the answer itself say it went");
   await page.click(page.choice(1, "a"));
   await page.click("answers-send");
   assert.match(bar(page), /^All sent to HQ/);
   t.mock.timers.tick(4000);
-  assert.equal(bar(page), "Waiting for your draft in HQSend both now");
+  assert.equal(bar(page), "Waiting for what you typed in HQSend both now");
   host.state.shared["tc.send.drafts"] = {};
   assert.equal(bar(page), "Still on its way to HQ");
   await send.arrive();
@@ -5067,7 +5071,7 @@ test("a doc's question that's settled while you're on another page or in another
   docs.show(KEY, cx);
   const tree = page.draw();
   assert.equal(find(tree, first), null);
-  assert.equal(text(find(tree, `float-${docs.doc().key}-in`)), "CommentClose", "nor does its bar offer an answer");
+  assert.equal(text(find(tree, `float-${docs.doc().key}-in`)), "CommentClose doc", "nor does its bar offer an answer");
 
   const again = await open({ focused: its, panes: [{ ...its, mod: "tc-docs" }] });
   again.docs.isIn("p1");

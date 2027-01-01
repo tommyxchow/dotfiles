@@ -527,7 +527,10 @@ test("Send both now takes nothing back in an editor opened right after its keys"
     const sent = deliver({ address: "t1", chat: "90001 a" }, says, cx);
     for (let i = 0; i < 40; i++) await turn();
     await sendBoth("t1", 1, cx);
-    assert.match(bothFailed("t1", 1), /^Couldn't send both: your draft is open in an editor there\. Close that first/);
+    assert.match(
+      bothFailed("t1", 1),
+      /^Couldn't send both: what you typed is open in an editor there\. Close that first/,
+    );
     assert.ok(pressed().includes("ctrl-end"));
     assert.ok(!pressed().includes("backspace"), "it would take letters of the draft");
     box = "empty";
@@ -973,7 +976,7 @@ test("one for another chat never counts as sent, however long the look at who's 
 });
 test("a message waits while your draft is open in an editor or under a menu, and Send both now types nothing there", async () => {
   for (const [box, says] of [
-    ["editor", /^Couldn't send both: your draft is open in an editor there\. Close that first/],
+    ["editor", /^Couldn't send both: what you typed is open in an editor there\. Close that first/],
     ["covered", /^Couldn't send both: something is open over its box there\. Close that first/],
   ]) {
     const { did, why, later } = await both([{ words: "10b" }], { box });
@@ -1123,7 +1126,7 @@ test("what you typed since the press is never taken back out, and it says that a
       did.some((one) => one.includes("backspace")),
       false,
     );
-    assert.equal(why, "Couldn't send both: it broke. Your draft has a blank line at its end now.");
+    assert.equal(why, "Couldn't send both: it broke. What you typed has a blank line at its end now.");
   }
 });
 test("one that has gone is never taken along by a later press", async () => {

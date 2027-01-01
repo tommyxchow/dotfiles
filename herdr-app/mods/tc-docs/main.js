@@ -3430,7 +3430,7 @@ export default class Docs extends View {
     if (needsYou(doc, this.kept()) || (stays && quiet)) return null;
     // It can come up right where Send was, so the second press of a double click there isn't one on it.
     const press = this.answers.turns((cx) => this.closeToBack(doc, cx)),
-      label = stays ? "Back" : "Close",
+      label = stays ? "Back" : "Close doc",
       px = Math.ceil(textPx(label, TEXT_PX) * 1.04);
     // There for as long as you read, it's as quiet as Comment at the bar's other end, with a line before it.
     return quiet
@@ -3440,7 +3440,7 @@ export default class Docs extends View {
             .child(
               textButton(
                 "close-doc",
-                "Close",
+                label,
                 t,
                 (cx, e) => isTwice(e) || press(cx, e),
                 null,

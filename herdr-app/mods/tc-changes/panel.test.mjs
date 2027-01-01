@@ -2728,7 +2728,7 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   t.mock.timers.tick(100);
   assert.equal(text(foot("comments-late")), "Still on its way to API", "being slow says nothing of a draft");
   host.state.shared["tc.send.drafts"] = { api: Date.now() };
-  assert.equal(text(foot("comments-late")), "1 comment waits for your draft in APISend both now");
+  assert.equal(text(foot("comments-late")), "1 comment waits for what you typed in APISend both now");
 
   write("two");
   assert.equal(foot("comments-send").handlers.on_click !== undefined, true);
@@ -2785,7 +2785,7 @@ test("Send both now goes to the session with the first comment that waits, not t
   }
   host.state.shared["tc.send.drafts"] = { api: Date.now() };
   host.state.boxes = () => "draft";
-  assert.match(text(foot("comments-late")), /^1 comment waits for your draft in API/);
+  assert.match(text(foot("comments-late")), /^1 comment waits for what you typed in API/);
   foot("comments-both").handlers.on_click({}, { ...live, stop_propagation() {} });
   await settle();
   assert.deepEqual([...new Set(pressed)], ["api"]);

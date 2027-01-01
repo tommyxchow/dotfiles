@@ -54,7 +54,7 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
 - **An answer that waited and doesn't go hands its comments to `sendsAlone`**, live and after a reload, which sends them on their own or says why. Start it after the last answer that does go: a doc whose comments are on their way turns those away.
 - **Sends are tested in any order of events too**: `test/sends-any-order.test.mjs`, whose books are `your-sends.mjs`, answers, comments, edits, renames and reloads at random, and fails when a message has something
   that wasn't confirmed or something confirmed never went. `SEED=9 STEPS=60` does one again, `RUNS=200` does more, `SAYS=1` or `2` tells what happens step by step, and `WINDOWS=2` opens a second window.
-- **Any line that says an answer waits for your draft ends with `bothButton`** from `shared/deliver.js`, which only a press sends.
+- **Any line that says an answer waits for what you typed ends with `bothButton`** from `shared/deliver.js`, which only a press sends.
 
 ## Boxes and Undo
 

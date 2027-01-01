@@ -3559,7 +3559,7 @@ test("an answer that's only slow never comes back: Nothing needs you stays, and 
   assert.equal(row("late-hq"), null);
   assert.match(text(row("section-decided")), /10B is on its way to HQ/);
   host.state.shared["tc.send.drafts"] = { t1: Date.now() };
-  assert.match(text(row("late-hq")), /^10B waits for your draft in HQSend both now$/);
+  assert.match(text(row("late-hq")), /^10B waits for what you typed in HQSend both now$/);
   assert.doesNotMatch(text(row("section-decided")) || "", /on its way/);
   host.state.shared["tc.send.drafts"] = {};
   await settle();
@@ -3582,7 +3582,7 @@ test("an answer held up by a draft says so in one quiet line, until it goes", as
   assert.equal(line(), null);
   later(200);
   later(800);
-  assert.deepEqual([line(), row("question-10")], ["10B waits for your draft in HQ", null]);
+  assert.deepEqual([line(), row("question-10")], ["10B waits for what you typed in HQ", null]);
   assert.match(text(row("section-answer")), /^Inbox2/, "it asks nothing of you");
   press("question-row-9", "choice-9-a", "send-9");
   later(2000);
@@ -3591,7 +3591,7 @@ test("an answer held up by a draft says so in one quiet line, until it goes", as
   later(3000);
   row("inbox-list");
   later(1000);
-  assert.match(line(), /^9A and 10B wait for your draft in HQ$/);
+  assert.match(line(), /^9A and 10B wait for what you typed in HQ$/);
   await settle();
   waits.shift()({ code: 0, stdout: "", stderr: "" });
   await settle();

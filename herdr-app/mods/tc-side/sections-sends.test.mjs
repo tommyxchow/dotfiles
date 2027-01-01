@@ -6246,7 +6246,7 @@ test("a comment that waits for your draft says so, with the button to send both"
   host.state.shared["tc.send.drafts"] = { t2: Date.now() + 5000 };
   later(5000);
   const line = `late-comments ${REPORT.replace(HOME, "~")}`;
-  assert.match(text(row(line)), /Your comment waits for your draft in Report/);
+  assert.match(text(row(line)), /Your comment waits for what you typed in Report/);
   assert.ok(row(`${line}-both`));
   assert.equal(side.inbox.answers().open, 2);
 });
