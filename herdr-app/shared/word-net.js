@@ -8,6 +8,7 @@
 // Nothing in here may stop a panel from starting. So each entry is looked at by itself, and a list it can't read is set aside as it is.
 
 import { checking, panes, props } from "herdr";
+import { isSwapping } from "./handoff.js";
 import { focused, setShared, shared } from "./one-read.js";
 
 const KEY = "tc.words.net";
@@ -608,7 +609,7 @@ export class WordNet {
     );
   }
   writesSoon() {
-    if (Date.now() - this.wroteAt >= BEAT_MS) this.writes();
+    if (Date.now() - this.wroteAt >= BEAT_MS || isSwapping()) this.writes();
   }
   // The newest first, for as many as there's room for.
   writes() {

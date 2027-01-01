@@ -1198,3 +1198,29 @@ test("a write that always fails is logged once", async () => {
   }
   assert.equal(logs.length, 1);
 });
+
+for (const [how, swaps] of [
+  ["the memory is filled up for one", () => (globalThis.tcEngine = { held: [1] })],
+  ["it's handed over with no memory left to fill", () => (globalThis.tcEngine = { held: [], ownAt: clock })],
+])
+  test(`each letter is written down at once from when ${how}`, (t) => {
+    const was = globalThis.tcEngine;
+    t.after(() => (globalThis.tcEngine = was));
+    const { own, opens } = twoAsked(),
+      saved = () => localStorage.getItem(sideKeeps.net.key) ?? "";
+    opens(0);
+    own.input.listeners.focus({}, cx);
+    clock += 1000;
+    sideKeeps.looks();
+    clock += 1000;
+    types(own.input, "S");
+    clock += 90;
+    types(own.input, "Sh");
+    assert.ok(!saved().includes('"Sh"'), "on an ordinary day they wait");
+    swaps();
+    for (const text of ["Shi", "Ship"]) {
+      clock += 90;
+      types(own.input, text);
+      assert.ok(saved().includes(`"${text}"`), text);
+    }
+  });
