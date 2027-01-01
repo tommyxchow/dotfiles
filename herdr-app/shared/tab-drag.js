@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { settings } from "herdr";
-import { NEXT, isStill } from "./motion.js";
+import { NEXT, isStill, sprung } from "./motion.js";
 
 // Where each tab is in the strip, and where one being dragged would land. All of it is counted in script px from the
 // strip's start, scrolled or not, and `widths` is how wide each tab was last drawn, by its id.
@@ -60,6 +60,13 @@ const SENT_MS = 1500;
 // put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
 export const SLIDE = { duration: 160, easing: "ease-out" },
   AT_ONCE = { duration: 1 };
+// A pinned tab that opens to its name or closes to its tile: a spring that goes nowhere past its end. It starts from standing still, where
+// an ease-out over up to 370px was 100 of them on in its first picture, and turns around in the middle with the speed it had.
+export const OPENS = { response: 220, damping: 1, epsilon: 0.1 };
+// One that goes over to the pinned tabs or back shows up in its new place, since on its way there it would lie over the others' names.
+/** @type {Transition} */
+const SHOWS = { duration: 140, easing: "ease-out" },
+  NEAR = 16; // One that goes no further than this passes none, and slides like the rest.
 
 // `strip` is the row's TabStrip and `tall` how tall the row is. `moves(id, place, order)` keeps a drop, `shuffled(ids)` hears that tabs are
 // about to be drawn in other places, `lifts(cx)` that one was picked up, and `span(id)` gives the first and the last place one may go.
@@ -103,7 +110,8 @@ export class TabDrag {
     // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
     this.ids = [];
     this.lead = 0; // How many of them stand still before the strip, like the pinned docs,
-    this.fixed = 0; // and how much room those take.
+    this.fixed = 0; // and how much room those take,
+    this.pinned = new Set(); // by their ids.
     this.widths = new Map();
     this.order = "";
     this.drawnAt = new Map();
@@ -322,12 +330,17 @@ export class TabDrag {
     // there. One that only moves slides, also where it gets narrower with it, as one does that was just pinned.
     const isMove = ids.length === this.ids.length && ids.every((id) => this.widths.has(id));
     if (!isMove && ids.some((id) => this.widths.has(id) && this.widths.get(id) !== takes.get(id))) this.drawnAt.clear();
+    // One that was pinned or let go of. Where the row goes sideways its start would cut off the others on a slide, so there they're home at once.
+    const pinned = new Set(ids.slice(0, lead)),
+      crossed = ids.filter((id) => id !== this.apart && this.widths.has(id) && pinned.has(id) !== this.pinned.has(id));
+    this.pinned = pinned;
+    if (crossed.length && (crossed.length > 1 || !this.strip.fits)) this.drawnAt.clear();
     const had = this.widths;
     this.ids = ids;
     this.widths = takes;
     this.lead = lead;
     this.fixed = total(ids.slice(0, lead), takes);
-    this.settle(ids, cx, had);
+    this.settle(ids, cx, had, crossed.length === 1 ? crossed[0] : null);
     const drag = this.isOn ? this.press : null,
       { rest } = this,
       at = starts(ids, this.widths);
@@ -341,18 +354,22 @@ export class TabDrag {
   }
   // Finds the tabs that were drawn somewhere else a moment ago, which start from there and slide to their place. None
   // does on a first draw, in another row, or where the computer asks for less motion.
-  settle(ids, cx, had = new Map()) {
+  settle(ids, cx, had = new Map(), crossed = null) {
     const order = ids.join("|");
     if (order === this.order) return;
     this.order = order;
     // Each is named anew, or Herdr would take the step from the old place to the new one for a move of its own.
     this.turn++;
     this.shuffled(ids);
-    const at = starts(ids, this.widths),
-      by = new Map(
-        ids.map((id) => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1),
-      );
-    const slides = (this.slides = by.size && !isStill() ? { by, had, home: false, at: Date.now() } : null);
+    const at = starts(ids, this.widths);
+    if (crossed && Math.abs((this.drawnAt.get(crossed) ?? Infinity) - at.get(crossed)) <= NEAR) crossed = null;
+    const by = new Map(
+      ids
+        .map((id) => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)])
+        .filter(([id, px]) => id !== crossed && Math.abs(px) > 1),
+    );
+    const slides = (this.slides =
+      (by.size || crossed) && !isStill() ? { by, had, crossed, home: false, at: Date.now() } : null);
     if (slides) cx.timer.after(NEXT, (cx) => this.goHome(slides, cx));
   }
   goHome(slides, cx) {
@@ -373,13 +390,20 @@ export class TabDrag {
       .relative()
       .flex_none()
       .left(this.steps?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0)
-      .when(!isStill(), (el) => el.transition("left", coming ? AT_ONCE : SLIDE));
+      .when(!isStill(), (el) => el.transition("left", coming ? AT_ONCE : SLIDE))
+      .when(Boolean(this.slides) && this.slides.crossed === id, (el) =>
+        el.opacity(coming ? 0 : 1).transition("opacity", coming ? AT_ONCE : SHOWS),
+      );
+  }
+  // Whether some may still be on their way, for a row that cuts off what's past its ends.
+  get isMoving() {
+    return Boolean(this.slides) && Date.now() - this.slides.at < SLIDE.duration + 4 * NEXT;
   }
   // How wide the tab `id` is drawn in there, `px` once it's home: one that takes another width as it moves starts at the one it had.
   sized(el, id, px, gap = 0) {
     const coming = this.slides && !this.slides.home,
-      had = coming ? this.slides.had.get(id) : undefined;
-    return el.w(had ? had - gap : px).when(!isStill(), (e) => e.transition("width", coming ? AT_ONCE : SLIDE));
+      had = coming && this.slides.crossed !== id ? this.slides.had.get(id) : undefined;
+    return sprung(el.w(had ? had - gap : px), coming ? null : OPENS, "width");
   }
   // The box of the one off the row (`up`). It goes last in the strip, so it's over the ones it passes.
   lifted() {

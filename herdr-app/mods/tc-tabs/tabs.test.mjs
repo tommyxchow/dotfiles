@@ -234,15 +234,15 @@ test("while Herdr starts and says of no session what it is, HQ stands where it w
   assert.deepEqual(r.ran("tab.move"), []);
 });
 
-test("a pinned tab is its tile, and has its name while it's open", async () => {
+test("a pinned tab is its tile, and has its name while it's open", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const shared = { [PINS]: { ids: ["two", "gone"] } },
     r = await open({ shared });
   assert.deepEqual(standing(r), { pins: ["two"], named: [], others: ["one", "three"] });
   assert.equal(style(r.tab("two"), "w"), 28);
   host.state.spaces = spacesOf(NAMES, "two");
   r.draw();
-  r.settle();
-  await new Promise((done) => setTimeout(done, 40));
+  t.mock.timers.tick(350);
   assert.deepEqual(standing(r).named, ["two"]);
   assert.ok(style(r.tab("two"), "w") > 40);
   assert.equal(find(r.tab("two"), "close-two"), null);
@@ -271,20 +271,21 @@ test("nothing is dragged in front of the pinned tabs, and they're dragged among 
   assert.deepEqual(other.ran("tab.move"), [{ id: "a", index: 2 }]);
 });
 
-test("a tab that's pinned or unpinned is at its place at once, since a slide there would be cut where the two groups meet", async () => {
+test("a tab that's pinned or unpinned shows up at its place, and passes over no other on the way", async () => {
   const r = await open({ active: "two", shared: { [PINS]: { ids: ["one"] } } });
   r.draw();
-  for (const ids of [["one", "three"], ["three"]]) {
+  for (const [ids, id] of [
+    [["one", "three"], "three"],
+    [["three"], "one"],
+  ]) {
     host.state.shared[PINS] = { ids };
-    assert.ok(
-      Object.values(r.aside()).every((left) => left === 0),
-      JSON.stringify(r.aside()),
-    );
+    assert.equal(r.aside()[id], 0);
     r.settle();
   }
 });
 
-test("a pinned tab you left gets no wider while the pointer is on the row, also when its name changes", async () => {
+test("a pinned tab you left gets no wider while the pointer is on the row, also when its name changes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await open({ active: "two", shared: { [PINS]: { ids: ["one", "two"] } } });
   const wide = () => style(r.tab("two"), "w");
   r.draw();
@@ -296,6 +297,8 @@ test("a pinned tab you left gets no wider while the pointer is on the row, also 
   }));
   assert.equal(wide(), before);
   r.row.strip.hover(false, r.cx);
+  r.draw();
+  t.mock.timers.tick(350);
   assert.equal(wide(), 28);
 });
 

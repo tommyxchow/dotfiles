@@ -93,6 +93,8 @@ const SIDE = 10,
 // count, which is as wide as one of them.
 const FEW = 3,
   NAMED = TILED + PIN_TILE + BESIDE_NAME; // Where a name starts.
+/** @type {Transition} */
+const FILL_GOES = { duration: 200, easing: "ease-out" };
 // Where a dot on a tile has its middle, in a tab that's `tall`.
 /** @returns {[number, number]} */
 const tileCorner = (tall = ROW) => [TILED + PIN_TILE - 1, tall / 2 - NEW];
@@ -834,7 +836,7 @@ export class PageBar {
     const lists = (doc) => doc.asks || (solo && doc.on && !pinning.has(doc)),
       wide = (doc) =>
         pinning.has(doc)
-          ? pinTake.get(doc.key) - GAP
+          ? Math.max(0, pinTake.get(doc.key) - GAP)
           : title
             ? Math.min(room, wants(doc) + (solo ? MARKED : 0))
             : strip.wide(doc.key);
@@ -862,7 +864,9 @@ export class PageBar {
         lone = solo && doc.on && !pinned, // Its list has the others, which show nowhere else.
         after = SIDE + tail(doc) + (lone ? MARKED : 0),
         size = labels(doc).size(doc.key, doc.name),
-        most = wide(doc) - NAMED - after,
+        // A pinned one's words, which are there unseen before they come and while they go.
+        words = pinned && !lifted ? this.pins.words.get(doc.key) : undefined,
+        most = (words ? words - GAP : wide(doc)) - NAMED - after,
         kept = doc.unsent ? MARKED : 0, // It stays beside the ×.
         { least, cross } = besideCross(most, after - kept),
         closes = cross && !held(doc),
@@ -876,6 +880,35 @@ export class PageBar {
         over = boxed ? NO_FILL : titled || small ? t.hover : lookOf(t).tab.over,
         // What its picture and its dot stand on, the lowest first.
         grounds = [t.background, fill, points && !plain ? over : NO_FILL];
+      const filled = small && !boxed ? lookOf(t).tab.rest : boxed ? fill : grounds.reduce(seenOver),
+        fills = pinned && !lifted && Boolean(words);
+      const beside = (e) =>
+        e
+          .child(
+            div()
+              .id(`tab-name-${doc.key}`)
+              .min_w(0)
+              .map((e) =>
+                plain || small || listed || (doc.name === doc.title && !isCut(doc.name, named, size))
+                  ? e
+                  : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, { cut: TEXT, px: Infinity })),
+              )
+              .map((e) => tabName(e, doc.name, named, size, { names, least, most })),
+          )
+          .children(
+            [
+              doc.unsent > 0 && !small && unsentMark(),
+              !crossed && lone && listed && svg(`${OWN}/chevron-down.svg`).size(ICON).flex_none().text_color(t.muted),
+              held(doc) && this.pin(t, doc, plain || small).ml(-2),
+            ].filter(Boolean),
+          );
+      const unsentMark = () =>
+        h_flex()
+          .id(`unsent-${doc.key}`)
+          .flex_none()
+          .text_color(t.muted)
+          .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
+          .child(svg(`${OWN}/message-square.svg`).size(ICON));
       const el = (plain ? h_flex().id(id).relative().rounded(corner) : lit(t, id, h_flex(), { color: over }))
         // The short pane header has 32px for the tab and its bar together.
         .relative()
@@ -898,19 +931,33 @@ export class PageBar {
         .text_size(TEXT)
         .map(textStyle.label)
         .text_color(face)
-        .when(!titled, (e) => e.bg(fill))
+        .when(!titled && !fills, (e) => e.bg(fill))
+        // It goes with the name, and as fast.
+        .when(fills, (e) =>
+          e.child(
+            div()
+              .id(`tab-fill-${doc.key}`)
+              .absolute()
+              .inset_0()
+              .rounded(corner)
+              .bg(filled)
+              .opacity(boxed || !small ? 1 : 0)
+              .transition("opacity", boxed || !small ? HELD : FILL_GOES),
+          ),
+        )
         // Off the row, it has the edge of everything that floats.
         .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)))
         .when(!plain, (e) => e.hover((s) => s.text_color(t.foreground)))
-        .when(!lifted && !shows && !strip.moving, (e) => e.invisible())
+        .when(!lifted && !shows && !strip.moving && !this.pins.isMoving, (e) => e.invisible())
         .accessibility_label(doc.title)
         .when(!plain, (e) => e.on_mouse_move((_e, cx) => strip.onTab(id, this.motion, cx)))
         .on_click((_e, cx) => {
-          if (drag.isOn || drag.landed === doc.key) return;
+          if (drag.isOn || drag.landed === doc.key || this.slid) return;
           if (doc.on && listed) asks.press(id, cx);
           else go("open", doc, cx);
         })
         .on_mouse_down("left", (e, cx) => {
+          this.slid = e.click_count > 1 && this.lastTab !== doc.key; // The second press of two, on a tab that came under the pointer after the first.
           if (!this.onButton && !titled) {
             drag.pressed(e, doc.key);
             cx.notify();
@@ -950,31 +997,21 @@ export class PageBar {
         // On its corner in every state, as on any picture, so opening one or pinning it moves no dot.
         .when(Boolean(doc.asks || doc.news), (e) => e.child(this.cornerMark(t, doc, grounds.reduce(seenOver), tall)))
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
-        .when(!small, (e) =>
-          e.child(
-            div()
-              .id(`tab-name-${doc.key}`)
-              .min_w(0)
-              .map((e) =>
-                plain || listed || (doc.name === doc.title && !isCut(doc.name, named, size))
-                  ? e
-                  : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, { cut: TEXT, px: Infinity })),
-              )
-              .map((e) => tabName(e, doc.name, named, size, { names, least, most })),
-          ),
-        )
-        .children(
-          [
-            doc.unsent > 0 &&
-              h_flex()
-                .id(`unsent-${doc.key}`)
-                .flex_none()
-                .text_color(t.muted)
-                .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
-                .child(svg(`${OWN}/message-square.svg`).size(ICON)),
-            !crossed && lone && listed && svg(`${OWN}/chevron-down.svg`).size(ICON).flex_none().text_color(t.muted),
-            held(doc) && !small && this.pin(t, doc, plain).ml(-2),
-          ].filter(Boolean),
+        .when(small && doc.unsent > 0, (e) => e.child(unsentMark()))
+        .map((e) =>
+          pinned && !lifted
+            ? words
+              ? e.child(
+                  beside(
+                    this.pins
+                      .beside(h_flex(), doc.key, words - GAP - NAMED - SIDE + (held(doc) ? PIN_PAST : 0))
+                      .gap(BESIDE_NAME),
+                  ),
+                )
+              : e
+            : small
+              ? e
+              : beside(e),
         )
         .when(closes && !plain, (e) =>
           e.child(
@@ -1048,6 +1085,11 @@ export class PageBar {
             .map(raised.tip)
             .child(tabOf(doc, open.indexOf(doc), true)),
         );
+    // One behind the count, which closes up with its words as it goes there.
+    const tucked = (doc) =>
+      this.pins
+        .sized(drag.slot(doc.key), 0)
+        .when(this.pins.words.has(doc.key), (e) => e.overflow_hidden().child(tabOf(doc, -1)));
     const pinShows = pins.filter((doc) => !hidden.includes(doc));
     asks.only([...pinShows, ...drawn].filter(lists).map((doc) => `tab-${doc.key}`));
     return (
@@ -1083,10 +1125,7 @@ export class PageBar {
               .relative()
               .mt(this.rise)
               .flex_none()
-              .children([
-                ...pins.map((doc) => (hidden.includes(doc) ? this.pins.sized(drag.slot(doc.key), 0) : placed(doc))),
-                ...lifted(pins),
-              ])
+              .children([...pins.map((doc) => (hidden.includes(doc) ? tucked(doc) : placed(doc))), ...lifted(pins)])
               .when(hidden.length > 0, (e) =>
                 e.child(
                   div()
@@ -1103,11 +1142,11 @@ export class PageBar {
             .id("open-docs")
             .min_w(0)
             // Nothing is cut where all fit, so a lifted one has its whole shadow, and where they don't there's room for it over and under.
-            .when(!drag.isUp || !fits, (e) => e.overflow_hidden())
+            .when(!(drag.isUp || drag.isMoving) || !fits, (e) => e.overflow_hidden())
             .when(drag.isUp && !fits, (e) => e.py(8).my(-8))
             .map((e) =>
               // A swipe draws only what's in this, so it's as wide as the room for tabs, and the list's button stays where it is.
-              fits || solo ? e : e.flex_none().w(strip.seen - GAP),
+              fits || solo ? e : this.pins.strips(e.flex_none().w(strip.seen - GAP)),
             )
             // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
             .child(

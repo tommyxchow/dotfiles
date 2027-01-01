@@ -161,7 +161,7 @@ export class TabStrip {
       this.starts = startsOf(takes);
     }
     const is = `${[of, room, ...wants, this.at, open]}`,
-      same = `${[of, room, ...tabs.map(({ id }) => id)]}`;
+      same = `${[of, ...tabs.map(({ id }) => id)]}`;
     if (!holds) this.fresh = is;
     this.waits = this.over && is !== this.fresh;
     if (last && tabs.some(({ id }, i) => last.takes.has(id) && last.takes.get(id) !== takes[i]))

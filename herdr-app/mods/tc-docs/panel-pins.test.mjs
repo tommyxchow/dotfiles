@@ -1150,7 +1150,7 @@ test("a pin lets go of its tab where it was pressed, on whichever doc is open, a
   const opens = (key) => {
     for (const doc of open) doc.on = doc.key === key;
     draw();
-    t.mock.timers.tick(40);
+    t.mock.timers.tick(LATEST);
     draw();
   };
   open[1].kept = true;
@@ -1471,7 +1471,7 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   r.settle();
   r.open("Late orders");
   r.draw();
-  t.mock.timers.tick(40);
+  t.mock.timers.tick(LATEST);
   r.row.strip.hover(true, r.cx);
   click(find(r.draw(), "pintab-Late orders"), r.cx);
   assert.deepEqual(
@@ -1492,7 +1492,6 @@ test("pinned tabs stay together at the start, and none goes there while the poin
     [...r.row.drag.slides.by].filter(([key]) => r.names().includes(key)),
     [
       ["b", before],
-      ["Late orders", -r.takes("b") - 4], // And past what's between the pinned ones and the rest.
       ["c", freed],
       ["d", freed],
     ],
@@ -1500,11 +1499,12 @@ test("pinned tabs stay together at the start, and none goes there while the poin
   );
 });
 // The pinned docs of the row as they stand in it: a small one by its letter, the open one by its name, and what's behind the count.
+const LATEST = 350; // By when a name has come, however long the doc takes (small-pins.js).
 const pinsOf = (r) => {
   const el = find(r.draw(), "pinned-docs");
   return {
     shows: r.row.stood.filter((key) => el && find(el, `tab-${key}`)),
-    named: r.row.stood.filter((key) => el && find(el, `tab-name-${key}`)),
+    named: r.row.stood.filter((key) => el && style(find(el, `beside-${key}`) ?? el, "opacity") === 1),
     more: el && find(el, "pin-list-button") ? text(find(el, "pin-list-button")) : null,
   };
 };
@@ -1522,7 +1522,8 @@ test("only the open pinned doc has its name, and past a few the rest are behind 
   assert.deepEqual(await seen(8, { p6: on }), { shows: ["p1", "p2", "p3", "p6"], named: ["p6"], more: "+4" });
   assert.deepEqual(await seen(2, { p1: on }, []), { shows: ["p1", "p2"], named: ["p1"], more: null });
 });
-test("a pinned doc you leave keeps its name until the pointer is off the row, so what you pressed stays under it", async () => {
+test("a pinned doc you leave keeps its name until the pointer is off the row, so what you pressed stays under it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await bar([...pinnedDocs(2, { p1: { on: true } }), { key: "a" }]),
     wide = (key) => style(r.tab(key), "w");
   assert.ok(wide("p1") > 28);
@@ -1531,7 +1532,40 @@ test("a pinned doc you leave keeps its name until the pointer is off the row, so
   const held = wide("p1");
   assert.ok(held > 28, `${held}`);
   r.row.strip.hover(false, r.cx);
+  r.draw();
+  t.mock.timers.tick(LATEST);
   assert.equal(wide("p1"), 28);
+});
+test("from one pinned doc to another, one name goes in the draw the other comes in, also under the pointer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 10000 });
+  const r = await bar([...pinnedDocs(3, { p1: { on: true } }), { key: "a" }]),
+    wide = () => ["p1", "p2", "p3"].map((key) => style(r.tab(key), "w"));
+  r.row.strip.hover(true, r.cx);
+  for (const key of ["p2", "p3", "p1"]) {
+    const was = wide();
+    r.open(key);
+    assert.deepEqual(wide(), was, "all wait for the doc");
+    t.mock.timers.tick(LATEST);
+    assert.deepEqual(
+      [wide().map((px) => px > 28), pinsOf(r).named],
+      [["p1", "p2", "p3"].map((one) => one === key), [key]],
+    );
+  }
+});
+test("the second press of two that lands on the tab that came under the pointer opens nothing", async () => {
+  const r = await bar([{ key: "a", on: true }, { key: "b" }, { key: "c" }]),
+    pressed = [];
+  r.row.press = (does) => pressed.push(does);
+  for (const [key, click_count] of [
+    ["b", 1],
+    ["c", 2],
+    ["c", 1],
+  ]) {
+    r.tab(key).handlers["on_mouse_down left"]({ click_count, position: { x: 0, y: 0 } }, r.cx);
+    r.row.drag.press = null;
+    click(r.tab(key), r.cx);
+  }
+  assert.deepEqual(pressed, ["open=b", "open=c"]);
 });
 test("a pinned doc's name comes a moment after it's opened, once the doc is drawn, and at once with less motion", async (t) => {
   const { setStill } = await import("../../shared/motion.js");
@@ -1543,7 +1577,7 @@ test("a pinned doc's name comes a moment after it's opened, once the doc is draw
     r.draw();
     r.open("p1");
     assert.deepEqual(pinsOf(r).named, still ? ["p1"] : []);
-    t.mock.timers.tick(40);
+    t.mock.timers.tick(LATEST);
     assert.deepEqual(pinsOf(r).named, ["p1"]);
   }
 });
