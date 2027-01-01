@@ -226,16 +226,43 @@ stop "While busy."
   grep -Fxq 'After a crash.' "$closes/recovered.md" && [ -e "$closes/.recovered.lock/unknown" ] ||
   fail "an unknown owner keeps its lock and the reply arrives under a pending name before the hook timeout"
 if [ "$1" = locks ]; then exit "$failed"; fi
-reset; started together
-stop "First words."
-stop "Second words." & writer=$!
-stop "Third words."
-wait "$writer"
-for words in First Second Third; do
-  grep -q "^$words words\.$" "$closes/together.md" || fail "simultaneous closes keep $words"
+# Race both writers, then force one to wait through the whole lock budget:
+# start it inside the other's rename, which can't finish until it returns.
+mkdir "$stub/contended"
+cat >"$stub/contended/mv" <<'EOF'
+#!/bin/bash
+printf '%s\n' '{"hook_event_name":"Stop","last_assistant_message":"Second words."}' |
+  PATH="${PATH#*:}" bash "$HOOK" || exit 1
+command -p mv "$@"
+EOF
+chmod +x "$stub/contended/mv"
+for race in simultaneous contended; do
+  reset; started together
+  stop "First words."
+  if [ "$race" = simultaneous ]; then
+    stop "Second words." & writer=$!
+    stop "Third words."
+    wait "$writer"
+  else
+    HOOK="$here/save-close.sh" PATH="$stub/contended:$PATH" stop "Third words."
+    grep -qx 'Second words.' "$closes"/together-pending-*.md || fail "the blocked reply stays pending"
+  fi
+  # A reply can arrive on its own. Read the same files HQ does after the
+  # joining period, and check for duplicates as well as missing words.
+  node --input-type=module -e '
+    import assert from "node:assert/strict";
+    import { pathToFileURL } from "node:url";
+    const [, here, closes] = process.argv;
+    const { readCloses } = await import(pathToFileURL(`${here}/news.mjs`));
+    let news = "";
+    await readCloses(closes, async text => { news += text; }, Date.now() + 20_000);
+    assert.deepEqual(news.split("\n").filter(line => line.endsWith(" words.")).sort(),
+      ["First words.", "Second words.", "Third words."]);
+  ' "$here" "$closes" || fail "$race closes must each reach HQ once"
 done
+reset; started together
 mkdir -p "$closes/seen"
-mv "$closes/together.md" "$closes/seen/"
+echo "First words." >"$closes/seen/together.md"
 mkdir "$closes/together.md"
 stop "Fourth words."
 [ "$code" = 0 ] && [ -z "$(ls -A "$closes/together.md")" ] && grep -qx 'Fourth words.' "$closes"/together-pending-*.md || fail "an unreadable close stays untouched and the next one is saved"

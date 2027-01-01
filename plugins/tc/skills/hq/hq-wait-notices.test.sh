@@ -500,13 +500,18 @@ reset
 id=01234567-89ab-4cde-8123-456789abcdef
 locks="$tmp/repo/herdr-app/mods/tc-side"
 mkdir -p "$locks"
+# macOS can give mktemp a path through /var. Like save-close.sh, run
+# the lock command by its physical path so Node recognizes its entry point.
+locks=$(cd "$locks" && pwd -P) || exit 1
 cp "$here/../../../../herdr-app/mods/tc-side/owner-lock.mjs" "$locks/" || exit 1
 # A slow writer is still joining when the grace period ends. Hold its
 # lock until the reader has looked, independent of how long startup takes.
 native=$$
 [ ! -f "/proc/$$/winpid" ] || native=$(<"/proc/$$/winpid")
 for name in waiting ready; do
-  PATH="$real_path" node "$locks/owner-lock.mjs" take "$closes/.$name.lock" "$native" >/dev/null || exit 1
+  lock="$closes/.$name.lock"
+  marker=$(PATH="$real_path" node "$locks/owner-lock.mjs" take "$lock" "$native") || exit 1
+  [ -n "$marker" ] && [ -f "$lock/$marker" ] || { echo "FAIL  no live writer lock for $name"; exit 1; }
 done
 mkdir "$closes/.cut.lock"
 : >"$closes/.cut.lock/2147483646-1-$id"
