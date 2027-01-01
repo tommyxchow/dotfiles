@@ -5,7 +5,26 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { check, manifestIn, youngOnesWith } from "./release-check.mjs";
+import { check, manifestIn, realApi, youngOnesWith } from "./release-check.mjs";
+
+test("a disconnect during npm and OSV reads retries only the same query, and a missing advisory service fails the check", async () => {
+  const calls = [];
+  const api = realApi(async (url, init) => {
+    calls.push([url, init.method, init.body]);
+    if (calls.length === 1) throw Object.assign(new Error("lost"), { code: "ETIMEDOUT" });
+    if (calls.length === 2) return Response.json({ versions: {} });
+    if (calls.length === 3) return new Response(null, { status: 502 });
+    if (calls.length === 4) return Response.json({ vulns: [] });
+    return new Response(null, { status: 404 });
+  });
+  assert.deepEqual(await api.registry("widget"), { versions: {} });
+  assert.deepEqual(await api.advisories("widget", "1.0.0"), { vulns: [] });
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(calls[2][1], "POST");
+  assert.deepEqual(calls[2], calls[3]);
+  await assert.rejects(api.advisories("widget", "2.0.0"), /404/);
+  assert.equal(calls.length, 5);
+});
 
 const COMMIT = "b".repeat(40),
   HASH = "ab".repeat(64);

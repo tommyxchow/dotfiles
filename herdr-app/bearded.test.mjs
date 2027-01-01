@@ -319,6 +319,18 @@ test("a theme file of your own is left alone, also by the same name, and one you
   assert.equal(readFileSync(join(to, "Bearded A & B.json"), "utf8"), "{}");
 });
 
+test("a missing theme source retries a dropped download", async () => {
+  const to = tempFolder("bearded-");
+  let calls = 0;
+  await put(to, {
+    themes: TWO.slice(0, 1),
+    folder: "gone",
+    ask: async () => (++calls === 1 ? new Response(null, { status: 503 }) : Response.json(DARK)),
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(themesIn(to), ["Bearded One.json"]);
+});
+
 test("a busy custom theme survives even when the lock clears before writing", async (t) => {
   const to = tempFolder("bearded-"),
     file = join(to, "Bearded One.json"),

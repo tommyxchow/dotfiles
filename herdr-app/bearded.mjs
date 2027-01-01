@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEARDED } from "./shared/bearded.js";
 import { QUIET } from "./shared/look.js";
+import { jsonReader } from "./shared/retry-read.mjs";
 
 const VERSION = "10.1.0",
   COMMIT = "c2a6deae8e55bfec738b423794f8a37a1bf7cd91";
@@ -287,14 +288,8 @@ export function convert({ colors: ui, tokenColors }) {
 
 const fileOf = (id) => `bearded-theme-${id}.json`;
 const FOLDER = join(homedir(), ".vscode", "extensions", `beardedbear.beardedtheme-${VERSION}`, "themes");
-async function download(id, ask) {
-  const answer = await ask(
-    `https://raw.githubusercontent.com/BeardedBear/bearded-theme/${COMMIT}/themes/${encodeURIComponent(fileOf(id))}`,
-    { signal: AbortSignal.timeout(15_000) },
-  );
-  if (!answer.ok) throw new Error(`GitHub said ${answer.status}`);
-  return answer.json();
-}
+const sourceUrl = (id) =>
+  `https://raw.githubusercontent.com/BeardedBear/bearded-theme/${COMMIT}/themes/${encodeURIComponent(fileOf(id))}`;
 
 const sum = (text) => createHash("sha256").update(text).digest("hex");
 const read = (path) => {
@@ -349,6 +344,7 @@ export async function put(
     if (noted && typeof noted === "object" && !Array.isArray(noted)) made = noted;
   } catch {}
   const note = () => write(noteAt, `${JSON.stringify(made, null, 2)}\n`);
+  const download = jsonReader(ask, { budget: 15_000 });
   const isOurs = (name, text) => text !== null && made[name]?.sum === sum(text),
     lines = [],
     yours = [],
@@ -362,7 +358,7 @@ export async function put(
       why = "the installed VS Code theme couldn't be read";
       const local = read(join(folder, fileOf(id)));
       if (local === null) why = "no extension in VS Code, and GitHub didn't answer";
-      const from = local === null ? await download(id, ask) : JSON.parse(local);
+      const from = local === null ? await download(sourceUrl(id)) : JSON.parse(local);
       why = "what came isn't the kind of file it was";
       const text = `${JSON.stringify(convert(from), null, 2)}\n`;
       why = "they couldn't be written because the existing theme couldn't be read";

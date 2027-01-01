@@ -14,6 +14,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+import { jsonReader } from "../herdr-app/shared/retry-read.mjs";
 
 const WAIT_MINUTES = 3 * 24 * 60;
 // Of 42 popular packages, the longest time from tag to release was nine hours (12/25).
@@ -209,16 +210,6 @@ const run = (command, args, options = {}) =>
     ),
   );
 
-async function json(url, body) {
-  const answer = await fetch(url, {
-    ...(body && { method: "POST", body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (answer.status === 404) return null;
-  if (!answer.ok) throw new Error(`${new URL(url).host} answered ${answer.status}`);
-  return answer.json();
-}
-
 async function inFolder(work) {
   const folder = tempFolder("release-check-");
   try {
@@ -352,7 +343,13 @@ function fourAtATime(work) {
   };
 }
 
-function realApi() {
+export function realApi(ask = fetch) {
+  const json = jsonReader(ask, { budget: 20_000 });
+  const npm = (url) =>
+    json(url).catch((error) => {
+      if (error.status === 404) return null;
+      throw error;
+    });
   const kept = new Map();
   const once = (key, make) => kept.get(key) ?? kept.set(key, make()).get(key);
   const file = fourAtATime(readFile);
@@ -361,14 +358,14 @@ function realApi() {
     file: (name, release) => file(release),
     registry: (name) =>
       once(name, async () => {
-        const doc = await json(`https://registry.npmjs.org/${name.replace("/", "%2f")}`);
+        const doc = await npm(`https://registry.npmjs.org/${name.replace("/", "%2f")}`);
         if (!doc) throw new Error(`${name} isn't on npm`);
         return doc;
       }),
     advisories: (name, version) =>
       json("https://api.osv.dev/v1/query", { version, package: { name, ecosystem: "npm" } }),
     async provenance(name, version) {
-      const answer = await json(
+      const answer = await npm(
         `https://registry.npmjs.org/-/npm/v1/attestations/${name.replace("/", "%2f")}@${version}`,
       );
       const signed = answer?.attestations?.find(({ predicateType }) =>
