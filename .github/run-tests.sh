@@ -23,7 +23,7 @@ esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
 redact() { node "$here/../bin/leak-check.mjs" redact; }
-# How long each takes on GitHub, as `<seconds on Windows> <on Linux> <file>` a line, with 0 for not known. A stale one only makes the
+# How long each takes on GitHub, as `<seconds on Windows> <on Linux> <on a Mac> <file>` a line, with 0 for not known. A stale one only makes the
 # parts less even, but then one took 11 minutes beside one of 2 (2026-12-31). `node .github/github-tests.mjs seconds` fills it from the latest runs.
 seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
@@ -55,8 +55,11 @@ temp=${TMPDIR:-/tmp} # Which ends in a slash on a Mac.
 out=$(mktemp -d "${temp%/}/tc-tests-$pid-XXXXXX") && mkdir "$out/tmp" || exit 1
 trap 'rm -rf "${out:?}"' EXIT
 export out TMPDIR="$out/tmp" TEMP="$out/tmp" TMP="$out/tmp"
-# `<seconds> <file>` as this kind of computer has it, or as the other does when that's all that's known.
-awk -v at="$([ "$RUNNER_OS" = Linux ] && echo 2 || echo 1)" '{ print ($at ? $at : $1 + $2), $3 }' "$seconds" >"$out/seconds"
+# `<seconds> <file>` as this kind of computer has it, or as another does when that's all that's known.
+at=1
+[ "$RUNNER_OS" != Linux ] || at=2
+[ "$RUNNER_OS" != macOS ] || at=3
+awk -v at="$at" '{ print ($at ? $at : $1 ? $1 : $2 ? $2 : $3), $4 }' "$seconds" >"$out/seconds"
 # A Mac's own mktemp only looks at TMPDIR when it's given a whole path.
 if [ "$(uname)" = Darwin ]; then
   mktemp() {

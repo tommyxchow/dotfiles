@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { subscribe } from "node:diagnostics_channel";
 import { createWriteStream, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { relative } from "node:path";
 import { run } from "node:test";
 import { dot, tap } from "node:test/reporters";
@@ -117,7 +118,9 @@ subscribe("child_process", ({ process: child }) => {
 
 // Node's CLI sorts by path. run() keeps the slowest files first within each Linux part.
 if (import.meta.main) {
-  const results = run({ files, concurrency: 8 });
+  // A file per core. With eight on GitHub's four, 14 of the panels' files took 93s together and the slowest 60s. With four they took 95s
+  // and the slowest 31s, so the others only waited for a core while their own time limit ran (2027-01-01).
+  const results = run({ files, concurrency: availableParallelism() });
   results.on("test:summary", ({ success }) => {
     if (!success) process.exitCode = 1;
   });

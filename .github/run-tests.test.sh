@@ -170,11 +170,15 @@ files=$!
 split shell "with nothing known of the push"
 out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
 # One slow suite, and one half as slow, have a part each, and the rest share the third.
-printf '60 0 six.test.sh\n30 70 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
+printf '60 0 0 six.test.sh\n30 70 0 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
 split shell "with the seconds each takes known"
 out=${part_output[1]}; [ "$(ran)" = six.test.sh ] || fail "the slowest suite is alone in the first part"
 out=${part_output[2]}; [ "$(ran)" = a/two.test.sh ] || fail "and the next slowest in the second"
 out=$(RUNNER_OS=Linux bash "$run" shell 1/3); [ "$(ran)" = a/two.test.sh ] || fail "on Linux by what they take there"
+printf '60 0 1 six.test.sh
+30 0 70 a/two.test.sh
+' >"$tmp/seconds"
+out=$(RUNNER_OS=macOS bash "$run" shell 1/3); [ "$(ran)" = a/two.test.sh ] || fail "and on a Mac"
 unset TEST_SECONDS
 
 echo more >>a/one.sh; echo more >>a/shared.sh; echo more >>notes.md; echo "echo new" >new.test.sh
@@ -191,7 +195,7 @@ split shell "after a push"
 out=$(AT_ONCE=1 bash "$run" shell)
 [ "$(ran | head -n 3 | sort | tr '\n' ' ')" = ".b/four.test.sh a/one-more.test.sh a/one.test.sh " ] || fail "the suites that cover the push go first"
 # Covering ones that are over at once leave their part room for its share of the rest.
-printf '1 1 .b/four.test.sh\n1 1 a/one-more.test.sh\n1 1 a/one.test.sh\n60 60 six.test.sh\n60 60 a/two.test.sh\n60 60 five.test.sh\n' >"$tmp/seconds"
+printf '1 1 0 .b/four.test.sh\n1 1 0 a/one-more.test.sh\n1 1 0 a/one.test.sh\n60 60 0 six.test.sh\n60 60 0 a/two.test.sh\n60 60 0 five.test.sh\n' >"$tmp/seconds"
 for part in 1/3 2/3 3/3; do
   out=$(TEST_SECONDS="$tmp/seconds" bash "$run" shell $part); [ "$(ran | grep -cE '^(six|a/two|five)\.test\.sh$')" = 1 ] || fail "after a push the parts are even too: $part ran $(ran | tr '\n' ' ')"
 done
@@ -306,7 +310,7 @@ require("node:diagnostics_channel").subscribe("child_process", ({ process: child
   });
 });
 EOF
-printf '1 60 a/next.test.mjs\n30 30 a/near.test.mjs\n60 1 a/far.test.mjs\n' >"$tmp/seconds"
+printf '1 60 0 a/next.test.mjs\n30 30 0 a/near.test.mjs\n60 1 0 a/far.test.mjs\n' >"$tmp/seconds"
 echo 'test("known", { todo: true }, () => { throw Error("later"); });' >>a/next.test.mjs
 out=$(CI=1 RUNNER_OS=Linux TEST_SECONDS="$tmp/seconds" NODE_OPTIONS=--require=./order.cjs bash "$run" changed) || fail "Linux runs the selected files with a failing TODO"
 [ "$(cat starts)" = $'next.test.mjs\nnear.test.mjs\nfar.test.mjs' ] || fail "Linux starts every changed Node file once, longest first: $(cat starts)"
@@ -381,13 +385,13 @@ echo more >>a/one.sh; echo 'echo more' >>a/two.test.sh; echo 'echo slow' >>five.
 printf 'import test from "node:test";\ntest("new one", () => {});\n' >a/new.test.mjs
 mkdir -p .claude/hooks; echo 'exit 1' >.claude/hooks/new.test.sh
 printf 'import test from "node:test";\ntest("long", () => { console.log("ran long"); });\n' >a/long.test.mjs
-printf '151 9 five.test.sh\n151 9 a/long.test.mjs\n150 9 a/two.test.sh\n' >"$tmp/seconds"
+printf '151 9 0 five.test.sh\n151 9 0 a/long.test.mjs\n150 9 0 a/two.test.sh\n' >"$tmp/seconds"
 out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched) || fail "changed tests that pass, pass"
 [ "$(ran)" = a/two.test.sh ] || fail "touched runs the changed suites only, not what covers a changed script, a slow one or a hook's"
 grep -qx '1 shell suites and 1 Node test files this push changes ran, and all passed.' <<<"$out" || fail "and says so"
 grep -qx 'five.test.sh' <<<"$out" || fail "and names what it leaves to the full run"
 # With another that fits by itself, but not beside it, the quicker one goes.
-printf '151 9 five.test.sh\n151 9 a/long.test.mjs\n150 9 a/two.test.sh\n100 9 six.test.sh\n' >"$tmp/seconds"; echo 'echo more' >>six.test.sh
+printf '151 9 0 five.test.sh\n151 9 0 a/long.test.mjs\n150 9 0 a/two.test.sh\n100 9 0 six.test.sh\n' >"$tmp/seconds"; echo 'echo more' >>six.test.sh
 out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched); [ "$(ran)" = six.test.sh ] || fail "together they fit in the time GitHub gets"
 git checkout -q six.test.sh
 echo 'exit 1' >>a/two.test.sh
@@ -401,7 +405,7 @@ for each in 1 2 3 4; do printf 'import test from "node:test"; import "./test/hel
 printf 'import test from "node:test"; import "./test/over.mjs";\ntest("far", () => {});\n' >b/far.test.mjs
 echo '. x.fixture.sh' >b/uses.test.sh; echo 'true' >b/x.fixture.sh; printf '' >b/test/help.mjs
 git add -A . && git commit -qm helpers && git update-ref refs/remotes/origin/main HEAD
-printf '1 1 b/far.test.mjs\n9 1 b/t2.test.mjs\n' >"$tmp/seconds"; echo '// new' >>b/test/help.mjs
+printf '1 1 0 b/far.test.mjs\n9 1 0 b/t2.test.mjs\n' >"$tmp/seconds"; echo '// new' >>b/test/help.mjs
 cat >"$tmp/names.cjs" <<'EOF'
 if (/b.\w+\.test\.mjs$/.test(process.argv[1])) require("node:fs").appendFileSync(process.env.NAMES, require("node:path").basename(process.argv[1]) + "\n");
 EOF
@@ -424,11 +428,11 @@ git add bin install.test.sh second.test.sh && git commit -qm commands && git upd
 echo '// new' >>bin/leak-check.mjs
 out=$(bash "$run" changed) && [ "$(ran)" = install.test.sh ] || fail "the installed name covers the Node command"
 echo 'echo more' >>a/two.test.sh
-printf '150 1 a/two.test.sh\n100 1 install.test.sh\n' >"$tmp/seconds"
+printf '150 1 0 a/two.test.sh\n100 1 0 install.test.sh\n' >"$tmp/seconds"
 out=$(TEST_SECONDS="$tmp/seconds" bash "$run" touched) && [ "$(ran | sort)" = $'a/two.test.sh\ninstall.test.sh' ] || fail "Windows still checks the link beside a busy changed suite"
 [ "$(cat mode)" = --commands ] || fail "only the commands need a second run"
 echo 'true' >>install.test.sh
-out=$(bash "$run" touched) && [ "$(cat mode)" = full ] || fail "a changed suite still runs in full"
+out=$(TEST_SECONDS=/dev/null bash "$run" touched) && [ "$(cat mode)" = full ] || fail "a changed suite still runs in full"
 git checkout -q install.test.sh
 git checkout -q a/two.test.sh bin/leak-check.mjs
 echo '// new' >>bin/another.mjs

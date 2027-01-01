@@ -27,12 +27,11 @@ export function pressable(node, prop, button) {
   if (!panel) return;
   const down = prop === "on_mouse_down" && button === "left";
   if (!["on_click", "on_item_click"].includes(prop) && !down) return;
-  const { stack } = new Error(); // Where it's made, for one with no id to say it by.
-  drawn([
-    node,
-    down ? DOWN : PARTS,
-    () => /[^\\/]+[\\/][^\\/]+\.js:\d+/.exec(stack.replace(/^.*fake-modules.*$/gm, ""))?.[0],
-  ]);
+  const table = down ? DOWN : PARTS;
+  // Where it's made, for one with no id to say it by. Only one that may end up that way is asked, and its stack is written out only in a failure:
+  // writing one out for every part drawn was a tenth of a panel test's time.
+  const made = table === PARTS && (node.tcId ?? node.elementId ?? node.arg?.id) === undefined ? new Error() : null;
+  drawn([node, table, () => /[^\\/]+[\\/][^\\/]+\.js:\d+/.exec(made.stack.replace(/^.*fake-modules.*$/gm, ""))?.[0]]);
 }
 after(() =>
   assert.deepEqual(
