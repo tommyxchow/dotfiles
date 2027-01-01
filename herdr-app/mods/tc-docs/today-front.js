@@ -13,7 +13,7 @@ import { drawAnimal } from "./shared/animals.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { Pointed } from "./shared/charts.js";
 import { lengthOn } from "./shared/clip-mark.js";
-import { hoursIn, liveIn, minutesFrom, placed, saysTime } from "./shared/day-hours.js";
+import { hoursIn, liveIn, minutesFrom, placed } from "./shared/day-hours.js";
 import { newIn } from "./shared/day-told.js";
 import { capital } from "./shared/decision.js";
 import { clock, count, duration } from "./shared/format.js";
@@ -36,7 +36,7 @@ import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { tipOn } from "./shared/tip.js";
 import { biggestOf, clearOf } from "./shared/recap.js";
-import { isBegun, planned, whenOf } from "./shared/plan-hours.js";
+import { isBegun, planned, sizeSays } from "./shared/plan-order.js";
 import { terminals } from "./shared/one-read.js";
 import { called, isHq } from "./shared/session-name.js";
 import { nameOf } from "./shared/steps.js";
@@ -293,8 +293,8 @@ export function nextOf({ plan, planned }, phase, body, way) {
 }
 // The Roadmap, at the heading HQ's own list stands under. Without that heading the doc opens at its top.
 const plannedIn = (roadmap) => `${roadmap}#${"The rest of today and tonight".toLowerCase().replaceAll(" ", "-")}`,
-  AT_WORK = 8, // Rows of the chart for what runs now,
-  AHEAD_ROWS = 12; // and for what comes after it. Past that nobody reads it as a day, and the Roadmap has them all.
+  AT_WORK = 8, // Rows for what runs now,
+  AHEAD_ROWS = 7; // and for what comes after it, which is what anybody reads of it. The Roadmap has them all.
 // What the plan goes by of the sessions that are up: whether HQ is one, which of those at work it didn't start and so stand `apart` from its places, and
 // which that the plan names are `there`, at work or not.
 function sessionsOf({ planned: work }, way) {
@@ -309,8 +309,9 @@ function sessionsOf({ planned: work }, way) {
     there: [...new Set(named)].filter((name) => isUp.has(name)),
   };
 }
-// What's ahead on the chart, as { rows, more, note }, or null on a page with none. A row is one of plan-hours.js, in minutes of the chart, with `when` as its
-// few words and `more` as the line over the chart while the pointer is on it. `more` of it all is how many only the Roadmap has.
+// What's next, under the chart, as { rows, more, note }, or null on a page with none. A row is one of plan-order.js, with `more` as the line over the chart
+// while the pointer is on it. `more` of it all is how many only the Roadmap has, and `size` how long each of what's next takes where that's the same for
+// all, so it's said once and not at the end of every row.
 export function planOn(
   { planned: kept, hours },
   phase,
@@ -321,61 +322,35 @@ export function planOn(
   // Who's at work is always here, also with no schedule. The morning after, the page is still the day before's until today's is written, and nothing in
   // that is ahead any more.
   const isOver = (hours?.began ?? midnight) !== midnight,
-    work = kept && !isOver ? kept : { lines: [], later: 0, took: null };
-  const isOff = !hasHq && work.lines.some(({ started }) => !started),
-    minute = (at) => minutesFrom(midnight, at),
-    miss = work.took?.miss,
-    all = planned(
+    work = kept && !isOver ? kept : { lines: [], later: 0, took: null },
+    isOff = !hasHq && work.lines.some(({ started }) => !started);
+  const all = planned(
       { ...work, at, held: work.held || !hasHq },
       way.map(({ id, title, born }) => ({ id, says: title, since: born, isApart: apart.includes(id) })),
       now,
       new Set(there),
     )
       // What would only start once this page's day is over is for tomorrow's.
-      .filter(({ kind, from }) => kind !== "next" || minute(from) < (24 + STARTS) * 60)
-      .map((row) => ({
-        ...row,
-        when: row.kind === "none" && row.under ? "no time yet" : whenOf(row, now, miss),
-        more: moreOn(row, work),
-        ...(row.from !== undefined && {
-          at: row.from,
-          from: minute(row.from),
-          low: minute(row.low),
-          high: minute(row.high),
-        }),
-      })),
-    sets = (isOver ? [] : (hours?.ahead ?? []))
-      .filter(({ at }) => at > minute(now))
-      .map(({ at, says, id }) => ({
-        id,
-        says,
-        kind: "set",
-        when: saysTime(at),
-        from: at,
-        more: `At ${saysTime(at)}.`,
-      })),
-    running = all.filter(({ kind }) => kind === "now"),
-    next = all.filter(({ kind }) => kind === "next"),
-    untimed = all.filter(({ kind }) => kind === "none"),
-    // What waits on you comes first, and it and what has a set time are always there, so a long night gives way.
-    yours = untimed.filter((one) => one.yours),
-    others = untimed.filter((one) => !one.yours),
-    room = Math.max(1, AHEAD_ROWS - sets.length - yours.length),
-    some = next.length > room ? next.slice(0, room - 1) : next,
-    left = next.slice(some.length),
-    rest = others.slice(0, room - some.length - Number(left.length > 0)),
+      .filter(
+        ({ turn, from }) => turn === "now" || from === undefined || minutesFrom(midnight, from) < (24 + STARTS) * 60,
+      )
+      .map((row) => ({ ...row, more: moreOn(row) })),
+    running = all.filter(({ turn }) => turn === "now"),
+    yours = all.filter(({ turn }) => turn === "you"), // Always there.
+    rest = all.filter(({ turn }) => turn !== "now" && turn !== "you").slice(0, Math.max(1, AHEAD_ROWS - yours.length)),
+    size = rest.length > 1 && rest.every((one) => one.size === rest[0].size) ? rest[0].size : undefined,
     rows = [
       ...yours,
       ...(running.length > AT_WORK
-        ? [...running.slice(0, AT_WORK - 1), alsoRunning(running.slice(AT_WORK - 1), now, miss)]
+        ? [...running.slice(0, AT_WORK - 1), alsoRunning(running.slice(AT_WORK - 1))]
         : running),
-      ...[...some, ...sets, ...(left.length ? [together(left, now, miss)] : [])].toSorted((a, b) => a.from - b.from),
-      ...rest,
+      ...rest.map((one) => (size ? { ...one, size: undefined } : one)),
     ],
-    isSeen = new Set([...running, ...some, ...left, ...yours, ...rest].map(({ id }) => id));
+    isSeen = new Set([...running, ...yours, ...rest].map(({ id }) => id));
   return rows.length
     ? {
         rows,
+        ...(size && { size }),
         more: work.later + work.lines.filter(({ id, started }) => !started && !isSeen.has(id)).length,
         note: isOff
           ? "HQ is off, so nothing new starts."
@@ -385,51 +360,24 @@ export function planOn(
       }
     : null;
 }
-// Those that have no row of their own as one, or the hours they fill would look empty.
-function alsoRunning(left, now, miss) {
-  const [first] = left,
-    last = left.at(-1); // They're in the order they end.
-  return {
-    ...first,
-    id: "also-running",
-    who: null,
-    says: `And ${left.length} more`,
-    isMany: true,
-    when: whenOf({ ...first, to: last.to }, now, miss),
-    low: last.low,
-    high: last.high,
-    more: someOf(left),
-  };
-}
-const someOf = (left) =>
-  `${left
+// Those that have no row of their own as one.
+const alsoRunning = (left) => ({
+  id: "also-running",
+  who: null,
+  turn: "now",
+  says: `And ${left.length} more`,
+  isMany: true,
+  more: `${left
     .slice(0, 3)
     .map(({ says }) => `“${says}”`)
-    .join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}`;
-function together(left, now, miss) {
-  const [first] = left;
-  return {
-    ...first,
-    id: "the-rest",
-    says: `And ${left.length} more`,
-    isMany: true,
-    when: whenOf({ ...first, from: first.at }, now, miss),
-    low: Math.max(...left.map(({ from }) => from)),
-    high: Math.max(...left.map(({ high }) => high)),
-    more: someOf(left),
-  };
-}
-const spelled = (minutes) => duration(Math.max(5, Math.round(minutes / 5) * 5) * 60_000, { words: true });
-// What the pointer adds to a row: why it's where it is, and how far off the guess may be.
-function moreOn({ kind, since, from, to, low, high, under, why }, { took }) {
-  if (kind === "now" && !to) return since ? `Began at ${clock(since)}.` : "";
-  const waits = [under, why].filter(Boolean).map((one) => `${one.replace(/\.$/, "")}.`);
-  if (!to) return waits.join(" ") || (took ? "It has no time yet." : "Too little has finished here to say when.");
-  const ends = `${clock(Math.round(low / 900_000) * 900_000)} and ${clock(Math.round(high / 900_000) * 900_000)}`;
-  return kind === "now"
-    ? `${since ? `Began at ${clock(since)}. ` : ""}Half of such work ends between ${ends}.`
-    : [...waits, `Such work takes about ${spelled((to - from) / 60_000)}.`].join(" ");
-}
+    .join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}`,
+});
+// What a row has no room for.
+const moreOn = ({ turn, since, size, under, why }) =>
+  (turn === "now" ? [since && `Began at ${clock(since)}`, size && capital(sizeSays(size))] : [under, why])
+    .filter(Boolean)
+    .map((one) => `${one.replace(/\.$/, "")}.`)
+    .join(" ");
 const midnightOf = (at) => {
   const day = new Date(at);
   if (day.getHours() < STARTS) day.setDate(day.getDate() - 1);
@@ -597,7 +545,9 @@ export class TodayFront {
       // Worked out once for as long as the page is drawn from the same, since a pointer that moves over it draws it again.
       midnight = this.midnight(held, doc),
       day = held.day?.midnight === midnight ? held.day : (held.day = this.dayOn(held, midnight)),
-      { away, hours, cards, small } = day,
+      { away, cards, small } = day,
+      minute = minutesFrom(midnight, this.at ? doc.at : Date.now()),
+      hours = { ...day.hours, ahead: day.hours.ahead.filter(({ at }) => at > minute) }, // What had its time by now isn't ahead.
       isBack = away.length > 0 && held.away === "leads", // You're just back, so that's what the page opens with.
       told = isBack ? headOfAway(away[0]) : headOf(front, phase),
       // A story that has its card isn't the headline too: then that's how much the day came to.
@@ -614,7 +564,7 @@ export class TodayFront {
       // Somebody at work makes it no day with news yet, so it still says where you left off.
       hasNews =
         liveIn(hours) + hours.wrong.length + hours.ahead.length > 0 ||
-        Boolean(plan?.rows.some(({ kind }) => kind !== "now")),
+        Boolean(plan?.rows.some(({ turn }) => turn !== "now")),
       hasChart = hasNews || Boolean(plan),
       isEmpty =
         !hasNews &&
@@ -660,7 +610,7 @@ export class TodayFront {
         el: () => this.needs(its),
       },
       away.length > 0 && decidedForYou, // You weren't there for it, so it comes before how the day went.
-      hasChart && { id: "hours", guess: chartTall(hours, plan), el: () => this.hours(its, day, plan) },
+      hasChart && { id: "hours", guess: chartTall(hours, plan), el: () => this.hours(its, { ...day, hours }, plan) },
       cards.length > 0 && {
         id: "cards",
         guess: 280 * Math.ceil(cards.length / 3),
@@ -933,10 +883,10 @@ export class TodayFront {
         plan,
         // Live, while the rows themselves hold still under your eyes.
         way: new Map(way.map((one) => [one.id, one])),
-        goTo: ({ who, kind }, cx) => {
-          const link = kind === "now" ? way.find((one) => one.id === who)?.link : roadmap && plannedIn(roadmap);
+        goTo: ({ who, turn }, cx) => {
+          const link = turn === "now" ? way.find((one) => one.id === who)?.link : roadmap && plannedIn(roadmap);
           if (link) follow(link, doc)(cx);
-          else if (kind === "now") home(cx);
+          else if (turn === "now") home(cx);
         },
         point: (column, cx) =>
           column === null ? this.pointed.leave(this.pointed.at, cx, CHART) : this.pointed.to(column, cx, CHART),
@@ -1263,7 +1213,7 @@ export class TodayFront {
   toRoadmap({ t, doc, roadmap, follow }, more) {
     return beyond(
       "front-roadmap",
-      more ? `${more} more with no time yet, on the roadmap` : "See what comes later on the roadmap",
+      more ? `${more} more on the roadmap` : "See what comes later on the roadmap",
       t,
       follow(plannedIn(roadmap), doc),
     ).self_start();

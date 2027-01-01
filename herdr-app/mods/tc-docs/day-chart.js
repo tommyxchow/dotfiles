@@ -3,9 +3,8 @@
 //
 // What went wrong stands only under the hours, never through the lanes, so its red never meets a number or a bar.
 //
-// Under the hours too, and on the same ones, is what's ahead (shared/plan-hours.js), a row each: about when in the lanes' own column, what it is in the room
-// the morning leaves, and its bar after Now. So what happened is over the hours and what's planned under them. A guess is a thin bar that fades
-// out between when it may end and when it likely has, and a set time a sharp mark with its time in full.
+// What has a set time ahead stands under the hours too, in gray. What's planned has none, so it isn't on the hours at all: it's the list under them
+// (shared/plan-order.js), a row each, with its turn in the lanes' own column, what it is, and how long such work usually takes at the end.
 
 import { h_flex } from "gpui-base";
 import { div } from "gpui-kit";
@@ -25,7 +24,8 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { LINE_TALL, SMALL_TALL, TEXT, lookOf, mix, typeSize, textStyle, tallAt } from "./shared/look.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
-import { across, at as alpha, paint, pathOf } from "./shared/shapes.js";
+import { TURNS, sizeSays, underSays } from "./shared/plan-order.js";
+import { paint, pathOf } from "./shared/shapes.js";
 import { nameOf } from "./shared/steps.js";
 import { stepLine } from "./shared/steps-view.js";
 import { ended } from "./shared/today-front.js";
@@ -35,17 +35,17 @@ const LANE = 28,
   NAME = Number.parseInt(SMALL_TALL, 10),
   PIN = 20,
   PINS = PIN + 8, // The row of numbers over the lanes.
-  NAMES = 140, // As wide as the names of the lanes and the times of what's ahead get.
+  NAMES = 140, // As wide as the names of the lanes get.
   AXIS = 30, // The hours under them.
   LABEL = 18, // One row of what broke.
   LABELS = 4, // As many rows of them as there can be, so each says what broke where it's narrow too.
   LABEL_MOST = 300,
   ROW = 28, // One thing ahead, as tall as a lane,
-  STACKED = 48, // or with its bar under its words, where the morning leaves them no room.
+  STACKED = 48, // or with all the rest under its words, where there's no room beside them.
   STEP_SAYS = 440, // From how much room for the words of a row what it's at is said beside its steps.
-  WORDS = 340, // As little room as words get beside their bar.
-  OVER_PLAN = 10, // What's ahead starts this far under the hours.
-  BAR = 10, // Its bar, half as tall as what went live gets.
+  WORDS = 520, // As little room as the words of a row get with the rest beside them.
+  SMALL_ROW = 24, // How long each of them takes, said once under them all.
+  OVER_PLAN = 14, // The list starts this far under the hours.
   EVERY = 6; // Hours between two that are named.
 const set = (words) => pretty(curly(words));
 const small = (words, color) =>
@@ -95,20 +95,16 @@ export function dayChart(
   t,
   { hours, cards, now, room, over, point, open, plan = null, way = new Map(), goTo, lit = null, toCard },
 ) {
-  const { lanes, here, wrong } = hours,
-    ahead = plan ? [] : hours.ahead, // Each has a row of its own there.
+  const { lanes, here, wrong, ahead } = hours,
     planRows = plan?.rows ?? [],
-    long = lengthOf(
-      { ...hours, ahead: [...hours.ahead, ...planRows.flatMap(({ high }) => (high ? [{ at: high }] : []))] },
-      now,
-    ),
+    long = lengthOf(hours, now),
     columns = (long * 60) / HALF,
     name =
       Math.min(
         NAMES,
         Math.max(
           0,
-          ...[...lanes.map(({ name }) => name), ...planRows.map(({ when }) => when)].map((one) =>
+          ...[...lanes.map(({ name }) => name), ...planRows.map(({ turn }) => TURNS[turn])].map((one) =>
             textPx(one, typeSize.small),
           ),
         ),
@@ -185,53 +181,26 @@ export function dayChart(
       pinned.map((card) => name + Math.round((columnOf(card.at) + 0.5) * step)),
       room,
     ),
-    timed = planRows.filter(({ kind, from }) => kind !== "none" && from !== undefined).length,
     // With nothing that has an hour, like two at work on a morning with no schedule, there are only the rows.
-    isBare = !lanes.length && !marks.length && !here.length && !timed,
+    isBare = !lanes.length && !marks.length && !here.length,
     planTop = isBare ? 0 : foot + rows * LABEL + OVER_PLAN,
-    isStacked = !isBare && now !== null && x(now) - name < WORDS,
-    tall = isStacked ? STACKED : ROW,
-    first = Math.max(
-      0,
-      planRows.findIndex(({ from }) => from !== undefined),
+    isNarrow = room - name < WORDS,
+    talls = planRows.map((row) => (isNarrow && hasMore(row, way.get(row.who)) ? STACKED : ROW)),
+    tops = talls.map((_, i) => talls.slice(0, i).reduce((sum, tall) => sum + tall, planTop)),
+    planEnd = planTop + talls.reduce((sum, tall) => sum + tall, 0),
+    planned = planRows.map((row, i) =>
+      planRow(t, row, {
+        top: tops[i],
+        tall: talls[i],
+        name,
+        room,
+        isStacked: talls[i] === STACKED,
+        isOver: over === PLAN + row.id,
+        isLast: i === planRows.length - 1,
+        at: way.get(row.who),
+        isSame: i > 0 && row.turn === planRows[i - 1].turn, // Said once for those that share it, as a calendar does.
+      }),
     ),
-    // The lines of the hours go on between the bars, and not where nothing has a time.
-    planLines =
-      isStacked || !timed
-        ? []
-        : [
-            ...named
-              .map((_one, i) => x(i * EVERY * 60))
-              .filter((left) => left > x(now) + 2)
-              .map((left) => [left, lookOf(t).over]),
-            [x(now), t.dim],
-          ],
-    planned = [
-      ...planLines.map(([left, color]) =>
-        div()
-          .absolute()
-          .left(left)
-          .top(planTop + first * tall)
-          .w(1)
-          .h(timed * tall)
-          .bg(color),
-      ),
-      ...planRows.map((row, i) =>
-        planRow(t, row, {
-          top: planTop + i * tall,
-          tall,
-          name,
-          room,
-          x,
-          now,
-          isStacked,
-          isOver: over === PLAN + row.id,
-          isLast: i === first + timed - 1,
-          at: way.get(row.who),
-          isSame: !isStacked && i > 0 && row.when === planRows[i - 1].when, // Said once for those that share it, as a calendar does.
-        }),
-      ),
-    ],
     has = (column) => many.some((counts) => counts[column]) || marks.some((mark) => columnOf(mark.at) === column),
     columnAt = (e) => {
       if (!e.bounds?.width || !e.local_position) return null;
@@ -240,8 +209,8 @@ export function dayChart(
         number = y < top ? lefts.findIndex((left) => across >= left - 2 && across < left + PIN + 2) : -1;
       if (number >= 0) return pinId(pinned[number].number);
       if (planRows.length && y >= planTop) {
-        const row = planRows[Math.floor((y - planTop) / tall)];
-        return row ? PLAN + row.id : null;
+        const row = tops.findLastIndex((one) => y >= one);
+        return y < planEnd ? PLAN + planRows[row].id : null;
       }
       const column = Math.floor((across - name) / step);
       return column >= 0 && has(column) ? column : null;
@@ -253,7 +222,7 @@ export function dayChart(
     .relative()
     .flex_none()
     .w(room)
-    .h(planRows.length ? planTop + planRows.length * tall : foot + rows * LABEL)
+    .h(planRows.length ? planEnd + (plan.size ? SMALL_ROW : 0) : foot + rows * LABEL)
     .when(over !== null, (el) => el.cursor_pointer())
     .children(
       here.map(([from, to]) =>
@@ -340,6 +309,11 @@ export function dayChart(
     )
     .children(pinned.map(({ number }, i) => at(lefts[i], 0, pin(t, number, number === lit))))
     .children(planned)
+    .children(
+      plan?.size
+        ? [at(name, planEnd + SMALL_ROW - NAME, small(`Each usually takes ${underSays(plan.size)}.`, t.muted))]
+        : [],
+    )
     .on_hover((isOver, cx) => {
       if (!isOver) point(null, cx);
     })
@@ -353,29 +327,41 @@ export function dayChart(
       else if (over !== null) open(columnId(hours, over), cx);
     });
 }
-// One thing ahead: about when, what it is, and its bar or its mark. Stacked, the words have a line of their own and the rest is under them.
-function planRow(
-  t,
-  { who, says, when, kind, from, low, high, under, yours, isMany },
-  { top, tall, name, room, x, now, isStacked, isOver, isLast, isSame, at: work },
-) {
-  const hasBar = from !== undefined,
-    left = isStacked ? 0 : name,
-    words = (isStacked || !hasBar ? room : x(now) - 12) - left, // Up to the line of Now, which never runs through them.
+// What runs says how long such work takes over the chart, since how far along it is tells more.
+const sizeOn = ({ turn, size }) => (turn === "now" ? undefined : size),
+  hasMore = (row, work) => Boolean(row.under || sizeOn(row) || work?.steps);
+// One thing of the list: its turn, what it is and what it waits for, and at the end its steps while it runs or else how long such work usually takes. Stacked,
+// all but its words has a line of its own.
+function planRow(t, row, { top, tall, name, room, isStacked, isOver, isLast, isSame, at: work }) {
+  const { who, says, turn, under, isMany } = row,
+    size = sizeOn(row),
+    words = room - name,
     line = Math.round((ROW - 20) / 2),
-    middle = isStacked ? ROW + 6 : tall / 2,
-    // What one with no time waits for stands where its bar would be, or its time.
-    waits = !hasBar && under ? under : null,
-    color = yours ? t.needs_words : t.muted,
-    // How far one at work is, by its five steps, at the end of its words, and what it's at where that has room too.
     steps = work?.steps ?? null,
     step = steps?.find(({ at }) => at === "now"),
-    stepSays = step && words >= STEP_SAYS ? nameOf(step) : null,
-    time =
-      isStacked && waits
-        ? small(set(waits), color).w(room).truncate()
-        : small(isSame ? "" : when, kind === "set" ? t.foreground : t.muted),
-    body = (el, color) => el.text_size(TEXT).line_height(LINE_TALL).text_color(color);
+    stepSays = step && (isStacked || words >= STEP_SAYS) ? nameOf(step) : null,
+    color = turn === "you" ? t.needs_words : t.muted,
+    waits = under
+      ? [
+          (isStacked ? small(set(under), color).min_w(0) : body(div().flex_none(), color).child(set(under)))
+            .max_w(Math.round(words * (isStacked ? 0.6 : 0.4)))
+            .truncate(),
+        ]
+      : [],
+    its = steps
+      ? [
+          ...(stepSays ? [small(stepSays, t.muted).flex_none()] : []),
+          h_flex()
+            .flex_none()
+            .h(20)
+            .items_center()
+            .child(stepLine(t, `front-${who}`, steps, work.state)),
+        ]
+      : size
+        ? [small(sizeSays(size), t.muted).flex_none()]
+        : [],
+    title = body(div().min_w(0).truncate(), isMany ? t.muted : t.foreground).child(set(says)),
+    lineOf = (some) => h_flex().w(words).gap(12).children(some);
   return (
     div()
       .absolute()
@@ -383,94 +369,19 @@ function planRow(
       .top(top)
       .w(room)
       .h(tall)
-      // A faint line between them, as the lanes have, since a bar can be far from its words.
-      .children(
-        hasBar && !isStacked && !isLast ? [div().absolute().left(name).right(0).bottom(0).h(1).bg(lookOf(t).over)] : [],
-      )
-      // Under its words there is no one line of Now to run through, so each has its piece of it.
-      .children(
-        hasBar && isStacked
-          ? [
-              div()
-                .absolute()
-                .left(x(now))
-                .top(middle - 9)
-                .w(1)
-                .h(18)
-                .bg(t.dim),
-            ]
-          : [],
-      )
+      // A faint line between them, as the lanes have, since the end of a row can be far from its words.
+      .children(isLast ? [] : [div().absolute().left(name).right(0).bottom(0).h(1).bg(lookOf(t).over)])
       .children(
         isOver
           ? [div().absolute().left(-8).right(-8).top(0).bottom(0).rounded(lookOf(t).corner).bg(lookOf(t).over)]
           : [],
       )
-      .child(at(0, isStacked ? middle - NAME / 2 : line + 2, time))
-      .child(
-        at(
-          left,
-          line,
-          h_flex()
-            .w(words)
-            .gap(12)
-            .child(body(div().min_w(0).truncate(), isMany ? t.muted : t.foreground).child(set(says)))
-            .children(
-              waits && !isStacked
-                ? [
-                    body(
-                      div()
-                        .flex_none()
-                        .max_w(Math.round(words * 0.5))
-                        .truncate(),
-                      color,
-                    ).child(set(waits)),
-                  ]
-                : [],
-            )
-            .children(
-              steps
-                ? [
-                    div().flex_1(),
-                    ...(stepSays ? [small(stepSays, t.muted).flex_none()] : []),
-                    h_flex()
-                      .flex_none()
-                      .h(20)
-                      .items_center()
-                      .child(stepLine(t, `front-${who}`, steps, work.state)),
-                  ]
-                : [],
-            ),
-        ),
-      )
-      .children(
-        !hasBar
-          ? []
-          : kind === "set"
-            ? [setMark(t, x(from), middle)]
-            : [guessBar(t, kind, x(from), x(low), x(high), middle)],
-      )
+      .child(at(0, line + 2, small(isSame ? "" : TURNS[turn], turn === "now" ? t.foreground : t.muted)))
+      .child(at(name, line, lineOf(isStacked ? [title] : [title, ...waits, div().flex_1(), ...its])))
+      .children(isStacked ? [at(name, line + 20, lineOf([...waits, ...its]))] : [])
   );
 }
-const setMark = (t, left, middle) =>
-  div()
-    .absolute()
-    .left(left - 1)
-    .top(middle - 7)
-    .w(2)
-    .h(14)
-    .rounded(1)
-    .bg(t.foreground);
-// Whole up to when half of such work is still going, and gone where most has ended.
-function guessBar(t, kind, from, low, high, middle) {
-  const left = from + (kind === "now" ? 1 : 2),
-    wide = Math.max(12, high - left),
-    color = kind === "now" ? mix(t.background, t.working, 0.75) : mix(t.background, t.foreground, 0.4);
-  return paint(
-    pathOf([{ x: left, y: middle - BAR / 2, w: wide, h: BAR, r: 2 }]),
-    across(color, alpha(color, 0), Math.min(0.8, Math.max(0, (low - left) / wide)), 1),
-  );
-}
+const body = (el, color) => el.text_size(TEXT).line_height(LINE_TALL).text_color(color);
 const marksIn = ({ wrong, ahead }, column) => [...wrong, ...ahead].filter((one) => columnOf(one.at) === column);
 const columnId = (hours, column) => {
   const some = inColumn(hours.lanes, column);
@@ -514,12 +425,7 @@ export function chartSays(t, { hours, cards = [], over, room, isCounted, plan = 
     if (its) return row.child(line(its.time, t.muted).flex_none()).child(line(its.says, t.foreground).flex_1());
   }
   const count = isCounted ? "Each green mark went live." : countSays(liveIn(hours)),
-    notes = plan?.note
-      ? [plan.note]
-      : [
-          hours.here.length ? "Shaded: you were around." : null,
-          plan?.rows.some(({ high }) => high) ? "Fading: a guess." : null,
-        ].filter(Boolean);
+    notes = plan?.note ? [plan.note] : hours.here.length ? ["Shaded: you were around."] : [];
   // A note with no room for all of it stays out, and one that says why nothing starts is cut instead.
   let left = room - textPx(count, typeSize.lead);
   const shown = notes.filter((words) => {

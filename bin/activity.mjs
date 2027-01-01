@@ -184,7 +184,7 @@ import {
   staysHere,
 } from "../herdr-app/shared/day-told.js";
 import { hoursTold } from "../herdr-app/shared/day-hours.js";
-import { tookIn } from "../herdr-app/shared/plan-hours.js";
+import { tookIn } from "../herdr-app/shared/plan-order.js";
 import { aheadOf, comingOf, scheduleIn, workOf } from "../herdr-app/shared/schedule.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import {
@@ -2011,7 +2011,7 @@ function factsNow(now) {
     planned = scheduleNow(),
     isHq = (flag) => fs.existsSync(stateDir("hq", flag)),
     coming = planned && comingOf(planned, { now, away: isHq("autopilot") }),
-    // How long HQ's finished jobs took, which is what the chart's times go by.
+    // How long HQ's finished jobs took, which is what the order and sizes of what's next go by.
     work =
       planned &&
       workOf(planned, {

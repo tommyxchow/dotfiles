@@ -1243,7 +1243,7 @@ test("the chart goes on past now with HQ's schedule: what runs, what's next, a s
         line("tax", { part: "tonight", waits: { on: "job", job: "menu" }, under: "After “Do menu”" }),
       ],
       later: 9,
-      took: { all: Array(20).fill(60), kinds: {}, miss: 30 },
+      took: { all: Array(20).fill(60), kinds: {}, sizes: { any: 60 } },
     },
     ahead = [
       { at: 17 * 60, says: "The carrier's prices change", id: "carrier" },
@@ -1271,53 +1271,56 @@ test("the chart goes on past now with HQ's schedule: what runs, what's next, a s
     const words = p.words();
     assert.match(
       words,
-      /no time yet.*Do place.*Waits on you: pick one.*now to around 2pm.*Do shop.*soon.*Do menu.*5pm.*The carrier.s prices change.*this evening.*Do tax.*9 more with no time yet, on the roadmap/,
+      /5pm: The carrier.s prices change.*waits.*Do place.*Waits on you: pick one.*now.*Do shop.*next.*Do menu.*tonight.*Do tax.*After “Do menu”.*Each usually takes under an hour\..*9 more on the roadmap/,
     );
     assert.doesNotMatch(words, /It was earlier|Up next|HQ is off/);
+    assert.doesNotMatch(
+      words,
+      /around|this evening|usually under/,
+      "no hour nobody knows, and what all of them take is said once",
+    );
     // A row opens what it's about, and the line over the chart says more of the one the pointer is on.
     p.front.pointed.to("plan:tax", p.cx, "front-hours");
-    assert.match(p.words(), /Do tax.*After “Do menu”\. Such work takes about 1 hour\./);
+    assert.match(p.words(), /Do tax\s*After “Do menu”\./);
     await p.click("front-hours");
     assert.equal(p.docs.active, roadmap.key);
     p.docs.show(TODAY, p.cx);
-    assert.doesNotMatch(p.words(), /Such work takes/, "the pointer went with the page");
+    assert.doesNotMatch(p.words(), /After “Do menu”\./, "the pointer went with the page");
     await p.click("front-roadmap");
     assert.equal(p.docs.active, roadmap.key);
     p.docs.show(TODAY, p.cx);
     // While you read, what's planned stays put, and it's brought up to date once you've stopped.
     host.state.shared["tc.home.work"] = { at: now, agents: [] };
     p.front.touch();
-    assert.match(p.words(), /now to around 2pm.*Do shop/);
+    assert.match(p.words(), /now.*Do shop/);
     Date.now = () => now + 181_000;
     host.state.shared["tc.home.work"].at = Date.now();
-    assert.doesNotMatch(p.words(), /now to around 2pm/);
+    assert.doesNotMatch(p.words(), /Do shop/);
     p.front.pointed.leave("plan:tax", p.cx, "front-hours");
-    // Nobody starts anything without HQ, so nothing has a time then.
+    // Nobody starts anything without HQ, and the order is still HQ's.
     host.state.terminals = [];
     assert.match(p.words(), /HQ is off, so nothing new starts/);
-    assert.doesNotMatch(p.words(), /soon|this evening/);
+    assert.match(p.words(), /next.*Do menu/);
   } finally {
     Date.now = real;
   }
 });
 
-test("a night with more than the chart has rows for says how many more and until when, and loses none", async () => {
+test("a night with more than there are rows for shows the next ones and says how many more there are, and loses none", async () => {
   const { planOn } = await loadMod("tc-docs/today-front.js"),
     now = new Date(2026, 11, 22, 17, 5).getTime(),
     midnight = new Date(now).setHours(0, 0, 0, 0),
     lines = Array.from({ length: 25 }, (_, i) => ({ id: `j${i}`, says: `Do ${i}`, part: "today" })),
-    took = { all: Array(20).fill(60), kinds: {}, miss: 30 },
+    took = { all: Array(20).fill(60), kinds: {}, sizes: { any: 60 } },
     of = (planned, way = []) => planOn({ planned }, "day", way, { midnight, now });
-  const { rows, more } = of({ lines, later: 4, took }),
-    rest = rows.at(-1);
-  assert.equal(rows.length, 12);
-  assert.match(rest.says, /^And 14 more/);
-  assert.ok(rest.high >= 22 * 60, "its bar goes on to where the last of them ends");
-  assert.equal(more, 4, "those have a row, so only what's for later is the roadmap's alone");
-  // With nothing measured there are no times, and what doesn't fit is the roadmap's.
-  const plain = of({ lines, later: 4, took: null });
-  assert.ok(plain.rows.every(({ from, when }) => from === undefined && when === "today"));
-  assert.equal(plain.rows.length + plain.more, 29);
+  for (const its of [took, null]) {
+    const { rows, more } = of({ lines, later: 4, took: its });
+    assert.deepEqual(
+      rows.map(({ id }) => id),
+      lines.slice(0, 7).map(({ id }) => id),
+    );
+    assert.equal(more, 22, "18 of tonight and 4 for later");
+  }
   // One that began since the page was written is at work, and not among what's next as well.
   const begun = planOn(
     { planned: { lines: lines.slice(0, 2), later: 0, took } },
@@ -1326,7 +1329,7 @@ test("a night with more than the chart has rows for says how many more and until
     { midnight, now, at: now - 60_000 },
   );
   assert.deepEqual(
-    begun.rows.map(({ id, kind }) => [id, kind]),
+    begun.rows.map(({ id, turn }) => [id, turn]),
     [
       ["j0", "now"],
       ["j1", "next"],
@@ -1345,7 +1348,7 @@ test("what's planned is worked out again only when it has to be, and never while
       planned: {
         lines: [{ id: "next", says: "Do next", part: "today" }],
         later: 0,
-        took: { all: Array(20).fill(60), kinds: {}, miss: 30 },
+        took: { all: Array(20).fill(60), kinds: {}, sizes: { any: 60 } },
       },
     },
     doc = { key: TODAY, hash: "a", title: "Today", at: at(12, 0), front },
@@ -1378,7 +1381,7 @@ test("what's planned is worked out again only when it has to be, and never while
     page.touch();
     const after = plan(way, midnight + 86_400_000);
     assert.deepEqual(
-      after.rows.map(({ id, kind, from }) => [id, kind, from]),
+      after.rows.map(({ id, turn, size }) => [id, turn, size]),
       [["nav", "now", undefined]],
     );
     assert.equal(planOn(front, "day", [], { midnight: midnight + 86_400_000, now: at(32, 0) }), null);
@@ -1408,27 +1411,63 @@ test("what comes next for a work keeps its room beside a long title over the cha
   assert.equal(wideOf(drawn([])), 440, "alone it may have all of it");
 });
 
+test("how long it takes stands at each row where that differs, and the pointer finds rows of any height", async () => {
+  const { planOn } = await loadMod("tc-docs/today-front.js"),
+    { dayChart } = await loadMod("tc-docs/day-chart.js"),
+    now = new Date(2026, 11, 22, 17, 5).getTime(),
+    took = { all: Array(20).fill(60), kinds: {}, sizes: { a: 60, b: 180 } },
+    line = (id, more) => ({ id, says: `Do ${id}`, part: "today", kind: "a", ...more }),
+    lines = [line("one"), line("two", { kind: "c" }), line("three", { kind: "b", under: "After the first" })],
+    plan = planOn({ planned: { lines, later: 0, took } }, "day", [{ id: "nav", title: "Nav" }], {
+      midnight: new Date(now).setHours(0, 0, 0, 0),
+      now,
+    }),
+    over = [],
+    drawn = (room) =>
+      dayChart(theme(), {
+        hours: { lanes: [], here: [], wrong: [], ahead: [] },
+        cards: [],
+        now: 1025,
+        room,
+        over: null,
+        plan,
+        point: (row) => over.push(row),
+      });
+  assert.equal(plan.size, undefined);
+  assert.match(
+    text(drawn(1000)),
+    /now.*Nav.*next.*Do one.*usually under an hour.*Do two.*later.*Do three.*After the first.*usually under 3 hours$/,
+  );
+  // Where there's no room beside the words, only a row with something to say under them is taller.
+  const narrow = drawn(400),
+    tall = style(narrow, "h");
+  assert.equal(tall, 28 + 48 + 28 + 48);
+  for (const y of [14, 30, 75, 90, 110, 151, 153])
+    narrow.handlers.on_mouse_move({ bounds: { width: 400 }, local_position: { x: 200, y } }, {});
+  assert.deepEqual(over, ["plan:nav", "plan:one", "plan:one", "plan:two", "plan:three", "plan:three", null]);
+});
+
 test("with more at work than the chart has rows for, one says how many and leads Home", async () => {
   const { planOn } = await loadMod("tc-docs/today-front.js"),
     now = new Date(2026, 11, 22, 17, 5).getTime(),
     way = (n) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, title: `Work ${i}`, born: now - i * 60_000 })),
-    took = { all: Array(20).fill(60), kinds: {}, miss: 30 },
+    took = { all: Array(20).fill(60), kinds: {}, sizes: { any: 60 } },
     of = (n, planned = { lines: [], later: 0, took }) =>
       planOn({ planned }, "day", way(n), { midnight: new Date(now).setHours(0, 0, 0, 0), now }).rows;
   assert.equal(of(8).length, 8);
   const rows = of(12),
     rest = rows.at(-1);
-  assert.deepEqual([rows.length, rest.says, rest.when], [8, "And 5 more", "now to around 6pm"]);
+  assert.deepEqual([rows.length, rest.says, rest.turn], [8, "And 5 more", "now"]);
   assert.match(rest.more, /^“Work \d”, “Work \d”, “Work \d” and 2 more$/);
   // With no schedule, as without HQ, they have a row each and no time.
   assert.deepEqual(
-    of(2, null).map(({ says, when, from }) => [says, when, from]),
+    of(2, null).map(({ says, turn, size }) => [says, turn, size]),
     [
       ["Work 0", "now", undefined],
       ["Work 1", "now", undefined],
     ],
   );
-  assert.equal(of(12, null).at(-1).when, "now");
+  assert.equal(of(12, null).at(-1).turn, "now");
 });
 
 test("a follow-up keeps its own name while the worker it's called after runs", async () => {
@@ -1526,7 +1565,7 @@ test("yesterday's page, before today's is written, has its hours with no Now", a
     planned = {
       lines: [{ id: "tax", says: "Do tax", part: "today" }],
       later: 0,
-      took: { all: Array(20).fill(60), kinds: {}, miss: 30 },
+      took: { all: Array(20).fill(60), kinds: {}, sizes: { any: 60 } },
     },
     p = await openFront({ ...FRONT, waits: 41, hours, planned });
   p.front.at = null;

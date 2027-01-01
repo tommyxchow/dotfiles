@@ -1,8 +1,8 @@
 // What's planned, in one list that HQ works from and you read: plugins/tc/skills/hq/schedule.mjs keeps it in ~/.local/state/hq/schedule.json, Today
 // draws it (tc-docs/today-front.js), and the Roadmap's lists are written from it. It reads nothing and calls nothing of Herdr's.
 //
-// It has two kinds of line, as anyone's calendar does. Work has a place in an order and no time of its own: about when it runs is worked out for
-// the chart on Today (plan-hours.js), from how long such work took, and is never written down here.
+// It has two kinds of line, as anyone's calendar does. Work has a place in an order and no time of its own: what comes before what is worked out for
+// the list on Today (plan-order.js), from how long such work took, and is never written down here.
 // What has a time, `at`, is an appointment: a reminder, a check, a limit that resets.
 //
 // { name, says, part, waits, why, start, main, alone, ahead, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where
@@ -200,7 +200,7 @@ export function comingOf(its, { now, away = false }) {
     more = PARTS.reduce((sum, part) => sum + all[part].length, 0) - today.length - tonight.length;
   return today.length || tonight.length || more ? { today, tonight, more, ...(away && { away }) } : null;
 }
-// The same for its chart (plan-hours.js), in HQ's order and with what has begun: { lines, later, away, held, took }, each line { id, says, part, waits, under,
+// The same for the list under its chart (plan-order.js), in HQ's order and with what has begun: { lines, later, away, held, took }, each line { id, says, part, waits, under,
 // why, kind, hand, alone, ahead, screen, started }, with `hand` for one that HQ starts itself. `later` is how many only the Roadmap has, `held` while no new work starts, and `took` what such work took (`tookIn`).
 const ON_CHART = 40; // More than a night's work.
 export function workOf({ lines }, { took, away = false, held = false }) {

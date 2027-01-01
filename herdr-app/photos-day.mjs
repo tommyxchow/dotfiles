@@ -8,7 +8,7 @@ import { BRANCH, FILE, LINK, NAMES, REPO, boardQuestion, pictures, statements } 
 import { asksOf, entriesOf, linesIn } from "./shared/activity.js";
 import { hoursTold } from "./shared/day-hours.js";
 import { builtIn, dayTold } from "./shared/day-told.js";
-import { tookIn } from "./shared/plan-hours.js";
+import { tookIn } from "./shared/plan-order.js";
 import { aheadOf, comingOf, workOf } from "./shared/schedule.js";
 import { storiesWith } from "./shared/stories.js";
 
@@ -117,14 +117,11 @@ const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, 
     done: [],
   },
   // How long 20 such jobs took, as HQ notes each down.
-  TOOK = {
-    ...tookIn(
-      [64, 41, 97, 38, 120, 72, 55, 88, 150, 47, 81, 66, 104, 59, 210, 35, 92, 76, 112, 69]
-        .map((min, i) => JSON.stringify({ min, built: "claude-opus-5-6", effort: i % 2 ? "high" : "medium" }))
-        .join("\n"),
-    ),
-    miss: 43, // What it was on a real day.
-  },
+  TOOK = tookIn(
+    [64, 41, 97, 38, 120, 72, 55, 88, 150, 47, 81, 66, 104, 59, 210, 35, 92, 76, 112, 69]
+      .map((min, i) => JSON.stringify({ min, built: "claude-opus-5-6", effort: i % 2 ? "high" : "medium" }))
+      .join("\n"),
+  ),
   planFor = (scene) => (["begun", "two"].includes(scene) ? QUIET_PLAN : scene.startsWith("full") ? FULL_PLAN : PLAN);
 
 const LIVE = [
