@@ -212,6 +212,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
           now,
           isStacked,
           isOver: over === PLAN + row.id,
+          isLast: i === first + timed - 1,
         }),
       ),
     ],
@@ -333,7 +334,7 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
 function planRow(
   t,
   { says, when, kind, from, low, high, under, yours, isMany },
-  { top, tall, name, room, x, now, isStacked, isOver },
+  { top, tall, name, room, x, now, isStacked, isOver, isLast },
 ) {
   const hasBar = from !== undefined,
     left = isStacked ? 0 : name,
@@ -355,8 +356,10 @@ function planRow(
       .top(top)
       .w(room)
       .h(tall)
-      // Each has a faint line, as the lanes have, since its bar can be far from its words.
-      .children(hasBar && !isStacked ? [div().absolute().left(name).right(0).bottom(0).h(1).bg(lookOf(t).over)] : [])
+      // A faint line between them, as the lanes have, since a bar can be far from its words.
+      .children(
+        hasBar && !isStacked && !isLast ? [div().absolute().left(name).right(0).bottom(0).h(1).bg(lookOf(t).over)] : [],
+      )
       // Under its words there is no one line of Now to run through, so each has its piece of it.
       .children(
         hasBar && isStacked
