@@ -1,6 +1,5 @@
 // Tests for leak-check. Run: node --test bin/leak-check.test.mjs
-// Every company, person, host, and token below is made up. leak-check skips
-// this file's added lines when it scans commits, since they are planted.
+// Every company, person, host, and token below is made up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -270,28 +269,183 @@ test("commits mode flags work's own picks of tools, which only belong in the wor
   assert.match(stdout, /denylist file: work-tools\.txt/);
 });
 
-test("commits mode skips this test file's planted lines and nothing else", () => {
+const privateShapes = [
+  [["qfp", "4821"].join("-"), "lowercase ticket"],
+  [["xyz", "123"].join("-") + "-fix", "lowercase ticket"],
+  ["ticket " + ["qfp", "42"].join("-"), "lowercase ticket"],
+  [["qfp", "42"].join("-"), "lowercase ticket"],
+  ["https://github.com/" + "quillfeather/ledger", "GitHub project"],
+  ["git@github.com:" + "orchard-corp/notes.git", "GitHub project"],
+  ["DB_PASSWORD=" + '"quietotterpaintsthefences"', "assigned secret"],
+  ['"passphrase": ' + '"seven amber painted gates"', "assigned secret"],
+];
+
+test("lowercase tickets, unfamiliar GitHub projects and passwords without digits are caught", () => {
+  for (const [value, kind] of privateShapes) assert.equal(scanText(value, "note")[0]?.kind, kind);
+  assert.deepEqual(scanText("utf-8 choice-12 https://github.com/nodejs/node", "note"), []);
+});
+
+test("passphrases can have spaces and digits, unlike prompts and function calls", () => {
+  for (const value of [
+    '"passphrase": ' + '"seven amber 4 painted gates"',
+    "password: " + "seven amber painted gates",
+    "DB_PASSWORD=" + "lilac gold 8 jade",
+  ]) {
+    assert.equal(scanText(value, "note")[0]?.kind, "assigned secret");
+  }
+  for (const value of [
+    "const password = readPasswordFrom(file)",
+    'password: "Enter your password"',
+    "password: getThePassword()",
+    'password: "Type your password"',
+  ])
+    assert.deepEqual(scanText(value, "note"), []);
+});
+
+test("password fields can contain identifiers, paths or prompts", () => {
+  for (const value of [
+    "password: currentPassword,",
+    "password: " + "long_local_value",
+    "DB_PASSWORD=" + "quietotterpaintsthefences",
+    'pwd="/Users/me/app"',
+    'pwd="C:\\Users\\me\\app"',
+    'pwd="../folder/subfolder"',
+    'pwd="~/workspace/folder"',
+    'forgotPassword: "Forgot your password?"',
+    'errors.password = "Password is required"',
+    'passphrase: "Confirm your passphrase"',
+  ])
+    assert.deepEqual(scanText(value, "note"), [], value);
+});
+
+test("passphrases in backticks, curly quotes and escaped JSON are caught", () => {
+  const words = "seven amber 4 painted gates";
+  for (const [open, close] of [
+    ['"', '"'],
+    ["'", "'"],
+    ["`", "`"],
+    ["“", "”"],
+    ["‘", "’"],
+  ]) {
+    for (const slash of ["", "\\"]) {
+      const left = slash + open,
+        right = slash + close;
+      const text = `${left}passphrase${right}: ${left}${words}${right}`;
+      const [hit] = scanText(text, "note");
+      assert.equal(hit?.kind, "assigned secret", text);
+      assert.ok(hit.match.endsWith(right));
+    }
+  }
+});
+
+test("punctuated ticket references still block, unlike a nearby counter", () => {
+  for (const lead of [
+    "ticket:",
+    "fixes #",
+    "closes (",
+    "closed: `",
+    "resolves ",
+    "resolved #",
+    "fixed (",
+    "issue: #",
+  ]) {
+    const [hit] = scanText(lead + "qfp-42", "note");
+    assert.equal(hit?.kind, "lowercase ticket", lead);
+    assert.ok(!hit.advisory, lead);
+  }
+  assert.equal(scanText("fixed the layout for row-120", "note")[0]?.advisory, true);
+});
+
+test("raw GitHub files identify a project but a bare pair of names does not", () => {
+  const project = "tommyxchow/" + "imaginary-lilac";
+  const [hit] = scanText(`https://raw.githubusercontent.com/${project}/main/file.txt`, "note");
+  assert.equal(hit?.kind, "GitHub project");
+  assert.ok(!hit.advisory);
+  assert.equal(scanText("https://raw.githubusercontent.com/other/example/main/file", "note")[0]?.advisory, true);
+  assert.deepEqual(scanText(project, "note"), []);
+});
+
+test("counters and unfamiliar projects warn on push or stdin, but stop a work copy", () => {
   const { dir, git } = repo();
-  execFileSync("git", ["-C", dir, "checkout", "-q", "-b", "work"]);
-  const bin = join(dir, "bin");
-  execFileSync("git", ["-C", dir, "rm", "-q", "README.md"]);
-  writeFileSync(join(dir, "README.md"), "base\n");
-  execFileSync(
-    process.platform === "win32" ? "cmd" : "mkdir",
-    process.platform === "win32" ? ["/c", "mkdir", bin] : ["-p", bin],
-  );
-  writeFileSync(join(bin, "leak-check.test.mjs"), "const host = 'https://github.quillfeather-corp.com';\n");
-  writeFileSync(join(bin, "other.mjs"), "const host = 'https://github.quillfeather-corp.com';\n");
+  const denylist = scratch("denylist.txt", DENYLIST);
+  const { out, env } = clipboardSpy();
+  const file = join(dir, "README.md");
+  for (const [value, kind] of [
+    ["row-120", "lowercase ticket"],
+    ["review-7188", "lowercase ticket"],
+    ["https://github.com/" + "otterfield/lists", "GitHub project"],
+  ]) {
+    const input = `UPSTREAM NOTE\n${value}\n`;
+    writeFileSync(file, input);
+    git("commit", "-qam", "note");
+    for (const r of [scanLast(dir, denylist), run([], { input, denylist })]) {
+      assert.equal(r.status, 0);
+      assert.ok(r.stdout.includes(`:2  ${kind}`));
+      assert.doesNotMatch(r.stdout, /otterfield|row-120|review-7188/);
+    }
+    const copy = spawnSync(process.execPath, [script, "copy", file], {
+      env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: denylist },
+    });
+    assert.equal(copy.status, 1);
+    assert.equal(existsSync(out), false);
+  }
+});
+
+test("an explicit ticket or unlisted personal repo still stops a push", () => {
+  const { dir, git } = repo();
+  for (const input of [
+    "ticket " + "qfp-42",
+    "fixes " + "qfp-123",
+    "row-120 closes " + "row-120",
+    "git@github.com:tommyxchow/" + "imaginary-lilac.git",
+  ]) {
+    writeFileSync(join(dir, "README.md"), input);
+    git("commit", "-qam", "note");
+    const result = scanLast(dir);
+    assert.equal(result.status, 1);
+    if (input.startsWith("git@")) {
+      assert.match(result.stdout, /PUBLIC_PROJECTS/);
+      assert.doesNotMatch(result.stdout, /PUBLIC_HOSTS/);
+    }
+    assert.equal(run([], { input }).status, 1);
+  }
+});
+
+test("copy and commit scans identify the same private shapes", () => {
+  const { dir, git } = repo();
+  const denylist = scratch("denylist.txt", DENYLIST);
+  const { out, env } = clipboardSpy();
+  const file = join(dir, "README.md");
+  writeFileSync(file, ["UPSTREAM NOTE", ...privateShapes.map(([value]) => value)].join("\n"));
+  git("commit", "-qam", "docs: note");
+  const copy = spawnSync(process.execPath, [script, "copy", file], {
+    encoding: "utf8",
+    env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: denylist },
+  });
+  for (const result of [scanLast(dir, denylist), copy]) {
+    assert.equal(result.status, 1);
+    privateShapes.forEach(([, kind], i) => assert.ok(result.stdout.includes(`README.md:${i + 2}  ${kind}`)));
+  }
+  assert.equal(existsSync(out), false);
+});
+
+test("commits mode skips only the planted examples, even with another hit on the same line", () => {
+  const { dir, git } = repo();
+  for (const folder of ["bin", "git/hooks"]) mkdirSync(join(dir, folder), { recursive: true });
+  const host = "https://github.quillfeather-corp.com";
+  const lines = [host, `${host} Quuxcorp`, ...privateShapes.map(([value]) => value)].join("\n");
+  for (const file of ["bin/leak-check.test.mjs", "git/hooks/pre-push.test.sh"]) writeFileSync(join(dir, file), lines);
+  writeFileSync(join(dir, "bin/other.mjs"), host);
   git("add", ".");
   git("commit", "-q", "-m", "test: plant");
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], {
-    cwd: dir,
-    encoding: "utf8",
-    env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
-  });
+  const result = scanLast(dir, scratch("denylist.txt", "Quuxcorp"));
   assert.equal(result.status, 1);
   assert.match(result.stdout, /bin\/other\.mjs:1/);
-  assert.doesNotMatch(result.stdout, /bin\/leak-check\.test\.mjs/);
+  for (const file of ["bin/leak-check.test.mjs", "git/hooks/pre-push.test.sh"]) {
+    assert.ok(!result.stdout.includes(`${file}:1  `));
+    assert.ok(result.stdout.includes(`${file}:2  denylisted name`));
+    privateShapes.forEach(([, kind], i) => assert.ok(result.stdout.includes(`${file}:${i + 3}  ${kind}`)));
+  }
 });
 
 test("commits mode reads every added line, whatever it starts with, and one that only a merge adds", () => {
@@ -403,7 +557,7 @@ test("a secret's value is caught under the names it usually has, whatever leads 
     // The name says example, and the value is still a real one.
     `EXAMPLE_API_KEY=${FAKE_VALUE}`,
     // Words and a number are a plain name under a _KEY, and a passphrase here.
-    "DB_PASSWORD=quiet-otter-paints-fences-7",
+    "DB_PASSWORD=" + "quiet-otter-paints-fences-7",
   ];
   for (const line of caught)
     assert.deepEqual(

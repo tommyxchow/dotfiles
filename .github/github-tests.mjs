@@ -100,7 +100,7 @@ export async function githubTests(
           cwd,
         }).then(
           (stdout) => {
-            for (const line of stdout.split(/\r?\n/)) if (line.startsWith("leak-check: media ")) say(line);
+            for (const line of stdout.split(/\r?\n/)) if (/^leak-check: (media|check) /.test(line)) say(line);
             return null;
           },
           (error) => {

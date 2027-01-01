@@ -300,6 +300,15 @@ test("the hosted check lists media before sending the commit", async (t) => {
   assert.match(out, /screen shot\.webp[^]*is being tested/);
 });
 
+test("the hosted check shows the line of an advisory without its value", async (t) => {
+  const { mine, go } = await setUp(t);
+  commit(mine, "notes", "row-120");
+  const { code, out } = await go();
+  assert.equal(code, 0);
+  assert.match(out, /notes:1  lowercase ticket/);
+  assert.doesNotMatch(out, /row-120/);
+});
+
 for (const [what, options, says] of [
   [
     "no computer is free",

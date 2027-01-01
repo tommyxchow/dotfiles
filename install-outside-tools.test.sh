@@ -28,7 +28,7 @@ for url in "$public" https://github.com/tommyxchow/dotfiles git@github.com:tommy
   ! is_work_copy || fail "a clone of the public repo is home" "$url"
 done
 for url in "" https://github.com/someone-corp/dotfiles.git https://git.example.com/tommyxchow/dotfiles.git git@work:tommyxchow/dotfiles.git \
-  https://github.com.example.com/tommyxchow/dotfiles.git https://example.com/github.com/tommyxchow/dotfiles.git https://github.com/tommyxchow/dotfiles-work.git; do
+  https://github.com.example.com/tommyxchow/dotfiles.git https://example.com/github.com/tommyxchow/dotfiles.git https://github.com/tommyxchow/frosty.git; do
   at "$url"
   is_work_copy || fail "anything else is a work copy" "${url:-no origin}"
 done

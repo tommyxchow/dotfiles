@@ -27,6 +27,15 @@ test("a day that can't be read when a work word is new doesn't stay in the copy 
   assert.equal(c.files("state").includes(`activity/${DAY}.jsonl`), false);
 });
 
+test("a public project link and a row number do not hold back a board", (t) => {
+  const c = computer(t);
+  history(c);
+  const text = "row-120\nhttps://github.com/git/git";
+  c.put("hq/board.md", text);
+  sent(c);
+  assert.equal(lastOf(c, "hq/board.md"), text);
+});
+
 test("a board that stops being saved is told of, once", (t) => {
   const c = computer(t);
   history(c);

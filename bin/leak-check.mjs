@@ -292,9 +292,42 @@ export const SECRET_KINDS = new Set(SECRETS.map(([kind]) => kind));
 // A file named like the denylist, or work's own picks of tools. Committing one here would publish it.
 const DENYLIST_FILE = /(?:^|\/)(?:(?:leak-)?denylist(?:\.txt)?|work-tools\.txt)$/i;
 
-// This script's tests and its hook's tests plant made-up identifiers on
-// purpose, so a commit scan skips their added lines. Nothing else is skipped.
-const SELF_TEST_PATHS = new Set(["bin/leak-check.test.mjs", "git/hooks/pre-push.test.sh"]);
+// Only these synthetic matches in their own fixtures. Even the rest of the
+// same line still counts, including every denylisted word and credential.
+const planted = ["github." + "quillfeather-corp.com", "git." + "qfcorp.net", "QFP" + "-4821"];
+const FIXTURES = new Map([
+  [
+    "bin/leak-check.test.mjs",
+    new Set([
+      ...planted,
+      "wiki.qfcorp.net",
+      "m.okafor" + "@quillfeather.co",
+      "#" + "qf-platform-help",
+      "quillfeather." + "atlassian.net",
+      "build-cache.qf." + "internal",
+      "qfplatform." + "ghe.com",
+      "10.20.30.40",
+      "jenkins",
+      "dev.azure.com/quillfeather",
+      "sam" + "@quillfeather.co",
+    ]),
+  ],
+  [
+    "git/hooks/pre-push.test.sh",
+    new Set([...planted, "sam" + "@quillfeather-corp.com", "github-personal", "github.com-personal"]),
+  ],
+]);
+
+// Only verified public projects. A different repo under the same owner
+// can be private, and looking it up would send its name.
+const PUBLIC_PROJECTS = new Set([
+  "tommyxchow/dotfiles",
+  "tommyxchow/frosty",
+  "tommyxchow/next-template",
+  "nodejs/node",
+]);
+const PROJECT =
+  /(?<![\w.-])(?:(?:www\.)?github\.com|api\.github\.com\/repos|raw\.githubusercontent\.com)(?::\d+)?[:/]+([\w-]+\/[\w.-]*[\w-])/gi;
 
 // Plain words with a short number in them, like a storage key's "panel-state-v2".
 const PLAIN_NAME = /^[a-z]+(?:[-_](?:[a-z]+|v?\d{1,3}))+$/;
@@ -312,6 +345,9 @@ const GIT_LABEL = /^(?:git|github|gitlab|bitbucket|gitea|ghe|gerrit|stash|gogs)$
 // A ticket can lead a branch name, like ABC-123-fix-login, so text may follow
 // it; only another digit or a dash and a digit, as in CVE-2024-1234, can't.
 const TICKET_RE = /(?<![\w-])([A-Z][A-Z0-9]{1,9})-(\d{1,6})(?!\d|-\d)/g;
+// Short counters like choice-2 dominate the lowercase matches. For small
+// numbers look for a ticket reference or an abbreviated key like qfp.
+const LOWER_TICKET = /(?<![\w-])([a-z][a-z0-9]{1,9})-(\d{1,6})(?![a-zA-Z0-9]|-\d)/g;
 const EMAIL_RE = new RegExp(String.raw`(?<![\w.+-])([a-z0-9._%+-]+)@(${HOST})`, "gi");
 const CHANNEL_RE = /(?<![\w/#&.\]-])(?<!\]\()#([a-z][a-z0-9]*(?:[-_][a-z0-9]+)+)(?![\w-])/g;
 
@@ -400,15 +436,15 @@ function denylistMatchers(names) {
   }));
 }
 
-// Every hit on one line, as { kind, match }.
+// An advisory stops a work copy but only needs a look on a push or cloud start.
 export function scanLine(line, matchers = []) {
   const hits = [];
   const seen = new Set();
-  const add = (kind, match) => {
-    const key = `${kind}\0${match.toLowerCase()}`;
+  const add = (kind, match, advisory = false) => {
+    const key = `${kind}\0${match.toLowerCase()}\0${advisory}`;
     if (seen.has(key)) return;
     seen.add(key);
-    hits.push({ kind, match });
+    hits.push(advisory ? { kind, match, advisory } : { kind, match });
   };
   const hostsSeen = new Set();
 
@@ -451,12 +487,39 @@ export function scanLine(line, matchers = []) {
     if (NOT_TICKETS.has(m[1]) || m[1] === EXAMPLE_TICKET_PREFIX) continue;
     add("ticket id", m[0]);
   }
+  for (const m of line.matchAll(LOWER_TICKET)) {
+    const key = m[1].toUpperCase();
+    if (NOT_TICKETS.has(key) || key === EXAMPLE_TICKET_PREFIX) continue;
+    const shortKey = /^[a-z]{3}$/.test(m[1]) && m[2].length === 2;
+    const explicit = /\b(?:ticket|issue|jira|fixes|fixed|refs|closes|closed|resolves|resolved|follow)[\s:#(`]+$/i.test(
+      line.slice(0, m.index),
+    );
+    if (explicit || m[2].length >= 3 || shortKey) add("lowercase ticket", m[0], !explicit);
+  }
+  for (const m of line.matchAll(PROJECT)) {
+    const project = m[1].toLowerCase().replace(/\.git$/, "");
+    if (!project.endsWith("/..") && !PUBLIC_PROJECTS.has(project))
+      add("GitHub project", m[1], !project.startsWith("tommyxchow/"));
+  }
+  // Include the closing quote even in escaped JSON. An unquoted identifier
+  // usually names a variable. The existing token checks below still run.
+  for (const m of line.matchAll(
+    /\b[\w-]*(?:password|passwd|passphrase|pwd)(?:\\?["'`”’])?\s*[:=]\s*(?:\\?(?:"([^"\n]*?)\\?"|'([^'\n]*?)\\?'|`([^`\n]*?)\\?`|“([^”\n]*?)\\?”|‘([^’\n]*?)\\?’)|([\w-]+(?:[ \t]+[\w-]+)*)(?![\w-]|\s*\())/gi,
+  )) {
+    const value = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6];
+    if (value.length < 12 || PLACEHOLDER.test(value)) continue;
+    if (m[6] && /^[a-z_]+$/i.test(value)) continue;
+    if (/\b(?:password|passphrase)\b/i.test(value) || /^(?:[${<\\/]|(?:~|\.{1,2}|[a-z]:)[\\/])/i.test(value)) continue;
+    add("assigned secret", m[0]);
+  }
   for (const m of line.matchAll(CHANNEL_RE)) add("chat channel", m[0]);
   for (const [kind, re] of SECRETS) {
     for (const m of line.matchAll(re)) {
       const value = m[2] ?? m[0];
       if (PLACEHOLDER.test(value)) continue;
-      // A real secret mixes letters and digits; a config key set to a word doesn't.
+      // The password rule above already captured the whole quoted value.
+      if (kind === "assigned secret" && hits.some((hit) => hit.kind === kind && hit.match.startsWith(m[0]))) continue;
+      // A generic key set to just a word is often configuration.
       if ((kind === "assigned secret" || kind === "password in an address") && !/\d/.test(value)) continue;
       // Any other _KEY often names a storage slot rather than a secret.
       if (kind === "assigned secret" && !SURELY_SECRET.test(m[1]) && PLAIN_NAME.test(value)) continue;
@@ -624,14 +687,14 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd(), exclude
       cwd,
     );
     for (const { file, line, text } of addedLines(diff)) {
-      if (SELF_TEST_PATHS.has(file)) continue;
       // Without its zero bytes for UTF-16, and with a space for each for a program, where one ends a key.
       const ways = text.includes("\0") ? [text.replaceAll("\0", ""), text.replaceAll("\0", " ")] : [text],
         found = new Map();
       for (const way of ways)
         for (const hit of scanLine(way, matchers)) {
+          if (hit.kind !== "denylisted name" && FIXTURES.get(file)?.has(hit.match)) continue;
           const key = `${hit.kind}\0${hit.match}`;
-          if (!found.has(key)) found.set(key, { ...hit, text: way });
+          if (!found.has(key) || found.get(key).advisory) found.set(key, { ...hit, text: way });
         }
       for (const hit of found.values())
         if (SECRET_KINDS.has(hit.kind) || !NO_TEXT.test(file)) hits.push({ source: `${short} ${file}`, line, ...hit });
@@ -755,6 +818,9 @@ function main(argv) {
     return 2;
   }
 
+  for (const { advisory, source, line, kind } of hits)
+    if (advisory) console.log(`leak-check: check ${safeSource(source, matchers)}${line ? `:${line}` : ""}  ${kind}`);
+  hits = hits.filter((hit) => !hit.advisory);
   if (!hits.length) {
     process.stdout.write(`leak-check: clean (${scanned}, ${denylistNote})\n`);
     return 0;
@@ -762,6 +828,10 @@ function main(argv) {
   process.stdout.write(
     `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${scanned} (${denylistNote})\n${formatHits(hits)}\n`,
   );
+  if (hits.some(({ kind }) => kind === "GitHub project"))
+    console.log("leak-check: only a verified public project belongs in PUBLIC_PROJECTS in bin/leak-check.mjs.");
+  if (hits.some(({ kind }) => kind === "unlisted URL host"))
+    console.log("leak-check: only a verified public host belongs in PUBLIC_HOSTS in bin/leak-check.mjs.");
   return 1;
 }
 

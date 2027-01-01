@@ -712,7 +712,11 @@ async function hitsIn(part, text, rules) {
   return [
     ...waysToRead(text)
       .flatMap((one) => scanText(one, ""))
-      .filter(({ kind }) => SECRET_KINDS.has(kind) || (part.strict && kind !== "unlisted URL host"))
+      .filter(
+        ({ kind }) =>
+          SECRET_KINDS.has(kind) ||
+          (part.strict && !["unlisted URL host", "lowercase ticket", "GitHub project"].includes(kind)),
+      )
       .map(({ kind, line, match }) => ({
         kind,
         line,
