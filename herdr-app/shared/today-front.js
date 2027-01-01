@@ -110,8 +110,8 @@ export function tomorrowIn(text) {
 
 const FITS = 90, // As long as a headline gets, which is three lines of a wide page and four of the narrowest.
   THOUGHT =
-    /(?::|;| [–—]) +|, +(?=(?:about|after|and|as|because|but|even|or|since|so|when|where|which|while|with|without)\b)/g,
-  COMMIT = /\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{7,40}\b/;
+    /(?::|;| [–—]) +|, +(?=(?:about|after|and|as|because|but|even|or|since|so|when|where|which|while|with|without)\b)/g;
+export const COMMIT = /\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{7,40}\b/; // What git calls one.
 // What of a story's picture is worth showing: the whole one large, and small the spot its agent picked. A strip, like one row of a list, says nothing
 // at either size, so that's as good as none.
 const THIN = 100,

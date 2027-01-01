@@ -287,6 +287,69 @@ test("a card somebody wrote for a day's page tells its line, with its picture", 
   assert.deepEqual(told.top.find(({ id }) => id === "a").picture, picture);
 });
 
+test("words that lean on their commit or session get no card, what you can do takes their place, and the count stays", () => {
+  const url = (n) => pull(n, "live", 23).web,
+    told = range(
+      [
+        ask(1, "live", "Coupons", "Two coupons can be used on one order.", [22], { by: "coupons", project: "shop" }),
+        ask(2, "live", "Receipts", "Committed as 3e20d91d2 on main.", [23], { by: "receipts", project: "shop" }),
+        shipped("fast", "The cart opens twice as fast now", 24),
+        recap(23, "A calm day", [
+          { says: "Also on paper", link: "ask-2" },
+          { says: "It's quicker", link: "fast" },
+        ]),
+      ],
+      22,
+      28,
+      {
+        pages: new Map([
+          [
+            dec(22),
+            pageOf(
+              [
+                pull(1, "live", 22, { title: "The fix for the footer" }),
+                pull(2, "live", 22, { title: "1a2b3c4d" }),
+                pull(3, "live", 22, { title: "Show a map of both shops" }),
+              ],
+              {
+                better: [
+                  { id: "ask-1", title: "It takes two", says: "Both show on it." },
+                  { id: url(2), title: "The fix is in", says: "Open any order to see when its parcel left." },
+                  { title: "And the hours too", says: "Press the map to see the opening hours." },
+                  { title: "Also in the till", says: "It works there too." },
+                ],
+              },
+            ),
+          ],
+        ]),
+      },
+    ),
+    shown = [
+      "Open any order to see when its parcel left",
+      "Press the map to see the opening hours",
+      "Show a map of both shops",
+      "The cart opens twice as fast now",
+      "Two coupons can be used on one order",
+    ];
+  assert.deepEqual(titles(told.top).toSorted(), shown);
+  assert.deepEqual(told.projects.flatMap(({ changed }) => titles(changed)).toSorted(), shown, "nor a line");
+  // The receipts, the pull request with only "The fix", and the till.
+  assert.equal(told.unsaid, 3);
+  assert.match(told.says.rest, /^8 things went live/, "as many as before");
+});
+
+test("a day's headline that only makes sense on its day doesn't head a week", () => {
+  const some = (theme) => [
+    shipped("a", "The order page says when a parcel left", 22),
+    shipped("b", "Two coupons can be used on one order", 24),
+    shipped("c", "The cart opens twice as fast now", 24),
+    recap(22, "Nobody has to ask where a parcel is"),
+    recap(24, theme),
+  ];
+  assert.equal(range(some("The cart got quicker"), 22, 28).says.title, "The cart got quicker");
+  assert.equal(range(some("It got quicker"), 22, 28).says.title, "Nobody has to ask where a parcel is");
+});
+
 test("a whole month with many things is told in a few, of each project, with each picture once", () => {
   const plants = "cactus fern orchid palm moss ivy tulip rose lily iris".split(" "),
     did = "opens prints sorts shrinks links waits folds turns hides saves".split(" "),
