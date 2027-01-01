@@ -29,13 +29,21 @@ export { random };
 
 // A copy of a panel's code is one of all it imports too, as an update has it.
 const app = new URL("../", import.meta.url).href,
+  resolved = new Map(),
   copyOf = (url) => /[?&]copy=(\d+)/.exec(url ?? "")?.[1];
 registerHooks({
   resolve(specifier, context, next) {
     const copy = copyOf(context.parentURL);
     // The disk answers in the window's own time (`slowDisk`), or a round is another one each time it's played.
     if (copy && specifier === "fs/promises") return next(DISK, context);
-    const found = next(specifier, context);
+    // Each restart needs fresh module state, but the same relative import still points at the same file.
+    // Resolving it again made Node check the disk for every edge of every copy's import tree.
+    let found;
+    if (copy && specifier.startsWith(".")) {
+      const key = `${context.parentURL.split("?")[0]}\n${specifier}`;
+      if (!resolved.has(key)) resolved.set(key, { ...next(specifier, context), shortCircuit: true });
+      found = resolved.get(key);
+    } else found = next(specifier, context);
     if (!copy || copyOf(found.url) || !found.url.startsWith(app) || found.url.includes("/test/")) return found;
     return { ...found, url: `${found.url}${found.url.includes("?") ? "&" : "?"}copy=${copy}` };
   },

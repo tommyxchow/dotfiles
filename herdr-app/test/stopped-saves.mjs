@@ -130,8 +130,12 @@ const stopped = async ([words, run], when, row, nth) => {
       throw new Error(STOPPED);
     };
     await run(it, page);
+    // During the long recovery wait keep running every timer, as in your-sends.mjs.
+    it.isBrisk = true;
     // Each is tried again every half second or so, and a Send that was stopped is given up on after two minutes (DEAD_MS in answering.js).
     await it.pass(wentFirst() ? 200_000 : 5000);
+    // The last probe only tells us there was no such save. It has no result to check after a restart.
+    if (!stops) return false;
     const all = words ? [words] : [],
       home = !wentFirst() && page.by.boxOf(TEN, page.by.docs),
       now = held(),
@@ -139,13 +143,11 @@ const stopped = async ([words, run], when, row, nth) => {
     delete host[when];
     await it.starts({ restart: true });
     await it.pass(4000);
-    return (
-      stops > 0 && {
-        got: [now, says ? says.startsWith(words) : true, held()],
-        wants: [[all, all, []], true, [all, all, []]],
-        home: says,
-      }
-    );
+    return {
+      got: [now, says ? says.startsWith(words) : true, held()],
+      wants: [[all, all, []], true, [all, all, []]],
+      home: says,
+    };
   } finally {
     delete host.refuseShared;
     delete host.afterShared;
@@ -164,9 +166,12 @@ const inProgram = async (part) => {
   if (!said) throw new Error(`${stdout}\n${stderr}`);
   return JSON.parse(said);
 };
-// The two files took up to 98 and 90 seconds on Windows. Give each scenario exactly one place in three.
-const group = (does) =>
-  /an answer/.test(does) ? "answer" : /short rests|taken back/.test(does) ? "typing" : "replace";
+// The two in-flight cases took 85s together on GitHub, and typing and erasing took 74s together.
+const group = (does) => {
+  if (/an answer/.test(does)) return does.startsWith("replaced") ? "before" : "answer";
+  if (does.includes("taken back")) return "erase";
+  return does.includes("short rests") ? "typing" : "replace";
+};
 export async function stopsSaves(which) {
   const names = Object.keys(DOES).filter((does) => group(does) === which);
   if (STOPPED_PART) {
@@ -184,7 +189,7 @@ export async function stopsSaves(which) {
   }
   leaveRoom();
   for (const does of names)
-    test(`words ${does} are right wherever Herdr stops a save`, async () => {
+    test(`words ${does} are right wherever Herdr stops a save`, async (t) => {
       const wrong = [],
         tries = async (when, row) => {
           let tried = 0;
@@ -194,6 +199,7 @@ export async function stopsSaves(which) {
             tried += its.tried;
             isOver = its.isOver;
           }
+          t.diagnostic(`${when}, ${row} in a row: tried ${tried} save positions`);
           assert.ok(tried > 1, `only ${tried} saves were stopped`);
         };
       // Two programs at a time.
