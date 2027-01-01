@@ -1531,6 +1531,64 @@ test("Files and Changes open and close from the keyboard as a press does, and ar
   assert.ok(style(find(draw(), "panel-changes"), "w") > style(find(draw(), "panel-files"), "w"));
 });
 
+test("a fast sidebar drag, release and reopen fits the tabs on the first draw each time", async (t) => {
+  const was = globalThis.window;
+  let width = 1200;
+  globalThis.window = { ...was, viewport_size: () => ({ width, height: 800 }) };
+  t.after(() => (globalThis.window = was));
+  const names = Array.from({ length: 10 }, (_, i) => `Order summary ${i}`),
+    { row, draw, cx } = await open({
+      names,
+      active: names.at(-1),
+      sidebarWidth: 444,
+      layoutOptions: { pane_gaps: true },
+    }),
+    measure = (tree, edge) => tree.handlers.on_size_change({ width: width - edge - 8 }, cx),
+    fit = () => {
+      const tree = draw();
+      return { room: row.strip.last.of, widths: names.map((id) => style(find(tree, `tab-${id}`), "w")) };
+    };
+  measure(draw(), 444);
+  const openFit = fit();
+  measure(draw(), 100); // The native divider moves before layout() publishes the edge.
+  const dragged = fit();
+  assert.notDeepEqual(dragged, openFit);
+  host.state.sidebarWidth = 100;
+  assert.deepEqual(fit(), dragged, "release has no second size callback");
+  host.state.sidebarWidth = 444;
+  assert.deepEqual(fit(), openFit, "reopening before the next measurement");
+  assert.equal(row.rowWidth, 1092, "the measurement command still gives the actual last size");
+  host.state.sidebarWidth = 48;
+  width += 90;
+  const reversed = fit();
+  measure(draw(), 48);
+  assert.deepEqual(reversed, fit(), "reversing while the window grows");
+  host.state.layoutOptions = { pane_gaps: false };
+  draw().handlers.on_size_change({ width: width - 48 }, cx);
+  host.state.sidebarWidth = 180;
+  const joined = fit();
+  draw().handlers.on_size_change({ width: width - 180 }, cx);
+  assert.deepEqual(joined, fit(), "changing pane gaps replaces the old inset");
+});
+
+test("a zoomed row uses the live edge even when the old tree gets the new size first", async (t) => {
+  const was = globalThis.window;
+  globalThis.window = { ...was, viewport_size: undefined };
+  t.after(() => (globalThis.window = was));
+  const { row, draw, cx } = await open({ sidebarWidth: 444, settings: { zoom: 1.25 } });
+  const last = draw();
+  host.state.sidebarWidth = 100;
+  last.handlers.on_size_change({ width: 1375 }, cx);
+  draw();
+  assert.equal(row.strip.last.of, "s|1100");
+  host.state.sidebarWidth = 444;
+  draw();
+  assert.equal(row.strip.last.of, "s|756");
+  host.state.sidebarWidth = 160;
+  draw();
+  assert.equal(row.strip.last.of, "s|1040");
+});
+
 test("the stretch beside + gives way as the sidebar's edge is dragged, so the window's buttons aren't pushed out of it", async () => {
   const { row, draw } = await open();
   for (const wide of [1400, 700, 520]) {

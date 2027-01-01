@@ -174,6 +174,7 @@ const SIDE = 2,
   ENDS = 7;
 // Between a tab's picture and its name.
 const GAP = ICON_GAP;
+const sidebarEdge = (sidebar) => (sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0));
 // Where the first tab stands: as far from the page's side as from its top. Its picture is on the page's line, right over what the bar under it
 // starts with (ink.js), and every other tab is made the same way.
 const firstAt = () => (apart() ? TOP_IN : 4),
@@ -298,7 +299,9 @@ export default class Tabs extends View {
       },
     });
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
-    takeOver("the row of tabs", this, [], ["rowWidth"]); // Or its first draw after an update lays tabs and a notice over each other.
+    // Keep the edge that went with the row, even if the sidebar folds before the first measurement after an update.
+    takeOver("the row of tabs", this, ["rowEdgeMoved"], ["rowWidth", "rowFrom", "rowInset", "rowScale", "rowGap"]);
+    if (this.rowWidth !== undefined) this.rowFrom ??= sidebarEdge(findNode(layout(), SIDEBAR.id));
     startCounting(cx);
     // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
     // switch for counting what you use.
@@ -837,10 +840,28 @@ export default class Tabs extends View {
     if (leftMargin && Boolean(leftMargin.hidden) === lone)
       run(lone ? "layout.show" : "layout.hide", { id: "sheet-left-margin" });
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
-    const lightsPadding = Math.max(0, lightsRoom(root) - (sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0)));
+    const from = sidebarEdge(sidebar);
+    const lightsPadding = Math.max(0, lightsRoom(root) - from);
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     const windows = w?.platform === "windows";
-    const rowWidth = (this.rowWidth ?? Infinity) / zoom;
+    // The new edge can arrive a draw before the new size, or at the end of a native drag, after
+    // the row already fits it. In the latter case subtracting the edge change again would overshoot.
+    // Keep projecting even on a reversal to the starting edge. The last measurement can be
+    // from halfway through the drag, and the measurement command still needs that actual size.
+    if (from !== this.rowFrom) this.rowEdgeMoved = true;
+    let rowWidth = (this.rowWidth ?? Infinity) / zoom;
+    if (from > 0 && this.rowFrom > 0 && this.rowEdgeMoved) {
+      const viewport = globalThis.window?.viewport_size?.().width;
+      rowWidth = Math.max(
+        0,
+        viewport !== undefined &&
+          this.rowScale === zoom &&
+          this.rowGap === Number(apart()) &&
+          this.rowInset !== undefined
+          ? (viewport - this.rowInset) / zoom - from
+          : rowWidth + this.rowFrom - from,
+      );
+    }
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + CLEAR : 0;
     const restore = sidebar?.hidden ? 28 : 0;
     const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - STILL - restore - 28 < 90;
@@ -1237,7 +1258,7 @@ export default class Tabs extends View {
         .min_w(0)
         .pl(left)
         .pr(right)
-        .child(windowLight(t, { x: sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0) }))
+        .child(windowLight(t, { x: from }))
         .when(!apart(), (el) => el.child(div().absolute().inset_0().bg(part(t.chrome, COVERS[0][1]))))
         .when(apart(), (el) =>
           el
@@ -1263,7 +1284,20 @@ export default class Tabs extends View {
         .when(drag, (el) => el.child(dragCursor("grabbing")))
         .on_size_change(({ width, height }, cx) => {
           this.rowHeight = height;
-          if (width === this.rowWidth) return;
+          // A resize can reach the previous tree. Read the live edge, but keep the frame inset
+          // through a drag: layout() can still be reporting the edge where the drag began.
+          const edge = sidebarEdge(findNode(layout(), SIDEBAR.id)),
+            scale = settings().zoom,
+            gap = Number(apart());
+          if (!edge || !this.rowFrom || scale !== this.rowScale || gap !== this.rowGap || this.rowInset === undefined) {
+            const viewport = globalThis.window?.viewport_size?.().width;
+            this.rowInset = viewport === undefined ? undefined : viewport - width - edge * scale;
+            this.rowScale = scale;
+            this.rowGap = gap;
+          }
+          if (width === this.rowWidth && this.rowFrom === edge && !this.rowEdgeMoved) return;
+          this.rowEdgeMoved = false;
+          this.rowFrom = edge;
           this.rowWidth = width;
           cx.notify();
         })
