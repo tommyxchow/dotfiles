@@ -439,6 +439,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   It failed if quick work comes back broken more often, if anything quick loses,
   leaks, or deletes, or if its middle time from ask to live isn't under 60
   minutes. Then revert this commit. The work fork waits for the trial's end.
+  Small, similar asks share a worker since "we shouldn't be spinning up one by
+  one agents for little small things". Over three days a new worker took 9.9
+  minutes and 227K new tokens to its first edit (the middle of 94), and one
+  given a next part 4.7 minutes and 75K (the middle of only 9).
 - **`~/.claude/settings.json` points to `.claude/settings.json`;
   `~/.claude/CLAUDE.md` points to `.claude/CLAUDE.md`.**
   The repo files are canonical: editing them updates the linked files on disk,

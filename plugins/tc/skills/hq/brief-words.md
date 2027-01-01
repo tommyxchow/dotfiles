@@ -54,7 +54,7 @@ Run `push-watch --expect <full-commit-hash> <branch> 480` in the foreground (she
 
 Watch CI with `push-watch` in the background. Close after the push and install, then end your turn without waiting. Say you're watching CI only while the watch runs. When it ends it wakes you. Report the verdict, including why it says `NO RESULT`. A red run is yours to fix or revert.
 
-Push each round of a quick change as soon as it's checked, and end your turn there, with its picture and what to look at. That message opens with `First version is live`, or `Next version is live`, and HQ passes it on and keeps you up for Tommy's next words. Your full close comes once HQ says the tuning is over.
+Push each round of a quick change as soon as it's checked, and end your turn there, with its picture and what to look at. That message opens with `First version is live`, or `Next version is live`, and HQ passes it on and keeps you up for Tommy's next words. With parts left, send it to HQ with `SendMessage` and go on with the next one. Your full close comes once HQ says the tuning is over.
 
 ## mine
 
