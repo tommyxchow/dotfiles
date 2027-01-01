@@ -129,8 +129,7 @@ async function open(
   docs.init(null, cx);
   docs.born = Infinity;
   // Every load, including a save, looks on the real disk for which program wrote the doc.
-  // Its reply asks for a draw. Finish those reads within the frame or that draw can land
-  // among the ones counted at rest (seed 13 on a slow disk).
+  // Finish those reads within the frame so a late history reply can't ask for a draw at rest.
   const history = [],
     { harnesses } = docs,
     { learn } = harnesses;

@@ -263,13 +263,43 @@ test("a page that asks for more days has each read once, and one that asks while
   assert.ok(was.days.every((lines, i) => lines === now.days[i]));
 });
 
+test("the empty page's retry stays quiet when the log arrives one turn after the first draw", async () => {
+  const { ActivityLog, ENDED_MS } = await logs(["a"]),
+    log = new ActivityLog(7),
+    later = [],
+    shown = Promise.withResolvers(),
+    { byDay } = log;
+  let draws = 0;
+  const cx = {
+    notify() {
+      draws++;
+      if (log.ready) shown.resolve();
+    },
+    spawn() {},
+    sleep: async () => {},
+    timer: { after: (ms, then) => later.push([ms, then]) },
+  };
+  log.byDay = async (...args) => {
+    const days = await byDay.apply(log, args);
+    log.awake(cx); // The page draws just before the read comes back.
+    await soon();
+    return days;
+  };
+  log.watch(cx);
+  await shown.promise;
+  const before = draws;
+  later.find(([ms]) => ms === ENDED_MS)[1](cx);
+  assert.equal(draws, before);
+});
+
 test("a look the app ended partway is started again by a later draw, in place of the one before", async (t) => {
+  let draws = 0;
   const { ActivityLog, add, changed } = await logs(["a"]),
     log = new ActivityLog(7),
     started = [],
     later = [],
     cx = {
-      notify() {},
+      notify: () => draws++,
       spawn: (work) => started.push(work),
       sleep: async () => {},
       timer: { after: (ms, then) => later.push([ms, then]) },
@@ -292,6 +322,7 @@ test("a look the app ended partway is started again by a later draw, in place of
     );
     if (i) t.mock.timers.tick(8000 * (2 ** i - 1));
     later.shift()[1](cx);
+    assert.equal(draws, i + 1, "the still-empty page asks for a draw");
     log.awake(cx);
     started.shift()(cx); // Ended as well.
     log.awake(cx);

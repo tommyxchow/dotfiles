@@ -470,7 +470,8 @@ export class ActivityLog extends LogReader {
       ended = Date.now() - from >= ENDED_MS * 2 ** Math.min(held.tries, TRIES_MOST);
     if (ended) Object.assign(held, { tries: held.tries + 1, triedAt: Date.now() });
     // An empty page has nothing else to draw it again.
-    if (!this.ready) this.checking ??= cx.timer.after(ENDED_MS, (cx) => ((this.checking = null), cx.notify()));
+    if (!this.ready)
+      this.checking ??= cx.timer.after(ENDED_MS, (cx) => ((this.checking = null), this.ready || cx.notify()));
     if (!ended) return;
     this.began = null;
     cx.spawn((cx) => this.watch(cx));
