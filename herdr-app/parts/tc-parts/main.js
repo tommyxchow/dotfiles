@@ -56,7 +56,8 @@ function fit() {
 const TURN_MS = 5,
   TIMES = 5,
   STEP_MS = 60,
-  OPENS_MS = 15_000; // Far more than the fullest page takes to open on a busy computer.
+  OPENS_MS = 15_000, // Far more than the fullest page takes to open on a busy computer.
+  CUT_MOST = 3; // How many pages can take longer than that.
 
 let keys = 0; // Of what the words are in.
 const ends = /@(over|down)$/,
@@ -418,6 +419,7 @@ export default class Board extends View {
     });
     for (const until = realNow() + OPENS_MS; !isDone && realNow() < until;) await cx.sleep(10);
     if (isDone) return;
+    page.isCut = true;
     page.error = new Error("Herdr cut it off as it opened or changed its colors");
     page.made?.cuts.clear(); // Nothing more of it is drawn, so nothing waits for that.
     page.close?.();
@@ -425,6 +427,7 @@ export default class Board extends View {
     enter(base);
   }
   async open(cx, only) {
+    const cut = [];
     for (const part of this.parts)
       for (const page of part.pages ?? []) {
         if (page.view || (only?.length && !only.includes(part.section.id))) continue;
@@ -459,6 +462,9 @@ export default class Board extends View {
             if (page.later) await this.goOn(page, cx);
           }),
         );
+        if (page.isCut) cut.push(`${part.id}, ${page.says}`);
+        // Something they share never comes, and a minute of silence would only say that the window never answered.
+        if (cut.length === CUT_MOST) throw new Error(`these never finished opening: ${cut.join("; ")}`);
       }
   }
   // How tall each part is, once two draws of all of them say the same: a height is only known when the frame after its draw is there, which

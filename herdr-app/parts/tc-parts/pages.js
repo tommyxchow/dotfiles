@@ -653,10 +653,13 @@ const kept = (make, now) => ({
         const now = Date.now();
         return {
           ...(make ? { files: kept(make, now) } : NOTHING),
+          // Only its own program is never done. With the docs' listing unanswered too, every page after it waits for that.
           exec: (program, args) =>
-            models && args.includes("--page")
-              ? { code: 0, stdout: JSON.stringify(modelReply(now, make)) }
-              : run(program, args),
+            !args.includes("--page")
+              ? {}
+              : models
+                ? { code: 0, stdout: JSON.stringify(modelReply(now, make)) }
+                : run(program, args),
           localStorage: { "analytics.period": month ? "month" : "week", "analytics.split": split },
         };
       },
