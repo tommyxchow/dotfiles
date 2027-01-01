@@ -15,10 +15,17 @@ test("a script the installer or try.sh runs does its work from a checkout reache
     unlinkSync(link);
     rmSync(dir, { recursive: true });
   });
-  // With nothing to work on each one fails, so exit 0 is one that never ran. One that can't be loaded fails too.
-  for (const name of ["set-keys", "make-layout", "check-themes", "settle"]) {
-    const ran = spawnSync(process.execPath, [join(link, `${name}.mjs`)], { encoding: "utf8" });
+  // With nothing to work on these fail, so exit 0 is one that never ran. One that can't be loaded fails too.
+  for (const name of ["set-keys.mjs", "make-layout.mjs", "settle.mjs"]) {
+    const ran = spawnSync(process.execPath, [join(link, name)], { encoding: "utf8" });
     assert.notEqual(ran.status, 0, name);
     assert.doesNotMatch(ran.stderr, /MODULE_NOT_FOUND/, name);
   }
+  // The theme check runs without arguments. An empty app home makes it say what it couldn't read.
+  const themes = spawnSync(process.execPath, [join(link, "check-themes.mjs")], {
+    encoding: "utf8",
+    env: { ...process.env, HERDR_APP_HOME: dir },
+  });
+  assert.equal(themes.status, 0, themes.stderr);
+  assert.match(themes.stdout, /WARN +herdr-app themes not checked: .*herdr\.d\.ts/);
 });
