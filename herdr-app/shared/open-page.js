@@ -366,10 +366,35 @@ export function namePanes(now = Date.now()) {
 
 // A page beside a terminal has no handle of Herdr's (no-handle.mjs says why). Each is asked for once, since where it fails the
 // handle only stays. A space on another computer keeps its tabs there, so its pages keep theirs.
-const asked = new Set();
-export async function dropHandles() {
+//
+// The helper writes to the tabs Herdr keeps, which Herdr looks at every half second. Until it has, it takes back whatever you do to a tab
+// and says "Layout changed elsewhere". So a page just opened is left to settle first, and its × waits while that's so.
+const OPENED_MS = 1500;
+const SEEN_MS = 1500; // Longer than Herdr takes, for one it never says it saw.
+const RUNS = -1,
+  WROTE = 0;
+const asked = new Set(),
+  opened = new Map(), // When each page with a handle was first seen.
+  unseen = new Map(), // By pane: RUNS while the helper is at it, WROTE once it's done, and then the time of the next tick.
+  closing = new Set();
+function closeWaiting(now) {
+  for (const { pane, movable } of panes()) {
+    const wrote = unseen.get(pane);
+    if (wrote === undefined) continue;
+    if (wrote === WROTE) unseen.set(pane, now);
+    if (!movable || (wrote > WROTE && now - wrote >= SEEN_MS)) unseen.delete(pane);
+  }
+  for (const pane of closing)
+    if (!unseen.has(pane)) {
+      closing.delete(pane);
+      closeHalf(pane);
+    }
+}
+export async function dropHandles(now = Date.now()) {
+  closeWaiting(now);
   const has = panes().filter((p) => p.mod === MOD && p.movable && !asked.has(p.pane));
-  if (!has.length) return;
+  for (const { pane } of has) if (!opened.has(pane)) opened.set(pane, now);
+  if (!has.length || has.some(({ pane }) => now - opened.get(pane) < OPENED_MS)) return;
   const away = new Set(
       spaces()
         .filter((space) => space.machine)
@@ -377,13 +402,19 @@ export async function dropHandles() {
     ),
     ours = has.filter((p) => !away.has(p.tab)).map((p) => p.pane);
   if (!ours.length) return;
-  for (const one of ours) asked.add(one);
+  for (const one of ours) {
+    asked.add(one);
+    opened.delete(one);
+    unseen.set(one, RUNS);
+  }
   try {
     const { code, stderr } = await helper("tc-docs/no-handle.mjs", ours, {
       timeout: 12000,
     });
     if (code !== 0) throw new Error(String(stderr).trim());
+    for (const one of ours) if (unseen.has(one)) unseen.set(one, WROTE);
   } catch (err) {
+    for (const one of ours) unseen.delete(one);
     console.log(`tc-docs: the drag handle stays: ${err?.message ?? err}`);
   }
 }
@@ -465,6 +496,7 @@ export function closeHalf(pane) {
   if (!onHalf(tabOf(pane))) return;
   // Closing it stops its script before it notes that the answers went, so they could go again.
   if (pageSending(pane)) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
+  else if (unseen.has(pane)) closing.add(pane);
   else run("pane.close", { pane });
 }
 

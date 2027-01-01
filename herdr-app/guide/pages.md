@@ -19,6 +19,7 @@ How Home, Agents, Docs, Activity and Analytics open and move, and loading, scrol
   Which doc the Docs tab is named after, whether it needs you, and which one it opens on are one rule, `shared/doc-tab.js`.
   Herdr's own name for that tab stays "Docs", so read `tabFace` for what the row shows.
   `no-handle.mjs` takes Herdr's drag handle off a page beside another pane, by writing to the document where Herdr keeps its tabs.
+  Herdr looks there every half second and until then takes back what's done to a tab, so a program that writes there does it once things have settled (`dropHandles`).
 
 ## On every page
 

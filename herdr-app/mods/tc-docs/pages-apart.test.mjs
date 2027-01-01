@@ -552,6 +552,59 @@ test("the × closes a page while another one sends, and what was being typed goe
   assert.equal(both.shows().new1, "home");
 });
 
+// Herdr takes up to half a second to see what the helper wrote, and until then it takes back what's done to a tab.
+test("the drag handle goes once the page has settled, and the × waits for Herdr to have seen that", async () => {
+  const pane = { pane: "p1", mod: "tc-docs", tab: "t", movable: true },
+    runs = [],
+    closed = () => host.ran.filter(([name]) => name === "pane.close").length;
+  host.reset({
+    window: { platform: "macos", visible: true },
+    spaces: [{ id: "s", active: true, tabs: [{ id: "t", name: "Docs", named: true }] }],
+    panes: [{ pane: "k", tab: "t", terminal: "session" }, pane],
+    focused: { tab: "t", pane: "k" },
+    exec: (_program, args) => new Promise((done) => runs.push({ args, done })),
+  });
+  const { closeHalf, dropHandles } = await loadMod("../shared/open-page.js");
+  dropHandles(10_000);
+  dropHandles(11_000);
+  assert.equal(runs.length, 0, "it was only just opened");
+  dropHandles(12_000);
+  assert.deepEqual(
+    runs.map(({ args }) => args.at(-1)),
+    ["p1"],
+  );
+  closeHalf("p1");
+  runs[0].done({ code: 0, stdout: "", stderr: "" });
+  await settle();
+  dropHandles(12_200);
+  assert.equal(closed(), 0, "Herdr hasn't seen it");
+  pane.movable = false;
+  dropHandles(12_400);
+  dropHandles(12_600);
+  assert.equal(closed(), 1);
+
+  // One that fails, or that Herdr never says it saw, closes all the same.
+  Object.assign(pane, { pane: "p2", movable: true });
+  dropHandles(20_000);
+  dropHandles(22_000);
+  closeHalf("p2");
+  assert.equal(closed(), 1);
+  runs[1].done({ code: 1, stdout: "", stderr: "hc ended" });
+  await settle();
+  dropHandles(22_200);
+  assert.equal(closed(), 2);
+  Object.assign(pane, { pane: "p3" });
+  dropHandles(30_000);
+  dropHandles(32_000);
+  closeHalf("p3");
+  runs[2].done({ code: 0, stdout: "", stderr: "" });
+  await settle();
+  dropHandles(32_200);
+  assert.equal(closed(), 2);
+  dropHandles(34_000);
+  assert.equal(closed(), 3);
+});
+
 test("the menu names the pane a page really goes next to: the one you're in, or its own neighbour from the page itself", async () => {
   const it = await three(),
     { besideWhat } = it;
