@@ -65,6 +65,8 @@ test("a refused local commit never goes into history after the rules change", (t
   c.put("hq/notes/later.md", "for quill feather\n");
   sent(c);
   c.words("");
+  sent(c);
+  assert.doesNotMatch(c.everything(), /for quill feather/);
   const hook = path.join(c.remote, "hooks", "update"),
     previous = c.git("rev-parse", "state");
   fs.mkdirSync(path.dirname(hook), { recursive: true });

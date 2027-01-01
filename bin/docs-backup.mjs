@@ -38,14 +38,15 @@
 //   work-words  a word or phrase a line, in any case and however its words are joined, or a /pattern/. A file with one in
 //               it or in its name stays here. The log holds many entries in a file, so there only the entry stays, with
 //               its later changes and its report. So does an entry that names a file on the left-out list, there or in its
-//               report. HQ's notes aren't looked through for those names.
+//               report. HQ's notes aren't looked through for those names. A removed word protects one more successful send.
 // Of the pictures, only those go that a doc, the log or one of HQ's notes names, since the rest are working shots, and nearly all of the
 // repo's size is pictures (2026-12-25). A picture that only a drawn sheet's spec names stays, as does a sheet's light copy, which can be
 // drawn again. All of them stay on this computer. A new one goes once it's packed tighter, with every pixel as it was, or as it is after
 // three days (docs-pictures.mjs), so GitHub doesn't keep both.
 //
 // What was sent before any of that was known is out of the copy from the next send on, but not out of its older days on GitHub,
-// which by then can be the only place that has a day of the log. `status` names what is still in them. `state` also holds back what leak-check takes for an employer's, like a
+// which by then can be the only place that has a day of the log. `status` names what is still in them. All parts check
+// file and folder names for ticket numbers. `state` also holds back what leak-check takes for an employer's, like a
 // ticket's number, and what it can't check, like a picture; of those, GitHub keeps the version it had. An entry of the log
 // with a ticket in it adds nothing more to what GitHub has of it, and one with a secret in a line only leaves that line out.
 import { execFile, execFileSync } from "node:child_process";
@@ -59,6 +60,7 @@ import { promisify } from "node:util";
 import { isLightCopy } from "../herdr-app/shared/markdown.js";
 import { FAILED, WAS, blobId, namer, notPacked } from "./docs-pictures.mjs";
 import { hold, plainWhy, replaceFile } from "./replace-file.mjs";
+import { SECRET_KINDS, scanText } from "./leak-check.mjs";
 import { DAY_MS } from "./when-away.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
@@ -544,6 +546,12 @@ function checkLeftOut({ preview = false } = {}) {
     }
   }
   if (!preview) {
+    const checked = mustRead(CHECKED);
+    save(CHECKED, {
+      ...checked,
+      hadList: Boolean(checked?.hadList || lines.length),
+      hadWords: Boolean(checked?.hadWords || fs.existsSync(WORDS)),
+    });
     // A full disk between the writes must leave IDs for every line in
     // matched.json, even when one line was replaced with another.
     const next = Object.fromEntries(Object.entries(ids).map(([line, of]) => [line, [...of]]));
@@ -552,7 +560,9 @@ function checkLeftOut({ preview = false } = {}) {
     if (Object.keys(known).some((line) => !(line in next))) save(LEFT_OUT_IDS, next);
   }
   const copies = copiesOf(ids, alike),
-    snapshot = hash(JSON.stringify([requested, removed, sources.sort(), rules.id, mustRead(ALLOWED), links.sort()]));
+    snapshot = hash(
+      JSON.stringify([requested, removed, sources.sort(), rules.id, rules.requested, mustRead(ALLOWED), links.sort()]),
+    );
   return { copies, lines, snapshot, rules, removed };
 }
 function copiesOf(ids, alike) {
@@ -866,20 +876,23 @@ const hash = (text) => createHash("sha256").update(text).digest("hex");
 // The work words, each with a key of its own, and an id that changes when they do or when what looks for them does. A list
 // that's gone stops the send, since without it everything would go, and so does one that can't be understood.
 function rulesNow() {
+  const checked = mustRead(CHECKED);
   let bytes = Buffer.alloc(0);
   try {
     bytes = fs.readFileSync(WORDS);
   } catch (err) {
     if (err.code !== "ENOENT") throw err;
-    if (mustRead(CHECKED)?.hadWords)
+    if (checked?.hadWords)
       throw new Error("the list of work words is gone, so nothing was sent; an empty one says it's meant to be");
   }
   if (!isText(bytes)) throw new Error("the list of work words isn't plain text, so nothing was sent");
-  const lines = bytes
+  const requested = bytes
     .toString("utf8")
     .split(/\r?\n/)
     .map((line) => line.trim().normalize("NFC"))
     .filter((line) => line && !line.startsWith("#"));
+  const removed = (checked?.workWords ?? []).filter((line) => !requested.includes(line)),
+    lines = [...new Set([...requested, ...removed])];
   const words = lines.map((line, at) => {
     const pattern = /^\/(.+)\/$/.exec(line)?.[1],
       phrase = line.split(/[\s_-]+/).map((word) => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")),
@@ -901,7 +914,7 @@ function rulesNow() {
   const code = ["./leak-check.mjs", "./docs-backup.mjs"].map((file) =>
     hash(fs.readFileSync(new URL(file, import.meta.url))),
   );
-  return { words, id: hash([...lines, ...code].join("\n")) };
+  return { words, requested, removed, lines, id: hash([...lines, ...code].join("\n")) };
 }
 
 // A text the ways a word can be hidden in it: as it is, with what JSON or a shell escaped as it was, since `\n` before a word
@@ -945,7 +958,6 @@ const wordsIn = (text, { words }) => {
 // What in a text keeps it here: a secret, a work word, and in a strict part whatever leak-check takes for an employer's.
 // It only lists the hosts it doesn't know so that a person can look, and here nobody does.
 async function hitsIn(part, text, rules) {
-  const { SECRET_KINDS, scanText } = await import("./leak-check.mjs");
   return [
     ...waysToRead(text)
       .flatMap((one) => scanText(one, ""))
@@ -962,6 +974,15 @@ async function hitsIn(part, text, rules) {
       })),
     ...wordsIn(text, rules),
   ];
+}
+// Names belong to paths, not Git blobs: two names can share the same
+// contents. Keep their decisions separate, including exact approvals.
+function ticketsIn(file) {
+  if (!/[-%\\]/.test(file)) return [];
+  return waysToRead(file)
+    .flatMap((name) => scanText(name.replace(/[-_](?=[A-Z][A-Z0-9]{1,9}-\d)/g, " "), ""))
+    .filter(({ kind }) => kind === "ticket id")
+    .map(({ match }) => ({ kind: "ticket id in the path", why: `like:path:${hash(match)}` }));
 }
 const idOf = (why) => why.slice(why.indexOf(":") + 1);
 // Earlier approvals named only a match (sometimes just a key header).
@@ -988,8 +1009,13 @@ function judgeOf(part, rules, policy) {
   const file = at(`seen-${part.branch}.json`),
     before = json(file),
     known = new Map(before?.rules === rules.id ? Object.entries(before.hits) : []),
-    used = new Map();
+    used = new Map(),
+    names = new Map();
   return {
+    tickets(file) {
+      if (!names.has(file)) names.set(file, ticketsIn(file));
+      return names.get(file);
+    },
     // Looks through these blobs, but for pictures.
     async look(blobs) {
       for (const { id } of blobs) if (known.has(id)) used.set(id, known.get(id));
@@ -1003,7 +1029,9 @@ function judgeOf(part, rules, policy) {
             : await hitsIn(part, bytes.toString("utf8"), rules),
         );
     },
-    hits: ({ id, file }) => notAllowed(used.get(id) ?? [], `${part.branch}/${file}`, id),
+    hits({ id, file }) {
+      return notAllowed([...this.tickets(file), ...(used.get(id) ?? [])], `${part.branch}/${file}`, id);
+    },
     // Why a file must stay here even where GitHub has it already, or nothing.
     work({ id, file }) {
       const found = [...wordsIn(file, rules), ...this.hits({ id, file }).filter(({ why }) => isWork(why))];
@@ -1022,16 +1050,23 @@ function judgeOf(part, rules, policy) {
   };
 }
 
-// Gives back which files on the left-out list a text names, in any way a path is written. The log says `docs/nav/plan.md` of
-// a doc, and of the others what comes after the folder their part is in.
+// A Windows short name can outlive the original. Only a known Git revision
+// explains a tilde and digit safely, and not when it's part of a path.
+const shortPath =
+  /(?<!(?:^|[\s"'`([{])(?:HEAD|@|[a-fA-F0-9]{7,40}|main|origin\/main))~\d|~\d+(?:\/|\\(?!")|\.[\p{L}\p{N}])/u;
+
+// The log says `docs/nav/plan.md` of a doc, and of the others what comes
+// after the folder their part is in.
 function outNames(exclusions) {
   const names = exclusions.map((line) => ({
     name: fold(line).replace(/^(?:memory|state)\//, ""),
     why: `out:${encodeURIComponent(fold(line))}`,
   }));
-  return (text) => {
-    const ways = [...new Set([text, decoded(text)])].map((one) => fold(one.replace(/\\+/g, "/")));
-    return names
+  return (text, raw = text) => {
+    // An escaped newline can also spell the start of a Windows folder
+    // named "notes". Check both readings for full names, even with a short one.
+    const ways = [...new Set([raw, text, decoded(raw), decoded(text)])].map((one) => fold(one.replace(/\\+/g, "/")));
+    const held = names
       .filter(({ name }) =>
         ways.some(
           (way) =>
@@ -1043,6 +1078,8 @@ function outNames(exclusions) {
         ),
       )
       .map(({ why }) => why);
+    if (names.length && (shortPath.test(text) || shortPath.test(decoded(text)))) held.push("like:short path");
+    return held;
   };
 }
 
@@ -1117,14 +1154,24 @@ async function logWithout(part, main, files, { rules, judge }) {
         if (line.trim()) hits.push(...(await hitsIn(part, line, rules)).map((hit) => ({ ...hit, at })));
     }
     days[file] = { key, size, mtimeMs, hits };
-    const found = notAllowed(hits, `${part.branch}/${file}`, blobId(bytes));
+    const name = `${part.branch}/${file}`,
+      id = blobId(bytes),
+      pathHits = notAllowed(judge.tickets(file), name, id),
+      reasons = from(
+        file,
+        pathHits.map(({ why }) => why),
+      ),
+      found = notAllowed(hits, name, id);
     for (const { at, why } of found) lines[at].whys.push(...from(file, [why]));
     for (const { line, entry, whys } of lines) {
-      whys.push(...from(file, outIn(line)));
+      // A JSON newline before HEAD~1 isn't a path separator. A literal
+      // Windows separator is doubled, including before a name like nav~1.
+      const text = line.replace(/\\(\\|[nrt])/g, (_, code) => (code === "\\" ? "\\" : " "));
+      whys.push(...from(file, outIn(text, line)), ...reasons);
       if (entry.by === "docs-backup" && entry.kind === "wrong" && !entry.report) whys.push("own"); // It names what stays here.
       if (entry.report) whys.push(...ofReport(entry.report));
     }
-    logs.push({ file, lines, found });
+    logs.push({ file, lines, found, heldByName: pathHits.length > 0 });
   }
 
   // What kept an entry here is remembered only for when the file that said so is gone or can't be read, and only while it's
@@ -1188,29 +1235,35 @@ async function logWithout(part, main, files, { rules, judge }) {
     texts: new Map(
       waits
         ? []
-        : logs.map(({ file, lines }) => [
-            file,
-            lines
-              .filter(({ stays }) => !stays)
-              .map(({ line }) => line)
-              .join("\n"),
-          ]),
+        : logs
+            .filter(({ heldByName }) => !heldByName)
+            .map(({ file, lines }) => [
+              file,
+              lines
+                .filter(({ stays }) => !stays)
+                .map(({ line }) => line)
+                .join("\n"),
+            ]),
     ),
     kept: logs
       .map(({ file, lines, found }) => ({
         file,
         secret: found.find((hit) => hit.secret)?.why,
         kinds: [...new Set(found.map(({ kind }) => kind))].sort(),
+        short: lines.some(({ stays, tied }) => stays && tied.some((why) => why.startsWith("like:short path\t"))),
         count: lines.filter(({ stays }) => stays).length,
         of: lines.filter(({ line }) => line.trim()).length,
       }))
       .filter(({ count }) => count)
-      .map(({ file, secret, kinds, count, of }) => ({
-        file,
-        secret,
-        why: `${count} of its ${of} lines${kinds.length ? `: ${kinds.join(", ")}` : ""}`,
-        quiet: !secret,
-      })),
+      .map(({ file, secret, kinds, short, count, of }) => {
+        if (short) kinds.push("Windows short path");
+        return {
+          file,
+          secret,
+          why: `${count} of its ${of} lines${kinds.length ? `: ${kinds.join(", ")}` : ""}`,
+          quiet: !secret && !short,
+        };
+      }),
   };
 }
 const saveHeld = ({ held: { ids, reports } }) => {
@@ -1375,7 +1428,7 @@ async function holdBack(part, main, { judge, log, decide, wanted }) {
   for (const blob of next) {
     const { id, file } = blob,
       // Nobody is told of what never went, since that's as it should be. What stops being saved is news.
-      quiet = part.strict && !had.has(file) && !STATE.includes(file),
+      quiet = part.strict && !had.has(file) && !STATE.includes(file) && !judge.tickets(file).length,
       why = work(blob);
     if (why) found.push({ file, id, work: why, quiet });
     else if (had.get(file)?.id !== id) {
@@ -1567,7 +1620,9 @@ async function preview() {
     if (!onHere()) return;
     mustHaveDocs();
     const copies = checkLeftOut({ preview: true });
-    for (const part of writableParts()) {
+    const parts = writableParts();
+    if (!parts.includes(PARTS[1])) console.log(missingMemory);
+    for (const part of parts) {
       const { old, stays, changed, files, out, spares, waiting } = await commit(part, copies, { preview: true });
       console.log(
         `${part.branch}: ${files.length} files on GitHub after the next send, ${changed.length} of them new, changed or deleted`,
@@ -1584,20 +1639,18 @@ async function preview() {
 
 const sparesSay = (n) => `${n} picture${n === 1 ? "" : "s"} no doc or log names, or that can be drawn again`;
 const waitingSay = (n) => `${n} new picture${n === 1 ? "" : "s"} until packed, three days at most`;
-const says = ({ docs = 0, memory = 0, state = 0 }) =>
-  `${docs} docs files, ${memory} memory notes, and ${state} files of the activity log and HQ's notes`;
+const missingMemory = "The memory folder is missing, so its backup was left alone";
+const says = ({ docs = 0, memory = 0, state = 0, memoryMissing }) =>
+  `${docs} docs files, ${memoryMissing ? "" : `${memory} memory notes, `}and ${state} files of the activity log and HQ's notes${memoryMissing ? `. ${missingMemory}` : ""}`;
 
 async function send(startOver) {
   if (!entry(HERE)) return onHere();
   await alone(() => sendNow(startOver), failedSend);
 }
-// Has a copy go on from what GitHub has: one whose own branch is lost or half written, and one that was starting over when it was cut off,
-// which would leave the older days out. What GitHub has from anywhere else isn't here, and `push` leaves that alone.
-function goOnFrom(part, there = "") {
-  if (!entry(path.join(part.dir, "HEAD"))) return;
-  // A power loss can leave an empty or zero-filled loose ref. Take
-  // Git's own writer lock and check again before exposing any packed ref.
-  const loose = path.join(part.dir, ref),
+// A power loss can leave an empty or zero-filled loose ref. Take
+// Git's own writer lock and check again before exposing any packed ref.
+function recoverEmptyRef(part, name, there) {
+  const loose = path.join(part.dir, name),
     empty = () => {
       const stat = entry(loose);
       return stat?.isFile() && fs.readFileSync(loose).every((byte) => byte === 0);
@@ -1607,11 +1660,17 @@ function goOnFrom(part, there = "") {
     const lock = `${loose}.lock`;
     fs.writeFileSync(lock, "", { flag: "wx" });
     try {
-      if (empty()) fs.renameSync(loose, path.join(part.dir, "empty-main"));
+      if (empty()) fs.renameSync(loose, path.join(part.dir, name === sentRef ? "empty-sent" : "empty-main"));
     } finally {
       fs.unlinkSync(lock);
     }
   }
+}
+// Has a copy go on from what GitHub has: one whose own branch is lost or half written, and one that was starting over when it was cut off,
+// which would leave the older days out. What GitHub has from anywhere else isn't here, and `push` leaves that alone.
+function goOnFrom(part, there = "") {
+  if (!entry(path.join(part.dir, "HEAD"))) return;
+  recoverEmptyRef(part, ref, there);
   const main = mainOf(part);
   if (there === main) return;
   // A local commit that never arrived may contain something excluded
@@ -1638,8 +1697,9 @@ function confirmedParts(parts, heads, startOver) {
   const last = mustRead(LAST),
     missing = [];
   for (const part of parts) {
-    const there = heads[part.branch],
-      previous = entry(path.join(part.dir, "HEAD")) ? mainOf(part, sentRef) : "";
+    const there = heads[part.branch];
+    if (there) recoverEmptyRef(part, sentRef, there);
+    const previous = entry(path.join(part.dir, "HEAD")) ? mainOf(part, sentRef) : "";
     part.confirmed = previous;
     if (there === previous) continue;
     if (there && previous) {
@@ -1670,11 +1730,19 @@ async function sendNow(startOver) {
   fs.writeFileSync(TRIED, "");
   const size = mustBePrivate(repo);
   mustHaveDocs();
-  const available = writableParts(),
-    copies = checkLeftOut(),
+  const available = writableParts();
+  if (startOver && !available.some(({ branch }) => branch === startOver))
+    throw new Error(`the ${startOver} folder is missing, so nothing was sent`);
+  const copies = checkLeftOut(),
     heads = headsOn(repo),
     parts = confirmedParts(available, heads, startOver),
     counts = {};
+  if (!available.includes(PARTS[1])) {
+    counts.memoryMissing = true;
+    // The presence of a count is also evidence that this branch existed.
+    const last = mustRead(LAST);
+    if (Object.hasOwn(last ?? {}, "memory")) counts.memory = last.memory;
+  }
   const recovery = parts.map((part) => [part, goOnFrom(part, heads[part.branch])]);
   // All of them before the first goes, so one that can't be checked stops the others too.
   const pending = [];
@@ -1686,8 +1754,10 @@ async function sendNow(startOver) {
   }
   if (checkLeftOut({ preview: true }).snapshot !== copies.snapshot)
     throw new Error("the backup rules changed, so nothing was sent");
+  // Remember only rules that completed the scan. Keep removed words through
+  // any partial send, before even the first branch can be published.
+  save(CHECKED, { ...mustRead(CHECKED), workWords: copies.rules.lines });
   const ready = pending.map(({ part, publish }) => ({ part, main: publish() }));
-  save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS), hadList: fs.existsSync(LEFT_OUT) });
   let failed = null; // One that can't go now doesn't hold up the others.
   for (const { part, main } of ready) {
     if (!main) continue;
@@ -1715,6 +1785,14 @@ async function sendNow(startOver) {
     return;
   }
   save(LAST, { at: new Date().toISOString(), size, ...counts, removed: copies.removed });
+  const removed = copies.removed.length + copies.rules.removed.length;
+  if (removed) {
+    tell(
+      `${removed} backup exclusion${removed === 1 ? " was" : "s were"} removed`,
+      "This send still used the old exclusions. Restore any you want to keep before the next send.",
+    );
+    if (copies.rules.removed.length) save(CHECKED, { ...mustRead(CHECKED), workWords: copies.rules.requested });
+  }
   if (size < MUCH_KB) fs.rmSync(BIG, { force: true });
   else if (!fs.existsSync(BIG)) {
     tell(
@@ -1852,13 +1930,13 @@ async function allow(name) {
     throw new Error("name the file as `docs-backup status` does, like docs/nav/plan.md");
   const bytes = fs.readFileSync(path.join(part.tree, file)),
     id = blobId(bytes),
-    hits = await hitsIn(part, bytes.toString("utf8"), rulesNow()),
+    hits = [...ticketsIn(file), ...(await hitsIn(part, bytes.toString("utf8"), rulesNow()))],
     held = notAllowed(hits, name, id),
     secrets = held.filter(({ secret }) => secret),
     // Never something it doesn't name, and never more than one sort at once: a secret first, as the Activity log says.
     fine = secrets.length ? secrets : held.filter(({ why }) => !isWork(why)),
     rest = held.filter((hit) => !fine.includes(hit)),
-    say = (some) => [...new Set(some.map(({ kind, line }) => `${kind} on line ${line}`))].join(", ");
+    say = (some) => [...new Set(some.map(({ kind, line }) => (line ? `${kind} on line ${line}` : kind)))].join(", ");
   if (fine.length)
     save(ALLOWED, [...new Set([...(mustRead(ALLOWED) ?? []), ...fine.map(({ why }) => approval(name, id, why))])]);
   console.log(

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import {
   DAY,
   LAST_DAY,
@@ -13,6 +14,74 @@ import {
   stillThere,
   unreadable,
 } from "./docs-backup.fixture.mjs";
+
+test("Activity names a new HQ note held by its ticket-like name", (t) => {
+  const c = computer(t);
+  const name = "hq/notes/PS-" + "5.md";
+  c.put("hq/notes/safe.md", "ordinary");
+  c.put(name, "ordinary");
+  sent(c);
+  assert.ok(!c.files("state").includes(name));
+  assert.ok(
+    c.log().some(({ by, more }) => by === "docs-backup" && more.includes(`state/${name} (ticket id in the path)`)),
+  );
+});
+
+test("Activity names docs held by a ticket-like path, including a changed approval", (t) => {
+  const c = computer(t);
+  const names = ["RTX-" + "5090/plan.md", "DEC-" + "25.md", "Q4-" + "2026.md", "IMG-" + "1234.png"];
+  for (const name of names) c.doc(name, "ordinary");
+  c.doc("nav/plan.md", `![photo](${names[3]})`);
+  fs.utimesSync(path.join(c.docs, names[3]), 0, 0);
+  const notices = (name) =>
+    c.log().filter(({ by, more }) => by === "docs-backup" && more.includes(`docs/${name} (ticket id in the path)`))
+      .length;
+  sent(c);
+  const first = names.map(notices);
+  const [file] = names;
+  assert.equal(c.run("allow", `docs/${file}`).code, 0);
+  sent(c);
+  assert.equal(c.git("show", `docs:${file}`), "ordinary");
+  c.doc(file, "changed");
+  sent(c);
+  assert.equal(c.git("show", `docs:${file}`), "ordinary");
+  assert.deepEqual(
+    [first, names.map(notices)],
+    [
+      [1, 1, 1, 1],
+      [2, 1, 1, 1],
+    ],
+  );
+});
+
+test("a ticket in a folder or file name stays here even when a safe path has identical bytes", (t) => {
+  const c = computer(t);
+  const ticket = "QF" + "X-1234";
+  c.put(`hq/notes/${ticket}/todo.md`, "ordinary");
+  c.put(`hq/notes/${ticket}-draft.md`, "ordinary");
+  c.put(`hq/notes/review-${ticket}.md`, "ordinary");
+  c.put("hq/notes/send.md", "ordinary");
+  c.put(`activity/${ticket}.jsonl`, day({ id: "one", title: "mentions quillmark", report: "linked.md" }));
+  c.put("activity/reports/linked.md", "report about that entry");
+  c.words("quillmark");
+  c.doc(`records/${ticket}/plan.md`, "a draft");
+  c.note(`${ticket}.md`, "a memory");
+  sent(c);
+  // The new notices create a day locally. Its copy must contain none of them.
+  const days = fs.readdirSync(c.state("../activity")).filter((file) => /^\d{4}-\d\d-\d\d\.jsonl$/.test(file));
+  assert.ok(days.length);
+  assert.deepEqual(c.files("state"), [...days.sort().map((file) => `activity/${file}`), "hq/notes/send.md"]);
+  for (const file of days) assert.equal(c.git("show", `state:activity/${file}`), "");
+  assert.ok(!c.everything().includes(ticket));
+  assert.ok(!c.everything().includes("a memory"));
+  assert.ok(!c.everything().includes("a draft"));
+  assert.match(c.run("allow", `docs/records/${ticket}/plan.md`).out, /ticket id in the path/);
+  sent(c);
+  assert.equal(c.git("show", `docs:records/${ticket}/plan.md`), "a draft");
+  c.doc(`records/${ticket}/plan.md`, "different bytes");
+  sent(c);
+  assert.equal(c.git("show", `docs:records/${ticket}/plan.md`), "a draft");
+});
 
 test("a day that can't be read when a work word is new doesn't stay in the copy with it", (t) => {
   const c = computer(t);
