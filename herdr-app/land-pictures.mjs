@@ -5,8 +5,9 @@
 //   land-view-<light>.png    what's far off behind the first row: the sky, which goes into the page at its top, a ridge with firs, fog, and at its right end the bay with San Francisco
 //                            beyond it, as hills-city.js has it for the sidebar too.
 //   land-hills-<light>.png   the same without the sky, for Home, where one sky is behind the whole page (home-sky.js).
-//   land-meadow-<light>.png  the one meadow all of them stand in, from its far edge down toward you, with the path to the bay. What lies on it gets larger as
+//   land-meadow-<light>.png  the one meadow all of them stand in, from its far edge down toward you, with no path on it. What lies on it gets larger as
 //                            it comes nearer, and its last part goes on again and again under as many rows as there are.
+//   land-path-<light>.png    the path from the bay across it, as large as it. home-land.js shows the stretches of it where no word is.
 //   grows-<what>-<light>.png an oak, a young one, stones and poppies. home-land.js puts them where nobody stands and no word is.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
 //
@@ -222,8 +223,8 @@ const LAPS = 9, // How many patches of light and shade are under one another the
 // light one, and a red name doesn't read on it. The names start that many cells under the first row's feet, and over them the light is free.
 const READS = {
     night: [0.0095, 0.022],
-    dawn: [0.0105, 0.0245],
-    day: [0.0115, 0.0255],
+    dawn: [0.0135, 0.0265],
+    day: [0.0195, 0.0305],
     dusk: [0.0105, 0.0235],
     light: [0.63, 0.78],
   },
@@ -242,7 +243,8 @@ function asBright(color, lum, dark) {
   }
   return lit(dark ? least : most);
 }
-function meadowOf(name) {
+// As the meadow itself, or with `isPath` as only the path across it, which stops where words are (home-land.js).
+function meadowOf(name, isPath = false) {
   const { hour, dark, seenIn, of, ...light } = lightOf(name),
     { up, deep, again } = meadow,
     seen = (color, ...how) =>
@@ -301,11 +303,17 @@ function meadowOf(name) {
         patch = 0.7 * lies(from, down, 41) + 0.3 * lies(1.9 * from, down, 43),
         level = within(1.5 * (patch - 0.5) + 0.36 + 0.42 * sun + 0.34 * (stroke(x, down, 51) - 0.5)),
         wide = 0.8 + 6 * farIn(down) ** 0.9,
-        off = Math.abs(from - pathAt(down)) / wide + 0.36 * (stroke(x, down, 61) - 0.5),
-        color = off < 0.72 ? path : off < 1 ? bank : shades[Math.min(TONES - 1, Math.floor(level * TONES))];
-      put(x, y, between(color.near, color.far, soft(within((y + NAMES) / (up + 2)))));
+        off = isPath ? Math.abs(from - pathAt(down)) / wide + 0.36 * (stroke(x, down, 61) - 0.5) : 0,
+        color = !isPath
+          ? shades[Math.min(TONES - 1, Math.floor(level * TONES))]
+          : off < 0.72
+            ? path
+            : off < 1
+              ? bank
+              : null;
+      if (color) put(x, y, between(color.near, color.far, soft(within((y + NAMES) / (up + 2)))));
     }
-    put(x, top - 1, of(light.rim), hour === "night" ? 0.14 : 0.24);
+    if (!isPath) put(x, top - 1, of(light.rim), hour === "night" ? 0.14 : 0.24);
   }
   return picture(its);
 }
@@ -480,6 +488,7 @@ export const landPictures = (skyOf) =>
     },
     { name: `land-hills-${name}.png`, its: viewOf(name) },
     { name: `land-meadow-${name}.png`, its: meadowOf(name) },
+    { name: `land-path-${name}.png`, its: meadowOf(name, true) },
     ...Object.keys(GROWS).map((which) => ({ name: `grows-${which}-${name}.png`, its: growth(name, which) })),
     ...Object.keys(PONDS).map((which) => ({ name: `pond-${which}-${name}.png`, its: pondOf(name, which) })),
   ]);

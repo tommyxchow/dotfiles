@@ -114,16 +114,88 @@ export function growsAt({ first, room, tall, taken }) {
     return its ? [its] : [];
   });
 }
-let last = { key: "", all: [] }; // It's the same from draw to draw until somebody comes or goes.
+// Where the path shows, as { top, high, part }: the stretches where nobody stands and no word is, long enough to be one and not a smear, and each gone into the
+// grass at an end that isn't the land's own.
+const BAND = 12,
+  LEAST = 8, // How many of those make a stretch.
+  ENDS = [0.3, 0.65];
+export function pathIn({ first, room, tall, taken }) {
+  const count = Math.ceil((tall - first) / BAND),
+    isFree = (i) => {
+      const down = (i * BAND) / CELL,
+        middle = room - CELL * pathAt(down + MEADOW.up / 2),
+        half = CELL * (1.5 + 6 * farIn(down)) + 2 * AIR;
+      return !taken.some((box) => touches({ x: middle - half, w: 2 * half, top: first + i * BAND, h: BAND }, box, 0));
+    },
+    all = [];
+  for (let from = 0; from < count;) {
+    let to = from;
+    while (to < count && isFree(to)) to++;
+    if (to - from >= LEAST) {
+      const into = from ? ENDS : [],
+        out = to < count ? [...ENDS].reverse() : [],
+        put = (i, n, part) => all.push({ top: first + i * BAND, high: n * BAND, part });
+      into.forEach((part, i) => put(from + i, 1, part));
+      put(from + into.length, to - from - into.length - out.length, 1);
+      out.forEach((part, i) => put(to - out.length + i, 1, part));
+    }
+    from = to + 1;
+  }
+  return all;
+}
+let last = { key: "", all: [], path: [] }; // It's the same from draw to draw until somebody comes or goes.
 export function grows(t, where, now = Date.now()) {
   const lights = lightsOf(t, now),
     key = JSON.stringify(where);
-  if (last.key !== key) last = { key, all: growsAt(where) };
-  return last.all.flatMap(({ kind, x, top, w, h }) =>
-    lights.map(([light, part]) =>
-      image(`mods/tc-docs/grows-${kind}-${light}.png`).absolute().left(x).top(top).w(w).h(h).opacity(part),
+  if (last.key !== key) last = { key, all: growsAt(where), path: pathIn(where) };
+  const { room, tall, first } = where,
+    path = last.path.flatMap(({ top, high, part }) =>
+      groundsOf(first, Math.min(tall, top + high), top).map((ground) =>
+        div()
+          .absolute()
+          .left(0)
+          .top(ground.top)
+          .w(room)
+          .h(ground.high)
+          .overflow_hidden()
+          .opacity(part)
+          .children(drawnIn(lights, room, "path", ground.from, MEADOW_TALL)),
+      ),
+    );
+  return [
+    ...path,
+    ...last.all.flatMap(({ kind, x, top, w, h }) =>
+      lights.map(([light, part]) =>
+        image(`mods/tc-docs/grows-${kind}-${light}.png`).absolute().left(x).top(top).w(w).h(h).opacity(part),
+      ),
     ),
+  ];
+}
+const MEADOW_TALL = CELL * (MEADOW.up + MEADOW.deep + MEADOW.again);
+// A picture of the land as wide as they all are, `top` px down in what it's in.
+const drawnIn = (lights, room, name, top, tall) =>
+  lights.map(([light, part]) =>
+    image(`mods/tc-docs/land-${name}-${light}.png`)
+      .absolute()
+      .left(room - WIDE)
+      .top(top)
+      .w(WIDE)
+      .h(tall)
+      .opacity(part),
   );
+// The meadow from `from` down to `tall`, as { top, high, from } of each piece: its picture once, and then its last part for as long as there's land. A piece's own
+// `from` is where the picture starts in it.
+function groundsOf(first, tall, from = -Infinity) {
+  const again = CELL * MEADOW.again,
+    all = [];
+  for (let n = 0, top = first - CELL * MEADOW.up; top < tall; n++) {
+    const until = n ? top + again : top + MEADOW_TALL,
+      start = Math.max(top, from);
+    if (until > start)
+      all.push({ top: start, high: Math.min(until, tall) - start, from: (n ? again - MEADOW_TALL : 0) + top - start });
+    top = until;
+  }
+  return all;
 }
 // The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its feet stand.
 // With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
@@ -131,16 +203,7 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
   const dark = isDark(t),
     lights = lightsOf(t, now),
     first = rows[0].foot;
-  const drawn = (name, top, { up, down = 0 }) =>
-    lights.map(([light, part]) =>
-      image(`mods/tc-docs/land-${name}-${light}.png`)
-        .absolute()
-        .left(room - WIDE)
-        .top(top)
-        .w(WIDE)
-        .h(CELL * (up + down))
-        .opacity(part),
-    );
+  const drawn = (name, top, { up, down = 0 }) => drawnIn(lights, room, name, top, CELL * (up + down));
   const mark = (step, foot) => {
     const { id, x, w } = step,
       { wide, high, isWater } = MARKS[id],
@@ -156,13 +219,7 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
     ];
   };
   const piece = (id, top, high) => div().id(id).absolute().left(0).top(top).w(room).h(high).overflow_hidden();
-  const over = first - CELL * VIEW.up,
-    start = first - CELL * MEADOW.up,
-    // The picture once, and then its last part for as long as there's land.
-    { deep, again } = MEADOW,
-    grounds = [{ top: start, high: CELL * (MEADOW.up + deep + again), from: 0 }];
-  for (let top = start + grounds[0].high; top < tall; top += CELL * again)
-    grounds.push({ top, high: CELL * again, from: -CELL * (MEADOW.up + deep) });
+  const over = first - CELL * VIEW.up;
   return [
     // It's behind the meadow, and ends before the ground there is see-through.
     piece("crew-view", 0, first - SOLID).children(drawn(open ? "hills" : "view", over, VIEW)),
@@ -179,10 +236,8 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
       .inset_0()
       .overflow_hidden()
       .children(
-        grounds.map(({ top, high, from }, i) =>
-          piece(`crew-land-${i}`, top, Math.min(high, tall - top)).children(
-            drawn("meadow", from, { up: MEADOW.up, down: deep + again }),
-          ),
+        groundsOf(first, tall).map(({ top, high, from }, i) =>
+          piece(`crew-land-${i}`, top, high).children(drawnIn(lights, room, "meadow", from, MEADOW_TALL)),
         ),
       ),
     ...footTips(lookOf(t).box, t.background),

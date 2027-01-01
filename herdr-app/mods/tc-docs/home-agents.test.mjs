@@ -17,8 +17,8 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { putFirst } = await loadMod("../shared/who.js"),
   { LOOKS, WHICH_ANIMAL } = await loadMod("../shared/agent-animals.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-agents.js"),
-  { MARKS, growsAt, land } = await loadMod("tc-docs/home-land.js"),
-  { GROWS, LAND_PICTURES, PONDS } = await import("../../shared/sky.js"),
+  { MARKS, growsAt, land, pathIn } = await loadMod("tc-docs/home-land.js"),
+  { GROWS, LAND_PICTURES, PONDS, pathAt } = await import("../../shared/sky.js"),
   { layoutOf } = await loadMod("tc-docs/home-style.js"),
   { homePictures } = await import("../../draw-sky.mjs"),
   { decodePng } = await import("../../settle.mjs"),
@@ -423,6 +423,44 @@ test("nothing grows on who stands there or on a word, and somebody who comes mov
       );
   }
   assert.ok(all > 60, `it isn't bare: ${all}`);
+});
+
+test("how high a day's hats go is worked out once, and not for every agent in every draw", () => {
+  let asked = 0;
+  const day = (top) => ({
+    get wears() {
+      asked++;
+      return HOLIDAYS[0].wears.map((one) => ({ ...one, top }));
+    },
+  });
+  const one = day(0),
+    first = overhead(36, one),
+    once = asked;
+  for (let i = 0; i < 20; i++) assert.equal(overhead(36, one), first);
+  assert.equal(asked, once);
+  assert.notEqual(overhead(18, one), first, "another size is another answer");
+  overhead(36, day(0));
+  assert.ok(asked > 2 * once, "and so is another day");
+});
+
+test("the path goes into the grass before a word or anyone who stands there, and only long stretches of it show", () => {
+  const room = 836,
+    where = { first: 150, room, tall: 900 },
+    middle = (y) => room - 2 * pathAt((y - 150) / 2 + LAND_PICTURES.meadow.up / 2),
+    whole = pathIn({ ...where, taken: [] });
+  assert.deepEqual(whole, [{ top: 150, high: 756, part: 1 }], "with nobody there it's all one, to past the foot");
+  const word = { x: middle(500) - 40, y: 480, w: 80, h: 40 },
+    around = pathIn({ ...where, taken: [word] });
+  assert.ok(around.length > 2 && around.every(({ top, high }) => top + high <= word.y || top >= word.y + word.h));
+  const parts = around.map(({ part }) => part);
+  assert.ok(Math.min(...parts) < 0.5 && parts.filter((part) => part === 1).length === 2, parts.join(" "));
+  assert.deepEqual(
+    pathIn({ ...where, taken: [{ ...word, x: middle(500) + 90 }] }),
+    whole,
+    "a word beside it leaves it be",
+  );
+  const crowded = [200, 290, 380, 470, 560, 650, 740, 830].map((y) => ({ x: 0, y, w: room, h: 20 }));
+  assert.deepEqual(pathIn({ ...where, taken: crowded }), [], "no smears between the lines");
 });
 
 test("nothing grows behind HQ or its name, in a narrow pane or a wide one", async () => {

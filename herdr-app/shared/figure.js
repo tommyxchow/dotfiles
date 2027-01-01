@@ -100,14 +100,20 @@ export function reaches({ app, animal = null }, size, on = holiday()) {
 
 // The most any of them comes up over its square on such a day, in whole px, so a line of them stays as tall whoever stands in it: a head, a hat, or the zs of
 // one asleep, which start higher over a hat.
-export const overhead = (size, on = holiday()) =>
-  Math.ceil(
+const OVERHEADS = new Map(); // The last day's for each size, { on, px }: it goes through every drawing there is, and each agent asks in each draw.
+export function overhead(size, on = holiday()) {
+  const had = OVERHEADS.get(size);
+  if (had?.on === on) return had.px;
+  const px = Math.ceil(
     Math.max(
       on ? 8 : 6,
       ...Object.keys(CHARACTERS).map((icon) => reaches({ app: { icon } }, size, on)),
       ...Object.keys(ANIMALS).map((animal) => reaches({ app: null, animal }, size, on)),
     ),
   );
+  OVERHEADS.set(size, { on, px });
+  return px;
+}
 
 // One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it. A ghost puts both arms up where another waves, and a
 // program's own figure stands there as it works.
