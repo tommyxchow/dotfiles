@@ -10,7 +10,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
-import { clock, day } from "./format.js";
 import { textPx } from "./lines.js";
 import { lookOf, textStyle, typeSize } from "./look.js";
 import { HELD, isStill } from "./motion.js";
@@ -57,14 +56,9 @@ export const isShipped = (steps) => steps.at(-1).at === "done";
 export const whereIn = (steps, state) =>
   steps && !(isShipped(steps) && state !== "wrong" && LIVE.has(state)) ? whereOf(steps) : null;
 
-// Since when it stands as it does: the clock for half a day, past midnight too, then the day. It's a moment and not how long ago, so it never
-// ticks. For work that's live that's when it went live, `shippedAt`, or nothing where that isn't known, since a session's own time moves with
-// every later turn.
-const CLOCK_MS = 12 * 3_600_000;
+// For live work use the time it went live, since a session's own time moves with every later turn.
 export const sinceOf = ({ state, steps, since, shippedAt }) =>
   steps && isShipped(steps) && state !== "wrong" && !LIVE.has(state) ? (shippedAt ?? null) : since;
-// A clock time, and after half a day the day.
-export const whenOf = (at, now) => (now - at < CLOCK_MS ? clock(at) : day(at, { now }));
 
 // Where an agent's work stands, in words, the same wherever it shows: its state's mark and the step it's at. With no steps it's the state by name.
 // It reads without color. `width` is what it takes. `mark` false is for words whose steps stand right by them, since those have the state's mark:

@@ -66,7 +66,6 @@ export { titleSize };
 // The font a page's running text is set in: its title, headings, paragraphs and lists. The rest of it, like tables,
 // captions and buttons, is in the interface font. A new reader starts in the Settings default (Literata).
 // The old "figtree" pick and an empty serif list use Sans.
-export const serif = () => Boolean(picked());
 const faceFor = (part) => {
   const face = picked();
   return face ? facesOf(face, app()?.platform === "windows")[part] : uiFont();

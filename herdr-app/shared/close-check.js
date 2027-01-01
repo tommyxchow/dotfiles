@@ -326,11 +326,9 @@ export async function lookFirst(asked, timer) {
   if (closing(its, on)) openDialog({ close: its, id: on, found: { boxes: [...check.boxes] } });
 }
 
-// The light in the first pane's corner is above any popup, so it goes while a question is over it (tc-tabs/corner.js).
 export const ASKING = "tc.close.asking";
 // The tab it asks about stays lit, so it's plain which one that is.
 const up = (globalThis[Symbol.for("tc.close.asking")] ??= { on: null, by: null, overlay: null });
-export const isAsking = () => Boolean(up.on);
 export const asksAbout = (id) => up.on === id;
 // `by` is the question itself, since one that goes has no say in another's.
 export function asking(on, by = null) {

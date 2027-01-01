@@ -18,9 +18,8 @@ export const buttonTall = () => (apart() ? ROW : TALL);
 export const navCorner = (t) => (apart() ? nested(ROUND, TOP_IN) : lookOf(t).corner);
 // What fills the one that's up, or is held down, unless it's given its own. In a sheet it's what fills the open tab right beside it.
 export const onFill = (t) => lookOf(t)[apart() ? "here" : "page"];
-// What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
-export const GAP = 2,
-  BREAK = 4;
+// The space between two buttons in a set.
+export const GAP = 2;
 // What's between an icon and its name, as in a tab, and between that and a number.
 export const BESIDE = 7,
   COUNTED = 5;
