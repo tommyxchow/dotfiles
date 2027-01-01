@@ -125,6 +125,7 @@ import {
   run,
   checking,
 } from "herdr";
+import { keepBoxes } from "./shared/one-box.js";
 import { focused, setShared, terminals } from "./shared/one-read.js";
 import { readdir } from "fs/promises";
 import {
@@ -2888,7 +2889,8 @@ export default class Files extends View {
     this.names.close(cx);
     this.problems.close(cx);
     this.who.press(e, cx);
-    if (e.click_count === 2) this.edit.start(cx, true);
+    // Once the press is over: what it's on takes the keyboard last, and the box would have lost it again.
+    if (e.click_count === 2) cx.timer.after(0, (cx) => this.edit.start(cx, true));
   }
 
   filesView(t) {
@@ -3206,6 +3208,9 @@ export default class Files extends View {
       );
   }
 
+  close() {
+    keepBoxes();
+  }
   render(cx) {
     // A draw that Herdr cuts off gets no further, and nothing it drew was measured.
     if (this.drawnAt) this.drawnAt.drawn = [];

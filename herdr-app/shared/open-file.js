@@ -92,7 +92,8 @@ export function isAskedFor(path, from, { home: at = home(), platform = window()?
   return platform === "macos" && ASKED_FOR.includes(topOf(path)) && topOf(path) !== topOf(from);
 }
 // Which of some paths are missing for sure, with each folder read once. One that can't be read says nothing of what's in it, unless it's missing itself.
-const NO_FOLDER = /os error [23]\b|no such|cannot find|not found|ENOENT|ENOTDIR/i;
+const NOT_THERE = /os error [23]\b|no such|cannot find|not found|ENOENT|ENOTDIR/i;
+export const isNotThere = (e) => !isOutside(e) && NOT_THERE.test(String(e?.message ?? e));
 export async function missingOf(paths) {
   const folders = new Map(),
     namesIn = (folder) =>
@@ -102,7 +103,7 @@ export async function missingOf(paths) {
           folder,
           readdir(folder).then(
             (names) => new Set(names.map(sameName)),
-            (e) => (!isOutside(e) && NO_FOLDER.test(String(e?.message ?? e)) ? new Set() : null),
+            (e) => (isNotThere(e) ? new Set() : null),
           ),
         )
         .get(folder),

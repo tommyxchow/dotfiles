@@ -38,6 +38,7 @@ import {
   take,
   writeDrafts,
 } from "./drafts.js";
+import { joinBoxes } from "./shared/one-box.js";
 import { called } from "./shared/session-name.js";
 
 // Up to this many letters each key's words are kept at once. Reading more takes longer than a key may, so those wait for a pause.
@@ -79,6 +80,7 @@ export class Editing {
       key: null,
       flush: () => (this.takeKeys() || this.late) && this.keep(),
     };
+    joinBoxes(this);
   }
 
   // ---- beginning and ending
@@ -135,8 +137,9 @@ export class Editing {
 
   // `disk` is what the file says now, or null with `lost` for why it can't be read, and `draft` the words that were kept. `at` is where the
   // caret goes, and `typed` what a reload cut off, which has its own.
-  begin({ disk, draft = null, lost = null, at = null, typed = null }, cx) {
+  begin({ disk, draft: had = null, lost = null, at = null, typed = null }, cx) {
     const { file, context } = this.panel,
+      draft = typed ? had : this.newest(had, disk),
       { grab } = file,
       code = this.panel.typeIn(at, typed, cx, () => {
         if (grab && this.now?.file === file) this.handOver(this.now.code);
@@ -160,6 +163,8 @@ export class Editing {
     this.panel.codeText = base;
     const { size, hard } = indentOf(base);
     code.set_tab_size(size, hard);
+    const words = draft ? draft.text : disk;
+    if (draft !== had && code.value() === (had ? had.text : disk)) code.set_value(words);
     Object.assign(this.me, { file: { abs: file.abs, path: file.path, here: file.here }, key: context.key });
     take(file.abs, this.me);
     if (same) dropDraft(file.abs);
@@ -179,6 +184,15 @@ export class Editing {
     if (typed) this.keeps.give(typed, code, () => this.typed(code, cx)); // Its caret is where it was.
     this.lookWho(cx);
     cx.notify();
+  }
+
+  // The code took a moment to lay out, and the other tab can have been typed in, saved or undone since its words were read for that.
+  newest(draft, disk) {
+    const { abs } = this.panel.file;
+    flush(abs);
+    const now = draftOf(abs);
+    if (now) return draft && now.text === draft.text && now.base === draft.base ? draft : now;
+    return disk === null ? draft : null; // With the file gone, these are all there is.
   }
 
   handOver(code) {
@@ -245,6 +259,16 @@ export class Editing {
     this.me.file = null;
     this.now = null;
     cx?.spawn((cx) => write(cx));
+  }
+
+  // As Herdr closes (`keepBoxes` in one-box.js).
+  get input() {
+    return this.now?.code;
+  }
+  keepsNow() {
+    if (!this.now) return;
+    this.keep();
+    void writeDrafts(() => Promise.resolve());
   }
 
   // Told by the panel's timer. An edit that another tab took over is left as that one has it.
@@ -324,7 +348,8 @@ export class Editing {
     const text = this.mine(),
       dirty = text !== now.base;
     this.late = false;
-    if (dirty) keepDraft(now.file.abs, now.base, text);
+    // Back at what it was, while a save of other words is still on its way: those will be in the file, and these would be nowhere.
+    if (dirty || (now.saving && text !== now.goes)) keepDraft(now.file.abs, now.base, text);
     else dropDraft(now.file.abs);
     this.mark(dirty, cx);
     if (cx && text === now.theirs) cx.timer.after(0, (cx) => this.agree(cx)); // Not in the middle of what the editor says.
@@ -389,6 +414,7 @@ export class Editing {
     const { now, panel } = this,
       { abs } = now.file;
     now.saving = true;
+    now.goes = text;
     this.writes++;
     panel.launchError = null;
     cx.notify();
@@ -402,7 +428,11 @@ export class Editing {
       if (error) {
         const found = await readTextFile(abs).catch(() => undefined);
         if (found !== text) {
-          if (this.now !== now) return; // The words are kept, and opening it again says so.
+          if (this.now !== now) {
+            const draft = draftOf(abs);
+            if (draft && draft.text === draft.base) dropDraft(abs);
+            return; // The words are kept, and opening it again says so.
+          }
           if (found === undefined || found === expected) panel.launchError = failed("Couldn't save it", error);
           else {
             now.theirs = found;

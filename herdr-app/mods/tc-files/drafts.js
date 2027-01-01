@@ -5,6 +5,7 @@
 import { appHome, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { once } from "./shared/doc-images.js";
+import { isNotThere } from "./shared/open-file.js";
 
 // One list for every copy of the panel, by file. `drafts` is what's typed, `disk` which of those is on disk by now, and `open` who's typing
 // in which. A draft is never changed, only replaced, so the two are told apart at a glance.
@@ -37,7 +38,8 @@ function hash(words) {
 }
 const fileOf = (key) => `${folder()}/${hash(key)}.json`;
 
-const readFile = (file) => fs.readFile(file, "utf8");
+// Herdr throws at once for a file that isn't there, in place of a promise that fails, so a `catch` behind the plain call never hears of it.
+const readFile = async (file) => fs.readFile(file, "utf8");
 // Once for each script engine. One that can't be read stays on disk for another look, and never keeps the others from showing.
 export const loadDrafts = (sleep) => once(all.jobs, "read", readAll, sleep);
 async function readAll() {
@@ -80,15 +82,20 @@ export async function writeDrafts(sleep) {
   try {
     await loadDrafts(sleep);
     for (const key of behind()) {
-      const draft = all.drafts.get(key),
-        file = fileOf(key);
-      if (draft) {
-        await fs.mkdir(folder(), { recursive: true });
-        await write(file, JSON.stringify(draft));
-        all.disk.set(key, draft);
-      } else {
-        await fs.unlink(file).catch(() => {});
-        all.disk.delete(key);
+      // Each by itself, so one the disk refuses holds up no other. It's behind still, and goes with the next.
+      try {
+        const draft = all.drafts.get(key),
+          file = fileOf(key);
+        if (draft) {
+          await fs.mkdir(folder(), { recursive: true });
+          await write(file, draft);
+          all.disk.set(key, draft);
+        } else {
+          await remove(file);
+          all.disk.delete(key);
+        }
+      } catch (e) {
+        console.log(`tc-files: an unsaved edit isn't on disk as it is yet: ${e?.message ?? e}`);
       }
       mine.at = Date.now();
     }
@@ -97,11 +104,30 @@ export async function writeDrafts(sleep) {
   }
 }
 // In one step, so a crash halfway leaves the words from before and not half of the new ones. Herdr does that only up to a size.
-async function write(file, text) {
+async function write(file, draft) {
+  const text = JSON.stringify(draft),
+    had = await readFile(file).catch(() => null);
   try {
-    await writeTextFile(file, text, await readFile(file).catch(() => null));
+    await writeTextFile(file, text, had);
   } catch {
+    const now = await readFile(file).catch(() => null);
+    if (now === text || (now !== had && isNewer(now, draft))) return; // Another Herdr wrote there a moment ago.
     await fs.writeFile(file, text);
+  }
+}
+function isNewer(text, { at }) {
+  try {
+    return JSON.parse(text).at > at;
+  } catch {
+    return false;
+  }
+}
+// Gone for sure: one that stayed brought words back that you had discarded, at the next start.
+async function remove(file) {
+  try {
+    await fs.unlink(file);
+  } catch (e) {
+    if (!isNotThere(e)) throw e; // A program can have it locked, and then it's still there.
   }
 }
 

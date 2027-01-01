@@ -2,13 +2,15 @@
 // counts the turns a load takes would otherwise wait on the disk.
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 
-// A folder a mod may not read is said at once by Herdr, and not as a promise.
+// A folder a mod may not read is said at once by Herdr, and not as a promise. So is a file that isn't there, in the same words (tried in a real
+// window on 2026-12-31), while one that can't be deleted or written is a promise that fails.
 export const outside = { is: false };
 // A test can answer a read itself with `slow.read`, to have one that never ends, and hold each write up with `slow.write`.
 export const slow = { read: null, write: null };
 export const readFile = (...args) => {
   if (outside.is) throw new Error("outside every granted read root");
   if (slow.read) return slow.read(...args);
+  if (!existsSync(args[0])) throw new Error(`\`${args[0]}\` is outside every granted read root`);
   return new Promise((done) => done(readFileSync(...args)));
 };
 // A test can stand in for the disk here, to have a page close in the middle: `through(name, args, work)` gives what the call does.

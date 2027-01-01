@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dress } from "../../shared/look.js";
 import { host, loadMod, find, text } from "../../test/fake-host.mjs";
+import { gate, slow } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const STORE = "tcFileEdits",
@@ -155,6 +156,18 @@ test("the pencil makes the file one you can type in, and Ctrl+S saves it with th
   await settled();
   assert.ok(panel.code.value().includes("three"));
   assert.equal(disk[`${ROOT}/a.js`], "\uFEFFone\r\ntwo\r\nthree\r\n");
+});
+
+// Herdr gives the keyboard to what's under the press once its handlers are through, so a box that took it in there lost it again.
+test("a double click gives the code the keyboard after the press, not during it", async () => {
+  disk[`${ROOT}/a.js`] = "one\n";
+  const { panel, cx, settled, open } = await filesPanel();
+  await open("a.js");
+  panel.who.press = () => {};
+  panel.pressCode({ click_count: 2 }, cx);
+  assert.equal(panel.edit.now, null);
+  await settled();
+  assert.ok(panel.edit.now);
 });
 
 test("while you only read, a key changes nothing, and a dictation goes to the chat", async () => {
@@ -1139,4 +1152,50 @@ test("Back's place is for the way back only: opened again from there, the file i
   await settled();
   draw();
   assert.equal(panel.code.value().slice(0, panel.code.selected_range().end).split("\n").length, 200);
+});
+
+// On a busy Windows PC another program can hold a file for a moment, and the words came back at the next start (2026-12-31).
+test("words you discarded stay gone though the disk refused to delete them, and hold up no other file's", async () => {
+  const { panel, cx, settled, open, type } = await filesPanel(),
+    { dropDraft, drafts, loadDrafts, writeDrafts } = await loadMod("tc-files/drafts.js"),
+    sleep = cx.sleep,
+    words = () =>
+      kept()
+        .map(({ text }) => text.split("\n").at(-1))
+        .sort();
+  for (const name of ["a.js", "b.js"]) {
+    disk[`${ROOT}/${name}`] = "one\n";
+    await open(name);
+    panel.edit.start(cx);
+    type(`${name} typed`);
+    panel.edit.keep();
+    await writeDrafts(sleep);
+    await settled();
+  }
+  assert.deepEqual(words(), ["a.js typed", "b.js typed"]);
+  // A program that has the file fully locked refuses both, and can let go of only one.
+  const { through } = gate;
+  for (const names of [["unlink", "readFile"], ["unlink"]]) {
+    const busy = () => Promise.reject(new Error("The process cannot access the file (os error 32)"));
+    gate.through = (name, args, work) => (name === "unlink" ? busy() : through(name, args, work));
+    slow.read = names[1] ? busy : null;
+    try {
+      dropDraft(`${ROOT}/a.js`);
+      if (names.length === 1) type(" on");
+      panel.edit.keep();
+      await writeDrafts(sleep);
+    } finally {
+      gate.through = through;
+      slow.read = null;
+    }
+    assert.deepEqual(words(), ["a.js typed", names.length === 1 ? "b.js typed on" : "b.js typed"]);
+  }
+  await writeDrafts(sleep);
+  assert.deepEqual(words(), ["b.js typed on"]);
+  Object.assign(globalThis[STORE], { drafts: new Map(), disk: new Map(), open: new Map(), jobs: new Map() });
+  await loadDrafts(sleep);
+  assert.deepEqual(
+    drafts().map(({ text }) => text),
+    ["one\nb.js typed on"],
+  );
 });

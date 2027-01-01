@@ -34,7 +34,7 @@ registerHooks({
     if (specifier in map) return { url: map[specifier], shortCircuit: true };
     if (
       specifier === "fs/promises" &&
-      /\/tc-docs\/(saved-docs|clip|old-texts|doc-pictures)\.js/.test(context.parentURL)
+      /\/tc-docs\/(saved-docs|clip|old-texts|doc-pictures)\.js|\/tc-files\/drafts\.js/.test(context.parentURL)
     ) {
       return { url: `${fakes}fs-at-once.mjs`, shortCircuit: true };
     }
