@@ -184,7 +184,8 @@ if command -v cygpath > /dev/null; then
   # A made-up host, in two parts so the leak check doesn't stop a push of this file over it.
   host="github.quillfeather-corp"
   got="$(powershell "'clone https://$host.com/x' | & '$dir\\leak-check.ps1'")"
-  case "$got" in *quillfeather*"exit 1") ;; *) fail "leak-check flags what PowerShell pipes to it" "$got" ;; esac
+  # It says what kind of thing it found and where, never the name itself.
+  case "$got" in *quillfeather*) fail "leak-check keeps the name it found out of what it prints" "$got" ;; *"stdin:1  git host"*"exit 1") ;; *) fail "leak-check flags what PowerShell pipes to it" "$got" ;; esac
 fi
 
 # The same for a folder, which mv would put inside the older one.
