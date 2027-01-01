@@ -40,6 +40,9 @@ const { asksOf, dayOf } = await loadMod("../shared/activity.js");
 const { keepDraft, notesOut, pressed, saves } = await loadMod("../shared/request-notes.js");
 const { putAway, start } = await loadMod("../shared/request-do.js");
 const { decisionsOf } = await loadMod("../shared/stories.js");
+// A top-level await below can let an earlier test freeze Date.now before this module finishes loading.
+// Restoring that frozen clock makes fresh sidebar reports look stale after three minutes of tests.
+const clock = Date.now;
 // Every third case, from the one the running file is numbered for.
 const part = Number(/home-page-(\d)\.test\.mjs$/.exec(process.argv[1])?.[1] ?? 1);
 let cases = 0;
@@ -3402,7 +3405,6 @@ const looked = async (page, isOver) => {
   }
 };
 // The time of an Undo goes by, and what was pressed is saved.
-const clock = Date.now;
 afterEach(() => {
   Date.now = clock;
   // The next fake window isn't a reload of a text box left focused in this one.
