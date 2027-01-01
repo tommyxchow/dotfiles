@@ -304,10 +304,12 @@ function standing(notes, days, now) {
   );
 }
 
+// Its name as it was before it was closed, since quit.sh then calls it ended- and that.
+const labelIn = (sessions, id) => sessionLabel(sessions[id] ?? {}, id).replace(/^ended-/, "");
 // Who a session is one chat of, as a key. HQ is one job that goes on in a new chat every day or so, and a session started afresh in its project under
 // its own name goes on with the same work. One with no name is only ever itself, and so is one nobody knows the place of.
 function whoIs({ name, title, project, cwd } = {}, id) {
-  const its = name || title,
+  const its = (name || title)?.replace(/^ended-/, ""),
     where = project || cwd;
   if (its?.toLowerCase() === "hq") return "hq";
   return its && where ? JSON.stringify([its, where]) : id;
@@ -328,7 +330,7 @@ function mostUsed(used, sessions) {
           .map(([id, dollars]) => ({ at: sessions[id]?.start, dollars: cents(dollars) }))
           .sort((a, b) => b.at - a.at);
       return {
-        name: sessionLabel(sessions[id] ?? {}, id),
+        name: labelIn(sessions, id),
         dollars: cents(dollars),
         ...(where && { where }),
         ...(chats.length > 1 && { chats }),
@@ -434,7 +436,7 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
       hq: hq ? said(hq) : null,
     };
   }
-  const labelOf = (id) => sessionLabel(usage.state.sessions[id] ?? {}, id),
+  const labelOf = (id) => labelIn(usage.state.sessions, id),
     kindOf = (id) => {
       const label = labelOf(id);
       return label === "hq" ? "hq" : usage.state.sessions[id]?.worker || usage.workers.has(label) ? "workers" : "own";

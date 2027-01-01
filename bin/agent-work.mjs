@@ -21,7 +21,7 @@ const short = (n) => Math.round(n * 1e4) / 1e4;
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 
 // The sessions that only review, by the name HQ gives them, as `token-spend trial` counts them.
-export const isReviewSession = (label) => /^(ended-)?(retro|landed-review)$/.test(label);
+export const isReviewSession = (label) => /^(retro|landed-review)$/.test(label);
 
 function load(file) {
   try {

@@ -9,11 +9,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
+import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { KEEP_DAYS, dayOf } from "../herdr-app/shared/activity.js";
 import { isModelName } from "../herdr-app/shared/usage.js";
 import { replaceFile } from "./replace-file.mjs";
-import { PRICED, TYPES, costUnits, priceKey, tokensOf, windowStart } from "./token-spend.mjs";
+import { BRIEF, PRICED, TYPES, costUnits, priceKey, tokensOf, windowStart } from "./token-spend.mjs";
 
 const VERSION = 1,
   CHUNK = 4 << 20,
@@ -341,6 +341,19 @@ function count(state, ids, { id, main }, buffer, end, from) {
 // A file by its place under its session, since two runs of a workflow can have helpers' files of one name.
 export const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 
+// Whether HQ started it, by how its first message ends. Null while it has none yet, or can't be read just now.
+function isWorker(file) {
+  try {
+    for (const line of fileLines(file, 1 << 16)) {
+      const { type, message } = (line.includes('"type":"user"') && parsed(line)) || {};
+      if (type === "user") return JSON.stringify(message?.content ?? "").includes(BRIEF);
+    }
+  } catch {
+    /* The next call tries again. */
+  }
+  return null;
+}
+
 // Local noon keeps the date stable across daylight saving changes.
 function newestDay(state) {
   const dates = Object.keys(state.days).sort(),
@@ -419,6 +432,16 @@ export function readUsage(
     }
   }
   const left = unread.reduce((sum, one) => sum + one.left, 0);
+  // Only the start of each file, once.
+  let marked = false;
+  for (const { main, id, file } of files) {
+    const one = main && state.sessions[id];
+    if (!one || one.worker !== undefined) continue;
+    const worker = isWorker(file);
+    if (worker === null) continue;
+    one.worker = worker;
+    marked = true;
+  }
   // Since when all is counted: the day after the newest file that isn't read to its end.
   const since = unread.length ? windowStart(0, Math.max(...unread.map(({ mtimeMs }) => mtimeMs))) : from;
   if (state.whole === null || since < state.whole) state.whole = since;
@@ -451,7 +474,7 @@ export function readUsage(
   if (state.days[state.closed]) state.pending[state.closed] = [...ids.of(state.closed)];
   // A long sleep can outlast the page lock. Don't publish stale totals, ids or spans.
   const current = () => snapshot(dir) === before;
-  if (changed || due.length || state.closed !== wasClosed) {
+  if (changed || marked || due.length || state.closed !== wasClosed) {
     const saved = saveWhole(usageFile(dir), JSON.stringify(state), current);
     if (saved === null) return null;
     if (saved) {

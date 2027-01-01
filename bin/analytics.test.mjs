@@ -289,6 +289,25 @@ test("usage goes by who used it, and the sessions that used the most come first"
   assert.deepEqual(it.others, { many: 0, dollars: 0 });
 });
 
+test("one that was closed and goes by ended- and its name still counts as what it was", () => {
+  const usage = usageOf(
+    { 0: { h: [1, 0], old: [2, 0], w: [4, 0] } },
+    { sessions: { h: { name: "hq" }, old: { name: "ended-hq" }, w: { name: "ended-cart" } }, workers: ["cart"] },
+  );
+  const it = spanOf(7, { now: NOW, usage: { ...usage, reviews: { days: {}, left: 0, unread: [] } } });
+  assert.deepEqual(
+    it.work.rows.map(({ id }) => id),
+    ["workers", "hq"],
+  );
+  assert.deepEqual(
+    it.usage.sessions.map(({ name, dollars }) => [name, dollars]),
+    [
+      ["cart", 4],
+      ["hq", 3],
+    ],
+  );
+});
+
 test("the sessions that used the most are listed by who did it, and all of it still adds up to the cent", () => {
   const shop = { project: "shop", cwd: "/code/shop" },
     hq = (ago) => ({ name: "hq", project: "notes", cwd: "/code/notes", start: on(ago, 9) }),

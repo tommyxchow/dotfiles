@@ -17,7 +17,7 @@ import {
 import { dirname, join } from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { UNITS_PER_DOLLAR } from "./token-spend.mjs";
+import { BRIEF, UNITS_PER_DOLLAR } from "./token-spend.mjs";
 import { projectOf, readUsage, saveWhole, usageFile } from "./usage-days.mjs";
 
 const NOON = new Date(2026, 11, 6, 12, 0).getTime(),
@@ -68,6 +68,28 @@ test("each reply counts once on its own day, for its session, and a helper's bes
   assert.equal(it.state.sessions.one.name, "nav-flicker");
   assert.equal(it.state.days[dayOf(NOON)].hours[12] / UNITS_PER_DOLLAR, 3);
   assert.equal(it.left, 0);
+});
+
+test("a session is a worker by how its first message ends, also one that was counted before that was kept", () => {
+  const d = desk(),
+    asked = (content) => line({ type: "user", message: { content } }, NOON);
+  d.add("one.jsonl", asked(`Fix the cart.\n\n${BRIEF}.`) + reply("a", NOON));
+  d.add("two.jsonl", asked("Fix the cart.") + asked(`What does "${BRIEF}" do?`) + reply("b", NOON));
+  d.add("three.jsonl", reply("c", NOON));
+  const workers = ({ state }) => ["one", "two", "three"].map((id) => state.sessions[id].worker);
+  assert.deepEqual(workers(d.read()), [true, false, undefined]);
+  const file = usageFile(d.dir),
+    saved = JSON.parse(readFileSync(file, "utf8"));
+  for (const one of Object.values(saved.sessions)) delete one.worker;
+  writeFileSync(file, JSON.stringify(saved));
+  assert.deepEqual(workers(d.read()), [true, false, undefined]);
+  assert.equal(
+    JSON.parse(readFileSync(file, "utf8")).sessions.one.worker,
+    true,
+    "and it's kept, so no file is opened again",
+  );
+  d.add("three.jsonl", asked(BRIEF));
+  assert.deepEqual(workers(d.read()), [true, false, true]);
 });
 
 test("the split follows each answer's model and effort, including helpers and unpriced replies", () => {
