@@ -993,8 +993,9 @@ function judgeOf(part, rules, policy) {
     // Looks through these blobs, but for pictures.
     async look(blobs) {
       for (const { id } of blobs) if (known.has(id)) used.set(id, known.get(id));
-      const fresh = blobs.filter(({ id, file }) => id && !used.has(id) && !PICTURE.test(file));
-      for (const { id, bytes } of bytesOf(part, fresh))
+      const fresh = new Map();
+      for (const blob of blobs) if (blob.id && !used.has(blob.id) && !PICTURE.test(blob.file)) fresh.set(blob.id, blob);
+      for (const { id, bytes } of bytesOf(part, [...fresh.values()]))
         used.set(
           id,
           part.strict && !isText(bytes)
@@ -1257,9 +1258,27 @@ function repairStaged(part, staged, wanted) {
     repaired.add(id);
   }
 }
-// The bytes of each of these, in their order.
+// The history can be much bigger than a single Git reply. Ask for sizes
+// first and keep each read to about one maximum-sized file.
 function* bytesOf(part, blobs) {
   if (!blobs.length) return;
+  const headers = git(part, ["cat-file", "--batch-check"], { input: blobs.map(({ id }) => id).join("\n") }).split("\n");
+  let start = 0,
+    bytes = 0;
+  for (const [i, { id }] of blobs.entries()) {
+    const [actual, type, length] = headers[i]?.split(" ") ?? [],
+      size = Number(length);
+    if (actual !== id || type !== "blob" || !Number.isSafeInteger(size) || size < 0) throw damaged(part.branch, id);
+    if (i > start && bytes + size > MAX_BYTES) {
+      yield* readBatch(part, blobs.slice(start, i));
+      start = i;
+      bytes = 0;
+    }
+    bytes += size + headers[i].length + 2;
+  }
+  yield* readBatch(part, blobs.slice(start));
+}
+function* readBatch(part, blobs) {
   const all = git(part, ["cat-file", "--batch"], { input: blobs.map(({ id }) => id).join("\n"), encoding: "buffer" });
   let from = 0;
   for (const { id, file } of blobs) {
@@ -1315,8 +1334,16 @@ function sentBefore(part, main, { rules, copies, isOut, log }) {
       if (holdsEntry(bytes, entries)) old.add(file);
   if (anew) {
     for (const { file } of sent) if (!old.has(file) && wordsIn(file, rules).length) old.add(file);
-    for (const { file, bytes } of bytesOf(part, once))
-      if (!old.has(file) && wordsIn(bytes.toString("utf8"), rules).length) old.add(file);
+    const paths = new Map();
+    for (const { id, file } of once) {
+      if (!paths.has(id)) paths.set(id, []);
+      paths.get(id).push(file);
+    }
+    for (const { id, bytes } of bytesOf(
+      part,
+      Array.from(paths.keys(), (id) => ({ id })),
+    ))
+      if (wordsIn(bytes.toString("utf8"), rules).length) for (const file of paths.get(id)) old.add(file);
   }
   return [...old].sort();
 }

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import {
   DAY,
   HISTORY_FILES,
@@ -13,6 +14,49 @@ import {
   startedOver,
   stillThere,
 } from "./docs-backup.fixture.mjs";
+
+test("a history larger than Git's output buffer is still checked through the last file", (t) => {
+  const c = computer(t);
+  sent(c);
+  const inputTo = (input, ...args) =>
+    execFileSync("git", ["--git-dir", c.remote, ...args], { input, env: c.env, encoding: "utf8" }).trim();
+  const blob = inputTo("old note\n".padEnd(1024 * 1024, " "), "hash-object", "-w", "--stdin");
+  const files = Array.from({ length: 1025 }, (_, i) => `100644 blob ${blob}\told-${i}.md\n`);
+  const big = ["a", "b"].map((letter) =>
+    inputTo(`old note ${letter}\n`.padEnd(26 * 1024 * 1024, " "), "hash-object", "-w", "--stdin"),
+  );
+  for (const id of big) files.push(`100644 blob ${id}\told-${files.length}.md\n`);
+  const tree = inputTo(files.join(""), "mktree");
+  const commit = (...args) =>
+    c.git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit-tree", ...args);
+  const old = commit(tree, "-p", "docs", "-m", "many copies");
+  const tip = commit("docs^{tree}", "-p", old, "-m", "back to today");
+  c.git("update-ref", "refs/heads/docs", tip);
+  execFileSync("git", ["--git-dir", c.state("docs.git"), "fetch", "-q", c.remote, "docs"], { env: c.env });
+  // Stop before allocating a gigabyte on the failing version. Count Git's
+  // actual requested bytes, including the same blob at different paths.
+  const hook = c.state("guard.cjs");
+  fs.writeFileSync(
+    hook,
+    `
+    const proc = require("node:child_process"), run = proc.execFileSync;
+    proc.execFileSync = (cmd, args, opts) => {
+      if (args.includes("--batch")) {
+        const input = opts.input.toString().split("\\n");
+        if (input.filter(id => id === "${blob}").length * 1024 ** 2 >= opts.maxBuffer || ${JSON.stringify(big)}.every(id => input.includes(id)))
+          throw Object.assign(new Error("too much output"), {code:"ENOBUFS"});
+      }
+      return run(cmd, args, opts);
+    };
+    require("node:module").syncBuiltinESMExports();`,
+  );
+  c.env.NODE_OPTIONS = `--require "${hook.replaceAll("\\", "/")}"`;
+  c.words("old note");
+  c.doc("next.md", "today");
+  sent(c);
+  assert.equal(c.git("rev-parse", "docs~1"), tip);
+  assert.equal(stillThere(c).filter((name) => name.includes("old-")).length, files.length);
+});
 
 test("a new work word never erases an older day on GitHub, which only starting over does, and only for that branch", (t) => {
   const c = computer(t);
