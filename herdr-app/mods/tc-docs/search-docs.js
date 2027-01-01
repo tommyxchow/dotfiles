@@ -1,9 +1,9 @@
 // The search of the Docs page, over the words of every doc that store.js has ready (shared/words.js), and what a doc's are.
 
 import { aboutOf, KINDS } from "./about.js";
-import { headsOf, MONTHS, needsYou, startOf, statusOf } from "./docs.js";
+import { headsOf, needsYou, startOf, statusOf } from "./docs.js";
 import { lineOf, lineSoon } from "./shared/found-line.js";
-import { DAYS, daysAgo } from "./shared/format.js";
+import { DAYS, MONTHS, daysAgo } from "./shared/format.js";
 import { formsOf } from "./shared/word-forms.js";
 import { isInText, look, typedIn } from "./shared/words.js";
 

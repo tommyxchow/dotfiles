@@ -25,23 +25,9 @@ import { askedAt } from "./shared/doc-answers.js";
 import { newReplies } from "./shared/doc-comments.js";
 import { DOC_FOLDERS, isStills, isToday } from "./shared/docs-page.js";
 import { blankFront, frontIn } from "./shared/today-front.js";
-import { day } from "./shared/format.js";
+import { MONTHS, day } from "./shared/format.js";
 import { BARE_ASK, SAYS, paragraphEnd, verdictAt } from "./shared/verdict.js";
 
-export const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // "Retro 2026-12-16" reads "Retro, December 16".

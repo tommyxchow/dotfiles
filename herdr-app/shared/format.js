@@ -15,7 +15,7 @@ export function dayFrom(now, offset = 0) {
   return at.setDate(day);
 }
 
-const MONTHS = [
+export const MONTHS = [
   "January",
   "February",
   "March",

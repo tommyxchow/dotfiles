@@ -3,28 +3,13 @@
 // old to be true now, isn't there. No Herdr imports, so Node can test it.
 
 import { dayOf } from "./activity.js";
-import { clock, longDay } from "./format.js";
+import { DAYS, MONTHS, clock, longDay } from "./format.js";
 import { lengthOf } from "./ship-times.js";
 import { changeOf, shippedIn } from "./shipped.js";
 import { bare } from "./titles.js";
 import { askGroup, decidedOn, docsOn } from "./today.js";
 
-const HOUR = 3_600_000,
-  WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+const HOUR = 3_600_000;
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 // Midnight `n` days before, by the calendar, since a day the clocks change on isn't 24 hours.
 const midnight = (now, n = 0) => {
@@ -49,7 +34,7 @@ function commitFacts({ days, since }, now) {
     monthOf = (back) => new Date(new Date(now).getFullYear(), month - back, 1).getTime();
   const beaten = past.findIndex(({ n }) => n >= commits),
     between = (from, to) => sum(past.filter(({ at }) => at >= from && at < to).map(({ n }) => n));
-  const week = WEEKDAYS.map((weekday, i) => {
+  const week = DAYS.map((weekday, i) => {
     const some = past.filter(({ at }) => new Date(at).getDay() === i);
     return { weekday, average: Math.round(sum(some.map(({ n }) => n)) / some.length), of: some.length };
   }).sort((a, b) => b.average - a.average);
@@ -210,7 +195,7 @@ export function factsOf(
     used = (windows ?? []).map((one) => one.used);
   return {
     now,
-    weekday: WEEKDAYS[d.getDay()],
+    weekday: DAYS[d.getDay()],
     weekend: [0, 6].includes(d.getDay()),
     date: `${d.getMonth() + 1}-${d.getDate()}`,
     minutes: Math.floor((now - midnight(now)) / 60_000),
