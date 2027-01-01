@@ -261,7 +261,7 @@ export const PARTS = {
     "front-all": "Today: all that went live",
     "front-card-*": "Today: something to try",
     "front-hours": "Today: the day by the hour",
-    "front-roadmap": "Today: open the roadmap",
+    "front-later": "Today: all that comes later",
     "front-small-*": "Today: one of the small things",
     "front-wrong-*": "Today: something still wrong",
     "front-new": "Today: what's new since you began reading",

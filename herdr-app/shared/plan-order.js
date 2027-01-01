@@ -89,7 +89,7 @@ export const isBegun = (line, since, written) =>
   Boolean(line && (line.started || (since && written && since > written)));
 
 // What's planned, a row each in the order it comes: { id, says, turn, from, to, size, under, why, since, who }, with `who` the session at work. `turn` is "you" for what
-// waits on you, "now", "next" for what starts as a place gets free, "later" for what waits for another job, and "tonight". `from` and `to` are its
+// waits on you, "now", "next" for what starts as a place gets free, "then" for what waits for another job, and "tonight". `from` and `to` are its
 // likely start and end, which only the order goes by, and are left out where nobody can say. `size` is how long such work usually takes at most, in minutes.
 //
 // `work` is the page's (`workOf` in schedule.js) with `at`, when that was written, and `running` who is at work: { id, says, since, isApart }, with `since` when
@@ -172,7 +172,7 @@ export function planned({ lines, took, at: written, away = false, held = false }
     t = Math.min(...later);
   }
   const turnOf = ({ part, waits, under }) =>
-      waits?.on === "you" ? "you" : part === "tonight" && !away && !isNight(now) ? "tonight" : under ? "later" : "next",
+      waits?.on === "you" ? "you" : part === "tonight" && !away && !isNight(now) ? "tonight" : under ? "then" : "next",
     rows = queued.map((line) => {
       const { id, says, under, why } = line;
       return {
@@ -189,7 +189,7 @@ export function planned({ lines, took, at: written, away = false, held = false }
     ...rows.filter(({ turn }) => turn === "you"),
     ...live.toSorted((a, b) => (a.to ?? 0) - (b.to ?? 0)),
     // HQ's own order where none of them can start.
-    ...["next", "later", "tonight"].flatMap((turn) =>
+    ...["next", "then", "tonight"].flatMap((turn) =>
       rows
         .filter((row) => row.turn === turn)
         .toSorted((a, b) => (a.from ?? Number.MAX_VALUE) - (b.from ?? Number.MAX_VALUE)),
@@ -207,5 +207,5 @@ function eveningAfter(t) {
 
 export const underSays = (size) => `under ${size === 60 ? "an hour" : `${size / 60} hours`}`;
 export const sizeSays = (size) => `usually ${underSays(size)}`;
-// The word a row leads with.
-export const TURNS = { you: "waits", now: "now", next: "next", later: "later", tonight: "tonight" };
+// The word a row leads with. "later" is for what comes after the day (`planOn` in tc-docs/today-front.js).
+export const TURNS = { you: "waits", now: "now", next: "next", then: "then", tonight: "tonight", later: "later" };

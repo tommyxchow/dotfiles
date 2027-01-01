@@ -1,5 +1,5 @@
 // What's planned, in one list that HQ works from and you read: plugins/tc/skills/hq/schedule.mjs keeps it in ~/.local/state/hq/schedule.json, Today
-// draws it (tc-docs/today-front.js), and the Roadmap's lists are written from it. It reads nothing and calls nothing of Herdr's.
+// draws it (tc-docs/today-front.js). It reads nothing and calls nothing of Herdr's.
 //
 // It has two kinds of line, as anyone's calendar does. Work has a place in an order and no time of its own: what comes before what is worked out for
 // the list on Today (plan-order.js), from how long such work took, and is never written down here.
@@ -18,9 +18,11 @@ export const PARTS = ["today", "tonight", "later"],
   NAMES = { today: "Rest of today", tonight: "Tonight", later: "Later" },
   WAITS = ["you", "job", "else"];
 const HOUR = 60,
+  DAY_ENDS = (24 + STARTS) * HOUR, // In minutes from its midnight.
   EVENING = 18, // From when tonight's work leads and may start.
   KEPT = 40, // How many finished lines stay.
-  SHOWN = 5; // Of one part in the text of Today.
+  SHOWN = 5, // Of one part in the text of Today, line by line,
+  SOON = 3; // and of what's for later, since the page is about today.
 // Workers at once, however free the computer looks, but for one that goes ahead: fewer while Tommy is at it, so his window stays quick. Eleven ran at 1:58am 12/31, one's tests took
 // 11 GB, and HQ's own jobs were killed. And four, since in the week to 12/31 more at once put no more live (docs/decisions.md, the two lanes).
 export const AT_ONCE = { here: 4, away: 7 };
@@ -188,12 +190,22 @@ const timed = ({ lines }, now) =>
     .map((line) => ({ ...line, at: timeOf(line, now) }))
     .toSorted((a, b) => a.at - b.at);
 
-// What Today is told: { today, tonight, more }, each line { id, says, under, yours }, and `more` how many only the Roadmap has.
-export function comingOf(its, { now, away = false }) {
+// What's for later: what waits on you, then what has a time past the day that starts at `midnight`, and then the rest in HQ's order. What comes every day
+// is on each day's own chart.
+const laterOf = (its, { now, midnight }) => {
+  const some = inOrder(its.lines, "later"),
+    isYours = ({ waits }) => waits?.on === "you",
+    dated = timed(its, now).filter(
+      ({ at, every, own }) => at > now && !every && !own && minutesFrom(midnight, at) >= DAY_ENDS,
+    );
+  return [...some.filter(isYours), ...dated, ...some.filter((line) => !isYours(line))];
+};
+// What the text of Today is told: { today, tonight, later }, each { lines, rest } with a line { id, says, under, yours } and `rest` what only has its words
+// there. Or null with nothing planned.
+export function comingOf(its, { now, midnight }) {
   const { lines } = its,
-    all = Object.fromEntries(PARTS.map((part) => [part, inOrder(lines, part)])),
     told = (line) => {
-      const under = underOf(line, lines);
+      const under = isTimed(line) ? whenSays(line, now) : underOf(line, lines);
       return {
         id: line.name,
         says: line.says,
@@ -201,17 +213,24 @@ export function comingOf(its, { now, away = false }) {
         ...(line.waits?.on === "you" && { yours: true }),
       };
     },
-    [today, tonight] = PARTS.map((part) => all[part].slice(0, SHOWN).map(told)),
-    more = PARTS.reduce((sum, part) => sum + all[part].length, 0) - today.length - tonight.length;
-  return today.length || tonight.length || more ? { today, tonight, more, ...(away && { away }) } : null;
+    partOf = (some, least) => {
+      const most = some.length === least + 1 ? some.length : least; // Saying that there's one more takes the line it would have.
+      return { lines: some.slice(0, most).map(told), rest: some.slice(most).map(({ says }) => says) };
+    },
+    later = laterOf(its, { now, midnight }),
+    [today, tonight] = ["today", "tonight"].map((part) => inOrder(lines, part));
+  return today.length || tonight.length || later.length
+    ? { today: partOf(today, SHOWN), tonight: partOf(tonight, SHOWN), later: partOf(later, SOON) }
+    : null;
 }
-// The same for the list under its chart (plan-order.js), in HQ's order and with what has begun: { lines, later, away, held, took }, each line { id, says, part, waits, under,
-// why, kind, hand, alone, ahead, screen, started }, with `hand` for one that HQ starts itself. `later` is how many only the Roadmap has, `held` while no new work starts, and `took` what such work took (`tookIn`).
+// The same for the list under its chart (plan-order.js), in HQ's order and with what has begun: { lines, afterwards, away, held, took }, each line { id, says, part, waits, under,
+// why, kind, hand, alone, ahead, screen, started }, with `hand` for one that HQ starts itself. `afterwards` has what's for later and what has a date, each { id, says, at, under, why }, `held` while no new work starts, and `took` what such work took (`tookIn`).
 const ON_CHART = 40; // More than a night's work.
 export function workOf({ lines }, { took, away = false, held = false }) {
   const some = lines.filter((line) => !isTimed(line) && (line.started || line.part !== "later")),
     // What runs is always told, or what can't start beside it would seem free to.
     shown = some.toSorted((a, b) => Number(Boolean(b.started)) - Number(Boolean(a.started))).slice(0, ON_CHART),
+    shownNot = some.filter((line) => !shown.includes(line)),
     isLeft = new Set(lines.filter((line) => !shown.includes(line)).map(({ name }) => name)),
     // Which repo it is stays out of the page.
     screens = [...new Set(lines.map(screenOf))].filter((one) => one && one !== "any");
@@ -238,7 +257,22 @@ export function workOf({ lines }, { took, away = false, held = false }) {
         ...(started && { started }),
       };
     }),
-    later: lines.filter((line) => isQueued(line) && line.part === "later").length + Math.max(0, some.length - ON_CHART),
+    // The page itself leaves out what's over by then, or still to come on its own day.
+    afterwards: [
+      ...inOrder(lines, "later"),
+      ...lines.filter((line) => isTimed(line) && !line.every && !line.own),
+      ...shownNot,
+    ].map((line) => {
+      const under = isTimed(line) ? "" : waitSays(line, lines);
+      return {
+        id: line.name,
+        says: line.says,
+        ...(isTimed(line) && { at: line.at }),
+        ...(line.waits?.on === "you" && { yours: true }),
+        ...(under && { under }),
+        ...(line.why && { why: line.why }),
+      };
+    }),
     took,
     ...(away && { away }),
     ...(held && { held }),
@@ -248,49 +282,14 @@ export function workOf({ lines }, { took, away = false, held = false }) {
 export const kindOf = (model, effort) => `${/opus|sonnet|haiku|fable/.exec(model ?? "")?.[0] ?? "other"} ${effort}`;
 // The appointments still ahead on the page's day, for its chart, which goes on to where that day ends.
 export function aheadOf(its, { now, midnight }) {
-  const until = (24 + STARTS) * HOUR;
   return timed(its, now)
     .filter(({ at, own }) => at > now && !own)
     .map(({ at, says, name }) => ({ at: minutesFrom(midnight, at), says, id: name }))
-    .filter(({ at }) => at < until);
+    .filter(({ at }) => at < DAY_ENDS);
 }
 
-// The lists of the Roadmap, each between its two comments, which no reader shows: `<!-- schedule work -->` and `<!-- schedule times -->`, each closed by
-// `<!-- schedule end -->`. HQ writes all the words around them. It gives the text back as it was where neither is there.
-// Each comment is on a line of its own and no other of them is between a pair, or one whose end was lost would take HQ's words with it.
-const BLOCK =
-  /^(<!-- schedule (work|times) -->)[ \t]*\r?\n(?:(?!<!-- schedule )[^])*?^(<!-- schedule end -->)[ \t]*$/gm;
-export function roadmapWith(text, its, now) {
-  return text.replace(BLOCK, (_all, open, what, shut) => {
-    const body = what === "work" ? workText(its) : timesText(its, now);
-    return `${open}\n\n${body}\n\n${shut}`;
-  });
-}
-const cell = (words) => words.replace(/\s+/g, " ").replaceAll("|", "\\|");
-function workText({ lines }) {
-  const parts = PARTS.map((part) => [part, inOrder(lines, part)]).filter(([, some]) => some.length);
-  return (
-    parts
-      .map(([part, some]) => {
-        const items = some.map((line, i) => {
-          const under = underOf(line, lines);
-          return `${i + 1}. ${cell(line.says)}${under ? `. *${cell(under)}*` : ""}`;
-        });
-        return `**${NAMES[part]}**\n\n${items.join("\n")}`;
-      })
-      .join("\n\n") || "Nothing is waiting to start."
-  );
-}
-function timesText(its, now) {
-  const some = timed(its, now).filter(({ at, own }) => at > now && !own);
-  if (!some.length) return "Nothing has a set time.";
-  return [
-    "| Time | What |",
-    "|---|---|",
-    ...some.map((one) => `| **${whenSays(one, now)}** | ${cell(one.says)} |`),
-  ].join("\n");
-}
 // "5pm", "Tomorrow, 1:18am", or the day.
+/** @param {{ at: number, every?: string }} line */
 export function whenSays({ at, every }, now) {
   const time = clock(at).replace(":00", "");
   if (every === "day") return `Every day, ${time}`;

@@ -12,7 +12,6 @@ import {
   dropped,
   finished,
   nextUp,
-  roadmapWith,
   scheduleIn,
   timeOf,
   waitSays,
@@ -195,7 +194,7 @@ test("over random days each line starts once, and none is lost", () => {
   }
 });
 
-test("Today has what waits on you first, five lines of each part, and counts the rest", () => {
+test("Today has what waits on you first and five lines of each part, and names the rest", () => {
   const many = Array.from({ length: 7 }, (_, i) => work(`job-${i}`)),
     its = list(
       ...many,
@@ -204,19 +203,64 @@ test("Today has what waits on you first, five lines of each part, and counts the
       work("someday", { part: "later" }),
       { name: "check", says: "The Mac checks run", at: at(17) },
     ),
-    told = comingOf(its, { now: at(15) });
-  assert.deepEqual(told.today[0], { id: "place", says: "Do place", under: "Waits on you: pick one", yours: true });
+    now = { now: at(15), midnight: at(0) },
+    told = comingOf(its, now);
+  assert.deepEqual(told.today.lines[0], {
+    id: "place",
+    says: "Do place",
+    under: "Waits on you: pick one",
+    yours: true,
+  });
   const under = (on, says) => waitSays({ waits: { on, says } }, []);
   assert.equal(under("else", "The backup fix to land"), "Waits for the backup fix to land");
   assert.equal(under("else", "Everything else tonight"), "Waits for everything else tonight");
   assert.equal(under("job", "Your last look"), "After your last look");
   for (const name of ["Chrome's next release", "Today's final polish", "CI on main", "A/B numbers"])
     assert.equal(under("job", name), `After ${name}`, "a name keeps its capital");
-  assert.equal(told.today.length, 5);
-  assert.deepEqual(told.tonight, [{ id: "pins", says: "Do pins", under: "After “Do job-0”. Comments come first." }]);
-  assert.equal(told.more, 4);
-  assert.equal(comingOf(begun(its, "place", at(15)), { now: at(15) }).today[0].id, "job-0", "begun is under way");
-  assert.equal(comingOf(EMPTY, { now: at(15) }), null);
+  assert.equal(told.today.lines.length, 5);
+  assert.deepEqual(told.tonight.lines, [
+    { id: "pins", says: "Do pins", under: "After “Do job-0”. Comments come first." },
+  ]);
+  assert.deepEqual(told.today.rest, ["Do job-4", "Do job-5", "Do job-6"]);
+  assert.deepEqual(told.later, { lines: [{ id: "someday", says: "Do someday" }], rest: [] });
+  assert.equal(comingOf(begun(its, "place", at(15)), now).today.lines[0].id, "job-0", "begun is under way");
+  assert.equal(comingOf(EMPTY, now), null);
+});
+
+test("what's for later is what waits on you, then what has a date, then the rest, and nothing that's on the day's own chart", () => {
+  const its = list(
+      work("french", { part: "later" }),
+      work("soil", { part: "later" }),
+      work("fonts", { part: "later", waits: { on: "you" } }),
+      { name: "plans", says: "Both plans end", at: at(11, 7, 30) },
+      { name: "week", says: "The week starts over", at: at(21, 0, 24) },
+      { name: "mac", says: "The Mac checks run", at: at(17) },
+      { name: "sweep", says: "Old files clear", at: at(1, 18), every: "day" },
+      { name: "over", says: "It was due", at: at(9) },
+      { name: "pace", says: "PRIVATE", at: at(9, 0, 26), own: true },
+    ),
+    { later } = comingOf(its, { now: at(15), midnight: at(0) });
+  assert.deepEqual(later, {
+    lines: [
+      { id: "fonts", says: "Do fonts", under: "Waits on you", yours: true },
+      { id: "week", says: "The week starts over", under: "Thursday, December 24, 9pm" },
+      { id: "plans", says: "Both plans end", under: "Wednesday, December 30, 11:07am" },
+    ],
+    rest: ["Do french", "Do soil"],
+  });
+  assert.deepEqual(
+    workOf(its, {}).afterwards.map(({ id, at }) => [id, at]),
+    [
+      ["fonts", undefined],
+      ["french", undefined],
+      ["soil", undefined],
+      ["plans", at(11, 7, 30)],
+      ["week", at(21, 0, 24)],
+      ["mac", at(17)],
+      ["over", at(9)],
+    ],
+    "the page leaves out by itself what's over or on its chart",
+  );
 });
 
 test("an appointment stands at its time until then, and a daily one at its next", () => {
@@ -234,37 +278,9 @@ test("an appointment stands at its time until then, and a daily one at its next"
   assert.equal(timeOf(its.lines[3], at(15)), at(12), "a single one that's over stays, so it can be seen as missed");
 });
 
-test("the Roadmap's lists are written between their comments and nothing else is touched", () => {
-  const its = list(
-      work("cart", { says: "A | B" }),
-      work("tax", { part: "later", waits: { on: "you" } }),
-      { name: "mac", says: "The Mac checks run", at: at(17) },
-      { name: "plans", says: "Both plans end", at: at(11, 7, 30) },
-    ),
-    page =
-      "# Roadmap\n\nMine.\n\n<!-- schedule work -->\nold\n<!-- schedule end -->\n\nAlso mine.\n\n<!-- schedule times -->\n<!-- schedule end -->\n",
-    once = roadmapWith(page, its, at(15));
-  assert.equal(
-    once,
-    "# Roadmap\n\nMine.\n\n<!-- schedule work -->\n\n**Rest of today**\n\n1. A \\| B\n\n**Later**\n\n1. Do tax. *Waits on you*\n\n<!-- schedule end -->\n\nAlso mine.\n\n" +
-      "<!-- schedule times -->\n\n| Time | What |\n|---|---|\n| **5pm** | The Mac checks run |\n| **Wednesday, December 30, 11:07am** | Both plans end |\n\n<!-- schedule end -->\n",
-  );
-  assert.equal(roadmapWith(once, its, at(15)), once);
-  assert.equal(roadmapWith("# No list\n", its, at(15)), "# No list\n");
-  // Only a whole pair, each on a line of its own, is ours: an end that's gone would take what HQ wrote with it.
-  for (const text of [
-    "<!-- schedule work -->\nMine.\n\n<!-- schedule times -->\n<!-- schedule end -->\n",
-    "The list is between `<!-- schedule work -->` and its end.\n\nMine.\n\n<!-- schedule times -->\n<!-- schedule end -->\n",
-  ])
-    assert.match(roadmapWith(text, its, at(15)), /Mine\.\n\n<!-- schedule times -->\n\n\| Time/);
-  assert.equal(finished(its, "cart", at(16)).done[0].says, "A | B");
-});
-
 // Anyone can read a page, and a line's end or a wait on it once let a name out.
 test("over random changes, what only HQ has to know of never reaches a page", () => {
-  const roadmap = ["work", "times"].map((what) => `<!-- schedule ${what} -->\n<!-- schedule end -->`).join("\n\n"),
-    now = at(12);
-  assert.match(roadmapWith(roadmap, list(work("cart")), now), /Do cart/, "the blocks are the Roadmap's own");
+  const now = at(12);
   let waited = 0;
   for (let seed = 1; seed <= 100; seed++) {
     let n = seed,
@@ -288,9 +304,8 @@ test("over random changes, what only HQ has to know of never reaches a page", ()
       waited += its.lines.filter(({ waits }) => waits?.job.startsWith("secret")).length;
       const told = [
         workOf(its, { took: {} }),
-        comingOf(its, { now }),
+        comingOf(its, { now, midnight: at(0, 0, 21) }),
         aheadOf(its, { now, midnight: at(0, 0, 23) }),
-        roadmapWith(roadmap, its, now),
       ];
       assert.doesNotMatch(JSON.stringify(told), /secret|PRIVATE/, `seed ${seed}, step ${step}`);
     }

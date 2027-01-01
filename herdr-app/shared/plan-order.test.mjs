@@ -76,9 +76,9 @@ test("what waits on you is first, and what comes after it or after something for
     [
       ["you", "you"],
       ["free", "next"],
-      ["after-you", "later"],
-      ["after-later", "later"],
-      ["else", "later"],
+      ["after-you", "then"],
+      ["after-later", "then"],
+      ["else", "then"],
     ],
   );
   assert.equal(rows[0].under, "Waits on you: pick one");
@@ -94,7 +94,7 @@ test("a follow-up with the name of a worker that runs is next, after that one", 
     [
       ["now", "Fix the nav", now],
       ["next", "Do nav", now + 40 * MINUTE],
-      ["later", "Do after", now + 100 * MINUTE],
+      ["then", "Do after", now + 100 * MINUTE],
     ],
   );
   assert.equal(new Set(rows.map(({ id }) => id)).size, 3);
@@ -228,9 +228,9 @@ test("how long work takes comes from the last jobs like it, and none is said whi
 test("the night's work is for tonight until it's evening, and then it's next like any other", () => {
   const lines = [line("night", { part: "tonight" }), line("day"), line("then", { waits: { on: "job", job: "day" } })],
     turns = (now, more) => rowsOf(lines, [], now, more).map(({ id, turn }) => `${id} ${turn}`);
-  assert.deepEqual(turns(at(13)), ["day next", "then later", "night tonight"]);
-  assert.deepEqual(turns(at(19)).toSorted(), ["day next", "night next", "then later"]);
-  assert.deepEqual(turns(at(13), { away: true }).toSorted(), ["day next", "night next", "then later"]);
+  assert.deepEqual(turns(at(13)), ["day next", "then then", "night tonight"]);
+  assert.deepEqual(turns(at(19)).toSorted(), ["day next", "night next", "then then"]);
+  assert.deepEqual(turns(at(13), { away: true }).toSorted(), ["day next", "night next", "then then"]);
 });
 
 test("a size is said only while it holds for 8 such jobs in 10", () => {

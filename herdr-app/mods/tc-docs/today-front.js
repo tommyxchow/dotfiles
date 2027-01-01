@@ -38,6 +38,7 @@ import { curly } from "./shared/quotes.js";
 import { tipOn } from "./shared/tip.js";
 import { biggestOf, clearOf } from "./shared/recap.js";
 import { isBegun, planned, sizeSays } from "./shared/plan-order.js";
+import { whenSays } from "./shared/schedule.js";
 import { terminals } from "./shared/one-read.js";
 import { called, isHq } from "./shared/session-name.js";
 import { nameOf } from "./shared/steps.js";
@@ -303,10 +304,10 @@ export function nextOf({ plan, planned }, phase, body, way) {
   );
   return items.length ? { name: "Up next", items: items.slice(0, NEXT) } : null;
 }
-// The Roadmap, at the heading HQ's own list stands under. Without that heading the doc opens at its top.
-const plannedIn = (roadmap) => `${roadmap}#${"The rest of today and tonight".toLowerCase().replaceAll(" ", "-")}`,
-  AT_WORK = 8, // Rows for what runs now,
-  AHEAD_ROWS = 7; // and for what comes after it, which is what anybody reads of it. The Roadmap has them all.
+const AT_WORK = 8, // Rows for what runs now,
+  AHEAD_ROWS = 7, // for what comes after it, which is what anybody reads of it,
+  LATER_ROWS = 3, // and for what comes after the day. The rest is a press away.
+  DAY_ENDS = (24 + STARTS) * 60; // In minutes from its midnight.
 // What the plan goes by of the sessions that are up: whether HQ is one, which of those at work it didn't start and so stand `apart` from its places, and
 // which that the plan names are `there`, at work or not.
 function sessionsOf({ planned: work }, way) {
@@ -321,9 +322,21 @@ function sessionsOf({ planned: work }, way) {
     there: [...new Set(named)].filter((name) => isUp.has(name)),
   };
 }
-// What's next, under the chart, as { rows, more, note }, or null on a page with none. A row is one of plan-order.js, with `more` as the line over the chart
-// while the pointer is on it. `more` of it all is how many only the Roadmap has, and `size` how long each of what's next takes where that's the same for
-// all, so it's said once and not at the end of every row.
+// What comes after the page's day, as rows: what waits on you, then what has a date, by that, then the rest in HQ's order.
+function laterRows({ afterwards = [] }, midnight, now) {
+  const some = afterwards
+      .filter(({ at }) => at === undefined || (at > now && minutesFrom(midnight, at) >= DAY_ENDS))
+      .map(({ id, says, at, yours, under, why }) => {
+        const row = { id, says, turn: "later", yours, under, why, ...(at && { when: whenSays({ at }, now) }) };
+        return { ...row, at, more: moreOn(row) };
+      }),
+    yours = some.filter((one) => one.yours),
+    dated = some.filter(({ at }) => at !== undefined).toSorted((a, b) => a.at - b.at);
+  return [...yours, ...dated, ...some.filter((one) => !yours.includes(one) && !dated.includes(one))];
+}
+// What's next, under the chart, as { rows, all, more, note }, or null on a page with none. A row is one of plan-order.js, with `more` as the line over the chart
+// while the pointer is on it. `all` has every row and `more` of it all says how many `rows` leaves out, which are always the last ones. `size` is how long
+// each of what's next takes where that's the same for all, so it's said once and not at the end of every row.
 export function planOn(
   { planned: kept, hours },
   phase,
@@ -334,36 +347,44 @@ export function planOn(
   // Who's at work is always here, also with no schedule. The morning after, the page is still the day before's until today's is written, and nothing in
   // that is ahead any more.
   const isOver = (hours?.began ?? midnight) !== midnight,
-    work = kept && !isOver ? kept : { lines: [], later: 0, took: null },
+    work = kept && !isOver ? kept : { lines: [], took: null },
     isOff = !hasHq && work.lines.some(({ started }) => !started);
-  const all = planned(
+  const each = planned(
       { ...work, at, held: work.held || !hasHq },
       way.map(({ id, title, born }) => ({ id, says: title, since: born, isApart: apart.includes(id) })),
       now,
       new Set(there),
-    )
-      // What would only start once this page's day is over is for tomorrow's.
-      .filter(
-        ({ turn, from }) => turn === "now" || from === undefined || minutesFrom(midnight, from) < (24 + STARTS) * 60,
-      )
-      .map((row) => ({ ...row, more: moreOn(row) })),
-    running = all.filter(({ turn }) => turn === "now"),
-    yours = all.filter(({ turn }) => turn === "you"), // Always there.
-    rest = all.filter(({ turn }) => turn !== "now" && turn !== "you").slice(0, Math.max(1, AHEAD_ROWS - yours.length)),
-    size = rest.length > 1 && rest.every((one) => one.size === rest[0].size) ? rest[0].size : undefined,
-    rows = [
+    ).map((row) => ({ ...row, more: moreOn(row) })),
+    // It would only start once this page's day is over.
+    isPast = ({ turn, from }) => turn !== "now" && turn !== "you" && minutesFrom(midnight, from ?? 0) >= DAY_ENDS,
+    running = each.filter(({ turn }) => turn === "now"),
+    yours = each.filter(({ turn }) => turn === "you"), // Always there.
+    ahead = each.filter((row) => row.turn !== "now" && row.turn !== "you" && !isPast(row)),
+    later = [
+      ...each.filter(isPast).map((row) => ({ ...row, turn: "later", size: undefined })),
+      ...laterRows(kept ?? {}, midnight, now),
+    ],
+    size = ahead.length > 1 && ahead.every((one) => one.size === ahead[0].size) ? ahead[0].size : undefined,
+    first = [
       ...yours,
       ...(running.length > AT_WORK
         ? [...running.slice(0, AT_WORK - 1), alsoRunning(running.slice(AT_WORK - 1))]
         : running),
-      ...rest.map((one) => (size ? { ...one, size: undefined } : one)),
     ],
-    isSeen = new Set([...running, ...yours, ...rest].map(({ id }) => id));
+    rest = [...ahead.map((one) => (size ? { ...one, size: undefined } : one)), ...later],
+    fits = Math.max(1, AHEAD_ROWS - yours.length),
+    // What's left out is always the end of the list, so a press only adds under what you've read.
+    most = ahead.length > fits ? fits : ahead.length + LATER_ROWS,
+    shown = rest.length - most > 1 ? most : rest.length, // A press for one row would take the place of that row.
+    all = [...first, ...rest],
+    rows = all.slice(0, first.length + shown);
   return rows.length
     ? {
         rows,
+        all,
         ...(size && { size }),
-        more: work.later + work.lines.filter(({ id, started }) => !started && !isSeen.has(id)).length,
+        more: rest.length - shown,
+        later: shown < ahead.length ? later.length : 0, // None of those is in sight, so the way to them says so.
         note: isOff
           ? "HQ is off, so nothing new starts."
           : work.held
@@ -372,6 +393,7 @@ export function planOn(
       }
     : null;
 }
+const moreSays = ({ more, later }) => `Show ${more - later} more${later ? ` and ${later} for later` : ""}`;
 // Those that have no row of their own as one.
 const alsoRunning = (left) => ({
   id: "also-running",
@@ -385,8 +407,9 @@ const alsoRunning = (left) => ({
     .join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}`,
 });
 // What a row has no room for.
-const moreOn = ({ turn, since, size, under, why }) =>
-  (turn === "now" ? [since && `Began at ${clock(since)}`, size && capital(sizeSays(size))] : [under, why])
+/** @param {{ turn: string, since?: number, size?: number, when?: string, under?: string, why?: string }} row */
+const moreOn = ({ turn, since, size, when, under, why }) =>
+  (turn === "now" ? [since && `Began at ${clock(since)}`, size && capital(sizeSays(size))] : [when, under, why])
     .filter(Boolean)
     .map((one) => `${one.replace(/\.$/, "")}.`)
     .join(" ");
@@ -409,6 +432,7 @@ export class TodayFront {
     this.touched = 0;
     this.live = null;
     this.at = null; // A part of the day it's shown at whatever the hour.
+    this.isOpen = false; // Whether the list under the chart shows all that's planned.
     this.linked = null; // The page a link went to a part of, by its key and its title, which has the day.
   }
   // Someone pressed something or scrolled, so they're at it.
@@ -581,7 +605,7 @@ export class TodayFront {
     return news;
   }
 
-  // `on` is the page's own: { width, height, y, zoom, goes, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
+  // `on` is the page's own: { width, height, y, zoom, goes, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay,
   // checked, again, decided, cx }, with what's true right now (`liveOn`). A recap of any days has `parts(this, on)`, more of them for after its cards
   // (range-front.js), `corner`, what stands at the end of its first line, `ends(this, on)`, what ends the words under its headline, and `keep`, the margin
   // at its right for the way back to the top.
@@ -619,7 +643,7 @@ export class TodayFront {
       // Somebody at work makes it no day with news yet, so it still says where you left off.
       hasNews =
         liveIn(hours) + hours.wrong.length + hours.ahead.length > 0 ||
-        Boolean(plan?.rows.some(({ turn }) => turn !== "now")),
+        Boolean(plan?.rows.some(({ turn }) => turn !== "now" && turn !== "later")),
       hasChart = hasNews || Boolean(plan),
       isEmpty =
         !hasNews &&
@@ -685,14 +709,6 @@ export class TodayFront {
       decided.length > 0 && { id: "decided", guess: 60 + 44 * decided.length, el: () => this.decided(its, decided) },
       ...(on.parts?.(this, its) ?? []),
       lists.length > 0 && { id: "lists", guess: 130, el: () => this.lists(its, lists) },
-      !welcome &&
-        !isPast &&
-        on.roadmap &&
-        !plan && {
-          id: "end",
-          guess: 32,
-          el: () => this.toRoadmap(its, front.planned?.later ?? 0),
-        },
     ]
       .filter(Boolean)
       .map((one, i) => ({ pictures: [], ...one, gap: i ? (one.gap ?? PART) : 0 }));
@@ -973,8 +989,9 @@ export class TodayFront {
           : [],
       );
   }
-  hours(on, { hours, cards, midnight }, plan) {
-    const { t, room, phase, doc, activity, story, head, roadmap, follow, way, home, goes } = on,
+  hours(on, { hours, cards, midnight }, kept) {
+    const plan = kept && { ...kept, rows: this.isOpen ? kept.all : kept.rows },
+      { t, room, phase, doc, activity, story, head, follow, way, home, goes } = on,
       over = this.pointed.over === CHART ? this.pointed.at : null,
       isOver = phase === "past" || (hours.began ?? midnight) !== midnight, // Or it's from the day before, and today's isn't written yet.
       its = {
@@ -990,9 +1007,10 @@ export class TodayFront {
         // Live, while the rows themselves hold still under your eyes.
         way: new Map(way.map((one) => [one.id, one])),
         goTo: ({ who, turn }, cx) => {
-          const link = turn === "now" ? way.find((one) => one.id === who)?.link : roadmap && plannedIn(roadmap);
+          if (turn !== "now") return; // It has begun nowhere yet.
+          const link = way.find((one) => one.id === who)?.link;
           if (link) follow(link, doc)(cx);
-          else if (turn === "now") home(cx);
+          else home(cx);
         },
         point: (column, cx) =>
           column === null ? this.pointed.leave(this.pointed.at, cx, CHART) : this.pointed.to(column, cx, CHART),
@@ -1007,7 +1025,17 @@ export class TodayFront {
           .child(chartSays(t, its)),
       )
       .child(dayChart(t, its))
-      .children(plan && roadmap ? [this.toRoadmap(on, plan.more)] : []);
+      .children(
+        kept?.more
+          ? [
+              beyond("front-later", this.isOpen ? "Show fewer" : moreSays(kept), t, (cx) => {
+                this.isOpen = !this.isOpen;
+                this.pointed.leave(this.pointed.at, cx, CHART);
+                cx.notify();
+              }).self_start(),
+            ]
+          : [],
+      );
   }
 
   // ---- the cards
@@ -1346,15 +1374,6 @@ export class TodayFront {
           .on_click((_e, cx) => goes(cx))
           .children(this.stop(on, key, one.title ?? one.says, goes))
       : el;
-  }
-  // Where to go on from here, and how much of what's planned is only there.
-  toRoadmap({ t, doc, roadmap, follow }, more) {
-    return beyond(
-      "front-roadmap",
-      more ? `${more} more on the roadmap` : "See what comes later on the roadmap",
-      t,
-      follow(plannedIn(roadmap), doc),
-    ).self_start();
   }
   // Under the page as plain text, the way back. Each is read from its top (`toTop`), as they're of other lengths.
   // Where something else brought the text, like a find, that has its own way back.

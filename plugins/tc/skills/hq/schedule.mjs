@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// HQ's own calendar, and the one list of what's planned: ~/.local/state/hq/schedule.json. Today shows it, the Roadmap's lists are written from it, and
-// `run` starts its work, so nothing about what's next is written twice. What's in it and how it's told is in herdr-app/shared/schedule.js.
+// HQ's own calendar, and the one list of what's planned: ~/.local/state/hq/schedule.json. Today shows it and `run` starts its
+// work, so nothing about what's next is written twice. What's in it and how it's told is in herdr-app/shared/schedule.js.
 //
 //   schedule.mjs                             the whole list, what starts next, and what needs a look
 //   schedule.mjs add <name> "<what they get>" [where] [waits] [--start <brief> <effort> <model> -- <start-worker.sh options>]
@@ -22,7 +22,7 @@
 // where:  --today (the default) | --tonight | --later, and --first or --before <name>
 // waits:  --waits-you ["<for what>"] | --waits-job <name> ["<said as>"] | --waits-for "<what>" | --free
 // time:   5pm, 1:18am (the next one there is), "tomorrow 9am", "2027-01-23 11:07am"
-// --own keeps an appointment off Today and the Roadmap, for one only HQ has to know of. --why goes once the line starts.
+// --own keeps an appointment off Today, for one only HQ has to know of. --why goes once the line starts.
 import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -37,7 +37,6 @@ const here = path.dirname(fileURLToPath(import.meta.url)),
   home = process.env.HOME || os.homedir(),
   state = path.join(home, ".local/state/hq"),
   FILE = path.join(state, "schedule.json"),
-  ROADMAP = path.join(home, "docs/roadmap/plan.md"),
   // By its whole path, since a plain "bash" can be the one of Windows' own Linux.
   BASH = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
   LOOKS = 60_000,
@@ -82,23 +81,9 @@ async function write(change) {
       throw new Error("that would leave a line with no words, so nothing was changed");
     fs.writeFileSync(`${FILE}.new`, `${JSON.stringify(its, null, 1)}\n`);
     replaceFile(`${FILE}.new`, FILE);
-    toRoadmap(its); // Still in its turn, so an older list never goes over a newer one.
   } finally {
     letGo();
   }
-}
-// The Roadmap's lists, where it has the comments they go between.
-function toRoadmap(its) {
-  let text;
-  try {
-    text = fs.readFileSync(ROADMAP, "utf8");
-  } catch {
-    return;
-  }
-  const next = list.roadmapWith(text, its, Date.now());
-  if (next === text) return;
-  fs.writeFileSync(`${ROADMAP}.new`, next);
-  replaceFile(`${ROADMAP}.new`, ROADMAP);
 }
 const toToday = () =>
   new Promise((done) =>

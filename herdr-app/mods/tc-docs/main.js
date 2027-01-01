@@ -191,7 +191,7 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
-import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isRange, isToday } from "./shared/docs-page.js";
+import { DOC_LIST, PLANS, TODAY, asksNow, isEarlierDay, isRange, isToday } from "./shared/docs-page.js";
 import { TodayFront, columnOf, lineOf, liveOn } from "./today-front.js";
 import { copyRange, openSays, rangeParts } from "./range-front.js";
 import { TodayPage } from "./today-page.js";
@@ -11457,7 +11457,6 @@ export default class Docs extends View {
         else this.toMade(one)?.go(cx);
       },
       whole: (one) => (one.entry ? this.toDecided(this.decidedIn(one.entry, one.asks)) : this.toMade(one)),
-      roadmap: isToday(doc) && this.doc(ROADMAP) ? "../roadmap/plan.md" : null,
     });
     return v_flex()
       .id(`page-${doc.key}|front|${LOADED}`)

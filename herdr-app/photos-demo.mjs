@@ -1146,13 +1146,6 @@ else if (first.startsWith("today-")) {
     const file = join(state, "docs/today/plan.md");
     writeFileSync(file, pageText);
     utimesSync(file, updated, updated);
-    if (DAY_SCENES.includes(first.slice(6))) {
-      mkdirSync(join(state, "docs/roadmap"), { recursive: true });
-      writeFileSync(
-        join(state, "docs/roadmap/plan.md"),
-        `# What comes next in the shop\n\nVerdict: good, nothing for you\n\n## Where it stands\n\n${"The shop gets its spring look first, and every page after it.\n\n".repeat(12)}## The rest of today and tonight\n\n1. Plants that don't travel well say so before you pay\n2. The search finds a plant by its old name\n`,
-      );
-    }
   } else process.stdout.write(pageText);
 } else {
   build(first);

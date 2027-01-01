@@ -45,6 +45,7 @@ const LANE = 28,
   STEP_SAYS = 440, // From how much room for the words of a row what it's at is said beside its steps.
   WORDS = 520, // As little room as the words of a row get with the rest beside them.
   SMALL_ROW = 24, // How long each of them takes, said once under them all.
+  SPLIT = 10, // Between that and what's for later.
   OVER_PLAN = 14, // The list starts this far under the hours.
   EVERY = 6; // Hours between two that are named.
 const set = (words) => pretty(curly(words));
@@ -209,8 +210,14 @@ export function dayChart(
     planTop = isBare ? 0 : foot + rows * LABEL + OVER_PLAN,
     isNarrow = room - name < WORDS,
     talls = planRows.map((row) => (isNarrow && hasMore(row, way.get(row.who)) ? STACKED : ROW)),
-    tops = talls.map((_, i) => talls.slice(0, i).reduce((sum, tall) => sum + tall, planTop)),
-    planEnd = planTop + talls.reduce((sum, tall) => sum + tall, 0),
+    // How long each takes is said under those it's true of, and what's for later comes after that.
+    sized = plan?.size ? planRows.findLastIndex(({ turn }) => turn !== "later") : -1,
+    sizeRoom = sized >= 0 ? SMALL_ROW : 0,
+    splits = sized >= 0 && sized < planRows.length - 1 ? SPLIT : 0,
+    tops = talls.map((_, i) =>
+      talls.slice(0, i).reduce((sum, tall) => sum + tall, planTop + (i > sized ? sizeRoom + splits : 0)),
+    ),
+    planEnd = (tops.at(-1) ?? planTop) + (talls.at(-1) ?? 0),
     planned = planRows.map((row, i) =>
       planRow(t, row, {
         top: tops[i],
@@ -219,7 +226,7 @@ export function dayChart(
         room,
         isStacked: talls[i] === STACKED,
         isOver: over === PLAN + row.id,
-        isLast: i === planRows.length - 1,
+        isLast: i === planRows.length - 1 || i === sized,
         endsPart: row.turn !== planRows[i + 1]?.turn,
         at: way.get(row.who),
         isSame: i > 0 && row.turn === planRows[i - 1].turn, // Said once for those that share it, as a calendar does.
@@ -234,7 +241,7 @@ export function dayChart(
       if (number >= 0) return pinId(pinned[number].number);
       if (planRows.length && y >= planTop) {
         const row = tops.findLastIndex((one) => y >= one);
-        return y < planEnd ? PLAN + planRows[row].id : null;
+        return y < tops[row] + talls[row] ? PLAN + planRows[row].id : null;
       }
       const column = Math.floor((across - name) / step);
       return column >= 0 && has(column) ? column : null;
@@ -246,8 +253,8 @@ export function dayChart(
     .relative()
     .flex_none()
     .w(room)
-    .h(planRows.length ? planEnd + (plan.size ? SMALL_ROW : 0) : foot + rows * LABEL)
-    .when(over !== null, (el) => el.cursor_pointer())
+    .h(planRows.length ? planEnd + (sized === planRows.length - 1 ? sizeRoom : 0) : foot + rows * LABEL)
+    .when(over !== null && (planOver(over, plan)?.turn ?? "now") === "now", (el) => el.cursor_pointer())
     .children(
       here.map(([from, to]) =>
         div()
@@ -334,11 +341,11 @@ export function dayChart(
     .children(pinned.map(({ number }, i) => at(lefts[i], 0, pin(t, number, number === lit))))
     .children(planned)
     .children(
-      plan?.size
+      sized >= 0
         ? [
             at(
               name,
-              planEnd + SMALL_ROW - NAME,
+              tops[sized] + talls[sized] + SMALL_ROW - NAME,
               small(`Each one to come usually takes ${underSays(plan.size)}.`, t.muted),
             ),
           ]
@@ -359,7 +366,7 @@ export function dayChart(
 }
 // What runs says how long such work takes over the chart, since how far along it is tells more.
 const sizeOn = ({ turn, size }) => (turn === "now" ? undefined : size),
-  hasMore = (row, work) => Boolean(row.under || sizeOn(row) || work?.steps);
+  hasMore = (row, work) => Boolean(row.under || row.when || sizeOn(row) || work?.steps);
 // One thing of the list: its turn, what it is and what it waits for, and at the end its steps while it runs or else how long such work usually takes. Stacked,
 // all but its words has a line of its own.
 function planRow(t, row, { top, tall, name, room, isStacked, isOver, isLast, endsPart, isSame, at: work }) {
@@ -387,8 +394,8 @@ function planRow(t, row, { top, tall, name, room, isStacked, isOver, isLast, end
             .items_center()
             .child(stepLine(t, `front-${who}`, steps, work.state)),
         ]
-      : size
-        ? [small(sizeSays(size), t.muted).flex_none()]
+      : row.when || size
+        ? [small(row.when ?? sizeSays(size), t.muted).flex_none()]
         : [],
     title = body(div().min_w(0).truncate(), isMany ? t.muted : t.foreground).child(set(says)),
     lineOf = (some) => h_flex().w(words).gap(12).children(some);

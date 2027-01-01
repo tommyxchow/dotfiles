@@ -2041,7 +2041,7 @@ function factsNow(now) {
   const shipped = shippedIn(entries.filter(({ at }) => at <= now)).map(({ entry }) => entry),
     planned = scheduleNow(),
     isHq = (flag) => fs.existsSync(stateDir("hq", flag)),
-    coming = planned && comingOf(planned, { now, away: isHq("autopilot") }),
+    coming = planned && comingOf(planned, { now, midnight: began }),
     // How long HQ's finished jobs took, which is what the order and sizes of what's next go by.
     work =
       planned &&
@@ -2054,7 +2054,11 @@ function factsNow(now) {
         away: isHq("autopilot"),
         held: isHq("holding"),
       }),
-    asLines = (some = []) => some.map(({ says, under }) => ({ title: under ? `${says}. ${under}` : says }));
+    asLines = ({ lines, rest } = { lines: [], rest: [] }) => [
+      ...lines.map(({ says, under }) => ({ title: under ? `${says}. ${under}` : says })),
+      // One line for all of them, so the day itself stays near and a search still finds each.
+      ...(rest.length ? [{ title: `And ${rest.length} more: ${rest.join("; ")}`, isWhole: true }] : []),
+    ];
   return {
     acts,
     said,
@@ -2064,6 +2068,7 @@ function factsNow(now) {
       !open.some((ask) => ask.path === file),
     rest: asLines(coming?.today),
     tonight: asLines(coming?.tonight),
+    later: asLines(coming?.later),
     better: (text) => betterOf(text, { day, asks: all, docs: docsDir() }),
     day: { ...day, ...(failed.length && { late: failed }) },
     waits,

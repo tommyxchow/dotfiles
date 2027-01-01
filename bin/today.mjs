@@ -49,6 +49,7 @@ const PARTS = [
   { name: "Being worked on", of: "working" },
   { name: "Rest of today", of: "rest" }, // What HQ's schedule has next (herdr-app/shared/schedule.js), as the front page has it.
   { name: "Tonight", of: "tonight" },
+  { name: "Later", of: "later" }, // What has no day yet, or a later one.
   { name: "When you have a few minutes" },
   { name: TOMORROW },
   { name: "The whole day", of: "day" }, // What of it makes sense by itself, by what it was about, and how much more there was (day-told.js).
@@ -167,8 +168,8 @@ export const address = (link) =>
     .replace(/\)/g, "%29");
 const listOf = (all) =>
   all
-    .map(({ title, link }) => {
-      const words = literal(cut(plain(title), LONG)); // Whatever wrote it may have used marks of its own.
+    .map(({ title, link, isWhole }) => {
+      const words = literal(isWhole ? plain(title) : cut(plain(title), LONG)); // Whatever wrote it may have used marks of its own.
       return `- ${link ? `[${words}](${address(link)})` : words}`;
     })
     .join("\n");

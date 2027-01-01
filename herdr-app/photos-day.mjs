@@ -68,6 +68,7 @@ const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, 
       "It didn't fit last night",
     ],
     ...["The shop in French", "A page for each grower", "Subscriptions for soil"].map((says) => ["later", says]),
+    ["later", "Old passwords are cleared out", { on: "you" }],
   ].map(([part, says, waits, why], i) => ({
     name: waits?.job === "mail" ? "gift-cards" : `plan-${i}`,
     part,
@@ -79,13 +80,14 @@ const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, 
   TIMES = [
     { name: "carrier", says: "The carrier's prices change", at: plannedAt(18, 30) },
     { name: "copy", says: "The shop is copied", at: plannedAt(1, 15, 23), every: "day" },
+    { name: "rent", says: "The greenhouse lease is up for renewal", at: new Date(2027, 0, 23, 11).getTime() },
   ],
   PLAN = { lines: [...WORK, ...TIMES], done: [] },
-  QUIET_PLAN = { lines: [WORK[1]], done: [] },
+  QUIET_PLAN = { lines: [WORK[1], WORK[6], ...WORK.slice(-4), ...TIMES], done: [] },
   // As many as HQ has on its fullest day, the longest words and a chain of three among them, and one on a job that waits on you itself.
   FULL_PLAN = {
     lines: [
-      ...WORK.slice(0, -3),
+      ...WORK.slice(0, -4),
       ...[
         "The mail template says the shop's name once, also in a mail client that shows nothing but plain text",
         "A plant's page loads before its photos do",
@@ -111,7 +113,7 @@ const plannedAt = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, 
         ...([3, 4].includes(i) && { waits: { on: "job", job: `full-${i - 1}` } }),
         ...(i === 5 && { waits: { on: "job", job: "plan-2" } }),
       })),
-      ...WORK.slice(-3),
+      ...WORK.slice(-4),
       ...TIMES,
     ],
     done: [],
@@ -421,7 +423,7 @@ export function shopDay(scene, { began, looked, picture, page }) {
   return {
     day,
     hours,
-    coming: scene === "slow" ? null : comingOf(planFor(scene), { now: looked }),
+    coming: scene === "slow" ? null : comingOf(planFor(scene), { now: looked, midnight }),
     planned: scene === "slow" ? null : workOf(planFor(scene), { took: scene === "begun" ? null : TOOK }),
     stories: live
       .map((story) => ({ story, picture: shown(story) }))

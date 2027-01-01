@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL("schedule.mjs", import.meta.url)),
   home = tempFolder("schedule-"),
   state = join(home, ".local/state/hq"),
   FILE = join(state, "schedule.json"),
-  ROADMAP = join(home, "docs/roadmap/plan.md"),
+  TODAY = join(home, "docs/today/plan.md"),
   // The script reads its folders as it loads, so this one is there first.
   was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, HC_TERMINAL_ID: process.env.HC_TERMINAL_ID },
   env = { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", PATH: process.env.PATH };
@@ -26,12 +26,10 @@ after(() => {
 
 before(() => {
   mkdirSync(join(state, "notes"), { recursive: true });
-  mkdirSync(join(home, "docs/roadmap"), { recursive: true });
   writeFileSync(join(state, "notes/a.md"), "Do it.\n");
 });
 beforeEach(() => {
   writeFileSync(FILE, '{"lines":[],"done":[]}');
-  writeFileSync(ROADMAP, "# Roadmap\n\n<!-- schedule work -->\n<!-- schedule end -->\n");
 });
 const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: "utf8" }),
   kept = () => JSON.parse(readFileSync(FILE, "utf8")),
@@ -39,7 +37,7 @@ const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env, e
   start = { brief: "a.md", effort: "medium", model: "opus", options: ["--no-screen", "--repo", "/x"] },
   work = (name, fields) => ({ name, says: `Do ${name}`, part: "today", start, ...fields });
 
-test("a line that's added, moved and done is right in the file, on the Roadmap and on Today", () => {
+test("a line that's added, moved and done is right in the file and on Today", () => {
   const add = cli(
     "add",
     "pins",
@@ -58,13 +56,19 @@ test("a line that's added, moved and done is right in the file, on the Roadmap a
   );
   assert.equal(add.status, 0, add.stderr);
   assert.deepEqual(kept().lines[0].start.options, ["--screen", "--repo", resolve("/x").replaceAll("\\", "/")]);
-  assert.match(readFileSync(ROADMAP, "utf8"), /\*\*Rest of today\*\*\n\n1\. Tabs can be pinned\. \*After the menu\*/);
-  assert.match(readFileSync(join(home, "docs/today/plan.md"), "utf8"), /## Rest of today\n\n- Tabs can be pinned/);
+  assert.match(readFileSync(TODAY, "utf8"), /## Rest of today\n\n- Tabs can be pinned\\?\. After the menu/);
   assert.equal(cli("change", "pins", "--tonight", "--free", "--why", "The menu took longer").status, 0);
-  assert.match(readFileSync(ROADMAP, "utf8"), /\*\*Tonight\*\*\n\n1\. Tabs can be pinned\. \*The menu took longer\*/);
+  assert.match(readFileSync(TODAY, "utf8"), /## Tonight\n\n- Tabs can be pinned\\?\. The menu took longer/);
+  for (const name of ["french", "soil", "growers", "labels", "pots"])
+    cli("add", name, `The ${name} page opens`, "--later");
+  assert.match(
+    readFileSync(TODAY, "utf8"),
+    /## Later\n\n(?:- The \w+ page opens\n){3}- And 2 more\\?: The labels page opens\\?; The pots page opens\n/,
+  );
+  for (const name of ["french", "soil", "growers", "labels", "pots"]) cli("drop", name);
   assert.equal(cli("done", "pins").status, 0);
   assert.deepEqual([kept().lines.length, kept().done[0].name], [0, "pins"]);
-  assert.doesNotMatch(readFileSync(join(home, "docs/today/plan.md"), "utf8"), /Tabs can be pinned/);
+  assert.doesNotMatch(readFileSync(TODAY, "utf8"), /Tabs can be pinned/);
 });
 
 test("what can't start later is refused as it's typed, and changes nothing", () => {
@@ -172,17 +176,15 @@ test("a worktree counts as the repo it's from", () => {
 
 test("what only HQ has to know of is told nowhere else", () => {
   const told = () => {
-    const pages = [join(home, "docs/today/plan.md"), ROADMAP].map((file) => readFileSync(file, "utf8"));
-    for (const text of pages) {
-      assert.match(text, /The notes are sorted/);
-      assert.doesNotMatch(text, /PRIVATE|secret-gift/);
-    }
-    return pages;
+    const text = readFileSync(TODAY, "utf8");
+    assert.match(text, /The notes are sorted/);
+    assert.doesNotMatch(text, /PRIVATE|secret-gift/);
+    return text;
   };
   for (const end of ["done", "drop"]) {
     cli("add", "secret-gift", "PRIVATE REMINDER", "--at", "11:59pm", "--own");
     assert.equal(cli("add", "notes", "The notes are sorted", "--tonight", "--waits-job", "secret-gift").status, 0);
-    for (const text of told()) assert.match(text, /After something else/);
+    assert.match(told(), /After something else/);
     assert.match(cli().stdout, /notes: .*After “PRIVATE REMINDER”/, "HQ's own list still says what");
     cli(end, "secret-gift");
     told(); // Also once it's over, while what waited for it hasn't begun.
@@ -200,7 +202,6 @@ test("commands at the same time all count", async () => {
     [0, 0, 0, 0],
   );
   assert.deepEqual([kept().lines.length, kept().done.length], [0, 4]);
-  assert.match(readFileSync(ROADMAP, "utf8"), /Nothing is waiting to start/, "the last one's list is what stays");
 });
 
 test("a worker that ends takes only the line it began", () => {

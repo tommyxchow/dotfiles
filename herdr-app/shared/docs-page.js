@@ -21,8 +21,7 @@ export function taskOf(path, home) {
 }
 
 // The doc behind the fixed Today button. bin/today.mjs rewrites it throughout the day.
-export const TODAY = "~/docs/today/plan.md",
-  ROADMAP = "~/docs/roadmap/plan.md"; // What HQ plans past today, for those who keep one.
+export const TODAY = "~/docs/today/plan.md";
 export const isToday = ({ key }) => key === TODAY;
 // The one doc with every still of the window you comment on (stills.js). It isn't in ~/docs, which is backed up off this PC.
 export const STILLS = `~/${STILLS_FOLDER}/stills.md`;
