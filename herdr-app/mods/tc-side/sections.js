@@ -293,6 +293,7 @@ export class Sections {
     this.givesWay = false; // Whether they went or came for the rows' room by themselves, with no heading left or coming.
     this.form = isFolded(HILLS) ? "shut" : "hills"; // What the hills under the list are, one of FORMS, and how high as that, which the view knows.
     this.hillsHigh = (_form) => 0;
+    this.waitingTall = 0; // How high those that need you stand in the list, where they're many, which the view knows too.
     this.airIn = (_whole) => 0; // How much of a list so high the sections leave the sky over the hills, which the view knows as well.
     this.skyIn = (_form, _whole, _free) => null; // How high that is with so much free under the list, or null where there's none.
     this.sky = null; // The same as it is now.
@@ -1450,12 +1451,20 @@ export class Sections {
         LEAST_ROWS * ROW,
         lists.reduce((tall, list) => tall + leastTall(list), others),
       );
-    const forms = isFolded(HILLS) ? SHUT : FORMS;
+    const isShut = isFolded(HILLS),
+      forms = isShut ? SHUT : FORMS,
+      headings = placed.filter(({ heading }) => heading).length,
+      // Whoever needs you, with the headings that are kept at the bottom of a list so high, which take their room from the rows.
+      waiting = (room) =>
+        this.waitingTall && !isShut
+          ? this.waitingTall + keptTall(Math.min(headings, keptLimit(room))) + HEADING_TOP + 1
+          : 0;
     const given = (spare) => {
       const form = forms.find((form) => {
           if (!form) return true;
           const more = forms.indexOf(form) < forms.indexOf(this.form) ? spare * ROW : 0;
-          return whole - this.hillsHigh(form) >= least + more;
+          const room = whole - this.hillsHigh(form);
+          return room >= Math.max(least, waiting(room)) + more;
         }),
         fits = shares(lists, whole - this.hillsHigh(form) - (form === "shut" ? 0 : this.airIn(whole)) - others),
         // One that had none yet takes its own at once.

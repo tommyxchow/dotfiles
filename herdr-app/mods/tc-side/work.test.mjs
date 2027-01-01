@@ -2797,6 +2797,37 @@ test("there are no hills only where the lists would have fewer than six rows, an
   assert.equal(placeIn(one, withRows(10), 440).hills, 168);
 });
 
+test("on a crowded day the hills in a low window give way, so at least three of those that need you are in sight", async (t) => {
+  atOne(t);
+  const ask = (name) => worker(name, { status: "blocked" }),
+    hillsWith = async (names, total, more) =>
+      placeIn(await sidebar({ ...busyDay(), terminals: [hq, ...names.map(ask), worker("nav")], ...more }), total, 900)
+        .hills;
+  assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 400), 0);
+  assert.equal(await hillsWith(["a", "b", "c"], 400), 168, "an ordinary day keeps them");
+  assert.equal(await hillsWith([], 400), 168);
+  assert.equal(await hillsWith(["a", "b", "c", "d", "e"], 520), 168, "and with room for three they stay");
+  assert.equal(
+    await hillsWith(["a", "b", "c", "d", "e"], 400, { localStorageMore: { "agents.folded": "true" } }),
+    168,
+    "with the agents folded there's nobody to give way to",
+  );
+  // Two headings are kept under the list there, and what they take is counted too.
+  const prs = Array.from({ length: 4 }, (_, i) => PR(`pr-${i}`, "draft")),
+    one = await sidebar({ ...busyDay(), prs, terminals: [hq, ...["a", "b", "c", "d", "e"].map(ask)] });
+  let most = 0;
+  for (let total = 700; total > 400; total -= 6) {
+    const { hills } = placeIn(one, total, 900);
+    if (!hills) break;
+    const { sections } = one.side,
+      room = total - hills;
+    const kept = style(find(one.side.render(one.cx), "sections-below"), "h");
+    most = Math.max(most, kept);
+    assert.ok(room - kept >= sections.waitingTall, `in ${total} they have ${room - kept} of ${sections.waitingTall}`);
+  }
+  assert.ok(most > 60, `${most} is two of them`);
+});
+
 test("the sky goes straight to where it ends as the list grows or shrinks, and is gone from behind rows you point at", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] }),

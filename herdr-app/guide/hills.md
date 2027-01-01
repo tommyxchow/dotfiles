@@ -43,7 +43,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   with a full-screen program in front, or with less motion asked for. All of it is the `SAYINGS` list in `hills-strip.js`, and `RESTS_MS` there is how far apart. To stop it, empty the list.
 - **It's always a whole painting, however long the lists are**: all of the land and water, with about as much sky over it, which has faded to nothing where the list ends. The lists give way and
   scroll over it, so nothing is ever cut across the water. `leastAir` in `hills-sky.js` is how much sky it has at the least by how high the window is: 82px in one 1080 high, and 154px
-  from 2160 on. `gives()` in `sections.js` gives out the room, and only where the lists would have fewer than `LEAST_ROWS` left is nothing of it there. To take it out, have `gives()` say `form: null`.
+  from 2160 on. `gives()` in `sections.js` gives out the room, and only where the lists would have fewer than `LEAST_ROWS` left is nothing of it there, or where more than three need you and fewer than three of those would be in sight (`waitingTall` in `agents.js`). To take it out, have `gives()` say `form: null`.
 - **Its ground goes on to the sidebar's bottom** (`groundUnder` in `hills-strip.js`), round its corners, in the color the land ends in (`foot`), with no fade, since a fade from the grass
   to a gray went through a muddy green. Claude, the computer and Settings stand right on it, in ink
   that's picked for that color (`onGround` in `shared/look.js`), as `sidebar.md` says. Its corners are the panel's (`ROUND` in `folded.js`), and nothing is drawn over their curve, where it looks like a chip.
