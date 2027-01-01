@@ -2310,6 +2310,49 @@ test("a session with only a command running that waits on you counts as its row 
   assert.deepEqual(await count({ says: "Answer 10: Menu look", question: "10" }), [[], 1]);
 });
 
+test("a working agent's message wakes its row alone and the hills say its latest words", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T21:27:00") });
+  const agents = Array.from({ length: 7 }, (_, i) => agent(`t${i}`, "working"));
+  reset({
+    agents,
+    terminals: agents.map(({ address, status, program }) => ({
+      address,
+      status,
+      program,
+      name: address,
+      state: "live",
+      report: { app: "claude-code", state: status, msg: "Reading" },
+    })),
+    spaces: space(agents.map(({ tab }) => tab)),
+    window: { visible: true, active: true },
+    sidebarWidth: 420,
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    { cx, over } = context(),
+    side = new SheetSide();
+  side.init({}, cx);
+  for (let i = 0; i < 4; i++) {
+    side.render(cx);
+    over();
+    t.mock.timers.tick(300);
+  }
+  const { views, strip } = side.agents;
+  assert.deepEqual(
+    [...side.motion.used].filter((key) => key.startsWith("report.msg ")),
+    [],
+  );
+  for (const { address } of agents) {
+    const row = views.views.get(`agent-${address}`).entity.view;
+    assert.match(text(row.render(cx)), /Reading/);
+    assert.ok(row.motion.used.has(`report.msg ${address}`));
+  }
+  host.state.terminals = host.state.terminals.map((k) => ({ ...k, report: { ...k.report, msg: "Writing tests" } }));
+  assert.match(text(views.views.get("agent-t1").entity.view.render(cx)), /Writing tests/);
+  assert.ok(strip.pets.length);
+  strip.tick(cx, { log: [], scrolled: 0 });
+  assert.equal(strip.bubble?.says, "Writing tests");
+});
+
 test("an agent's row that's kept shows what it would if it were drawn again, whatever changed", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const one = (address, status, extra = {}) => ({

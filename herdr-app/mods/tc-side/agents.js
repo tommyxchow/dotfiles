@@ -551,7 +551,13 @@ export class AgentList {
     this.cards = new HoverCards();
     this.cards.covered = () => Boolean(this.leaveOpen);
     this.finished = new Finished();
-    this.strip = new HillsStrip(); // The Bay's hills at the list's bottom.
+    this.strip = new HillsStrip((pets) => {
+      const latest = byAddress(terminals());
+      return pets.map(({ address }) => {
+        const k = latest.get(address);
+        return { address, line: k && this.says(k, "working") };
+      });
+    });
     this.day = null; // What today's count is beside the days' before, as { key, is } (countDay).
     this.shipped = new WhatShipped(); // What the card on today's count says.
     this.views = null; // each row's own (shared/row-views.js), set by the view
@@ -1325,7 +1331,8 @@ export class AgentList {
           status,
           ...this.looksOf(k, status),
           yours: this.waitsOnYou(k, status),
-          line: status === "blocked" ? null : (this.says(k, status) ?? null), // There no number is beside it.
+          // Only the bubble uses a working agent's words. Reading them here wakes the entire list on each message.
+          line: status === "blocked" || status === "working" ? null : (this.says(k, status) ?? null),
           asks: status === "blocked" ? this.says(k, status) : null,
           making: k && this.work ? leadOf({ task: this.work.task(this.work.of(k)), name }) : null,
         };

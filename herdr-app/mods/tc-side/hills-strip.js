@@ -265,8 +265,9 @@ export const SAYINGS = [
   {
     isBrief: true,
     // Whoever's turn it is by chance, or the one at the head of the list would do all the talking.
-    of: ({ pets, now }) => {
-      const some = pets.filter(({ state, line }) => state === "working" && line),
+    of: ({ pets, now, workingLines }) => {
+      const working = pets.filter(({ state }) => state === "working"),
+        some = (workingLines && working.length ? workingLines(working) : working).filter(({ line }) => line),
         from = Math.floor(chance(Math.floor(now / RESTS_MS), 71) * some.length);
       return [...some.slice(from), ...some.slice(0, from)].map(({ address, line }) => ({
         key: `works ${address} ${brief(line)}`,
@@ -336,7 +337,8 @@ const STANDS_FOR = 10_000, // How long after they're first there one that comes 
 const SAID = "hills.said",
   WAS_SAID = "town.said"; // Until 2026-12-31, so nothing is said twice on the day of the update. This can go in January 2027.
 export class HillsStrip {
-  constructor() {
+  constructor(workingLines = null) {
+    this.workingLines = workingLines;
     this.moreKept = keptMore();
     this.moves = new HillsMoves();
     this.roam = new Roam();
@@ -422,6 +424,7 @@ export class HillsStrip {
     }
     const told = {
       pets: this.pets.filter(({ address }) => this.places.has(address)),
+      workingLines: this.workingLines,
       missed: 0,
       day: this.day,
       now,
@@ -694,7 +697,7 @@ export class HillsStrip {
   }
 
   // Before it's drawn, as this `form`, with `shipped` things of today and `pets` as { address, name, app, state, steps, yours, since,
-  // finished, animal, line, asks, hq }, with `line` its words in the list, as Home has them (shared/home-data.js), where `yours` is what it asks (YOURS in
+  // finished, animal, line, asks, hq }, with `line` its words in the list (for one at work `workingLines` gets them when it speaks), where `yours` is what it asks (YOURS in
   // work-states.js) and `asks` what it needs from you in words, an approval too.
   // `shipped` is null until the log has been read, so what it has isn't taken for news.
   set(t, { form, wide, pets, shipped = null, day = null, cx }) {
