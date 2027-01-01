@@ -47,6 +47,11 @@ expect() {
     fail "$what: wanted no output, got '$out'"
   elif [ "$text" = none ]; then
     [ -e "$file" ] && fail "$what: wanted no close saved, found $(cat "$file")" || pass "$what"
+  elif [ ! -f "$file" ]; then
+    fail "$what: missing $2.md ($(cat "$tmp/err"))"
+    for pending in "$closes/$2"-pending-*.md; do
+      [ -f "$pending" ] && echo "pending ${pending##*/}: '$(cat "$pending")'"
+    done
   elif [ "$(cat "$file" 2>/dev/null)" != "$text" ]; then
     fail "$what: saved close is '$(cat "$file" 2>/dev/null)', wanted '$text'"
   else
@@ -70,7 +75,7 @@ for saved in "$closes"/missing-pending-*.md; do
 done
 
 # The publication cases need to reach the rename even on a cold Windows
-# runner. The slow and concurrent cases below use the real owner lookup.
+# runner. The slow and concurrent cases below use the real lock.
 mkdir "$stub/cuts"
 cat >"$stub/cuts/node" <<'EOF'
 #!/bin/bash
@@ -184,18 +189,43 @@ code=$?
   fail "slow live lock: hook exit $code, reply on disk and timeout at lookup: $(cat "$stub/lookups" 2>/dev/null)"
 if [ "$1" = slow ]; then exit "$failed"; fi
 
+# Keep the real owner check and takeover. Control the process start time:
+# a slow PowerShell launch can time out before the old lock is even checked.
+cat >"$stub/starts.cjs" <<'EOF'
+const child = require("node:child_process");
+child.execFileSync = () => {
+  if (process.env.START_TIMEOUT) throw Object.assign(Error("timeout"), { code: "ETIMEDOUT" });
+  return process.platform === "win32" ? "1000" : new Date(1000).toUTCString();
+};
+require("node:module").syncBuiltinESMExports();
+EOF
+export NODE_OPTIONS="--require \"$(cygpath -m "$stub/starts.cjs" 2>/dev/null || echo "$stub/starts.cjs")\""
 reset; started recovered
 mkdir -p "$closes/.recovered.lock"
-touch "$closes/.recovered.lock/2147483646-1-01234567-89ab-4cde-8123-456789abcdef"
+dead="$closes/.recovered.lock/2147483646-1-01234567-89ab-4cde-8123-456789abcdef"
+touch "$dead"
 stop "After a crash."
 expect "a dead writer cannot block the next report" recovered "After a crash."
+[ ! -e "$dead" ] || fail "the dead writer's marker stayed"
+
+reset; started recovered
 mkdir -p "$closes/.recovered.lock"
+touch "$dead"
+START_TIMEOUT=1 stop "After a crash."
+[ "$code" = 0 ] && [ -f "$dead" ] && [ ! -e "$closes/recovered.md" ] &&
+  grep -Fxq 'After a crash.' "$closes"/recovered-pending-*.md ||
+  fail "a timed-out lookup after a crash must leave the reply pending and the lock alone"
+
+reset; started recovered
+mkdir -p "$closes/.recovered.lock"
+echo "After a crash." >"$closes/recovered.md"
 touch "$closes/.recovered.lock/unknown"
 SECONDS=0
 stop "While busy."
-[ "$code" = 0 ] && [ "$SECONDS" -lt 8 ] && grep -qx 'While busy.' "$closes"/recovered-pending-*.md &&
-  grep -qx 'After a crash.' "$closes/recovered.md" && [ -e "$closes/.recovered.lock/unknown" ] ||
+[ "$code" = 0 ] && [ "$SECONDS" -lt 8 ] && grep -Fxq 'While busy.' "$closes"/recovered-pending-*.md &&
+  grep -Fxq 'After a crash.' "$closes/recovered.md" && [ -e "$closes/.recovered.lock/unknown" ] ||
   fail "an unknown owner keeps its lock and the reply arrives under a pending name before the hook timeout"
+if [ "$1" = locks ]; then exit "$failed"; fi
 reset; started together
 stop "First words."
 stop "Second words." & writer=$!
