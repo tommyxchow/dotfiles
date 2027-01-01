@@ -86,6 +86,11 @@ test("Project and Status are as wide as what's in them, and the names, details a
   }
 });
 
+test("with no room for a Project column, a name's column fits the project under it too", () => {
+  const of = (project) => columnsIn(660, false, longestIn([row("Nav", { heldProject: project })]))[0].wide;
+  assert.ok(of("the-customer-email-service") > of("shop"));
+});
+
 test("rows held under the pointer are sorted by the time they were held at", () => {
   const said = { ...row("said", { time: "Build for 12m" }), state: "working" },
     counted = { ...row("counted", { since: NOW - 11.5 * MIN }), state: "working" },

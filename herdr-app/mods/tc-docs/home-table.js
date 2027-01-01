@@ -109,6 +109,9 @@ export function columnsIn(room, docs = true, longest = {}) {
   const shown = COLUMNS.filter(({ id, from = 0 }) => room >= from && (id !== "doc" || docs)).map((one) => ({
     ...one,
   }));
+  // With no column of its own, a project is under the name.
+  if (!shown.some(({ id }) => id === "project") && longest.project)
+    longest = { ...longest, name: Math.max(longest.name, ICON + distance.next + longest.project) };
   let left = room - shown.reduce((sum, { px }) => sum + px, 0) - GAP * (shown.length - 1);
   const give = (column, px) => {
     const more = Math.max(0, Math.min(left, px));

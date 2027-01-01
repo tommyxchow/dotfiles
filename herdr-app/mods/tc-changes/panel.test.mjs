@@ -1919,6 +1919,24 @@ test("Send while an edit is open sends the edited text, and an emptied edit hold
   assert.equal(panel.sending, true);
 });
 
+test("Send with an emptied edit in a file or a view that isn't open goes there, where it says what's missing", async () => {
+  for (const away of [(panel) => (panel.open = "src/b.js"), (panel) => panel.setView("reader")]) {
+    const panel = await commentPanel(HUNK);
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.draft = "why a constant?";
+    panel.addComment(cx);
+    panel.render(cx);
+    pressEdit(panel, 1);
+    panel.target = () => ({ address: "t1", label: "api" });
+    panel.context = { key: panel.key() };
+    panel.draft = "";
+    away(panel);
+    click(panel.render(cx), "comments-send");
+    assert.equal(panel.sending, false);
+    assert.deepEqual([panel.open, panel.view(), panel.lacksWords()], ["src/a.js", "list", true]);
+  }
+});
+
 // Two agents in two checkouts, with the panel following focus between them. `goTo` waits for the panel to load the one focused.
 async function followingPanel(shared = {}) {
   const at = (args, cwd) =>

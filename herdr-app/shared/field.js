@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, Input } from "gpui-base";
 import { shortButton } from "./buttons.js";
-import { TEXT, ROW, ICON, WORDS_TALL, lookOf } from "./look.js";
+import { TEXT, ROW, ICON, WORDS_TALL, distance, lookOf } from "./look.js";
 import { figures } from "./figures.js";
 import { tipOn } from "./tip.js";
 
@@ -29,9 +29,8 @@ const box = (t, id) =>
   h_flex()
     .id(id)
     .h(ROW)
-    .pl(7)
-    .pr(7)
-    .gap(7)
+    .px(distance.side - 1)
+    .gap(distance.icon)
     .items_center()
     .line_height(WORDS_TALL)
     .rounded(lookOf(t).corner)

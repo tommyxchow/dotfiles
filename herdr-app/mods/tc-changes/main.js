@@ -6338,7 +6338,12 @@ export default class Changes extends View {
                       canSend || !comments.length
                         ? !canSend // With no comment there's nothing left to send.
                         : (cx) => {
-                            if (target) return this.sayLacks(cx);
+                            if (target) {
+                              // The emptied comment can be in another file, or under the other view.
+                              const empty = comments.find(({ id }) => id === this.editing);
+                              if (empty) this.openComment(empty, cx);
+                              return this.sayLacks(cx);
+                            }
                             this.noSession = this.commentsKey();
                             cx.notify();
                           },
