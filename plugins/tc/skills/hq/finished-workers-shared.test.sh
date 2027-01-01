@@ -18,8 +18,10 @@ for each in joined:t918 joined-dirty:t919 joined-later:t920 joined-lost:t921; do
   git -C "$tmp/wt/$name" commit -q --allow-empty -m "not pushed"
   into=landing
   [ "$name" = joined-lost ] && into=landing-gone
-  echo "$(git -C "$tmp/wt/$name" rev-parse HEAD) $into" >>"$state/joined"
+  echo "$(git -C "$tmp/wt/$name" rev-parse HEAD) $into $(git -C "$tmp/main" rev-parse landing)" >>"$state/joined"
 done
+git -C "$tmp/main" branch landing-gone
+git -C "$tmp/main" update-ref refs/heads/landing-gone "$(git -C "$tmp/main" commit-tree HEAD^{tree} -m replacement)"
 echo new >"$tmp/wt/joined-dirty/new.txt"
 git -C "$tmp/wt/joined-later" commit -q --allow-empty -m "after it was taken"
 kept="$kept t919 t920 t921" gone="$gone t918"
@@ -27,6 +29,23 @@ kept="$kept t919 t920 t921" gone="$gone t918"
 worktree local;     worker t22 local     "$tmp/wt/local"     claude-code done
 close local "Done."
 git -C "$tmp/wt/local" commit -q --allow-empty -m "never pushed"
+
+# cherry doesn't list a merge, even if its resolution added a file.
+worktree resolution; worker t922 resolution "$tmp/wt/resolution" claude-code done
+close resolution "Done."
+(
+  cd "$tmp/wt/resolution" || exit 1
+  side=$(git commit-tree HEAD^{tree} -p HEAD^ -m side) || exit 1
+  echo changed >resolution
+  git add resolution
+  merge=$(git commit-tree "$(git write-tree)" -p HEAD -p "$side" -m resolution) || exit 1
+  git update-ref HEAD "$merge" && git update-ref refs/remotes/origin/resolution "$merge"
+) || exit 1
+gone="$gone t922"
+worktree local-merge; worker t923 local-merge "$tmp/wt/local-merge" claude-code done
+close local-merge "Done."
+git -C "$tmp/wt/local-merge" merge -q --no-ff -m "local merge" resolution || exit 1
+kept="$kept t923"
 
 # A worker and the session it handed off to, both finished.
 worktree pair;      worker t36 pair-a    "$tmp/wt/pair"      claude-code done
@@ -144,8 +163,12 @@ cat >"$state/board.md" <<'EOF'
 - moot-me (t84): app, export fix · me
 - hand-me (t74): app, export fix. Plan approval · me
 EOF
+add '{"address":"t9876","parent":"t9","state":"live","status":"working","agent":"opencode","cwd":"/other"}'
 listing
+printf 't9876\t1\t0\tuntil\tanother HQ\nt9877\t1\t0\tuntil\tgone\n' >"$state/kept"
 apply
+if grep -q '^t9877' "$state/kept"; then echo "FAIL  a vanished terminal still has a hold"; failed=1; fi
+grep -q '^t9876.*another HQ$' "$state/kept" || { echo "FAIL  another HQ's hold stays"; failed=1; }
 
 expect check loose      "an untracked file is"
 expect check local      "a commit no remote has is unpushed"
@@ -153,6 +176,8 @@ expect end   joined     "unless the session landing it has taken it"
 expect check joined-dirty "but not with a file changed since"
 expect check joined-later "nor with a commit it didn't take"
 expect check joined-lost "nor once the branch that took it is gone"
+expect end resolution "a merge pushed to a remote branch is safe"
+expect check local-merge "a merge only on this computer stays"
 expect end   handed     "a finished session ends beside the live one it handed off to, whose loose work isn't its own"
 expect end   hand-path  "and when its close names the worktree they share"
 expect check hand-term  "unless a terminal it started still runs"

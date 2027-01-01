@@ -114,6 +114,7 @@ EOF
 cat >"$stub/bin/ps" <<'EOF'
 #!/bin/bash
 case "$*" in
+  *lstart=*) awk -F'|' -v changed="$(cat "$STUB/reused" 2>/dev/null)" '{ printf "%5s Wed Jan  1 10:00:0%d 2025\n", $1, ($1 == changed) }' "$STUB/table" ;;
   *comm=*) awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
   *) awk -F'|' '{ printf "%5s %s\n", $1, $6 }' "$STUB/table" ;;
 esac
@@ -126,7 +127,8 @@ EOF
 # checked with -0, so nothing gets a KILL.
 cat >"$stub/bin/kill" <<'EOF'
 #!/bin/bash
-[ "$1" = -0 ] && exit 1
+[ "$1" != -0 ] || { [ -e "$STUB/reused" ]; exit; }
+[ "$1" != -TERM ] || [ ! -e "$STUB/reuse" ] || echo "$2" >"$STUB/reused"
 shift
 printf '%s\n' "$@" >>"$STUB/killed"
 EOF
@@ -354,6 +356,11 @@ bash "$script" --stop 900x >/dev/null 2>&1 && fail "--stop with something else f
 mv "$stub/table.before" "$stub/table"
 
 # No process table means no claims either way.
+: >"$stub/killed"
+touch "$stub/reuse"
+out=$(bash "$script" --end "$wt/nodeagent" 600 t7)
+[ "$(cat "$stub/killed")" = 601 ] || fail "a reused number never gets a second signal"
+rm -f "$stub/reused" "$stub/reuse"
 mv "$stub/table" "$stub/table.off"
 : >"$stub/table"
 out=$(bash "$script")
@@ -369,7 +376,7 @@ upper="$(printf '%s' "$wt/WIN/sub" | tr / '\\')"
 main_win="$(printf '%s' "$tmp/main" | tr / '\\')"
 printf '%s\n' \
   "10	0	900000	System		" \
-  "700	0	7200	node.exe	$win\	node server.js" \
+  "700	998	7200	node.exe	$win\	node server.js" \
   "701	700	7200	chrome-headless-shell.exe	$win\	chrome-headless-shell --headless" \
   "702	701	7200	chrome-headless-shell.exe	$win\	chrome-headless-shell --headless --type=renderer" \
   "703	0	7200	node.exe	$main_win\	node server.js --port 3000" \
@@ -382,7 +389,8 @@ echo MINGW64_NT-10.0-26300
 EOF2
 cat >"$stub/bin/powershell.exe" <<'EOF2'
 #!/bin/bash
-cat "$STUB/wintable"
+echo read >>"$STUB/listings"
+awk '{print $0 "\t123456789"}' "$STUB/wintable"
 EOF2
 cat >"$stub/bin/cygpath" <<'EOF2'
 #!/bin/bash
@@ -402,6 +410,7 @@ EOF2
 chmod +x "$stub/bin/"*
 : >"$stub/killed"
 out=$(bash "$script" --end "$win" 999)
+[ "$(wc -l <"$stub/listings")" = 4 ] || fail "one initial table and one per depth, got $(wc -l <"$stub/listings")"
 [ "$(tr '\n' ' ' <"$stub/killed")" = "702 701 700 704 705 " ] ||
   fail "on Windows --end stops children first and folds case, never the main checkout, got $(tr '\n' ' ' <"$stub/killed")"
 printf '%s\n' "$out" | grep -q '^stopped headless browser 702 ' ||

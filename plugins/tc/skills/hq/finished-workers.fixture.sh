@@ -67,15 +67,26 @@ case "$1" in
     moved=/dev/null arrived=/dev/null
     [ "$calls" -gt 0 ] && [ -s "$STUB/moved" ] && moved="$STUB/moved"
     [ "$calls" -gt 0 ] && [ -s "$STUB/arrived.json" ] && arrived="$STUB/arrived.json"
-    if [ "$moved$arrived" = /dev/null/dev/null ]; then read_all "$STUB/ls.json"; printf '%s' "$REPLY"; exit; fi
+    # hc ls omits the process and creation time. Only hc get knows those.
+    if [ "$calls" = 1 ] && [ -f "$STUB/new-reply" ]; then
+      echo "More." >"$HOME/.local/state/hq/closes/late-pending-1798761600000-01234567-89ab-4cde-8123-456789abcdef.md"
+    fi
+    if [ "$moved$arrived" = /dev/null/dev/null ]; then exec jq 'del(.terminals[] | .created_ms, .argv)' "$STUB/ls.json"; fi
     exec jq --rawfile moved "$moved" --slurpfile arrived "$arrived" '.terminals |= (map(
-      .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end) + ($arrived[0] // []))' "$STUB/ls.json" ;;
+      .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end) + ($arrived[0] // [])) | del(.terminals[] | .created_ms, .argv)' "$STUB/ls.json" ;;
   get)
     echo "$2" >>"$STUB/gets"
+    if [ -s "$STUB/interrupt-$2" ]; then
+      remaining=$(<"$STUB/interrupt-$2")
+      [ "$remaining" -gt 1 ] || exit 1
+      echo $((remaining - 1)) >"$STUB/interrupt-$2"
+    fi
     busy=false quit=false resumed=false front=0
+    [ ! -f "$STUB/wrapper-$2" ] || front=5000
     has "$STUB/after-$2" again && has "$STUB/log" "keys $2 enter" && front=7000
     has "$STUB/busy" "$2" && busy=true
     has "$STUB/log" "keys $2 enter" && ! has "$STUB/stuck" "$2" && quit=true
+    has "$STUB/log" "kill $2" && quit=true
     if [ -f "$STUB/resumes" ]; then
       while read -r worker child; do
         [ "$worker" = "$2" ] && has "$STUB/log" "kill $child" && resumed=true
@@ -83,10 +94,11 @@ case "$1" in
     fi
     exec jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" --argjson front "$front" '.terminals[] | select(.address == $t)
       | if $resumed then .status = "working" | .turn += 1 else . end
-      | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)), foreground: {pid: (1000 + $front + (.address[1:] | tonumber))},
-         state: (if $quit then "finished" else "live" end),
+      | {address, name, cwd, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)), foreground: {pid: (1000 + $front + (.address[1:] | tonumber))},
+         created_ms: (.created_ms // 1000), argv, parent, state: (if $quit then "finished" else "live" end),
          labels: (.labels // {}), records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
-  kill | rm) echo "$1 $2" >>"$STUB/log" ;;
+  kill | rm) echo "$1 $2" >>"$STUB/log"
+    if [ "$1" = kill ] && [ -f "$STUB/on-kill-$2" ]; then echo new >"$(<"$STUB/on-kill-$2")"; fi ;;
   run) echo "$*" >>"$STUB/log" ;;
   keys)
     shift
@@ -115,6 +127,10 @@ case "$1" in
   attach) # --observe <terminal>
     rule=──────────────────────────────
     read_all "$STUB/box-$3"
+    if [ "$REPLY" = /exit ] && [ -e "$STUB/shut-$3" ] && [ -f "$STUB/before-enter-$3" ]; then
+      printf '/exit later' >"$STUB/box-$3"
+      rm "$STUB/before-enter-$3"
+    fi
     if [ -f "$STUB/half-$3" ]; then printf '\033[?2031h\033[H%s\r\n❯ \r\n%s' "$rule" "$rule"
     elif [ -f "$STUB/asks-$3" ]; then printf '\033[?2031h\033[H▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\r\n  Background work is running\r\n  The following will stop when you exit:\033[8;3H\033]7501;state=working\033\\'
     elif [ -f "$STUB/shell-$3" ]; then printf '\033[?2031l\033[HC:\\>\033[1;5H\033]7501;state=idle\033\\'
@@ -138,6 +154,7 @@ EOF
 cat >"$stub/bin/ps" <<'EOF'
 #!/bin/bash
 case "$*" in
+  *lstart=*) awk -F'|' '{ printf "%5s Wed Jan  1 10:00:00 2025\n", $1 }' "$STUB/table" ;;
   *comm=*) [ ! -f "$STUB/table-fails" ] || { rm "$STUB/table-fails"; exit 1; }
     awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
   *) awk -F'|' '{ printf "%5s %s\n", $1, $6 }' "$STUB/table" ;;
@@ -226,12 +243,12 @@ add() { if [ "$terminals" = "[]" ]; then terminals="[$1]"; else terminals="${ter
 worker() {
   local cwd=${3//\\/\\\\} # One is in the C:\ form.
   [ "$4" != opencode ] || : >"$stub/opencode-$1"
-  add "{\"address\":\"$1\",\"name\":\"$2\",\"cwd\":\"$cwd\",\"agent\":\"$4\",\"status\":\"$5\",\"turn\":3,\"parent\":\"t1\"}"
+  add "{\"address\":\"$1\",\"created_ms\":1000,\"name\":\"$2\",\"cwd\":\"$cwd\",\"agent\":\"$4\",\"status\":\"$5\",\"turn\":3,\"parent\":\"t1\"}"
 }
 # server <address> <parent> <cwd>: a terminal running no agent. hc names its
 # program, like pnpm, as its agent and gives it no status.
 server() {
-  add "{\"address\":\"$1\",\"name\":null,\"cwd\":\"$3\",\"agent\":\"pnpm\",\"status\":null,\"turn\":0,\"parent\":\"$2\"}"
+  add "{\"address\":\"$1\",\"created_ms\":1000,\"name\":null,\"cwd\":\"$3\",\"agent\":\"pnpm\",\"argv\":[\"pnpm\",\"dev\"],\"status\":null,\"turn\":0,\"parent\":\"$2\"}"
 }
 # close <name> <text>: a close hq has read; unread_close: one it hasn't.
 mkdir -p "$state/closes/seen"
@@ -270,7 +287,10 @@ listing() { jq -n --argjson t "$terminals" '{terminals: $t}' >"$stub/ls.json"; }
 # apply: runs --apply on what the listing holds.
 apply() {
   rm -f "$stub/ls-calls"
-  out=$(bash "$script" --apply)
+  # The behavior suites mix more workers than one startup can finish.
+  # Keep their clock before the cutoff. The budget and twelve cases exercise it.
+  if [ -n "$real_clock" ]; then out=$(bash "$script" --apply)
+  else out=$(bash -c 'SECONDS=-3600; source "$0" --apply' "$script"); fi
   log=$(cat "$stub/log")
 }
 

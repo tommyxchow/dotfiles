@@ -50,6 +50,7 @@ came_in() {
 if [ "$1" = --now ]; then
   id=$2 address=$3 pid=$4 turn=$5 app=$6 line=$7 session=$8
   shell=$(field "$address" .pid)
+  born=$(field "$address" .created_ms)
   { read -r now; read -r talk; read -r since; } <"$marker" 2>/dev/null
   log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >>"$state/restart.log"; }
   # Leaves the restart to a newer helper, when HQ has run this again.
@@ -61,12 +62,14 @@ if [ "$1" = --now ]; then
   next="Start your background wait again, then try once more or tell the user."
   # Tells HQ, or Activity when HQ is gone or a message to it could send words left in its input.
   fail() {
+    mine
     log "stopped: $1"
     # An old HQ already renamed is HQ again, unless something runs in the new tab.
     if [ -n "$old" ] && [ -n "$shell" ] && [ "$(field "$address" .foreground.pid)" = "$shell" ]; then
-      hc kill "$address" >/dev/null 2>&1
-      hc rm "$address" >/dev/null 2>&1
+      log "leaving $address open because its shell may have a draft"
       address=$old
+      born=$old_born
+      mine
       hc label "$address" tc.agent=hq herdr.pinned=1 >/dev/null 2>&1
       # It takes its name back once it has answered what came in.
       for ((i = 0; i < 300; i++)); do
@@ -75,12 +78,16 @@ if [ "$1" = --now ]; then
         sleep 1
       done
       mine
-      [ "$(bash "$here/quit.sh" --rename "$address" hq)" = renamed ] || log "it couldn't be named hq again"
+      [ "$(QUIT_CREATED="$born" bash "$here/quit.sh" --rename "$address" hq)" = renamed ] || log "it couldn't be named hq again"
     fi
-    rm -f "$marker"
-    if [ "$app" = claude ] && [ "$(field "$address" .foreground.pid)" = "$pid" ] && bash "$here/quit.sh" --look "$address" >/dev/null 2>&1; then
+    if [ "$app" = claude ] && [ -n "$born" ] && looked=$(bash "$here/quit.sh" --look "$address" 2>/dev/null) && [ -z "$looked" ] &&
+        [ "$(field "$address" 'select(.state == "live" and .status.app == "claude-code") | "\(.created_ms) \(.foreground.pid)"')" = "$born $pid" ]; then
+      mine
+      rm -f "$marker"
       hc send "$address" "restart.sh stopped, so you're still the old HQ: $1. $next" >/dev/null 2>&1 </dev/null
     else
+      mine
+      rm -f "$marker"
       activity add wrong "HQ didn't restart" --more "$1" >/dev/null 2>&1 </dev/null
     fi
     exit 1
@@ -123,16 +130,16 @@ if [ "$1" = --now ]; then
       new=$(env -u HC_TERMINAL_ID hc run --bg --json --no-parent --no-notify --cwd "$(field "$address" .cwd)" ${space:+--label "herdr.space=$space"} \
         2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
       [ -n "$new" ] || fail "hc opened no tab for the new HQ"
-      how=$(bash "$here/quit.sh" --rename "$address" hq-old)
+      new_born=$(field "$new" .created_ms)
+      how=$(QUIT_CREATED="$born" bash "$here/quit.sh" --rename "$address" hq-old)
       if [ "$how" != renamed ]; then
-        hc kill "$new" >/dev/null 2>&1
-        hc rm "$new" >/dev/null 2>&1
+        log "leaving $new open because its shell may have a draft"
         # The next look says why.
-        [ "$how" != moved ] || { sleep 1; continue; }
+        [ "$how" != moved ] || fail "$stale"
         fail "it couldn't be renamed hq-old, so words may wait in its input"
       fi
       hc label "$address" tc.agent=hq-retired herdr.pinned= >/dev/null 2>&1
-      old=$address address=$new shell=$(field "$new" .pid) gone="the old HQ is hq-old now"
+      old=$address old_born=$born address=$new born=$new_born shell=$(field "$new" .pid) gone="the old HQ is hq-old now"
       # The rename itself counts as a turn (seen 2026-12-27).
       ! late "$old" 1 || { next=$update; fail "$stale"; }
       # Git Bash would turn /hq into a Windows path.
@@ -141,7 +148,7 @@ if [ "$1" = --now ]; then
     fi
     said="it didn't close, so words may wait in its input"
     if [ "$app" = claude ]; then
-      how=$(bash "$here/quit.sh" --to-shell "$address" 20) || sleep 2
+      how=$(QUIT_CREATED="$born" bash "$here/quit.sh" --to-shell "$address" 20) || sleep 2
       case "$how" in typed) hold "words are in its input" ;; stayed) hold "it didn't close on /exit" ;; esac
       [ "$how" != asked ] || fail "Claude Code asked about background work that still runs, and Escape closed that question. Delete your scheduled checks (CronList, CronDelete) and stop your background tasks"
     else
@@ -162,6 +169,17 @@ if [ "$1" = --now ]; then
     ! late "$address" || fail "$stale, and HQ has closed. Type claude --resume in its tab, or claude2 --resume on the second account, and pick the last one"
   fi
   # As a person would type it, so hc doesn't mark it as another agent's words.
+  for try in {1..11}; do
+    mine
+    prompt=$(hc read "$address" 2>/dev/null </dev/null) || prompt=""
+    prompt=${prompt##*$'\n'} prompt=${prompt%$'\r'}
+    [[ "$prompt" =~ ^(PS\ [^>]*\>|[$%❯]|[^[:space:]@]+@[^[:space:]@]+\ [^%]+\ %)\ ?$ ]] && break
+    [ "$try" != 11 ] || fail "couldn't confirm an empty shell prompt in five seconds, so nothing was typed"
+    sleep 0.5
+  done
+  [ -n "$born" ] && [ -n "$shell" ] && [ "$(field "$address" 'select(.state == "live" and .foreground.pid == .pid) | "\(.created_ms) \(.pid)"')" = "$born $shell" ] ||
+    fail "the shell changed or couldn't be identified, so nothing was typed"
+  mine
   env -u HC_TERMINAL_ID hc send "$address" "$line" >/dev/null 2>&1 </dev/null || fail "$gone, but \"$line\" couldn't be typed in its tab"
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
     sleep 1
@@ -172,6 +190,7 @@ if [ "$1" = --now ]; then
         fail "HQ restarted, but its first message didn't go, so type /hq in its tab"
     fi
     log "restarted with: $line"
+    mine
     rm -f "$marker"
     exit 0
   done

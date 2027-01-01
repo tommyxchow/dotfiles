@@ -3,6 +3,12 @@
 # finished-workers.fixture.sh has the rest of its parts and what they share.
 . "$(dirname "$0")/finished-workers.fixture.sh" || exit 1
 
+# The first worker's new reply arrives at the second listing, just before closing.
+worktree late; worker t946 late "$tmp/wt/late" opencode idle
+close late "Done."
+touch "$stub/new-reply"
+kept="$kept t946"
+
 # A worker hq started gives its choice with no number and no Next header,
 # since hq numbers it.
 echo '{"names":["Atlas"]}' >"$state/tool-health.json"

@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import child from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import { locked, releaseLock, takeLock } from "./owner-lock.mjs";
 import {
   claudesNow,
   end,
@@ -552,6 +555,7 @@ function sweeping() {
     let i = 0;
     return sweep(async () => looks[Math.min(i++, looks.length - 1)], {
       now: () => NOW + minutes * MIN,
+      elapsed: () => (minutes + 1000) * MIN,
       kill: async (all) => killed.push(...all.map(({ pid }) => pid)),
       wait: async () => {},
       seen,
@@ -673,7 +677,10 @@ test("one that ended has its line also when nothing can be told right after", as
   const { at, killed, log } = sweeping();
   await at(0, [one()]);
   const folder = tempFolder("sweep-cut-");
-  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: { since: NOW, work: 0 } }));
+  writeFileSync(
+    join(folder, "seen.json"),
+    JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: { since: NOW, started: 0, work: 0 } }),
+  );
   let looks = 0;
   const { left, ended } = await sweep(
     async () => {
@@ -682,6 +689,7 @@ test("one that ended has its line also when nothing can be told right after", as
     },
     {
       now: () => NOW + 30 * MIN,
+      elapsed: () => 30 * MIN,
       kill: async (all) => killed.push(...all),
       wait: async () => {},
       seen: join(folder, "seen.json"),
@@ -694,9 +702,13 @@ test("one that ended has its line also when nothing can be told right after", as
 test("one whose end failed partway has a second line that it stayed", async () => {
   const folder = tempFolder("sweep-fail-"),
     log = join(folder, "log.jsonl");
-  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: { since: NOW, work: 0 } }));
+  writeFileSync(
+    join(folder, "seen.json"),
+    JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: { since: NOW, started: 0, work: 0 } }),
+  );
   const { left, ended } = await sweep(async () => [one()], {
     now: () => NOW + 30 * MIN,
+    elapsed: () => 30 * MIN,
     kill: async () => {
       throw new Error("timed out");
     },
@@ -730,7 +742,93 @@ test("in a test window it touches nothing of the person's, whose clocks it would
   assert.deepEqual(readdirSync(state), []);
 });
 
-test("of two windows that look at once only one ends anything, and one cut off holds up nobody for long", async () => {
+test("a jump of the clock alone never ends an idle program", async () => {
+  const { seen, log, at } = sweeping();
+  await at(0, [one()]);
+  let ended = false;
+  await sweep(async () => [one()], {
+    seen,
+    log,
+    now: () => NOW + 100 * HOUR,
+    elapsed: () => 1,
+    kill: async () => {
+      ended = true;
+    },
+    wait: async () => {},
+  });
+  assert.equal(ended, false);
+});
+
+test("a live owner keeps its lock, and a reused id has a different start", () => {
+  const { seen } = sweeping(),
+    lock = `${seen}.lock`;
+  const token = takeLock(lock);
+  assert.ok(token);
+  assert.equal(takeLock(lock), null);
+  releaseLock(lock, token);
+  mkdirSync(lock);
+  writeFileSync(join(lock, token.replace(/^(\d+)-\d+-/, "$1-1-")), "");
+  assert.equal(locked(lock), false);
+});
+
+test("an unexpected file under a dead owner's name stays", () => {
+  const { seen } = sweeping(),
+    lock = `${seen}.lock`;
+  mkdirSync(lock);
+  const marker = join(lock, "2147483646-1-01234567-89ab-4cde-8123-456789abcdef");
+  writeFileSync(marker, "keep");
+  assert.ok(locked(lock));
+  assert.equal(readFileSync(marker, "utf8"), "keep");
+});
+
+test("an interrupted unlock and a service reusing the pid both allow a later sweep", (t) => {
+  const { seen } = sweeping(),
+    lock = `${seen}.lock`;
+  mkdirSync(lock);
+  const empty = locked(lock);
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, "123-1-01234567-89ab-4cde-8123-456789abcdef"), "");
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(Error("service"), { code: "EPERM" });
+  });
+  assert.deepEqual([empty, locked(lock)], [false, false]);
+  t.mock.restoreAll();
+  const token = takeLock(lock);
+  releaseLock(lock, token);
+  releaseLock(lock, token);
+});
+
+test("a slow owner lookup has five seconds and keeps process errors off the terminal", (t) => {
+  const { seen } = sweeping(),
+    lock = `${seen}.lock`;
+  mkdirSync(lock);
+  writeFileSync(join(lock, "123-1-01234567-89ab-4cde-8123-456789abcdef"), "");
+  t.mock.method(process, "kill", () => true);
+  let options;
+  const stub = t.mock.method(child, "execFileSync", (_file, _args, opts) => {
+    options = opts;
+    throw Error("timeout");
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.ok(locked(lock));
+    assert.deepEqual([options.timeout, options.stdio[2]], [5000, "ignore"]);
+  } finally {
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+test("a dead window's sweep lock lets a later sweep finish", async () => {
+  const { at, seen } = sweeping();
+  const lock = `${seen}.lock`;
+  mkdirSync(lock);
+  writeFileSync(join(lock, "2147483646-1-01234567-89ab-4cde-8123-456789abcdef"), "");
+  await at(0, [one()]);
+  assert.ok(!existsSync(lock) && existsSync(seen));
+});
+
+test("a jump of the clock cannot take another window's lock", async () => {
   const { at, killed, seen } = sweeping();
   // The lock's own age is by this computer's clock.
   const real = (Date.now() - NOW) / MIN,
@@ -741,7 +839,8 @@ test("of two windows that look at once only one ends anything, and one cut off h
   assert.deepEqual(killed, []);
   assert.ok(existsSync(`${seen}.lock`), "it's the other one's");
   await at(real + 3, [old], [old], []);
-  assert.deepEqual(killed, [10]);
+  assert.deepEqual(killed, []);
+  assert.equal(readFileSync(`${seen}.lock`, "utf8"), "1");
 });
 
 test("a day's list starts at midnight, and half a line in the log is passed over", () => {

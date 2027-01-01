@@ -382,6 +382,9 @@ procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
 fi
 
 if [ "$1" = startup ]; then
+finished_worker
+out=$(bash "$hq/session-start.sh" <<<'{"source":"compact","session_id":"s1","agent_id":"agent-test","agent_type":"Explore"}')
+[ -z "$out" ] && [ ! -f "$HOME/.local/state/hq/session-id" ] || { echo "FAIL  a compacting subagent ran HQ startup"; failed=1; }
 echo "No done or idle workers." >"$stub/finished"
 start compact s1 notice
 has "^This is HQ after a compact\. Use the Read tool on .*/hq/SKILL\.md now" "after a compaction it says to Read the core"

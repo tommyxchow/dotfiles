@@ -651,7 +651,7 @@ function records(t, steps, ...args) {
     { cwd: home, env, encoding: "utf8", timeout: 2 * PATIENCE },
   );
   assert.equal(result.status, 0, result.stderr);
-  if (blocked)
+  if (blocked || there["../closes-archive"] || Object.keys(there).some((file) => file.startsWith(".nav.lock/")))
     seen.pending = fs
       .readdirSync(closes)
       .filter((file) => file.endsWith(".md") && !file.startsWith(".") && file !== "nav.md")
@@ -663,7 +663,7 @@ function records(t, steps, ...args) {
     for (const file of ["nav.md", "second.md", "reports/nav-t1.md", "reports/nav-t2.md"])
       if (fs.existsSync(path.join(closes, file))) seen[file] = fs.readFileSync(path.join(closes, file), "utf8");
   const archive = path.join(closes, "../closes-archive");
-  if (seen && fs.existsSync(archive))
+  if (seen && fs.statSync(archive, { throwIfNoEntry: false })?.isDirectory())
     seen.kept = fs
       .readdirSync(archive)
       .map((file) => [file.replace(/\d/g, "0"), fs.readFileSync(path.join(archive, file), "utf8")]);
@@ -1205,6 +1205,9 @@ test("a message after a close HQ hasn't read goes below it, and one after a read
     "and the read one is kept, since the next takes its place",
   );
   assert.equal(saved({ "nav.md": "Red or blue?", "seen/nav.md": full }).kept, undefined, "once, not at each message");
+  const failed = saved({ "../closes-archive": "busy", "seen/nav.md": full });
+  assert.equal(failed["nav.md"], undefined, "a failed archive cannot precede a replacement");
+  assert.deepEqual(failed.pending, ["CI passed."]);
   const seen = {};
   records(
     t,
@@ -1215,6 +1218,21 @@ test("a message after a close HQ hasn't read goes below it, and one after a read
     { seen },
   );
   assert.equal(seen["reports/nav-t1.md"], "a is done.\n\nChecks: ran.", "a full one is kept for the report");
+});
+
+test("a dead close writer releases the name and an unknown one leaves a readable pending reply", (t) => {
+  for (const owner of ["2147483646-1-01234567-89ab-4cde-8123-456789abcdef", "unknown"]) {
+    const seen = {};
+    records(
+      t,
+      [
+        ["note", started, "note"],
+        ["note", succeeded, "note"],
+      ],
+      { seen, [`.nav.lock/${owner}`]: "" },
+    );
+    assert.deepEqual(seen, owner === "unknown" ? { pending: ["CI passed."] } : { "nav.md": "CI passed.", pending: [] });
+  }
 });
 
 test("a busy save retries only over the same unread reply and leaves other replies visible to HQ", (t) => {
@@ -1236,8 +1254,9 @@ test("a busy save retries only over the same unread reply and leaves other repli
     "Earlier.\n\n## After that\n\nCI passed.\n\n## After that\n\nb is done.\n\nChecks: ran.",
   );
   assert.deepEqual(saved("changed"), { "nav.md": "Newer reply.", pending: ["CI passed."] });
-  assert.deepEqual(saved("read"), { "nav.md": "CI passed.", pending: [] });
-  assert.deepEqual(saved("race"), { "nav.md": "Newer reply.", pending: ["CI passed."] });
+  const kept = [["nav-0000-00-00-000000_earlier.md", "Earlier."]];
+  assert.deepEqual(saved("read"), { "nav.md": "CI passed.", pending: [], kept });
+  assert.deepEqual(saved("race"), { "nav.md": "Newer reply.", pending: ["CI passed."], kept });
   assert.deepEqual(saved("always", ["execution.interrupted", "note", { reason: "user" }]), {
     "nav.md": "Earlier.",
     pending: ["Turn interrupted (user, stop), with no close."],

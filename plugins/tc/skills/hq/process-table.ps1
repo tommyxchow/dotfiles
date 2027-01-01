@@ -1,11 +1,10 @@
 # For process-table.sh --full on Windows: prints every process as
-# "<pid>\t<parent pid>\t<age in seconds>\t<name>\t<working folder>\t<command line>".
+# "<pid>\t<parent pid>\t<age in seconds>\t<name>\t<working folder>\t<command line>\t<start ticks>".
 # Win32_Process has no working folder, so it is read from each process's own
 # memory, the way Task Manager's tools do: the PEB points to the process
 # parameters, which hold the current directory. A process this user can't open,
 # or a 32-bit one, gets an empty folder. Windows keeps a dead parent's pid as
-# the parent pid and may hand it to a newer process, so a parent that is gone
-# or started after its child prints as 0.
+# the parent pid and may hand it to a newer process. Only a parent newer than its child prints as 0.
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -TypeDefinition @'
 using System;
@@ -45,16 +44,16 @@ public static class HqProcessFolder {
 }
 '@
 $now = Get-Date
-$all = @(Get-CimInstance Win32_Process)
+$all = @(Get-CimInstance Win32_Process -ErrorAction Stop)
 $started = @{}
 foreach ($p in $all) { $started[[int]$p.ProcessId] = $p.CreationDate }
 $lines = foreach ($p in $all) {
   $id = [int]$p.ProcessId
   $parent = [int]$p.ParentProcessId
-  if (-not $started.ContainsKey($parent) -or ($p.CreationDate -and $started[$parent] -gt $p.CreationDate)) { $parent = 0 }
+  if (!$started.ContainsKey($parent) -or ($p.CreationDate -and $started[$parent] -gt $p.CreationDate)) { $parent = 0 }
   $age = if ($p.CreationDate) { [int]($now - $p.CreationDate).TotalSeconds } else { 0 }
   $command = if ($p.CommandLine) { $p.CommandLine -replace '[\t\r\n]', ' ' } else { '' }
-  "{0}`t{1}`t{2}`t{3}`t{4}`t{5}" -f $id, $parent, $age, $p.Name, [HqProcessFolder]::Of($id), $command
+  "{0}`t{1}`t{2}`t{3}`t{4}`t{5}`t{6}" -f $id, $parent, $age, $p.Name, [HqProcessFolder]::Of($id), $command, $p.CreationDate.Ticks
 }
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Console]::Out.Write(($lines -join "`n") + "`n")

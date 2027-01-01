@@ -3,6 +3,204 @@
 # finished-workers.fixture.sh has the rest of its parts and what they share.
 . "$(dirname "$0")/finished-workers.fixture.sh" || exit 1
 
+if [ "$1" = review ]; then
+  tab=$'\t'
+  : >"$stub/log"
+  suffix=pending-1798761600000-01234567-89ab-4cde-8123-456789abcdef
+  for n in {1..5}; do
+    worktree "pending-$n"
+    worker "t8$n" "pending-$n" "$tmp/wt/pending-$n" opencode done
+    if [ "$n" = 2 ]; then old_close pending-2 "Shall I ship it?"; fi
+    if [ "$n" -le 2 ]; then close "pending-$n-$suffix" "Done."; else close "pending-$n" "Done."; fi
+    gone="$gone t8$n"
+  done
+  for n in 3 4 5; do
+    case "$n" in 3) cmd='"pnpm","run","dev:web"' ;; 4) cmd='"npx","vite"' ;; 5) cmd='"pnpm","--filter","web","dev"' ;; esac
+    add "{\"address\":\"t9$n\",\"parent\":\"t8$n\",\"agent\":\"pnpm\",\"argv\":[$cmd],\"turn\":0,\"cwd\":\"$tmp/wt/pending-$n\"}"
+    gone="$gone t9$n"
+  done
+  worktree waiting
+  worker t86 waiting "$tmp/wt/waiting" opencode done
+  close waiting "Done."
+  add "{\"address\":\"t96\",\"parent\":\"t86\",\"agent\":\"vim\",\"argv\":[\"vim\"],\"turn\":0,\"cwd\":\"$tmp/wt/waiting\"}"
+  kept="t86 t96"
+  printf 't86\t3\t1\tuntil\tprevious hold\n' >"$state/kept"
+  touch "$state/kept.2147483646" "$state/kept.mine" "$state/kept.$$"
+  for n in 7 8; do
+    worktree "exit-$n"
+    worker "t8$n" "exit-$n" "$tmp/wt/exit-$n" claude-code done
+    close "exit-$n" "Done."
+    printf /exit >"$stub/box-t8$n"
+    echo Done. >"$state/.finishing-t8$n-1000-exit-$n.3"
+  done
+  touch "$stub/away-t88"
+  gone="$gone t87"
+  kept="$kept t88"
+  listing
+  apply
+  [ "$(cat "$stub/sent-t87" 2>/dev/null)" = /exit ] && [ ! -e "$stub/sent-t88" ] || { echo "FAIL  interrupted /exit"; failed=1; }
+  [ ! -f "$state/kept.2147483646" ] && [ -f "$state/kept.mine" ] && [ -f "$state/kept.$$" ] || { echo "FAIL  old sweep files"; failed=1; }
+  grep -q "^t86${tab}3${tab}1${tab}0${tab}.*server t96" "$state/kept" || { echo "FAIL  server reason and named hold"; failed=1; }
+  finish
+fi
+
+if [ "$1" = budget ]; then
+  worktree later
+  worker t87 later "$tmp/wt/later" opencode done
+  close later "Done."
+  listing
+  : >"$stub/log"
+  out=$(bash -c 'SECONDS=40; source "$0" --apply' "$script")
+  [ ! -s "$stub/log" ] && grep -q 'next sweep' <<<"$out" && grep -q '^t87' "$state/kept" ||
+    { echo "FAIL  the next sweep gets the remaining worker"; failed=1; }
+  finish
+fi
+
+if [ "$1" = recovery ]; then
+  worktree recovered
+  worker t400 recovered "$tmp/wt/recovered" opencode done
+  close recovered "Done."
+  server t401 t400 "$tmp/wt/recovered"
+  add "{\"address\":\"t402\",\"parent\":\"t400\",\"agent\":\"node\",\"argv\":[\"node\",\"server.js\"],\"turn\":0,\"cwd\":\"$tmp/wt/recovered\"}"
+  touch "$stub/wrapper-t401" "$stub/wrapper-t402"
+  listing
+  mkdir "$state/kept.lock"
+  touch "$state/kept.lock/2147483646-1-01234567-89ab-4cde-8123-456789abcdef"
+  apply
+  if [ -d "$state/kept.lock" ]; then
+    echo "FAIL  a dead sweep still blocks the next run"; failed=1
+    mv "$state/kept.lock" "$stub/stale"
+    apply
+  fi
+  gone="t400 t401 t402"
+  finish
+fi
+
+if [ "$1" = random ]; then
+  seed=${2:-27}
+  SECONDS=0
+  echo "Worker recovery seed $seed"
+  : >"$stub/log"
+  # Bash seeds differ between releases. Use the same sequence on every platform.
+  next() { seed=$(((seed * 16807) % 2147483647)); }
+  worktree cut
+  worker t60 cut "$tmp/wt/cut" claude-code done
+  server t70 t60 "$tmp/wt/cut"
+  close cut "Report before interruption."
+  listing
+  # A child server exits between the two checks of the worker's checkout.
+  echo "$tmp/wt/cut/late.txt" >"$stub/on-kill-t70"
+  apply
+  [ -s "$tmp/wt/cut/late.txt" ] && ! grep -q '^keys t60' "$stub/log" || { echo "FAIL  new work during sweep"; failed=1; }
+  grep -q "^t60.*reply or checkout changed" "$state/kept" || { echo "FAIL  checkout hold reason"; failed=1; }
+  mv "$tmp/wt/cut/late.txt" "$stub/late"
+  terminals="[]"
+  worker t60 cut "$tmp/wt/cut" claude-code done
+  listing
+  touch "$stub/before-enter-t60"
+  apply
+  [ "$(cat "$stub/box-t60")" = "/exit later" ] && [ ! -f "$stub/sent-t60" ] || { echo "FAIL  words arrived before Enter"; failed=1; }
+  grep -q "^t60.*words unsent" "$state/kept" || { echo "FAIL  input hold reason"; failed=1; }
+  mv "$stub/box-t60" "$stub/typed"
+  # Kill only the test's own sweep, after its receipt and before the final remove.
+  bash -c 'trap '\''if [[ $BASH_COMMAND == "remove_finished \"\$address\""* && -f "$STUB/sent-t60" ]]; then kill -KILL "$$"; fi'\'' DEBUG
+    set -T; source "$0" --apply' "$script" >"$stub/cut" 2>&1
+  [ "$?" = 137 ] || { echo "FAIL  never interrupted the sweep"; failed=1; }
+  # Same lifetime and report, but this terminal finished a later turn on its own.
+  for saved in "$state"/.finishing-t60-*; do
+    cp "$saved" "$state/.finishing-t69-${saved##*/.finishing-t60-}" || exit 1
+  done
+  add '{"address":"t69","created_ms":1000,"turn":4,"state":"finished","name":"cut"}'
+  echo "keys t69 enter" >>"$stub/log"
+  listing
+  apply
+  if grep -qx 'rm t69' "$stub/log"; then echo "FAIL  an old receipt removed a later turn"; failed=1; fi
+  grep -qx 'rm t60' "$stub/log" && grep -qx "Report before interruption." "$state/closes-archive"/cut-*.md ||
+    { echo "FAIL  lost interrupted worker or report"; failed=1; }
+  terminals="[]"
+  for n in {1..7}; do
+    t=t6$n name=round-$n
+    worktree "$name"
+    if ((n%2)); then app=claude-code; else app=opencode; fi
+    worker "$t" "$name" "$tmp/wt/$name" "$app" done
+    close "$name" "Finished $name."
+    next
+    if ((seed % 2)); then server "t7$n" "$t" "$tmp/wt/$name"; gone="$gone t7$n"; fi
+    next
+    case $(((seed+n)%4)) in
+      0) echo "draft $n" >"$stub/box-$t" ;;
+      1) git -C "$tmp/wt/$name" commit -q --allow-empty -m "local $n" || exit 1 ;;
+      2) echo "$t" >>"$stub/busy" ;;
+      3) echo "late $n" >"$state/closes/$name-pending-1798761600000-01234567-89ab-4cde-8123-456789abcdef.md" ;;
+    esac
+    kept="$kept $t"
+  done
+  listing
+  apply
+  for t in $kept; do
+    n=${t#t6} name=round-$n
+    if grep -qE "^(keys|kill|rm) $t( |$)" "$stub/log"; then echo "FAIL  touched protected $t"; failed=1; fi
+    grep -qx "Finished $name." "$state/closes/seen/$name.md" || exit 1
+    if [ -f "$stub/box-$t" ]; then
+      grep -qx "draft $n" "$stub/box-$t" || exit 1
+      mv "$stub/box-$t" "$stub/saved-$t"
+    fi
+    git -C "$tmp/wt/$name" update-ref "refs/remotes/origin/$name" HEAD || exit 1
+    for pending in "$state/closes/$name"-pending-*.md; do
+      [ ! -f "$pending" ] || { grep -qx "late $n" "$pending" && mv "$pending" "$stub/"; } || exit 1
+    done
+  done
+  : >"$stub/busy"
+  # Fail one fake operation for each worker, including after a server has ended.
+  for t in $kept; do
+    next
+    echo $((1+seed%5)) >"$stub/interrupt-$t"
+  done
+  apply
+  for t in $kept; do
+    name=round-${t#t6}
+    grep -qx "Finished $name." "$state/closes/seen/$name.md" || exit 1
+    rm -f "$stub/interrupt-$t"
+  done
+  # A fresh listing no longer contains a removed server.
+  jq --rawfile log "$stub/log" '.terminals |= map(select(.address as $t | ($log|split("\n")|index("rm "+$t))==null))' "$stub/ls.json" >"$stub/restart" &&
+    mv "$stub/restart" "$stub/ls.json" || exit 1
+  apply
+  for t in $kept; do
+    name=round-${t#t6}
+    grep -qx "Finished $name." "$state/closes-archive/$name-"*.md || { echo "FAIL  missing $name"; failed=1; }
+  done
+  gone="$gone $kept" kept=""
+  echo "Seven workers recovered in $SECONDS seconds."
+  finish
+fi
+
+if [ "$1" = twelve ]; then
+  real_clock=1
+  for n in {1..12}; do
+    worktree "done-$n"
+    worker "t5$n" "done-$n" "$tmp/wt/done-$n" claude-code done
+    close "done-$n" "Done."
+    gone="$gone t5$n"
+  done
+  listing
+  SECONDS=0
+  apply
+  took=$SECONDS gets=$(wc -l <"$stub/gets")
+  echo "First sweep: $took seconds, $gets detail reads."
+  if grep -q 'next sweep' <<<"$out"; then
+    jq --rawfile log "$stub/log" '.terminals |= map(select(.address as $t | ($log|split("\n")|index("rm "+$t))==null))' "$stub/ls.json" >"$stub/restart" &&
+      mv "$stub/restart" "$stub/ls.json" || exit 1
+    apply
+  fi
+  echo "Twelve workers: $SECONDS seconds, $(wc -l <"$stub/gets") detail reads."
+  for t in $gone; do
+    [ "$(grep -cx "rm $t" "$stub/log")" = 1 ] || { echo "FAIL  expected exactly one removal for $t"; failed=1; }
+  done
+  [ "$gets" -le 84 ] || { echo "FAIL  more than seven detail reads per worker"; failed=1; }
+  finish
+fi
+
 worktree clean;     worker t10 clean     "$tmp/wt/clean"     claude-code done
 close clean "Done. Pushed and merged as https://github.com/me/app/pull/7."
 echo "https://github.com/me/app/pull/7 MERGED 7 clean $(git -C "$tmp/wt/clean" rev-parse HEAD)" >>"$stub/prs"
@@ -75,7 +273,8 @@ server t30 t10 "$tmp/wt/clean"
 server t31 t1 "$tmp/wt/clean/web"
 # A server in the shared checkout, which --apply must leave alone.
 server t32 t1 "$tmp/main"
-gone="$gone t10 t30 t31 t12 t18 t24 t41 t77 t78 t79 t91"
+gone="$gone t10 t30 t12 t18 t24 t41 t77 t78 t79 t91"
+kept="$kept t31"
 kept="$kept t62 t20 t25 t32 t53 t80 t83"
 
 # Two in another repo, whose default branch has another name. One landed there, and one's commit is only in its worktree.

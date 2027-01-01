@@ -292,6 +292,7 @@ rows=$({
     sub(/\.exe$/, "", name[p])
     cwd[p] = $5
     args[p] = $6
+    born[p] = $7
     order[++n] = p
   }
   END {
@@ -340,7 +341,7 @@ rows=$({
     if (mode != "list") {
       for (step = deepest + 0; step >= 0; step--) for (i = 1; i <= n; i++) {
         p = order[i]
-        if ((p in orphan) && !(p in spared) && depth[p] == step) print p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
+        if ((p in orphan) && !(p in spared) && depth[p] == step) print p, kind(p), shown(cwd[p]), substr(args[p], 1, 100), born[p], step
       }
       exit
     }
@@ -373,7 +374,7 @@ if [ "$mode" = list ]; then
 fi
 
 if [ "$mode" = started ]; then
-  while IFS=$'\t' read -r pid what at command; do
+  while IFS=$'\t' read -r pid what at command born depth; do
     echo "would stop $what $pid in $at: $command"
   done <<<"$rows"
   exit 0
@@ -385,15 +386,31 @@ fi
 # that fails counts as stopped once tasklist no longer shows it. Elsewhere
 # TERM goes first, then KILL to whatever is still up after three seconds.
 pids=""
-while IFS=$'\t' read -r pid _; do pids="$pids $pid"; done <<<"$rows"
+same_process() {
+  local was now
+  was=$(awk -F'\t' -v p="$1" '$1 == p {print $5}' <<<"$rows")
+  [ -n "$was" ] || return 1
+  now=$(LC_ALL=C ps -p "$1" -o pid= -o lstart= | awk -v p="$1" '$1 == p && NF == 6 {print $2 $3 $4 $5 $6}') || return 1
+  [ "$now" = "$was" ]
+}
 failed=" "
 if [ -n "$fold" ]; then
-  for pid in $pids; do
+  level=""
+  while IFS=$'\t' read -r pid what at command born depth; do
+    if [ "$level" != "$depth" ]; then
+      level=$depth
+      starts=$(bash "$here/process-table.sh" --full | awk -F'\t' 'NF==7 && $7 ~ /^[0-9]+$/ {print $1 ":" $7}') || starts=""
+    fi
+    case $'\n'$starts$'\n' in *$'\n'"$pid:$born"$'\n'*) ;; *) failed="$failed$pid "; continue ;; esac
     taskkill //F //PID "$pid" >/dev/null 2>&1 && continue
     tasklist //FI "PID eq $pid" //NH //FO CSV 2>/dev/null | grep -q "\"$pid\"" && failed="$failed$pid "
-  done
+  done <<<"$rows"
 else
-  env kill -TERM $pids 2>/dev/null
+  while IFS=$'\t' read -r pid _; do
+    same_process "$pid" || { failed="$failed$pid "; continue; }
+    env kill -TERM "$pid" 2>/dev/null
+    pids="$pids $pid"
+  done <<<"$rows"
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     up=""
     for pid in $pids; do env kill -0 "$pid" 2>/dev/null && up="$up $pid"; done
@@ -401,11 +418,14 @@ else
     sleep 0.25
   done
   if [ -n "$up" ]; then
-    env kill -KILL $up 2>/dev/null
-    for pid in $up; do env kill -0 "$pid" 2>/dev/null && failed="$failed$pid "; done
+    for pid in $up; do
+      same_process "$pid" || { failed="$failed$pid "; continue; }
+      env kill -KILL "$pid" 2>/dev/null
+      env kill -0 "$pid" 2>/dev/null && failed="$failed$pid "
+    done
   fi
 fi
-while IFS=$'\t' read -r pid what at command; do
+while IFS=$'\t' read -r pid what at command born depth; do
   case "$failed" in
     *" $pid "*) echo "could not stop $what $pid in $at: $command" ;;
     *) echo "stopped $what $pid in $at: $command" ;;

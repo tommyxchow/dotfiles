@@ -1,0 +1,127 @@
+// HQ, the sidebar and the two close writers share these locks. Never steal one by age.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const format = /^([1-9]\d*)-(\d+)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+let lookupMs = 5000;
+// null means gone. An unreadable start is an error, never evidence of an exit.
+function started(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647) throw Error("invalid lock owner");
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    // All writers run as this user. A protected service has reused the pid.
+    if (error.code === "ESRCH" || error.code === "EPERM") return null;
+    throw error;
+  }
+  const windows = process.platform === "win32";
+  const text = execFileSync(
+    windows ? "powershell.exe" : "/bin/ps",
+    windows
+      ? [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `[Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks`,
+        ]
+      : ["-p", String(pid), "-o", "lstart="],
+    {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: lookupMs,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { ...process.env, LC_ALL: "C" },
+    },
+  ).trim();
+  const time = windows ? text : String(Date.parse(text));
+  if (!/^[1-9]\d+$/.test(time)) throw Error("unknown process start");
+  return time;
+}
+
+let ownStart;
+function owner(pid) {
+  const start = pid === process.pid ? (ownStart ??= started(pid)) : started(pid);
+  if (!start) throw Error("owner exited");
+  return `${pid}-${start}-${randomUUID()}`;
+}
+
+// Remove only the exact marker we saw. A competing takeover gets a different name.
+export function releaseLock(lock, token) {
+  if (!format.test(token)) throw Error("invalid lock marker");
+  try {
+    unlinkSync(join(lock, token));
+    rmdirSync(lock);
+  } catch (error) {
+    if (!["ENOENT", "ENOTEMPTY"].includes(error.code)) throw error;
+  }
+}
+
+export function locked(lock) {
+  try {
+    const stat = lstatSync(lock, { throwIfNoEntry: false });
+    if (!stat) return false;
+    if (!stat.isDirectory()) return true;
+    const names = readdirSync(lock),
+      match = names.length === 1 && format.exec(names[0]);
+    if (!names.length) {
+      rmdirSync(lock);
+      return false;
+    }
+    if (!match) return true;
+    const marker = lstatSync(join(lock, names[0]));
+    if (!marker.isFile() || marker.nlink !== 1 || marker.size !== 0) return true;
+    if (Number(match[1]) === process.pid && ownStart === match[2]) return true;
+    const start = started(Number(match[1]));
+    if (start === match[2]) return true;
+    releaseLock(lock, names[0]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+export function takeLock(lock, token = owner(process.pid)) {
+  if (!format.test(token) || locked(lock)) return null;
+  // Publish the marker and directory together. A live directory is never empty.
+  const next = `${lock}.${token}`;
+  mkdirSync(next);
+  try {
+    writeFileSync(join(next, token), "", { flag: "wx" });
+    renameSync(next, lock);
+    return token;
+  } catch (error) {
+    releaseLock(next, token);
+    if (lstatSync(lock, { throwIfNoEntry: false })) return null;
+    throw error;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [, , action, lock, who, wait, mode] = process.argv;
+  if (action === "check") process.exitCode = locked(lock) ? 1 : 0;
+  else if (action === "take") {
+    // Stop has ten seconds for both owners, saving the reply and cleanup.
+    if (mode === "--stop-hook") lookupMs = 2000;
+    let token, until;
+    try {
+      token = format.test(who) ? who : owner(Number(who));
+    } catch (error) {
+      console.error(
+        error.code === "ETIMEDOUT"
+          ? `Couldn't read the lock owner's start time in ${lookupMs / 1000} seconds.`
+          : "Couldn't identify the lock owner.",
+      );
+      process.exit(1);
+    }
+    while (!takeLock(lock, token)) {
+      // A writer can finish during the first lookup. Allow a retry after it.
+      until ??= performance.now() + Number(wait || 0);
+      if (performance.now() >= until) process.exit(1);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+    process.stdout.write(token);
+  }
+}

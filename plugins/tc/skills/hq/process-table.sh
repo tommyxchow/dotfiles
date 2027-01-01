@@ -5,10 +5,10 @@
 # ones, so it asks Win32_Process instead. Portable to bash 3.2 on macOS.
 #
 # With --full, for orphans.sh, it prints tab-separated
-# "<pid> <parent pid> <age in seconds> <name> <working folder> <command line>"
+# "<pid> <parent pid> <age in seconds> <name> <working folder> <command line> <start>"
 # instead, with folders in forward slashes and no trailing slash. A parent pid
 # of 0 or 1 means the parent has ended: macOS hands an orphan to launchd (1),
-# and process-table.ps1 prints 0 for a Windows parent that is gone.
+# and process-table.ps1 prints 0 for a Windows parent whose number was reused.
 # $HQ_OS holds what uname says when a script that runs several of these asked already.
 self=${0//\\//}
 case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
@@ -37,12 +37,14 @@ case "$HQ_OS" in
     # Helper" holds spaces, and lsof gives each process's working folder.
     {
       lsof -w -d cwd -Fn 2>/dev/null | sed -e 's/^p/cwd /' -e 's/^n/at /' | grep -E '^(cwd|at) '
+      LC_ALL=C ps -A -o pid= -o lstart= | sed 's/^ */start /'
       ps -A -o pid= -o args= | sed 's/^ */args /'
       ps -A -o pid= -o ppid= -o etime= -o comm= | sed 's/^ */proc /'
     } | awk '
       $1 == "cwd" { pid = $2; next }
       $1 == "at" { sub(/^at /, ""); folder[pid] = $0; next }
-      $1 == "args" { line = $0; sub(/^args [0-9]+ */, "", line); args[$2] = line; next }
+      $1 == "start" && NF == 7 { start[$2] = $3 $4 $5 $6 $7; next }
+      $1 == "args" { line = $0; sub(/^args [0-9]+ */, "", line); gsub(/\t/, " ", line); args[$2] = line; next }
       $1 == "proc" {
         # etime is [[dd-]hh:]mm:ss.
         n = split($4, part, /[-:]/)
@@ -54,7 +56,7 @@ case "$HQ_OS" in
         sub(/.*\//, "", name)
         at = folder[$2]
         if (at != "/") sub(/\/$/, "", at)
-        printf "%s\t%s\t%d\t%s\t%s\t%s\n", $2, $3, seconds, name, at, args[$2]
+        printf "%s\t%s\t%d\t%s\t%s\t%s\t%s\n", $2, $3, seconds, name, at, args[$2], start[$2]
       }'
     ;;
 esac

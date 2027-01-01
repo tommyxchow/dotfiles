@@ -243,6 +243,7 @@ export const logDir = () => path.join(os.homedir(), ACTIVITY_DIR);
 // Adds one line. The system puts a whole append at the file's end, so writers never mix: twelve at
 // once kept every line on Windows, and the test repeats that on each platform CI has.
 export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now), before = [] } = {}) {
+  const retention = Math.min(now, Date.now());
   const file = path.join(dir, dayFile(day));
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
   // The day's first line is a good moment to let the oldest day go. What was asked for and is still open comes along,
@@ -254,7 +255,7 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
     const keep = open.map(askLine);
     // Keep a skip when its day ages out. The new copy carries no press or notification.
     for (const one of ideasOf(lines, []).skipped)
-      if (dayOf(one.at) < firstDay(now))
+      if (dayOf(one.at) < firstDay(retention))
         keep.push({
           id: one.id,
           at: new Date(now).toISOString(),
@@ -265,7 +266,7 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
           kept: true,
         });
     if (keep.length) fs.appendFileSync(file, `\n${keep.map((one) => JSON.stringify(one)).join("\n")}\n`);
-    prune(dir, now);
+    prune(dir, retention);
   }
   // On a line of its own even after one that a full disk cut off.
   fs.appendFileSync(
@@ -1307,13 +1308,10 @@ function close(input, now = Date.now()) {
             .digest("hex")
             .slice(0, 12)
         : newId(now);
-  // On another commit it may never go live, and one with no doc doesn't take a doc's place. The entry
-  // then still shows the last message and its report.
-  const report =
-    (same && before.sha === sha && (doc || !before.doc?.is) && before.report) ||
-    `${dayOf(now)}-${same ? newId(now) : id}.md`;
+  // The previous entry can still point to its report even after this append succeeds.
+  const report = `${dayOf(now)}-${newId(now)}.md`;
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
-  fs.writeFileSync(path.join(dir, REPORTS, report), message);
+  fs.writeFileSync(path.join(dir, REPORTS, report), message, { flag: "wx" });
   // This work began after the last of the session's that went out, in any repo, by its own push or by one that carried it.
   const own = new Set(lines.filter((line) => line.closed && line.session === session).map((line) => line.sha));
   const passed = weighed(lines).filter((line) => line.push === "passed" && line.sha !== sha),
@@ -1472,7 +1470,9 @@ function pushed(args) {
   const cwd = process.cwd(),
     repo = repoAt(cwd),
     by = values.by ?? whoami(),
-    at = Number(values.at) || Date.now();
+    at = values.at === undefined ? Date.now() : Number(values.at);
+  if (!Number.isSafeInteger(at) || at <= 0 || at > Date.now() + 864e5)
+    throw new Misuse("The push date is in the future or invalid.");
   if (values.branch !== mainBranch(cwd) || leaves(cwd, by, repo) || tooOld(at, logDir())) return;
   const sha =
     git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`) ||
@@ -1521,8 +1521,10 @@ function merged(args) {
   const cwd = process.cwd(),
     repo = repoAt(cwd),
     by = values.by ?? "",
-    at = Number(values.at) || Date.now(),
+    at = values.at === undefined ? Date.now() : Number(values.at),
     dir = logDir();
+  if (!Number.isSafeInteger(at) || at <= 0 || at > Date.now() + 864e5)
+    throw new Misuse("The merge date is in the future or invalid.");
   if (leaves(cwd, by, repo) || tooOld(at, dir)) return;
   const lines = linesIn(dayTexts(dir)),
     here = lines.filter((line) => line.repo === repo && line.branch === values.branch);

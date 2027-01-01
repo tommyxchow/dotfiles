@@ -1026,12 +1026,27 @@ test("one HQ started waits until HQ has read its close and isn't keeping it", as
   writeFileSync(join(one.hq, "kept"), "t2\t3\t0\tuntil\twhy\n");
   assert.equal(await why(), "hq", "kept");
   rmSync(join(one.hq, "kept"));
+  writeFileSync(join(one.hq, "kept.lock"), "another sweep");
+  assert.equal(await why(), "hq", "the new list isn't ready yet");
+  rmSync(join(one.hq, "kept.lock"));
+  mkdirSync(join(one.hq, "kept.lock"));
+  writeFileSync(join(one.hq, "kept.lock/2147483646-1-01234567-89ab-4cde-8123-456789abcdef"), "");
+  assert.equal(await why(), null, "the sweep owner is gone");
   utimesSync(join(one.hq, "closes/seen/nav.md"), 0, 0);
   assert.equal(await why(), "hq", "an older worker's close, by the same name");
   one.at.k.parent = null;
   assert.equal(await why(), null, "one of your own");
   writeFileSync(join(one.hq, "closes/nav.md"), "done");
   assert.equal(await why(), "hq", "HQ is gone and left its close unread");
+});
+
+test("a pet beside the prompt leaves /exit inside the box", async (t) => {
+  const { at, end } = desk(t);
+  at.onEnter = leaves(at);
+  const original = io.paintOf;
+  io.paintOf = async (...args) =>
+    (await original(...args)).replace(/❯\xa0([^\r\n]*)/, (row) => row.padEnd(43) + "(o.o)");
+  assert.deepEqual([await end(), at.sent], [{ why: null }, "/exit"]);
 });
 
 test("closing types /exit, and one that stays anyway is left open, never ended by force", async (t) => {
@@ -1048,6 +1063,24 @@ test("closing types /exit, and one that stays anyway is left open, never ended b
     late.at.box = "wait, one more thing";
   };
   assert.deepEqual([await late.end(), late.at.box], [{ why: "typed" }, "wait, one more thing"]);
+});
+
+test("a changed worker or a partial redraw gets neither Enter nor backspaces", async (t) => {
+  for (const change of [{ created_ms: 2000 }, { turn: 4 }, { foreground: { pid: 99 } }, { created_ms: null }]) {
+    const { at, end } = desk(t);
+    at.onPaint = () => {
+      if (at.box) Object.assign(at.k, change);
+    };
+    await end();
+    assert.equal(at.sent, undefined);
+    assert.ok(!at.keys.includes("backspace"));
+  }
+  const { at, end } = desk(t);
+  at.onPaint = () => {
+    if (at.box) at.box = "/ex";
+  };
+  await end();
+  assert.deepEqual([at.sent, at.box], [undefined, "/ex"]);
 });
 
 test("words typed while it was being looked at are never sent, before /exit or in the middle of it", async (t) => {
@@ -1099,10 +1132,10 @@ test("the menu of commands is closed with Esc, which a turn that began meanwhile
   const during = desk(t);
   let looks = 0;
   during.at.onPaint = () => {
-    if (++looks === 2) queueMicrotask(() => Object.assign(during.at.k, { turn: 4, status: { state: "working" } }));
+    if (++looks === 3) queueMicrotask(() => Object.assign(during.at.k, { turn: 4, status: { state: "working" } }));
   };
   await during.end();
-  assert.deepEqual([during.at.keys.includes("escape"), during.at.sent, during.at.box], [false, undefined, ""]);
+  assert.deepEqual([during.at.keys.includes("escape"), during.at.sent, during.at.box], [false, undefined, "/exit"]);
 });
 
 test("one you pinned, opened or gave a turn since isn't closed", async (t) => {

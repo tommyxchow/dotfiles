@@ -31,11 +31,11 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, uptime } from "node:os";
+import { takeLock, releaseLock } from "./owner-lock.mjs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -494,8 +494,7 @@ export async function end(
 
 const STATE = () => process.env.XDG_STATE_HOME || join(homedir(), ".local/state");
 const SEEN = () => join(STATE(), "herdr-leftovers.json"), // Since when each has been one.
-  LOG = () => join(STATE(), "herdr-leftovers.jsonl"),
-  BUSY_MS = 2 * 60_000;
+  LOG = () => join(STATE(), "herdr-leftovers.jsonl");
 
 // Each connection as { pid, local, remote }, with no `remote` for one that only listens. One that was just closed has no pid.
 export const readNetstat = (text) =>
@@ -589,7 +588,10 @@ export function endedToday(text, now = Date.now()) {
 
 // `look` gives every leftover there is, however young, each with `serving` and `listens` beside `near`. Two windows can come here at once, and then the
 // second only lists.
-export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SEEN(), log = LOG() } = {}) {
+export async function sweep(
+  look,
+  { now = Date.now, elapsed = () => uptime() * 1000, kill = stop, wait, seen = SEEN(), log = LOG() } = {},
+) {
   const key = ({ pid, at }) => `${pid} ${at}`,
     free = (one) => !one.near && !one.serving && (one.rests || (one.serves && one.listens)),
     keep = (since) => {
@@ -598,32 +600,29 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
     },
     lock = `${seen}.lock`;
   mkdirSync(dirname(seen), { recursive: true });
-  let mine = false;
-  try {
-    if (now() - statSync(lock).mtimeMs > BUSY_MS) rmSync(lock); // Its sweep was cut off.
-  } catch {
-    /* Nobody is at it. */
-  }
-  try {
-    writeFileSync(lock, String(process.pid), { flag: "wx" });
-    mine = true;
-  } catch {
-    /* Another window is. */
-  }
+  const mine = takeLock(lock),
+    ownsLock = () => existsSync(join(lock, mine));
+  if (!mine) console.warn(`Another sweep holds ${lock}, so nothing will be stopped.`);
   try {
     let all = await look(),
       since = null;
-    if (mine) {
+    if (mine && ownsLock()) {
       const was = readJson(seen, {});
       // One that somebody used meanwhile, or that did something itself, starts over.
       since = Object.fromEntries(
         all.filter(free).map((one) => {
-          const { since: from = now(), work } = was[key(one)] ?? {},
-            moved = work !== undefined && work !== one.work;
-          return [key(one), { since: work === one.work ? Math.min(from, now()) : now(), work: one.work, moved }];
+          const { since, started, work } = was[key(one)] ?? {},
+            moved = work !== undefined && work !== one.work,
+            same = work === one.work && since <= now() && started >= 0 && started <= elapsed();
+          return [
+            key(one),
+            { since: same ? since : now(), started: same ? started : elapsed(), work: one.work, moved },
+          ];
         }),
       );
-      const due = all.filter((one) => now() - since[key(one)]?.since >= LEFT_MS);
+      const due = all.filter(
+        (one) => now() - since[key(one)]?.since >= LEFT_MS && elapsed() - since[key(one)]?.started >= LEFT_MS,
+      );
       keep(since);
       if (due.length) {
         const say = (one, gone) => {
@@ -654,6 +653,7 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
             await end(due, again, {
               wait,
               kill: async (all) => {
+                if (!ownsLock()) throw new Error("The sweep lock changed, so the processes stay.");
                 const them = new Set(all.map(key));
                 ending = due.filter((one) => them.has(key(one)));
                 for (const one of ending) say(one, true);
@@ -670,8 +670,9 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
         for (const one of due) {
           if (ending?.includes(one) && !gone.has(key(one))) say(one, false);
           since[key(one)].since = now(); // One that stayed isn't tried again at each look.
+          since[key(one)].started = elapsed();
         }
-        keep(since);
+        if (ownsLock()) keep(since);
         all = all.filter((one) => !gone.has(key(one)));
       }
     }
@@ -687,7 +688,7 @@ export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SE
       ended: endedToday(readLog(log), now()),
     };
   } finally {
-    if (mine) rmSync(lock, { force: true });
+    if (mine && ownsLock()) releaseLock(lock, mine);
   }
 }
 

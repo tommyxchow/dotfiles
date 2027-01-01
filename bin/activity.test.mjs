@@ -366,6 +366,37 @@ test("control characters never reach a screen, and emoji and other scripts do", 
   assert.equal(entry.more, "One\nTwo");
 });
 
+test("a future event cannot age out today's history or reports", () => {
+  const dir = temp(),
+    now = Date.now(),
+    day = dayOf(now);
+  mkdirSync(join(dir, "reports"));
+  writeFileSync(join(dir, `${day}.jsonl`), "today");
+  writeFileSync(join(dir, "reports", `${day}-a.md`), "report");
+  append({ id: "late", title: "From the future" }, now + 100 * 864e5, dir);
+  assert.ok(readFileSync(join(dir, `${day}.jsonl`), "utf8").includes("today"));
+  assert.equal(readFileSync(join(dir, "reports", `${day}-a.md`), "utf8"), "report");
+});
+
+test("future pushes and merges leave today's close and its report intact", () => {
+  const { home, folder, env, close, first, merge } = project();
+  close(DONE);
+  const log = logIn(home),
+    before = written(log),
+    future = Date.now() + 100 * 864e5;
+  for (const result of [
+    cli(["pushed", "passed", "--commit", first, "--branch", "main", "--at", String(future)], {
+      home,
+      env,
+      cwd: folder,
+    }),
+    merge("main", 1, future),
+  ])
+    assert.notEqual(result.status, 0);
+  assert.deepEqual(written(log), before);
+  assert.equal(readFileSync(join(log, "reports", before[0].report), "utf8"), DONE);
+});
+
 test("the day's first line deletes what is older than the log keeps, and nothing else", () => {
   const dir = temp(),
     now = at(19, 12),
@@ -1067,9 +1098,11 @@ test("a finished task's last message is written down whole, and the next one wit
   ended(home, "It's live. Nothing is left.\n\n**Checks:** ran.");
   ended(home, DONE, { session_id: "s2" });
   const [, second, other] = written(log);
-  assert.deepEqual([second.id, second.report, second.title], [first.id, first.report, "It's live"]);
+  assert.deepEqual([second.id, second.title], [first.id, "It's live"]);
+  assert.notEqual(second.report, first.report);
+  assert.equal(readFileSync(join(log, "reports", first.report), "utf8"), DONE);
   assert.notEqual(other.id, first.id);
-  assert.equal(readdirSync(join(log, "reports")).length, 2);
+  assert.equal(readdirSync(join(log, "reports")).length, 3);
 });
 
 test("after half an hour the same session's next message is new work", () => {

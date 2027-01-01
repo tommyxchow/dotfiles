@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinedInto } from "./joined.mjs";
 import { letFinish } from "./let-finish.mjs";
+import { locked } from "./owner-lock.mjs";
 import { connect } from "../tc-docs/no-handle.mjs";
 
 // Git and GitHub answer in under a second here; past this they aren't going to.
@@ -322,8 +323,16 @@ function inFront(first) {
       .split("\x1b[?1049h")
       .at(-1)
       .replace(/^[^]*\x1b\[H/, ""),
-    [, row] = [...screen.matchAll(/\x1b\[(\d+);\d+H/g)].at(-1) ?? [];
-  return { screen, cursor: row - 1 };
+    [, row, column] = [...screen.matchAll(/\x1b\[(\d+);(\d+)H/g)].at(-1) ?? [];
+  return { screen, cursor: row - 1, column: Number(column) };
+}
+function exactCommand(paint, command) {
+  const { screen, cursor, column } = inFront(firstOf(paint) ?? ""),
+    rows = screen.split(/\r?\n/),
+    bottom = rows.findLastIndex(isEdge);
+  if (bottom <= cursor) return false;
+  const edge = plain(rows[bottom]).match(/^─+/)[0].length;
+  return column === 3 + command.length && plain(within(rows[cursor] ?? "", edge)).trimEnd() === `❯ ${command}`;
 }
 // The words in Claude Code's box, or null when nothing proves what they are. The cursor is in the box whenever typing goes there
 // (360 of 360 looks at six sessions at work, 2026-12-31), and elsewhere under a menu, so another box on the screen doesn't count.
@@ -615,9 +624,10 @@ function hqHolds(k, above) {
   };
   const kept = () => {
     try {
+      if (locked(`${state}/kept.lock`)) return true;
       return lines(readFileSync(`${state}/kept`, "utf8")).some((line) => line.split("\t")[0] === k.address);
-    } catch {
-      return false;
+    } catch (error) {
+      return error.code !== "ENOENT";
     }
   };
   const unread = has("closes") || pending(),
@@ -867,14 +877,26 @@ const onScreen = async (address) =>
 // Ends one session the way a person would, with /exit, so Claude Code also closes its page on claude.ai. The looks before
 // it take seconds, in which someone can type, pin it or give it a turn, so all that is read again right before, and the
 // box once more before Enter, which would send whatever is in it.
-export async function quit({ address, turn }) {
+export async function quit({ address, turn }, inspected) {
   const before = await get(address);
+  const same = (k, known = before) =>
+    k.created_ms > 0 &&
+    k.pid > 0 &&
+    k.foreground?.pid > 0 &&
+    k.created_ms === known.created_ms &&
+    k.pid === known.pid &&
+    k.foreground.pid === known.foreground?.pid &&
+    k.status?.app === "claude-code" &&
+    !k.labels?.["herdr.pinned"] &&
+    resting(k, turn);
   if (!resting(before, turn)) return { why: "working" };
   if (before.labels?.["herdr.pinned"]) return { why: "pinned" };
+  if (!same(before, inspected)) return { why: "unsure" };
   if (await onScreen(address)) return { why: "front" };
   if ((await lookAt(address)).box !== "empty") return { why: "typed" };
+  if (!same(await get(address))) return { why: "working" };
+  if ((await lookAt(address)).box !== "empty") return { why: "typed" };
   await io.run("hc", ["keys", address, "/", "e", "x", "i", "t"]);
-  const takesBack = () => io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
   let now = {},
     isShut = false;
   // It's drawn a moment after it's typed. Esc closes the menu of commands, which covers what says that a draft is put away, and that can be done while the
@@ -883,15 +905,17 @@ export async function quit({ address, turn }) {
     await new Promise((resolve) => setTimeout(resolve, io.quitMs / 40));
     now = await lookAt(address);
     if (isShut || now.words !== "/exit" || now.away !== null) continue;
-    if (!resting(await get(address), turn)) break;
+    if (!same(await get(address))) return { why: "working" };
     await io.run("hc", ["keys", address, "escape"]);
     isShut = true;
   }
   const { words = "", away } = now;
   if (words !== "/exit" || away !== false) {
-    if (words.endsWith("/exit") || "/exit".startsWith(words)) await takesBack();
     return { why: words || away ? "typed" : "stuck" };
   }
+  const paint = await io.paintOf(address, isWhole);
+  if (!exactCommand(paint, "/exit") || lookIn(paint, "claude-code").away !== false) return { why: "typed" };
+  if (!same(await get(address))) return { why: "working" };
   await io.run("hc", ["keys", address, "enter"]);
   const gone = (k) => k.state !== "live" || k.foreground?.pid !== before.foreground?.pid;
   let k = before;
@@ -903,7 +927,6 @@ export async function quit({ address, turn }) {
   if (!resting(k, turn)) return { why: "working" };
   // It's never ended by force: Claude Code asks first when something would stop with it, and that's for you to answer.
   const left = await lookAt(address);
-  if (left.words === "/exit") await takesBack();
   return { why: left.away || (left.words && left.words !== "/exit") ? "typed" : "stuck" };
 }
 
@@ -924,8 +947,9 @@ async function main(what, sessions) {
   try {
     await each(sessions, async (one) => {
       try {
+        const inspected = what === "close" && (await get(one.address));
         out[one.address] = await judge(one, all, () => (table ??= processTable()));
-        if (what === "close" && !out[one.address].why) out[one.address] = await quit(one);
+        if (inspected && !out[one.address].why) out[one.address] = await quit(one, inspected);
       } catch (error) {
         out[one.address] = { why: "unsure", note: String(error.message).split("\n")[0] };
       }
@@ -974,7 +998,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   if (process.argv[2] === "typed") {
     const paint = readFileSync(0, "utf8"),
       { box, words, away } = lookIn(paint, process.argv[3]);
-    if (words !== undefined) {
+    if (words && words === process.argv[4] && !exactCommand(paint, words)) process.exitCode = 1;
+    else if (words !== undefined) {
       console.log(words);
       process.exitCode = away ? 6 : away === null ? 7 : 0;
     } else if (box === "unknown") process.exitCode = 3;

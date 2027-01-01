@@ -13,7 +13,9 @@
 // own, so it is read when the next turn starts.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { copyFile, link, mkdir, readFile, rename, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import { takeLock, releaseLock } from "../../herdr-app/mods/tc-side/owner-lock.mjs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -303,19 +305,68 @@ async function saveClose(env, text) {
 
 async function writeClose(name, terminal, text) {
   const dir = join(HQ_STATE, "closes");
-  await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
+  await mkdir(dir, { recursive: true });
+  const lock = join(dir, `.${name}.lock`);
+  const until = performance.now() + 1200;
+  let owner;
+  do {
+    try {
+      owner = takeLock(lock);
+      if (owner) break;
+    } catch {
+      break;
+    }
+    await wait(100);
+  } while (performance.now() < until);
+  async function pending() {
+    const id = `${name}-pending-${Date.now()}-${randomUUID()}`;
+    const tmp = join(dir, `.${id}.tmp`);
+    await writeFile(tmp, text, { flag: "wx" });
+    try {
+      await link(tmp, join(dir, `${id}.md`));
+    } finally {
+      await unlink(tmp).catch(missing);
+    }
+  }
+  if (!owner) return pending();
+  try {
+    try {
+      await mkdir(join(dir, "seen"), { recursive: true });
+      await saveLocked(dir, name, text);
+    } catch {
+      await pending();
+      return;
+    }
+    if (/^[*_ ]*checks:/im.test(text)) {
+      await mkdir(join(dir, "reports"), { recursive: true });
+      const tmp = join(dir, `.${name}.${randomUUID()}.tmp`);
+      await writeFile(tmp, text, { flag: "wx" });
+      try {
+        await rename(tmp, join(dir, "reports", `${name}-${terminal}.md`));
+      } finally {
+        await unlink(tmp).catch(missing);
+      }
+    }
+  } finally {
+    releaseLock(lock, owner);
+  }
+}
+
+function missing(error) {
+  if (error.code === "ENOENT") return null;
+  throw error;
+}
+
+async function saveLocked(dir, name, text) {
   // As in save-close.sh, a full close, with its Checks: line, is also kept in reports/, and what hq hasn't read
   // yet stays whole, with this below it. A stop notice goes on top instead, and comes off once the worker carries on.
-  if (/^[*_ ]*checks:/im.test(text))
-    await mkdir(join(dir, "reports"), { recursive: true })
-      .then(() => writeFile(join(dir, "reports", `${name}-${terminal}.md`), text))
-      .catch(() => {});
   const file = join(dir, `${name}.md`);
   const read = () => readFile(file, "utf8").catch((error) => (error.code === "ENOENT" ? null : undefined));
   const before = await read();
   const there = (before ?? "").trimEnd();
   const unread = NOTICE.test(there) ? there.split(BEFORE).slice(1).join(BEFORE) : there;
   // Written beside the close and renamed over it, so hq never reads half of one.
+  if (!there) await keepRead(name);
   const id = `${name}-pending-${Date.now()}-${randomUUID()}`;
   const tmp = join(dir, `.${id}.tmp`);
   await writeFile(
@@ -323,7 +374,6 @@ async function writeClose(name, terminal, text) {
     !unread ? text : NOTICE.test(text) ? `${text}${BEFORE}${unread}` : `${unread}\n\n## After that\n\n${text}`,
     { flag: "wx" },
   );
-  await keepRead(name).catch(() => {});
   // As in windows.mjs, give a busy file up to a second. HQ may have read it or another writer replaced it.
   for (let left = 50; before !== undefined && (await read()) === before; left--) {
     try {
@@ -336,26 +386,37 @@ async function writeClose(name, terminal, text) {
   }
   // HQ may have taken the earlier reply while we waited. Link only this one under the usual name
   // without replacing anything that arrived since. If it's still taken or busy, HQ reads the pending file.
-  const single = unread ? `${tmp}.reply` : tmp;
-  if (unread) await writeFile(single, text, { flag: "wx" });
-  await link(single, file).catch(() => link(single, join(dir, `${id}.md`)));
-  if (unread) await unlink(single);
-  await unlink(tmp);
+  try {
+    if (there && (await read()) === null) await keepRead(name);
+    if (unread) await writeFile(tmp, text);
+    await link(tmp, file).catch(() => link(tmp, join(dir, `${id}.md`)));
+  } finally {
+    await unlink(tmp).catch(missing);
+  }
 }
 
 // As keep_read in save-close.sh: hq moves a close it has read into seen/, over the one before, so that one is copied to the
 // archive before the next is saved, with its time.
 async function keepRead(name) {
-  if ((await stat(join(HQ_STATE, "closes", `${name}.md`)).catch(() => null))?.size) return;
   const read = join(HQ_STATE, "closes", "seen", `${name}.md`),
-    { atime, mtime } = await stat(read),
+    prior = await stat(read).catch(missing);
+  if (!prior) return;
+  const { atime, mtime } = prior,
     now = new Date(),
     two = (n) => String(n).padStart(2, "0");
   const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`,
     kept = join(HQ_STATE, "closes-archive", `${name}-${when}_earlier.md`);
   await mkdir(join(HQ_STATE, "closes-archive"), { recursive: true });
-  await copyFile(read, kept);
-  await utimes(kept, atime, mtime);
+  let dest = kept;
+  try {
+    await copyFile(read, dest, constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    dest = kept.replace(/_earlier\.md$/, `-${randomUUID()}_earlier.md`);
+    await copyFile(read, dest, constants.COPYFILE_EXCL);
+  }
+  if (!(await readFile(read)).equals(await readFile(dest))) throw new Error("The archived close changed.");
+  await utimes(dest, atime, mtime);
 }
 
 // docs-history prints nothing and never fails the turn; with no node, or before

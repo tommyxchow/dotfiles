@@ -127,6 +127,9 @@ test("commits the session landing them has taken name its branch, until another 
   writeFileSync(join(mine, "loose"), "");
   assert.equal(folderState(mine).joined, null, "a file changed since is the session's own again");
   rmSync(join(mine, "loose"));
+  git(mine, "branch", "-f", "landing", "HEAD~");
+  assert.equal(folderState(mine).joined, null, "the destination branch was reset");
+  git(mine, "branch", "-f", "landing", "HEAD");
   commit(mine, "third");
   assert.equal(folderState(mine).joined, null);
 });

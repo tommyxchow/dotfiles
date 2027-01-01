@@ -52,6 +52,8 @@ A Claude worker whose background shells still run, like the CI watch after its p
 
 ## A finished worker
 
+If a save leaves `closes/<name>-pending-<milliseconds>-<uuid>.md`, read it as another reply from that worker and move it to `closes/seen/` under its full filename.
+
 A Stop hook for Claude and the plugins in `opencode.md` for OpenCode save each worker's whole last message to `~/.local/state/hq/closes/<name>.md`. A file directly in `closes/` is one you haven't relayed. A worker's message after one you haven't read, like "CI passed", is saved below it under `## After that`, so read the file to its end. One finish takes three calls:
 
 1. **Read the close file**, and keep the number of its last line. With none, or for a blocked worker, read the screen with `hc read <t> --lines 120`. Never read a worker's whole transcript.

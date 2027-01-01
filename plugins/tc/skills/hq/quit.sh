@@ -4,8 +4,8 @@
 # session, so it leaves the claude.ai session list; one ended with hc kill, or
 # that crashed, stays there under its name (tried 2026-12-22). So for an idle or
 # done Claude Code session this types /exit and waits for its process to exit,
-# and for anything else, or a session still running at the deadline, it falls
-# back to hc kill. OpenCode, servers, and a busy session go straight to hc kill.
+# and checks again before falling back to hc kill. Only an idle agent with a
+# readable prompt or a verified direct dev server can be stopped.
 # A Claude Code session it killed is then taken off the list with --unlist, by a
 # helper this doesn't wait for.
 # It never runs hc rm or notes the address in ended; the caller does both,
@@ -28,7 +28,7 @@
 # empty. One that can't be read is left as "typed" too, however this is run,
 # since a menu, a prompt or an editor it opened can hide a draft. A draft put away
 # with Ctrl+S in Claude Code counts too, though its box is empty. --look only
-# says so, and exits 0 when nothing waits there or the terminal runs something else.
+# says so, and exits 0 for an empty agent prompt or a terminal known to be gone.
 #
 # --to-shell is for restart.sh: the session quits and the shell it was started
 # from stays, so nothing is ever killed. It prints "exited" once the session is
@@ -59,7 +59,7 @@
 # hc starts the --unlist helper with no login shell, so Git Bash's own tools aren't on its path.
 command -v dirname >/dev/null 2>&1 || PATH="/usr/bin:$PATH"
 here="$(cd "$(dirname "$0")" && pwd -P)"
-turn="" look="" pid="" claude="" command=/exit
+turn="" look="" pid="" shell="" claude="" command=/exit
 cr=$'\r'
 pid_now() {
   local now
@@ -114,7 +114,7 @@ read_words() {
     # A zero byte would end a read early.
     while IFS= read -r -d '' part || [ -n "$part" ]; do size=$((size + ${#part} + 1)); done <"$paint"
     if [ "$size" -gt 0 ]; then
-      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed "$app" <"$paint" 2>/dev/null)
+      words=$(node "$here/../../../../herdr-app/mods/tc-side/finish.mjs" typed "$app" "$command" <"$paint" 2>/dev/null)
       status=$?
       [ "$status" = 3 ] || break
     fi
@@ -164,7 +164,9 @@ if [ "$1" = --unlist ]; then
   address=$(hc_run --bg --json --no-parent --no-notify --cwd "$folder" claude --resume "$id" --name "ended-${name:-${id%%-*}}" --tools "" --strict-mcp-config --no-chrome --settings '{"autoContinueAtUsageLimit":false,"remoteControlAtStartup":true}' 2>/dev/null </dev/null | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
   [ -n "$address" ] || end "not unlisted: hc didn't start it"
   # Quitting before it has connected would leave the entry.
-  tries=60 how=""
+  born=$(hc get "$address" --json | jq -er 'select(.created_ms > 0) | .created_ms' | tr -d '\r')
+  [ -n "$born" ] || end "not unlisted: couldn't identify $address, so it stays"
+  tries=60 connected=""
   while [ "$tries" -gt 0 ]; do
     sleep 0.5
     tries=$((tries - 1))
@@ -172,19 +174,14 @@ if [ "$1" = --unlist ]; then
     listed "$pid" "$id" || continue
     [ "$(hc get "$address" --json 2>/dev/null | jq -r '.status.state // empty' | tr -d '\r')" = idle ] || continue
     sleep 2
-    how=$(QUIT_NO_UNLIST=1 bash "$here/quit.sh" "$address")
+    connected=1
     break
   done
-  # Words typed there meanwhile are someone's. Nobody else has seen it, so a menu or a prompt it came up with hides none.
-  if [ "$how" = typed ]; then
-    app=claude-code
-    read_words
-    case "$?" in 0 | 7) [ -n "$words" ] || how="" ;; 1 | 4) how="" ;; esac
-  fi
-  [ "$how" != typed ] || end "not unlisted: someone typed in it, so $address stays open"
-  case "$how" in "" | stayed) hc kill "$address" >/dev/null 2>&1 ;; esac
-  hc rm "$address" >/dev/null 2>&1
-  [ "$how" = exited ] || end "not unlisted: it didn't connect or quit"
+  how=$(QUIT_CREATED="$born" QUIT_NO_UNLIST=exit-only bash "$here/quit.sh" "$address")
+  [ "$how" = exited ] && hc get "$address" --json 2>/dev/null | jq -e --arg born "$born" '.state == "finished" and (.created_ms|tostring)==$born' >/dev/null ||
+    end "not unlisted: couldn't confirm a clean exit, so $address stays"
+  hc rm "$address" >/dev/null 2>&1 || end "not unlisted: couldn't remove $address"
+  [ -n "$connected" ] || end "not unlisted: $address never connected and has exited"
   end unlisted
 elif [ "$1" = --old-hqs ]; then
   # The live one is among them, so an empty answer is no answer.
@@ -212,6 +209,9 @@ elif [ "$1" = --rename ]; then
 elif [ "$1" = --look ]; then
   look=1
   shift
+elif [ "$1" = --look-turn ]; then
+  look=turn turn=$2
+  shift 2
 elif [ "$1" = --to-shell ]; then
   shift
   address=$1
@@ -231,13 +231,17 @@ deadline=${2:-15}
 # --unless-moved it stops the script when the agent moved or can't be read.
 # Herdr can name no agent for a live OpenCode, like while an editor it opened is
 # in front, and a draft can be behind that. Its app is then "hidden".
+identity=""
 read_it() {
-  local live now json again
+  local live now json again seen
   for again in 1 0; do
-    json=$(hc get "$address" --json 2>/dev/null) && break
+    json=$(hc get "$address" --json 2>&1) && break
     # One that's gone has nothing to lose. Any other failure says nothing about its words.
-    case "$(hc get "$address" --json 2>&1)" in *'"not_found"'*) break ;; esac
-    [ -z "$turn" ] || break
+    if jq -se 'length == 1 and .[0].error.kind == "not_found"' <<<"$json" >/dev/null 2>&1; then
+      echo exited
+      exit 0
+    fi
+    [ -z "$turn" ] || leave_typed
     [ "$again" = 1 ] || leave_typed
     sleep 0.3
   done
@@ -247,9 +251,27 @@ read_it() {
         any((.[0] // "" | test("(^|[\\\\/])opencode([.]exe)?$"; "i")) and (.[1] | IN("serve", "run", "api") | not))) then "hidden" else null end)
       ] | map(. // "-") | join(" ")' 2>/dev/null)"
   app=${app%$cr} app=${app#-} state=${state#-}
-  [ -n "$turn" ] || return 0
   # It may have quit since the last look, and a terminal that has shows no status.
-  case "$live" in "" | - | live) ;; *) echo exited; exit 0 ;; esac
+  case "$live" in live) ;; finished) echo exited; exit 0 ;; *) leave_typed ;; esac
+  if [ "$look" = 1 ]; then has_input || leave_typed; return 0; fi
+  seen=$(jq -cer --arg born "$QUIT_CREATED" --arg root "$QUIT_PID" --arg shell "$shell" '
+    select(.state == "live" and (.pid > 0) and (.created_ms > 0) and (.foreground.pid > 0)
+      and ($born == "" or (.created_ms|tostring) == $born) and ($root == "" or (.pid|tostring) == $root)
+      and (.turn != null) and ($shell != "" or ([(.records // {})[] | select(.state == "working")] | length) == 0))
+    | [.pid,.created_ms,.foreground.pid,.turn,.status.app,.labels["tc.session"],.parent,.argv]' <<<"$json" 2>/dev/null) || leave_typed
+  if [ -n "$turn" ] && [ "$turn" != "$now" ]; then echo moved; exit 3; fi
+  [ -n "$identity" ] || identity=$seen
+  [ "$identity" = "$seen" ] || leave_typed
+  if [ -n "$QUIT_PARENT" ]; then
+    jq -e --arg parent "$QUIT_PARENT" '
+      .parent == $parent and .status.state == null and
+      (.argv[0] | strings | length > 0) and
+      ([.argv[0], .foreground.argv[0]] | all(. == null or
+        (test("(^|[\\\\/])(ba|da|z|k|fi|tc|c|nu)?sh(\\.exe)?$|(^|[\\\\/])(pwsh|powershell|cmd|wsl|env|vi|vim|nvim|emacs|nano|pico|hx|less|code|claude|opencode|codex)(\\.exe)?$";"i") | not)))' <<<"$json" >/dev/null || leave_typed
+    return 0
+  fi
+  has_input || leave_typed
+  [ -n "$turn" ] || turn=$now
   [ "$now" = "$turn" ] && { [ "$state" = idle ] || [ "$state" = done ]; } && return 0
   echo moved
   exit 3
@@ -271,6 +293,7 @@ has_file() { [ -f "$HOME/.claude/sessions/$1.json" ] || [ -f "$HOME/.claude2/ses
 is_gone() { case "$claude" in "" | none) return 1 ;; *) ! has_file "$claude" && [ "$(hc get "$address" --json 2>/dev/null | jq -r '.pid != null and .pid == .foreground.pid' | tr -d '\r')" = true ] ;; esac; }
 
 kill_it() {
+  [ "$QUIT_NO_UNLIST" != exit-only ] || { echo stayed; exit 3; }
   [ -z "$pid" ] || { echo stayed; exit 3; }
   local id="" current
   if [ "$app" = claude-code ] && [ -z "$QUIT_NO_UNLIST" ]; then
@@ -286,14 +309,15 @@ kill_it() {
   elif [ "$app" = claude-code ]; then
     # Only Claude Code gets /exit from this script. After that its own question
     # can stand where its input was, which was empty then.
-    if ! { is_gone && sleep 0.5 && is_gone; }; then
+    if is_gone; then
+      leave_typed
+    else
       read_words
       case "$?$claude" in
         0) [ -z "$words" ] || leave_typed ;;
         # Still there without a question, it never got /exit: words typed right before Enter made it another command.
         0*)
           [ -z "$words" ] || [ "$words" = /exit ] || leave_typed
-          [ -z "$words" ] || hc keys "$address" $back >/dev/null 2>&1
           echo stayed
           exit 3 ;;
         4?*) ;;
@@ -301,8 +325,8 @@ kill_it() {
       esac
     fi
   fi
-  [ -z "$turn" ] || read_it
-  hc kill "$address" >/dev/null 2>&1
+  read_it
+  hc kill "$address" >/dev/null 2>&1 || { echo stayed; exit 3; }
   if [ -n "$id" ]; then
     local bash=$BASH script="$here/quit.sh"
     [ -z "$WINDIR" ] || { bash=$(cygpath -m "$BASH") script=$(cygpath -m "$script"); }
@@ -312,10 +336,22 @@ kill_it() {
   exit 0
 }
 
+clear_input() {
+  read_words
+  local status=$?
+  [ "$status" = 0 ] && [ -z "$words" ] && return 0
+  [ "$QUIT_RESUME" = 1 ] && [ "$app" = claude-code ] && [ "$words" = /exit ] &&
+    { [ "$status" = 0 ] || [ "$status" = 7 ]; }
+}
 [ -z "$pid" ] || began=$(turn_now)
+if [ "$look" = 1 ] && [ -n "$QUIT_LOOK_APP" ]; then
+  app=$QUIT_LOOK_APP
+  has_input && clear_input || leave_typed
+  exit 0
+fi
 read_it
 if [ -n "$look" ]; then
-  ! has_input || { read_words && [ -z "$words" ]; } || leave_typed
+  ! has_input || clear_input || leave_typed
   exit 0
 fi
 # Typed into a session mid-turn, /exit would wait in its queue or reach the
@@ -324,17 +360,17 @@ fi
 [ "$state" = idle ] || [ "$state" = done ] || kill_it
 
 # With --unless-moved nobody asked for this end, so a menu someone has open stays.
-read_words
-case $? in 0) ;; 6) leave_typed ;; *) [ -z "$turn" ] || leave_typed; kill_it ;; esac
-[ -z "$words" ] || leave_typed
 # One key per letter. Git Bash rewrites a lone / into a Windows path without MSYS_NO_PATHCONV.
-keys="" back="" rest=$command
+keys="" rest=$command
 while [ -n "$rest" ]; do
   key=${rest%"${rest#?}"} rest=${rest#?}
   [ "$key" != " " ] || key=space
-  keys="$keys $key" back="$back backspace"
+  keys="$keys $key"
 done
-MSYS_NO_PATHCONV=1 hc keys "$address" $keys >/dev/null 2>&1 || kill_it
+clear_input || leave_typed
+if [ -z "$words" ]; then
+  MSYS_NO_PATHCONV=1 hc keys "$address" $keys >/dev/null 2>&1 || kill_it
+fi
 # Enter sends whatever is in the box, so it's read once more, a few times over
 # since the command is drawn a moment after it's typed. Esc closes the menu of
 # commands, which covers what says that a draft is put away, and that can be done
@@ -347,7 +383,7 @@ for _ in 1 2 3 4 5 6 7 8; do
   case "$got$command" in
     7"$words")
       [ -z "$shut" ] || continue
-      case "$(turn_now)" in *" rests") ;; *) break ;; esac
+      read_it
       hc keys "$address" escape >/dev/null 2>&1
       shut=1 ;;
     ?"$words") break ;;
@@ -356,24 +392,21 @@ for _ in 1 2 3 4 5 6 7 8; do
   esac
 done
 if [ "$words" != "$command" ] || [ "$got" != 0 ]; then
-  mine=""
-  case "$command" in "$words"*) mine=1 ;; esac
-  case "$words" in *"$command") mine=1 ;; esac
-  [ -z "$mine" ] || hc keys "$address" $back >/dev/null 2>&1
-  [ -z "$words" ] && [ "$got" != 6 ] && [ -z "$turn" ] && kill_it
   leave_typed
 fi
 # A message that came in meanwhile has HQ at work again, on what no handoff note has yet.
 if [ -n "$pid" ] && [ "$(turn_now)" != "$began" ]; then
-  # Someone may have typed on, and then the box is theirs.
-  read_words
-  [ "$words" = "$command" ] || leave_typed
-  hc keys "$address" $back >/dev/null 2>&1
   echo moved
   exit 3
 fi
+read_words && [ "$words" = "$command" ] || leave_typed
+read_it
 now=none
-if [ -z "$pid" ]; then now=$(pid_now); has_file "$now" || now=none; fi
+if [ -z "$pid" ]; then
+  now=$(jq -r '.[2]' <<<"$identity")
+  now=${now%$cr}
+  has_file "$now" || now=none
+fi
 hc keys "$address" enter >/dev/null 2>&1 || kill_it
 # Set once it has been told to quit, as the program whose file `is_gone` looks for.
 claude=$now
@@ -397,6 +430,7 @@ while [ "$tries" -gt 0 ]; do
   if [ -n "$pid" ]; then
     [ "$(pid_now)" != "$shell" ] || { echo exited; exit 0; }
     if asks && sleep 1.5 && asks; then
+      read_it
       hc keys "$address" escape >/dev/null 2>&1
       echo asked
       exit 3

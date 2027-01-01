@@ -13,6 +13,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 input=$(cat)
 
 [ -n "$HC_TERMINAL_ID" ] || exit 0
+# The common hook input identifies a subagent by agent_id. A top-level --agent also has agent_type.
+jq -e '(.agent_id // "") == ""' <<<"$input" >/dev/null 2>&1 || exit 0
 # One labeled hq in a private test window (herdr-app/try.sh) isn't the real HQ.
 case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
 me=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null) || exit 0

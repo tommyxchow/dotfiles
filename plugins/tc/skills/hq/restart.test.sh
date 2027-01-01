@@ -45,7 +45,7 @@ esac
 case "$1 $2" in
   # The new tab's shell, until a line is typed there.
   "get t2") state=live; [ "$(<"$FAKE/new")" != 0 ] || state=finished
-    printf '{"pid": 40, "cwd": "/w", "argv": ["pwsh.exe"], "state": "%s", "foreground": {"pid": %s}, "status": {"state": "idle", "app": "claude-code"}}\n' "$state" "$(<"$FAKE/new")"
+    printf '{"pid": 40, "created_ms": 2000, "turn": 1, "cwd": "/w", "argv": ["pwsh.exe"], "state": "%s", "foreground": {"pid": %s}, "status": {"state": "idle", "app": "claude-code"}}\n' "$state" "$(<"$FAKE/new")"
     exit 0 ;;
   "keys t2") case "$*" in *enter) echo 0 >"$FAKE/new" ;; esac; exit 0 ;;
   "send t2") [ ! -f "$FAKE/nosend" ] || exit 1; echo 50 >"$FAKE/new"; exit 0 ;;
@@ -56,7 +56,8 @@ case "$1" in
     [ ! -f "$FAKE/down" ] || exit 1
     [ ! -f "$FAKE/gone" ] || { echo '{"error":{"kind":"not_found","message":"no terminal \"t1\""}}' >&2; exit 3; }
     [ ! -f "$FAKE/editor" ] || { echo '{"pid": 20, "argv": '"$(<"$FAKE/editor")"', "state": "live", "turn": 3, "foreground": {"pid": 31, "argv": ["vim"]}, "status": null}'; exit 0; }
-    printf '{"pid": %s, "argv": ["pwsh.exe"], "state": "live", "turn": %s, "labels": {"tc.agent": "%s", "effort": "%s", "model": "%s"}, "foreground": {"pid": %s, "argv": %s}, "status": {"state": "%s", "app": "%s"}}\n' \
+    records='{}'; [ ! -f "$FAKE/asks" ] || records='{"job":{"state":"working"}}'
+    printf '{"records":%s, "pid": %s, "created_ms": 1000, "argv": ["pwsh.exe"], "state": "live", "turn": %s, "labels": {"tc.agent": "%s", "effort": "%s", "model": "%s"}, "foreground": {"pid": %s, "argv": %s}, "status": {"state": "%s", "app": "%s"}}\n' "$records" \
       "$(<"$FAKE/shell")" "$(<"$FAKE/turn")" "$(<"$FAKE/label")" "$(<"$FAKE/effort")" "$(<"$FAKE/model")" "$(<"$FAKE/pid")" "$(<"$FAKE/argv")" "$(<"$FAKE/state")" "$(<"$FAKE/app")" ;;
   keys)
     # A message starts a turn while the command is being typed.
@@ -65,7 +66,13 @@ case "$1" in
     case "$*" in *enter) [ -f "$FAKE/stuck" ] || echo 10 >"$FAKE/pid" ;; esac ;;
   send) echo 30 >"$FAKE/pid" ;;
   attach) echo painted ;;
-  read) cat "$FAKE/screen" ;;
+  read) [ ! -f "$FAKE/newer" ] || echo 7-2 >"$HOME/.local/state/hq/restarting"
+    [ ! -f "$FAKE/late-prompt" ] || { rm "$FAKE/late-prompt"; echo "still drawing"; exit 0; }
+    if [ "$(<"$FAKE/pid")" = 10 ] || [ "$2" = t2 ]; then
+      prompt='PS C:\test>'; [ ! -f "$FAKE/mac" ] || prompt='user@host dir %'
+      draft=$(cat "$FAKE/draft" 2>/dev/null)
+      printf '%s%s\n' "$prompt" "${draft:+ $draft}"
+    else cat "$FAKE/screen"; fi ;;
 esac
 EOF
 # The words in its input: none, then the /exit that was typed.
@@ -281,6 +288,18 @@ grep -q '^kill' "$tmp/log" && fail "nothing is killed"
 
 fresh; echo 10 >"$tmp/pid"; now claude "claude --name hq /hq"
 [ "$code" = 0 ] && grep -q '^send t1 claude' "$tmp/log" && ! grep -q '^keys' "$tmp/log" || fail "an HQ that has closed by itself is started: $(cat "$tmp/log")"
+fresh; echo 10 >"$tmp/pid"; echo 'unfinished' >"$tmp/draft"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && ! grep -q '^send t1' "$tmp/log" || fail "the shell's draft stays unsent"
+rm "$tmp/draft"
+fresh; echo 10 >"$tmp/pid"; touch "$tmp/mac"; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && grep -q '^send t1 claude' "$tmp/log" || fail "a trimmed Mac prompt starts HQ"
+rm "$tmp/mac"
+fresh; echo 10 >"$tmp/pid"; touch "$tmp/late-prompt"; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && grep -q '^send t1 claude' "$tmp/log" || fail "the prompt appears after the first read"
+fresh; echo 10 >"$tmp/pid"; : >"$tmp/newer"; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && ! grep -q '^send' "$tmp/log" && [ "$(cat "$state/restarting")" = 7-2 ] ||
+  fail "a newer helper takes over while the old one reads the prompt"
+rm "$tmp/newer"
 
 # A scheduled check still set has Claude Code ask before it closes.
 fresh; : >"$tmp/stuck"; : >"$tmp/asks"; echo "Background work is running" >"$tmp/screen"; now claude "claude --name hq /hq"
@@ -296,9 +315,9 @@ fresh; echo 20 >"$tmp/shell"; now claude "claude --name hq /hq"
   [ "$(grep -n '^label t1' "$tmp/log" | cut -d: -f1)" -lt "$(grep -n '^send t2 claude --name hq /hq$' "$tmp/log" | cut -d: -f1)" ] || fail "it is renamed, and then the new one starts in its own tab: $code $(cat "$tmp/log")"
 grep -q '^kill\|x i t' "$tmp/log" && fail "and nothing is ended then"
 fresh; echo 20 >"$tmp/shell"; : >"$tmp/stuck"; now claude "claude --name hq /hq"
-[ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && ! grep -q '^send t2\|^label' "$tmp/log" && grep -q "couldn't be renamed" "$tmp/log" || fail "one that keeps its name starts no second hq: $code $(cat "$tmp/log")"
+[ "$code" = 1 ] && ! grep -qE '^(kill|rm|send) t2|^label' "$tmp/log" && grep -q "couldn't be renamed" "$tmp/log" || fail "a failed rename leaves the other tab alone: $code $(cat "$tmp/log")"
 fresh; echo 20 >"$tmp/shell"; : >"$tmp/nosend"; now claude "claude --name hq /hq"
-[ "$code" = 1 ] && [ "$(cat "$tmp/name")" = hq ] && grep -q '^label t1 tc.agent=hq herdr.pinned=1' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" && grep -q '^send t1 restart.sh stopped' "$tmp/log" || fail "a new HQ that can't start leaves the old one as it was, and it hears why: $code $(cat "$tmp/log")"
+[ "$code" = 1 ] && [ "$(cat "$tmp/name")" = hq ] && grep -q '^label t1 tc.agent=hq herdr.pinned=1' "$tmp/log" && ! grep -qE '^(kill|rm) t2' "$tmp/log" && grep -q '^send t1 restart.sh stopped' "$tmp/log" || fail "a new HQ that can't start leaves both tabs alone, and HQ hears why: $code $(cat "$tmp/log")"
 
 # --unlist, on a home where process 60 is connected to the list.
 mkdir -p "$HOME/.claude/projects/app"; echo '{"type":"agent-name","agentName":"nav-links","sessionId":"abc-2"}' >"$HOME/.claude/projects/app/abc-2.jsonl"
@@ -335,15 +354,16 @@ fresh; echo 60 >"$tmp/new"; CLAUDE_CONFIG_DIR="$HOME/.claude2" unlist abc-2
 fresh; echo 60 >"$tmp/new"; echo "half a thought" >"$tmp/typed"; unlist abc-2
 [ "$code" = 1 ] && ! grep -q '^kill\|^rm' "$tmp/log" || fail "one someone typed in stays open: $said $(cat "$tmp/log")"
 fresh; echo 60 >"$tmp/new"; : >"$tmp/unreadable"; unlist abc-2; rm -f "$tmp/unreadable"
-[ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && grep -qx 'rm t2' "$tmp/log" || fail "one that comes up under a menu is ended, since nobody typed in it: $said $(cat "$tmp/log")"
+[ "$code" = 1 ] && ! grep -qE '^(kill|rm) t2' "$tmp/log" || fail "a menu can hide typed words, so the terminal stays: $said $(cat "$tmp/log")"
 echo '{"sessionId":"abc-4","bridgeSessionId":"old"}' >"$HOME/.claude/sessions/61.json"
 fresh; echo 61 >"$tmp/new"; unlist abc-2
-[ "$code" = 1 ] && grep -qx 'kill t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] || fail "one that never connects is ended, with no second helper: $said"
+[ "$code" = 1 ] && ! grep -qx 'kill t2' "$tmp/log" && [ "$(grep -c '^run' "$tmp/log")" = 1 ] &&
+  [ "$(grep -cx 'keys t2 enter' "$tmp/log")" = 1 ] && grep -qx 'rm t2' "$tmp/log" || fail "one that never connects exits safely once and reports the failed unlist: $said"
 
 fresh; echo 5 >"$tmp/turn"; now claude "claude --name hq /hq"
 [ "$code" = 1 ] && ! grep -q '^keys' "$tmp/log" && grep -q '^send t1 .*message came in after.*same restart.sh command again' "$tmp/log" || fail "a turn after the handoff keeps HQ, and it hears how to go on: $(cat "$tmp/log")"
 fresh; : >"$tmp/moves"; now claude "claude --name hq /hq"
-[ "$code" = 1 ] && ! grep -qE '^(keys t1 enter|send t1 claude)' "$tmp/log" && grep -q '^keys t1 backspace' "$tmp/log" && grep -q 'stopped: a message came in' "$state/restart.log" ||
+[ "$code" = 1 ] && ! grep -qE '^(keys t1 (enter|backspace)|send t1 claude)' "$tmp/log" && grep -q 'stopped: a message came in' "$state/restart.log" ||
   fail "a message that comes in while /exit is typed keeps HQ open: $code $(cat "$tmp/log")"
 # A message that lands at any moment: if HQ got it, no new one starts from the old
 # note, and HQ or Activity hears why. One that lands once the old HQ is hq-old is
@@ -414,10 +434,11 @@ for argv in '["C:\\bin\\opencode.exe", "mini"]' '["C:\\Git\\env.exe", "OPENCODE_
   { [ "$(bash "$tmp/hq/quit.sh" --look t1)" = typed ] && [ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log"; } ||
     fail "OpenCode with its editor in front stays open: $argv"
 done
-# These have no box.
+# A server's command line doesn't establish that the editor in front is safe to close.
 for argv in '["opencode", "serve"]' '["node", "serve.mjs", "/work/opencode"]'; do
   echo "$argv" >"$tmp/editor"
-  bash "$tmp/hq/quit.sh" --look t1 >/dev/null || fail "a program without a box can be ended: $argv"
+  [ "$(bash "$tmp/hq/quit.sh" --look t1)" = typed ] && [ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log" ||
+    fail "an editor over a server stays open: $argv"
 done
 rm "$tmp/editor"
 # When hc fails, nothing says whether words wait there. One failure is asked again.
@@ -428,8 +449,10 @@ rm "$tmp/down"; : >"$tmp/gone"
 bash "$tmp/hq/quit.sh" --look t1 >/dev/null || fail "a terminal that's gone has no words"
 rm "$tmp/gone"; : >"$tmp/unreadable"; : >"$tmp/blink"
 { [ "$(bash "$tmp/hq/quit.sh" t1)" = typed ] && ! grep -q '^kill' "$tmp/log"; } || fail "one failed look isn't taken for an empty tab"
-rm "$tmp/unreadable"; echo pwsh >"$tmp/app"; : >"$tmp/blink"
+rm "$tmp/unreadable"; : >"$tmp/blink"
 bash "$tmp/hq/quit.sh" --look t1 >/dev/null || fail "one failed look is asked again"
+echo pwsh >"$tmp/app"; : >"$tmp/blink"
+[ "$(bash "$tmp/hq/quit.sh" --look t1)" = typed ] && ! grep -q '^kill' "$tmp/log" || fail "a retry that finds a shell still leaves it alone"
 
 # While OpenCode stays open, the helper never touches its input.
 fresh; echo opencode >"$tmp/app"; now opencode "opencode mini -s ses_New1" ses_New1
