@@ -5,7 +5,8 @@
 import { sameQuestion } from "./answer-text.js";
 import { read, write } from "./one-read.js";
 
-// { all: { [its key]: { key, title, says, path, board, project, at, gone?, yours? } }, yours, day }: `says` is what was picked, `board` its key on HQ's board for a
+// { all: { [its key]: { key, title, says, path, board, project, at, gone?, yours? } }, yours, day }: `says` is what was picked, `over` the
+// other choices the same way, `board` its key on HQ's board for a
 // press that opens it in the Inbox, `at` when it was first seen, or null for those there when this began, `yours` on one says you've answered it since, which keeps its
 // day for when it's asked again, and `yours` beside them is how many you decided yourself on `day`.
 const MADE = "tc.side.made";
@@ -43,15 +44,15 @@ export function keepMade(
   const made = { all, yours, day: startOf(now) };
   if (JSON.stringify(made) !== JSON.stringify(was ?? null)) write(MADE, made);
 }
-// Those of the day `now` is in, the newest first, as { made, yours }, or null where the sidebar hasn't said.
-export function madeOn(now = Date.now()) {
+// Those of the day `now` is in, and from `since` on where that's earlier, the newest first, as { made, yours }, or null where the sidebar hasn't said.
+export function madeOn(now = Date.now(), since = now) {
   const kept = read(MADE);
   if (!kept) return null;
   const from = startOf(now),
     to = new Date(now).setHours(24, 0, 0, 0);
   return {
     made: Object.values(kept.all)
-      .filter(({ at, yours }) => !yours && at !== null && at >= from && at < to)
+      .filter(({ at, yours }) => !yours && at !== null && at >= Math.min(from, since) && at < to)
       .sort((a, b) => b.at - a.at || String(b.id).localeCompare(String(a.id), undefined, { numeric: true })),
     yours: kept.day === from ? kept.yours : 0,
   };

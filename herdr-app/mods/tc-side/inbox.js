@@ -3255,6 +3255,7 @@ export class Inbox {
           id: ask.id,
           title: ask.title,
           says: pick ? pickSays(pick.letter, pick) : "",
+          over: ask.options.filter((one) => one !== pick).map((one) => pickSays(one.letter, one)),
           path: ask.path ?? null,
           board: ask.boardKey ?? null,
           project: this.projectOf({ ask }) ?? null,

@@ -15,6 +15,7 @@ import { Pointed } from "./shared/charts.js";
 import { lengthOn } from "./shared/clip-mark.js";
 import { hoursIn, liveIn, minutesFrom, placed, saysTime } from "./shared/day-hours.js";
 import { newIn } from "./shared/day-told.js";
+import { capital } from "./shared/decision.js";
 import { clock, count, duration } from "./shared/format.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import {
@@ -260,18 +261,17 @@ export function cardsOf(front) {
   const own = small.filter((one) => all === its && all.includes(one));
   return { cards, small: small.slice(0, Math.max(SMALL, own.length)), own };
 }
-// What was decided, as { asks, says } with `made` on one that was decided for you, which comes first since you can still change it.
+// What you decided, as { asks, says }, without what was decided for you (`made`), which has a part of its own.
 export function decidedOf({ day }, made = []) {
   const known = new Set(made.flatMap(({ title, says }) => [title, says]));
-  return [
-    ...made.map((one) => ({ asks: one.title, says: one.says, made: one })),
-    ...(day?.groups ?? [])
-      .flatMap(({ lines }) => lines)
-      .filter(({ kind, asked, title }) => kind === "decided" && asked && !known.has(asked) && !known.has(title))
-      .toSorted((a, b) => b.at - a.at)
-      .map(({ asked, title }) => ({ asks: asked, says: title })),
-  ];
+  return (day?.groups ?? [])
+    .flatMap(({ lines }) => lines)
+    .filter(({ kind, asked, title }) => kind === "decided" && asked && !known.has(asked) && !known.has(title))
+    .toSorted((a, b) => b.at - a.at)
+    .map(({ asked, title }) => ({ asks: asked, says: title }));
 }
+// What you'd get instead of a pick that was made for you, as "Or B: one year, or C: for ever".
+const insteadOf = (over = []) => capital(over.map((says) => `or ${says}`).join(", "));
 // What comes after: tomorrow's steps once HQ has written them and it's late, and till then what of today's plan nobody has begun.
 export function nextOf({ plan, planned }, phase, body, way) {
   if (phase === "past") return null;
@@ -600,7 +600,9 @@ export class TodayFront {
         told.of && cards.some((one) => one.id === told.of || one.title === told.title)
           ? countOf(front, phase, liveIn(hours))
           : told,
-      decided = decidedOf(front, isPast ? [] : on.decided?.made),
+      // After a stretch away it's all that was decided meanwhile, also before midnight.
+      made = isPast ? [] : (on.decided(held.away === "gone" ? undefined : front.away?.from)?.made ?? []),
+      decided = decidedOf(front, made),
       next = nextOf(front, phase, held.body, way),
       plan = this.planOf(held, way, midnight, sessionsOf(front, way)),
       reads = isPast ? [] : linesUnder(held.body, "When you have a few minutes"),
@@ -609,7 +611,15 @@ export class TodayFront {
         liveIn(hours) + hours.wrong.length + hours.ahead.length > 0 ||
         Boolean(plan?.rows.some(({ kind }) => kind !== "now")),
       hasChart = hasNews || Boolean(plan),
-      isEmpty = !hasNews && !day.wrong.length && !cards.length && !decided.length && !head.isOwn && !head.of && !isBack,
+      isEmpty =
+        !hasNews &&
+        !day.wrong.length &&
+        !cards.length &&
+        !made.length &&
+        !decided.length &&
+        !head.isOwn &&
+        !head.of &&
+        !isBack,
       welcome =
         isEmpty &&
         !isPast &&
@@ -631,6 +641,11 @@ export class TodayFront {
       next && { id: "next", ...next },
       reads.length && { id: "read", name: "When you have a few minutes", items: reads },
     ].filter(Boolean);
+    const decidedForYou = made.length > 0 && {
+      id: "made",
+      guess: 60 + 52 * made.length,
+      el: () => this.made(its, made),
+    };
     this.order = [
       { id: "head", guess: 160, el: () => this.head(its, isBack ? away[1] : null, day.wrong) },
       welcome && { id: "example", guess: 150, el: () => this.example(its) },
@@ -639,6 +654,7 @@ export class TodayFront {
         guess: 80 * Math.max(1, needs.length),
         el: () => this.needs(its),
       },
+      away.length > 0 && decidedForYou, // You weren't there for it, so it comes before how the day went.
       hasChart && { id: "hours", guess: chartTall(hours, plan), el: () => this.hours(its, day, plan) },
       cards.length > 0 && {
         id: "cards",
@@ -647,6 +663,7 @@ export class TodayFront {
         pictures: cards.flatMap(({ picture }) => (picture ? [this.src(t, seenOf(picture, true))] : [])),
         el: () => this.cards(its, cards, small, day.own),
       },
+      !away.length && decidedForYou,
       decided.length > 0 && { id: "decided", guess: 60 + 44 * decided.length, el: () => this.decided(its, decided) },
       lists.length > 0 && { id: "lists", guess: 130, el: () => this.lists(its, lists) },
       !welcome &&
@@ -1100,11 +1117,19 @@ export class TodayFront {
 
   // ---- what was decided
 
-  decided({ t, front, change, decisions, activity, room, stacks }, all) {
-    const shown = all.slice(0, ROWS),
+  // One line of it: what was asked at the left, and at the right what it came to, as wide as the second of two cards, which stand over it.
+  settled({ t, room, stacks }, id, first, asks, says) {
+    const wide = Math.floor(stacks ? room * 0.4 : (room - PART) / 2);
+    return row(t, first)
+      .id(id)
+      .child(text(t, asks, typeSize.lead, t.muted).flex_1().min_w(0))
+      .child(h_flex().w(wide).flex_none().items_start().justify_between().gap(8).children(says));
+  }
+  decided(on, all) {
+    const { t, front, decisions, activity, room } = on,
+      shown = all.slice(0, ROWS),
       counted = front.day?.counts?.decided ?? 0,
-      more = Math.max(all.length, counted) - shown.length,
-      answer = Math.floor(stacks ? room * 0.4 : (room - PART) / 2); // As wide as the second of two cards, which stand over it.
+      more = Math.max(all.length, counted) - shown.length;
     return v_flex()
       .id("front-decided")
       .w(room)
@@ -1119,48 +1144,53 @@ export class TodayFront {
       )
       .child(
         v_flex().children(
-          shown.map(({ asks, says, made }, i) =>
-            row(t, !i)
-              .id(`front-decided-${i}`)
-              .child(
-                v_flex()
-                  .flex_1()
-                  .min_w(0)
-                  .child(text(t, asks, typeSize.lead, t.muted))
-                  .children(made ? [text(t, "Decided for you", typeSize.small, lookOf(t).faint)] : []),
-              )
-              .child(
-                h_flex()
-                  .w(answer)
-                  .flex_none()
-                  .items_start()
-                  .justify_between()
-                  .gap(8)
-                  .child(
-                    text(t, says || "Done", typeSize.lead)
-                      .flex_1()
-                      .min_w(0),
-                  )
-                  // Off HQ's list since, so only its doc has it.
-                  .children(
-                    made && !(made.gone && !made.path)
-                      ? [
-                          textButton(
-                            `front-change-${i}`,
-                            made.gone ? "Open" : "Change",
-                            t,
-                            (cx) => change(made, cx),
-                            null,
-                            true,
-                          )
-                            .flex_none()
-                            .my(-5)
-                            .mr(-10),
-                        ]
-                      : [],
-                  ),
-              ),
+          shown.map(({ asks, says }, i) =>
+            this.settled(on, `front-decided-${i}`, !i, asks, [
+              text(t, says || "Done", typeSize.lead)
+                .flex_1()
+                .min_w(0),
+            ]),
           ),
+        ),
+      );
+  }
+  // What was decided for you: the pick, what you'd get instead, and the way to another.
+  made(on, all) {
+    const { t, change, room } = on;
+    return v_flex()
+      .id("front-made")
+      .w(room)
+      .flex_none()
+      .gap(4)
+      .child(heading("Decided for you", t))
+      .child(
+        v_flex().children(
+          all.map((one, i) => {
+            const instead = insteadOf(one.over);
+            return this.settled(on, `front-made-${i}`, !i, one.title, [
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(text(t, one.says || "Done", typeSize.lead))
+                .children(instead ? [text(t, instead, typeSize.small, t.muted)] : []),
+              // Off HQ's list since, so only its doc has it.
+              ...(one.gone && !one.path
+                ? []
+                : [
+                    textButton(
+                      `front-change-${i}`,
+                      one.gone ? "Open" : "Change",
+                      t,
+                      (cx) => change(one, cx),
+                      null,
+                      true,
+                    )
+                      .flex_none()
+                      .my(-5)
+                      .mr(-10),
+                  ]),
+            ]);
+          }),
         ),
       );
   }

@@ -1007,17 +1007,49 @@ test("what you decided has those made for you first, each with its Change, and s
       day: { groups: [{ name: "", lines: [line("Which 941?"), line("Which side?")] }], counts: {} },
     });
   host.state.shared["tc.side.made"] = {
-    all: { 1: made("941"), 2: made("942", { at: at - 1, gone: at }) },
+    all: { 1: made("941", { over: ["B: white", "C: blue"] }), 2: made("942", { at: at - 1, gone: at }) },
     yours: 19,
     day: new Date().setHours(0, 0, 0, 0),
   };
-  const part = () => find(p.draw(), "front-decided");
-  assert.match(text(part()), /Which 941\?.*Decided for you.*A: cream.*Change.*Which 942\?.*Which side\?/);
-  assert.equal(text(part()).split("Which 941?").length, 2);
+  const part = () => find(p.draw(), "front-made");
+  assert.match(text(part()), /^Decided for you.*Which 941\?.*A: cream.*Or B: white, or C: blue.*Change.*Which 942\?/);
+  assert.match(text(find(p.draw(), "front-decided")), /^You decided.*Which side\?/);
+  assert.equal(p.words().split("Which 941?").length, 2, "said once");
   assert.equal(find(part(), "front-change-1"), null, "one that's in no list and no doc has nothing to open");
   await p.click("front-change-0");
   const { told } = await loadMod("../shared/tell.js");
   assert.equal(told("tc.side.show")?.question, "b941", "the Inbox opens it");
+});
+
+test("what was decided while you were away is near the top when you're back, from the evening before too, and low down otherwise", async () => {
+  const hour = 3_600_000,
+    now = Date.now(),
+    rowsWith = async (front) => {
+      const p = await openFront(
+        { ...FRONT, ...front },
+        front.away ? `${paper}\n## While you were away\n\n- The menu is new.\n` : undefined,
+      );
+      host.state.shared["tc.side.made"] = {
+        all: {
+          1: {
+            key: "1",
+            id: "1",
+            title: "Which view?",
+            says: "A: the sea",
+            board: "b1",
+            path: null,
+            at: now - 30 * hour,
+          },
+        },
+        yours: 0,
+        day: 0,
+      };
+      return p.rows();
+    };
+  const away = { from: now - 31 * hour, to: now - 60_000, pictures: {} },
+    back = await rowsWith({ away, wrote: { "While you were away": now } });
+  assert.ok(back.indexOf("made") > 0 && back.indexOf("made") < back.indexOf("cards"), back.join());
+  assert.ok(!(await rowsWith({})).includes("made"), "a day ago, and you were here");
 });
 
 const EMPTY = { stories: [], went: [], working: [], under_way: 0, waits: 0 };

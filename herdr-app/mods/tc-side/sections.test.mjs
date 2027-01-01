@@ -12981,8 +12981,14 @@ test("a choice that's a plain sentence is named by it, and a question without wh
   side.inbox.sayRests();
   assert.match(text(row("question-row-487")), /A: Over the chart, at the right, a(?!\.)/);
   assert.deepEqual(
-    madeOn().made.map(({ title, says }) => [title, says]),
-    [["Where does the headline go on Home?", "A: Over the chart, at the right, a"]],
+    madeOn().made.map(({ title, says, over }) => [title, says, over]),
+    [
+      [
+        "Where does the headline go on Home?",
+        "A: Over the chart, at the right, a",
+        ["B: Over the chart, at the right, b"],
+      ],
+    ],
   );
 });
 

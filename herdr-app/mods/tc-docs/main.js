@@ -11083,7 +11083,7 @@ export default class Docs extends View {
         cx.notify();
       },
       openDay: (day, cx) => this.todayPage.open(day, cx),
-      decided: madeOn(),
+      decided: (since) => madeOn(Date.now(), since),
       decisions: (cx) => {
         this.show(ACTIVITY, cx);
         this.activity.showKind("decided", cx);

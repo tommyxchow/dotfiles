@@ -33,6 +33,9 @@ test("each counts on the day it was first seen, also once it's off the list, and
   keepMade([one(942), one(945)], { now: NOON + 3000 });
   assert.equal(madeOn(NOON).made[1].gone, undefined, "and put it back");
   assert.deepEqual([ids(NOON + DAY), madeOn(NOON + DAY).yours], [[], 0], "the next day starts with none");
+  const since = (from) => madeOn(NOON + DAY, from).made.map(({ id }) => id);
+  assert.deepEqual(since(NOON - 1000), ["945", "942"], "but away since the evening before, you hear of those too");
+  assert.deepEqual(since(NOON + 500), ["945"]);
 });
 
 test("one you answered since is yours, and one that's long gone isn't kept", () => {
