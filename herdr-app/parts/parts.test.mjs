@@ -118,6 +118,7 @@ const NOT_ALONE = {
   inBlocks: "the z and the dots over an animal, in every row of agents and on the hills",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",
   // Only ever inside a part that's in the kitchen sink.
+  pairWords: "under a before and an after, in a doc and enlarged",
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "optionRow, choiceRows, choiceWords, pickWords, checkMark, letterAt, pencil, fieldSend": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",

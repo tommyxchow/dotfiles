@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { drawnTable, inShort, quoteLink, frontBlock, pageOf, pieceLines, sectionIn } from "./markdown.js";
+import { drawnTable, inShort, isSource, quoteLink, frontBlock, pageOf, pieceLines, sectionIn } from "./markdown.js";
 import { under } from "../test/under.mjs";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
@@ -330,4 +330,24 @@ test("pictures on lines that touch are a group, and any others are each their ow
   assert.deepEqual(groups("![a](a.png)\n\n![b](b.png)"), ["own", "own"]);
   assert.deepEqual(groups("![a](a.png) ![b](b.png)"), ["own", "own"], "side by side, as before and after are");
   assert.deepEqual(groups("![a](a.png)\nWords.\n![b](b.png)"), ["own", "own"]);
+});
+
+test("a link by itself right under a picture says where it's from, and no other link does", () => {
+  const source = (doc) => {
+    const { blocks } = pageOf(doc);
+    return blocks.map((_b, i) => i).filter((i) => isSource(blocks, i));
+  };
+  const link = "[IWM Q 1, free to use](https://example.com/a_(b).jpg)",
+    pair = "![Before: a](a.jpg) ![After: b](b.jpg)";
+  assert.deepEqual(source(`${pair}\n\n${link}\n\nMore`), [2]);
+  assert.deepEqual(source(`![a](a.jpg)\n\n${link}.`), [1]);
+  for (const doc of [
+    `Words\n\n${link}`,
+    `![a](a.jpg)\n\nSee ${link}`,
+    `![a](a.jpg)\n\n${link} and ${link}`,
+    `![a](a.jpg)\n\nWords\n\n${link}`,
+    "![a](a.jpg)\n\n[The plan](../other/plan.md)",
+    `![build](https://example.com/badge.svg)\n\n${link}`,
+  ])
+    assert.deepEqual(source(doc), [], doc);
 });

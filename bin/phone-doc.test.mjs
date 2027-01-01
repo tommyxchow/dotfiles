@@ -172,6 +172,18 @@ test("every picture of a group is in the PDF with its own words, since nothing c
   assert.deepEqual(warnings, []);
 });
 
+test("a before and an after each have their name in front of their words, and the source under them", () => {
+  for (const name of ["one", "two"]) write(`docs/a task/${name}.bmp`, dots(2));
+  const { html } = body(
+    "![Before: Six rows](one.bmp) ![After: Two rows](two.bmp)\n\n[The museum](https://example.com/a)",
+  );
+  assert.deepEqual(
+    [...html.matchAll(/<figcaption>(.*?)<\/figcaption>/g)].map((m) => m[1]),
+    ["<b>Before</b>Six rows", "<b>After</b>Two rows"],
+  );
+  assert.match(html, /<p class="source"><a href="https:\/\/example.com\/a">The museum<\/a><\/p>/);
+});
+
 test("a video is its first frame, and says that it's one", () => {
   write("docs/a task/walk.mp4", "nothing that can be played");
   const { html, warnings } = body("![A walk](walk.mp4)");

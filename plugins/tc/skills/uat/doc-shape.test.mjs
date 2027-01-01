@@ -125,11 +125,15 @@ test("Before and After on one line need two distinct local pictures", () => {
     return [status, stdout.trim().replace(/\r/g, "")];
   };
   const before = "![Before: the row wraps after two words](a.png)";
-  assert.deepEqual(check(`${before} ![After: it fits](b.png)`), [0, ""]);
+  assert.deepEqual(check(`${before} ![After: the whole row fits](b.png)`), [0, ""]);
+  assert.deepEqual(check(`${before} ![After: it fits](b.png)`), [
+    1,
+    '11: "After" says too little. Say what it shows and the one thing to notice, in a whole sentence.',
+  ]);
   assert.deepEqual(check(before), [1, "11: a.png (no stamp)"]);
   assert.deepEqual(check(`${before} ![After: same](./a.png)`), [1, "11: a.png (no stamp)\n11: ./a.png (no stamp)"]);
   assert.deepEqual(check(`${before} ![Before: more](b.png)`), [1, "11: a.png (no stamp)\n11: b.png (no stamp)"]);
-  assert.deepEqual(check(`${before} ![After: gone](lost.png)`), [1, "11: lost.png (missing)"]);
+  assert.deepEqual(check(`${before} ![After: the picture is gone](lost.png)`), [1, "11: lost.png (missing)"]);
 });
 
 test("the doc check accepts originals and the recorder's sheet, but flags a handmade comparison", async () => {

@@ -7,13 +7,13 @@
 
 import { lengthOf } from "./clip-length.js";
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { showPair } from "./ask-picture.js";
 import { forTheme } from "./doc-images.js";
 import { dragCursor } from "./drag-cursor.js";
 import { Presses } from "./edges.js";
 import { textPx } from "./lines.js";
-import { LINE_TALL, TEXT, inCorner, lookOf, nested, raised } from "./look.js";
+import { LINE_HIGH, LINE_TALL, TEXT, distance, inCorner, lookOf, nested, raised, textStyle } from "./look.js";
 import { literal, resolvePath } from "./markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./page.js";
 import { isStill, loadedIn } from "./motion.js";
@@ -28,8 +28,7 @@ const HANDLE = 40, // As the arrows of a group.
   LINE = 2;
 const NAME = 24,
   INSET = 8, // How far the handle stays from either end, and the names from a video's controls.
-  CORNER = 88, // What the buttons in the corner take.
-  APART = 24;
+  CORNER = 88; // What the buttons in the corner take.
 // The line, its handle and the names are one light thing in both themes, so none of them passes for part of a screenshot. The shade is
 // around them, or they're lost on a light picture.
 const PALE = "#eceae4",
@@ -242,7 +241,7 @@ export class Pairs {
   // `framed(t, el, i, more)` adds the buttons and the menu of picture i, and `pinned(t, el, i, wide, high)` its comments. `rest(i)` hears
   // which of the two shows more once the line is let go, and `open(i, cx)` enlarges both. `words(i)` has the `onSelect` of its words,
   // and whether they're new. `player(t, wide)` is what plays a video among them, as { sides, bar, hover, lift }, and `sides` null before it plays.
-  parts(t, { doc, group, room, column, picture, came, away, framed, pinned, rest, open, words, player = null }) {
+  parts(t, { doc, group, room, picture, came, away, framed, pinned, rest, open, words, player = null }) {
     const key = `${doc.key}|${group.first}`,
       [before, after] = group.all,
       both = [before, after].map(picture),
@@ -373,51 +372,110 @@ export class Pairs {
                 high + 2,
                 both.some(({ slow }) => slow),
               ),
-      foot: () => this.foot(t, { doc, group, wide: wide + 2, column, picture, words }),
+      foot: () => this.foot(t, { doc, group, wide: wide + 2, picture, words }),
     };
   }
-  // The words of both, each under its half. The same words on both, or on one only, are one line.
-  foot(t, { doc, group, wide, column, picture, words: its }) {
-    const said = group.all.map((i, side) => {
-      const words = captionOf(doc.blocks, i, picture(i).size);
-      return words && words !== group.sides[side] ? words : null;
-    });
-    if (!said.some(Boolean)) return div();
-    const half = Math.floor((wide - APART) / 2),
-      two = said.every(Boolean);
-    const caption = (words, i) => {
-      const { onSelect, fresh } = its(i),
-        shown = curly(words);
-      return copyable(
-        `pair-words-${doc.key}|${i}`,
-        shown,
-        fresh ? t.muted : t.dim,
-        exactly(onSelect, words, shown, literal(shown)),
-      );
-    };
-    return h_flex()
+  // The words of both as one block on the picture's left edge.
+  foot(t, { doc, group, wide, picture, words: its }) {
+    const said = group.all.map((i) => captionOf(doc.blocks, i, picture(i).size)),
+      names = group.all.map((i) => doc.blocks[i].side),
+      rows = rowsOf(names, said);
+    if (!rows.length) return div();
+    return div()
       .id(`foot-pair-${doc.key}|${group.first}`)
       .w(wide)
-      .mt(8)
-      .items_start()
-      .gap(APART)
+      .mt(distance.next)
       .cursor_default()
-      .text_size(TEXT)
-      .line_height(LINE_TALL)
-      .children(
-        said.flatMap((words, side) =>
-          words
-            ? [
-                div()
-                  .flex_none()
-                  .w(two ? half : Math.min(column, wide))
-                  .opacity(this.share(group) === side ? 0.5 : 1) // Its picture is all covered.
-                  .child(caption(words, group.all[side])),
-              ]
-            : [],
+      .child(
+        pairWords(
+          t,
+          rows,
+          wide,
+          ({ words, cut, side }) => {
+            const i = group.all[side],
+              { onSelect, fresh } = its(i),
+              shown = curly(words);
+            return copyable(
+              `pair-words-${doc.key}|${i}`,
+              shown,
+              fresh ? t.muted : t.dim,
+              exactly(past(onSelect, cut), words, shown, literal(shown)),
+            );
+          },
+          this.share(group),
         ),
       );
   }
+}
+
+// What each side says without its own name, which stands beside it, as { name, words, cut, side }. `cut` is how much of what the doc says came
+// off. The same words on both are one row with no name.
+export function rowsOf(names, said) {
+  const rows = said.flatMap((all, side) => {
+    const name = names[side];
+    if (!all || all === name) return [];
+    const cut = all.startsWith(name) ? name.length + /^\s*:?\s*/.exec(all.slice(name.length))[0].length : 0,
+      words = all.slice(cut);
+    return words ? [{ name, words, cut, side }] : [];
+  });
+  return rows.length === 2 && rows[0].words === rows[1].words ? [{ ...rows[0], name: "" }] : rows;
+}
+// A selection in words that start `cut` letters into the doc's own.
+const past = (onSelect, cut) =>
+  onSelect &&
+  ((found, cx) =>
+    onSelect(
+      found?.range ? { ...found, range: { start: found.range.start + cut, end: found.range.end + cut } } : found,
+      cx,
+    ));
+// Each side's name with its words beside it in one column, no wider than reads well. In a narrow page the words go under their name.
+const READS = 560, // About 75 letters a line.
+  LEAST = 200; // About 30.
+function laidOut(rows, wide) {
+  const names = rows.map(({ name }) => (name ? textPx(name, TEXT) * 1.05 : 0)),
+    room = Math.max(...names) && Math.ceil(Math.max(...names)) + distance.blocks,
+    isBeside = wide - room >= LEAST;
+  return { room: isBeside ? room : 0, isBeside, across: Math.min(READS, isBeside ? wide - room : wide) };
+}
+export function pairWords(t, rows, wide, draw, share = 0.5) {
+  const { room, isBeside, across } = laidOut(rows, wide);
+  return v_flex()
+    .gap(distance.near)
+    .text_size(TEXT)
+    .line_height(LINE_TALL)
+    .children(
+      rows.map((row) =>
+        div()
+          .when(isBeside, (e) => e.flex().flex_row())
+          .items_start()
+          .children(
+            row.name
+              ? [
+                  div()
+                    .flex_none()
+                    .when(isBeside, (e) => e.w(room))
+                    .map(textStyle.label)
+                    .text_color(share === row.side ? t.muted : t.foreground) // Gray once its picture is all covered.
+                    .child(row.name),
+                ]
+              : [],
+          )
+          .child(div().flex_none().w(across).child(draw(row))),
+      ),
+    );
+}
+// How wide and tall that comes out, for a place that has to know before it's drawn.
+export function pairWordsSize(rows, wide) {
+  const { room, isBeside, across } = laidOut(rows, wide),
+    longest = Math.max(...rows.map(({ words }) => Math.ceil(textPx(words, TEXT) * 1.05))),
+    lines = rows.reduce(
+      (sum, { name, words }) => sum + Math.ceil((textPx(words, TEXT) * 1.05) / across) + (isBeside || !name ? 0 : 1),
+      0,
+    );
+  return {
+    wide: room + Math.min(across, longest),
+    tall: lines * LINE_HIGH + (rows.length - 1) * distance.near,
+  };
 }
 
 // The same where a picture has nothing but a press that enlarges it: in a row, on a card, and on a page of Files or Changes. It has no view of
@@ -428,7 +486,7 @@ export class PlainPairs extends Pairs {
     super((press) => press());
     this.views.part = (t, _key, draw) => draw(t);
   }
-  plain(t, { doc, group, room, column, picture, ahead = none }) {
+  plain(t, { doc, group, room, picture, ahead = none }) {
     const now = (i) => forTheme(picture(i), t);
     const pictures = group.all.map((i, side) => {
       const { path, light, size, file, clip } = picture(i),
@@ -458,7 +516,6 @@ export class PlainPairs extends Pairs {
         }),
       },
       room,
-      column,
       picture: now,
       came: () => true,
       away: false,
@@ -481,7 +538,6 @@ export class PlainPairs extends Pairs {
       doc: { key: id, blocks: [] },
       group,
       room: { wide: shown.wide + 2, out: 0, high: shown.high + 2, shown },
-      column: wide,
       picture: (i) => pictures[i] ?? { loading: true },
       ahead,
     }).stage();
@@ -497,7 +553,6 @@ export class PlainPairs extends Pairs {
       doc: { key, blocks, path },
       group,
       room: pairRoom(sizes, across),
-      column: across.column,
       picture,
     });
   }

@@ -100,6 +100,10 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   what a press in it changes on the page goes through `onPage`. `PlainPairs` is the same with nothing but a press that enlarges it: Files and Changes have it for such a line
   (`inPage`), and a request on Home and the card on what shipped for two pictures a request came with (`one`), whose names are the same but for "before" and "after"
   (`beforeAfter` in `shared/request-pictures.js`).
+  - Its words are one block on the picture's left edge, here and enlarged: a row for each side, its name and then what it says (`pairWords`, `rowsOf`). What's selected in a row is counted from the start of
+    the doc's own words, name included, or a comment on it would be on other letters.
+  - A paragraph right under any picture that's only a link to the web is where it's from (`isSource` in `shared/markdown.js`): small, and the last line of that block. It stays a part of its own, so
+    Find and comments reach it as any other.
 - **A video in a doc plays as short animated pictures, one after the other** (`tc-docs/clip.js`), since Herdr draws no video. `clip.mjs` makes them with ffmpeg, as a
   WebP for each 8 frames, and only the one that shows and the next are up. One picture with every frame in it is out: Herdr opens all of its
   frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.

@@ -21,7 +21,7 @@ Home draws twelve agents 14% faster, live since 5am on Windows. A Mac is untried
 
 Look at the gap under each card, which used to jump:
 
-![Before: the gap jumped](before.png) ![After: it stays](after.png)
+![Before: Home with twelve agents. The gap under each card jumps as a card opens.](before.png) ![After: The same page and the same press. The gap keeps its size.](after.png)
 
 ## 20. Which font for the numbers?
 

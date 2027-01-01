@@ -941,6 +941,7 @@ const plainMarkdown = {
     /^[a-z][\w+.-]*:|^[/\\]{2}/i.test(name) ? null : path.resolve(path.dirname(from), name),
 };
 
+const SAYS = 4; // Words a side of a before and after has at least. "It stays" leaves you to find what did.
 async function checkDoc(doc) {
   const { imagesIn, outsideCode, resolvePath } = hasHerdr
     ? await import("../../../../herdr-app/shared/markdown.js")
@@ -964,6 +965,14 @@ async function checkDoc(doc) {
       path.relative(images[0].file, images[1].file) !== "" &&
       images.some(({ caption }) => /^before:/i.test(caption)) &&
       images.some(({ caption }) => /^after:/i.test(caption));
+    for (const { caption } of paired ? images : []) {
+      const [, side, words] = /^([^:]+):\s*(.*)$/s.exec(caption);
+      if (words.split(/\s+/).filter(Boolean).length >= SAYS) continue;
+      console.log(
+        `${i + 1}: "${side}" says too little. Say what it shows and the one thing to notice, in a whole sentence.`,
+      );
+      process.exitCode = 1;
+    }
     for (const { name, caption, file } of images) {
       if (!file || file.startsWith("//") || !/\.(png|jpe?g)$/i.test(file)) continue;
       const png = await readFile(file).catch((error) => {

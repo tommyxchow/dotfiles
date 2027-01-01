@@ -17,6 +17,7 @@ import {
   wordsOf,
   FILLER,
   isDraft,
+  isSource,
   draftBlocks,
   drawnTable,
   FEW_LINES,
@@ -49,7 +50,9 @@ import {
   readingLine,
   subheadingLine,
   tallAt,
+  LINE_HIGH,
   LINE_TALL,
+  distance,
 } from "./look.js";
 import { playsBig } from "./saved-picture.js";
 import { OVER, PULSE } from "./skeleton.js";
@@ -205,6 +208,25 @@ const drawn = (path, size, width) => {
 export const within = (size, wide, high) => {
   const scale = Math.min(1, wide / size.width, high / size.height);
   return { wide: Math.round(size.width * scale), high: Math.round(size.height * scale) };
+};
+
+// The first and the last of the pictures a piece is among: a group's, or only its own.
+const among = (blocks, index) => {
+  const first = Math.max(0, index - (blocks[index].nth ?? 0));
+  let last = index;
+  while (blocks[last + 1]?.nth > 0) last++;
+  return [first, last];
+};
+// What its line takes of that: no wider than the page's text, or a press beside it would be on it.
+export const sourceIn = ({ wide, out }, column) => ({ wide: Math.min(wide, column), out, full: 0 });
+const sourceBox = (blocks, index, picture, across) => {
+  const [first] = among(blocks, index - 1);
+  let size = null;
+  for (let i = first; i < index; i++) {
+    const its = picture(blocks[i])?.size;
+    if (its && !(size?.width >= its.width)) size = its;
+  }
+  return imageBox(size, across);
 };
 
 // How wide an image's box is, and how far it starts before the text. A wide one goes up to its real
@@ -1137,6 +1159,16 @@ export function spaceAround(blocks, index, afterOld = false) {
     return [afterOld || !index ? 12 : over, under];
   }
   if (kind === "h3") return [afterOld ? 12 : 20, 1];
+  // A source is as near its picture's words as they are to each other, or as they'd be where the picture has none.
+  if (kind === "image") {
+    const [first, last] = among(blocks, index);
+    if (!isSource(blocks, last + 1)) return [12, 12];
+    return [
+      12,
+      blocks.slice(first, last + 1).some((_b, i) => captionOf(blocks, first + i)) ? distance.near : distance.next,
+    ];
+  }
+  if (isSource(blocks, index)) return [0, 12];
   const inList = (other) =>
     kind === "text" && other?.kind === "text" && listOf(text) && listOf(text) === listOf(other.text);
   const space = (other) => (kind !== "text" ? 12 : inList(other) ? 5 : 9);
@@ -1173,6 +1205,7 @@ const newDot = (t, id, says, top, big) =>
 // - `linkSays(url)` is what a link's tooltip says, and `dead` the links that are known to lead nowhere (dead-links.js)
 // - `was(boxes, tall)` gives what stands beside its words, once it's known where the marks are, and its `over` is as softMarks has it
 // - `ground` is what it all stands on, as a solid color, where that isn't the page: the corners of code and tables are painted over with it
+// - `under`, for where its picture is from, is that picture's box, as { wide, out }, where the page knows it better than from its size
 // - `crossed` is the resting opacity of a removed block. Only a heading needs its own strike added here.
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js). `picks` hears the same on any other page
@@ -1208,6 +1241,7 @@ export function drawPiece(
     dead = null,
     was = null,
     crossed = 0,
+    under = null,
     ground = t.background,
     inDraft = false,
     owner = blocks,
@@ -1217,7 +1251,8 @@ export function drawPiece(
 ) {
   const block = blocks[index],
     { column: width, reach = 0, left = reach, bleed = left } = across,
-    box = blockBox(block, across),
+    source = Boolean(under) || isSource(blocks, index),
+    box = source ? sourceIn(under ?? sourceBox(blocks, index, picture, across), width) : blockBox(block, across),
     hears = onSelect ?? picks,
     drawnAs = onSelect ? neat : heldWords;
   const behind = (top, bottom, at) => (e) =>
@@ -1324,6 +1359,7 @@ export function drawPiece(
         .text_color(t.dim)
         .child(pretty(noPicture(block.alt, block.src)));
     const { wide, out } = group ?? imageBox(size, across),
+      [over, below] = spaceAround(blocks, index),
       said = captionOf(blocks, index, size),
       caption = said && plain(onSelect ? curly(block.alt) : block.alt),
       room = group && size ? within(size, wide - 2, group.high - 2) : null,
@@ -1402,7 +1438,7 @@ export function drawPiece(
                 .text_color(t.dim)
                 // In a group its caption says which, and there's no room to say it twice.
                 .child(pretty(group && caption ? "Couldn't show this image." : noPicture(block.alt, block.src)));
-    const under =
+    const words =
       caption &&
       copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, exactly(hears, said, caption, literal(caption)));
     return (
@@ -1410,9 +1446,10 @@ export function drawPiece(
         .id(`image-${group?.id ?? id}`)
         .ml(-out)
         .w(Math.max(group ? wide : shown + 2, out + width)) // Or a press beside it, like on the outline, would enlarge it.
-        .py(12)
+        .pt(over)
+        .pb(below)
         .map(
-          behind(12, 12, {
+          behind(over, below, {
             wide: group ? wide : Math.max(shown + 2, caption ? Math.min(width, textPx(caption, typeSize.ui)) : 0),
             out,
           }),
@@ -1432,11 +1469,11 @@ export function drawPiece(
                 .id(`around-${group.id}`)
                 .when(Boolean(group.over), (e) => e.on_hover(group.over))
                 .child(group.stage(shows, page))
-                .child(asWords(group.foot(under)))
+                .child(asWords(group.foot(words)))
             : shows,
         )
-        .when(Boolean(under && !group), (e) =>
-          e.child(asWords(div().mt(8).w(width).text_size(typeSize.ui).line_height(LINE_TALL).child(under))),
+        .when(Boolean(words && !group), (e) =>
+          e.child(asWords(div().mt(8).w(width).text_size(typeSize.ui).line_height(LINE_TALL).child(words))),
         )
     );
   }
@@ -1511,11 +1548,16 @@ export function drawPiece(
     { block: shows, at: inIt } = isTable ? drawnTable(block) : { block, at: null },
     said = drawnAs(shows.text);
   const wide = block.kind !== "text",
-    { size, line } = wide ? { size: typeSize.lead, line: readingLine } : readingBody(),
+    { size, line } = wide
+      ? { size: typeSize.lead, line: readingLine }
+      : source
+        ? { size: typeSize.ui, line: LINE_HIGH / typeSize.ui }
+        : readingBody(),
+    font = source ? (el) => el : reading,
     both = [...marks, ...found].map((mark) => (inIt ? [inIt(mark[0]), inIt(mark[1]), ...mark.slice(2)] : mark));
   const soft = wide
     ? { behind: [], over: [], square: both.filter(([from, to]) => from < to), beside: null }
-    : softMarks(t, id, said, both, { room: box.wide, size, line, font: reading }, was?.over);
+    : softMarks(t, id, said, both, { room: box.wide, size, line, font }, was?.over);
   const select = hears && exactly(hears, shows.text, said),
     old = soft.square.filter(([, , , look]) => look?.isGone);
   const text =
@@ -1575,7 +1617,7 @@ export function drawPiece(
     .text_size(size)
     .line_height(line)
     .text_color(t.foreground)
-    .when(!wide, reading)
+    .when(!wide, font)
     .child(
       block.kind === "table"
         ? table(t, id, block, text, page)
@@ -1587,7 +1629,7 @@ export function drawPiece(
               .child(text)
               .children(soft.over)
               .children(was?.(soft.beside, size * line) ?? [])
-              .map(deadLines(t, id, said, dead, { size, line, font: reading }))
+              .map(deadLines(t, id, said, dead, { size, line, font }))
               .map(linkTips(t, id, said, linkSays)),
     );
 }

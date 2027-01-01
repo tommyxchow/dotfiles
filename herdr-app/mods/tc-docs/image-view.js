@@ -31,6 +31,7 @@ import {
   distance,
   FLOAT_PAD,
   ICON,
+  LINE_HIGH,
   ROW,
   TEXT,
   WORDS_TALL,
@@ -43,7 +44,7 @@ import {
 import { PICK, fadedIn, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
-import { divider, larger, pairName } from "./shared/pairs.js";
+import { divider, larger, pairName, pairWords, pairWordsSize, rowsOf } from "./shared/pairs.js";
 import { plain } from "./shared/markdown.js";
 import { boxEdge, noPicture, pictureBlock } from "./shared/page.js";
 import { cut } from "./shared/page-edge.js";
@@ -85,6 +86,7 @@ const EDGE = 16,
   CAPTION = 640,
   LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
 // How wide the parts of the bar are.
+const WORDS_MOST = LINES * LINE_HIGH; // Of the words of a before and an after.
 const ZOOM = 2 * ROW + 4 + 16; // The two buttons and the padding around the percentage.
 const APART = 2, // Between two things in the bar, and more between two kinds of them, like the zoom and Copy, or Draw and Send.
   KINDS = 8,
@@ -510,8 +512,25 @@ export class ImageView extends PictureHand {
 
   // What the caption takes of the pane's width, and its lines.
   caption(room) {
+    const across = Math.min(CAPTION, room.width - 2 * EDGE);
+    if (this.pair) {
+      const { pictures } = this.pair,
+        rows = rowsOf(
+          pictures.map(({ name }) => name),
+          pictures.map(({ alt }) => plain(alt ?? "")),
+        ),
+        room = across - 2 * distance.side,
+        { wide, tall } = rows.length ? pairWordsSize(rows, room) : { wide: 0, tall: 0 };
+      return {
+        rows,
+        room,
+        words: rows.length > 0,
+        wide: wide + 2 * distance.side,
+        tall: tall && Math.min(WORDS_MOST, tall) + GAP,
+      };
+    }
     const words = this.uncaptioned ? "" : plain(this.alt ?? ""),
-      wide = Math.min(CAPTION, room.width - 2 * EDGE);
+      wide = across;
     return {
       words,
       wide,
@@ -778,17 +797,22 @@ export class ImageView extends PictureHand {
               .child(
                 div()
                   .id("zoomed-words")
+                  .when(Boolean(caption.rows), (e) => e.w(caption.wide))
                   .max_w(caption.wide)
-                  .max_h(LINES * LINE)
+                  .max_h(caption.rows ? WORDS_MOST : LINES * LINE)
                   .px(distance.side)
                   .overflow_hidden()
                   .text_size(typeSize.ui)
                   .line_height(`${LINE}px`)
-                  .text_center()
+                  .when(!caption.rows, (e) => e.text_center())
                   .text_color(t.foreground)
                   .opacity(inside || (written && !written.at) || said ? 0 : 1)
                   .transition("opacity", 120)
-                  .child(pretty(caption.words)),
+                  .child(
+                    caption.rows
+                      ? pairWords(t, caption.rows, caption.room, ({ words }) => pretty(words), this.pair.share)
+                      : pretty(caption.words),
+                  ),
               ),
           ),
         )

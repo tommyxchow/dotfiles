@@ -425,6 +425,7 @@ import {
   usedIn,
 } from "./shared/pages.js";
 import {
+  isSource,
   listOf,
   codeOf,
   literal,
@@ -453,6 +454,7 @@ import {
   drawPiece,
   showsImage,
   listInset,
+  sourceIn,
   spaceAround,
   copyable,
   markdown,
@@ -593,6 +595,7 @@ import {
   raised,
   shortCorner,
   inkOn,
+  LINE_HIGH,
   typeSize,
   textStyle,
   titleLine,
@@ -6020,6 +6023,10 @@ export default class Docs extends View {
       ? this.groupRoom(doc, group, within)
       : imageBox(this.images.get(`${doc.key}|${doc.blocks[index].src}`)?.size, within);
   }
+  // Where a picture is from stands on that picture's edge.
+  sourceBox(doc, index, across) {
+    return isSource(doc.blocks, index) ? sourceIn(this.pictureBox(doc, index - 1, across), across.column) : null;
+  }
   groupRoom(doc, group, across) {
     const sizes = group.all.map((i) => this.heldImage(doc, i).size);
     return this.isPair(doc, group) ? pairRoom(sizes, across) : roomOf(sizes.filter(Boolean), across);
@@ -6080,7 +6087,6 @@ export default class Docs extends View {
       doc,
       group,
       room: this.groupRoom(doc, group, across),
-      column: across.column,
       picture,
       player: this.pairPlayer(group.all.map((i) => ({ ...this.heldImage(doc, i), file: its(i).file }))),
       came: (i) => this.motion.arrived(`picture-${doc.key}|${blocks[i].src}`),
@@ -9807,7 +9813,9 @@ export default class Docs extends View {
       block = this.drawnBlock(doc, index),
       [top, bottom] = spaceAround(doc.blocks, index, across.afterOld),
       button = !this.answers.at(doc, index, this.asks);
-    const { wide, out, full } = block.kind === "image" ? this.pictureBox(doc, index, across) : blockBox(block, across);
+    const source = this.sourceBox(doc, index, across),
+      { wide, out, full } =
+        source ?? (block.kind === "image" ? this.pictureBox(doc, index, across) : blockBox(block, across));
     // A table that scrolls runs to the pane's edges and leaves no margin, so the button sits over it.
     if (full)
       return this.comments.part(t, doc, index, div().pt(BUTTON_ROOM).child(el), {
@@ -9825,7 +9833,7 @@ export default class Docs extends View {
       right: wide - out,
       top,
       bottom,
-      line: LINES[block.kind],
+      line: source ? LINE_HIGH : LINES[block.kind],
       beside: this.besideParts(across, wide - out),
       width: column,
       indent: itemAt(block, readingBody().size),
@@ -10055,7 +10063,7 @@ export default class Docs extends View {
   marginBy(doc, index, across) {
     const block = doc.blocks[index],
       { out } = !WIDENS.has(block.kind)
-        ? { out: 0 }
+        ? (this.sourceBox(doc, index, across) ?? { out: 0 })
         : block.kind === "image"
           ? this.pictureBox(doc, index, across)
           : blockBox(this.drawnBlock(doc, index), across);
@@ -10108,8 +10116,11 @@ export default class Docs extends View {
     const question = asked?.question ?? within,
       open = !question || this.search.open || !this.answers.folded(doc, question);
     // What hangs out past the text, like a wide picture or the blue of what's new, isn't cut as it folds.
-    const { wide, out } =
-      within && block.kind === "image" ? this.pictureBox(doc, index, across) : { wide: width, out: 0 };
+    const { wide, out } = (within &&
+      (block.kind === "image" ? this.pictureBox(doc, index, across) : this.sourceBox(doc, index, across))) || {
+      wide: width,
+      out: 0,
+    };
     const folds = (rows) =>
       this.motion.folded(choiceAt(doc, index), open, rows, 0, {
         left: Math.max(out, HANG),
@@ -10157,6 +10168,7 @@ export default class Docs extends View {
           found: range ? range.marks(found) : found,
           was: this.tinted[index] ? this.noteOn(t, doc, index, id) : null,
           copy: this.links.at(id, { doc, block }),
+          under: this.sourceBox(doc, index, across),
           newSince: this.newSince(doc, index),
           says: this.standsAt(t, doc, index),
           code: woven && code ? this.wovenCode(t, doc, index, code, woven, hits, selects) : code,

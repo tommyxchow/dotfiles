@@ -3534,7 +3534,6 @@ const LIGHT = {
                       pictures.map(({ size }) => size),
                       at,
                     ),
-                    column: READING,
                     picture: (i) => pictures[i],
                     came: () => true,
                     away: false,
@@ -3565,7 +3564,9 @@ const LIGHT = {
         make: (cx) => ({
           doc: {
             key: "pair",
-            blocks: docOf("![Before: something needs you](red.svg) ![After: it's settled](green.svg)").blocks,
+            blocks: docOf(
+              "![Before: An agent's dot while it waits for you. It's red, and stays until you answer.](red.svg) ![After: The same dot once you did. It's green, so nothing is left to do.](green.svg)",
+            ).blocks,
           },
           // Each sample is a view already, and Herdr stops one that makes more of them as it draws.
           pairs: Object.assign(new Pairs(none), { views: { prepare: none, part: (t, _key, draw) => draw(t) } }),

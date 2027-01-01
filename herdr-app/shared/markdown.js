@@ -793,6 +793,19 @@ export function splitBlocks(body, onTable = null) {
   return blocks;
 }
 
+// Where a picture is from: a paragraph right under it that's only a link to the web. It's the last line of the picture's own words, small and on
+// its left edge. A badge from the web over a link isn't one.
+const ONLY_LINK = /^\[(?:[^[\]\\]|\\.)+\]\(https?:\/\/[^\s]+\)\.?$/;
+export const isSource = (blocks, index) => {
+  const { kind, text } = blocks[index] ?? {},
+    above = blocks[index - 1];
+  return (
+    kind === "text" &&
+    above?.kind === "image" &&
+    !/^\s*(?:https?:)?\/\//i.test(above.src) &&
+    ONLY_LINK.test(text.trim())
+  );
+};
 // A code piece as its language, "" for none or for one that only says it's words, the `file` its first line
 // names, like ```js title="nav.js" or ```js src/nav.js, or "", whether it `reads` as words rather than code, its code
 // without the fences and without what they're set in by, and how many of its characters come after the opening fence.

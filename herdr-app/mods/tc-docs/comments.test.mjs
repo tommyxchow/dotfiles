@@ -4725,7 +4725,7 @@ test("a before and an after share the room of one, half way each, and a drag mov
   const page = await pair();
   assert.equal(page.line(), 50);
   assert.match(text(page.el()), /After.*Before/);
-  assert.match(text(page.at(`foot-pair-${page.key}`)), /Before: a gray list.*After: a blue one/);
+  assert.match(text(page.at(`foot-pair-${page.key}`)), /Before\s*a gray list.*After\s*a blue one/);
   assert.equal(find(page.draw(), page.next), null, "no arrows");
   page.press(0.8);
   assert.equal(page.line(), 50, "a click can open the pair without moving the line");
@@ -5102,7 +5102,7 @@ test("the button on a pair enlarges both pictures over the window and Escape lea
     find(page.draw(), `enlarge-${KEY}|${i + 1}`).handlers.on_click({}, { ...cx, stop_propagation() {} });
     await settle();
     const large = await overlay(page);
-    assert.match(text(large.at("zoomed")), /Before: a gray list.*After: a blue one/);
+    assert.match(text(large.at("zoomed")), /Before\s*a gray list.*After\s*a blue one/);
     assert.equal(findAll(large.at("zoomed-picture"), (n) => n.kind === "image").length, 2);
     large.docs.key({ key: "escape", keystroke: "escape" }, cx);
     assert.equal(host.state.closed, host.state.props.overlay);
@@ -5244,7 +5244,8 @@ test("copy and pins follow the visible original, even when the after has half as
       on: { spot },
       id,
     } = docs.comments.box;
-    assert.deepEqual([spot.src, spot.file, spot.of[0], spot.x], [src, src, width, x * width]);
+    assert.deepEqual([spot.src, spot.file, spot.of[0]], [src, src, width]);
+    assert.ok(Math.abs(spot.x - x * width) <= width / docs.zoomed.split().wide, "within one pixel of the screen");
     assert.ok(text(at("comment-box")).includes(x < 0.5 ? "On “Before”" : "On “After”"));
     docs.comments.input.set_value("Keep this");
     docs.comments.input.listeners.change({}, cx);
@@ -5323,13 +5324,21 @@ test("words selected under a pair are a comment's like any other caption's", asy
   box()["on_mouse_down left"]({}, page.cx);
   box().on_click({}, page.cx);
   assert.ok(opened(), "a press on the picture still does");
-  page.docs.selects = (_doc, piece) => () => heard.push(piece);
+  page.docs.selects =
+    (_doc, piece) =>
+    ({ range }) =>
+      heard.push([piece, range]);
   const words = findAll(
     page.draw(),
-    (n) => /^(Before|After)\\?: /.test(n.arg?.text ?? "") && n.handlers?.on_selection_change,
+    (n) =>
+      /^a (gray list|blue one)$/.test((n.arg?.text ?? "").replaceAll("\u00a0", " ")) && n.handlers?.on_selection_change,
   );
   for (const el of words) el.handlers.on_selection_change({ text: "a", range: { start: 0, end: 1 } }, page.cx);
-  assert.deepEqual(heard, [page.first + 1, page.first + 2]);
+  // The side's name stands beside them, and the doc has it in front.
+  assert.deepEqual(heard, [
+    [page.first + 1, { start: "Before: ".length, end: "Before: a".length }],
+    [page.first + 2, { start: "After: ".length, end: "After: a".length }],
+  ]);
 });
 
 // Every piece's height, as the window says once it has drawn them. A group's pictures but the first have none.

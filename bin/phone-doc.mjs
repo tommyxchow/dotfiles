@@ -14,7 +14,16 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lengthOf } from "../herdr-app/shared/clip-length.js";
 import { shownLetter } from "../herdr-app/shared/decision.js";
-import { codeOf, headless, imagesIn, isVideo, joining, pageOf, resolvePath } from "../herdr-app/shared/markdown.js";
+import {
+  codeOf,
+  headless,
+  imagesIn,
+  isSource,
+  isVideo,
+  joining,
+  pageOf,
+  resolvePath,
+} from "../herdr-app/shared/markdown.js";
 import { questionsIn } from "../herdr-app/shared/questions.js";
 import { fontCss, pageCss } from "../herdr-app/pick-theme.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
@@ -260,7 +269,8 @@ blockquote{margin:0 0 14px;padding:12px 14px;background:var(--card);border-radiu
 code,pre{font-family:var(--mono);font-variant-ligatures:none}
 code{font-size:.86em;background:var(--press);border-radius:var(--chip);padding:1px 4px}
 pre{background:var(--card);border-radius:var(--box);padding:12px 14px;margin:0 0 16px;line-height:1.5;white-space:pre-wrap;text-wrap-style:auto}pre.whole{white-space:pre;line-height:1.3}
-figure{margin:14px -10px 20px}img{display:block;max-width:100%;margin:0 auto;border-radius:var(--inset)}figcaption{color:var(--dim);font-size:var(--lead);line-height:1.4;margin:6px 10px 0}
+figure{margin:14px -10px 20px}img{display:block;max-width:100%;margin:0 auto;border-radius:var(--inset)}figcaption{color:var(--dim);font-size:var(--lead);line-height:1.4;margin:6px 10px 0}figcaption b{color:var(--ink);margin-right:8px}
+.source{font-size:var(--lead);margin:-14px 0 20px}
 .gone{color:var(--dim);background:var(--card);border-radius:var(--box);padding:12px 14px}
 .choice{background:var(--card);border-radius:var(--box);padding:12px 14px;margin:0 0 8px}.choice.pick{background:var(--press)}.pick code{background:var(--edge)}
 .top{display:flex;gap:10px;align-items:baseline}.top b{flex:1}.top+*{margin-top:4px}
@@ -311,7 +321,16 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
       });
     if (block.kind === "image") {
       const drawn = shot(block.src, block.alt),
-        says = [videos.get(block.src), block.alt].filter(Boolean).map(inline).join(". ");
+        named = block.side && block.alt.trim().startsWith(`${block.side}:`),
+        alt = named
+          ? block.alt
+              .trim()
+              .slice(block.side.length + 1)
+              .trim()
+          : block.alt,
+        says =
+          (named ? `<b>${inline(block.side)}</b>` : "") +
+          [videos.get(block.src), alt].filter(Boolean).map(inline).join(". ");
       return drawn
         ? `<figure>${drawn}${says ? `<figcaption>${says}</figcaption>` : ""}</figure>`
         : `<p class="gone">${gone(block.alt)}</p>`;
@@ -327,7 +346,7 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
     }
     // A picture in the middle of a sentence leaves the mark that followed it, like a full stop, on a line of its own.
     const text = blocks[i - 1]?.kind === "image" ? capital(block.text.slice(joining(block.text))) : block.text;
-    return prose(text);
+    return isSource(blocks, i) ? `<p class="source">${inline(text)}</p>` : prose(text);
   });
   // Lists come as one piece an item, so items that follow each other make one list.
   const body = parts.join("\n").replace(/<\/(ul|ol)>\n<\1(?: start="\d+")?>/g, "\n");
