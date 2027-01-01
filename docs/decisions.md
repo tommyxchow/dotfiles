@@ -426,6 +426,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
 
 ## The global file and the web file
 
+- **Two lanes, picked by what a mistake costs (2026-12-31, on trial to 2027-01-07).**
+  I said: "it just seems like we are waiting longer than I expected", "I want
+  to get the fast feedback, fast changes". Of 445 asks that week, a quarter
+  were live within an hour. Waiting was 35% of session time, and two thirds of
+  that was for a review. I read 20 reviews by what they found: all nine on
+  careful work held something that could lose, leak, delete, or wrongly send,
+  and none of the eleven on other work did. So quick work is live first and read
+  once after, and careful work keeps every check. It replaced sizing each
+  review by harm, and sending finished work together within an hour, which I
+  picked on 2026-12-22 to get fewer CI notices; now only the newest push waits.
+  It failed if quick work comes back broken more often, if anything quick loses,
+  leaks, or deletes, or if its middle time from ask to live isn't under 60
+  minutes. Then revert this commit. The work fork waits for the trial's end.
 - **`~/.claude/settings.json` points to `.claude/settings.json`;
   `~/.claude/CLAUDE.md` points to `.claude/CLAUDE.md`.**
   The repo files are canonical: editing them updates the linked files on disk,
@@ -551,10 +564,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   of their rows in `.claude/references/models.md`, which `bin/models.test.mjs` holds them to, the `review`
   skill preloaded, and no Edit or Write tool. There is no plain `reviewer`
   (2026-12-30), so a builder can't get the wrong one by leaving the depth out.
-  How deep a review goes and what is read again is one rule in the global
-  file (2026-12-25): it replaced a count of rounds, since a 30-line change
-  took as long to review as an 800-line one and two thirds of the time went
-  to second and later looks. A `quick` one ran at `high` until 2026-12-30: tried
+  How deep a review goes follows the lane, and `pass` says what is read again
+  (see the two lanes, under the global file). A `quick` one ran at `high` until 2026-12-30: tried
   at `medium` on two changes, it had missed a slip anyone would see and saved a
   minute, so watch for that on Sonnet at `medium`. Neither has a body, on
   purpose, since a body would replace Claude Code's own system

@@ -14,11 +14,9 @@ pushed from a worktree does both itself: `git -C ~/Developer/dotfiles pull --ff-
 then `./install.sh` there. It checks mechanics, not judgment, so it never
 stands in for a review.
 
-**A change HQ dispatched is reviewed after it's live.** It goes out once its
-tests, its own look, and the local check pass, and HQ has what landed reviewed
-every few hours. Still reviewed before the push: what could cost words or data,
-a sign-in, a permission, privacy, a deletion, or a migration, what posts or
-sends, and any change made without HQ. The `Checked:` line says which it was.
+**Under HQ, a quick change gets its review from HQ**, which has what landed read
+together every few hours, so its worker starts none. A careful one still has its
+own before the push. The `Checked:` line says which it was.
 
 ## CI
 

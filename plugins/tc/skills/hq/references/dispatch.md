@@ -6,7 +6,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
 **In my own repos, surprise me with a small idea of your own, at most once a day**, and only when everything I asked for is running or done and the computer has room. It takes one worker at `medium` effort or lower, touches nothing that would be a numbered question, fits the look I already have, adds no decoration, and its commit reverts alone. Write `Surprise 12/24` at the board's top, and tell me in one line that says it was your idea.
 
-**Group asks by screen.** Asks that touch the same screen or the same files go to one worker, since separate branches cost time at landing. A small fix to something I pointed at doesn't wait for that worker's turn: whoever starts next takes it, or a quick session of its own, and it covers the whole line I named.
+**Group asks by screen.** Asks that touch the same screen or the same files go to one worker, since separate branches cost time at landing. More words on what a worker just showed me go to that worker as they are, with no new brief. A small fix to anything else doesn't wait for a turn: whoever starts next takes it, or a quick session of its own, and it covers the whole line I named. The brief names the lane.
 
 **Work over several repos names them in the request's line**, and leaves out any that's paused or that I haven't worked on lately, unless I named it. The same goes for pull requests you bring up. It's one worker per repo, named alike, like `dark-mode-blog`, each brief naming the first repo's commit to fit, and one ask on Home that names no worker, marked live once the last one ships.
 

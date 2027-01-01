@@ -28,13 +28,13 @@ Other sessions are in this repo: {others}. Look at what a worktree changes befor
 
 ## screen
 
-This is work on a screen. Read ~/.claude/references/ui.md first, with the parts it names for this, load the craft skills it lists that fit, each by name, like `interfaces:better-layout`, and search Mobbin as it says, before you draw and again when you judge. If Mobbin fails, say so in your close. Use the app's own parts before making a new one. Your close names each skill with one thing it changed, gives the design principle behind each look change in plain words, since Tommy is learning design, and names each screen change's picture by full path, one view per picture.
+This is work on a screen. Read ~/.claude/references/ui.md first, with the parts it names for this, load the craft skills it lists that fit, each by name, like `interfaces:better-layout`, and search Mobbin as it says. If Mobbin fails, say so in your close. Use the app's own parts before making a new one. Your close names each skill with one thing it changed, gives the design principle behind each look change in plain words, since Tommy is learning design, and names each screen change's picture by full path, one view per picture.
 
 ## claude
 
 Never type into HQ's terminal.
 
-Once it's built and committed, start the final review, if one comes before the push, the tests that cover it, and any pictures or timing in the same turn, and fix from the review with one `pass` while the rest runs. When a fix has to be read again, start that and the tests together too. Never wait for a quieter computer.
+Start what can run side by side in the same turn: the tests, your look, and on the careful lane the review of the part at risk, while you go on with the rest. Never wait for a quieter computer.
 
 Ask HQ any questions in your closing message. Question and plan tools are unavailable. Calls that need permission are denied, and 20 consecutive denials end the turn. Name each denied step and what it was for in your close. Never retry it another way.
 
@@ -54,8 +54,8 @@ Run `push-watch --expect <full-commit-hash> <branch> 480` in the foreground (she
 
 Watch CI with `push-watch` in the background. Close after the push and install, then end your turn without waiting. Say you're watching CI only while the watch runs. When it ends it wakes you. Report the verdict, including why it says `NO RESULT`. A red run is yours to fix or revert.
 
-Push each small fix as soon as it's checked, or a few that touch the same spot together, and small fixes that need a review before the push share one push.
+Push each round of a quick change as soon as it's checked, and end your turn there, with its picture and what to look at. That message opens with `First version is live`, or `Next version is live`, and HQ passes it on and keeps you up for Tommy's next words. Your full close comes once HQ says the tuning is over.
 
 ## mine
 
-{when}this prompt is your authority to push and install by yourself once your local checks pass, your own look is done, and a review the rules want before the push has no confirmed finding left unfixed, and again for a CI or review fix. Don't wait for HQ's go or for CI. Fix each finding with a failing test first; the global rule on sizing a review says how deep it goes, which fix is read again, and what to do when it keeps finding flaws. Report first only for something on the global ask list, a new hook, script or always-loaded rule, or taking away something Tommy uses.
+{when}this prompt is your authority to push and install by yourself once your local checks pass, your own look is done, and a review the rules want before the push has no confirmed finding left unfixed, and again for a CI or review fix. Don't wait for HQ's go or for CI. Fix each finding with a failing test first; `pass` says which fix is read again. Report first only for something on the global ask list, a new hook, script or always-loaded rule, or taking away something Tommy uses.
