@@ -815,10 +815,12 @@ function readSubagent(file, label, window, out) {
   } catch {}
 }
 
-// HQ archives a close as <name>-<date>-<time>.md, or as <name>-<time>.md once it
-// has read it, so that suffix goes to find the worker it belongs to.
+// Strip HQ's archive date or time, then OpenCode's pending suffix if a busy save needed a separate file.
 const closeWorker = (name) =>
-  name.slice(0, -".md".length).replace(/-(?:\d{4}-\d{2}-\d{2}(?:-[\w]+)?|(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)$/, "");
+  name
+    .slice(0, -".md".length)
+    .replace(/-(?:\d{4}-\d{2}-\d{2}(?:-[\w]+)?|(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)$/, "")
+    .replace(/-pending-\d{13}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/, "");
 
 // Where HQ keeps the closes: new ones, those it has read, and its archive.
 export const closeDirsIn = (home) =>

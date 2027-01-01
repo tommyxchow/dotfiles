@@ -40,6 +40,8 @@ Its question and permission cards are on its server too, so answer them there, a
 
 ## Its close
 
+If a busy save leaves `closes/<name>-pending-<milliseconds>-<uuid>.md`, read it as another reply from that worker and move it to `closes/seen/` under its full filename.
+
 `tc-mini` in Mini and `tc-context` in the full window save each finished turn's last reply to `~/.local/state/hq/closes/<name>.md`, text only, or a one-line notice if it failed or stopped. Read it and move it to `closes/seen/` as `waits.md` says. OpenCode reports idle and never done, so `finished-workers.sh` counts an idle OpenCode worker with a close as finished unless its board line says a message is queued; keep "queued" on the line while one is. When there is no file, read the close from its server with `opencode api session.message.list --param sessionID=<id> --param order=desc --param type=assistant --param limit=1` and take only its `text` items, since reasoning and tool output would flood your context. Read its screen only when it is blocked.
 
 Under a Claude Code HQ, an OpenCode worker can't send a cross-session message, so it is the one worker that types into your terminal, with the `hc send` line the script puts in its brief.

@@ -256,7 +256,14 @@ function fixture() {
 
 test("a close saved with only its time is an earlier one of that worker, and any other number is part of a name", () => {
   const dir = tempFolder("retro-closes-");
-  const names = ["nav-1845.md", "nav-190751.md", "nav.md", "review-7188.md"];
+  const names = [
+    "nav-1845.md",
+    "nav-190751.md",
+    "nav.md",
+    "review-7188.md",
+    "nav-pending-look.md",
+    "nav-pending-1798761600000-01234567-89ab-4cde-8123-456789abcdef.md",
+  ];
   names.forEach((name, i) => {
     writeFileSync(join(dir, name), "Done.\n");
     utimesSync(join(dir, name), new Date(DAY.since + (i + 1) * 60e3), new Date(DAY.since + (i + 1) * 60e3));
@@ -270,8 +277,10 @@ test("a close saved with only its time is an earlier one of that worker, and any
     [
       ["nav", false],
       ["nav", false],
-      ["nav", true],
+      ["nav", false],
       ["review-7188", true],
+      ["nav-pending-look", true],
+      ["nav", true],
     ],
   );
 });

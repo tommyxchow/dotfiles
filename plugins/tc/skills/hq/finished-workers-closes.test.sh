@@ -68,6 +68,16 @@ worktree unread;    worker t26 unread    "$tmp/wt/unread"    claude-code done
 close unread "An older close."
 unread_close unread "Done, and pushed."
 
+# HQ read the previous reply 30 seconds ago. Windows kept the newer one under its pending name.
+worktree nav; worker t945 nav "$tmp/wt/nav" opencode idle
+close nav "Done, and pushed."
+node -e 'const then = new Date(Date.now() - 30000); require("node:fs").utimesSync(process.argv[1], then, then)' "$state/closes/seen/nav.md" || exit 1
+unread_close nav-pending-1798761600000-01234567-89ab-4cde-8123-456789abcdef "One more thing."
+kept="$kept t945"
+# A worker whose name starts the same way has its own replies.
+unread_close vetoable-pending-look "Still working."
+unread_close vetoable-pending-1798761600000-short "Still working."
+
 worktree bold;      worker t27 bold      "$tmp/wt/bold"      claude-code done
 close bold "Pushed.
 
@@ -239,6 +249,7 @@ expect keep  trailing   "a question in the close's last paragraph asks"
 expect keep  waiting    "Needs you naming the worker keeps it"
 expect check noclose    "no close file means it can't be judged"
 expect keep  unread     "an unread close keeps it until hq reads it"
+expect keep  nav        "an unread pending reply keeps an idle OpenCode worker even after a seen close"
 expect keep  bold       "a bold Next header asks"
 expect keep  server     "a close that leaves a server up for Tommy keeps it"
 expect check ci         "background work still running means it isn't finished"
@@ -266,7 +277,7 @@ expect check bg-note    "nor is a read note that it waits on background work"
 expect end   mentioned  "another worker's board line that mentions it isn't its own"
 
 stopped 2020
-unasked t23 t26
+unasked t23 t26 t945
 grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
 # What's live already waits on nobody, so its line keeps no worker.
 sed 's/^- \*\*4\.\*\* waiting:/- **4.** waiting, 12\/26 (live now):/' "$state/board.md" >"$tmp/board.live" && cp "$state/board.md" "$tmp/board.asks" && mv "$tmp/board.live" "$state/board.md"

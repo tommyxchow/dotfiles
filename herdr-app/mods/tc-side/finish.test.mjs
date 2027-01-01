@@ -1015,6 +1015,14 @@ test("one HQ started waits until HQ has read its close and isn't keeping it", as
   rmSync(join(one.hq, "closes/nav.md"));
   writeFileSync(join(one.hq, "closes/seen/nav.md"), "done");
   assert.equal(await why(), null, "read");
+  writeFileSync(join(one.hq, "closes/nav-pending-look.md"), "another worker");
+  writeFileSync(join(one.hq, "closes/nav-pending-1798761600000-short.md"), "another worker");
+  assert.equal(await why(), null, "a longer worker name isn't a pending reply");
+  const pending = join(one.hq, "closes/nav-pending-1798761600000-01234567-89ab-4cde-8123-456789abcdef.md");
+  writeFileSync(pending, "one more thing");
+  assert.equal((await one.look()).note, "unread", "the next reply is still waiting for HQ");
+  utimesSync(pending, 0, 0);
+  assert.equal(await why(), null, "a pending reply from before this worker started");
   writeFileSync(join(one.hq, "kept"), "t2\t3\t0\tuntil\twhy\n");
   assert.equal(await why(), "hq", "kept");
   rmSync(join(one.hq, "kept"));

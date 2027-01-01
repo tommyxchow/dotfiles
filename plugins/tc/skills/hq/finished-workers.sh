@@ -1012,6 +1012,8 @@ last_kept=("${lines[@]}")
 # Full closes that weren't filed in a ticket's folder.
 [ -n "$apply" ] && find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
 
+# OpenCode saves a separate reply if the normal name is busy. A longer worker name can start the same way.
+pending_suffix='^-pending-[0-9]{13}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.md$'
 # The list comes in on its own descriptor so no command in the loop can read it.
 while IFS=$tab read -r address name cwd agent status turn others child_servers own_servers own_live own_agents neighbors <&3; do
   # The lists the listing gave each worker, "-" for none.
@@ -1022,6 +1024,13 @@ while IFS=$tab read -r address name cwd agent status turn others child_servers o
   [ "$neighbors" != - ] || neighbors=""
   # An unread close wins over a seen one, since it is from a newer turn.
   close="$closes/$name.md"
+  if [ ! -f "$close" ]; then
+    for pending in "$closes/$name"-pending-*.md; do
+      [ -f "$pending" ] && [[ ${pending#"$closes/$name"} =~ $pending_suffix ]] || continue
+      close=$pending
+      break
+    done
+  fi
   unread=""
   if [ -f "$close" ]; then unread=1; else close="$closes/seen/$name.md"; fi
   slurp "$close"

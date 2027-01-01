@@ -595,9 +595,20 @@ function hqHolds(k, above) {
   const state = `${home()}/.local/state/hq`,
     name = k.name || k.labels?.["tc.agent"] || "",
     plain = /^[\w-]+$/.test(name);
-  const has = (folder) => {
+  const has = (folder, file = `${name}.md`) => {
     try {
-      return plain && statSync(`${state}/${folder}/${name}.md`).mtimeMs >= k.created_ms;
+      return plain && statSync(`${state}/${folder}/${file}`).mtimeMs >= k.created_ms;
+    } catch {
+      return false;
+    }
+  };
+  const pending = () => {
+    if (!plain) return false;
+    try {
+      const suffix = /^-pending-\d{13}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.md$/;
+      return readdirSync(`${state}/closes`).some(
+        (file) => file.startsWith(name) && suffix.test(file.slice(name.length)) && has("closes", file),
+      );
     } catch {
       return false;
     }
@@ -609,7 +620,7 @@ function hqHolds(k, above) {
       return false;
     }
   };
-  const unread = has("closes"),
+  const unread = has("closes") || pending(),
     read = has("closes/seen");
   return above?.labels?.["tc.agent"] === "hq" || unread || read ? (unread ? "unread" : !read || kept()) : false;
 }

@@ -385,7 +385,7 @@ function records(t, steps, ...args) {
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   for (const dir of [bin, programs, path.join(home, ".local", "state", "hq")]) fs.mkdirSync(dir, { recursive: true });
   const closes = path.join(home, ".local/state/hq/closes"),
-    { seen, terminals, ...there } = typeof args[0] === "object" ? args.shift() : {};
+    { seen, terminals, blocked, ...there } = typeof args[0] === "object" ? args.shift() : {};
   for (const [file, text] of Object.entries(there)) {
     fs.mkdirSync(path.dirname(path.join(closes, file)), { recursive: true });
     fs.writeFileSync(path.join(closes, file), text);
@@ -420,6 +420,31 @@ function records(t, steps, ...args) {
     PATH: standInHc(programs, named),
   };
   const drive = `
+    const blocked = ${JSON.stringify(blocked)};
+    if (blocked) {
+      const { default: files } = await import("node:fs/promises");
+      const { syncBuiltinESMExports } = await import("node:module");
+      const rename = files.rename;
+      let first = true;
+      files.rename = async (from, to) => {
+        if (!to.endsWith("nav.md") || (!first && blocked !== "always")) return rename(from, to);
+        first = false;
+        if (blocked === "another") {
+          const { finishTurn } = await import(process.argv[1]);
+          void finishTurn({ type: "session.execution.succeeded", data: { sessionID: "b" } },
+            { location: { directory: "/moved/b" } }, { saveHistory: false });
+        }
+        if (blocked === "changed") await files.writeFile(to, "Newer reply.");
+        if (blocked === "read" || blocked === "race") await rename(to, ${JSON.stringify(path.join(closes, "seen/nav.md"))});
+        throw Object.assign(Error("busy"), { code: "EBUSY" });
+      };
+      const link = files.link;
+      files.link = async (from, to) => {
+        if (blocked === "race" && to.endsWith("nav.md")) await files.writeFile(to, "Newer reply.");
+        return link(from, to);
+      };
+      syncBuiltinESMExports();
+    }
     const { default: plugin } = await import(process.argv[1]);
     let shown;
     const listeners = new Set();
@@ -470,6 +495,14 @@ function records(t, steps, ...args) {
     { cwd: home, env, encoding: "utf8", timeout: 2 * PATIENCE },
   );
   assert.equal(result.status, 0, result.stderr);
+  if (blocked)
+    seen.pending = fs
+      .readdirSync(closes)
+      .filter((file) => file.endsWith(".md") && !file.startsWith(".") && file !== "nav.md")
+      .map((file) => {
+        assert.match(file, /^nav-pending-\d{13}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.md$/);
+        return fs.readFileSync(path.join(closes, file), "utf8");
+      });
   if (seen)
     for (const file of ["nav.md", "second.md", "reports/nav-t1.md", "reports/nav-t2.md"])
       if (fs.existsSync(path.join(closes, file))) seen[file] = fs.readFileSync(path.join(closes, file), "utf8");
@@ -915,6 +948,33 @@ test("a message after a close HQ hasn't read goes below it, and one after a read
     { seen },
   );
   assert.equal(seen["reports/nav-t1.md"], "a is done.\n\nChecks: ran.", "a full one is kept for the report");
+});
+
+test("a busy save retries only over the same unread reply and leaves other replies visible to HQ", (t) => {
+  const saved = (blocked, how = [succeeded, "note"]) => {
+    const seen = {};
+    records(
+      t,
+      [
+        ["note", started, "note"],
+        ["note", ...how],
+      ],
+      { blocked, seen, "nav.md": "Earlier." },
+    );
+    return seen;
+  };
+  assert.deepEqual(saved("once"), { "nav.md": "Earlier.\n\n## After that\n\nCI passed.", pending: [] });
+  assert.equal(
+    saved("another")["nav.md"],
+    "Earlier.\n\n## After that\n\nCI passed.\n\n## After that\n\nb is done.\n\nChecks: ran.",
+  );
+  assert.deepEqual(saved("changed"), { "nav.md": "Newer reply.", pending: ["CI passed."] });
+  assert.deepEqual(saved("read"), { "nav.md": "CI passed.", pending: [] });
+  assert.deepEqual(saved("race"), { "nav.md": "Newer reply.", pending: ["CI passed."] });
+  assert.deepEqual(saved("always", ["execution.interrupted", "note", { reason: "user" }]), {
+    "nav.md": "Earlier.",
+    pending: ["Turn interrupted (user, stop), with no close."],
+  });
 });
 
 test("a turn that failed or was stopped leaves HQ a notice over what it hasn't read, which comes off once the worker carries on", (t) => {
