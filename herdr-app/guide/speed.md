@@ -65,7 +65,8 @@ Herdr's limits on a draw, a press and a timer, and who is drawn when something c
     While it stays the same the row isn't drawn again with the list. What's missing from it goes stale without an error, so the list
     gets a test with `keepRows` (`test/kept-rows.mjs`), which compares every kept row with a fresh one after each change you list.
     The Inbox, the agents, the rows under them and the list of docs all have one.
-  - **A press, a file being read or a timer has about 500ms too, and the draw's 50ms starts over each time it's cut.** So what goes through
+  - **A panel load, a press, a file being read or a timer has about 500ms too, and the draw's 50ms starts over each time it's cut.**
+    Reading files between pieces of a panel counts against its load time, so `pieces.mjs` starts the reads together. What goes through
     every line of a long diff or every doc runs before the draw, a few milliseconds at a time (`measured` in tc-changes), and is kept.
     Work that only the draw does, and that takes longer, never finishes: a diff of 19,900 lines stayed blank until 12/24.
   - **What was asked for while a page loads is done before its first draw**, as `listIn` in tc-docs does. Drawn first, the list of docs was

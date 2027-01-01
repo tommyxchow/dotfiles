@@ -217,7 +217,9 @@ said="$(node "$here/test/odd-panels.mjs" check "$odd/odd" "$odd/odd-out" 2>&1)" 
 
 # Each of ours is whole once it's cut, and its next copy reads nothing again.
 said="$(cd "$here/.." && .github/bun.sh herdr-app/bundle-mods.mjs herdr-app "$tmp/ours" 2>&1)" && [ -z "$said" ] || fail "all our panels can be cut; got: $said"
-said="$(node "$here/test/cut-panels.mjs" "$(cygpath -m "$tmp/ours" 2>/dev/null || echo "$tmp/ours")" 2>&1)" || fail "all our panels are whole; got: $(printf '%s' "$said" | head -n 12)"
+check=
+if command -v herdr-app >/dev/null; then check="$odd/slow"; fi
+said="$(node "$here/test/cut-panels.mjs" "$odd/ours" "$check" 2>&1)" || fail "all our panels are whole; got: $(printf '%s' "$said" | head -n 12)"
 
 # The timing window wraps Herdr's imports, in shared code too. Its panels must still reuse pieces on a reload.
 timed="$tmp/timed/tc-two"

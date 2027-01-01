@@ -167,6 +167,8 @@ ${theirs.join("")}${before.length ? `  const { ${before.join(", ")} } = $ours;\n
       `theirs${k}_${i}`,
     ]),
   );
+  // Herdr stops a panel's load after about 500 ms of running. Reads between pieces count, so start them
+  // together before running any piece. Keep each success even if another fails, or a retry reads them all again.
   const main = `// The panel ${mod}, whose code is in the files named here. herdr-app/pieces.mjs says why.
 ${from.flatMap((one, k) => theirs[k].map(([what, name]) => `import ${what === "*" ? `* as ${name}` : `{ ${what} as ${name} }`} from ${JSON.stringify(one)};`)).join("\n")}
 
@@ -177,10 +179,8 @@ all.of[${JSON.stringify(mod)}] = { names, read };
 const theirs = [
 ${theirs.map((its) => `    { ${its.map(([what, name]) => `${JSON.stringify(what)}: ${name}`).join(", ")} },\n`).join("")}  ],
   ours = {};
-for (const name of names) {
-  if (!all.made.has(name)) all.made.set(name, await read(name));
-  all.made.get(name)(theirs, ours);
-}
+await Promise.all(names.filter((name) => !all.made.has(name)).map(async (name) => all.made.set(name, await read(name))));
+for (const name of names) all.made.get(name)(theirs, ours);
 const { ${[...gives].map(([as, name]) => `${name}: ${as === "default" ? "Panel" : as}`).join(", ")} } = ours;
 export { ${[...gives.keys()].map((as) => (as === "default" ? "Panel as default" : as)).join(", ")} };
 `;

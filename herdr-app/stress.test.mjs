@@ -16,6 +16,7 @@ import {
   beside,
   clearedIn,
   clearOld,
+  coldStart,
   counted,
   cutOff,
   changed,
@@ -45,6 +46,15 @@ import {
 } from "./stress.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 import { patience } from "./test/patience.mjs";
+
+test("a panel that failed to load still fails the startup check after Docs recovered", async () => {
+  const dir = tempFolder("start-");
+  const scene = { app: join(dir, "home"), command() {}, steps: async () => [{ never: false }] };
+  writeFileSync(join(dir, "app.log"), "WARN mod tc-side failed to load: cannot resolve module\n");
+  await assert.rejects(coldStart(scene), /mod tc-side failed to load/);
+  writeFileSync(join(dir, "app.log"), "WARN mod another failed to load: missing file\n");
+  await coldStart(scene);
+});
 
 test("a window's copy leaves out tests and Herdr's typings", () => {
   const files = ["a/main.js", "a/gpui-kit.d.ts", "herdr.d.ts", "a/x.test.mjs", "a/wait.mjs", "a"];

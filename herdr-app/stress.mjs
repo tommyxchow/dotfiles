@@ -4,6 +4,7 @@
 //   node herdr-app/stress.mjs --only "<screen or panel>, ..."  of those, only these, like "typing in the list" or tc-changes
 //   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
+//   node herdr-app/stress.mjs --starts
 //   node herdr-app/stress.mjs --talk [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --again [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]
@@ -23,6 +24,7 @@
 // `--installs` takes about a minute: it saves a shared file twice, as installs do, and fails when that leaves too much in the
 // memory all panels share, or too many things our panels still wait for. It's for a change to what a panel keeps at the top of a file, or
 // to what it asks for as it starts.
+// `--starts` opens ten fresh private windows, one at a time. Each panel has about 500 ms to run as it loads.
 //
 // `--talk` takes about a minute: twelve sessions at work say how full they are and what they do, as real ones do all day, and it fails when one
 // such change, a step of a selection in a terminal, or a note one panel writes for others, has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
@@ -1657,11 +1659,23 @@ const INSTALLS = 2, // With my amounts of data the third or fourth has the engin
 // and for this many at most while they start. It was 425 on 12/24, when a slow disk was enough to fill it, and is 214 since.
 const WAITS = 300,
   LEFT = 10; // And this many more for good after each install. None is what it was, and a refresh can be under way.
-async function installs({ steps, command, updateLook }, out) {
+async function openDocs({ steps, command }) {
   command("space.select", "--index", "1");
   command("tab.new", "--mod", "tc-docs", "--name", "Docs");
   const [{ never }] = await steps([{ name: "The list of docs", what: "run", args: ["tc-docs.press=home"], key: null }]);
   if (never) throw new NoAnswer("the list of docs never showed, since its draw was cut off");
+}
+
+// Reads between pieces counted toward the 500 ms limit. Docs can recover and status can forget the failure
+// before the list draws, so check the first load of every panel in the log too.
+export async function coldStart(scene) {
+  await openDocs(scene);
+  const failed = readFileSync(join(scene.app, "../app.log"), "utf8").match(/mod tc-\S+ failed to load/);
+  if (failed) throw new NoAnswer(failed[0]);
+}
+
+async function installs({ steps, command, updateLook }, out) {
+  await openDocs({ steps, command });
   const held = async () => {
     const [memory, waits] = await steps([
       { name: "", what: "memory" },
@@ -1981,10 +1995,11 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     sizes.some((size) => !(size >= 1)) ||
     (asksOnly &&
       (!only || only.startsWith("--") || sizes.length || json || flags.some((flag) => flag !== "--pointer"))) ||
-    flags.some((flag) => !["--keep", "--pointer", "--installs", "--talk", "--again"].includes(flag))
+    flags.some((flag) => !["--keep", "--pointer", "--installs", "--talk", "--again", "--starts"].includes(flag)) ||
+    (flags.includes("--starts") && process.argv.length !== 3)
   ) {
     console.error(
-      "usage: node herdr-app/stress.mjs [--only <screens or panels>]\n       node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --again [--code <herdr-app folder>]",
+      "usage: node herdr-app/stress.mjs [--only <screens or panels>]\n       node herdr-app/stress.mjs <size...> [--code <herdr-app folder>] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --starts\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --again [--code <herdr-app folder>]",
     );
     process.exit(2);
   }
@@ -2005,6 +2020,13 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
       return { out, stopped: stoppedBy(error) };
     }
   };
+  if (flags.includes("--starts")) {
+    for (let i = 1; i <= 10; i++) {
+      await measured({ times: 1, name: `start${i}`, build, scenes: coldStart });
+      console.log(`Docs opened on start ${i} of 10.`);
+    }
+    process.exit(0);
+  }
   if (flags.includes("--installs")) {
     const { out, stopped } = await measured({
       times: 1,
