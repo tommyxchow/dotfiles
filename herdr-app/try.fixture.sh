@@ -1,5 +1,6 @@
 # What the tests of try.sh share, which are in parts so they can run side by side:
 #   try.test.sh         the private home and its window
+#   try-settings.test.sh what the window takes, how it closes by itself, and its layouts
 #   try-starts.test.sh  a private core that doesn't start as it should
 #   try-ends.test.sh    ending the core and the app, and hc
 # Each case runs try.sh against a fake ~/.config/herdr-app and a stub herdr-app
