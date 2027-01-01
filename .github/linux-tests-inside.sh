@@ -26,11 +26,15 @@ fetch() { curl -fsSL --connect-timeout 10 --retry 2 "$@"; }
 # tool <name-version> <its folder's address> <file> <the list of checksums there>: unpacked under $tools, once its checksum fits.
 tool() (
   [ ! -d "$tools/$1" ] || exit 0
-  mkdir -p "$tools" && new=$(mktemp -d "$tools/new-XXXXXX") && to=$(mktemp -d) && cd "$to" && fetch -O "$2/$3" && fetch "$2/$4" | grep " $3\$" >sum && sha256sum -c --quiet sum || exit
+  mkdir -p "$tools" && stage=$(mktemp -d "$tools/new-XXXXXX") || exit 1
+  trap 'cd "$tools" && rm -rf -- "${stage:?}"' EXIT
+  new="$stage/unpacked"
+  mkdir "$new" "$stage/download" && cd "$stage/download" || exit 1
+  fetch -O "$2/$3" && fetch "$2/$4" | grep " $3\$" >sum && sha256sum -c --quiet sum || exit 1
   case "$3" in
     *.zip) python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$3" "$new" && chmod 755 "$new"/*/* ;;
     *) tar -xf "$3" -C "$new" --no-same-owner ;;
-  esac && mv -T "$new"/* "$tools/$1" && rm -r "$new" "$to"
+  esac && mv -T "$new"/* "$tools/$1"
 )
 
 case "$1" in

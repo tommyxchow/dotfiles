@@ -207,5 +207,33 @@ old; echo 1 >"$tmp/code-upd"; out=$(bash .github/linux-tests.sh here node 2>&1) 
 grep -q 'update failed' <<<"$out" || fail "and says so"
 : >"$tmp/asked"; out=$(bash .github/linux-tests.sh here node 2>&1); ! grep -q update "$tmp/asked" || fail "and it isn't tried again the same day"
 
+# Exercise just the installer in the Linux half, with no network, package manager or system folders.
+(
+  tools="$tmp/downloads"
+  export TMPDIR="$tools"
+  mkdir -p "$tools/previous"
+  echo kept >"$tools/previous/bin"
+  eval "$(sed -n '/^tool() (/,/^)/p' .github/linux-tests-inside.sh)"
+  fetch() {
+    if [ "$1" = -O ]; then echo archive >tool.tar; [ "$step" != fetch ]
+    else echo "checksum  tool.tar"; fi
+  }
+  sha256sum() { [ "$step" != checksum ]; }
+  tar() {
+    mkdir "$4/tool" && echo unpacked >"$4/tool/bin" || return 1
+    [ "$step" != extract ] || return 1
+    # A second installer reaches the same destination before the first publishes.
+    if [ "$step" = race ]; then step=winner tool current host tool.tar sums || return 1; fi
+  }
+  # The Linux mv -T refuses to move inside a nonempty destination, also on a Mac without -T.
+  mv() { [ "$1" = -T ] && [ ! -d "$3" ] && command mv "$2" "$3"; }
+  for step in fetch checksum extract race; do
+    tool current host tool.tar sums && exit 1
+    [ "$(cat "$tools/previous/bin")" = kept ] || exit 1
+    [ -z "$(find "$tools" -mindepth 1 -maxdepth 1 ! -name previous ! -name current)" ] || { echo "$step left files"; exit 1; }
+  done
+  [ "$(cat "$tools/current/bin")" = unpacked ]
+) || fail "a failed tool install removes just its own download and staging folder"
+
 [ "$failed" = 0 ] && echo "linux-tests: all cases pass"
 exit "$failed"
