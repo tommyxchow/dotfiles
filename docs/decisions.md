@@ -550,6 +550,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   it only holds where the key is read. Don't put `allowed-tools` on a shared
   skill.
 
+- **The skills were held against what others ship (2027-01-01).** Claude Code's,
+  OpenCode's, Cursor's and Anthropic's public review prompts, and a second look by
+  Astra. Taken into `review`: read the commit handed over, since 19 of 167 reviews
+  said the code moved under them, read each changed function whole, and look at what shows
+  before the first read or when it fails. Today's text with these lines wasn't tried.
+  Turned down: hiding small findings, a stricter filter, more reviewers at once,
+  and `/run` and `/verify` in place of `uat`.
+  **Open until 2027-01-07:** an 11% shorter `review` waits on the branch
+  `tommyxchow/shorter-review`. On four past changes (`978c8cd8a`, `7c2ee743c`, `6f41d1a46`,
+  `721af2c83`) with ten known bugs, it found 3 and the old text 4, one run each, which
+  doesn't show it's as good. Two more runs of each text on those four, scored before
+  looking at which text it was, settle it.
+
 - **Don't list harness-shipped review, cleanup, or audit skills** in `CLAUDE.md` or in a
   skill body; they arrive and get renamed release to release. Two cases cover
   it. A **name collision**, like the built-in `review` in Claude Code and
