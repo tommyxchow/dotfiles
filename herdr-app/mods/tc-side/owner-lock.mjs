@@ -6,10 +6,23 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const format = /^([1-9]\d*)-(\d+)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-let lookupMs = 5000;
+// A busy Windows machine can take over five seconds to start PowerShell.
+// Give a timed-out read one longer try. The Stop hook has only ten seconds
+// for both owners and the reply, which it already saved under a pending name.
+let lookupMs = 5000,
+  retryMs = 10000;
 // null means gone. An unreadable start is an error, never evidence of an exit.
 function started(pid) {
   if (!Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647) throw Error("invalid lock owner");
+  try {
+    return readStart(pid, lookupMs);
+  } catch (error) {
+    if (!retryMs || error.code !== "ETIMEDOUT") throw error;
+    return readStart(pid, retryMs);
+  }
+}
+
+function readStart(pid, timeout) {
   try {
     process.kill(pid, 0);
   } catch (error) {
@@ -31,7 +44,7 @@ function started(pid) {
     {
       encoding: "utf8",
       windowsHide: true,
-      timeout: lookupMs,
+      timeout,
       stdio: ["ignore", "pipe", "ignore"],
       env: { ...process.env, LC_ALL: "C" },
     },
@@ -103,15 +116,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [, , action, lock, who, wait, mode] = process.argv;
   if (action === "check") process.exitCode = locked(lock) ? 1 : 0;
   else if (action === "take") {
-    // Stop has ten seconds for both owners, saving the reply and cleanup.
-    if (mode === "--stop-hook") lookupMs = 2000;
+    if (mode === "--stop-hook") {
+      lookupMs = 2000;
+      retryMs = 0;
+    }
     let token, until;
     try {
       token = format.test(who) ? who : owner(Number(who));
     } catch (error) {
       console.error(
         error.code === "ETIMEDOUT"
-          ? `Couldn't read the lock owner's start time in ${lookupMs / 1000} seconds.`
+          ? `Couldn't read the lock owner's start time in ${(lookupMs + retryMs) / 1000} seconds.`
           : "Couldn't identify the lock owner.",
       );
       process.exit(1);

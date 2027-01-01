@@ -798,21 +798,62 @@ test("an interrupted unlock and a service reusing the pid both allow a later swe
   releaseLock(lock, token);
 });
 
-test("a slow owner lookup has five seconds and keeps process errors off the terminal", (t) => {
+test("the sweep can take its lock after a slow start lookup, but a missing answer never grants it", () => {
+  const folder = tempFolder("owner-"),
+    script = fileURLToPath(new URL("./owner-lock.mjs", import.meta.url)),
+    lock = join(folder, "kept.lock"),
+    stub = join(folder, "slow.cjs");
+  writeFileSync(
+    stub,
+    `
+    const child = require("node:child_process");
+    let attempts = 0;
+    child.execFileSync = (file, args, options) => {
+      if (++attempts > 2) throw Error("unbounded retry");
+      if (options.timeout < Number(process.env.LOOKUP_TIME))
+        throw Object.assign(Error("slow"), {code: "ETIMEDOUT"});
+      return process.platform === "win32" ? "1000" : new Date(1000).toUTCString();
+    };
+    require("node:module").syncBuiltinESMExports();
+  `,
+  );
+  const take = (ms, ...args) =>
+    spawnSync(process.execPath, ["--require", stub, script, "take", lock, String(process.pid), ...args], {
+      encoding: "utf8",
+      env: { ...process.env, LOOKUP_TIME: String(ms) },
+      timeout: PATIENCE,
+    });
+  const slow = take(5250);
+  assert.equal(slow.status, 0, slow.stderr);
+  assert.deepEqual(readdirSync(lock), [slow.stdout]);
+  releaseLock(lock, slow.stdout);
+  for (const result of [take(Infinity), take(2500, "1200", "--stop-hook")]) {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Couldn't read the lock owner's start time/);
+    assert.equal(result.stdout, "");
+    assert.ok(!existsSync(lock));
+  }
+});
+
+test("a timed out owner stays protected through one retry and process errors stay off the terminal", (t) => {
   const { seen } = sweeping(),
     lock = `${seen}.lock`;
   mkdirSync(lock);
   writeFileSync(join(lock, "123-1-01234567-89ab-4cde-8123-456789abcdef"), "");
   t.mock.method(process, "kill", () => true);
-  let options;
+  const tries = [];
   const stub = t.mock.method(child, "execFileSync", (_file, _args, opts) => {
-    options = opts;
-    throw Error("timeout");
+    tries.push([opts.timeout, opts.stdio[2]]);
+    throw Object.assign(Error("timeout"), { code: "ETIMEDOUT" });
   });
   syncBuiltinESMExports();
   try {
     assert.ok(locked(lock));
-    assert.deepEqual([options.timeout, options.stdio[2]], [5000, "ignore"]);
+    assert.deepEqual(tries, [
+      [5000, "ignore"],
+      [10000, "ignore"],
+    ]);
+    assert.deepEqual(readdirSync(lock), ["123-1-01234567-89ab-4cde-8123-456789abcdef"]);
   } finally {
     stub.mock.restore();
     syncBuiltinESMExports();
