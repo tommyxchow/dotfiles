@@ -13,7 +13,7 @@ Read a part before the first edit it covers, and leave the ones for what you are
 | Words, numbers, times, a list, a table, or a chart | `ui-words.md` |
 | What loads, saves, sends, fails, is empty or still filling up, updates by itself, or feels slow | `ui-loading.md` |
 | Anything that moves, opens, closes, or resizes | `ui-motion.md` |
-| Options for me to pick from, a mockup, a design you were given, or any picture you show me | `ui-pictures.md` |
+| Options for me to pick from, a mockup, a design you were given, a breakdown, or any picture you show me | `ui-pictures.md` |
 | The close of any task that changed a screen | `ui-done.md` |
 
 Before designing or restyling a screen of mine, read `docs/design-picks.md` in the dotfiles checkout (the folder above the one `readlink ~/.claude/CLAUDE.md` prints), and look at the pictures nearest your screen. They show what I picked and what lost; the rules here win where they differ. For a new look, start from "What I'm going for" there.
