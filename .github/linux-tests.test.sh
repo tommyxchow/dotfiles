@@ -27,6 +27,48 @@ echo 1.5.0 >.bun-version; echo one >kept; echo two >gone; echo ignored >.gitigno
 git add . && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
 git init -q --bare "$tmp/linux.git"
 
+# A name alone doesn't make a directory or branch a leftover. Exercise only
+# the housekeeping section with a private home and Git repo.
+(
+  cd "$tmp" || exit 1
+  mkdir -p run-123-456
+  echo keep >run-123-456/mine
+  git -C "$tmp/repo" push -q "$tmp/linux.git" HEAD:refs/heads/run-123-456 || exit 1
+  printf '#!/bin/bash\nshift 3; "$@"\n' >"$tmp/bin/runuser"
+  chmod +x "$tmp/bin/runuser"
+  if ! stat -c '%i:%W' . >/dev/null 2>&1; then
+    printf '#!/bin/bash\nexec /usr/bin/stat -f "%%i:%%B" "$3"\n' >"$tmp/bin/stat"
+    chmod +x "$tmp/bin/stat"
+  fi
+  section=$(sed -n '/^    # What a run left/,/^    runuser -u tests -- git gc/{ /git gc/d; p; }' "$tmp/repo/.github/linux-tests-inside.sh")
+  [ -n "$section" ] && [ -d "$tmp/linux.git" ] || exit 1
+  section=${section//\/home\/tests\/repo.git/.\/linux.git}
+  section=${section//\/home\/tests/.}
+  mkdir -p records run-222-456-abc123 run-333-456-abc123
+  tip=$(git -C linux.git rev-parse run-123-456)
+  git -C linux.git update-ref refs/heads/run-222-456 "$tip"
+  git -C linux.git update-ref refs/heads/run-222-456-main "$tip"
+  printf '%s %s %s %s\n' "$tip" "$tip" run-222-456-abc123 "$(stat -c '%i:%W' run-222-456-abc123)" >records/run-222-456
+  echo "$tip $tip run-333-456-abc123 0:0" >records/run-333-456
+  recent=run-$(date +%s)-456
+  for ref in run-1000000000-456 run-1000000000-456-main "$recent" run-1000000001-456; do
+    git -C linux.git update-ref "refs/heads/$ref" "$tip" || exit 1
+  done
+  echo unknown >records/run-1000000001-456
+  section=${section//\/var\/lib\/linux-tests-runs/.\/records}
+  bash -c "$section" >"$tmp/housekeeping" 2>&1
+  ! git -C linux.git show-ref --verify --quiet refs/heads/run-1000000000-456 &&
+    ! git -C linux.git show-ref --verify --quiet refs/heads/run-1000000000-456-main &&
+    git -C linux.git show-ref --verify --quiet "refs/heads/$recent" &&
+    git -C linux.git show-ref --verify --quiet refs/heads/run-1000000001-456 ||
+    fail "only unrecorded run refs over a day old go"
+  [ ! -d run-222-456-abc123 ] && [ -d run-333-456-abc123 ] &&
+    ! git -C linux.git show-ref --verify --quiet refs/heads/run-222-456 &&
+    ! git -C linux.git show-ref --verify --quiet refs/heads/run-222-456-main || fail "only an identified dead run loses its box and refs"
+  [ "$failed" = 0 ] || exit 1
+  [ -f run-123-456/mine ] && git -C linux.git show-ref --verify --quiet refs/heads/run-123-456
+) || fail "a matching directory and ref with no record both stay"
+
 # A WSL whose only Linux is named in $STUB/names. It takes what git sends, and notes what it was asked to run.
 cat >"$tmp/bin/wsl.exe" <<'STUB'
 #!/bin/bash
@@ -38,8 +80,9 @@ case "$*" in
   --version) printf 'WSL version: 3.0.5.0\r\n' ;;
   --install*)
     if [ -e "$STUB/replaced" ]; then echo other >"$HOME/.local/state/linux-tests/setting-up"; exit 1; fi
+    echo "{$RANDOM-$RANDOM}" >"$STUB/id"
     echo dotfiles-tests >>"$STUB/names" ;;
-  "--unregister dotfiles-tests") grep -v dotfiles-tests "$STUB/names" >"$STUB/left"; mv "$STUB/left" "$STUB/names" ;;
+  "--unregister dotfiles-tests") echo removed >>"$STUB/removals"; grep -v dotfiles-tests "$STUB/names" >"$STUB/left"; mv "$STUB/left" "$STUB/names" ;;
   *"bash -c "*"receive-pack "*)
     cd "$STUB" || exit 1
     flock() { [ "$1" != -n ] || [ ! -e "$STUB/updating" ]; }
@@ -66,6 +109,11 @@ fi
 exit 0
 STUB
 chmod +x "$tmp/bin/flock"
+cat >"$tmp/bin/reg.exe" <<'STUB'
+#!/bin/bash
+printf 'HKEY_CURRENT_USER\\Lxss\\%s\n    DistributionName    REG_SZ    dotfiles-tests\n' "$(cat "$STUB/id")"
+STUB
+chmod +x "$tmp/bin/reg.exe"
 printf '#!/bin/bash\necho "  \\"tag_name\\": \\"$(cat "$STUB/newest")\\","\n' >"$tmp/bin/curl"
 chmod +x "$tmp/bin/wsl.exe" "$tmp/bin/curl"
 echo 3.0.5 >"$tmp/newest"
@@ -140,7 +188,8 @@ out=$(bash .github/linux-tests.sh setup 2>&1)
 rm -f "$state/setting-up" "$tmp/replaced"
 echo 1 >"$tmp/code-set"
 out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a setup that fails says so"
-[ "$(cat "$tmp/names")" = Ubuntu ] && [ ! -e "$HOME/.wslconfig" ] || { out=$(cat "$tmp/names"); fail "and leaves nothing of it, and the user's own"; }
+[ "$(cat "$tmp/names")" = $'Ubuntu\ndotfiles-tests' ] && [ ! -e "$HOME/.wslconfig" ] || fail "failed setup cannot prove the name still belongs to it"
+echo Ubuntu >"$tmp/names"
 rm "$tmp/code-set"
 # One that was cut off: it's listed and not ready.
 echo dotfiles-tests >>"$tmp/names"; touch "$state/setting-up"
@@ -157,11 +206,26 @@ echo windows >"$tmp/active"
 out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a private window also blocks a restart"
 [ ! -s "$tmp/stops" ] && [ ! -e "$state/setting-up" ] || fail "an interrupted setup can retry as soon as the window closes"
 rm "$tmp/active"
-out=$(bash .github/linux-tests.sh setup 2>&1) || fail "a setup after one that was cut off works"
+echo _chrony >"$tmp/active"
+out=$(bash .github/linux-tests.sh setup 2>&1) && [ -f "$state/ready" ] && [ "$(wc -l <"$tmp/stops")" = 1 ] ||
+  fail "the same interrupted install resumes with Ubuntu's time service"
+rm -f "$state/ready" "$tmp/stops"
+echo '{9-9}' >"$tmp/id"
+rm "$tmp/active"
+for user in someone ''; do
+  echo "$user" >"$tmp/active"
+  out=$(bash .github/linux-tests.sh setup 2>&1) && fail "missing ready marker is not proof of ownership"
+  [ ! -s "$tmp/stops" ] && [ ! -s "$tmp/removals" ] || fail "existing Linux stays untouched"
+done
+rm "$tmp/active"
+echo Ubuntu >"$tmp/names"
+echo _chrony >"$tmp/active"
+out=$(bash .github/linux-tests.sh setup 2>&1) || fail "a setup with a free name works"
+rm "$tmp/active"
 [ "$(tr '\n' ' ' <"$tmp/names")" = "Ubuntu dotfiles-tests " ] || { out=$(cat "$tmp/names"); fail "and makes it anew, once"; }
 grep -qx memory=8GB "$HOME/.wslconfig" || fail "with a limit on what WSL takes"
 out=$(bash .github/linux-tests.sh setup 2>&1) && fail "a second one is refused"
-rm "$state/ready"; echo mine >"$HOME/.wslconfig"; touch -t 202601010000 "$state/setting-up"
+rm "$state/ready"; echo mine >"$HOME/.wslconfig"; touch -t 202601010000 "$state/setting-up"; echo Ubuntu >"$tmp/names"
 out=$(bash .github/linux-tests.sh setup 2>&1); [ "$(cat "$HOME/.wslconfig")" = mine ] || fail "a .wslconfig that's there stays"
 
 printf 'Ubuntu\r\ndotfiles-tests\r\n' >"$tmp/names"; : >"$tmp/asked"
@@ -172,7 +236,7 @@ touch "$tmp/updating"
 out=$(bash .github/linux-tests.sh shell 1/2 2>&1) || fail "passing tests pass"
 [[ $out = *waiting*update* && $out != *$'\n'* ]] || fail "a transfer waiting on an update says so once"
 rm "$tmp/updating"
-grep -qE '^set -- run run-[0-9]+-[0-9]+ 1\.5\.0 shell 1/2$' "$tmp/asked" || { out=$(cat "$tmp/asked"); fail "it runs what was asked, and updates nothing within a week"; }
+grep -qE '^set -- run run-[0-9]+-[0-9]+ 1\.5\.0 [a-f0-9]{40} [a-f0-9]{40} shell 1/2$' "$tmp/asked" || { out=$(cat "$tmp/asked"); fail "it runs what was asked, and updates nothing within a week"; }
 [ "$(wc -l <"$tmp/asked" | tr -d ' ')" = 1 ] || { out=$(cat "$tmp/asked"); fail "and only that"; }
 run=$(sed -n 's/^set -- run \(run-[^ ]*\) .*/\1/p' "$tmp/asked")
 out=$(git -C "$tmp/linux.git" ls-tree -r --name-only "$run")

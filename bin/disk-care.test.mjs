@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
@@ -63,6 +63,38 @@ test("what's past its limit goes, and what changed since, is named otherwise or 
   assert.deepEqual(dropped, { "herdr-core": 1 });
 });
 
+test("a private core can retire a link without following it", () => {
+  const { home } = place(),
+    cores = join(home, "cores"),
+    one = join(cores, "try-1-1");
+  const outside = write(join(home, "other/keep"));
+  mkdirSync(one, { recursive: true });
+  symlinkSync(dirname(outside), join(one, "link"), "junction");
+  assert.deepEqual(applyLimits([{ at: cores, only: /^try-/, days: 7 }], { now: Date.now() + 10 * DAY, since: 0 }), {
+    cores: 1,
+  });
+  assert.equal(readFileSync(outside, "utf8"), "x");
+});
+
+test("a private core can retire a socket as a leaf", (t) => {
+  const { home } = place(),
+    cores = join(home, "cores");
+  write(join(cores, "try-1-1/core.sock"));
+  const lstat = fs.lstatSync;
+  t.mock.method(fs, "lstatSync", (file, ...args) => {
+    const stat = lstat(file, ...args);
+    if (file.endsWith("core.sock")) {
+      stat.isFile = () => false;
+      stat.isSocket = () => true;
+    }
+    return stat;
+  });
+  assert.deepEqual(
+    applyLimits([{ at: cores, only: /^try-/, days: 7 }], { now: Math.max(NOW, Date.now()) + 10 * DAY, since: 0 }),
+    { cores: 1 },
+  );
+});
+
 test("a full log is set aside whole, and at most one old one is kept", () => {
   const { home } = place(),
     log = join(home, "windows.log"),
@@ -98,8 +130,58 @@ test("one old picture keeps a set that something new was put in, and a store tha
   assert.deepEqual(readdirSync(join(home, "elsewhere")), ["mine"]);
 });
 
+test("an unreadable descendant keeps the whole folder", (t) => {
+  const { home } = place(),
+    folder = join(home, "old"),
+    child = join(folder, "child");
+  write(join(child, "first"), "keep", 90);
+  old(child, 90);
+  old(folder, 90);
+  const fs = process.getBuiltinModule("fs"),
+    read = fs.readdirSync;
+  t.mock.method(fs, "readdirSync", (at, ...args) => {
+    if (at === child) throw new Error("can't list");
+    return read(at, ...args);
+  });
+  assert.deepEqual(applyLimits([{ at: home, only: /old/, days: 7 }], { now: NOW, since: 0 }), {});
+  assert.equal(readFileSync(join(child, "first"), "utf8"), "keep");
+});
+
+test("interrupted removals get their names back before any later sweep, without replacing new work", () => {
+  const { home } = place(),
+    prefix = ".gone-12345678-abcd-4def-8123-123456789abc-";
+  for (const name of [".gone-first", `${prefix}second`, `${prefix}third`]) {
+    write(join(home, name, "kept"), "saved", 90);
+    old(join(home, name), 90);
+  }
+  write(join(home, "third", "new"), "new");
+  const run = () => applyLimits([{ at: home, only: /^(first|second|third)$/, days: 7 }], { now: NOW, since: 0 });
+  assert.deepEqual(run(), {});
+  for (const name of ["first", "second"]) assert.equal(readFileSync(join(home, name, "kept"), "utf8"), "saved");
+  assert.equal(readFileSync(join(home, "third", "new"), "utf8"), "new");
+  assert.equal(readFileSync(join(home, `${prefix}third`, "kept"), "utf8"), "saved");
+  assert.equal(run()[home.split(/[\\/]/).at(-1)], 2);
+});
+
+test("new children and unknown leftovers survive a daily sweep", (t) => {
+  const { home } = place(),
+    folder = join(home, "old");
+  write(join(folder, "first"), "x", 90);
+  old(folder, 90);
+  write(join(home, ".gone-mine/new"));
+  const fs = process.getBuiltinModule("fs"),
+    rename = fs.renameSync;
+  t.mock.method(fs, "renameSync", (from, to) => {
+    if (from === folder) write(join(folder, "later"), "keep");
+    return rename(from, to);
+  });
+  assert.deepEqual(applyLimits([{ at: home, only: /^old$/, days: 7 }], { now: NOW, since: 0 }), {});
+  assert.equal(readFileSync(join(folder, "later"), "utf8"), "keep");
+  assert.equal(readFileSync(join(home, ".gone-mine/new"), "utf8"), "x");
+});
+
 test(
-  "one in use stays whole, and one a stopped run had begun with goes",
+  "one in use stays whole, as does an unknown leftover",
   { skip: process.platform !== "win32" && "only Windows holds a folder a program is in" },
   async () => {
     const { home } = place(),
@@ -116,11 +198,11 @@ test(
     await once(child.stdout, "data");
     const drop = () => applyLimits([{ at: cores, only: /^try-/, days: 7 }], { now: NOW, since: 0 });
     try {
-      assert.deepEqual(drop(), { cores: 1 });
+      assert.deepEqual(drop(), {});
       assert.deepEqual(
         [readdirSync(cores), readdirSync(one).sort()],
         [
-          [".gone-theirs", "try-1-1"],
+          [".gone-theirs", "try-1-1", "try-2-2"],
           ["a", "b"],
         ],
       );
@@ -128,7 +210,7 @@ test(
       child.kill();
       await once(child, "exit");
     }
-    assert.deepEqual([drop(), readdirSync(cores)], [{ cores: 1 }, [".gone-theirs"]]);
+    assert.deepEqual([drop(), readdirSync(cores)], [{ cores: 1 }, [".gone-theirs", "try-2-2"]]);
   },
 );
 

@@ -1,15 +1,15 @@
 // Tests for github-tests.mjs, with real Git and a stand-in for GitHub. Run: node --test .github/github-tests.test.mjs
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { githubTests, secondsOf } from "./github-tests.mjs";
-import { patience } from "../herdr-app/test/patience.mjs";
 
 const root = tempFolder("github-tests-").replaceAll("\\", "/"); // As an address has them.
 writeFileSync(
@@ -86,7 +86,7 @@ async function setUp(
   const home = `${root}/${++made}`,
     bare = `${home}/${at}`,
     mine = join(home, "mine"),
-    seen = { runs: [], cancelled: 0, down: false, queued: [], paid: 0, free: 0, spent: null };
+    seen = { runs: [], cancelled: 0, down: false, queued: [], paid: 0, free: 0, spent: null, past: [] };
   cpSync(join(first, "bare"), bare, { recursive: true });
   cpSync(join(first, "mine"), mine, { recursive: true });
   git(mine, "remote", "set-url", "origin", bare);
@@ -108,6 +108,14 @@ async function setUp(
       return reply(200, { workflow_run_id: seen.runs.length, html_url: "https://github.com/run" });
     }
     if (at.startsWith("actions/runs?status=queued")) return reply(200, { workflow_runs: seen.queued });
+    if (/^actions\/workflows\/(before-push|mac-window)\.yml\/runs\?/.test(at)) {
+      const runs = seen.past.filter(
+        (run) =>
+          at.includes(`/${run.workflow ?? "before-push"}.yml/`) &&
+          run.head_branch === new URL(request.url, "http://localhost").searchParams.get("branch"),
+      );
+      return reply(200, { workflow_runs: runs, total_count: runs.length });
+    }
     if (at.endsWith("/cancel")) return reply(202, { cancelled: ++seen.cancelled });
     if (at.includes("/jobs?")) {
       const other = seen.queued.find((run) => at.startsWith(`actions/runs/${run.id}/`));
@@ -137,7 +145,7 @@ async function setUp(
         git(bare, "for-each-ref", "--format=%(refname)", "refs/heads/before-push")
           .split("\n")
           .filter(Boolean)
-          .map((ref) => ({ ref })),
+          .map((ref) => ({ ref, object: { sha: git(bare, "rev-parse", ref) } })),
       );
     if (request.method === "DELETE") {
       git(bare, "update-ref", "-d", at.replace(/^git\//, ""));
@@ -480,14 +488,77 @@ test("two at once each test their own, and a newer commit is told of", async (t)
   assert.notEqual(git(mine, "rev-parse", "HEAD"), sha);
 });
 
-test("what a killed run left goes with a later one", async (t) => {
-  const { mine, go, left } = await setUp(t);
-  const recent = `before-push/${Math.floor(Date.now() / 1000) - 60}-1-aaaaaaa`;
-  git(mine, "push", "-q", "origin", "HEAD:refs/heads/before-push/1700000000-1-aaaaaaa", `HEAD:refs/heads/${recent}`);
+test("an explicit restack lease survives a background fetch and leaves unrelated refs alone", async (t) => {
+  const { mine, sha, bare } = await setUp(t);
+  git(mine, "push", "-q", "origin", `${sha}:refs/heads/topic`);
+  git(mine, "branch", "unrelated", sha);
+  const base = git(mine, "rev-parse", "HEAD~");
+  const next = git(mine, "commit-tree", "-m", "base moved", "-p", base, `${base}^{tree}`);
+  git(mine, "-c", "rebase.updateRefs=true", "rebase", "--no-update-refs", "--onto", next, base);
+  assert.equal(git(mine, "rev-parse", "unrelated"), sha);
+  git(bare, "update-ref", "refs/heads/topic", base, sha);
+  git(mine, "fetch", "-q", "origin");
+  assert.throws(() =>
+    git(mine, "push", `--force-with-lease=refs/heads/topic:${sha}`, "origin", "HEAD:refs/heads/topic"),
+  );
+  assert.equal(git(bare, "rev-parse", "topic"), base);
+});
+
+test("abandoned checks need completed runs at the same commit or a full day with no run", async (t) => {
+  const { mine, sha, seen, go, left } = await setUp(t);
+  for (const [n, status] of ["completed", "in_progress", null].entries()) {
+    const branch = `before-push/1700000000-0000000${n}-${sha.slice(0, 7)}`;
+    git(mine, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+    if (status) seen.past.push({ head_branch: branch, head_sha: sha, status });
+  }
+  const recent = `before-push/${Math.floor(Date.now() / 1000) - 7200}-00000003-${sha.slice(0, 7)}`;
+  git(mine, "push", "-q", "origin", `HEAD:refs/heads/${recent}`);
   await go();
-  // The run doesn't wait for that, so it can end a moment later.
-  for (const waits = patience(); left().includes("1700000000") && waits();) await sleep(20);
-  assert.deepEqual(left().split("\n"), [recent, "main"]);
+  assert.ok(!left().includes("-00000000-"));
+  assert.ok(left().includes("-00000001-") && left().includes(recent));
+  assert.ok(!left().includes("-00000002-"));
+});
+
+test("Mac photo branches are checked against mac-window, including longer short SHAs", async (t) => {
+  const { mine, sha, seen, go, left } = await setUp(t);
+  for (const [n, status] of ["completed", "in_progress", "completed"].entries()) {
+    const branch = `before-push/1700000000-mac12${n}-${sha.slice(0, 7 + n)}`;
+    git(mine, "push", "-q", "origin", `HEAD:refs/heads/${branch}`);
+    seen.past.push({ head_branch: branch, head_sha: n === 2 ? "a".repeat(40) : sha, status, workflow: "mac-window" });
+  }
+  await go();
+  assert.ok(!left().includes("-mac120-"));
+  assert.ok(left().includes("-mac121-") && left().includes("-mac122-"));
+});
+
+test("a refused creation never arms deletion", async (t) => {
+  const { sha, bare, go, seen } = await setUp(t);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const random = t.mock.method(crypto, "randomBytes", () => Buffer.alloc(4));
+  syncBuiltinESMExports();
+  t.after(() => {
+    random.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const ref = `refs/heads/before-push/${Math.floor(now / 1000)}-00000000-${sha.slice(0, 7)}`;
+  git(bare, "update-ref", ref, "main");
+  const result = await go();
+  assert.equal(result.code, 75);
+  assert.deepEqual(seen.runs, []);
+  assert.equal(git(bare, "rev-parse", ref), git(bare, "rev-parse", "main"));
+});
+
+test("a human branch and a replacement at the run's name both survive", async (t) => {
+  const { mine, go, left } = await setUp(t, {
+    during: ({ bare, seen }) => git(bare, "update-ref", `refs/heads/${seen.runs[0].ref}`, "main"),
+  });
+  const human = "before-push/2026-notes";
+  git(mine, "push", "-q", "origin", `HEAD:refs/heads/${human}`);
+  await go();
+  assert.ok(left().includes(human));
+  assert.equal(left().split("\n").length, 3);
+  assert.ok(git(mine, "rev-parse", `refs/remotes/origin/${human}`));
 });
 
 test("the list of seconds has the middle time of each file on Windows and on Linux, and keeps what no log has", () => {

@@ -56,7 +56,7 @@ systemd=false
 default=tests
 CONF
     # A password that fits nothing, and in no group that may use sudo.
-    useradd --create-home --shell /bin/bash tests && passwd --quiet --lock tests &&
+    { getent passwd tests >/dev/null || useradd --create-home --shell /bin/bash tests; } && passwd --quiet --lock tests &&
       runuser -u tests -- git init -q --bare /home/tests/repo.git &&
       # Most of what would be updated every week, and no test needs it.
       DEBIAN_FRONTEND=noninteractive apt-get -q -y purge --autoremove snapd mesa-vulkan-drivers mesa-libgallium >/dev/null </dev/null &&
@@ -91,27 +91,83 @@ CONF
     ln -sfn "$tools/node-$node/bin/node" /usr/local/bin/node
     # A Bun is fetched again by the next run that asks for it.
     find "$tools" -mindepth 1 -maxdepth 1 ! -name "node-$node" -exec rm -r {} +
-    # What a run left that ended with the PC. A branch can be one whose run is about to start, so it has an hour.
-    find /home/tests -mindepth 1 -maxdepth 1 -name 'run-*' -exec rm -r {} +
+    # What a run left after losing its shared lock. The exclusive lock above
+    # proves that none of these runs or their children are using a box now.
+    records=/var/lib/linux-tests-runs
+    for record in "$records"/run-*; do
+      branch=${record##*/}
+      [[ $branch =~ ^run-[0-9]+-[0-9]+$ ]] && [ -f "$record" ] && [ ! -L "$record" ] || continue
+      if ! read -r tip base name identity extra <"$record" ||
+        ! [[ $tip =~ ^[a-f0-9]{40}$ && $base =~ ^[a-f0-9]{40}$ && $name =~ ^$branch-[a-zA-Z0-9]{6}$ && $identity =~ ^[1-9][0-9]*:[1-9][0-9]*$ && -z $extra ]]; then
+        echo "linux-tests: keeping unverified $record" >&2
+        continue
+      fi
+      box="/home/tests/$name"
+      if [ -L "$box" ] || { [ -e "$box" ] && { [ ! -d "$box" ] || [ "$(stat -c '%i:%W' "$box")" != "$identity" ]; }; }; then
+        echo "linux-tests: keeping replaced $box" >&2
+        continue
+      fi
+      rm -rf -- "${box:?}" &&
+        runuser -u tests -- git -C /home/tests/repo.git update-ref --no-deref -d "refs/heads/$branch" "$tip" &&
+        runuser -u tests -- git -C /home/tests/repo.git update-ref --no-deref -d "refs/heads/$branch-main" "$base" &&
+        rm "$record" || echo "linux-tests: check leftovers for $branch" >&2
+    done
+    for old in /home/tests/run-*; do
+      [ ! -e "$old" ] && [ ! -L "$old" ] || echo "linux-tests: keeping unverified $old" >&2
+    done
+    # A transfer can stop before a box is made. The run name carries the time
+    # of that transfer, even when it sent a much older commit.
+    cutoff=$(($(date +%s) - 86400))
+    refs=$(runuser -u tests -- git -C /home/tests/repo.git for-each-ref --format='%(refname) %(objectname) %(symref)' 'refs/heads/run-*')
+    while read -r ref tip symbolic; do
+      [ -n "$ref" ] || continue
+      if [[ -z $symbolic && $tip =~ ^[a-f0-9]{40}$ && $ref =~ ^refs/heads/(run-([1-9][0-9]{9})-[1-9][0-9]*)(-main)?$ ]]; then
+        record="$records/${BASH_REMATCH[1]}"
+        if [ "${BASH_REMATCH[2]}" -lt "$cutoff" ] && [ ! -e "$record" ] && [ ! -L "$record" ]; then
+          runuser -u tests -- git -C /home/tests/repo.git update-ref --no-deref -d "$ref" "$tip" && continue
+        fi
+      fi
+      echo "linux-tests: keeping unverified $ref" >&2
+    done <<<"$refs"
     cd /home/tests/repo.git
-    runuser -u tests -- git for-each-ref --format='%(refname:short)' 'refs/heads/run-*' |
-      awk -F- -v now="$(date +%s)" 'now - $2 > 3600' | xargs -r runuser -u tests -- git branch -q -D
     runuser -u tests -- git gc -q
     . /etc/os-release
     echo "linux-tests: updated. $PRETTY_NAME, Linux $(uname -r | cut -d- -f1), Node $node, $(jq --version), $(google-chrome --version)"
     ;;
   run)
-    branch=$2 bun=$tools/bun-$3
+    branch=$2 bun=$tools/bun-$3 tip=$4 base=$5
+    [[ $branch =~ ^run-[0-9]+-[0-9]+$ && $tip =~ ^[a-f0-9]{40}$ && $base =~ ^[a-f0-9]{40}$ ]] || exit 1
     turn # Before the lock below, so an update waits for the runs that go on and not for the ones in line.
     flock -s -n 8 || { echo "linux-tests: waiting for this week's update of that Linux" >&2; flock -s 8; }
     # The one this checkout's .bun-version names. Two runs that fetch it at once are both fine.
     tool "bun-$3" "https://github.com/oven-sh/bun/releases/download/bun-v$3" bun-linux-x64.zip SHASUMS256.txt || [ -d "$bun" ] ||
       echo "linux-tests: Bun $3 couldn't be fetched" >&2
-    shift 3
+    shift 5
+    repo() { runuser -u tests -- git -C /home/tests/repo.git "$@"; }
+    [ "$(repo rev-parse --verify "refs/heads/$branch")" = "$tip" ] &&
+      [ "$(repo rev-parse --verify "refs/heads/$branch-main")" = "$base" ] ||
+      { echo "linux-tests: run refs changed, so they stay." >&2; exit 1; }
     box=$(runuser -u tests -- mktemp -d "/home/tests/$branch-XXXXXX") || exit 1
-    trap 'runuser -u tests -- git -C /home/tests/repo.git branch -q -D "$branch" "$branch-main"; rm -rf "${box:?}"' EXIT
+    # WSL may assign the same disk a different device number after a restart.
+    identity=$(stat -c '%i:%W' "$box") && [[ $identity =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] ||
+      { echo "linux-tests: couldn't verify the creation time of $box, so it stays." >&2; exit 1; }
+    record="/var/lib/linux-tests-runs/$branch"
+    mkdir -p /var/lib/linux-tests-runs &&
+      (set -C; echo "$tip $base ${box##*/} $identity" >"$record") ||
+      { echo "linux-tests: couldn't record $box, so it stays." >&2; exit 1; }
+    finish_run() {
+      if [ -d "$box" ] && [ ! -L "$box" ] && [ "$(stat -c '%i:%W' "$box")" = "$identity" ]; then
+        rm -rf -- "${box:?}" &&
+          repo update-ref --no-deref -d "refs/heads/$branch" "$tip" &&
+          repo update-ref --no-deref -d "refs/heads/$branch-main" "$base" &&
+          rm "$record" || echo "linux-tests: check leftovers for $branch" >&2
+      else
+        echo "linux-tests: keeping unverified $box" >&2
+      fi
+    }
+    trap finish_run EXIT
     # So the next push knows what is here already.
-    runuser -u tests -- git -C /home/tests/repo.git update-ref refs/heads/main "$branch-main"
+    repo update-ref --no-deref refs/heads/main "$base" || exit 1
     export box branch bun
     # Its own programs and network, and only its own folder to write in, so nothing is left behind and two runs never meet.
     unshare --mount --net --pid --fork --kill-child --mount-proc bash -c '

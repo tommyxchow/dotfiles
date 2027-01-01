@@ -54,11 +54,13 @@ if [ -n "$id" ]; then
     # Only the very one a run of this made and was cut off in goes. Any other can hold somebody's work.
     [ "$id" = "$(cat "$making" 2>/dev/null)" ] ||
       stop "there's a Linux named $name already that this didn't make or finish, so it was left alone. Give another name, like ./linux.sh ${name}-2, or delete that one with all that's in it: wsl --unregister $name"
+    [ "$(id_of)" = "$id" ] || stop "the Linux changed during setup, so it stays"
     say "the last try was cut off, so its half-made Linux goes first"
     wsl --unregister "$name" >/dev/null || exit 1
     id=
   elif [ -e "$making" ]; then
-    wsl --terminate "$name" >/dev/null # Its settings hold from the next start.
+    [ "$id" = "$(cat "$making")" ] || stop "the setup record belongs to another Linux, so $name stays running"
+    say "leaving $name running. Its settings take effect on its next start"
   fi
 fi
 rm -f "$making"

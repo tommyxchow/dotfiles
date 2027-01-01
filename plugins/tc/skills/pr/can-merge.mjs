@@ -56,6 +56,7 @@ export function report(pages) {
   if (pr.mergeStateStatus !== "CLEAN") missing.push(`GitHub: ${pr.mergeStateStatus}`);
   if (release.length) missing.push("confirm release steps");
   return [
+    `Head: ${pr.headRefOid}`,
     optional ? "Approval: none required" : `Approval: ${approved ? "yes" : "no"} on ${pr.headRefOid.slice(0, 10)}`,
     `CI: ${noChecks ? "this repo reports no checks for this commit" : (checks?.state ?? "no result")}`,
     `Open threads: ${open}`,

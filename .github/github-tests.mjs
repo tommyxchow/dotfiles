@@ -41,7 +41,7 @@ export async function githubTests(
 ) {
   const began = Date.now(),
     git = (...args) => run("git", args, { cwd, env: QUIET, timeout: limits.all });
-  let branch, runId, over, key;
+  let branch, owned, runId, over, key;
   let windows = []; // The parts that run on Windows, beside the Linux ones.
   // An account gets 5,000 answers an hour, which every session shares. One that's still the same doesn't count.
   const known = new Map();
@@ -70,11 +70,17 @@ export async function githubTests(
     if (method === "GET" && as === "json" && tag) known.set(at, { tag, said });
     return said;
   };
-  // Nothing here waits for what these answer: a branch that stays behind is deleted by a later run.
+  const remove = async (ref, sha) => {
+    try {
+      await git("push", "-q", "--no-follow-tags", `--force-with-lease=${ref}:${sha}`, "origin", `:${ref}`);
+    } catch {
+      say(`github-tests: couldn't remove ${ref} at ${sha}, so check what changed.`);
+    }
+  };
   const leave = () =>
     Promise.allSettled([
       runId && !over && ask(`actions/runs/${runId}/cancel`, { method: "POST" }),
-      branch && ask(`git/refs/heads/${branch}`, { method: "DELETE" }),
+      branch && owned && remove(`refs/heads/${branch}`, owned),
     ]);
   const stopped = () => leave().then(() => process.exit(130));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, stopped);
@@ -128,7 +134,14 @@ export async function githubTests(
     const names = (...of) =>
       git("diff", "--name-only", "--no-renames", "--diff-filter=d", base.trim(), sha, "--", ...of);
     const [pushed, hooks, tests] = await Promise.all([
-      git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch((error) => error),
+      git(
+        "push",
+        "--porcelain",
+        "--no-follow-tags",
+        `--force-with-lease=refs/heads/${branch}:`,
+        "origin",
+        `${sha}:refs/heads/${branch}`,
+      ).catch((error) => error),
       what === "changed" && git("diff", "--name-only", "--no-renames", base.trim(), sha, "--", ".claude/hooks/"),
       // Which run on Windows too, or have a few that use them run there. Not the hooks', which all do when one changes.
       what === "changed" &&
@@ -136,16 +149,19 @@ export async function githubTests(
           async (files) => files || commandSuites(await names("bin/*"), cwd),
         ),
     ]);
-    // Git keeps track of a branch it pushed, whatever that setting says.
-    await git("update-ref", "-d", `refs/remotes/origin/${branch}`).catch(() => {});
     if (pushed instanceof Error)
       throw new RunHere(`GitHub didn't get the commit (${lastLine(pushed.stderr) || pushed.message})`);
+    // An existing branch at the same SHA returns success with "up to date".
+    if (!pushed.split("\n").some((line) => line.startsWith("*\t") && line.includes(`:refs/heads/${branch}\t`)))
+      throw new RunHere(`couldn't confirm creation of ${branch}, so it stays`);
+    owned = sha;
+    await git("update-ref", "--no-deref", "-d", `refs/remotes/origin/${branch}`, sha).catch(() => {});
     windows = [hooks && "hooks", tests && "touched"].filter(Boolean);
     const inputs = { what, base: base.trim(), hooks: hooks ? true : undefined, touched: tests ? true : undefined };
     const started = await start(ask, branch, inputs, limits);
     runId = started.workflow_run_id;
     say(`github-tests: ${short} is being tested at ${started.html_url}`);
-    sweep(ask).catch(() => {});
+    await sweep(ask, remove).catch(() => say("github-tests: couldn't check earlier runs, so their branches stay."));
 
     const jobs = await finished(ask, runId, limits, began, windows);
     over = true;
@@ -193,8 +209,8 @@ export async function githubTests(
   }
 }
 
-// These branches are never kept as origin/before-push/..., or the sidebar would take the commit for one
-// that's pushed. The setting keeps them out of every fetch, and what a killed run left goes here.
+// Keep temporary branches out of every fetch so the sidebar doesn't count a test as a push.
+// Leave existing tracking refs alone: someone may own them.
 async function untracked(git) {
   const skip = `^refs/heads/${UNDER}*`,
     lines = (text) => text.split(/\r?\n/).filter(Boolean);
@@ -204,8 +220,6 @@ async function untracked(git) {
       if (tries === 20) throw error;
       return sleep(100);
     });
-  for (const ref of lines(await git("for-each-ref", "--format=%(refname)", `refs/remotes/origin/${UNDER}`)))
-    await git("update-ref", "-d", ref).catch(() => {});
 }
 
 // A workflow can spend minutes behind its concurrency group before it even has jobs.
@@ -292,11 +306,27 @@ async function logOf(ask, job, limits) {
 }
 
 // The branches of runs that were killed.
-async function sweep(ask) {
-  const old = Date.now() / SECOND - HOUR;
-  for (const { ref } of await ask(`git/matching-refs/heads/${UNDER}`))
-    if (Number(ref.slice(`refs/heads/${UNDER}`.length).split("-")[0]) < old)
-      await ask(`git/${ref}`, { method: "DELETE" }).catch(() => {});
+async function sweep(ask, remove) {
+  const now = Date.now() / SECOND;
+  for (const { ref, object } of await ask(`git/matching-refs/heads/${UNDER}`)) {
+    const match =
+      /^refs\/heads\/before-push\/(\d{10})-(?:[0-9a-f]{8}-([0-9a-f]{7})|mac[1-9]\d*-([0-9a-f]{7,40}))$/.exec(ref);
+    if (!match || !/^[0-9a-f]{40}$/.test(object?.sha) || !object.sha.startsWith(match[2] ?? match[3])) continue;
+    const age = now - Number(match[1]);
+    if (age <= HOUR) continue;
+    const branch = ref.slice("refs/heads/".length),
+      workflow = match[3] ? "mac-window" : "before-push";
+    const { workflow_runs: runs, total_count } = await ask(
+      `actions/workflows/${workflow}.yml/runs?branch=${encodeURIComponent(branch)}&per_page=100`,
+    );
+    if (
+      (!runs.length && age < 24 * HOUR) ||
+      total_count !== runs.length ||
+      !runs.every((run) => run.head_branch === branch && run.head_sha === object.sha && run.status === "completed")
+    )
+      continue;
+    await remove(ref, object.sha);
+  }
 }
 
 // test-seconds with what these logs say each file took, on Windows and on Linux, each the middle one of its times. What no log has

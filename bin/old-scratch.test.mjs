@@ -350,6 +350,16 @@ test("a clock that's behind makes nothing old, and says so", async () => {
   assert.match(stopped, /clock/);
 });
 
+test("a new doc link during the cache interval protects its picture", async () => {
+  const { home, trial, run } = place();
+  await run({
+    before: (at) => {
+      if (at === trial) write(join(home, "docs/last.md"), `see ${trial}/shot.png`);
+    },
+  });
+  assert.ok(existsSync(join(trial, "shot.png")));
+});
+
 test("what's opened or named while it runs is seen before the next folder goes", async () => {
   const { home, claude, chat, chats, pad, trial, store, run } = place(),
     make = (n) => write(join(claude, "s", folderOf(uuid(n)), "scratchpad/a.png")),
@@ -506,6 +516,26 @@ test("a browser's profile stays whole, and so does a database under any name", a
   await run();
   for (const name of stay) assert.ok(existsSync(join(pad, name)), name);
   assert.ok(!existsSync(join(pad, "auth-page.png")));
+});
+
+test("unchanged docs are listed once and a last-minute edit or new note protects each folder", async (t) => {
+  const { home, run, pad, trial } = place(),
+    docs = join(home, "docs"),
+    file = write(join(docs, "plan.md"), "before");
+  const readdir = fs.readdirSync;
+  let lists = 0;
+  t.mock.method(fs, "readdirSync", (dir, ...args) => {
+    if (dir === docs) lists++;
+    return readdir(dir, ...args);
+  });
+  await run({
+    before(at) {
+      if (at === dirname(pad)) write(file, pad);
+      if (at === trial) write(join(home, ".local/state/hq/late.md"), trial);
+    },
+  });
+  assert.ok(existsSync(pad) && existsSync(trial));
+  assert.equal(lists, 1);
 });
 
 test("a folder that a doc, an HQ note or a memory names stays whole, however that's written", async () => {

@@ -181,6 +181,7 @@ function cleanup(action, setup) {
       `export HOME="$1"
        cd "$HOME/L1" || exit 1
        flock() { :; }
+       awk() { echo 200; }
        pgrep() { [ "$2" = "\${program-Xvfb}" ] && printf '%s\\n' \${screens-4242}; }
        readlink() {
          case "$1" in
@@ -232,11 +233,22 @@ test("close discards a running pid now in another checkout", () => {
 });
 
 test("the watcher stops a stranded startup before releasing its screen", () => {
-  assert.equal(cleanup("mind", "owner=L1; echo 77 >running").said, "stop 77\nstop 4242");
+  assert.equal(cleanup("mind", "owner=L1; echo '77 200' >running").said, "stop 77\nstop 4242");
+});
+
+test("a recycled pid in the same checkout survives a stop", () => {
+  for (const record of ["77", "77 100"])
+    assert.equal(cleanup("close", `owner=L1; echo '${record}' >running`).said, "stop 4242");
 });
 
 test("a reused screen pid must still be Xvfb", () => {
   assert.equal(cleanup("close", "program=node").said, "");
+});
+
+test("a screen is identified by its program and private log without probing its start twice", () => {
+  const { at, said } = cleanup("close", `awk() { echo read >>"$HOME/reads"; echo 200; }`);
+  assert.equal(said, "stop 4242");
+  assert.equal(readFileSync(join(at, "reads"), "utf8"), "read\n");
 });
 
 test("a failed close never signals an app pid with a different start time", () => {

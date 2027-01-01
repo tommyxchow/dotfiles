@@ -19,7 +19,7 @@ import { host, loadMod } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
-const { listing, parseRobocopy } = await import("./listing.js");
+const { listing, parseRobocopy, SCRIPT } = await import("./listing.js");
 const slash = (path) => path.replaceAll("\\", "/"),
   onWindows = process.platform === "win32";
 
@@ -66,6 +66,17 @@ test("it lists every doc up to one folder deep, with its time and size", async (
   if (onWindows) assert.deepEqual([...new Set(ran)], ["robocopy"]);
 });
 
+test("a dot on the docs root hides only its hidden descendants", () => {
+  const { home } = made([".docs/top.md", ".docs/.hide/secret.md", ".docs/.note.md"]);
+  const out = execFileSync(
+    onWindows ? "C:/Program Files/Git/bin/bash.exe" : "sh",
+    ["-c", SCRIPT, "docs", `${home}/.docs`],
+    { encoding: "utf8" },
+  );
+  assert.match(out, /top\.md/);
+  assert.doesNotMatch(out, /secret|note/);
+});
+
 test("a name robocopy can't write is listed too", async () => {
   const { names } = await listed([...DOCS, "docs/日本/plän.md"]);
   assert.deepEqual(names, [...DOCS, "docs/日本/plän.md"].sort());
@@ -76,6 +87,25 @@ test("on Windows, hidden files and what's behind a link stay out", { skip: !onWi
   execFileSync("attrib", ["+h", join(home, "docs/hidden.md")]);
   symlinkSync(join(home, "away"), join(home, "docs/link"), "junction");
   assert.deepEqual((await listing([`${home}/docs`])).files, [{ at, size: 5, path: `${home}/docs/top.md` }]);
+});
+
+test("a linked folder inside the docs stays out of the listing", async () => {
+  const { home } = made(["docs/top.md", "away/outside.md"]);
+  symlinkSync(join(home, "away"), join(home, "docs/linked"), "junction");
+  const { files } = await listing([`${home}/docs`]);
+  assert.deepEqual(
+    files.map((file) => slash(file.path)),
+    [`${home}/docs/top.md`],
+  );
+});
+
+test("the fallback treats apostrophes, brackets and spaces as folder names", { skip: !onWindows }, async () => {
+  const { home } = made(["docs/it's [Tom’s]/日本.md"]);
+  const root = `${home}/docs/it's [Tom’s]`;
+  assert.deepEqual(
+    (await listing([root])).files.map((file) => slash(file.path)),
+    [`${root}/日本.md`],
+  );
 });
 
 test("two docs that robocopy gives one name aren't taken for one", { skip: !onWindows }, async () => {

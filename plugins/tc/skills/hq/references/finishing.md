@@ -3,7 +3,7 @@
 **Actions that need my yes run here, in your session**, since a worker can't trust a yes that another session relays:
 
 - **Marking ready.** Have the worker run the `pr` skill's readiness check without flipping the draft, and report the PR's head commit. On my yes, confirm the head is still that commit and run `gh pr ready <pr url>`; a head that moved goes back for a fresh check.
-- **Merging.** Run `node ~/.claude/skills/pr/can-merge.mjs <pr url>`. Settle what’s missing. Only on my yes to that PR, run `gh pr merge <pr url>`, squashing where possible. Check the board’s other open PRs with `gh pr view <url> --json mergeable`. Tell each conflicting worker to catch up with its base. Recheck `UNKNOWN` shortly.
+- **Merging.** Check `node ~/.claude/skills/pr/can-merge.mjs <pr url>`. On my yes to that head, run `gh pr merge <pr url> --match-head-commit <approved SHA>`, squashing where possible. A new head needs a new check and yes. Check the board’s other PRs with `gh pr view <url> --json mergeable`. Send conflicts to their workers. Recheck `UNKNOWN` shortly.
 - **A post I approved.** The worker writes the text to a file and gives you the command that sends it. Copy the file to `post-<question number>.md` beside it and link only that copy in the task's doc, which the question names. After my yes send the copy, never the worker's file, which can have changed since.
 
 ## Ending workers

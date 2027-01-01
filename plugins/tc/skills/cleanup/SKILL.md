@@ -43,14 +43,15 @@ Never propose deleting the default branch, the current branch, a branch checked 
 - **Ancestor of the default ref.** Establish this explicitly with `git merge-base --is-ancestor <tip> <default-ref>`. Use `git branch -d` only after approval. Its own check uses the branch's upstream, or HEAD when there is no upstream, which is not necessarily the default: a branch pushed by sha straight to the default branch has no upstream, and a main checkout behind its remote then refuses it. So once the ancestor check passes, run `git branch --set-upstream-to=<default-ref> <branch>` before `git branch -d`, which stays a plain delete. If it refuses, keep the branch and report why. Don't escalate to `-D` automatically.
 - **Upstream gone, but not an ancestor.** A squash merge is one possible explanation, not proof. Use the repo's forge tool to verify the source repository and branch, the merged state, a PR head SHA equal to the current local tip, and a merge-result commit reachable from the intended default ref. A merged PR with the same name is not enough, because the branch may have new commits or its name may have been reused. Only exact, complete evidence makes the branch a candidate for `-D`, with explicit approval, or without a pick as **A merged PR's branch** below says.
 - **Landed under other hashes.** `git cherry <default-ref> <tip>` marks every commit `-`, and `git rev-list --merges <default-ref>..<tip>` prints nothing, since `git cherry` skips merge commits. Each change is then already on the default ref, the way a cherry-pick, a rebase merge, or a squash of a single commit leaves it, so the branch is a candidate for `-D`, and only with explicit approval. A squash of several commits still shows `+` and needs the forge evidence above.
-- **A merged PR's branch goes without a pick**, for one that isn't the default or one the user asked to keep. After section 5's refresh, run this whole block in one Bash call from the main checkout, since a check split over two calls can pass without having run. It says `goes`, or `stays` and why. With `act=remove` it also deletes the branch, and prints the commit that brings it back, which the report names. A folder that has it checked out keeps it, and that folder goes to the pick. When auto mode blocks it, move the branch to the pick list.
+- **A merged PR's branch goes without a pick**, except the default and any the user asked to keep. After section 5's refresh, run this block as one Bash call from the main checkout. If it says `goes`, use its full SHA as `inspected` and repeat with `act=remove`. Report the commit it prints. Keep a checked-out branch and put the folder on the pick list. When auto mode blocks removal, put the branch there too.
 
   ```sh
-  b='<branch>' base='<default-ref>' act=look bash <<'SH'
+  b='<branch>' base='<default-ref>' act=look inspected='' bash <<'SH'
   stay() { echo "stays: $b, $1"; exit 1; }
   set -f; nl=$'\n'; IFS=$nl
   ref="refs/heads/$b"
   tip=$(git rev-parse --verify -q "$ref") || stay "no such branch"
+  git symbolic-ref -q "$ref" >/dev/null; [ "$?" = 1 ] || stay "the name isn't a direct branch"
   merge=$(gh pr list --head "$b" --state merged --json headRefOid,mergeCommit,isCrossRepository \
     --jq "[.[] | select(.headRefOid == \"$tip\" and (.isCrossRepository | not)) | .mergeCommit.oid][0] // empty") || stay "GitHub didn't answer"
   [ -n "$merge" ] || stay "no PR merged with this tip"
@@ -59,18 +60,44 @@ Never propose deleting the default branch, the current branch, a branch checked 
   case "$stashes" in *"WIP on $b:"* | *"On $b:"*) stay "a stash was made on it" ;; esac
   folders=$(git worktree list --porcelain) || stay "the worktrees can't be read"
   case "$nl$folders$nl" in *"${nl}branch $ref$nl"*) stay "a folder has it checked out" ;; esac
+  common=$(git rev-parse --path-format=absolute --git-common-dir) || stay "can't check rebases"
+  if [ -e "$common/worktrees" ]; then
+    [ -r "$common/worktrees" ] && [ -x "$common/worktrees" ] && [ ! -L "$common/worktrees" ] || stay "can't check rebases"
+  fi
+  set +f
+  shopt -s nullglob dotglob
+  for admin in "$common" "$common"/worktrees/*; do
+    [ -d "$admin" ] && [ -r "$admin" ] && [ ! -L "$admin" ] || stay "can't check $admin"
+    for op in rebase-merge rebase-apply; do
+      [ -e "$admin/$op" ] || [ -L "$admin/$op" ] || continue
+      rebasing=$(cat "$admin/$op/head-name") && [[ $rebasing == refs/heads/?* && $rebasing != "$ref" ]] &&
+        git check-ref-format "$rebasing" && continue
+      stay "check $admin for unfinished work"
+    done
+  done
+  set -f
   # A branch stacked on it needs its log to find where it began, also after an amend. Where it was made isn't its own.
   log=$(git reflog show --format='%H %gs' "$ref") || stay "its log can't be read"
+  parents=()
   for line in "$tip" $log; do
     old=${line%% *}
     case "$line" in "$old branch: Created from"*) git merge-base --is-ancestor "$old" "$tip" && continue ;; esac
     git merge-base --is-ancestor "$old" "$base" && continue
+    parents+=(-p "$old")
     on=$(git for-each-ref --format='%(refname)' --contains "$old" refs/heads) || stay "the branches can't be read"
     [ -z "$on" ] || [ "$on" = "$ref" ] || stay "another branch is built on it"
   done
   [ "$(git rev-parse "$ref")" = "$tip" ] || stay "it moved"
   [ "$act" = remove ] || { echo "goes: $b at $tip"; exit; }
-  git branch -D "$b" && echo "gone: $b at $tip, back with: git branch '$b' $tip"
+  [ "$tip" = "$inspected" ] || stay "set inspected to the exact SHA from the look, and check it hasn't moved"
+  if [ "${#parents[@]}" -gt 0 ]; then
+    saved=$(git -c commit.gpgsign=false commit-tree "$tip^{tree}" "${parents[@]}" -m "the log of $b") || stay "can't save its log"
+    recovery="refs/finished-folders/${saved:0:12}"
+    git update-ref --no-deref "$recovery" "$saved" "" || stay "can't keep its log"
+    echo "saved: git log $recovery"
+  fi
+  git update-ref --no-deref -d "$ref" "$tip" || stay "couldn't delete the inspected tip"
+  echo "gone: $b at $tip, back with: git branch '$b' $tip"
   SH
   ```
 - **Missing or mismatched evidence.** Keep the branch. A closed, unmerged PR, unavailable historical head evidence, no PR tool, or a failed network lookup does not justify force-deletion.

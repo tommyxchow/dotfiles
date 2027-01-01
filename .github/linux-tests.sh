@@ -19,11 +19,17 @@ updated="$state/updated"
 there() { [ -e "$state/ready" ] && listed; }
 listed() { command -v wsl.exe >/dev/null && wsl.exe -l -q 2>/dev/null | tr -d '\r' | grep -qx "$name"; }
 inside() { { printf 'set --'; printf ' %q' "$@"; echo; cat "$here/linux-tests-inside.sh"; } | MSYS_NO_PATHCONV=1 wsl.exe -d "$name" -u root --cd / -e bash -s; }
-# WSL and Ubuntu have their own background processes. Only tests and private windows use these accounts.
+# WSL gives a new distribution a new id even when somebody reuses the name.
+installed_id() {
+  MSYS_NO_PATHCONV=1 reg.exe query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss' /s /v DistributionName 2>/dev/null | tr -d '\r' |
+    awk -v name="$name" '/^HKEY/ { n = split($0, at, "\\"); id = at[n] } $1 == "DistributionName" && $3 == name { print id }'
+}
+ours() { [ -n "$id" ] && [ "$(installed_id)" = "$id" ] && [ "$(cat "$marker")" = "$$" ]; }
+# Only our two job accounts can run tests or private windows during setup.
 alone() {
   local jobs
   jobs=$(MSYS_NO_PATHCONV=1 wsl.exe -d "$name" -u root --cd / -e ps -eo user=) || return 1
-  [ -n "$jobs" ] && ! grep -Eq '^[[:space:]]*(tests|windows)[[:space:]]*$' <<<"$jobs"
+  [ -n "$jobs" ] && awk 'NF != 1 || $1 == "tests" || $1 == "windows" {exit 1}' <<<"${jobs//$'\r'/}"
 }
 update() {
   mkdir -p "$state"
@@ -74,27 +80,31 @@ case "$1" in
     [ ! -e "$marker" ] || find "$marker" -mmin +29 -exec rm -f {} \;
     (set -C; echo "$$" >"$marker") 2>/dev/null || { echo "linux-tests: another setup is making $name" >&2; exit 1; }
     trap '[ "$(cat "$marker" 2>/dev/null)" != "$$" ] || rm -f "$marker"' EXIT
-    if listed; then
-      [ ! -e "$state/ready" ] || { echo "linux-tests: $name is already here" >&2; exit 1; }
-      alone || { echo "linux-tests: $name may be busy. Skipping setup." >&2; exit 1; }
-      # One that was cut off left it half made.
-      wsl.exe --unregister "$name" >/dev/null || exit 1
+    names=$(wsl.exe -l -q) || { echo "linux-tests: couldn't check installed names. Skipping setup." >&2; exit 1; }
+    if grep -iqx "$name" <<<"${names//$'\r'/}"; then
+      id=$(cat "$state/unfinished" 2>/dev/null)
+      if [ -e "$state/ready" ] || ! ours || ! alone; then
+        echo "linux-tests: $name already exists. Leaving it in place. To run locally: .github/linux-tests.sh here changed" >&2
+        exit 1
+      fi
+    else
+      rm -f "$state/ready" "$state/unfinished"
+      wsl.exe --install "$image" --name "$name" --no-launch || exit 1
+      id=$(installed_id)
+      [[ $id =~ ^\{[a-fA-F0-9-]+\}$ ]] && ours && (set -C; echo "$id" >"$state/unfinished") ||
+        { echo "linux-tests: couldn't identify the new installation. Leaving it in place." >&2; exit 1; }
     fi
-    rm -f "$state/ready"
-    wsl.exe --install "$image" --name "$name" --no-launch || exit 1
-    inside setup
+    ours && inside setup
     made=$?
     alone || { echo "linux-tests: $name may be busy. Leaving setup unfinished." >&2; exit 1; }
-    if [ "$made" = 0 ] && wsl.exe --terminate "$name" >/dev/null && update; then
-      touch "$state/ready"
+    if [ "$made" = 0 ] && ours && wsl.exe --terminate "$name" >/dev/null && ours && update && ours; then
+      touch "$state/ready" && rm -f "$state/unfinished"
       # For every Linux in WSL, from its next start, so the PC stays usable while tests run. One that's there is left as it is.
       [ -e "$HOME/.wslconfig" ] || printf '[wsl2]\nmemory=8GB\nprocessors=8\n' >"$HOME/.wslconfig"
     elif [ "$?" = 75 ]; then
       exit 75
     else
-      alone || { echo "linux-tests: setup failed and $name may be busy. Leaving it in place." >&2; exit 1; }
-      echo "linux-tests: setup failed, so the half-made $name is taken away again" >&2
-      wsl.exe --unregister "$name" >/dev/null
+      echo "linux-tests: setup failed. Leaving $name in place." >&2
     fi
     [ -e "$state/ready" ]
     exit ;;
@@ -154,12 +164,15 @@ cp "$(git rev-parse --git-path index)" "$index"
 now=$(GIT_INDEX_FILE=$index bash -c 'git add -A && git write-tree') &&
   now=$(git -c user.name=tests -c user.email=tests@localhost commit-tree -p HEAD -m "the checkout as it is" "$now") || exit 1
 run=run-$(date +%s)-$$
+base=$(git rev-parse --verify origin/main) || exit 1
 # Git sends only what that Linux doesn't have yet, over a program it starts, whose spaces are written as "% ". No hook,
 # since nothing leaves this PC. Share the tools lock during the transfer too, in case an update started just before it.
 receive='exec 8</opt/linux-tests || exit 1; flock -n -s 8 || { echo "linux-tests: waiting for the update before sending the checkout" >&2; flock -s 8 || exit 1; }; git "$@"'
-MSYS_NO_PATHCONV=1 git -c protocol.ext.allow=always -c core.hooksPath=/dev/null push -q --force \
-  "ext::bash -c exec% wsl.exe% \"\$@\" _ -d $name -u tests --cd / -e bash -c ${receive// /% } _ %s /home/tests/repo.git" "$now:refs/heads/$run" "origin/main:refs/heads/$run-main" || exit 1
-inside run "$run" "$(cat .bun-version)" "$@"
+sent=$(MSYS_NO_PATHCONV=1 git -c protocol.ext.allow=always -c core.hooksPath=/dev/null push --porcelain --atomic --no-follow-tags \
+  "--force-with-lease=refs/heads/$run:" "--force-with-lease=refs/heads/$run-main:" \
+  "ext::bash -c exec% wsl.exe% \"\$@\" _ -d $name -u tests --cd / -e bash -c ${receive// /% } _ %s /home/tests/repo.git" "$now:refs/heads/$run" "$base:refs/heads/$run-main") || exit 1
+[ "$(grep -c '^[*]' <<<"$sent")" = 2 ] || { echo "linux-tests: couldn't confirm both new refs, so they stay." >&2; exit 1; }
+inside run "$run" "$(cat .bun-version)" "$now" "$base" "$@"
 code=$?
 types_fit "$1" || code=1
 [ "$code" = 0 ] || exit "$code"

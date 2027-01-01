@@ -110,24 +110,52 @@ case "$1" in
     grep -q '\.local/bin:' ~/.profile 2>/dev/null || printf '\nPATH="$HOME/.local/bin:$PATH"\n' >>~/.profile
     repo=$HOME/Developer/dotfiles
     sent=refs/linux/sent # What this last put in there.
+    next=$(git bundle list-heads "$bundle" HEAD)
+    next=${next% HEAD}
+    [[ $next =~ ^[0-9a-f]{40}$ ]] || exit 1
+    [ ! -L "$repo" ] || { echo "linux: the checkout is a link, so it stays as it is"; exit 1; }
+    mkdir -p "$HOME/Developer"
+    exec 8<"$HOME/Developer"
+    flock 8
+    stage="$HOME/Developer/.dotfiles-stage"
+    if [ -e "$stage" ] || [ -L "$stage" ]; then
+      if [ -f "$stage" ] && [ ! -L "$stage" ] && read -r name identity <"$stage" &&
+        [[ $name =~ ^\.dotfiles-new\.[a-zA-Z0-9]{6}$ && $identity =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]]; then
+        old="$HOME/Developer/$name"
+        if [ -d "$old" ] && [ ! -L "$old" ] && [ "$(stat -c '%i:%W' "$old")" = "$identity" ]; then
+          rm -rf -- "${old:?}" && rm "$stage"
+        elif [ -d "$repo" ] && [ "$(stat -c '%i:%W' "$repo")" = "$identity" ]; then
+          rm "$stage"
+        fi
+      fi
+      if [ -e "$stage" ] || [ -L "$stage" ]; then echo "linux: can't verify $stage, so it stays" >&2; exit 1; fi
+    fi
+    for old in "$HOME/Developer"/.dotfiles-new.*; do
+      [ ! -e "$old" ] && [ ! -L "$old" ] || echo "linux: keeping unverified $old" >&2
+    done
     if [ ! -e "$repo" ]; then
       # Put in place whole, so a run that's cut off leaves no half of it.
-      new=$HOME/Developer/.dotfiles-new
-      rm -rf "$new"
-      mkdir -p "$HOME/Developer"
+      new=$(mktemp -d "$HOME/Developer/.dotfiles-new.XXXXXX")
+      identity=$(stat -c '%i:%W' "$new")
+      [[ $identity =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || { echo "linux: can't verify $new, so it stays" >&2; exit 1; }
+      (set -C; echo "${new##*/} $identity" >"$stage")
       git init -q -b main "$new"
       [ -z "$from" ] || git -C "$new" remote add origin "$from"
       git -C "$new" fetch -q "$bundle" HEAD
-      git -C "$new" reset -q --hard FETCH_HEAD
+      git -C "$new" reset -q --hard "$next"
       git -C "$new" update-ref "$sent" HEAD
-      mv "$new" "$repo"
+      mv -Tn "$new" "$repo"
+      [ ! -e "$new" ] || { echo "linux: a checkout appeared, so the staged copy stays at $new"; exit 1; }
+      rm "$stage"
     fi
+    exec 8>&-
     git -C "$repo" fetch -q "$bundle" HEAD
-    next=$(git -C "$repo" rev-parse FETCH_HEAD) now=$(git -C "$repo" rev-parse HEAD)
+    now=$(git -C "$repo" rev-parse HEAD)
+    status=$(git -C "$repo" status --porcelain)
     # Work of someone's in there is never written over.
     if [ "$next" = "$now" ]; then
       git -C "$repo" update-ref "$sent" "$next"
-    elif [ -n "$(git -C "$repo" status --porcelain)" ]; then
+    elif [ -n "$status" ]; then
       echo "linux: the dotfiles in there have edits that aren't committed, so they stay as they are"
     elif [ "$(git -C "$repo" symbolic-ref -q --short HEAD)" != main ]; then
       echo "linux: the dotfiles in there are on another branch than main, so they stay as they are"
@@ -136,9 +164,15 @@ case "$1" in
     # Commits that weren't pushed yet can be folded together since, so what this put in there needn't be before the next.
     elif [ "$now" = "$(git -C "$repo" rev-parse -q --verify "$sent")" ] || git -C "$repo" merge-base --is-ancestor "$now" "$next"; then
       # Git would write over a file it ignores without a word.
-      there=$(git -C "$repo" diff --name-only --no-renames --diff-filter=A "$now" "$next" | while IFS= read -r one; do [ ! -e "$repo/$one" ] || printf '%s\n' "$one"; done)
+      git -C "$repo" diff -z --name-only --no-renames --diff-filter=A "$now" "$next" >"$core"
+      there=""
+      while IFS= read -r -d '' one; do
+        if [ -e "$repo/$one" ] || [ -L "$repo/$one" ]; then there=$one; break; fi
+      done <"$core"
       if [ -n "$there" ]; then
         echo "linux: ${there%%$'\n'*} is in there already and isn't the dotfiles' own, so they stay as they are"
+      elif [ "$(git -C "$repo" rev-parse HEAD)" != "$now" ] || [ "$(git -C "$repo" symbolic-ref -q --short HEAD)" != main ]; then
+        echo "linux: the checkout moved, so it stays as it is"
       else
         git -C "$repo" reset -q --keep "$next"
         git -C "$repo" update-ref "$sent" "$next"

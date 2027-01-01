@@ -12,11 +12,16 @@ is_open() {
     [ "$(awk '{sub(/^.*\) /,""); print $20}' "/proc/$app_pid/stat" 2>/dev/null)" = "$started" ]
 }
 # What a program that was stopped on Windows left running in here. It closes its own window as it goes.
+started_at() { awk '{sub(/^.*\) /,""); print $20}' "/proc/$1/stat" 2>/dev/null; }
 stop_it() {
-  local pid
-  { read -r pid <"$box/running"; } 2>/dev/null || return 0
+  local pid started
+  { read -r pid started <"$box/running"; } 2>/dev/null || return 0
   if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$(readlink "/proc/$pid/cwd")" = "$box/repo" ]; then
-    kill "$pid" 2>/dev/null || true
+    if [[ "$started" =~ ^[0-9]+$ ]] && [ "$(started_at "$pid")" = "$started" ]; then
+      kill "$pid" 2>/dev/null || true
+    else
+      echo "in-linux: can't verify process $pid, so it stays." >&2
+    fi
   else
     rm -f "$box/running"
   fi
@@ -24,9 +29,15 @@ stop_it() {
 # Under this turn's lock. Every screen that logs in this turn's folder, and not only the one named there: a second one that starts, or
 # a start that's cut off, leaves an older one no file names, which kept this Linux up for 30 hours (2026-12-30).
 stop_screen() {
-  local state="$XDG_STATE_HOME/herdr-cloud" pid
+  local state="$XDG_STATE_HOME/herdr-cloud" pid started
   for pid in $(pgrep -x Xvfb); do
-    [ "$(readlink "/proc/$pid/fd/1")" != "$state/xvfb.log" ] || kill "$pid" 2>/dev/null
+    started=$(started_at "$pid") || started=""
+    [ "$(readlink "/proc/$pid/fd/1")" = "$state/xvfb.log" ] || continue
+    if [[ "$started" =~ ^[0-9]+$ ]]; then
+      kill "$pid" 2>/dev/null
+    else
+      echo "in-linux: can't verify screen $pid, so it stays." >&2
+    fi
   done
   rm -f "$state/display"
 }
@@ -107,8 +118,9 @@ case "$1" in
     export LP_NUM_THREADS=2 HC_TERMINAL_ID="$turn"
     echo "in-linux: watch"
     taskset -c "$((all > 4 ? all - 4 : 0))-$((all - 1))" herdr-app/cloud.sh bash -c 'echo "in-linux: started"; exec "$@"' _ "$@" </dev/null 5>&- 8>&- &
-    echo $! >"$box/running"
-    wait $!
+    pid=$!
+    started=$(started_at "$pid") && printf '%s %s\n' "$pid" "$started" >"$box/running"
+    wait "$pid"
     code=$?
     rm -f "$box/running"
     touch "$box/used"

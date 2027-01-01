@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { checkPull, report } from "./can-merge.mjs";
 
 const ready = {
@@ -111,6 +112,28 @@ test("no checks on the head needs a decision, and unknown or pending CI stays mi
     assert.match(text, /Missing: green CI/);
     assert.doesNotMatch(text, /no checks/);
   }
+});
+
+test("a merge is bound to the full checked head even when a replacement shares its prefix", () => {
+  const oid = "a".repeat(40);
+  const result = report([
+    {
+      ...ready,
+      headRefOid: oid,
+      commits: { nodes: [{ commit: { oid, statusCheckRollup: { state: "SUCCESS" } } }] },
+      latestOpinionatedReviews: { ...ready.latestOpinionatedReviews, nodes: [{ state: "APPROVED", commit: { oid } }] },
+    },
+  ]);
+  const checked = /^Head: ([a-f0-9]{40})$/m.exec(result)?.[1];
+  assert.equal(checked, oid);
+  assert.match(result, /can merge$/);
+  const instructions = readFileSync(new URL("../hq/references/finishing.md", import.meta.url), "utf8");
+  const command = /`gh pr merge <pr url>([^`]*)`/.exec(instructions)?.[1];
+  const args = command.replace("<approved SHA>", checked).trim().split(/\s+/);
+  const accepts = (current) =>
+    !args.includes("--match-head-commit") || args[args.indexOf("--match-head-commit") + 1] === current;
+  assert.ok(accepts(oid));
+  assert.ok(!accepts(`${oid.slice(0, 39)}b`));
 });
 
 test("a current approval and clean checks leave the merge to the user", () => {

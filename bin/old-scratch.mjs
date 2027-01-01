@@ -407,11 +407,11 @@ class Named {
       freshMs: fresh,
       named: new Map(),
       read: 0,
-      been: new Set(),
+      entries: new Map(),
     });
   }
-  fresh() {
-    if (Date.now() - this.read < this.freshMs) return;
+  fresh(final = false) {
+    if (!final && Date.now() - this.read < this.freshMs) return;
     const began = Date.now(),
       left = [path.join(this.home, "docs"), path.join(this.home, ".local/state/hq")],
       been = new Set();
@@ -421,21 +421,32 @@ class Named {
     }
     while (left.length) {
       const at = left.pop();
-      if (!lstat(at)) continue;
-      const real = fs.realpathSync(at); // A folder of docs can be a link.
+      // A directory's time covers arrivals and renames, not edits inside an existing file.
+      // Check each entry's metadata again, resolving only links and listing only changed directories.
+      const entry = fs.lstatSync(at, { bigint: true, throwIfNoEntry: false });
+      if (!entry) continue;
+      const real = entry.isSymbolicLink() ? fs.realpathSync(at) : at;
       if (been.has(real)) continue;
       been.add(real);
-      const its = fs.statSync(real);
+      const its = entry.isSymbolicLink() ? fs.statSync(real, { bigint: true }) : entry;
+      const stamp = `${its.dev}:${its.ino}:${its.mode}:${its.size}:${its.mtimeNs}:${its.ctimeNs}`;
+      const prior = this.entries.get(real);
       if (its.isDirectory()) {
-        for (const { name } of listed(real))
-          if (![".git", "node_modules"].includes(name)) left.push(path.join(real, name));
+        const children =
+          prior?.stamp === stamp
+            ? prior.children
+            : listed(real)
+                .filter(({ name }) => ![".git", "node_modules"].includes(name))
+                .map(({ name }) => path.join(real, name));
+        this.entries.set(real, { stamp, children });
+        for (const child of children) left.push(child);
         continue;
       }
       const kind = path.extname(real).slice(1).toLowerCase();
       // A .tsv is a list of paths that may go, and a log is what a program said.
       if (KINDS.has(kind) || ["tsv", "log", "pdf", "zip"].includes(kind)) continue;
-      if (this.been.has(real) && Math.max(its.mtimeMs, its.ctimeMs) < this.read - 2000) continue;
-      this.been.add(real);
+      if (prior?.stamp === stamp) continue;
+      this.entries.set(real, { stamp });
       for (const unit of this.find(fs.readFileSync(real, "utf8"))) this.named.set(unit.at, `named in ${real}`);
     }
     this.read = began;
@@ -721,8 +732,12 @@ export async function oldScratch({
       let failed;
       if (really && go.length) {
         before?.(unit.at);
-        await lately();
-        if (who.busy(unit) || named.why(unit)) continue;
+        await who.fresh();
+        named.fresh(true);
+        if (who.busy(unit) || named.why(unit)) {
+          result.stays.push({ at: unit.at, bytes: tree.bytes, why: named.why(unit) || "in use" });
+          continue;
+        }
         try {
           const done = await remove(unit, tree, go, { log, now });
           result.go.push(...done.gone);

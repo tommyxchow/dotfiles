@@ -68,6 +68,9 @@ out=$(git bundle verify "$tmp/bundle" 2>&1) || fail "the repo it sends is whole"
 out=$(bash linux.sh box 2>&1) || fail "a second time works too"
 out=$(asked); grep -q -- "--install\|--unregister\|first" <<<"$out" && fail "and makes and removes nothing"
 grep -q "root tools" <<<"$out" || fail "but brings its programs up to date"
+echo '{other}' >"$HOME/.local/state/linux/box/making"
+out=$(bash linux.sh box 2>&1)
+out=$(asked); if grep -Eq 'terminate|unregister' <<<"$out"; then fail "a stale marker does not stop a replacement"; fi
 
 export bundle="$tmp/my-bundle"
 touch "$bundle"
@@ -121,8 +124,20 @@ out=$(bash linux.sh 2>&1) && [ ! -e "$tmp/asked" ] || fail "on a Mac there's not
 # The part in there that puts this repo in, with a home of its own.
 in_there() { git -C "$tmp/repo" bundle create -q "$tmp/sent" HEAD && HOME="$tmp/there" USERPROFILE="$tmp/there" bash linux-inside.sh dotfiles "$tmp/sent" "$tmp/hub" 2>&1; }
 its="$tmp/there/Developer/dotfiles"; mkdir -p "$tmp/there/Developer/.dotfiles-new/.git"
+echo mine >"$tmp/there/Developer/.dotfiles-new/saved"
+stage="$tmp/there/Developer/.dotfiles-new.123456"
+if ! stat -c '%i:%W' . >/dev/null 2>&1; then
+  printf '#!/bin/bash\nexec /usr/bin/stat -f "%%i:%%B" "$3"\n' >"$tmp/bin/stat"
+  chmod +x "$tmp/bin/stat"
+fi
+mkdir "$stage" "$stage.other" "$tmp/there/Developer/.dotfiles-new.abcdef"
+printf '%s %s\n' "${stage##*/}" "$(stat -c '%i:%W' "$stage")" >"$tmp/there/Developer/.dotfiles-stage"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/flock"
+chmod +x "$tmp/bin/flock"
 git clone -q --bare . "$tmp/hub"
-out=$(in_there) && [ "$out" = "  WARN  start Claude Code once" ] && [ -x "$its/install.sh" ] || fail "the repo is there, also after a run that was cut off, and only what the installer warns of is said"
+out=$(in_there) && [[ $out == *"keeping unverified "*"new.abcdef"* ]] && [ "${out##*$'\n'}" = "  WARN  start Claude Code once" ] && [ -x "$its/install.sh" ] || fail "the repo is there after a cut-off run and an unrecorded stage is reported"
+[ -f "$tmp/there/Developer/.dotfiles-new/saved" ] || fail "an earlier staging folder survives"
+[ ! -e "$stage" ] && [ -d "$stage.other" ] || fail "only a recorded interrupted stage is retired"
 out=$(cat "$tmp/there/.profile"); in_there >/dev/null; [ "$out" = "$(cat "$tmp/there/.profile")" ] || fail "a second time adds nothing to the profile"
 [ "$(git -C "$its" rev-parse origin/main)" = "$(git rev-parse HEAD)" ] || fail "and Git there knows what is pushed"
 echo new >more && git add more && git commit -qm more

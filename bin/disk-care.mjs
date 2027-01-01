@@ -11,6 +11,7 @@
 //
 // To add a store of ours, give it a line in limitsOf, with what set the number. A new kind goes in kindsOf. Nothing here follows a link.
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -146,16 +147,21 @@ export async function sizeOf(tops, { but = [], until = Infinity, seen = new Set(
 }
 
 // When the oldest file in it was written, and when anything in it last changed.
+function stamp(stat) {
+  if (!stat.isFile() && !stat.isDirectory() && !stat.isSymbolicLink() && !stat.isSocket())
+    throw new Error("unknown file type");
+  return `${stat.dev}:${stat.ino}:${stat.mode}:${stat.size}:${stat.mtimeNs}`;
+}
 function timesOf(at) {
   const left = [at],
-    times = { first: Infinity, last: 0 };
+    times = { first: Infinity, last: 0, entries: new Map() };
   while (left.length) {
     const its = left.pop(),
-      stat = lstat(its);
-    if (!stat) continue;
-    times.last = Math.max(times.last, stat.mtimeMs);
-    if (stat.isDirectory()) left.push(...listed(its).map(({ name }) => path.join(its, name)));
-    else times.first = Math.min(times.first, stat.mtimeMs);
+      stat = fs.lstatSync(its, { bigint: true });
+    times.entries.set(path.relative(at, its), stamp(stat));
+    times.last = Math.max(times.last, Number(stat.mtimeMs));
+    if (stat.isDirectory()) left.push(...fs.readdirSync(its).map((name) => path.join(its, name)));
+    else times.first = Math.min(times.first, Number(stat.mtimeMs));
   }
   return times;
 }
@@ -164,11 +170,37 @@ function timesOf(at) {
 const GONE = ".gone-";
 export function applyLimits(limits, { now = Date.now(), since = SINCE } = {}) {
   const dropped = {},
-    drop = (at, its) => {
-      const aside = path.join(at, `${GONE}${path.basename(its)}`);
+    drop = (at, its, entries) => {
+      const aside = path.join(at, `${GONE}${randomUUID()}-${path.basename(its)}`);
       // Windows won't rename a folder something is open in, so one in use stays whole.
-      if (its !== aside) fs.renameSync(its, aside);
-      fs.rmSync(aside, { recursive: true, force: true });
+      fs.renameSync(its, aside);
+      try {
+        const now = timesOf(aside).entries;
+        if (now.size !== entries.size || [...entries].some(([name, was]) => now.get(name) !== was))
+          throw new Error("contents changed");
+        for (const [name, was] of [...entries].reverse()) {
+          for (let parent = name; parent;) {
+            parent = path.dirname(parent);
+            if (parent === ".") parent = "";
+            const dir = fs.lstatSync(path.join(aside, parent), { bigint: true });
+            if (!dir.isDirectory() || !entries.get(parent)?.startsWith(`${dir.dev}:${dir.ino}:${dir.mode}:`))
+              throw new Error("ancestor changed");
+          }
+          const file = path.join(aside, name),
+            stat = fs.lstatSync(file, { bigint: true });
+          if (stat.isDirectory()) {
+            if (!was.startsWith(`${stat.dev}:${stat.ino}:${stat.mode}:`)) throw new Error("directory changed");
+            fs.rmdirSync(file);
+          } else {
+            if (stamp(stat) !== was) throw new Error("file changed");
+            fs.unlinkSync(file);
+          }
+        }
+      } catch (error) {
+        if (!fs.lstatSync(its, { throwIfNoEntry: false })) fs.renameSync(aside, its);
+        else console.warn(`disk-care: kept changed contents at ${aside}`);
+        throw error;
+      }
       dropped[path.basename(at)] = (dropped[path.basename(at)] ?? 0) + 1;
     };
   for (const { at, only, days, mb } of limits) {
@@ -185,16 +217,43 @@ export function applyLimits(limits, { now = Date.now(), since = SINCE } = {}) {
     }
     // A store that is itself a link leads to a place that may not be ours.
     if (!days || !its?.isDirectory()) continue;
-    for (const { name } of listed(at)) {
-      const one = path.join(at, name),
-        begun = name.startsWith(GONE);
-      if (only && !only.test(begun ? name.slice(GONE.length) : name)) continue;
-      const { first, last } = begun ? {} : timesOf(one);
-      if (!begun && (Math.min(first, last) < since || now - last < days * DAY)) continue;
+    let names;
+    try {
+      names = fs.readdirSync(at);
+    } catch (error) {
+      console.warn(`disk-care: couldn't list ${at}: ${error.message}`);
+      continue;
+    }
+    for (const name of names) {
+      const one = path.join(at, name);
+      if (name.startsWith(GONE)) {
+        // Older runs used just the prefix. Restore the name and let the next run inspect it.
+        const original = name.slice(GONE.length).replace(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}-/, "");
+        if (only && !only.test(original)) continue;
+        try {
+          const to = path.join(at, original);
+          if (
+            !original ||
+            original.startsWith(GONE) ||
+            path.dirname(to) !== at ||
+            fs.lstatSync(to, { throwIfNoEntry: false })
+          )
+            throw new Error("the original name isn't free");
+          if (fs.lstatSync(one).isSymbolicLink()) throw new Error("it's a link");
+          fs.renameSync(one, to);
+        } catch (error) {
+          console.warn(`disk-care: kept ${one}: ${error.message}`);
+        }
+        continue;
+      }
+      if (only && !only.test(name)) continue;
       try {
-        drop(at, one);
-      } catch {
-        /* In use: the next day tries again. */
+        if (fs.lstatSync(one).isSymbolicLink()) continue;
+        const { first, last, entries } = timesOf(one);
+        if (Math.min(first, last) < since || now - last < days * DAY) continue;
+        drop(at, one, entries);
+      } catch (error) {
+        console.warn(`disk-care: kept ${one}: ${error.message}`);
       }
     }
   }
