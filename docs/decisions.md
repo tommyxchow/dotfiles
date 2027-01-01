@@ -453,6 +453,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   one agents for little small things". Over three days a new worker took 9.9
   minutes and 227K new tokens to its first edit (the middle of 94), and one
   given a next part 4.7 minutes and 75K (the middle of only 9).
+  A change that only got rebased isn't checked whole again. On 12/31, 17 of 255
+  checks repeated one that had passed, about 3 minutes each, and the only one
+  that failed had an edit of its own. So there's no queue for landing either: the
+  gap left is seconds, and GitHub's merge queue needs an organization's repo.
 - **`~/.claude/settings.json` points to `.claude/settings.json`;
   `~/.claude/CLAUDE.md` points to `.claude/CLAUDE.md`.**
   The repo files are canonical: editing them updates the linked files on disk,
