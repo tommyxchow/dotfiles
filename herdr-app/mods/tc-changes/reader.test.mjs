@@ -358,10 +358,12 @@ test("a file that can't be read isn't said to be unchanged", () => {
 
 // Herdr's script engine ignores these options, so a date made with them would differ there.
 test("dates are written without the engine's own formatting", () => {
-  assert.doesNotMatch(
-    readFileSync(new URL("./reader.js", import.meta.url), "utf8").replace(/^\/\/.*$/gm, ""),
-    /toLocale|Intl/,
-  );
+  for (const file of ["./reader-view.js", "../../shared/format.js"])
+    assert.doesNotMatch(
+      readFileSync(new URL(file, import.meta.url), "utf8").replace(/^\/\/.*$/gm, ""),
+      /toLocale|Intl/,
+      file,
+    );
 });
 
 test("matches run forward in both lists, and one item that moved far doesn't cost the rest", () => {
