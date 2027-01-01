@@ -55,7 +55,7 @@ import { table } from "./home-table.js";
 import { activity, commits, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
 import { HomeRings } from "./home-rings.js";
-import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
+import { LEAD, SECTION, alone, layoutOf } from "./home-style.js";
 import { hung } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
@@ -1132,12 +1132,7 @@ export class HomePage {
           })
           .filter(Boolean);
     const column = (parts, width, id = "home-main") =>
-      v_flex()
-        .id(id)
-        .w(width)
-        .flex_none()
-        .gap(at.short ? SECTION_SHORT : SECTION)
-        .children(parts);
+      v_flex().id(id).w(width).flex_none().gap(SECTION).children(parts);
     // A shorter first draw would clamp either scroll. Bring a saved position back all at once.
     if (this.headFirst) {
       this.headFirst = false;
@@ -1176,7 +1171,7 @@ export class HomePage {
     } else this.rings.spots.delete(asked.name);
     this.rings.at = {
       top: view.top,
-      gap: at.short ? SECTION_SHORT : SECTION,
+      gap: SECTION,
       height: view.height,
       from: () => this.scrolls.get(HOME).offset().y,
       parts: drawn.map(({ name }) => name),
@@ -1220,7 +1215,7 @@ export class HomePage {
             div()
               .pl(halfGap)
               .pt(view.top + 4)
-              .pb(64)
+              .pb(distance.page)
               .children(side),
           ),
       };
@@ -1769,7 +1764,7 @@ export class HomePage {
                   )
                   .pl(at.left)
                   .pt(top)
-                  .pb(64)
+                  .pb(distance.page)
                   .on_mouse_move((_e, cx) => this.holdRows(cx, id))
                   .on_hover((over, cx) => (over ? this.holdRows(cx, id) : this.freeRows(cx, id)))
                   .child(main),

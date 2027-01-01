@@ -9,7 +9,7 @@ import { dayOf } from "./shared/activity.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, dayFrom, daysAgo } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, textStyle } from "./shared/look.js";
+import { ICON, TEXT, lookOf, textStyle, distance } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";
 import { programMark } from "./shared/program-mark.js";
@@ -329,12 +329,12 @@ function lineOf(t, one, { at, strength, ci, left, names, isNarrow, view, scope }
 const quietLine = (t, quiet, scope) =>
   h_flex()
     .flex_wrap()
-    .gap_x(5)
+    .gap_x(distance.near)
     .py(LINE_PAD)
     .text_color(t.muted)
     .child(
       div()
-        .mr(GAP - 5)
+        .mr(GAP - distance.near)
         .text_color(t.dim)
         .child("Nothing today"),
     )
@@ -349,8 +349,8 @@ const quietLine = (t, quiet, scope) =>
               .id(id)
               .min_w(0)
               .truncate()
-              .px(4)
-              .mx(-4)
+              .px(distance.near)
+              .mx(-distance.near)
               .rounded(lookOf(t).corner)
               .when(Boolean(matches(one, scope)), (e) => e.bg(t.selected).text_color(t.foreground))
               .when(Boolean(go), (e) =>

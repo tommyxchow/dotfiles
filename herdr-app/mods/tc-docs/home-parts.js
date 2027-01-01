@@ -6,7 +6,7 @@ import { shortButton, textButton, tickBox } from "./shared/buttons.js";
 import { NEW, changedDot, unreadDot as dot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ICON, ROW, TEXT, lookOf, textStyle, distance } from "./shared/look.js";
 import { lights, lit } from "./shared/motion.js";
 import { openMenu } from "./shared/open-menu.js";
 import { inRepo, projectOf, showOnly } from "./shared/projects.js";
@@ -49,7 +49,7 @@ export const PROJECT_PAD = 6;
 export const byProjectPx = () => textPx(BY_PROJECT, TEXT) + 14 + 6 + 2 * PROJECT_PAD;
 export const projectButton = (t, view) =>
   shortButton(t, "agents-by-project", 26, { pad: PROJECT_PAD })
-    .gap(6)
+    .gap(distance.icon)
     .text_size(TEXT)
     .whitespace_nowrap()
     .on_click((_e, cx) => view.toggleProjects(cx))
@@ -132,7 +132,7 @@ export function heading(t, id, name, many = null, more = null, says = null) {
     .when(Boolean(more), (e) => e.mx(-REACH).px(REACH))
     .child(
       lead
-        .gap(8)
+        .gap(distance.next)
         .map((e) => (typeof many === "string" ? e.min_w(0) : e.flex_none()))
         .items_center()
         .children(words),
@@ -164,7 +164,7 @@ export function groupHeading(t, { id, agents, name = null, total = agents.length
       .id(`group-${id}`)
       .w_full()
       .h(20)
-      .gap(8)
+      .gap(distance.next)
       .items_center()
       .text_color(t.dim)
       .child(
@@ -183,13 +183,14 @@ export function groupHeading(t, { id, agents, name = null, total = agents.length
     .w_full()
     .h(20)
     .flex_none()
-    .gap(8)
+    .gap(distance.next)
     .items_center()
     .child(div().map(textStyle.group).text_color(headColor(t, id)).child(stateName(id)))
     .text_color(t.dim)
     .child(figures(total, TEXT));
 }
-export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
+export const section = (id, ...children) =>
+  v_flex().id(`section-${id}`).w_full().flex_none().gap(distance.next).children(children);
 
 // What's under a heading, in lines 20 high with `pad` over and under each. The first line sits as far under every heading, and the
 // room a row keeps for its highlight adds nothing to the gap before the next section.
@@ -202,7 +203,8 @@ export const rows = (pad, ...children) =>
 // A list's row: one line of words, with what's quieter at its end.
 export const LINE = 28,
   LINE_PAD = 4;
-export const line = (t, id, onClick) => pressable(t, id, h_flex().h(LINE).flex_none().gap(10).items_center(), onClick);
+export const line = (t, id, onClick) =>
+  pressable(t, id, h_flex().h(LINE).flex_none().gap(distance.next).items_center(), onClick);
 // Words in lines of one height.
 export const WORDS = 20;
 export const spreadOut = (lines) =>
@@ -222,7 +224,7 @@ export const placeIn = (t, entry, usual) => {
   },
   placePx = (entry, usual) => {
     const place = inRepo(entry, false, usual);
-    return place ? textPx(place, TEXT) + 10 : 0;
+    return place ? textPx(place, TEXT) + distance.next : 0;
   };
 // Something to press as wide as its section.
 export const pressable = (t, id, el, onClick) =>

@@ -6,7 +6,7 @@ import { kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/open-page.js";
 import { day, daysAgo } from "./shared/format.js";
 import { drawnPx, linesOf, wide } from "./shared/lines.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, distance } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { fixPx, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -43,7 +43,7 @@ export function wrong(view) {
     const at = day(entry.at),
       failure = failureIn(entry, view.crew.all.find(({ name }) => name === entry.by)?.address),
       has = failure && whoHas(failure),
-      free = room - WORDS_AT - wide(at, TEXT) - 10 - placePx(entry),
+      free = room - WORDS_AT - wide(at, TEXT) - distance.next - placePx(entry),
       { first: lines, cut } = linesOf(entry.title, "", TEXT, free, 2);
     sizes.push({
       mark: true,
@@ -102,7 +102,7 @@ const withFix = (t, id, row, failure) =>
     .child(
       h_flex()
         .pl(WORDS_AT)
-        .gap(8)
+        .gap(distance.next)
         .items_center()
         .child(
           h_flex()

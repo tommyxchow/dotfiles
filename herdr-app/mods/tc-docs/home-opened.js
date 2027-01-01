@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { openDoc } from "./shared/open-page.js";
 import { WORK } from "./shared/home-data.js";
-import { ICON, lookOf, nested } from "./shared/look.js";
+import { ICON, lookOf, nested, distance } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";
 import { quiets, told } from "./shared/tell.js";
 import { opened, stateColor, stateMark } from "./shared/work-states.js";
@@ -50,14 +50,14 @@ function jobs(t, { jobs: all }, tall, now) {
   return v_flex()
     .size_full()
     .px(LOOK_X)
-    .py(6)
+    .py(distance.ends)
     .children(
       rows.map((job) =>
         v_flex()
           .child(
             h_flex()
               .h(JOB_H)
-              .gap(8)
+              .gap(distance.next)
               .items_center()
               .child(
                 h_flex()

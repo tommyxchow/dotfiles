@@ -25,7 +25,7 @@ import { shownStatus } from "./shared/waiting.js";
 import { pressPull } from "./shared/open-pull.js";
 import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
-import { ROW, TEXT, lookOf, seenOver } from "./shared/look.js";
+import { ROW, TEXT, lookOf, seenOver, distance } from "./shared/look.js";
 import { askIn, here, placeOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import {
@@ -449,8 +449,8 @@ export function oneOf(
     next = (time) =>
       ask.startsNext
         ? textButton(key, "Starts next", t, move, null, true)
-            .px(4)
-            .mx(-4)
+            .px(distance.near)
+            .mx(-distance.near)
             .h(LINE)
             .relative()
             .map(tipOn(t, key, label))
@@ -573,13 +573,13 @@ export function oneOf(
       line = h_flex().id(`${id}-taken`).w_full().items_center();
     return v_flex()
       .pt(BUTTONS_GAP)
-      .pb(4)
+      .pb(distance.near)
       .children(
         card
           ? [
               line.py((ROW - LINE) / 2).child(says.line_height(`${LINE}px`)),
               ...typed,
-              h_flex().h(ROW).mt(4).justify_end().children(undoes),
+              h_flex().h(ROW).mt(distance.near).justify_end().children(undoes),
             ]
           : [line.h(ROW).gap(BUTTONS_GAP).child(says.truncate()).children(undoes), ...typed],
       );
@@ -591,7 +591,7 @@ export function oneOf(
       .flex_wrap()
       .gap(BUTTONS_GAP)
       .pt(BUTTONS_GAP)
-      .pb(4)
+      .pb(distance.near)
       .children((open ? does : does.slice(0, 1)).map((one, i) => asButton(one, i > 0)))
       .children(
         // It goes only from its box, which a press on the row opens.
@@ -617,7 +617,7 @@ export function oneOf(
     hangs(h_flex())
       .flex_wrap()
       .gap(card ? 0 : BUTTONS_GAP)
-      .pb(4)
+      .pb(distance.near)
       .children(
         [...settles, session]
           .filter((one) => one && !(isOn && one === did))
@@ -634,8 +634,8 @@ export function oneOf(
         mark: LETTER.box,
       })
       .max_w(READS)
-      .mt(4)
-      .mb(4);
+      .mt(distance.near)
+      .mb(distance.near);
   const written = () => {
     const { note } = ask,
       said = [
@@ -795,7 +795,7 @@ export function oneOf(
     todos = todo.paragraphs.flat();
   // On one that needs you what's asked of you is first, and your own words are under its buttons, or opening it would push down the one you're
   // about to press.
-  const over = () => (isYours ? [v_flex().pt(4).child(whose())] : []);
+  const over = () => (isYours ? [v_flex().pt(distance.near).child(whose())] : []);
   const inside = () => {
     if (isYours)
       return [
@@ -819,12 +819,12 @@ export function oneOf(
         ? pairOf(t, `${id}-pair`, both, sides, words)
         : shown.length > 0 && peek(t, `${id}-picture`, picture, found);
     return [
-      v_flex().pt(6).child(yours()),
+      v_flex().pt(distance.ends).child(yours()),
       h_flex()
         .items_start()
         .gap(BESIDE)
         .pt(APART)
-        .pb(4)
+        .pb(distance.near)
         .child(
           v_flex()
             .flex_1()
@@ -832,7 +832,7 @@ export function oneOf(
             .child(whose(room))
             .children(more ? came(Math.min(READS, room)) : linesOf({ paragraphs: wordsIn(reply.quiet, room) }, t.muted))
             .children(written())
-            .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
+            .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(distance.blocks).child(see)))
             .when(all.length > 0, (e) =>
               e.child(
                 hangs(h_flex())
@@ -865,7 +865,7 @@ export function oneOf(
       noteBox(),
       v_flex()
         .pt(APART - 8) // Its buttons have room of their own under them.
-        .pb(8)
+        .pb(distance.next)
         .child(yours()),
     ],
     todos,

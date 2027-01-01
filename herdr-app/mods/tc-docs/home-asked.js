@@ -19,7 +19,7 @@ import { clock, day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/session-name.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
-import { LEAD_TALL, ROW, TEXT, lookOf, textStyle, FADE } from "./shared/look.js";
+import { LEAD_TALL, ROW, TEXT, lookOf, textStyle, FADE, distance } from "./shared/look.js";
 import { foldArrow, putOut, shy, windowTall } from "./shared/motion.js";
 import { AFTER_MS, undoEnds } from "./shared/undo-time.js";
 import { headColor, stateMark } from "./shared/work-states.js";
@@ -546,7 +546,7 @@ function drawn(whole, view, cx, rows = null) {
       when = isTimed ? clock(ask.asked) : edgeOf(ask, place, isNews),
       // The dot lives in the space before the time. Reading it mustn't rewrap the title.
       last = textPx(ask.startsNext ? "Starts next" : when, TEXT) + NEW + 6,
-      atEdge = last + 10 + (hasPx ? hasPx + 8 : 0),
+      atEdge = last + distance.next + (hasPx ? hasPx + 8 : 0),
       // A small one that's shut says what came of it after its title, where that has a line to itself.
       came =
         !isTimed && isQuiet(ask) && !isOpen && wordLines(ask.title, LEAD, words - atEdge, WHOLE).length === 1
@@ -628,7 +628,7 @@ function drawn(whole, view, cx, rows = null) {
       .id(`${id}-when`)
       .map(tipOn(t, `${id}-when`, timesOf(ask, view, facts), { within: id }))
       .w(last)
-      .gap(6)
+      .gap(distance.icon)
       .items_center()
       .justify_end()
       .children(isNew ? [unreadDot(t, id)] : [])
@@ -689,13 +689,13 @@ function drawn(whole, view, cx, rows = null) {
               .child(
                 h_flex()
                   .items_start()
-                  .gap(10)
+                  .gap(distance.next)
                   .child(
                     came
                       ? h_flex()
                           .flex_1()
                           .min_w(0)
-                          .gap(10)
+                          .gap(distance.next)
                           .child(title[0].flex_none())
                           .child(
                             div()
@@ -716,7 +716,7 @@ function drawn(whole, view, cx, rows = null) {
                     h_flex()
                       .h(LINE)
                       .flex_none()
-                      .gap(8)
+                      .gap(distance.next)
                       .items_center()
                       .text_color(t.dim)
                       .children(tail)
@@ -774,7 +774,7 @@ function drawn(whole, view, cx, rows = null) {
         id,
         h_flex()
           .h(LINE + 2 * PAD)
-          .gap(8)
+          .gap(distance.next)
           .items_center(),
         () => openActivity(`shipped/${ship.id}`),
       )
@@ -814,7 +814,7 @@ function drawn(whole, view, cx, rows = null) {
       now = Date.now(),
       when = daysAgo(went, now) < 7 ? "" : day(went, { now }); // Its day is over it, but for those from before a week.
     sizes.push({
-      lines: [Math.min(words, drawnPx(title, LEAD) + 10 + drawnPx(names, TEXT))],
+      lines: [Math.min(words, drawnPx(title, LEAD) + distance.next + drawnPx(names, TEXT))],
       titles: 1,
       end: drawnPx(when, TEXT),
       up: PAD,
@@ -847,11 +847,11 @@ function drawn(whole, view, cx, rows = null) {
           h_flex()
             .flex_1()
             .min_w(0)
-            .gap(10)
+            .gap(distance.next)
             .child(div().flex_none().text_size(LEAD).line_height(LEAD_TALL).text_color(t.muted).child(title))
             .children(isOpen ? [] : [div().min_w(0).truncate().text_color(t.dim).child(names)]),
         )
-        .children(when ? [div().pl(10).flex_none().text_color(t.dim).child(when)] : []),
+        .children(when ? [div().pl(distance.next).flex_none().text_color(t.dim).child(when)] : []),
       ...t.motion.folded(name, isOpen, () => small.flatMap((ask) => row(ask))),
     ];
   };
@@ -963,7 +963,7 @@ function drawn(whole, view, cx, rows = null) {
                 h_flex()
                   .flex_1()
                   .min_w(0)
-                  .gap(8)
+                  .gap(distance.next)
                   .items_center()
                   .child(
                     div()
@@ -982,7 +982,7 @@ function drawn(whole, view, cx, rows = null) {
               .child(
                 h_flex()
                   .flex_none()
-                  .gap(8)
+                  .gap(distance.next)
                   .items_center()
                   .text_color(t.dim)
                   .children(side ? [besides(side)] : [])

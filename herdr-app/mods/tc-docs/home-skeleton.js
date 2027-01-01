@@ -4,20 +4,20 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, settings } from "herdr";
-import { ROW, TEXT, lookOf, typeSize } from "./shared/look.js";
+import { ROW, TEXT, lookOf, typeSize, distance } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { OVER, ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { boardBars } from "./home-board.js";
 import { clock } from "./home-today.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
-import { ASK, DAY, HEAD_LINE, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
+import { ASK, DAY, HEAD_LINE, LEAD, SECTION } from "./home-style.js";
 
 const MARK = 14,
   KEPT = "home.shapes",
   PANES = 4, // How many sizes of a pane it's kept for, the latest first: how the words wrap and how many rows show go by that.
   CARD = 44, // One that's shut, as home-needs.js has it, and the gap under each and over the first.
-  CARD_GAP = 8,
-  CARDS_GAP = 10,
+  CARD_GAP = distance.next,
+  CARDS_GAP = distance.blocks,
   HEAD = ROW + 8, // A heading, and the space under it.
   LATE_BY = 100, // Herdr can start a fade late on a busy computer.
   TURNS_MOST = 2000, // How long bars wait for every part to have its turn once what they stand for was read.
@@ -28,7 +28,7 @@ const MARK = 14,
 // below the row, { wide, button }, with the size of the button at its end or null.
 const rowOf = (
   t,
-  { inset = 0, mark, gap = 10, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null },
+  { inset = 0, mark, gap = distance.next, lines, titles = 1, end = 0, up, low = up, size = TEXT, under = null },
   i,
 ) =>
   fainter(h_flex(), i)
@@ -54,7 +54,7 @@ const rowOf = (
           lines.map((wide, n) =>
             h_flex()
               .h(WORDS)
-              .gap(10)
+              .gap(distance.next)
               .justify_between()
               .child(bar(t, wide, n < titles ? size : TEXT, WORDS))
               .when(!n && end > 0, (e) => e.child(bar(t, end, TEXT, WORDS).flex_none())),
@@ -65,7 +65,7 @@ const rowOf = (
             h_flex()
               .mt(low)
               .mb(-low)
-              .gap(8)
+              .gap(distance.next)
               .items_center()
               .child(
                 h_flex()
@@ -97,13 +97,13 @@ const headed = (t, { px, rows: [top] }) => {
       .flex_none()
       .rounded(box)
       .bg(card)
-      .pl(33)
+      .pl(33) // Where a card's words start.
       .pt((CARD - WORDS) / 2)
       .child(bar(t, width, ASK, WORDS));
   return v_flex()
     .child(
       h_flex()
-        .gap(18)
+        .gap(distance.groups)
         .items_center()
         .child(bar(t, wide, size, high))
         .when(beside > 0, (e) =>
@@ -287,7 +287,7 @@ export class HomeSkeleton {
     if (pane === this.pane) return;
     this.tick();
     this.pane = pane;
-    this.gap = short ? SECTION_SHORT : SECTION;
+    this.gap = SECTION;
     this.held.clear();
     const all = keptPanes(),
       far = ([at]) => {

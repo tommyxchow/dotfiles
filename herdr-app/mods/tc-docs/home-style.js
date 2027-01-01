@@ -4,7 +4,7 @@
 
 import { bodyOf } from "./shared/figure.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, mix, typeSize } from "./shared/look.js";
+import { TEXT, distance, mix, typeSize } from "./shared/look.js";
 
 // The page's text sizes over the shared 13: the headline, and what a card asks. `SMALL` is under a chart.
 // The room a list keeps for when, which is that of the widest a time gets within a week, whatever each row has there. So a dot or a name before it
@@ -29,8 +29,7 @@ const SHORT = 560;
 // charts in sight.
 export const TALL = 1400;
 // Between two sections.
-export const SECTION = 32,
-  SECTION_SHORT = 24;
+export const SECTION = distance.sections;
 // How many rows Home's lists have before the rest are a press away, on a short page, a usual one and a tall one. A tall
 // window has the room to read down, and on a usual one the last list still starts in sight.
 //   asks: the questions listed inside the docs that need you, all of them together.
@@ -82,10 +81,10 @@ export function layoutOf(width, height) {
 export const alone = (at) => (at.two ? { ...at, main: at.main + at.gap + at.side, two: false } : at);
 
 // How far a pressed row's highlight reaches past the words it lines up.
-export const REACH = 8;
+export const REACH = distance.side;
 // Marks start on the heading's own edge, and every line of words beside them on one edge of its own. In the margin they looked out of place (12/29).
 export const ASK_MARK = 14,
-  ASK_WORDS = ASK_MARK + 8;
+  ASK_WORDS = ASK_MARK + distance.next;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13,
   CARD_Y = 10,

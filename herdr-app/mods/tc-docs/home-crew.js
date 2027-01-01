@@ -2,6 +2,7 @@
 // under its name, and the way to the Agents page, which has every one in a table (home-table.js). Resting on one opens
 // the sidebar's own card with the rest (home-opened.js).
 
+import { distance } from "./shared/look.js";
 import { h_flex } from "gpui-base";
 import { laterThan } from "./shared/home-data.js";
 import { drawnPx } from "./shared/lines.js";
@@ -92,7 +93,7 @@ export function agents(t, view) {
     "agents",
     h_flex()
       .items_center()
-      .gap(12)
+      .gap(distance.blocks)
       .child(
         heading(t, "agents", "Agents", says, {
           says: empty ? "Open Agents" : "See all",

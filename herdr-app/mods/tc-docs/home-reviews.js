@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { hung, textButton } from "./shared/buttons.js";
-import { LEAD_TALL, ROW, textStyle } from "./shared/look.js";
+import { LEAD_TALL, ROW, textStyle, distance } from "./shared/look.js";
 import {
   NOTICE_ICON,
   REVIEWS,
@@ -47,7 +47,7 @@ function drawn(t, { list, githubNotice, signOut, at, cards, clicks }) {
           h_flex()
             .flex_1()
             .min_w(0)
-            .gap(12)
+            .gap(distance.blocks)
             .items_baseline()
             .child(
               div()
@@ -103,7 +103,7 @@ function drawn(t, { list, githubNotice, signOut, at, cards, clicks }) {
               null,
               true,
             ),
-          ).mb(-4),
+          ).mb(-distance.near),
         ),
     ),
   );

@@ -12,7 +12,7 @@ import { tipOn } from "./shared/tip.js";
 import { thousands } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
 import { CardParts } from "./shared/hover-card.js";
-import { TEXT, textStyle } from "./shared/look.js";
+import { TEXT, textStyle, distance } from "./shared/look.js";
 import { NO_FILL } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { WEEKS, cardOf, countOf, shadesOf, weeksOf } from "./home-grid.js";
@@ -59,7 +59,7 @@ export function activity(view) {
         ...lines.map(({ row, time, says }, i) => {
           const id = `activity-${row.key}`;
           return entryLine(t, id, row, { says, time, last: i === lines.length - 1, open: openActivity })
-            .mx(-8)
+            .mx(-distance.side)
             .map(tipOn(t, id, row.title || row.entry.title, { cut: TEXT }));
         }),
       ),
@@ -102,12 +102,12 @@ const dayCard = (t, { title, says, rows }) =>
     body: [
       rows.length > 0 &&
         v_flex()
-          .gap(2)
+          .gap(distance.set)
           .children(
             rows.map(([name, n]) =>
               h_flex()
                 .items_start()
-                .gap(12)
+                .gap(distance.blocks)
                 .child(div().flex_1().min_w(0).child(name))
                 .child(div().flex_none().text_color(t.muted).child(figures(n, TEXT))),
             ),

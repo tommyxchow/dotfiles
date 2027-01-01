@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { isTwice, textButton } from "./shared/buttons.js";
 import { freshIdea } from "./shared/ideas.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, distance } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { LINE, LINE_PAD, WORDS, heading, rows as listed, section } from "./home-parts.js";
 import { LEAD } from "./home-style.js";
@@ -60,7 +60,7 @@ export function ideas(view) {
       return (
         h_flex()
           .items_start()
-          .gap(4)
+          .gap(distance.near)
           .text_size(TEXT)
           .text_color(t.muted)
           // Its last word ends where the column does, and only its highlight reaches past that.
@@ -71,9 +71,9 @@ export function ideas(view) {
               .min_w(0)
               .flex_1()
               .flex_wrap()
-              .gap_x(10)
+              .gap_x(distance.next)
               .py((LINE - WORDS) / 2)
-              .mr(8)
+              .mr(distance.next)
               .text_size(LEAD)
               .line_height(`${WORDS}px`)
               // Why it's worth it goes under the idea where there's no room for all of it beside it, and only then is any of it cut.

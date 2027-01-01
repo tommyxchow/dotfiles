@@ -18,7 +18,7 @@ import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle, headlineLine } from "./shared/look.js";
+import { LEAD_TALL, ICON, TEXT, dress, lookOf, mix, textStyle, headlineLine, distance } from "./shared/look.js";
 import { LEAVE_GAP, leaveControl, leaveFor, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -206,7 +206,7 @@ function asksTable(t, name, item, { list, most }, room, counts) {
   const row = () => h_flex().items_center();
   return v_flex()
     .id(`${name}-asks`)
-    .pt(8)
+    .pt(distance.next)
     .when(picks, (e) =>
       e.child(
         row()
@@ -226,8 +226,8 @@ function asksTable(t, name, item, { list, most }, room, counts) {
         const id = `${name}-ask-${q.id}`;
         return lit(t, id, row(), { color: `${t.foreground}0c`, press: `${t.foreground}14` })
           .h(ASK_ROW)
-          .mx(-6)
-          .px(6)
+          .mx(-distance.ends)
+          .px(distance.ends)
           .cursor_pointer()
           .on_click((_e, cx) => go(q.id)(cx))
           .map(
@@ -272,7 +272,7 @@ function asksTable(t, name, item, { list, most }, room, counts) {
     );
 }
 
-const ACTS_GAP = 12;
+const ACTS_GAP = distance.blocks;
 // The gap between the headline and what stands beside it.
 const HEAD_GAP = 18;
 const ENDS_FROM = 260; // With less room than this a closed card says only its question, or neither can be read. The rest is on hover and once it's open.
@@ -346,7 +346,7 @@ function card(
     typed = open ? typing.boxFor(item.key) : null, // The box for your own words.
     red = (part) => mix(t.background, t.needs, part),
     narrow = room < BESIDE_AT,
-    words = room - 2 * CARD_X - 2 - MARK_PX - 12;
+    words = room - 2 * CARD_X - 2 - MARK_PX - distance.blocks;
   const drawn = answer && open && !done && typing.drew(item, answer, Boolean(typed));
   const told = item.pick ? item : still, // What's recommended, where that's one thing.
     toldSays = told?.pick ? `${advised(told)}: ${sentence(told)}` : "";
@@ -396,7 +396,7 @@ function card(
     .child(
       h_flex()
         .w(open ? words : words - endPx - ARROW)
-        .gap(6)
+        .gap(distance.icon)
         .children(own ? icon("") : [])
         .child(
           div()
@@ -422,7 +422,7 @@ function card(
           .flex_1()
           .min_w(0)
           .pl(ENDS_GAP)
-          .gap(8)
+          .gap(distance.next)
           .justify_end()
           .when(Boolean(failed), (e) => e.child(div().min_w(0).truncate().text_color(t.error_words).child(failed)))
           .when(ends && Boolean(best), (e) =>
@@ -440,7 +440,7 @@ function card(
                 .child(div().min_w(0).truncate().text_color(t.muted).child(who)),
             ),
           )
-          .child(svg("mods/tc-docs/chevron-right.svg").size(ICON).flex_none().ml(4).text_color(t.dim)),
+          .child(svg("mods/tc-docs/chevron-right.svg").size(ICON).flex_none().ml(distance.near).text_color(t.dim)),
       ),
     );
 
@@ -484,7 +484,7 @@ function card(
     h_flex()
       .id(`${name}-from`)
       .h(20)
-      .gap(10)
+      .gap(distance.next)
       .items_center()
       .text_color(t.dim)
       .children(
@@ -521,8 +521,8 @@ function card(
       .gap(ACTS_GAP)
       .items_center()
       .id(`${name}-acts`)
-      .pt(10)
-      .pb(3)
+      .pt(distance.blocks)
+      .pb(3) // With the card's own, as much under the button as over it.
       .child(
         actionButton(
           t,
@@ -592,7 +592,9 @@ function card(
             .child(toldSays),
         ]
       : []),
-    ...(holding && !after ? [h_flex().id(`${name}-holds`).h(20).gap(10).text_color(t.dim).children(has())] : []),
+    ...(holding && !after
+      ? [h_flex().id(`${name}-holds`).h(20).gap(distance.next).text_color(t.dim).children(has())]
+      : []),
     ...(listed ? [asksTable(t, name, item, still, words, counts)] : []),
     ...over().map((el) => el.mt(8).mb(4)), // Further from the choices than they are from each other.
     ...(answer
@@ -616,8 +618,8 @@ function card(
               redraw: typing.redraw,
             },
           )
-            .pt(8)
-            .pb(3),
+            .pt(distance.next)
+            .pb(3), // With the card's own, as much under them as over them.
         ]
       : []),
     // One you answer here has its button in the field or beside the choice, and a press on the card still opens its doc.
@@ -635,7 +637,7 @@ function card(
       .w_full()
       .px(CARD_X)
       .py(tight ? CARD_Y_SHORT : CARD_Y)
-      .gap(12)
+      .gap(distance.blocks)
       .items_start()
       .rounded(box)
       .border_1()
@@ -742,7 +744,7 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
       .id(PICKS)
       .ml(-REACH)
       .mr(-REACH)
-      .pt(8)
+      .pt(distance.next)
       .children(
         motion.underLines(
           rows.map(({ item: { key, pick, many, under }, open }) => ({
@@ -958,7 +960,7 @@ export function needs(t, view, cx) {
     .flex_none()
     .child(
       v_flex()
-        .gap(4)
+        .gap(distance.near)
         .child(
           h_flex()
             .min_h(Math.round(headline * 1.2))
@@ -1008,12 +1010,12 @@ export function needs(t, view, cx) {
         .when(under === "older", (e) =>
           e.child(
             h_flex()
-              .pt(6)
+              .pt(distance.ends)
               .child(hung(textButton("older-docs", "Open Docs", t, () => openList(), null, true))),
           ),
         ),
     )
-    .child(motion.room(LEAVING, short ? 6 : 10))
+    .child(motion.room(LEAVING, short ? distance.next : distance.blocks))
     .children(
       cards.flatMap(({ item, open, done }) =>
         motion.folded(
@@ -1042,8 +1044,8 @@ export function needs(t, view, cx) {
           .id("needs-under")
           .flex_wrap()
           .ml(-REACH) // Each line of it starts under the headline, and not only the first.
-          .pt(8)
-          .mb(-4)
+          .pt(distance.next)
+          .mb(-distance.near)
           .when(more !== null, (row) =>
             row.child(
               div()

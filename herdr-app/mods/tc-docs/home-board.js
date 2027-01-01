@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
-import { ROW, TEXT, lookOf } from "./shared/look.js";
+import { ROW, TEXT, lookOf, distance } from "./shared/look.js";
 import { bar, block, fainter } from "./shared/skeleton.js";
 import { tipOn } from "./shared/tip.js";
 import { requestsAs } from "./asked-board.js";
@@ -80,7 +80,7 @@ export function askedHeading(t, view, { name = NAME, many = null, says = SAYS, l
       .children(isBeside ? [change.flex_none()] : []);
   if (isBeside && !isUnder) return first;
   return v_flex()
-    .gap(4)
+    .gap(distance.near)
     .child(first)
     .children(isBeside ? [] : [h_flex().justify_end().child(change)])
     .children(isUnder ? [h_flex().child(tools.draw(room))] : []);
@@ -117,7 +117,7 @@ export function board(t, view, cx) {
       askedHeading(t, view, { name: live.name, says: null }),
       h_flex()
         .items_center()
-        .gap(8)
+        .gap(distance.next)
         .child(
           v_flex()
             .flex_1()
@@ -157,7 +157,7 @@ export function board(t, view, cx) {
       arrows = (t) => {
         strip.ends = `${strip.atStart} ${strip.atEnd}`;
         return h_flex()
-          .gap(2)
+          .gap(distance.set)
           .children(
             [
               ["left", "Earlier columns", -1, !strip.atStart],
@@ -232,8 +232,8 @@ export const boardBars = (t, { rows = [] }) =>
                 .bg(lookOf(t).lane.card)
                 .child(
                   div()
-                    .px(12)
-                    .pt(10)
+                    .px(12) // Where a card on the board has its words.
+                    .pt(10) // The same, from its top.
                     .child(bar(t, Math.round(each * 0.6), LEAD, WORDS)),
                 ),
             ),

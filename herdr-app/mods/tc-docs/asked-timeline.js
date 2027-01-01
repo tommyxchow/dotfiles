@@ -9,7 +9,7 @@ import { h_flex, v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { daysAgo, longDay } from "./shared/format.js";
 import { figures } from "./shared/figures.js";
-import { TEXT, textStyle } from "./shared/look.js";
+import { TEXT, textStyle, distance } from "./shared/look.js";
 
 const FIRST = 25,
   STEP = 50;
@@ -75,7 +75,7 @@ export const dayHead = (t, { at, many }, tall, now = Date.now(), id = `asked-on-
     .id(id)
     .h(tall)
     .flex_none()
-    .gap(8)
+    .gap(distance.next)
     .items_center()
     .child(div().map(textStyle.group).text_color(t.foreground).child(nameOf(at, now)))
     .child(div().text_color(t.dim).child(figures(many, TEXT)));

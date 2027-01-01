@@ -26,7 +26,7 @@ import { figures } from "./shared/figures.js";
 import { PICTURE } from "./shared/request-pictures.js";
 import { linkTip } from "./shared/link-says.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, nested, onLane, textStyle } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, nested, onLane, textStyle, distance } from "./shared/look.js";
 import { FOLD_MS, afterScroll, isStill, lit, more, putOut } from "./shared/motion.js";
 import { isWeb, openOut, outArrow } from "./shared/outward.js";
 import { Glide, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
@@ -265,15 +265,15 @@ function insideOf(card, id, { t, words }) {
     ...(picture && found !== null && words >= PEEK
       ? [
           h_flex()
-            .pt(12)
+            .pt(distance.blocks)
             .child(peek(t, `${id}-picture`, picture, found)),
         ]
       : []),
     ...(isWeb(link)
       ? [
           h_flex()
-            .pt(12)
-            .pb(4)
+            .pt(distance.blocks)
+            .pb(distance.near)
             .child(textButton(`${id}-go`, "Open", t, (cx) => openOut(link, cx)).child(outArrow(t))),
         ]
       : []),
@@ -368,7 +368,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     symbol
       ? h_flex()
           .items_center()
-          .gap(6)
+          .gap(distance.icon)
           .child(
             div()
               .w(RING)
@@ -378,7 +378,12 @@ function drawCard(t, card, its, { mark, each, board, view }) {
           .child(titleLine(line))
       : titleLine(line);
   const short = () =>
-    h_flex().h(SPOTS.note).gap(6).items_center().text_color(t.muted).child(div().min_w(0).truncate().child(note));
+    h_flex()
+      .h(SPOTS.note)
+      .gap(distance.icon)
+      .items_center()
+      .text_color(t.muted)
+      .child(div().min_w(0).truncate().child(note));
   const time = () =>
     h_flex()
       .flex_none()
@@ -451,7 +456,12 @@ function drawCard(t, card, its, { mark, each, board, view }) {
     .children(
       first.map((line, i) =>
         shares && i === first.length - 1
-          ? h_flex().h(SPOTS.line).gap(6).items_center().child(title(line, i).flex_1().min_w(0)).children(corner())
+          ? h_flex()
+              .h(SPOTS.line)
+              .gap(distance.icon)
+              .items_center()
+              .child(title(line, i).flex_1().min_w(0))
+              .children(corner())
           : title(line, i),
       ),
     )
@@ -463,7 +473,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
           shows
             ? t.motion.folded(id, open, () => [
                 ...all.slice(titles).map((line, i) => title(line, titles + i)),
-                v_flex().pt(4).children(inside()),
+                v_flex().pt(distance.near).children(inside()),
               ])
             : note
               ? [short()]
@@ -477,7 +487,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
             h_flex()
               .h(foot)
               .mt(gap)
-              .gap(6)
+              .gap(distance.icon)
               .items_center()
               .text_color(t.dim)
               .child(
@@ -491,7 +501,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
                     hasPriority(card) && !shows // Open, it's in words.
                       ? [
                           h_flex()
-                            .mr(6)
+                            .mr(distance.icon)
                             .flex_none()
                             .child(priorityMark(t, id, card.priority, isOver)),
                         ]
@@ -509,7 +519,11 @@ function drawCard(t, card, its, { mark, each, board, view }) {
             h_flex()
               .items_start()
               .child(div().flex_1().min_w(0).child(does))
-              .children(hasFoot || gone ? [] : [h_flex().h(ROW).mt(8).gap(6).items_center().children(corner())]),
+              .children(
+                hasFoot || gone
+                  ? []
+                  : [h_flex().h(ROW).mt(distance.next).gap(distance.icon).items_center().children(corner())],
+              ),
           ]
         : [],
     )
@@ -893,7 +907,7 @@ function names(theme, all, { board, scroll }) {
       .w(each - PAD)
       .h(NAMES)
       .px(EDGE + PAD / 2)
-      .gap(8)
+      .gap(distance.next)
       .items_center()
       .when(down > 0, (e) => edge(e.bg(fill)))
       .children(

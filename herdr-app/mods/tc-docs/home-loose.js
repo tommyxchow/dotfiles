@@ -28,7 +28,7 @@ import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
 import { OUT_GAP, outArrow } from "./shared/outward.js";
-import { LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
+import { LEAD, SECTION } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since, finished }) {
@@ -227,7 +227,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
     .id("section-loose")
     .w_full()
     .flex_none()
-    .gap(at.short ? SECTION_SHORT : SECTION)
+    .gap(SECTION)
     .children(
       groups.map((group) =>
         section(

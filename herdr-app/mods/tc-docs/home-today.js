@@ -17,7 +17,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { CardParts } from "./shared/hover-card.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, textStyle, typeSize, SMALL_TALL, WORDS_TALL } from "./shared/look.js";
+import { ICON, TEXT, lookOf, textStyle, typeSize, SMALL_TALL, WORDS_TALL, distance } from "./shared/look.js";
 import { HOLD, pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { partOfDay } from "./shared/today-front.js";
@@ -71,8 +71,8 @@ const set = (words) => pretty(curly(words)).replace(/(\d) (?=\p{Ll})/gu, `$1${HO
 // How far the headline stands up toward the heading, so their two highlights are one pixel apart. Any more and both light up at once.
 const HEAD_UP = 7;
 function headed(t, title, side, go) {
-  return pressable(t, "today-headline", h_flex().items_start().gap(8), go)
-    .py(4)
+  return pressable(t, "today-headline", h_flex().items_start().gap(distance.next), go)
+    .py(distance.near)
     .mt(-HEAD_UP)
     .line_height(`${HEAD_LINE}px`)
     .child(
@@ -163,13 +163,13 @@ function hourCard(t, day, hour, now) {
       )
       .child(
         h_flex()
-          .gap(16)
+          .gap(distance.groups)
           .text_color(t.muted)
           .children(
             halves.map(({ had, usual, many, hue }) =>
               h_flex()
                 .items_center()
-                .gap(6)
+                .gap(distance.icon)
                 .child(markOf(t, hue))
                 .child(many(isAhead ? usual : had.length)),
             ),
@@ -178,10 +178,10 @@ function hourCard(t, day, hour, now) {
     body: listed.map(({ mark, asked, words }) =>
       h_flex()
         .items_start()
-        .gap(8)
+        .gap(distance.next)
         .child(
           div()
-            .mt(8)
+            .mt(8) // The middle of its first line.
             .child(mark ? markOf(t, mark) : div().size(MARK)),
         )
         .child(
@@ -323,7 +323,7 @@ const large = (words) =>
     .children(
       [...words.matchAll(/(\d+)([a-z]*)/g)].flatMap(([, n, unit], i) => [
         div()
-          .when(i > 0, (e) => e.ml(5))
+          .when(i > 0, (e) => e.ml(distance.near))
           .text_size(DAY.figure)
           .line_height(`${DAY.number}px`)
           .map(textStyle.emphasis)
@@ -372,7 +372,7 @@ const numbers = (t, shown, side, before) => {
               )
               .child(
                 h_flex()
-                  .gap(6)
+                  .gap(distance.icon)
                   .items_center()
                   .text_color(t.muted)
                   .children(half ? [markOf(t, half.hue)] : [])
