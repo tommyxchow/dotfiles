@@ -33,7 +33,16 @@ export const LIMITS = {
 const HERE = 75,
   HERE_FILE = fileURLToPath(import.meta.url);
 
-class RunHere extends Error {}
+// `next` is what to do instead. Running them all on this computer takes about 40% of it for four minutes, so that's only for where
+// GitHub stays out of reach.
+const SOON = () => "Run the test files you touched with node --test, and try this again in a few minutes",
+  HERE_ONLY = (what) => `To run them on this computer: .github/linux-tests.sh here ${what}`;
+class NotOnGitHub extends Error {
+  constructor(message, next = SOON) {
+    super(message);
+    this.next = next;
+  }
+}
 
 export async function githubTests(
   what,
@@ -60,7 +69,7 @@ export async function githubTests(
     });
     if (before && answer.status === 304) return before.said;
     if (!answer.ok && answer.headers.get("x-ratelimit-remaining") === "0")
-      throw new RunHere(
+      throw new NotOnGitHub(
         `GitHub takes no more requests from this account until ${clock(answer.headers.get("x-ratelimit-reset"))}`,
       );
     if (!answer.ok) throw Object.assign(new Error(`GitHub said ${answer.status}`), { status: answer.status });
@@ -87,7 +96,7 @@ export async function githubTests(
 
   try {
     if (!PUBLIC.test((await git("remote", "get-url", "--push", "origin").catch(() => "")).trim()))
-      throw new RunHere("origin doesn't point to the public repo at a known address");
+      throw new NotOnGitHub("origin doesn't point to the public repo at a known address", HERE_ONLY);
     const [sha, top] = (await git("rev-parse", "HEAD", "--show-toplevel")).trim().split(/\r?\n/),
       short = sha.slice(0, 7);
     // At the same time, since starting a program takes half a second on a full PC. Nothing is sent before all of them are through.
@@ -98,7 +107,7 @@ export async function githubTests(
         async (its) => {
           key = its;
           // Told of after what the leak check found, which counts for more.
-          return { refused: await inLine(ask, limits).catch((error) => (error instanceof RunHere ? error : null)) };
+          return { refused: await inLine(ask, limits).catch((error) => (error instanceof NotOnGitHub ? error : null)) };
         },
         () => null,
       ),
@@ -113,20 +122,24 @@ export async function githubTests(
           },
           (error) => {
             if (error.code === 1 && error.stdout) return error;
-            throw new RunHere(
+            throw new NotOnGitHub(
               `the leak check couldn't run (${lastLine(error.stderr) || error.message}), so nothing was sent`,
             );
           },
         ),
       ),
     ]);
-    if (edits.trim()) throw new RunHere("there are edits that aren't committed, and those never leave this computer");
+    if (edits.trim())
+      throw new NotOnGitHub(
+        "there are edits that aren't committed, and those never leave this computer",
+        () => "Commit them, then run this again",
+      );
     if (leaks) {
       say(leaks.stdout.trimEnd());
       say(`github-tests: nothing was sent and no test ran. Reword or drop what the leak check found in ${short}.`);
       return 1;
     }
-    if (!signedIn) throw new RunHere("gh isn't signed in");
+    if (!signedIn) throw new NotOnGitHub("gh isn't signed in", HERE_ONLY);
     if (signedIn.refused) throw signedIn.refused;
     await untracked(git); // On its own, since it can write the settings that every check above reads.
 
@@ -150,10 +163,10 @@ export async function githubTests(
         ),
     ]);
     if (pushed instanceof Error)
-      throw new RunHere(`GitHub didn't get the commit (${lastLine(pushed.stderr) || pushed.message})`);
+      throw new NotOnGitHub(`GitHub didn't get the commit (${lastLine(pushed.stderr) || pushed.message})`);
     // An existing branch at the same SHA returns success with "up to date".
     if (!pushed.split("\n").some((line) => line.startsWith("*\t") && line.includes(`:refs/heads/${branch}\t`)))
-      throw new RunHere(`couldn't confirm creation of ${branch}, so it stays`);
+      throw new NotOnGitHub(`couldn't confirm creation of ${branch}, so it stays`);
     owned = sha;
     await git("update-ref", "--no-deref", "-d", `refs/remotes/origin/${branch}`, sha).catch(() => {});
     windows = [hooks && "hooks", tests && "touched"].filter(Boolean);
@@ -170,7 +183,7 @@ export async function githubTests(
       failed = jobs.filter((job) => job.conclusion === "success" && !passed(job)),
       broken = jobs.filter((job) => job.conclusion !== "success");
     if (!failed.length && broken.length)
-      throw new RunHere(`GitHub didn't finish ${broken.map((job) => job.name).join(" and ")}`);
+      throw new NotOnGitHub(`GitHub didn't finish ${broken.map((job) => job.name).join(" and ")}`);
 
     const [said] = await Promise.all([
       Promise.all(jobs.map((job) => logOf(ask, job, limits).catch((error) => error))),
@@ -178,7 +191,7 @@ export async function githubTests(
     ]);
     branch = null;
     // Refused, a pass still stands, but nobody would see what failed.
-    const refused = failed.length && said.find((one) => one instanceof RunHere);
+    const refused = failed.length && said.find((one) => one instanceof NotOnGitHub);
     if (refused) throw refused;
     for (const [i, job] of jobs.entries())
       if (failed.includes(job)) say(said[i] ?? `github-tests: what ${job.name} said couldn't be read: ${job.html_url}`);
@@ -196,12 +209,13 @@ export async function githubTests(
       say(`github-tests: this checkout has changed since, and only ${short} was tested.`);
     return failed.length ? 1 : 0;
   } catch (error) {
-    const why = error instanceof RunHere ? error.message : `it broke (${error.message})`;
+    const why = error instanceof NotOnGitHub ? error.message : `it broke (${error.message})`,
+      next = (error.next ?? SOON)(what);
     const extra =
       what === "changed"
-        ? ". If hooks changed, also run .github/run-tests.sh hooks on Windows, and if tests did, .github/run-tests.sh touched."
+        ? " If hooks changed, also run .github/run-tests.sh hooks on Windows, and if tests did, .github/run-tests.sh touched."
         : "";
-    say(`github-tests: ${why.replace(/[\r\n]+/g, " ")}. To run locally: .github/linux-tests.sh here ${what}${extra}`);
+    say(`github-tests: ${why.replace(/[\r\n]+/g, " ")}. ${next}.${extra}`);
     return HERE;
   } finally {
     if (branch) await leave();
@@ -234,7 +248,7 @@ async function inLine(ask, limits) {
         (job) => job.status === "queued" && !job.runner_name && job.labels.includes("ubuntu-latest") && waiting(job),
       )
     )
-      throw new RunHere("other runs are waiting for GitHub's computers already");
+      throw new NotOnGitHub("other runs are waiting for GitHub's computers already");
   }
 }
 
@@ -247,10 +261,10 @@ async function start(ask, ref, inputs, limits) {
         body: { ref, inputs, return_run_details: true },
       });
     } catch (error) {
-      if (error instanceof RunHere) throw error;
+      if (error instanceof NotOnGitHub) throw error;
       // With no word back it may have started, so it isn't asked again.
       if (tries === 4 || !(error.status === 422 || error.status >= 500))
-        throw new RunHere(`GitHub didn't start the tests (${error.message})`);
+        throw new NotOnGitHub(`GitHub didn't start the tests (${error.message})`);
       await sleep(limits.poll);
     }
 }
@@ -267,8 +281,8 @@ async function finished(ask, id, limits, began, windows) {
       ({ jobs } = await ask(`actions/runs/${id}/jobs?per_page=100`));
       heard = now;
     } catch (error) {
-      if (error instanceof RunHere) throw error;
-      if (now - heard > limits.answer) throw new RunHere("GitHub stopped answering");
+      if (error instanceof NotOnGitHub) throw error;
+      if (now - heard > limits.answer) throw new NotOnGitHub("GitHub stopped answering");
       continue;
     }
     // GitHub can list a Windows job first, or only after Linux has finished.
@@ -281,8 +295,8 @@ async function finished(ask, id, limits, began, windows) {
     const started = jobs.filter((job) => /^(in_progress|completed)$/.test(job.status)).length,
       wait = limits.computer * (started ? 2 : 1); // With one part started, the others are next in line.
     if (now - sent > wait && !(all && started === jobs.length))
-      throw new RunHere(`GitHub had no computer free in ${wait / SECOND}s`);
-    if (now - began > limits.all) throw new RunHere(`GitHub wasn't done in ${limits.all / 60 / SECOND} minutes`);
+      throw new NotOnGitHub(`GitHub had no computer free in ${wait / SECOND}s`);
+    if (now - began > limits.all) throw new NotOnGitHub(`GitHub wasn't done in ${limits.all / 60 / SECOND} minutes`);
   }
 }
 
@@ -299,7 +313,7 @@ async function logOf(ask, job, limits) {
         to = lines.findIndex((line, i) => i > from && /^(Post job cleanup\.|::group::Run :)$/.test(line));
       if (step >= 0 && to > 0) return redactLog(lines.slice(from, to).join("\n"));
     } catch (error) {
-      if (error instanceof RunHere) throw error;
+      if (error instanceof NotOnGitHub) throw error;
       await sleep(limits.poll); // It can come a moment after the job is over.
     }
   return null;

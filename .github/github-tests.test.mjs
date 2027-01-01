@@ -228,7 +228,7 @@ test("a hook anywhere in the push needs the Windows result even after Linux pass
   const { code, out } = await go();
   assert.equal(seen.runs[0].hooks, true);
   assert.equal(code, 75, out);
-  assert.match(out, /here changed.*\.github\/run-tests\.sh hooks on Windows/);
+  assert.match(out, /node --test.*\.github\/run-tests\.sh hooks on Windows/);
   parts.unshift({ ...red, name: "part hooks" });
   parts[1] = parts[2] = { ...passed, of: 2 };
   const failed = await go();
@@ -303,7 +303,7 @@ test("nothing is sent with edits that aren't committed, or from another repo", a
   writeFileSync(join(mine, "new"), "");
   const { code, out } = await go();
   assert.equal(code, 75);
-  assert.match(out, /^.*aren't committed.*\.github\/linux-tests\.sh here changed.*$/);
+  assert.match(out, /^.*aren't committed.*Commit them, then run this again\..*$/);
   const other = await setUp(t, { at: "git.example.com/tommyxchow/dotfiles.git" });
   const fork = await other.go("node");
   assert.equal(fork.code, 75);
@@ -360,13 +360,18 @@ for (const [what, options, says] of [
     /stopped answering|didn't start/,
   ],
 ])
-  test(`when ${what}, the runner stops and offers a local run`, async (t) => {
+  test(`when ${what}, the runner stops and says what to do meanwhile`, async (t) => {
     if (what === "the connection goes") options.parts = [passed, { status: "in_progress", conclusion: null }];
     const { go, left, seen } = await setUp(t, options);
     const { code, out } = await go();
     assert.equal(code, 75);
     assert.match(out, says);
-    assert.match(out, /\.github\/linux-tests\.sh here changed/);
+    assert.match(out, /run the test files you touched with node --test, and try this again in a few minutes/i);
+    assert.doesNotMatch(
+      out,
+      /linux-tests\.sh here/,
+      "it fills the computer, so a busy GitHub never sends anyone there",
+    );
     if (!seen.down) assert.equal(left(), "main");
     if (/no computer/.test(out)) assert.equal(seen.cancelled, 1);
   });
@@ -416,7 +421,7 @@ test("with the hour's limit used up nothing is sent, and it says until when", as
   seen.spent = new Date(2026, 11, 24, 22, 42).getTime();
   const { code, out } = await go();
   assert.equal(code, 75);
-  assert.match(out, /GitHub takes no more requests from this account until 10:42pm.*here changed/);
+  assert.match(out, /GitHub takes no more requests from this account until 10:42pm.*node --test/);
   assert.equal(left(), "main", "no branch was made, which couldn't have been deleted");
 });
 
