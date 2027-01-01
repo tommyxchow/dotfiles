@@ -78,8 +78,10 @@ export function byProject(agents, of, down = false) {
 // Smaller words in one row with a page's headline, on the line its letters stand on. Herdr's items_baseline() puts the ends of the boxes on one line
 // and not the words, which stand 0.36 of their size under the middle of theirs: beside 30px, 14px would hang 1 to 2px low.
 const under = (size, tall) => tall / 2 - 0.36 * size;
+export const onLineOf = (el, beside, its) =>
+  el.relative().bottom(under(beside.size, beside.tall) - under(its.size, its.tall));
 export const onHeadline = (el, headline, size = LEAD, tall = parseFloat(LEAD_TALL)) =>
-  el.relative().bottom(under(headline, headline * 1.2) - under(size, tall));
+  onLineOf(el, { size: headline, tall: headline * 1.2 }, { size, tall });
 
 // A section's name, how many it has, and a way to all of them at the end.
 export function heading(t, id, name, many = null, more = null, says = null) {

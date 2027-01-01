@@ -275,7 +275,7 @@ function asksTable(t, name, item, { list, most }, room, counts) {
 const ACTS_GAP = distance.blocks;
 // The gap between the headline and what stands beside it.
 const HEAD_GAP = 18;
-const ENDS_FROM = 260; // With less room than this a closed card says only its question, or neither can be read. The rest is on hover and once it's open.
+const ENDS_FROM = 260; // With less room than this a closed card has its whole question and who asks under each other, as it has once it's open.
 // What a session has in hand, in words, and what a press on each shows (shared/open-changes.js), which are the same rows of its work.
 const heldBy = (agent) => ({
   holds: agent?.holds ?? [],
@@ -363,17 +363,26 @@ function card(
   const label = !narrow && best ? textPx(tag, TEXT) + 8 : 0,
     own = item.kind === "agent" && item.from && asks.startsWith(item.from) && hasIcon, // It says who, so that has its icon.
     who = best || own || failed ? null : (item.from ?? (spelled ? null : item.doc)),
-    ends = Boolean(failed) || words >= ENDS_FROM,
+    ends = words >= ENDS_FROM,
+    stacks = !ends,
     end = ends && (failed || best || who),
-    marked = !open && Boolean(item.picture) && !pictures.isGone(item.picture), // A closed one says that it has a picture to look at.
+    pictured = !open && Boolean(item.picture) && !pictures.isGone(item.picture), // A closed one says that it has a picture to look at.
+    marked = pictured && !stacks, // Beside the question, or in a narrow card by the arrow.
     lead = (own ? ICON + 6 : 0) + (marked ? PICTURED : 0),
     endPx = end
       ? Math.min(
           Math.max(Math.round(words * ENDS), Math.floor(words - lead - ARROW - ENDS_GAP - textPx(asks, ASK) * 1.05)),
           label + Math.ceil(textPx(end, TEXT) * 1.05) + (who && hasIcon ? iconPx(item.app) : 0),
         ) + ENDS_GAP
-      : 0;
-  const { lines, tip } = askIn(t, asks, words - lead - (open ? 0 : endPx + ARROW), !open ? 1 : answer ? ASK_MOST : 2),
+      : stacks && item.picture
+        ? PICTURED + ENDS_GAP
+        : 0;
+  const { lines, tip } = askIn(
+      t,
+      asks,
+      words - lead - (stacks || !open ? endPx + ARROW : 0),
+      !stacks && !open ? 1 : answer ? ASK_MOST : 2,
+    ),
     // Only for what the line cuts, since the rest is there to read.
     isCut =
       tip || !ends || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
@@ -389,13 +398,18 @@ function card(
           line.map(tipOn(t, `${name}-ask-${i}`, item.command ? { title: asks, copy: item.command } : tip)),
         )
       : lines;
+  const picture = () =>
+    svg(`mods/tc-docs/${isVideo(item.picture.file) ? "play" : "image"}.svg`)
+      .size(ICON)
+      .flex_none()
+      .text_color(t.dim);
   const first = h_flex()
     .h(ASK_LINE)
     .items_center()
     .when(!open && closedTip, (e) => e.id(`${name}-ask`).map(tipOn(t, `${name}-ask`, closedTip)))
     .child(
       h_flex()
-        .w(open ? words : words - endPx - ARROW)
+        .w(stacks || !open ? words - endPx - ARROW : words)
         .gap(distance.icon)
         .children(own ? icon("") : [])
         .child(
@@ -404,16 +418,7 @@ function card(
             .min_w(0)
             .child(question[0]),
         )
-        .children(
-          marked
-            ? [
-                svg(`mods/tc-docs/${isVideo(item.picture.file) ? "play" : "image"}.svg`)
-                  .size(ICON)
-                  .flex_none()
-                  .text_color(t.dim),
-              ]
-            : [],
-        ),
+        .children(marked ? [picture()] : []),
     )
     .when(!open, (e) =>
       e.child(
@@ -424,7 +429,9 @@ function card(
           .pl(ENDS_GAP)
           .gap(distance.next)
           .justify_end()
-          .when(Boolean(failed), (e) => e.child(div().min_w(0).truncate().text_color(t.error_words).child(failed)))
+          .when(ends && Boolean(failed), (e) =>
+            e.child(div().min_w(0).truncate().text_color(t.error_words).child(failed)),
+          )
           .when(ends && Boolean(best), (e) =>
             e
               .when(label > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(tag)))
@@ -440,6 +447,7 @@ function card(
                 .child(div().min_w(0).truncate().text_color(t.muted).child(who)),
             ),
           )
+          .children(stacks && pictured ? [picture()] : [])
           .child(svg("mods/tc-docs/chevron-right.svg").size(ICON).flex_none().ml(distance.near).text_color(t.dim)),
       ),
     );
@@ -453,10 +461,15 @@ function card(
     ].filter(Boolean),
     byName = place && facts.includes(item.from);
   facts.push(...[!byName && place, item.at && day(item.at)].filter(Boolean));
-  const fromPx = facts.reduce(
-      (sum, fact) => sum + textPx(fact, TEXT) + 10 + (fact === item.from ? iconPx(item.app) + (byName ? 90 : 0) : 0),
-      0,
-    ),
+  const factPx = (fact) =>
+      textPx(fact, TEXT) +
+      10 +
+      (fact === item.from ? iconPx(item.app) + (byName ? textPx(place, TEXT) + NAME_GAP : 0) : 0),
+    fromPx = facts.reduce((sum, fact) => sum + factPx(fact), 0),
+    // A narrow card has as many as fit whole beside the first, which says who asks. The rest are there once it's open.
+    fit = facts.findIndex((_fact, i) => i && facts.slice(0, i + 1).reduce((sum, one) => sum + factPx(one), 0) > words),
+    seen = stacks && fit > 0 ? facts.slice(0, fit) : facts,
+    later = facts.slice(seen.length),
     beside = more && (words - fromPx >= LEAST || !facts.length);
   const holdsPx = (some) => some.reduce((sum, says) => sum + textPx(says, TEXT) + 10, 0),
     holding = keeps(Boolean(holds.length) && !(narrow && tight)),
@@ -480,9 +493,9 @@ function card(
               })
               .child(words); // Last, over its light.
       });
-  const from = () =>
+  const from = (facts = seen, last = !later.length) =>
     h_flex()
-      .id(`${name}-from`)
+      .id(last ? `${name}-from` : `${name}-who`)
       .h(20)
       .gap(distance.next)
       .items_center()
@@ -503,8 +516,8 @@ function card(
             : el;
         }),
       )
-      .children(after ? has() : [])
-      .when(Boolean(beside), (e) =>
+      .children(last && after ? has() : [])
+      .when(Boolean(last && beside), (e) =>
         e.child(
           div()
             .id(`${name}-more`)
@@ -561,9 +574,17 @@ function card(
     const its = !each.length ? [item.picture].filter(Boolean) : answer ? [] : each;
     return its.map((one) => shown(one, words, its.length - 1)).filter(Boolean);
   };
-  const inside = () => [
+  // The rest of the question and who asks, which a narrow card has closed too, so nothing in it moves as it opens.
+  const asking = () => [
     ...question.slice(1),
+    ...(stacks && failed && !open
+      ? [div().id(`${name}-failed`).h(20).truncate().text_color(t.error_words).child(failed)]
+      : []),
     ...(facts.length || (more && beside) ? [from()] : []),
+  ];
+  const inside = () => [
+    ...(stacks ? [] : asking()),
+    ...(later.length ? [from(later, true)] : []),
     ...(more && !beside
       ? [
           div()
@@ -660,6 +681,7 @@ function card(
           .flex_1()
           .min_w(0)
           .child(first)
+          .children(stacks ? asking() : [])
           .children(t.motion?.folded ? t.motion.folded(`open-${item.key}`, open, inside) : open ? inside() : []),
       ),
     (cx) => {

@@ -2596,14 +2596,29 @@ test("each repo has its week's commits and how its last push ended, which opens 
   assert.equal(page.at("project-site").handlers.on_click, undefined, "one with no run known opens nothing");
 });
 
-test("in a narrow pane a closed card has only its question, and the rest is on hover", async () => {
-  const items = [question("1"), question("2", { title: "Which day goes on it?", doc: "Invoices" })],
-    ends = async (width) => {
-      const page = await mod({ ...shared(asks(items), work()), width });
-      return text(findAll(page.draw(), (n) => /question 2.*-best$/.test(n.elementId ?? ""))[0]);
+test("in a narrow pane a closed card has its question on two lines and who asks under it, and nothing moves as it opens", async () => {
+  const items = [question("1"), question("2", { title: "Which day goes on it? ".repeat(4).trim(), doc: "Invoices" })],
+    closed = async (width) => {
+      const page = await mod({ ...shared(asks(items), work()), width }),
+        drawn = page.draw(),
+        has = (id) => text(findAll(drawn, (n) => (n.elementId ?? "").endsWith(id))[0]);
+      return [has("question 2-best"), has("question 2-card")];
     };
-  assert.equal(await ends(900), "Invoices");
-  assert.equal(await ends(300), "");
+  const [best, wide] = await closed(900);
+  assert.equal(best, "Invoices");
+  const [none, narrow] = await closed(300);
+  assert.equal(none, "");
+  assert.match(narrow, /Invoices/, "who asks");
+  assert.ok(narrow.length > wide.length / 2, narrow);
+});
+
+test("in a narrow pane a closed card whose answer didn't go says so under its question, and who asks", async () => {
+  const failed = "Couldn't send to Nav: it's busy.",
+    items = [question("1"), answered("7", { to: "nav", at: "nav", failed })],
+    page = await mod({ ...shared(asks(items), work()), width: 300 });
+  const failedAt = page.at("needs-question 7-failed");
+  assert.equal(text(failedAt), failed);
+  assert.ok(page.at("needs-question 7-from") ?? page.at("needs-question 7-who"));
 });
 
 test("a wrapping Home headline reads from its number, even with only the folded sidebar beside it", async () => {
@@ -4976,7 +4991,7 @@ test("the arrows on the timeline go a day at a time, over one with nothing in it
   assert.deepEqual([isOn("asked-before"), isOn("asked-after"), page.at("asked-today")], [true, false, null]);
   page.click("asked-before");
   assert.deepEqual(day(), ["Yesterday", [2]]);
-  assert.match(text(page.at("section-asked")), /Yesterday0/, "one with nothing says so");
+  assert.match(text(page.at("section-asked")), /YesterdayNothing asked/, "one with nothing says so");
   assert.ok(page.at("asked-today"));
   page.click("asked-before");
   page.click("asked-before");

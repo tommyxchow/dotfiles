@@ -5,7 +5,7 @@
 import { layout, run, settings, window } from "herdr";
 import { setShared, shared } from "./one-read.js";
 import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, TOP_IN, blocksTall, railFor } from "./folded.js";
-import { apart } from "./gaps.js";
+import { GAP_PX, apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
@@ -32,6 +32,18 @@ export function withinWindow(px, zoom = settings().zoom ?? 1) {
 }
 export const sidebarWidth = (sidebar = findNode(layout(), SIDEBAR.id)) =>
   boundedWidth(withinWindow(sidebar?.size?.px ?? DEFAULT_SIDEBAR_WIDTH), sidebar);
+// How much of the side panel is in sight. Herdr keeps it as wide as it was even in a window with less room than that beside the sidebar, and what's
+// past the window's edge can't be seen or pressed. Undefined while the window's size isn't known.
+const PANEL_LEAST = 200; // Less, and nothing in it has room for its words.
+export function panelInSight(root = layout()) {
+  const wide = globalThis.window?.viewport_size?.().width;
+  if (!wide) return undefined;
+  const sidebar = findNode(root, SIDEBAR.id),
+    margin = findNode(root, "sheet-right-margin"),
+    left = !sidebar || sidebar.hidden ? 0 : sidebarWidth(sidebar),
+    between = apart() ? GAP_PX + (margin?.size?.px ?? GAP_PX) : 1; // Beside the sidebar and at the window's edge, or the line there.
+  return Math.max(PANEL_LEAST, Math.floor(wide / (settings().zoom ?? 1)) - left - between);
+}
 // How far in from the window's left edge those buttons reach over the layout, with the 12 between two things on the row.
 // They're drawn 1 in from where the layout puts them. 0 where they aren't over it, which is on Windows, in full screen and
 // under a system title bar. They don't grow with the zoom, so zoomed in they take fewer of a mod's px.

@@ -40,7 +40,7 @@ export class WayBack {
 }
 
 // What the timeline shows of `asks`: `from`, the day it starts at, `days`, what's listed, each { at, many, asks }, and `next` how many more a press adds
-// of the `left` ones. A day you went to with nothing in it says so by its number. `first` is the oldest day with any, or null. `known` is when the days that are read
+// of the `left` ones. The day it starts at is there with nothing in it too and says so, or the date over the list would name another day than the first. `first` is the oldest day with any, or null. `known` is when the days that are read
 // start. One that's still open is in the log however old it is, without what you asked around it, so it waits till its day is read.
 export function timelineOf(asks, way, look, now = Date.now(), known = -Infinity) {
   const from = way.start(now, look),
@@ -54,7 +54,7 @@ export function timelineOf(asks, way, look, now = Date.now(), known = -Infinity)
     many = older.reduce((sum, at) => sum + under.get(at).length, 0),
     upTo = (n, of) => (of - n <= 1 ? of : n),
     most = upTo(FIRST + way.more, many),
-    days = from < today && !under.has(from) ? [{ at: from, many: 0, asks: [] }] : [];
+    days = !under.has(from) ? [{ at: from, many: 0, asks: [] }] : [];
   let room = most;
   for (const at of older) {
     if (room <= 0) break;
@@ -78,7 +78,11 @@ export const dayHead = (t, { at, many }, tall, now = Date.now(), id = `asked-on-
     .gap(distance.next)
     .items_center()
     .child(div().map(textStyle.group).text_color(t.foreground).child(nameOf(at, now)))
-    .child(div().text_color(t.dim).child(figures(many, TEXT)));
+    .child(
+      div()
+        .text_color(t.dim)
+        .child(many ? figures(many, TEXT) : daysAgo(at, now) > 0 ? "Nothing asked" : "Nothing asked yet"),
+    );
 
 // Which day's name stays at the top of the window, and how far down from it, as { day, y }, or null while none does. The next day's heading
 // pushes it up. `lines` is where each day starts (`past` in home-rings.js), `tall` the name's height and `over` the room over a day's own.

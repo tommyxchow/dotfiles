@@ -32,12 +32,13 @@ test("a press on a day starts the list there, and what's older follows it", () =
   );
 });
 
-test("a day with nothing in it is there when you went to it, and never today or one between", () => {
+test("the day the list starts at is there with nothing in it too, and never one between", () => {
   const way = new WayBack(),
     all = asks(day(24), day(21));
   assert.deepEqual(
     timelineOf(all, way, 1, NOW).days.map(({ many }) => many),
-    [1, 1],
+    [0, 1, 1],
+    "the date over it says today",
   );
   way.go(midnight(day(23)), 1);
   const { days, first } = timelineOf(all, way, 1, NOW);
@@ -53,7 +54,7 @@ test("a day with nothing in it is there when you went to it, and never today or 
 
 test("what's from before the days that are read waits", () => {
   const its = timelineOf(asks(day(25), day(10), day(20, 9, 0, 10)), new WayBack(), 1, NOW, midnight(day(9)));
-  assert.deepEqual([numbers(its), its.first], [[[1], [2]], midnight(day(10))]);
+  assert.deepEqual([numbers(its), its.first], [[[], [1], [2]], midnight(day(10))]);
 });
 
 test("500 of them, 92 in one day, start with the newest few and come 50 at a time", () => {
@@ -64,7 +65,7 @@ test("500 of them, 92 in one day, start with the newest few and come 50 at a tim
   way.more += its.next;
   its = timelineOf(all, way, 1, NOW);
   assert.equal(numbers(its).flat().length, 75);
-  assert.ok(its.days[0].many >= 92, "the day says all it has");
+  assert.ok(its.days[1].many >= 92, "the day says all it has");
   assert.deepEqual(
     numbers(its).flat(),
     numbers(its)
@@ -81,20 +82,20 @@ test("one more than it shows isn't held back, and a day the clocks change is one
     { days, from } = timelineOf(asks(day(1, 12, 0, 10), day(31, 23, 0, 9)), new WayBack(), 1, november);
   assert.deepEqual(
     [...days.map(({ at }) => at), from, daysFrom(from, -3)].map((at) => new Date(at).getHours()),
-    [0, 0, 0, 0],
+    [0, 0, 0, 0, 0],
   );
 });
 
 test("the day you're in stays in sight as its heading goes past the top, till the next one pushes it up", () => {
   const t = theme(),
-    { days } = timelineOf(asks(day(25), day(25, 8), day(23)), new WayBack(), 1, NOW),
+    { days } = timelineOf(asks(day(25), day(25, 8), day(23)), new WayBack(), 1, day(25, 23)),
     [first, next] = days.map(({ at }) => `asked-day-${at}`),
     shown = (starts, end) => {
       const el = dayInSight(
           t,
           days,
           { tall: 28, over: 16, side: 8, lines: () => starts && { starts: new Map(starts), end } },
-          NOW,
+          day(25, 23),
         ),
         head = find(el, "asked-in-sight");
       return head && [text(head), style(findAll(el, (one) => style(one, "bg")).at(-1), "top")];
@@ -105,8 +106,8 @@ test("the day you're in stays in sight as its heading goes past the top, till th
       ["asked-over", y - 50],
     ];
   assert.equal(shown(at(10), 400), null, "it's still there itself");
-  assert.deepEqual(shown(at(-100), 300), ["Yesterday2", 150]);
-  assert.deepEqual(shown(at(-190), 200), ["Yesterday2", 10 - 28 + 240], "pushed up");
+  assert.deepEqual(shown(at(-100), 300), ["Today2", 150]);
+  assert.deepEqual(shown(at(-190), 200), ["Today2", 10 - 28 + 240], "pushed up");
   assert.match(shown(at(-250), 100)[0], /^Wednesday/);
   assert.equal(shown(at(-500), -20), null, "gone with the last of them");
   assert.equal(shown(null), null);
@@ -114,7 +115,7 @@ test("the day you're in stays in sight as its heading goes past the top, till th
   const stops = (y) => {
     let isStopped = false;
     const lines = () => ({ starts: new Map(at(-100)), end: 300 });
-    dayInSight(t, days, { tall: 28, over: 16, side: 8, lines }, NOW).handlers.on_mouse_down(
+    dayInSight(t, days, { tall: 28, over: 16, side: 8, lines }, day(25, 23)).handlers.on_mouse_down(
       { local_position: { x: 5, y } },
       { stop_propagation: () => (isStopped = true) },
     );

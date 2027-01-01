@@ -88,27 +88,32 @@ const COLUMNS = [
   },
 ];
 
+const SHIPPED_LEAST = 1 / 4; // Of the sessions. With fewer, Last shipped is a column of blanks that details and docs have more use for.
 const FACTOR = 1.04; // How much wider a name's weight is than plain words.
-const stands = (row) => {
-  const step = stepBesideState(row);
+// With no column for when one shipped, that stands beside Shipped.
+const besideState = (row, timed) =>
+  stepBesideState(row) || (timed && row.state === "shipped" && shippedAt(row) ? day(shippedAt(row)) : "");
+const stands = (row, timed) => {
+  const step = besideState(row, timed);
   return textPx(stateName(row.state) ?? "", TEXT) + (step ? distance.next + textPx(step, TEXT) : 0);
 };
 // How wide the longest of what's in a column is, for those whose words stay the same while a session works. Details change all day, so they
 // take what's left, or every column after them would move each time.
 export function longestIn(rows) {
-  const most = (of) => Math.ceil(Math.max(0, ...rows.map(of)));
+  const most = (of) => Math.ceil(Math.max(0, ...rows.map(of))),
+    fewShipped = rows.filter(shippedAt).length < rows.length * SHIPPED_LEAST;
   return {
+    fewShipped,
     name: ICON + distance.next + most((row) => textPx(namesOf(row.name, row.id).lead, LEAD) * FACTOR),
     project: most((row) => textPx(agentProject(row) || EVERYDAY, TEXT)),
-    step: ICON + distance.icon + most(stands),
+    step: ICON + distance.icon + most((row) => stands(row, fewShipped)),
     doc: distance.blocks + most(({ doc }) => (doc ? textPx(doc.title, TEXT) : 0)),
   };
 }
 // The columns there's room for, each with its width. Docs have one only while a session has a doc.
-export function columnsIn(room, docs = true, longest = {}) {
-  const shown = COLUMNS.filter(({ id, from = 0 }) => room >= from && (id !== "doc" || docs)).map((one) => ({
-    ...one,
-  }));
+export function columnsIn(room, docs = true, longest = {}, by = null) {
+  const has = { doc: docs, shipped: !longest.fewShipped || by === "shipped" },
+    shown = COLUMNS.filter(({ id, from = 0 }) => room >= from && has[id] !== false).map((one) => ({ ...one }));
   // With no column of its own, a project is under the name.
   if (!shown.some(({ id }) => id === "project") && longest.project)
     longest = { ...longest, name: Math.max(longest.name, ICON + distance.next + longest.project) };
@@ -233,11 +238,11 @@ const CELLS = {
       ? words(t, `doing-${row.id}`, says, column).text_color(row.state === "wrong" ? stateWords(t, "wrong") : t.muted)
       : div(),
   // Its state in the words its card has, and then its step.
-  step: (t, row, column, { turned }) => {
-    const name = stepBesideState(row),
+  step: (t, row, column, { turned, timed }) => {
+    const name = besideState(row, timed),
       loud = row.state === "blocked" || row.state === "wrong",
       says = stateName(row.state) ?? "",
-      step = name && stands(row) <= column.wide - ICON - distance.icon ? name : "";
+      step = name && stands(row, timed) <= column.wide - ICON - distance.icon ? name : "";
     return h_flex()
       .min_w(0)
       .gap(distance.icon)
@@ -361,16 +366,19 @@ function turningIn(groups, byProject, columns, high) {
 export function table(t, view) {
   const { crew, at, clicks } = view,
     now = Date.now(),
+    sort = sortOf(localStorage.getItem(SORT)),
+    longest = longestIn(crew.was), // As they were when the pointer came over the page, so no column moves under it.
     columns = columnsIn(
       at.main,
       crew.all.some(({ doc }) => doc),
-      longestIn(crew.was), // As they were when the pointer came over the page, so no column moves under it.
+      longest,
+      sort.id,
     ),
-    sort = sortOf(localStorage.getItem(SORT)),
     // By what they were as the pointer came over the page, so no row moves under it.
     groups = inGroups({ ...crew, was: sorted(crew.was, sort, crew.at) }, view.byProject, sort),
     two = !columns.some(({ id }) => id === "doing"),
     compact = !columns.some(({ id }) => id === "project"),
+    timed = longest.fewShipped && !columns.some(({ id }) => id === "shipped"),
     { rule } = lookOf(t),
     high = two ? TALL_TWO + 18 : compact ? TALL_TWO : TALL;
   view.turns?.spot("table", () => turningIn(groups, view.byProject, columns, high), t.motion?.cx);
@@ -407,6 +415,7 @@ export function table(t, view) {
                           says,
                           compact,
                           under,
+                          timed,
                           turned: view.turns?.has(`work-${row.id}`),
                         }),
                       ),

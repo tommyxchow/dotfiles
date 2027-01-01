@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
-const { fitBlocks, rememberWidth, sidebarWidthKey, toggleSidebar } = await loadMod("../shared/sidebar.js");
+const { fitBlocks, panelInSight, rememberWidth, sidebarWidthKey, toggleSidebar } =
+  await loadMod("../shared/sidebar.js");
 const { sidebarWidth } = await loadMod("../shared/page-buttons.js");
 const { fitRail } = await loadMod("../mods/tc-side/sidebar.js");
 const { hear } = await loadMod("../shared/tell.js");
@@ -59,6 +60,21 @@ test("a restart repairs an oversized column to its own limit even in a narrow wi
   sidebar.size.px = 460;
   rememberWidth(layout, sidebar);
   assert.equal(host.ran.length, 1);
+});
+
+test("in a window too narrow for it the side panel counts only what's in sight", (t) => {
+  const was = globalThis.window.viewport_size;
+  t.after(() => (globalThis.window.viewport_size = was));
+  globalThis.window.viewport_size = () => ({ width: 960, height: 1080 });
+  const room = (pane_gaps, hidden = false) => {
+    const children = [
+      { id: "sidebar", hidden, size: { px: 480 } },
+      { id: "sheet-right-margin", hidden: !pane_gaps, size: { px: 8 } },
+    ];
+    host.reset({ layout: { children }, settings: { zoom: 1.2 }, layoutOptions: { pane_gaps } });
+    return panelInSight();
+  };
+  assert.deepEqual([room(false), room(true), room(true, true)], [319, 304, 784]);
 });
 
 for (const zoom of [1, 1.5])

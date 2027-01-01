@@ -1735,7 +1735,7 @@ test("Add and Save with nothing written say so beside them and go to the box, an
   pressEdit(panel, panel.pending()[0].marks.length ? 2 : 1);
   panel.draft = "";
   assert.equal(goes(), 1);
-  assert.match(box(), /Write something, or cancel/);
+  assert.match(box(), /It's empty/);
   assert.equal(panel.pending()[0].text, "why a constant?");
 });
 

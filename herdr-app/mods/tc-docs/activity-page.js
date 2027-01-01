@@ -64,7 +64,7 @@ import {
   lookOf,
   typeSize,
   textStyle,
-  titleLine,
+  headlineLine,
   seenOver,
   BODY_TALL,
   LEAD_TALL,
@@ -154,8 +154,8 @@ const STEP_MS = 8; // How long the rows' words are read before Herdr gets a turn
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = typeSize.lead,
   LINE = 20;
-const TITLE = 35, // How tall the line with the page's name is.
-  TITLE_TIGHT = 28;
+const TITLE = 36, // How tall the line with the page's name is.
+  TITLE_TIGHT = 29;
 const HEAD_UNDER = distance.groups, // From what stands over a day to the day.
   FADED = 0.5; // A kind the day has nothing of, which can still be picked.
 const PAD = 12,
@@ -1181,7 +1181,7 @@ export class ActivityPage {
         .child(
           div()
             .text_size(tight ? typeSize.shortTitle : typeSize.title)
-            .line_height(titleLine)
+            .line_height(headlineLine)
             .map(textStyle.title)
             .text_color(t.foreground)
             // The box opens over it where there's no room beside it.

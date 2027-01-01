@@ -352,6 +352,7 @@ import {
 } from "./shared/look.js";
 import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
+import { panelInSight } from "./shared/sidebar.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { joinBoxes, keepBoxes } from "./shared/one-box.js";
@@ -2653,6 +2654,7 @@ export default class Changes extends View {
     if (index < 0 && this.openGapAt(target))
       index = this.rows.findIndex((row) => row.number !== undefined && mark(row) === target);
     if (index >= 0) this.scrollToRow(index, "center");
+    if (this.jump === this.editing) this.comment.focus(); // It was sent here to be finished.
     this.jump = null;
   }
 
@@ -5184,7 +5186,7 @@ export default class Changes extends View {
     const lacks = this.lacksWords();
     const label = lacks
       ? edited
-        ? "Write something, or cancel"
+        ? "It's empty"
         : "Write a comment first"
       : edited
         ? linesText(edited.lines)
@@ -6135,6 +6137,7 @@ export default class Changes extends View {
       .id("changes")
       .map(tipRoom(t, "changes", 6))
       .size_full()
+      .when(bare && panelInSight(), (e) => e.max_w(panelInSight()))
       .min_h(0)
       .overflow_hidden()
       .when(!bare, (e) => e.bg(t.background))

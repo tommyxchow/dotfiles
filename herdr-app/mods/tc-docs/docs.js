@@ -667,8 +667,12 @@ export const isUnopened = (doc, state) =>
   !isStills(doc) && // You took them.
   !isGuide(doc) &&
   !isReport(doc);
-// How its mark stands in a list. What counts as unread goes by `statusOf`.
-export const looksOf = (doc, state) => (isUnopened(doc, state) ? "new" : statusOf(doc, state));
+// How its mark stands in a list. What counts as unread goes by `statusOf` and has a full dot, so the number over the list is how many there are of
+// those. One that nobody has opened and that needs nothing from you has a hollow one.
+export const looksOf = (doc, state) => {
+  const status = statusOf(doc, state);
+  return status === "read" && isUnopened(doc, state) ? "unopened" : status;
+};
 
 export const needsYou = (doc, state) => doc.verdict?.kind === "needs" && state.done[doc.key] !== doc.verdict.text;
 
