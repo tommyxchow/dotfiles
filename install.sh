@@ -528,7 +528,7 @@ check_joined_lines() {
 check_joined_lines
 
 # On Amazon Bedrock and Google Cloud's Agent Platform the haiku alias resolves
-# to an older model than the Anthropic API gives, so lookups and cheap workers
+# to an older model than the Anthropic API gives, so cheap workers
 # would quietly run on it. The sonnet alias did too until Claude Code 2.1.354,
 # and a pin from then now holds it back. The ids differ per provider, so
 # each machine pins its own, in its environment or in the env block of its
