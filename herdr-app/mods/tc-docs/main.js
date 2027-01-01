@@ -501,6 +501,7 @@ import {
   docsSkeleton,
   GROUPS_APART,
   headFrame,
+  OVER_APART,
   rowFrame,
   saysFrame,
   shapeFrom,
@@ -8020,7 +8021,7 @@ export default class Docs extends View {
             key: "everything",
             body: under(
               v_flex()
-                .pt(GROUPS_APART)
+                .pt(OVER_APART)
                 .pb(6)
                 .gap(8)
                 .child(titled(named))
