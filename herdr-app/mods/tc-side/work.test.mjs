@@ -3491,7 +3491,13 @@ test("the mark in front of a pull request says what kind of change it is, and th
     assert.ok(text(head).startsWith(labels[0]), `${head.elementId} starts with its heading`);
     assert.equal(style(head, "font_normal"), true, `${head.elementId} leaves counts regular`);
   }
-  assert.match(text(restOn(`work-pr-${REPO}-101`)), /^Keep tryingFix in chat/, "what the mark means is in its card");
+  assert.match(
+    text(restOn(`work-pr-${REPO}-101`)),
+    /^Keep trying.*#101 .*, fix in chat/,
+    "what the mark means is in its card",
+  );
+  const ci = await sidebar({ prs: pulls(["fix: a"], ["ci(hooks): try again"]) });
+  assert.match(text(ci.restOn(`work-pr-${REPO}-101`)), /, CI in hooks/, "a name in capitals keeps them");
   const all = await sidebar({ prs: pulls(["fix: a"], ["fix: b"]) });
   assert.equal(text(all.row("section-prs")), "Your PRs2");
   assert.match(all.row("section-prs").tip, /2 drafts/);

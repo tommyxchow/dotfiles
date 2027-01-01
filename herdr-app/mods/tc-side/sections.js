@@ -946,12 +946,12 @@ export class Sections {
       icon: svg(markOf(row)).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
       note:
-        [kindOf(row), byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${called(row.opens)}`]
+        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${called(row.opens)}`]
           .filter(Boolean)
           .join(", ") || null,
       steps,
       now: nowOf(row),
-      work: [...linesOf(t, row, steps), ...this.dates(t, row)],
+      work: [...linesOf(t, row, steps, true), ...this.dates(t, row)],
       ...(isOnlyHere(row) && {
         task: saysOf(row)[1],
         shows: div()

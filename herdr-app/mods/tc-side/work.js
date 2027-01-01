@@ -76,8 +76,8 @@ function contextOf({ ctx, ctxhigh, ctxleft }) {
 }
 
 // A row and the rest of its checkout's work, a line each, for a card. What CI came to is the first of them, as the last of its `steps`
-// says it, and a pull request's own line says the rest of it.
-function plainLines(row, steps) {
+// says it, and a pull request's own line says the rest of it, `withKind` what kind of change it is too.
+function plainLines(row, steps, withKind = false) {
   const ci = steps?.at(-1).ci,
     line = (one) => ({
       icon: stateOf(one.state).icon,
@@ -102,10 +102,18 @@ function plainLines(row, steps) {
           },
         ]
       : []),
-    ...rest.map(line),
+    ...rest.map((one) => {
+      const kind = withKind && one.number === row.number && kindOf(one);
+      return kind
+        ? {
+            ...line(one),
+            says: `${spelled(one)}, ${/^[A-Z]{2}/.test(kind) ? kind : kind[0].toLowerCase() + kind.slice(1)}`,
+          }
+        : line(one);
+    }),
   ];
 }
-export const linesOf = (t, row, steps) => drawn(t, { work: plainLines(row, steps) }).work;
+export const linesOf = (t, row, steps, withKind) => drawn(t, { work: plainLines(row, steps, withKind) }).work;
 
 // The branch it works on, which its row leaves out since it mostly says the name again. Null on the main one, which goes without saying.
 const branchLine = (branch) =>
