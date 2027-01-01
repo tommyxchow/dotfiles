@@ -12,7 +12,7 @@ const { parseDoc } = await loadMod("tc-docs/docs.js");
 const { COMMENTS, wayOf } = await loadMod("../shared/doc-comments.js");
 const { THREADS } = await loadMod("../shared/doc-threads.js");
 const { STILLS } = await loadMod("../shared/docs-page.js");
-const { KEPT_MS, forgetStills, sendStillsTo, saidOnStills, stillsGoTo, takeStill, unsentStills } =
+const { KEPT_MS, forgetStills, hasStills, sendStillsTo, saidOnStills, stillsGoTo, takeStill, unsentStills } =
   await loadMod("../shared/stills.js");
 
 const src = (n) => `still-20261231-14410${n}.png`;
@@ -73,6 +73,7 @@ test("one on its way no longer waits for you, and keeps its still until it has g
   holds({ list: [going] });
   host.state.shared[ANSWERS] = { [STILLS]: { sending: Date.now(), sendId: "s", goes: { [wayOf(going)]: Date.now() } } };
   assert.equal(unsentStills(), 0);
+  assert.ok(hasStills(), "one that went is still there to go back to, before the list of docs has heard");
   assert.deepEqual(saidOnStills(), [[src(1), true, false]]);
 });
 

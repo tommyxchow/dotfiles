@@ -4945,6 +4945,94 @@ test("Send in a picture leaves the picture with the keyboard, though the send bl
   assert.equal(focuses(), had + 1);
   shut();
 });
+// A picture that opened to be commented on goes once its Send is there. Whatever you did meanwhile keeps it, and no word goes with it.
+const SENDS = {
+  "goes once its Send is there": [async () => {}, true],
+  "goes with a comment on all of it": [async () => {}, true, { onAll: true }],
+  "stays when the Send failed": [async () => {}, false, { fails: true }],
+  "stays with another comment written since": [
+    ({ page, types }) => (page.putSpot(OTHER), types(page, "And this")),
+    false,
+  ],
+  "stays with a spot marked since and no word yet": [({ page }) => page.putSpot(OTHER), false],
+  "stays while something is being drawn": [({ page }) => page.zoomed.begin({ x: 400, y: 300 }, "ink", page.cx), false],
+  "stays with another comment that waits with its box closed": [
+    ({ page, types }) => {
+      page.putSpot(OTHER);
+      types(page, "And this");
+      page.shutBox();
+    },
+    false,
+  ],
+  "stays on an older one you went to": [
+    ({ page, steps }) => {
+      steps(page);
+      page.shutBox();
+    },
+    false,
+  ],
+  "stays when it's a question's": [async () => {}, false, { isQuestion: true }],
+  "stays when it was sent from an older one": [
+    ({ page, cx }) => {
+      page.stepImage(-1, cx);
+      page.shutBox();
+    },
+    false,
+    { first: ({ page, steps }) => steps(page) },
+  ],
+};
+for (const [
+  name,
+  [meanwhile, goes, { fails = false, isQuestion = false, onAll = false, first = null } = {}],
+] of Object.entries(SENDS))
+  test(`a picture you commented on ${name}`, async () => {
+    const still = await stillUp([], isQuestion),
+      { page, cx, key, tick, types, said, shut } = still,
+      { bigPicture } = await loadMod("../shared/ask-picture.js"),
+      sent = [],
+      lands = async () => {
+        for (let i = 0; i < 30; i++) await settle();
+      };
+    Object.assign(host.state, {
+      terminals: [
+        { address: "t7", name: "nav", state: "live", labels: {}, report: { app: "claude-code" }, cwd: "/work" },
+      ],
+      hc: async (args) => {
+        const words = args.join(" ");
+        if (!/This gap/.test(words)) return { code: 0, stdout: "", stderr: "" };
+        if (fails) return { code: 1, stdout: "", stderr: "it's gone" };
+        sent.push(words);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    host.state.shared["tc.docs.answers"] = { [key]: { from: { address: "t7", name: "nav" }, said: {} } };
+    first?.(still);
+    if (!onAll) page.putSpot(AREA);
+    types(page, onAll ? "This gap\n" : "This gap");
+    tick(page);
+    host.ran.length = 0;
+    click(find(page.render(cx), "zoomed-send"), cx);
+    await lands();
+    tick(page);
+    assert.equal(sent.length, fails ? 0 : 1);
+    assert.ok(bigPicture(), "how it ended is seen first");
+    await meanwhile(still);
+    const words = said();
+    skip(5000);
+    tick(page);
+    assert.equal(bigPicture() === null, goes);
+    assert.deepEqual(said(), words);
+    assert.equal(
+      host.ran.some(([command, args]) => command === "pane.focus" && args.pane === "p1"),
+      goes,
+      "the keyboard goes back to where you were",
+    );
+    if (goes) return;
+    skip(5000);
+    tick(page);
+    assert.ok(bigPicture(), "nor later");
+    shut();
+  });
 test("one Escape leaves a still with nothing typed in it, and words or a tool you picked take one more", async () => {
   const cases = {
     "just opened": [() => {}, 1],

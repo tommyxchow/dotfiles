@@ -2798,8 +2798,8 @@ export class Answers {
   // The same Send in an enlarged picture's bar, for the comments written there. It goes with what's picked in the doc, as the doc's
   // own does, and its tooltip says so. `just` gives the keys of the only answers that may go along, as `send` has it, and is asked again at the press.
   // Null while there's nothing to send, since most pictures are only looked at: the bar gets it with the first comment.
-  // `writes` is while a box over the picture is open, whose own button is the loud one then.
-  sendOver(t, doc, writes = false, just = () => null) {
+  // `writes` is while a box over the picture is open, whose own button is the loud one then. `then` hears who it went to, once it's there.
+  sendOver(t, doc, writes = false, just = () => null, then = null) {
     const to = sendsTo(doc),
       who = called(to.name, to.address),
       waiting = this.comments.waiting(doc),
@@ -2820,11 +2820,12 @@ export class Answers {
     if (!ready && !sending && !done) return null;
     const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label,
       press = (cx) =>
-        cx.spawn((cx) => {
+        cx.spawn(async (cx) => {
           // A later pick can't join a button that didn't count it. Setting one aside can still take it out.
           const now = just();
           const allowed = may ? picks.map(({ key }) => key).filter((key) => !now || now.includes(key)) : now;
-          return this.send(doc, cx, { just: allowed, counted: new Set(waiting.map((c) => c.id)) });
+          const gone = await this.send(doc, cx, { just: allowed, counted: new Set(waiting.map((c) => c.id)) });
+          if (gone) then?.(gone.to);
         });
     return (
       ready && writes

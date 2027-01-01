@@ -617,6 +617,7 @@ import { watchFolder } from "./shared/where.js";
 import { spaced } from "./shared/spaced.js";
 
 const TICK = 200,
+  SENT_SEEN = 900, // How long a still says Sent before it goes: a word and a check, read once.
   SENT_HERE = 1000, // How long its box can take to go after a send that was over at once, as a copy is.
   READ = 30000,
   READ_SHORT = 10000,
@@ -11818,6 +11819,24 @@ export default class Docs extends View {
     this.clips.leave();
     shutPicture();
   }
+  // A still opens to be commented on, so it goes once the Send pressed in it is there and has said so. Whatever you went on to do in it
+  // meanwhile keeps it: an older one, another comment, a mark with no word yet, one you're drawing. So no word ever goes with it.
+  sentStill(to) {
+    if (this.onlyPicture?.still && to.address && this.isNewStill()) this.sentAt = Date.now();
+  }
+  isNewStill() {
+    const { doc, index } = this.zoomed?.set ?? {};
+    return doc?.blocks[index]?.src === this.onlyPicture.still.src;
+  }
+  closesSent(doc, menu) {
+    if (!this.sentAt || this.answers.busy || Date.now() - this.sentAt < SENT_SEEN) return false;
+    this.sentAt = 0;
+    const { drag, wet } = this.zoomed;
+    if (!this.isNewStill() || drag || wet || menu || this.pinCards.held !== null || this.comments.box) return false;
+    if (this.comments.waiting(doc).length || openOn(doc).length || this.answers.failedOn(doc)) return false;
+    this.shutAlone();
+    return true;
+  }
   // Where you are in a still, said at each tick, so an update that loads this again goes on in the same place.
   sayStand() {
     const { set } = this.zoomed,
@@ -11957,6 +11976,7 @@ export default class Docs extends View {
         return;
       }
     }
+    if (this.closesSent(doc, menu)) return;
     if (takesKeys()) {
       if (this.writesOn(this.zoomed)) this.comments.input.focus();
       else this.handle.focus();
@@ -12473,7 +12493,13 @@ export default class Docs extends View {
               },
             })
           : face,
-      send: this.answers.sendOver(t, doc, Boolean(open), () => this.mayGoAlong(doc)),
+      send: this.answers.sendOver(
+        t,
+        doc,
+        Boolean(open),
+        () => this.mayGoAlong(doc),
+        (to) => this.sentStill(to),
+      ),
       sendWide: sendsTo(doc).address ? SEND_OVER : COPY_OVER,
       lineAt,
       line: gone

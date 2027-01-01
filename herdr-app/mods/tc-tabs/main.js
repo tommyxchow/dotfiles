@@ -141,7 +141,7 @@ import { dragCursor } from "./shared/drag-cursor.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { BAR_ROOM } from "./shared/scroll-bar.js";
-import { TAKING, agentsHere, isTaking, takeStill, unsentStills } from "./shared/stills.js";
+import { TAKING, agentsHere, hasStills, isTaking, takeStill, unsentStills } from "./shared/stills.js";
 import { ANSWERS } from "./shared/doc-answers.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
@@ -1272,7 +1272,10 @@ export default class Tabs extends View {
             .map(
               tipOn(t, "still", {
                 title: stillLabel,
-                under: waiting ? `${count(waiting, "comment")} not sent yet` : null,
+                under: [
+                  waiting && `${count(waiting, "comment")} not sent yet`,
+                  hasStills() && "Right-click for your earlier ones",
+                ].filter(Boolean),
               }),
             ),
         );

@@ -520,6 +520,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Say the project only where it differs** (12/23), on rows that each ended "in dotfiles": "maybe we don't need in dotfiles everywhere we need it in the docs homepage. my consistency thing might be too strict."
 - **A detailed shader card, now and then** (12/23), after a page of shader samples: "one example, like I would definitely use in the real world is like that card example, like as a fun page, like if you can see your profile or information". It has to mesh "well with the rest of the UI" and not be "too annoying". Fancy text and a theme's own material are welcome too, "if we do it in a like a not weird goofy annoying overkill overboard way".
 - **A pin on a picture opens its own conversation** (12/31): "make it pop up on the image directly and then I can hover in and see it there", and "I do see the value in having the comments right under so it's like a consistent place". HQ picked both, from one place, open to a veto.
+- **The window's picture closes after Send:** 1/1, "in general when commenting stuff, should we make it autoclose or should we not?... maybe sometimes I might want to look at it". The one you take only to comment on goes once the comment has arrived, and one you opened to look at stays. Lost: closing every picture, and closing none.
 
 ## Patterns a session sees, not picks of mine
 

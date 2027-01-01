@@ -5,7 +5,7 @@
 
 import { svg } from "gpui-kit";
 import { exec, openOverlay, panes, readTextFile, run, spaces } from "herdr";
-import { focused, setShared, shared, terminals } from "./shared/one-read.js";
+import { focused, setShared, terminals } from "./shared/one-read.js";
 import { apartRow, besideRows } from "./shared/beside.js";
 import { newTab } from "./shared/new-terminal.js";
 import { closePane, closeSpace, closeTab, holdsHq, removeWorktree } from "./shared/close-tab.js";
@@ -13,9 +13,8 @@ import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } fro
 import { goToSession } from "./shared/doc-session.js";
 import { dismiss } from "./shared/failures.js";
 import { hiddenRepos, hideRepo, showRepo } from "./shared/hidden-repos.js";
-import { DOC_LIST } from "./shared/docs-page.js";
 import { called, isHq } from "./shared/session-name.js";
-import { agentsHere, sendStillsTo, stillsGoTo, stillsPath, unsentStills } from "./shared/stills.js";
+import { agentsHere, hasStills, sendStillsTo, stillsGoTo, stillsPath } from "./shared/stills.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { openPage, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
@@ -106,8 +105,6 @@ export function strapRows({ pane }) {
 // The button that takes a still of the window: the doc they're all in, and who gets what you say on them.
 export function stillRows(t) {
   const now = stillsGoTo(),
-    // The list of docs can be a moment behind the first one.
-    some = unsentStills() > 0 || (shared(DOC_LIST) ?? []).some(({ path }) => path === stillsPath()),
     agents = agentsHere().sort((a, b) => Number(isHq(b)) - Number(isHq(a)));
   return [
     {
@@ -115,7 +112,7 @@ export function stillRows(t) {
       label: "Open Comments on Herdr",
       icon: "mods/tc-docs/file-text.svg",
       go: () => openDoc(stillsPath()),
-      ...(!some && { off: true, hint: "none yet" }),
+      ...(!hasStills() && { off: true, hint: "none yet" }),
     },
     ...agents.map((k, i) => ({
       id: `stills-to-${k.address}`,

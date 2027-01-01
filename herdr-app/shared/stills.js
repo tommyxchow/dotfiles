@@ -9,7 +9,7 @@ import { answersTo, keepAnswers, pageSending } from "./doc-answers.js";
 import { commentsOn, keepComments, openOn, unsentOn } from "./doc-comments.js";
 import { answersOn, rootOf } from "./doc-threads.js";
 import { slash } from "./doc-paths.js";
-import { STILLS, STILLS_FOLDER } from "./docs-page.js";
+import { DOC_LIST, STILLS, STILLS_FOLDER } from "./docs-page.js";
 import { stripsOf, panesOf } from "./edges.js";
 import { apart } from "./gaps.js";
 import { FRAME } from "./folded.js";
@@ -44,6 +44,11 @@ export const isTaking = (ms = 0) => Date.now() - now.since < LIMIT_MS && Date.no
 
 // How many comments on them wait to be sent, one still being written included.
 export const unsentStills = () => new Set([...unsentOn(DOC), ...openOn(DOC)].map(({ id }) => id)).size;
+
+// Whether there's one to go back to. One with a comment is there for sure, and the list of docs can be a while behind it.
+export const hasStills = () =>
+  commentsOn(DOC).list.length + openOn(DOC).length > 0 ||
+  (shared(DOC_LIST) ?? []).some(({ path }) => path === stillsPath());
 
 // How long a comment that went keeps its still while nobody answers it, and how long either is there to be read after that.
 export const KEPT_MS = 14 * 86_400_000;
