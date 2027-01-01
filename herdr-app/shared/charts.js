@@ -176,7 +176,7 @@ export function dayColumns(t, id, { room, tall, slots, parts, tops = [], most, p
       tops.flatMap((words, i) => {
         const { x, w } = slots[i],
           px = textPx(words, SMALL);
-        return px > apart - 4
+        return px > apart - 2 // Two beside each other are mostly at different heights.
           ? []
           : [
               word(pointed.at === i ? t.foreground : t.muted, words)

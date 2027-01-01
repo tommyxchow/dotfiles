@@ -1,4 +1,4 @@
-// "Where the usage went" by lane (shared/lanes.js), on Analytics once it's in more than one: a bar for this week, last week's thin and faint under
+// "Which projects used the most?" by lane (shared/lanes.js), on Analytics once it's in more than one: a bar for this week, last week's thin and faint under
 // it on the same scale, and what each lane and each of its projects used and shipped beside them. bin/analytics.mjs has the numbers of each
 // project, and what's in which lane is known here. HQ works for all of them, so its own is a part by itself.
 
