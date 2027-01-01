@@ -2488,6 +2488,15 @@ const hills = () => {
   };
 };
 
+// Till the hills are made and come in nobody stands there.
+const landIn = ({ side, cx, fire }) => {
+  for (let i = 0; i < 8 && !side.agents.strip.isThere; i++) {
+    fire();
+    side.render(cx);
+  }
+  assert.ok(side.agents.strip.isThere);
+};
+
 test("an entry's card has its picture as a thumbnail beside its title, in one size whatever its shape, and a press opens it big", async (t) => {
   atOne(t);
   const noon = new Date().setHours(12, 0, 0, 0),
@@ -2602,11 +2611,12 @@ test("the hills stand at the sidebar's bottom however long the list is, with HQ 
     { row, side, cx, settle, restOn } = one;
   measured(one, 900);
   row("hq-shipped");
+  landIn(one);
   assert.ok(row("hills-pet-nav") && row("hills-pet-menu"));
   assert.ok(row("hills-pet-hq"), "as at the head of Home's line");
   localStorage.removeItem("hills.said");
   side.agents.strip.tick(cx, { log: [], scrolled: 0 });
-  assert.equal(text(row("hills-says")), "I need you: 197");
+  assert.equal(text(row("hills-says")), "Menu needs you: 197");
   // Minimized for a while, in which one shipped.
   one.fire();
   one.beat();
@@ -2620,6 +2630,16 @@ test("the hills stand at the sidebar's bottom however long the list is, with HQ 
   const { on_hover, on_click } = row("hills-strip").handlers;
   assert.deepEqual([on_hover, row("row-hills-shipped"), typeof on_click], [undefined, null, "function"]);
   assert.equal(style(find(side.render(cx), "hills-strip-all"), "h"), 168);
+});
+
+test("the sky and the ground are there with the first draw of a start, before the hills are made", async (t) => {
+  atOne(t);
+  const one = await sidebar({ ...hills(), terminals: [hq, worker("nav")] });
+  measured(one, 900);
+  const first = one.side.render(one.cx);
+  assert.equal(one.side.agents.strip.shown, null);
+  assert.ok(style(find(first, "hills-sky-room"), "h") > 100);
+  assert.ok(find(first, "hills-plain"));
 });
 
 // Herdr rounds a filled box out to whole pixels and cuts a drawn picture at the fraction, so where the panel ended on one the land was a pixel
@@ -2659,6 +2679,7 @@ test("a session Herdr says has an error, or is in no state we know, stands in th
     });
     measured(one, 900);
     one.row("hq-shipped");
+    landIn(one);
     assert.ok(one.row("hills-pet-nav") && one.row("hills-pet-menu"), status);
   }
 });
@@ -2673,6 +2694,7 @@ test("a session in the hills says in a tooltip what it makes and how it stands, 
     { row, side, cx, settle, restOn } = one;
   measured(one, 900);
   row("hq-shipped");
+  landIn(one);
   side.agents.work.of = ((of) => (k) => ({
     ...of.call(side.agents.work, k),
     plan: { path: "C:/docs/nav/plan.md", title: "Fix the nav" },

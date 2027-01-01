@@ -1305,7 +1305,7 @@ export class AgentList {
     let who = null; // The crew and the fliers come from the same, so one draw works it out once.
     return {
       high: placeOf(form),
-      foot: strip.isIn || strip.under ? (strip.shown?.its.foot ?? null) : null, // Only under hills that are in sight.
+      foot: strip.ground,
       sky: (tall) => strip.sky(wide, tall),
       falls: (t, tall) => strip.falls(t, wide, tall),
       lives: (where, tall) => strip.lives(where, wide, tall),

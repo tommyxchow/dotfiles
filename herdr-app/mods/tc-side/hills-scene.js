@@ -248,17 +248,40 @@ const lightIn = (now) => {
   return part ? between(HOURS[was], HOURS[next], part) : HOURS[was];
 };
 
+// How everything there is colored at `now`: `seen` gives a color as it's lit, or in the shade, and so `far` away, and `foot` is the ground's last one.
+function paintOf({ now, dark, round = 0 }) {
+  const { was, next, part, is } = lightAt(now),
+    light = lightIn(now),
+    { lamps } = light,
+    season = colorsIn(now),
+    calmer =
+      CALMER *
+      (part ? between(Number(isCalmer(was, dark)), Number(isCalmer(next, dark)), part) : Number(isCalmer(is, dark))),
+    calm = (color) => (calmer ? mix(color, INK, calmer) : color),
+    seen = (color, away, isLit = true) =>
+      calm(
+        mix(lit(light.grays ? grayed(color, light.grays) : color, isLit ? light.sun : light.shade), light.haze, away),
+      ),
+    falls = dark ? 0.55 : 0.15 + 0.3 * lamps, // How much the ground darkens toward its foot: by day in a light sidebar that would be a dark band at the edge.
+    shaded = mix(seen(season.grass, 0), seen(season.grass, 0, false), falls);
+  return { light, season, calm, seen, falls, foot: dark || round ? shaded : mix(shaded, light.mist, 0.24 * lamps) };
+}
+// What can be shown before any of it is made: which sky, and the ground's color.
+export function plainAt({ now, dark }) {
+  const { was, next, part, is } = lightAt(now);
+  return { sky: { was, next, part }, light: is, dark, foot: paintOf({ now, dark }).foot };
+}
+
 // All of it for a place `wide` cells wide, as { back, front }: lists of shapes, each { fill, runs } or { fill, line }, where a `fill` is a
 // color or two from its top to its bottom. The fog goes between them. The sky is only in it for
 // a card, whose corners are `round`. What Herdr itself keeps moving over it (hills-alive.js) is left out of the drawing, and with `still` nothing is.
 function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   const { is: hour, was, next, part } = lightAt(now),
-    light = lightIn(now),
+    { light, season, calm, seen, falls, foot } = paintOf({ now, dark, round }),
     // What only one hour has, like its stars, fades out until halfway into the next, and what that one has comes in from there.
     own = part ? Math.abs(2 * part - 1) : 1,
     { lamps } = light,
     turn = turnOf(now),
-    season = colorsIn(now),
     summer = (turn.to === "summer" ? turn.part : 0) + (turn.from === "summer" ? 1 - turn.part : 0),
     party = round || still ? null : fireworksAt(now), // Where nothing moves there are none, and the moon stays.
     day = landOn(now),
@@ -270,14 +293,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     [far, ridge, domes, hills] = ["far", "ridge", "domes", "front"].map((name) =>
       known((x) => LAND[name](x + aside), from - 4, to + 4),
     ),
-    ground = known(groundAt, from - 4, to + 4),
-    calmer =
-      CALMER *
-      (part ? between(Number(isCalmer(was, dark)), Number(isCalmer(next, dark)), part) : Number(isCalmer(hour, dark))),
-    calm = (color) => (calmer ? mix(color, INK, calmer) : color);
-  // `color` as it's lit, or in the shade, and so `far` away.
-  const seen = (color, away, isLit = true) =>
-    calm(mix(lit(light.grays ? grayed(color, light.grays) : color, isLit ? light.sun : light.shade), light.haze, away));
+    ground = known(groundAt, from - 4, to + 4);
   // A soft light in steps, as the moon has it: `rings` as [how far across, how far up, how much].
   const glow = (into, x, y, color, rings) => {
     for (const [wide, high, part] of /** @type {number[][]} */ (rings))
@@ -511,14 +527,11 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   });
 
   // A bare hill, brighter at its crest and with a fine lit edge, and in the shade where it turns away from the light.
-  const falls = dark ? 0.55 : 0.15 + 0.3 * lamps; // How much the ground darkens toward its foot: by day in a light sidebar that would be a dark band at the edge.
-  const shaded = mix(seen(season.grass, 0), seen(season.grass, 0, false), falls),
-    foots = dark || round ? shaded : mix(shaded, light.mist, 0.24 * lamps);
-  const hill = function* (top, away, seed, foot = null) {
+  const hill = function* (top, away, seed, brushFrom = null) {
     const slope = (x) => top(x + 4) - top(x - 4);
     land(front, top, [
       seen(season.dry, away),
-      away ? mix(seen(season.grass, away), seen(season.grass, away, false), falls) : foots,
+      away ? mix(seen(season.grass, away), seen(season.grass, away, false), falls) : foot,
     ]);
     yield;
     const [leftward, rightward] = light.shades;
@@ -526,11 +539,11 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       // Where it's steep something else grows, in the light too.
       [
         1,
-        foot
+        brushFrom
           ? clear(mix(seen(season.steep, away), seen(season.steep, away, false), leftward), 0.6)
           : clear(seen(season.oak, away, false), 0.42 * leftward),
       ],
-      [-1, clear(seen(season.oak, away, false), (foot ? 0.62 : 0.5) * rightward)],
+      [-1, clear(seen(season.oak, away, false), (brushFrom ? 0.62 : 0.5) * rightward)],
     ]))
       if (!fill.endsWith("00"))
         one(front, fill, (its) => {
@@ -542,10 +555,10 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         });
     yield;
     // Brush holds on to where it's steep, thicker down by the highway.
-    if (foot)
+    if (brushFrom)
       one(front, seen(mix(season.oak, season.steep, 0.3), away, false), (its) => {
         for (let x = from; x < to; x += 3)
-          for (let y = Math.round(foot(x)), n = 0; y < top(x) - 3; y += 3, n++)
+          for (let y = Math.round(brushFrom(x)), n = 0; y < top(x) - 3; y += 3, n++)
             if (slope(x) > 2.4 && chance(x, y + seed) > 0.35 + 0.12 * n) {
               const by = Math.round(2 * chance(y, x));
               its.put(x + by, y, 3).put(x + by, y + 1, 2);
@@ -1034,7 +1047,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     lamps,
     casts: light.casts,
     // Whether what stands there needs the colors for dark ground, in a light sidebar too: where white stands out from it more than black does.
-    isDarkOut: shines(mix(seen(season.dry, 0), foots, 0.5)) < 0.18,
+    isDarkOut: shines(mix(seen(season.dry, 0), foot, 0.5)) < 0.18,
     ridge,
     back,
     front,
@@ -1042,7 +1055,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     trees,
     summer,
     fog: calm(light.fog),
-    foot: foots, // The ground's last color, which goes on under it.
+    foot, // The ground's last color, which goes on under it.
     tint: (color) => (hour === "day" ? color : mix(color, light.sky[1], hour === "night" ? 0.2 : 0.1)),
   };
 }
