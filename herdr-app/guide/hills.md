@@ -38,12 +38,14 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   What can be pressed is never under 24px a side (`hitOf` in `hills-strip.js`), and no two of those lie over each other. To change where the smaller ones start, change `sizeAt` in `hills-pets.js`.
 - **They're pets in three small ways**, and none has a clock of its own while nobody is there: one you point at looks at you and one asleep opens its eyes, a rest of a little over a
   second pats it, with a small heart, and one that slept stretches as its session starts again (`ONCE` in `hills-tricks.js`, with the moment of joy as one finishes). With less motion asked for they only look.
-- **Now and then one says what it's doing**, in a small bubble whose point is at who says it: the line its row already has, cut to its first sentence. With none it says nothing, or only that it finished or that something went wrong. There's one
+- **Now and then one says what it's doing**, in a small bubble whose point is at who says it: the line its row already has, cut to its first sentence. With none it says nothing, or only that it finished or that something went wrong. One that needs you is named (`Menu needs you: 197`). There's one
   at a time, for six seconds, four minutes apart, and sooner only as one needs you, finishes or goes wrong. None comes while the pointer moves over the sidebar or you type,
   with a full-screen program in front, or with less motion asked for. All of it is the `SAYINGS` list in `hills-strip.js`, and `RESTS_MS` there is how far apart. To stop it, empty the list.
 - **It's always a whole painting, however long the lists are**: all of the land and water, with about as much sky over it, which has faded to nothing where the list ends. The lists give way and
   scroll over it, so nothing is ever cut across the water. `leastAir` in `hills-sky.js` is how much sky it has at the least by how high the window is: 82px in one 1080 high, and 154px
   from 2160 on. `gives()` in `sections.js` gives out the room, and only where the lists would have fewer than `LEAST_ROWS` left is nothing of it there. To take it out, have `gives()` say `form: null`.
+- **At a start the sky and a plain ground stand there from the first draw** (`plainAt` in `hills-scene.js`), since the land takes a moment to make. Whoever stands there fades in with the land, and nobody
+  says anything before it. To look at one, film a start with `first cold dark open log` (`trying.md`).
 - **Its ground goes on to the sidebar's bottom** (`groundUnder` in `hills-strip.js`), round its corners, in the color the land ends in (`foot`), with no fade, since a fade from the grass
   to a gray went through a muddy green. Claude, the computer and Settings stand right on it, in ink
   that's picked for that color (`onGround` in `shared/look.js`), as `sidebar.md` says. Its corners are the panel's (`ROUND` in `folded.js`), and nothing is drawn over their curve, where it looks like a chip.

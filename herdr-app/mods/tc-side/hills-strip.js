@@ -51,6 +51,7 @@ import {
   layer,
   mix,
   moreOf,
+  plainAt,
   scene,
 } from "./hills-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
@@ -197,6 +198,8 @@ const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and 
   LOST_TICKS = 9, // Two seconds and a bit, past LOST_MS.
   LATE_MS = 10 * 60_000,
   SETTLES_MS = 2500; // After the window is back, or after the last one.
+// As many whole words as fit in `most` letters.
+const cutTo = (words, most) => (words.length <= most ? words : `${words.slice(0, most).replace(/[\s,]+\S*$/, "")}…`);
 // A few of an agent's own words: all of its line in the list where that's short, or else its first sentence, or as many whole words as fit.
 export function brief(line) {
   const words = (line ?? "").trim().replaceAll(FACT_SPACE, ". ").replace(/\s+/g, " ");
@@ -207,10 +210,13 @@ export function brief(line) {
       0,
       ends.find((end) => words.slice(0, end).includes(" ")),
     );
-  if (first.length <= LONGEST) return first;
-  const cut = first.slice(0, LONGEST).replace(/[\s,]+\S*$/, "");
-  return `${cut}…`;
+  return cutTo(first, LONGEST);
 }
+// Who needs you, by name, since several can and the bubble is often the first you hear of it, and the question's number where it has one.
+const needs = ({ name, address, yours }) => {
+  const rest = yours?.id ? ` needs you: ${yours.id}` : " needs you";
+  return `${cutTo(called(name, address), LONGEST - rest.length)}${rest}`;
+};
 // What there is to say, the most urgent first, each as a list of { key, who, says }. `who` is an address, or null for the hills'. It's only what is so: what
 // one asks, the line it has in the list, or what shipped. One that's `isSoon` waits less for its turn, and one that's `isBrief` is said to its end also once
 // that line has changed. A key is said once a day. `day` is what `happens` in hills-day.js made of today, `missed` how many shipped while you were away.
@@ -220,10 +226,10 @@ export const SAYINGS = [
     of: ({ pets }) =>
       pets
         .filter(({ state }) => state === "blocked")
-        .map(({ address, yours, since }) => ({
-          key: `asks ${address} ${yours?.id ?? since}`,
-          who: address,
-          says: yours?.id ? `I need you: ${yours.id}` : "I need you",
+        .map((pet) => ({
+          key: `asks ${pet.address} ${pet.yours?.id ?? pet.since}`,
+          who: pet.address,
+          says: needs(pet),
         })),
   },
   {
@@ -364,6 +370,7 @@ export class HillsStrip {
     this.scenes = new Map();
     this.shown = null; // The hills as they are, null until the first are made, and `under` them the ones they come in over.
     this.under = null;
+    this.plain = null; // The sky and the ground's color till then, as `plainAt` has them.
     this.nth = 0; // Which ones they are.
     this.isIn = true;
     this.cameInAt = 0; // When that last changed,
@@ -386,7 +393,16 @@ export class HillsStrip {
   }
   // The sidebar is folded, or too short for it.
   leave() {
-    this.form = this.shown = this.under = this.bubble = this.star = this.fallsAt = this.how = this.litAt = null;
+    this.form =
+      this.shown =
+      this.under =
+      this.plain =
+      this.bubble =
+      this.star =
+      this.fallsAt =
+      this.how =
+      this.litAt =
+        null;
     this.over = false;
     this.cameAt = this.pointed = this.pat = null;
     this.roam.stops();
@@ -437,7 +453,7 @@ export class HillsStrip {
       if (up && (!isTrue || (!this.bubble.isRead && now - at > SHOWS_MS))) this.hush(cx, now);
       return;
     }
-    if (this.over || isStill() || now < this.quietTill || now - scrolled < SETTLES_MS) return;
+    if (!this.isThere || this.over || isStill() || now < this.quietTill || now - scrolled < SETTLES_MS) return;
     if (now - this.busyAt < BUSY_MS || isTyping() || isInBox()) return;
     if (this.away) told.missed = shippedIn(log.filter(({ at }) => at > this.away.from && at <= this.away.to)).length;
     const said = this.said(now),
@@ -776,6 +792,7 @@ export class HillsStrip {
     // A draw has the light they last had, since only `lights` moves that on.
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
     this.litAt ??= Date.now();
+    if (!this.shown) this.plain = plainAt({ now: this.litAt, dark: this.how.dark });
     const was = this.shown,
       its = scene(this.scenes, { ...this.how, now: this.litAt, isBare: !was }, cx, redraw);
     if (ended.length || (was && was.shipped !== null && shipped > was.shipped))
@@ -813,6 +830,13 @@ export class HillsStrip {
     });
   }
 
+  // Whether the land is in sight or coming in. Till then nobody stands there or says anything, or they'd float in an empty room.
+  get isThere() {
+    return Boolean(this.shown && (this.isIn || this.under));
+  }
+  get ground() {
+    return this.isThere ? this.shown.its.foot : (this.plain?.foot ?? null);
+  }
   comesIn() {
     this.isIn = true;
     this.cameInAt = Date.now();
@@ -837,7 +861,7 @@ export class HillsStrip {
     if (part === "people") return null;
     if (part === "falls") return JSON.stringify([wide, this.star]);
     return JSON.stringify([
-      this.shown && this.nth,
+      this.shown ? this.nth : this.plain,
       this.isIn,
       Boolean(this.under),
       wide,
@@ -852,8 +876,11 @@ export class HillsStrip {
   }
   // Behind the list and all of the hills, in a box that says how far up it goes. Another hour's comes in over the one before.
   sky(wide, tall) {
-    const isNight = this.shown?.its.light === "night",
-      [was, is] = [this.under?.its, this.shown?.its].map((its) => new Map(its && skiesOf(its)));
+    // The first ones come in over the sky that's there from the start.
+    const isNight = (this.shown?.its ?? this.plain)?.light === "night",
+      [was, is] = [this.under?.its ?? this.plain, this.shown?.its ?? this.plain].map(
+        (its) => new Map(its && skiesOf(its)),
+      );
     return div()
       .size_full()
       .children(
@@ -955,7 +982,7 @@ export class HillsStrip {
       .child(
         layer(its, fogOf(its, this.moves.seenBy("fog", t, this.moves.on ? 3 * STEP : STEP, { by: "road" })), wide)
           .id("hills-fog")
-          .opacity(this.isIn || this.under ? 1 : 0)
+          .opacity(this.isThere ? 1 : 0)
           .transition("opacity", COMES),
       );
   }
@@ -966,7 +993,21 @@ export class HillsStrip {
       .when(this.shown?.shipped > 0, (el) => el.cursor_pointer().on_click((_e, cx) => shipped(cx)));
   }
   land(part, wide) {
-    if (!this.shown) return div();
+    // A plain ground till they're made, which then stays under them, or the room would stand black.
+    const plain =
+      part === "back" && this.plain && !this.under
+        ? [
+            div()
+              .id("hills-plain")
+              .absolute()
+              .left(0)
+              .right(0)
+              .bottom(0)
+              .h(SEA * CELL)
+              .bg(this.plain.foot),
+          ]
+        : [];
+    if (!this.shown) return div().size_full().children(plain);
     const was = this.under?.its,
       comes = (its, isIn) =>
         layer(its, its[part], wide)
@@ -978,6 +1019,7 @@ export class HillsStrip {
         .size_full()
         .overflow_hidden()
         // The old land stays whole under the new, or the sky would show through both halfway. The sky's own top is see-through, so it goes.
+        .children(plain)
         .children(was ? [comes(was, part === "front" || !this.isIn)] : [])
         .child(comes(this.shown.its, this.isIn))
     );
@@ -994,62 +1036,65 @@ export class HillsStrip {
       .child(
         layer(its, moreOf(its, { lived: moves.lived, pace: paceAt(moves.glow), kept: this.moreKept }), wide)
           .id("hills-more")
-          .opacity(this.isIn || this.under ? 1 : 0)
+          .opacity(this.isThere ? 1 : 0)
           .transition("opacity", COMES),
       );
   }
-  // Whoever stands there, as a picture alone. One in the air has no shadow: so far under it, that was a smudge in the grass that belonged to nobody.
-  crew(t, wide) {
-    if (!this.shown) return div();
-    const at = this.moves.seenBy("crew", t, STEP, { rests: true }),
-      all = this.inView();
+  // Comes in with the land.
+  comesAlong(id) {
     return div()
+      .id(id)
       .size_full()
       .overflow_hidden()
-      .children(
-        all
-          .filter((pet) => !this.isUp(pet))
-          .flatMap((pet) => this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null)),
-      );
+      .opacity(this.isThere ? 1 : 0)
+      .transition("opacity", COMES);
+  }
+  // Whoever stands there, as a picture alone. One in the air has no shadow: so far under it, that was a smudge in the grass that belonged to nobody.
+  crew(t, wide) {
+    if (!this.shown) return this.comesAlong("hills-crew");
+    const at = this.moves.seenBy("crew", t, STEP, { rests: true }),
+      all = this.inView();
+    return this.comesAlong("hills-crew").children(
+      all
+        .filter((pet) => !this.isUp(pet))
+        .flatMap((pet) => this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null)),
+    );
   }
   // Those in the air. They go by the fog's clock, whose steps draw the window anyway, so a wave along the dragon costs next to nothing.
   fliers(t, wide) {
-    if (!this.shown) return div();
+    if (!this.shown) return this.comesAlong("hills-fliers");
     const all = this.inView().filter((pet) => this.isUp(pet)),
       nth = Math.floor(
         this.moves.seenBy("fliers", t, STEP, { by: "road", there: () => this.pets.some(isFlying) }) / STEP,
       );
-    return div()
-      .size_full()
-      .overflow_hidden()
-      .children(
-        all.map((pet) => {
-          const { left, up, as, size } = this.spot(pet, wide),
-            goes = this.roam.walks.has(pet.address),
-            isLong = pet.animal === HQ_ANIMAL,
-            // An eagle glides, and beats its wings now and then.
-            now =
-              goes || isStill()
-                ? as
-                : isLong
-                  ? beatIn(pet.animal, nth)
-                  : this.moves.on && nth % 14 < 4
-                    ? beatIn(pet.animal, nth % 14)
-                    : "flies-b",
-            sways = goes || isStill() ? 0 : CELL * [0, 0, 1, 1, 1, 0][Math.floor(nth / 2) % 6];
-          return div()
-            .id(`hills-crew-${pet.address}`)
-            .absolute()
-            .left(left)
-            .bottom(up + sways)
-            .child(
-              figure(t, pet, now, size, {
-                says: this.bubble?.who === pet.address && this.bubble.up && this.bubble.key.startsWith("asks "),
-                pat: this.pat?.address === pet.address ? Math.min(HEART_UP, this.pat.i) : null,
-              }),
-            );
-        }),
-      );
+    return this.comesAlong("hills-fliers").children(
+      all.map((pet) => {
+        const { left, up, as, size } = this.spot(pet, wide),
+          goes = this.roam.walks.has(pet.address),
+          isLong = pet.animal === HQ_ANIMAL,
+          // An eagle glides, and beats its wings now and then.
+          now =
+            goes || isStill()
+              ? as
+              : isLong
+                ? beatIn(pet.animal, nth)
+                : this.moves.on && nth % 14 < 4
+                  ? beatIn(pet.animal, nth % 14)
+                  : "flies-b",
+          sways = goes || isStill() ? 0 : CELL * [0, 0, 1, 1, 1, 0][Math.floor(nth / 2) % 6];
+        return div()
+          .id(`hills-crew-${pet.address}`)
+          .absolute()
+          .left(left)
+          .bottom(up + sways)
+          .child(
+            figure(t, pet, now, size, {
+              says: this.bubble?.who === pet.address && this.bubble.up && this.bubble.key.startsWith("asks "),
+              pat: this.pat?.address === pet.address ? Math.min(HEART_UP, this.pat.i) : null,
+            }),
+          );
+      }),
+    );
   }
   isUp({ address }) {
     return this.isOpen && Boolean(this.roam.where(address).isUp);
@@ -1130,8 +1175,8 @@ export class HillsStrip {
   // What of them can be pointed at and pressed, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it
   // asks. `menu(pet, e, cx)` opens the menu of its row in the list.
   people(t, { wide, open, answer, menu = (_pet, _e, _cx) => {} }) {
-    if (!this.form) return div();
     this.peopleView = t.motion?.own?.entity;
+    if (!this.form || !this.isThere) return div();
     return (
       div()
         .size_full()
