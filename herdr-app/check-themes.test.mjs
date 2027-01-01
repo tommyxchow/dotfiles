@@ -98,7 +98,6 @@ test("the installer checks installed colors without requiring optional themes or
   t.after(() => rmSync(home, { recursive: true }));
   writeFileSync(join(home, "herdr.d.ts"), DTS_0_1_20);
   mkdirSync(join(home, "themes"));
-  writeFileSync(join(home, "themes", "win98.json"), JSON.stringify({ colors: { ring: "#000000" } }));
   const tidy = ["tidy-dark", "tidy-light"].map((name) =>
     fileURLToPath(new URL(`./themes/${name}.json`, import.meta.url)),
   );
@@ -108,7 +107,8 @@ test("the installer checks installed colors without requiring optional themes or
   delete theme.colors.link;
   writeFileSync(join(home, "themes", "OLED.json"), JSON.stringify(theme));
   assert.match(run(), /WARN.*OLED.json has no colors.link/);
-  assert.match(check(home, "--summary", ...tidy, join(home, "absent.json")), /WARN.*absent.json is missing/);
+  assert.equal(check(home, "--summary", ...tidy, join(home, "Will.json")), run());
+  assert.match(check(home, "--summary", join(home, "tidy-dark.json")), /WARN.*tidy-dark.json is missing/);
 });
 
 test("the full table includes generated themes and lists the worst contrast first", (t) => {
@@ -116,7 +116,7 @@ test("the full table includes generated themes and lists the worst contrast firs
   t.after(() => rmSync(home, { recursive: true }));
   writeFileSync(join(home, "herdr.d.ts"), DTS_0_1_20);
   mkdirSync(join(home, "themes"));
-  writeFileSync(join(home, "themes", "win98.json"), JSON.stringify({ colors: { ring: "#000000" } }));
+  assert.deepEqual(OUR_THEMES, ["tidy-dark", "tidy-light", "Monokai Black", "OLED"]);
   const theme = JSON.parse(readFileSync(new URL("./themes/tidy-dark.json", import.meta.url), "utf8"));
   for (const name of OUR_THEMES) {
     const colors = { ...theme.colors, link: theme.background };

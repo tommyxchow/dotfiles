@@ -739,10 +739,10 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   what we'd build, so `herdr-app/guide/look.md` says when ours is worth it. Don't add
   config or a mod for something I can toggle in the UI.
 
-- **Eleven Bearded themes to pick, and Tidy stays the default (2026-12-25).** Of
-  64, I wanted only the ones I really used in VS Code and a few calm ones
-  beside them, "just only bearded themes, nothing else". The three light ones
-  are HQ's picks until I name mine.
+- **Three dark themes and one light (2026-12-31).** I only use Tidy Dark,
+  Monokai Black, OLED and Tidy Light. Search and checks cover those four.
+  Herdr has no documented way to hide its presets. Keep the existing
+  Atom One Dark hide for an unedited, unused copy. Leave the others alone.
 
 - **Made themes match Tidy's steps, not Bearded's own (2026-12-26).** The night's
   looks were tuned in Tidy while I had Monokai Reversed on. Tidy, Monokai Black
@@ -750,14 +750,6 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   as clear as Tidy's, brighter plain words, and quieter yellows and greens than
   its author's in the panels, not in code. Each private window starts in Tidy, whatever I picked,
   so two sessions' pictures can be compared.
-
-- **Only our own themes are supported, Tidy and the Bearded ones (2026-12-25).**
-  Herdr's name none of the colors our panels ask for, so they look off there,
-  and I tried one and "it was weird". Our search offers only ours, and the
-  installer hides Atom One Dark. Herdr 0.1.21 writes that file back at each
-  start, but leaves a changed one alone. Graphite, ink, moss and paper are
-  built into the app, so its own Settings, its command list and the right-click
-  menu of its own layouts still show them.
 
 - **Tabs leave 120px of their row to grab the window by (2026-12-21).** With
   15 tabs open there were about 17px left, so the window was hard to move. A

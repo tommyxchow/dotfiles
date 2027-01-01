@@ -32,7 +32,7 @@ const plain = (name) => name.trim().toLowerCase().replaceAll(/\s+/g, "-");
 // Its name as Herdr has it, or nothing when none of ours is called that.
 export const themeNamed = (name) => OUR_THEMES.find((one) => plain(one) === plain(name));
 // The name as a file's.
-export const slugOf = (name) => plain(name).replaceAll("&", "and");
+export const slugOf = plain;
 
 // Standalone pages have no Herdr host. Give dress() the same roles the host supplies, including
 // the UI foreground (the top-level foreground is the terminal's). Never depend on a local install.

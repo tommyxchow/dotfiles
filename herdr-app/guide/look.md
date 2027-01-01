@@ -58,13 +58,11 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
   `ROLES` in `look.js`, each with the color it takes in a theme that doesn't set it, and our theme files set them all, which
   `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,
   file icons and a doc's kind keep the terminal's colors, and a theme can name its own for code (`OPTIONAL` there), which Files, Changes and docs all take from `codeColors`.
-- **Only our own themes are supported: Tidy and the Bearded ones**, since Herdr's name none of the colors our panels ask for. Whatever offers a theme takes `OUR_THEMES` from `shared/bearded.js`. With one of Herdr's on, `filled` in `look.js` only keeps what's written readable and what needs you red, so don't tune how one looks.
+- **Check only Tidy Dark, Monokai Black, OLED and Tidy Light.** Search and the checker take `OUR_THEMES` from `shared/bearded.js`. Leave Herdr's presets and personal files out.
 - **The Bearded themes are made on each computer** (`herdr-app/bearded.mjs`), since their GPL-3.0 license keeps them out of this repo. `shared/bearded.js` is the
-  list: swap a line there for another file of the extension, and the next install makes it and takes the old one away. A color that can't be read in our panels is moved
-  lighter or darker there by its contrast, so change how they're mapped in `convert`, never a made file. Settings shows about 13 letters of a name, in the order of the
-  alphabet. The one you use stays when it leaves the list, since Herdr doesn't open a layout whose theme is gone.
-  In a dark one no big surface is lighter than the theme's own darkest, and what's behind words keeps only a hint of its color (`calmed` and `backdrop` there): Arc Reversed's blue made a mud of the red
-  light, and Tommy picks a dark theme for its dark. What needs you is a true red in each, never the theme's orange.
+  list. The installer moves missing or retiring picks to the matching Tidy and removes only files that still match `bearded.made`. Edited and personal files keep their picks.
+  To bring one back, take its entry from `herdr-app/shared/bearded.js` at `c8af54c6491f` and, for a light one, restore that commit's `convert` and `backdrop` too.
+  Change how colors are mapped in `convert`, never a made file. The panel keeps only a hint of color so the red light stays clear.
 - **A step on a dark theme is held to a ratio**, since the same amount nearly hid OLED's cards. `convert` picks the color the steps are made with (`STEP`), lightens a menu that's too near
   the page (`FLOATS`), and `bearded.test.mjs` holds each step to Tidy's.
 - **`QUIET` and `noLouder` in `look.js` tone down a theme's color beside plain words.** Theirs are picked for code, where a yellow may outshine the rest,

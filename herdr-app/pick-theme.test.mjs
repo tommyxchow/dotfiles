@@ -27,11 +27,11 @@ test("a theme goes by its name in any capitals, with spaces or dashes, and one t
     "OLED",
     "OLED",
     "Monokai Black",
-    "Black & Ruby",
+    undefined,
     "tidy-light",
     undefined,
   ]);
-  assert.equal(slugOf("Black & Ruby"), "black-and-ruby");
+  assert.equal(slugOf("Monokai Black"), "monokai-black");
 });
 
 test("it's picked in the window whose home it's told, which turns as light as the theme is and keeps its other settings", () => {

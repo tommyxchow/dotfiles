@@ -227,16 +227,13 @@ function main([appHome = process.env.HERDR_APP_HOME || join(homedir(), ".config/
     console.log(`  WARN  herdr-app themes not checked: no color list in theme()'s comment in ${dtsPath}`);
     return;
   }
-  // herdr.d.ts leaves out ring, which Herdr's own shipped win98 theme sets, so
-  // that theme's names count as known too.
-  const shipped = join(appHome, "themes", "win98.json");
-  const shippedTheme = existsSync(shipped) ? readJson(shipped) : null;
-  const extraKnown = Object.keys(shippedTheme?.colors ?? {});
-  const files = new Map(themeFiles.map((file) => [basename(file, ".json"), file]));
+  // Herdr reads ring but leaves it out of herdr.d.ts.
+  const extraKnown = ["ring"];
+  const files = new Map();
   for (const name of OUR_THEMES) {
-    if (files.has(name)) continue;
-    const file = join(appHome, "themes", `${name}.json`);
-    if (!summary || existsSync(file)) files.set(name, file);
+    const source = themeFiles.find((file) => basename(file) === `${name}.json`);
+    const file = source ?? join(appHome, "themes", `${name}.json`);
+    if (source || !summary || existsSync(file)) files.set(name, file);
   }
   let gaps = 0;
   const under = [];

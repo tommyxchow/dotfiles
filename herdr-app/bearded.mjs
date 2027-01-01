@@ -8,15 +8,24 @@
 // there afterwards. Prints installer lines.
 //
 // Theirs is a page of an editor, and ours also has to say what needs you, what's at work and what's new. So a color that can't
-// be read where our panels write in it is moved toward white, or toward black in a light one, just until it can. It keeps its hue.
+// be read where our panels write in it is moved toward white just until it can. It keeps its hue.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEARDED } from "./shared/bearded.js";
-import { QUIET, dress, pickedLight } from "./shared/look.js";
+import { QUIET, THEME, dress, pickedLight } from "./shared/look.js";
 import { jsonReader } from "./shared/retry-read.mjs";
 
 const VERSION = "10.1.0",
@@ -92,17 +101,6 @@ export const calmed = (color) => {
     rgb = rgbOf([L > DEEP ? DEEP + (L - DEEP) * 0.4 : L, a * keeps, b * keeps]);
   return hex(rgb.map((v) => 255 * curved(Math.min(1, Math.max(0, v)))));
 };
-// What the panes and the sidebar's panel stand in (frame.js). In dark it's darker than both. In light it's a step darker than the page, and the
-// panel is halfway from it to white.
-export function backdrop(page, side, dark) {
-  if (dark) {
-    const low = light(side) < light(page) ? side : page;
-    return { chrome: low, canvas: mix(low, "#000000", 0.5) };
-  }
-  let canvas = side;
-  while (lab(page)[0] - lab(canvas)[0] < 0.045) canvas = mix(canvas, "#000000", 0.01);
-  return { chrome: mix(canvas, "#ffffff", 0.5), canvas };
-}
 // The red of what needs you, a theme's own unless that's an orange, which is brown over a dark page and too near its amber.
 const ORANGE = [30, 90],
   RED = 23; // The hue of the light's own red (light-colors.js), in degrees.
@@ -131,25 +129,14 @@ const NAMES = ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "Wh
 export function convert({ colors: ui, tokenColors }) {
   const theirs = on("#000000", ui["editor.background"]),
     ink = on(theirs, ui["editor.foreground"]),
-    dark = light(theirs) < light(ink),
-    page = dark ? calmed(theirs) : theirs,
-    { chrome: side, canvas } = backdrop(
-      page,
-      dark ? calmed(on(theirs, ui["sideBar.background"])) : on(theirs, ui["sideBar.background"]),
-      dark,
-    ),
-    // A step past their own in dark, where a shadow hardly shows, so what floats stands clear of what lies flat.
-    menu = dark ? calmed(on(page, ui["menu.background"])) : on(page, ui["menu.background"]),
-    float = dark
-      ? nearest(mix(menu, ink, 0.03), (one) => contrast(one, page) >= FLOATS, true) // Its own where that's clear enough.
-      : menu,
-    // What fills and lines lean to. Black itself makes a heavy gray of the row you're on in a light one.
-    tint = dark
-      ? nearest(ink, (one) => contrast(mix(page, one, STEP.part), page) >= STEP.least, true)
-      : mix(ink, page, 0.25),
-    // A panel has three levels of words, and a program's own only one, so these are brighter than theirs, as in Tidy.
-    plainly = dark ? nearest(ink, (one) => contrast(one, page) >= LEADS, true) : ink,
-    steps = dark ? tint : ink, // Herdr's own fills and lines, like a code box in a doc.
+    page = calmed(theirs),
+    edge = calmed(on(theirs, ui["sideBar.background"])),
+    side = light(edge) < light(page) ? edge : page,
+    canvas = mix(side, "#000000", 0.5),
+    menu = calmed(on(page, ui["menu.background"])),
+    float = nearest(mix(menu, ink, 0.03), (one) => contrast(one, page) >= FLOATS, true),
+    tint = nearest(ink, (one) => contrast(mix(page, one, STEP.part), page) >= STEP.least, true),
+    plainly = nearest(ink, (one) => contrast(one, page) >= LEADS, true),
     raised = on(float, ui["list.activeSelectionBackground"]),
     grounds = [page, side, float];
   // Where two rules name the same thing the later one counts, as in VS Code.
@@ -158,12 +145,11 @@ export function convert({ colors: ui, tokenColors }) {
       page,
       tokenColors.findLast((rule) => [rule.scope].flat().join(",").split(",").includes(scope)).settings.foreground,
     );
-  const word = (color, more = []) => readable(color, [...grounds, ...more], WORDS, dark),
-    mark = (color) => readable(color, grounds, MARKS, dark),
+  const word = (color, more = []) => readable(color, [...grounds, ...more], WORDS, true),
+    mark = (color) => readable(color, grounds, MARKS, true),
     // One that says how something stands. Theirs outshone a name beside it, and the red of what needs you. This leaves a yellow as bright as Tidy's, and
     // any darker it's olive.
-    quiet = (color) =>
-      dark ? nearest(color, (one) => contrast(one, page) <= QUIET * contrast(plainly, page), false) : color;
+    quiet = (color) => nearest(color, (one) => contrast(one, page) <= QUIET * contrast(plainly, page), false);
   const terminal = (bright) => NAMES.map((name) => on(page, ui[`terminal.ansi${bright}${name}`])),
     [, red, green, yellow, blue, magenta, cyan] = terminal(""),
     needs = trueRed(red),
@@ -183,13 +169,15 @@ export function convert({ colors: ui, tokenColors }) {
         (one) => contrast(one, page) ** 2 >= contrast(plainly, page) * contrast(dim, page),
         true,
       ),
-    dim = dark
-      ? nearest(word(mix(page, ink, 0.6), [card]), (one) => contrast(mix(one, middle(one), 0.5), loud) >= WORDS, true)
-      : word(mix(page, ink, 0.6)),
+    dim = nearest(
+      word(mix(page, ink, 0.6), [card]),
+      (one) => contrast(mix(one, middle(one), 0.5), loud) >= WORDS,
+      true,
+    ),
     // The second line, halfway between the first and the details. On black it was all but the details' own gray.
-    muted = dark ? middle(dim) : mix(page, ink, 0.8);
+    muted = middle(dim);
   // A color that's also a fill behind words in the plain ink, `part` strong: theirs are bright enough in a dark theme to take the words with them.
-  const behind = (color, part) => nearest(mark(color), (one) => contrast(ink, mix(page, one, part)) >= WORDS, !dark),
+  const behind = (color, part) => nearest(mark(color), (one) => contrast(ink, mix(page, one, part)) >= WORDS, false),
     added = behind(green, 0.4); // An added word in a diff (tc-changes/row-text.js), where a found one is a third.
   const washes = [
     [added, 0.18],
@@ -197,18 +185,16 @@ export function convert({ colors: ui, tokenColors }) {
   ].map(([color, part]) => mix(page, color, part)); // An added line's and a removed one's.
   const code = (color) => word(color, washes);
 
-  // A program's words are only on the page. In a light one theirs has black as the page's own white, and here it's black: a program that
-  // writes in it, or on white, counts on that.
   const plain = terminal(""),
     bright = terminal("Bright"),
-    said = (color) => readable(color, [page], WORDS, dark);
+    said = (color) => readable(color, [page], WORDS, true);
   const ansi = [
-    dark ? plain[0] : ink,
+    plain[0],
     ...plain.slice(1, 7).map(said),
-    dark ? plain[7] : dim,
-    readable(bright[0], [page], 4, dark), // The gray of what's said on the side.
+    plain[7],
+    readable(bright[0], [page], 4, true), // The gray of what's said on the side.
     ...bright.slice(1, 7).map(said),
-    dark ? said(bright[7]) : ink,
+    said(bright[7]),
   ];
   const theme = {
     background: page,
@@ -223,10 +209,10 @@ export function convert({ colors: ui, tokenColors }) {
       chrome: side,
       popover: float,
       raised,
-      hover: `${steps}0d`,
-      selected: `${steps}14`,
-      border: `${steps}1a`,
-      input: `${steps}26`,
+      hover: `${tint}0d`,
+      selected: `${tint}14`,
+      border: `${tint}1a`,
+      input: `${tint}26`,
       foreground: plainly,
       muted,
       dim,
@@ -273,7 +259,7 @@ export function convert({ colors: ui, tokenColors }) {
       ends: word(red),
       // What ours take from elsewhere (look.js, OPTIONAL): what fills and lines lean to, what's behind something new, and code as theirs has it.
       tint,
-      unread_wash: dark ? mix("#000000", fresh, 0.55) : fresh, // As it is over near-black, it would glare.
+      unread_wash: mix("#000000", fresh, 0.55), // As it is over near-black, it would glare.
       code_keyword: code(inCode("keyword.control")),
       code_string: code(inCode("string")),
       code_function: code(inCode("entity.name.function")),
@@ -311,24 +297,56 @@ const read = (path) => {
     throw error;
   }
 };
-// Whether a layout or the settings name it. Herdr doesn't open a layout whose theme is gone, so with a file that's there and can't be
-// read, it counts as named.
-function isPicked(themes, name) {
-  const home = dirname(themes);
-  const names = (read) => {
+// 2026-12-31. Drop after both computers have resynced. A saved pick can outlive even the manifest.
+const retired = [
+  "Arc Reversed",
+  "Bearded Light",
+  "Black & Diamond",
+  "Black & Ruby",
+  "Melle Julie",
+  "Melle Julie Light",
+  "Monokai Reversed",
+  "Vivid Light",
+  "Will",
+];
+
+// Herdr won't open a layout with a missing theme. Finish every switch before removing any file.
+function movePicks(to, leaving, lines) {
+  const home = dirname(to);
+  const files = [join(home, "settings.json")];
+  for (const dir of [join(home, "layouts"), join(home, "layouts", ".state")]) {
+    const stat = lstatSync(dir, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (!stat.isDirectory()) throw new Error(`not a local folder: ${dir}`);
+    for (const file of readdirSync(dir)) if (file.endsWith(".json")) files.push(join(dir, file));
+  }
+  for (const file of files) {
+    const before = read(file);
+    if (before === null) continue;
+    let data;
     try {
-      return read();
-    } catch (error) {
-      return error.code !== "ENOENT";
+      data = JSON.parse(before);
+    } catch {
+      throw new Error(`invalid JSON in ${file}`);
     }
-  };
-  return ["layouts/.state", "layouts", "."].some((folder) =>
-    names(() =>
-      readdirSync(join(home, folder))
-        .filter((file) => (folder === "." ? file === "settings.json" : file.endsWith(".json")))
-        .some((file) => names(() => readFileSync(join(home, folder, file), "utf8").includes(JSON.stringify(name)))),
-    ),
-  );
+    const changes = new Set();
+    function replace(obj, key, side) {
+      const name = obj?.[key];
+      if (!leaving.includes(name)) return;
+      const next = THEME[side ?? (name.endsWith(" Light") ? "light" : "dark")];
+      if (!JSON.parse(read(join(to, `${next}.json`)))?.colors) throw new Error(`missing ${next}`);
+      obj[key] = next;
+      changes.add(`${name} -> ${next}`);
+    }
+    for (const root of [data, data?.file, ...Object.values(data?.layouts ?? {})]) {
+      replace(root, "theme");
+      for (const side of ["light", "dark"]) replace(root?.theme, side, side);
+    }
+    if (!changes.size) continue;
+    if (!lstatSync(file).isFile() || read(file) !== before) throw new Error(`linked or changed: ${file}`);
+    write(file, `${JSON.stringify(data, null, 2)}\n`);
+    lines.push(`  WRITE ${file}: ${[...changes].join(", ")}`);
+  }
 }
 // Whole at once, since an open window reads a theme the moment it changes, and an install can be stopped anywhere.
 function write(path, text) {
@@ -399,20 +417,33 @@ export async function put(
     }
   };
   const count = (await Promise.all(themes.map(make))).filter(Boolean).length;
-  // One that left the list goes, once what's in its place is there.
-  const listed = new Set(themes.map(([name]) => name.toLowerCase()));
-  for (const name of failed.size ? [] : Object.keys(made).filter((one) => !themes.some(([has]) => has === one))) {
-    // A name in other capitals is the same file on Windows and most Macs.
-    if (!listed.has(name.toLowerCase()) && isOurs(name, read(at(name)))) {
-      if (isPicked(to, name)) {
-        lines.push(`  NOTE  ${name} isn't in shared/bearded.js any more, and stays until you pick another theme`);
-        continue;
+  try {
+    const leaving = retired.filter((name) => {
+      if (themes.some(([current]) => current === name)) return false;
+      const file = at(name);
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      if (!stat || (stat.isFile() && isOurs(name, read(file)))) return true;
+      lines.push(`  SKIP  ${file}: not an unchanged installer copy`);
+      return false;
+    });
+    movePicks(to, leaving, lines);
+    for (const name of leaving) {
+      const file = at(name);
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      if (stat) {
+        if (!stat.isFile() || !isOurs(name, read(file))) throw new Error(`changed during install: ${file}`);
+        rmSync(file);
+        lines.push(`  PRUNE ${file}`);
       }
-      rmSync(at(name));
-      lines.push(`  PRUNE ${at(name)} (not in shared/bearded.js any more)`);
+      if (Object.hasOwn(made, name)) {
+        delete made[name];
+        note();
+      }
     }
-    delete made[name];
-    note();
+  } catch (error) {
+    lines.push(
+      `  WARN  Old theme cleanup stopped: ${error instanceof SyntaxError ? "invalid Tidy theme" : error.message}`,
+    );
   }
   if (count) lines.push(`  WRITE ${count} Bearded themes -> herdr-app/themes, to pick under Settings > Look`);
   if (yours.length)

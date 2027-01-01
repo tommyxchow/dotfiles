@@ -20,6 +20,8 @@ Before designing or restyling a screen of mine, read `docs/design-picks.md` in t
 
 The accessibility lines in these files (contrast ratios, tap targets, focus, screen readers) are requirements in a repo that isn't mine or one whose instructions ask for them. In my personal apps and mods, they're defaults and looks lead, so backgrounds, gradients, illustration, display type, and logos never change just to reach a ratio. Two ratios are the default there too, until I pick a look that misses them: 4.5:1 for body text, and 3:1 for what a control needs to be found and read, like an icon, a focus indicator, a checkbox or toggle's state, and the border of a field with no fill to mark it. A button with a visible label doesn't need its border to reach a ratio.
 
+In Herdr, theme checks cover only Tidy Dark, Monokai Black, OLED and Tidy Light.
+
 ## Craft skills
 
 Building, changing, or mocking up a screen also loads the installed craft skills, and so does a picture, graphic, chart or slide. In Claude Code a hook holds the first edit until one has loaded. A small fix loads only the one its change is about, like `emil:emil-design-eng` for motion or `interfaces:better-layout` for spacing, and a copy fix loads none. The rest load by what it touches:

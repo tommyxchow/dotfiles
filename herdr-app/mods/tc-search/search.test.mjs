@@ -533,11 +533,14 @@ test("what's typed goes on after a reload, on the list it had found", async () =
   assert.deepEqual(again.rows(), found);
 });
 
-test("only our own themes are offered, and Herdr 98's in the layout of that name", async () => {
+test("only the supported themes for this appearance are offered, even on a shipped layout", async () => {
   const offered = async (dark, layout) => {
     const { type, rows } = await open({
       themes: [
-        ...["graphite", "ink", "moss", "atom-one-dark", "tidy-dark", "OLED"].map((name) => ({ name, light: false })),
+        ...["graphite", "ink", "moss", "atom-one-dark", "tidy-dark", "OLED", "Monokai Black"].map((name) => ({
+          name,
+          light: false,
+        })),
         ...["paper", "win98", "tidy-light", "Vivid Light"].map((name) => ({ name, light: true })),
       ],
       layouts: ["main", "tc", "terminals", "win98"],
@@ -546,13 +549,13 @@ test("only our own themes are offered, and Herdr 98's in the layout of that name
     });
     type("theme:");
     return rows()
-      .map((row) => /Theme: (OLED|Vivid Light|tidy dark|tidy light|.*)/.exec(row)?.[1])
+      .map((row) => /Theme: (OLED|Monokai Black|Tidy Dark|Tidy Light|.*)/.exec(row)?.[1])
       .filter(Boolean)
       .sort();
   };
-  assert.deepEqual(await offered(true, "tc"), ["OLED", "tidy dark"]);
-  assert.deepEqual(await offered(false, "tc"), ["Vivid Light", "tidy light"]);
-  assert.deepEqual(await offered(false, "win98"), ["Vivid Light", "tidy light", "win98"]);
+  assert.deepEqual(await offered(true, "tc"), ["Monokai Black", "OLED", "Tidy Dark"]);
+  assert.deepEqual(await offered(false, "tc"), ["Tidy Light"]);
+  assert.deepEqual(await offered(false, "win98"), ["Tidy Light"]);
 });
 
 test("the Bearded themes are found by that word, which their names leave out", async () => {

@@ -10,7 +10,7 @@
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, openOverlay, panes, run, settings, shared, spaces, themes, window as win } from "herdr";
+import { commands, openOverlay, panes, run, settings, spaces, themes, window as win } from "herdr";
 import { focused } from "./shared/one-read.js";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import { closeHere } from "./shared/close-tab.js";
@@ -304,20 +304,19 @@ export function commandList(mods = []) {
   const at = focused()?.pane,
     zoom = list.find(({ name }) => name === "pane.zoom");
   if (zoom && at && panes().some((one) => one.pane === at && one.zoomed)) zoom.title = "Show all panes";
-  // Only our own themes, and the one Herdr made for its layout of the same name, like win98, while that layout is on (as in Settings).
   // `app.theme` sets the half of its theme's lightness, so only the themes that can show now are offered: dark ones in a
   // dark window, light ones in a light one.
   const dark = Boolean(settings().dark);
   // The Bearded ones are found by that word too, which their names leave out.
   const bearded = BEARDED.map(([name]) => name);
   for (const { name, light } of themes()) {
-    if (Boolean(light) === dark || !(OUR_THEMES.includes(name) || name === shared("layout"))) continue;
+    if (Boolean(light) === dark || !OUR_THEMES.includes(name)) continue;
     list.push({
       name: "app.theme",
       args: { name },
       group: "Look",
-      title: `Theme: ${name.replace(/-/g, " ")}`,
-      words: bearded.includes(name) ? "colors look bearded" : "colors look",
+      title: `Theme: ${name.split("-").map(capital).join(" ")}`,
+      words: `colors look ${bearded.includes(name) ? "bearded" : ""} ${light ? "white" : "black"}`,
       icon: OWN("palette"),
     });
   }
