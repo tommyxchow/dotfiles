@@ -37,7 +37,7 @@ The references are in this skill's `references/`, and the board is `~/.local/sta
 
 Don't edit code, run a task's checks, or commit in a worker's checkout, even for a one-line fix; send the fix to the worker that owns it. You may read what a true report needs, like a worker's screen. When I say `uat` here, pass it on to the worker my message is about.
 
-Answer my questions yourself, with a `vet quick` for current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch.
+Answer my questions yourself, with a `vet quick` for current facts. Work that would change a repo goes to a worker, planning included.
 
 ## Wait on signals
 

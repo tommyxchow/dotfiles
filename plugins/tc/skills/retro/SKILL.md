@@ -20,7 +20,7 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 2. **`node <this skill's folder>/day.mjs [date]`** prints the digest the rest of this skill works from, under its own headings, with a `session:line` pointer on each item. **Its table of everything that ran has a row per source.** Find the cause of what failed or froze, and read by hand one that says `couldn't read`. A fix of a change from the 48 hours before is listed even when it only touched a recent line, so read both commits before calling one shipped broken. Its Stories part comes from Activity's timelines: say in the doc what went another round and the cause, and check each old open request against what was built before you call it missing or late.
 3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead. `token-spend` counts from midnight. Then **`activity times [date]`** for how long the day's shipped things took, where that time went, and what one usually cost. It counts only what the log can prove, and says from how many.
 4. **`node <this skill's folder>/overkill.mjs [date]`** for what the day overdid, each number beside the line past which it's overkill, and whether earlier cuts held. Then **`better.mjs again [date]`** there lists the ten pairs likeliest to be a finished one back: mark each real one with `activity ask <new> --again <old>`. A next step isn't. **`repeats.mjs [date]`** there lists the steps sessions typed over and over: the costliest is a pick, to make it one command or drop it, when that saves more than it costs.
-5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing is proposed twice, and its Still happening list. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, any plan file a close names, and open follow-ups in the saved notes, `~/.claude/projects/*/memory/MEMORY.md` for HQ's folder and each repo the day touched.
+5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing is proposed twice, and its Still happening list. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, any plan file a close names, open follow-ups in the saved notes, `~/.claude/projects/*/memory/MEMORY.md` for HQ's folder and each repo the day touched, the open requests, oldest first, with `activity ask | grep -E '^ *[0-9]+ +(next|working|needs-you) '`, and the Later list that `node ~/.claude/skills/hq/schedule.mjs` prints.
 6. **Review comments, tester replies and other feedback since the last retro**, not only the day's. The digest's `Feedback to read` line gives the stretch, which takes in evenings and days off and starts where the last retro stopped. With no such line, a later day's retro has read it already. `gh search prs --involves=@me --updated=">=<its start>" --limit 200` finds the PRs, `gh pr view <number> -R <repo> --json reviews,comments` reads one, and `gh api` its inline comments.
 7. **The last seven days'** picks, in `Retro *.md`.
 8. **What the user asked for.** This prints each message typed into a session with its line, on every transcript HQ had that day and any other session the user worked in directly: `jq -r 'select((.origin // .attachment.origin).kind=="human") | "\(input_line_number) \(.timestamp) \(.message.content // .attachment.prompt | if type=="string" then . else map(.text // empty) | join(" ") end | gsub("\\s+"; " "))"' <file>`. A worker's brief carries the same tag, so skip those. The digest's "What you had to point out" goes by wording, so read these for the rest.
@@ -77,7 +77,14 @@ For OpenCode, `day.mjs` uses a read-only snapshot of `opencode.db`. A message po
 
 **Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. List only what `.claude/CLAUDE.md`, `.claude/references/ui.md` and the parts beside it, and `docs/design-picks.md` in dotfiles don't say yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and name what you left out as a one-off. Each is a pick marked `dispatch`. Dotfiles is public, so nothing from work goes into a proposed line.
 
-**Outdated notes.** Check those saved notes against what the day shipped and the user decided, and list each one it finished, replaced, or contradicted, leaving out any you can't prove. HQ corrects these itself, so they are not picks.
+**The backlog** is what the user has queued up: open requests, open questions, the schedule's Later list, saved choices, and those saved notes. Check the ones that something shipped or decided since the last retro touches, and the twenty oldest requests. List each one that changed, as one of these:
+
+- **done**, with the proof
+- **merged** into another, which you name
+- **smaller**, with the part still worth doing
+- **outdated**, with what replaced it
+
+Leave out what you can't prove, and it stays as it is. HQ puts the listed ones right the same day, so they aren't picks. One the user would lose something by, or that rests on a guess about what they want now, is an `ask` pick instead, and HQ leaves it alone until they answer.
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. Leave one-off friction out.
 
@@ -155,9 +162,9 @@ One line each: the quote and its date, the proposed line and where it goes, and 
 
 What landed today or already sits in a queue.
 
-### Outdated notes
+### Backlog
 
-One line each: the note, what is true now, and the commit, close, or message that shows it.
+One line each: the request, question, plan, choice or note in its own words with its number, which of the four it is, and the commit, close, or message that shows it.
 
 ### Dictation
 
@@ -199,7 +206,7 @@ activity summary --day 2026-12-06 --theme "Checkout became one page, and paying 
 ```
 
 - **The theme** is what the user would answer when a friend asks about the day, never a count or a list.
-- **What happened** is two or three plain sentences on what changed for them, with what went wrong when it mattered.
+- **What happened** is two or three plain sentences on what changed for them, with what went wrong when it mattered. When old requests were closed since the last recap, one more says how many and names any they might miss, like "Nine old requests are closed; the one on a darker map is the one you may want back."
 - **The highlights** are three to five, best first by what they would notice and not by size. Each adds something the theme doesn't say, in other words than its own entry's title. One on what broke links to the entry that says so, and gets that entry's mark.
 
 A quiet day takes one or two sentences and no highlights.

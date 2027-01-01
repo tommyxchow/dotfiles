@@ -12,7 +12,7 @@ At a worker's close, run `node ~/.claude/skills/uat/picture.mjs --check <doc.md>
 
 `finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, marks its asks on Home when it can prove the work landed, and prints the reason for each. An ask it leaves at `working` or `next` is yours to mark unless it waits for a day or an answer. After no commit, the close says if it finished or handed on. Remove an ended worker's board line and name it in your message.
 
-**End a worker in the same turn you hear the lander has joined its branch**. A later question goes to its report in Activity, its doc or a fresh session. `--apply` ends it once it's sure the work is the lander's. The worktree and branch stay until the batch is on `main`.
+**End a worker in the same turn you hear the lander has joined its branch**. A later question goes to its report in Activity, its doc or a fresh session. The worktree and branch stay until the batch is on `main`.
 
 **Whoever lands a batch marks each ask live that turn**: `activity ask <number> live "<what changed and where to look>"`. A worker's brief names the numbers. Add `--on <part>` only where I can see or try something new in Herdr. For Today and the dot, `--link` one real close-up, before beside after when available. Skip whole windows, test tables and mock-ups. After each install, check `herdr-app status` for errors before calling it live.
 
@@ -31,7 +31,7 @@ To end one by hand, or when I say to close a session, which covers nothing more,
 
 ## The day's retro
 
-The retro writes the recap and tip. At night plan what's open, deferred or promised (`board.md`). On return check each request, put overnight results and pictures in Activity and catch me up (`autopilot.md`). After goodnight and the last worker, check what's due. In the morning omit `tonight`:
+The retro writes the recap and tip. At night plan what's open, deferred or promised (`board.md`). On return catch me up (`autopilot.md`). After goodnight and the last worker, check what's due. In the morning omit `tonight`:
 
 ```sh
 node ~/.claude/skills/retro/day.mjs due tonight
@@ -50,6 +50,8 @@ The retro is a worker named `retro` in the dotfiles main checkout, started as `d
 > Open each page of Herdr as Tommy sees it, dark and light, 1920x2160 and 1920x1080, on real data: `TRY_GITHUB=1 win.mjs`, and `--demo` for agents, since real ones there resize Tommy's terminals. Put the same thing from each page side by side, like an agent, a count or a card. Fix what looks off, siblings too, and what `git log --grep="For the look-over:"` names since the last one. Never change what Tommy picked (`docs/design-picks.md`), and ask nothing. Close with one before-and-after picture, which stays on this PC, and what's left with why.
 
 **The retro's `cut` and `dispatch` picks go straight to one worker, without asking me**, each as a commit of its own. The worker's close opens with a plain line for each, with why and how to undo it. Once a cut is live it runs `node ~/.claude/skills/retro/overkill.mjs cut <the number's id, like tests> <commit> "<that line>"`, so later retros check that it held. What should bring down a number of `better.mjs` is noted there: `change <number> <commit> "<that line>"`, and a new rule or check `rule <commit> <times needed that day> "<pattern>" "<that line>"`. Relay only the `ask` picks.
+
+**Do its Backlog part the same day.** Close a request as `done "<proof>"` or `not-doing "<why>"`, like "Merged into 12", since `next` reopens it and `--replaces` hides it for good. A smaller one takes `--words`. `schedule.mjs drop` takes off a Later line, which the retro's doc keeps.
 
 **Its doc is its notes**, so mark it read (`tc-docs.mark-read`) and never send it to me. A tip in its close goes in Today's "For you".
 
@@ -89,7 +91,7 @@ node ~/.claude/skills/cleanup/finished-folders.mjs <main checkout> --move
 node ~/.claude/skills/cleanup/finished-folders.mjs --empty
 ```
 
-It checks each folder itself and leaves one used in the last hour for the next run. Name what it moved, with the line that puts it back.
+Name what it moved, with the line that puts it back.
 
 **After every merge, run the merged PR block in section 3 of the `cleanup` skill on its branch the same hour**, and name each one it removes with its commit. Its folder goes first, by the script above, and until that is deleted the block says a folder has the branch checked out.
 
