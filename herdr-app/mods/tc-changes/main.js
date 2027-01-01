@@ -346,6 +346,8 @@ import {
   typeSize,
   textStyle,
   onSelected,
+  buttonSide,
+  distance,
 } from "./shared/look.js";
 import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
@@ -439,7 +441,7 @@ const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 const PLAN_MISSING = "Couldn't read the plan";
 const PLAN_CHECK = 12;
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
-const viewedWidth = () => 14 + 14 + 5 + textPx("Viewed", TEXT);
+const viewedWidth = () => 2 * buttonSide.short + ICON + distance.icon + textPx("Viewed", TEXT);
 // The room the file header's name keeps, about "main.test.js", before its buttons take any: they go
 // in FILE_GIVE_WAY's order.
 const NAME_KEEPS = 80;
@@ -447,12 +449,13 @@ const NAME_KEEPS = 80;
 // the list is right above them, and last the word Viewed, whose box alone reads as a stray control.
 const FILE_GIVE_WAY = ["tools", "steps", "word"];
 // Keeps the file header's path clear of the buttons beside it, which stand 2px apart.
-const PATH_PAD = 6;
+const EDGE = distance.box - distance.side; // From the panel's edge to a row's fill, so the words in it stand as far in as a box's.
+const PATH_PAD = buttonSide.short;
 // The least room a folder too long to fit whole gets after a name before it's dropped, about six
 // characters: any less is a stub that says nothing.
 const FOLDER_MIN = 40;
 // The gap between a name and its folder.
-const FOLDER_GAP = 8;
+const FOLDER_GAP = distance.next;
 // A file's added and removed lines as its row in the list has them.
 const rowCounts = ({ add, del }) => ({
   added: add > 0 ? `+${compact(add)}` : "",
@@ -587,7 +590,7 @@ const lastLayout = () => {
 // What a look at a folder answers.
 const asks = ({ compare, commit = null, pull = null, hideWhitespace }) =>
   `${compare} ${{ commit, pull }[compare] ?? ""} ${Boolean(hideWhitespace)}`;
-const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
+const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 2 * EDGE : EDGE + (most + 0.5) * ROW);
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
@@ -628,7 +631,10 @@ const CARD_BUTTON = 24,
 // go there once the words are more than one line, since a column beside those would be empty but for its first line.
 const cardRoom = (label, width) => {
   const whole = width - WORDS_AT - SIDE;
-  return { whole, beside: whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE };
+  return {
+    whole,
+    beside: whole - distance.groups - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE,
+  };
 };
 const SEND_MOST = 174; // The most room the comments' Send gives who they go to.
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
@@ -639,7 +645,7 @@ const COPY = "Copy lines", // Its icon's tooltip.
 const boxButtons = () => px("Cancel") + 20 + 2 + 72;
 // A removed comment's strip: which one it was, then a 24px Undo button 8px after it.
 const REMOVED_HEIGHT = 2 * PAD + LINE,
-  UNDO_GAP = 8,
+  UNDO_GAP = distance.next,
   undoPx = () => Math.ceil(textPx("Undo", TEXT)) + 20;
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
 // where the x was. Set rather than left to the layout, since a press finds Undo by where it sits.
@@ -815,7 +821,7 @@ const VIEWS = [
 ];
 const VIEW_KEY = "tc-changes.lists";
 // The gap between the header's parts.
-const HEADER_GAP = 8;
+const HEADER_GAP = distance.next;
 // What Branch shows, from the header's "vs main" and "2 commits".
 const sinceTip = (baseLabel) => `Everything since ${baseLabel.slice(3).replace(FACT_SPACE, ", ")}`;
 // Fits "Whitespace changes" beside its switch, and with the compare choices in it, "Branch" beside
@@ -948,6 +954,8 @@ export default class Changes extends View {
     joinBoxes(this);
     this.motion = new Motion();
     this.waits = { page: new Waits(), list: new Waits(), diff: new Waits() };
+    this.lacks = null; // The comment or the lines whose button was pressed with nothing written.
+    this.noSession = null; // The comments Send was pressed for with no session to go to, as their key.
     this.reads = null; // The file whose changes are being read since it was picked, as { path, context }.
     this.still = new HeldList();
     this.codeFont = codeFont();
@@ -2049,6 +2057,15 @@ export default class Changes extends View {
   }
 
   // Add comment, Save, and Ctrl/Cmd+Enter in the field.
+  // What the box still needs before its button can do anything, said where its lines are named. Typing, or other lines, takes that away.
+  lacksWords() {
+    return this.lacks !== null && this.lacks === (this.editing ?? this.sel) && !this.draft.trim();
+  }
+  sayLacks(cx) {
+    this.lacks = this.editing ?? this.sel;
+    this.comment.focus();
+    cx.notify();
+  }
   submitBox(cx) {
     if (this.editing) this.saveEdit(cx);
     else this.addComment(cx);
@@ -4491,8 +4508,8 @@ export default class Changes extends View {
       .w(Math.max(0, this.diffWidth() - 10))
       .rounded(shortCorner(t, height - 2))
       .pl(inset - 4)
-      .pr(8)
-      .gap(10)
+      .pr(distance.side)
+      .gap(distance.next)
       .items_center()
       .line_height(`${height - 2}px`);
     const tinted = action
@@ -4519,7 +4536,7 @@ export default class Changes extends View {
       .h(height)
       .flex_none()
       .py(1)
-      .pl(4)
+      .pl(CODE_LINE.side)
       .child(
         tinted.when(Boolean(context), (e) =>
           e.child(
@@ -4552,16 +4569,16 @@ export default class Changes extends View {
       sign = kind === "+" ? "+" : kind === "-" ? "−" : null,
       signed = div()
         .w(Math.ceil(charWidth(size)))
-        .ml(-4)
-        .mr(-3)
+        .ml(-4) // Herdr's own distance from a number to its sign, and from that to the code.
+        .mr(-3) // The same.
         .flex_none();
     return (
       h_flex()
         .relative()
         .h(rowHeight(size) * lines)
         .flex_none()
-        .pl(10)
-        .gap(7)
+        .pl(10) // As in Herdr's own diff, like all of a line of code.
+        .gap(7) // The same.
         .when(lines > 1, (e) => e.items_start())
         .map(this.codeFont)
         .when(numbered, (e) => e.cursor_pointer())
@@ -4581,7 +4598,7 @@ export default class Changes extends View {
         // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
         .children(
           numbers.map((number) => {
-            const e = div().w(this.gutter(size)).mr(3).flex_none();
+            const e = div().w(this.gutter(size)).mr(3).flex_none(); // With the gap of 7, Herdr's 10 from the numbers to the code.
             if (number === undefined) return e;
             return (commented ? e.map(textStyle.mark) : e)
               .text_right()
@@ -4929,7 +4946,7 @@ export default class Changes extends View {
     const ends = h_flex()
       .h(LINE)
       .flex_none()
-      .gap(8)
+      .gap(distance.next)
       .items_center()
       .mr(CARD_END - SIDE)
       .text_size(TEXT)
@@ -4972,7 +4989,9 @@ export default class Changes extends View {
           .rounded(box)
           .bg(over)
           .child(
-            stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends),
+            stacked
+              ? words.child(ends)
+              : h_flex().flex_1().min_w(0).gap(distance.groups).items_start().child(words).child(ends),
           ),
       );
   }
@@ -5043,8 +5062,8 @@ export default class Changes extends View {
         .id(`removed-${c.id}`)
         .h(2 * ROW - 8)
         .flex_none()
-        .px(8)
-        .pt(4)
+        .px(distance.side)
+        .pt(distance.near)
         .text_size(TEXT)
         .text_color(t.muted)
         .child(factsLine(t, commentPlace(c), { lead: t.muted, rest: t.dim }).flex_none())
@@ -5052,7 +5071,7 @@ export default class Changes extends View {
         .child(
           h_flex()
             .h(24)
-            .mt(-2)
+            .mt(-distance.set)
             .flex_none()
             .gap(UNDO_GAP)
             .items_center()
@@ -5078,7 +5097,14 @@ export default class Changes extends View {
     const edited = this.editing ? this.pending().find((c) => c.id === this.editing) : null,
       narrow = this.boxNarrow(width, selRows, edited),
       half = (el) => (narrow ? el.flex_1().px(0).justify_center() : el);
-    const label = edited ? linesText(edited.lines) : (this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel))));
+    const lacks = this.lacksWords();
+    const label = lacks
+      ? edited
+        ? "Write something, or cancel"
+        : "Write a comment first"
+      : edited
+        ? linesText(edited.lines)
+        : (this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel))));
     return (
       commentRow(
         commentBox(
@@ -5115,8 +5141,8 @@ export default class Changes extends View {
                 .child(Textarea.new(this.comment).w_full().text_size(WORDS).text_color(t.foreground)),
             )
             .child(
-              (narrow ? v_flex().ml(TUCK - WORDS_AT) : h_flex().gap(12).justify_between().items_center())
-                .mt(6)
+              (narrow ? v_flex().ml(TUCK - WORDS_AT) : h_flex().gap(distance.blocks).justify_between().items_center())
+                .mt(distance.ends)
                 .mb(TUCK - PAD)
                 .mr(TUCK - SIDE)
                 .child(
@@ -5124,17 +5150,17 @@ export default class Changes extends View {
                     .h(ROW)
                     .min_w(0)
                     .when(narrow, (e) => e.pl(WORDS_AT - TUCK))
-                    .gap(4)
+                    .gap(distance.near)
                     .items_center()
                     .child(
                       div()
                         .min_w(0)
                         .truncate()
                         .text_size(TEXT)
-                        .text_color(!edited && this.copied ? t.finished_words : t.muted)
+                        .text_color(lacks ? t.foreground : !edited && this.copied ? t.finished_words : t.muted)
                         .child(label),
                     )
-                    .when(!edited, (e) =>
+                    .when(!edited && !lacks, (e) =>
                       e.child(
                         copyButton(
                           t,
@@ -5155,7 +5181,7 @@ export default class Changes extends View {
                         div()
                           .id("draft-kept")
                           .flex_none()
-                          .pl(4)
+                          .pl(distance.near)
                           .text_size(TEXT)
                           .text_color(t.dim)
                           .map(tipOn(t, "draft-kept", "It comes back when you save or cancel this edit"))
@@ -5167,7 +5193,7 @@ export default class Changes extends View {
                   h_flex()
                     .h(ROW)
                     .flex_none()
-                    .gap(narrow ? TUCK : 2)
+                    .gap(narrow ? TUCK : distance.set)
                     .items_center()
                     .child(
                       half(
@@ -5190,7 +5216,7 @@ export default class Changes extends View {
                           edited ? "Save" : "Add",
                           t,
                           (cx) => this.submitBox(cx),
-                          !canAdd,
+                          canAdd ? false : (cx) => this.sayLacks(cx),
                           false,
                           tuckCorner(t),
                         ),
@@ -5246,7 +5272,7 @@ export default class Changes extends View {
     if (cell.note !== undefined)
       return div()
         .w_full()
-        .px(12)
+        .px(distance.box)
         .h(height)
         .flex_none()
         .truncate()
@@ -5451,7 +5477,7 @@ export default class Changes extends View {
     return (
       listRow(t, open)
         .id(`file-${f.path}`)
-        .gap(8)
+        .gap(distance.next)
         .text_size(TEXT)
         // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
         .child(
@@ -5581,8 +5607,8 @@ export default class Changes extends View {
     return h_flex()
       .id(id)
       .h(ROW)
-      .px(7)
-      .gap(5)
+      .px(buttonSide.short)
+      .gap(distance.icon)
       .flex_none()
       .items_center()
       .rounded(radius)
@@ -5616,8 +5642,8 @@ export default class Changes extends View {
     // The row's padding, the name's, the two change arrows, the first of the tools, Viewed's box and the gaps between them.
     const room = () =>
       this.diffWidth() -
-      12 -
-      2 * (parts.steps ? PATH_PAD : 8) -
+      2 * EDGE -
+      2 * (parts.steps ? PATH_PAD : distance.side) -
       4 * ROW -
       4 * 2 -
       FILE_GIVE_WAY.reduce((sum, part) => sum + (parts[part] ? px[part] : 0), 0);
@@ -5632,8 +5658,8 @@ export default class Changes extends View {
     return h_flex()
       .h(BAR)
       .flex_none()
-      .px(6)
-      .gap(2)
+      .px(EDGE)
+      .gap(distance.set)
       .items_center()
       .border_b(1)
       .border_color(t.border)
@@ -5644,7 +5670,7 @@ export default class Changes extends View {
           h_flex()
             .id("file-steps")
             .flex_none()
-            .gap(2)
+            .gap(distance.set)
             .items_center()
             .child(
               iconButton(
@@ -5683,7 +5709,7 @@ export default class Changes extends View {
           .id("file-path")
           .flex_1()
           .min_w(0)
-          .px(parts.steps ? PATH_PAD : 8)
+          .px(parts.steps ? PATH_PAD : distance.side)
           .overflow_hidden()
           .map(codeBeside())
           .map(textStyle.label)
@@ -5748,8 +5774,8 @@ export default class Changes extends View {
     return h_flex()
       .h(BAR)
       .flex_none()
-      .px(6)
-      .gap(2)
+      .px(EDGE)
+      .gap(distance.set)
       .items_center()
       .line_height(WORDS_TALL)
       .border_b(1)
@@ -5806,13 +5832,13 @@ export default class Changes extends View {
     return h_flex()
       .flex_1()
       .min_h(0)
-      .pr(6)
+      .pr(EDGE)
       .items_start()
       .child(notice(text, t.muted).min_w(0).flex_shrink(1))
       .child(
         div()
           .flex_none()
-          .py(6)
+          .py(distance.ends)
           .child(textButton("show-diff", "Show", t, (cx) => this.reveal(cx), null, true)),
       );
   }
@@ -5838,7 +5864,7 @@ export default class Changes extends View {
     return textButton(
       "open-plan",
       h_flex()
-        .gap(5)
+        .gap(distance.icon)
         .child("Plan")
         .when(Boolean(count), (e) =>
           e
@@ -6120,7 +6146,7 @@ export default class Changes extends View {
           .id("changes-header")
           .h(PANE_STRIP + 1) // Its line. The row is on one line with the bars over the panes beside it.
           .flex_none()
-          .px(6)
+          .px(EDGE)
           .gap(HEADER_GAP)
           .items_center()
           .border_b(1)
@@ -6205,7 +6231,7 @@ export default class Changes extends View {
               {
                 // Its right edge is the button's, so this much keeps its left edge inside the panel.
                 width: merged
-                  ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12))
+                  ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 2 * EDGE))
                   : VIEW_WIDTH,
                 align: "right",
                 tip: merged ? "Compare and view options" : undefined,
@@ -6261,9 +6287,9 @@ export default class Changes extends View {
       (listing || Boolean(late.length || this.sent || this.sendError)) &&
         v_flex()
           .flex_none()
-          .px(6)
-          .pt(6)
-          .gap(2)
+          .px(EDGE)
+          .pt(EDGE)
+          .gap(distance.set)
           .border_t(1)
           .border_color(t.border)
           .when(listing, (e) =>
@@ -6275,9 +6301,9 @@ export default class Changes extends View {
                 h_flex()
                   .id("comments-toggle")
                   .h(BAR - 1)
-                  .pl(5)
+                  .pl(5) // Its icon has 3px of its own inside its box.
                   .pr(BAR_IN)
-                  .gap(8)
+                  .gap(distance.next)
                   .items_center()
                   .line_height(WORDS_TALL)
                   .rounded(lookOf(t).corner)
@@ -6306,10 +6332,16 @@ export default class Changes extends View {
                   .child(
                     solidButton(
                       "comments-send",
-                      names ? sendWords(t, who, canSend, programAt(target.address)) : "Send",
+                      names ? sendWords(t, who, comments.length > 0, programAt(target.address)) : "Send",
                       t,
                       (cx) => this.send(cx),
-                      !canSend,
+                      canSend || !comments.length
+                        ? !canSend // With no comment there's nothing left to send.
+                        : (cx) => {
+                            if (target) return this.sayLacks(cx);
+                            this.noSession = this.commentsKey();
+                            cx.notify();
+                          },
                       false,
                       nested(lookOf(t).corner, BAR_IN),
                     )
@@ -6327,7 +6359,7 @@ export default class Changes extends View {
           )
           // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
           // Folded, the 6px under the row stays, so it grows from there.
-          .when(listing && !drawer, (e) => e.child(div().h(6)))
+          .when(listing && !drawer, (e) => e.child(div().h(EDGE)))
           .when(listed.length > 0, (e) =>
             e.child(
               drawer.box(div().id("comments-drawer").flex_none()).child(
@@ -6339,11 +6371,11 @@ export default class Changes extends View {
                     v_flex()
                       .id("comments-list")
                       .track_scroll(this.commentsScroll)
-                      .pr(8)
+                      .pr(distance.side)
                       .max_h(140)
                       .overflow_y_scroll()
-                      .pb(6)
-                      .gap(2)
+                      .pb(distance.ends)
+                      .gap(distance.set)
                       .children(
                         listed.map(({ c, removed }) =>
                           removed
@@ -6352,9 +6384,9 @@ export default class Changes extends View {
                                 .id(`comment-${c.id}`)
                                 .h(2 * ROW - 8)
                                 .flex_none()
-                                .pl(8)
+                                .pl(distance.side)
                                 .pr((ROW - 8) / 2)
-                                .gap(8)
+                                .gap(distance.next)
                                 .items_center()
                                 .rounded(lookOf(t).corner)
                                 .cursor_pointer()
@@ -6402,10 +6434,10 @@ export default class Changes extends View {
           .when(listing && !target, (e) =>
             e.child(
               div()
-                .px(8)
-                .pb(6)
+                .px(distance.side)
+                .pb(distance.ends)
                 .text_size(TEXT)
-                .text_color(t.dim)
+                .text_color(this.noSession === this.commentsKey() ? t.foreground : t.dim) // Lit by a press on Send, which it answers.
                 .child(
                   sessions.some((s) => s.root === this.root && s.on === this.on)
                     ? comments.length
@@ -6419,10 +6451,10 @@ export default class Changes extends View {
             e.child(
               h_flex()
                 .id("comments-late")
-                .pl(8)
+                .pl(distance.side)
                 .pr(BAR_IN)
-                .pb(6)
-                .gap(6)
+                .pb(distance.ends)
+                .gap(distance.icon)
                 .items_center()
                 .text_size(TEXT)
                 .text_color(t.muted)
@@ -6431,7 +6463,7 @@ export default class Changes extends View {
                   h_flex()
                     .flex_1()
                     .min_w(0)
-                    .gap(6)
+                    .gap(distance.icon)
                     .items_start()
                     .child(
                       h_flex().h(WORDS_TALL).flex_none().items_center().child(svg("mods/tc-side/clock.svg").size(ICON)),
@@ -6458,8 +6490,8 @@ export default class Changes extends View {
           .when(Boolean(this.sent) && !late.length, (e) =>
             e.child(
               div()
-                .px(8)
-                .pb(6)
+                .px(distance.side)
+                .pb(distance.ends)
                 .text_size(TEXT)
                 .text_color(t.finished_words)
                 .child(namedLines(t, this.sent, whoGot)),
@@ -6468,8 +6500,8 @@ export default class Changes extends View {
           .when(Boolean(this.sendError), (e) =>
             e.child(
               div()
-                .px(8)
-                .pb(6)
+                .px(distance.side)
+                .pb(distance.ends)
                 .text_size(TEXT)
                 .text_color(t.foreground)
                 .child(withSign(t, namedLines(t, this.sendError, whoGot))),
@@ -6517,8 +6549,8 @@ export default class Changes extends View {
       layout.filter &&
         div()
           .flex_none()
-          .px(6)
-          .pt(4)
+          .px(EDGE)
+          .pt(distance.near)
           .h(columned ? BAR : BAR - 1)
           .when(columned, (e) => e.border_b(1).border_color(t.border))
           .child(
@@ -6561,7 +6593,7 @@ export default class Changes extends View {
                     (range) => shown.slice(range.start, range.end).map((f) => this.fileRow(f, t)),
                   )
                     .size_full()
-                    .p(6)
+                    .p(EDGE)
                     .track_scroll(this.fileScroll)
                     // A click on the open file's row does nothing; nothing in the panel closes by a second click.
                     .on_item_click((path, cx) => {
@@ -6595,15 +6627,15 @@ export default class Changes extends View {
                 : [],
               gap: 8,
               end: 44,
-              rows: columned ? ROWS : Math.max(1, Math.floor((layout.listHeight - 12) / ROW)),
+              rows: columned ? ROWS : Math.max(1, Math.floor((layout.listHeight - 2 * EDGE) / ROW)),
             }),
           ),
         ),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
       this.limited &&
         div()
-          .px(14)
-          .py(6)
+          .px(distance.box)
+          .py(distance.ends)
           .text_size(TEXT)
           .text_color(t.dim)
           .when(columned, (e) => e.border_t(1).border_color(t.border))
@@ -6631,7 +6663,7 @@ export default class Changes extends View {
               h_flex()
                 .h(BAR)
                 .pl(columned ? 14 : 106)
-                .pr(14)
+                .pr(distance.box)
                 .items_center()
                 .child(
                   div()
@@ -6745,8 +6777,8 @@ export default class Changes extends View {
           ),
       this.truncated &&
         div()
-          .px(14)
-          .py(6)
+          .px(distance.box)
+          .py(distance.ends)
           .text_size(TEXT)
           .text_color(t.dim)
           .border_t(1)

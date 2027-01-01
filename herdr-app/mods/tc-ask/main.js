@@ -10,12 +10,12 @@ import { View, div, svg } from "gpui-kit";
 import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { checking, openOverlay, props, run, theme } from "herdr";
 import { appIcon } from "./shared/app-icon.js";
-import { solidButton, textButton } from "./shared/buttons.js";
+import { BUSY, solidButton, textButton } from "./shared/buttons.js";
 import { CloseCheck, UNDER, actionOf, asking } from "./shared/close-check.js";
 import { closing, stillSends } from "./shared/close-tab.js";
 import { bindTab, INSIDE, dialog, nextStop, ringed, shut } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
-import { ICON, ROW, dress, lookOf } from "./shared/look.js";
+import { ICON, ROW, dress, lookOf, distance } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { openSession } from "./shared/session-window.js";
 import { Motion, NEXT, lights } from "./shared/motion.js";
@@ -225,7 +225,7 @@ export default class Ask extends View {
       body: [
         ...lines.map(({ says, bad, isQuote }, i) =>
           div()
-            .mt(i ? 0 : under ? 4 : 6)
+            .mt(i ? 0 : under ? distance.near : distance.ends)
             .text_color(bad ? t.error_words : t.muted)
             .when(Boolean(isQuote), (el) => el.truncate())
             .child(pretty(says)),
@@ -239,10 +239,10 @@ export default class Ask extends View {
           this.on === "close",
           solidButton(
             "ask-close",
-            under ? actionOf(it) : it.action,
+            this.closing?.isSlow ? "Closing…" : under ? actionOf(it) : it.action,
             t,
             go,
-            Boolean(this.closing?.isSlow),
+            this.closing?.isSlow ? BUSY : false,
             busy || lines.some(({ bad }) => bad),
           ),
         ),
@@ -275,13 +275,18 @@ export default class Ask extends View {
             .id(id)
             .relative()
             .h(ROW)
-            .px(8)
-            .gap(8)
+            .px(distance.side)
+            .gap(distance.next)
             .flex_none()
             .items_center()
             .rounded(corner)
             .cursor_pointer()
-            .when(on, (el) => el.border_2().border_color(t.focus).px(6))
+            .when(on, (el) =>
+              el
+                .border_2()
+                .border_color(t.focus)
+                .px(distance.side - 2),
+            )
             .map(lights(t, id, { radius: corner }))
             .accessibility_label(`Go to ${one.name}`)
             .on_click(() => this.visit(one))
@@ -325,8 +330,8 @@ export default class Ask extends View {
       );
     return div()
       .relative()
-      .mt(10)
-      .mx(-8)
+      .mt(distance.next)
+      .mx(-distance.side)
       .h(tall)
       .flex_none()
       .child(list)
@@ -354,9 +359,9 @@ export default class Ask extends View {
       },
       body: [
         div()
-          .mt(12)
+          .mt(distance.blocks)
           .child(field(t, "ask-name", this.input, typing, { search: false })),
-        ...(hint ? [div().mt(8).text_color(t.muted).child(pretty(hint))] : []),
+        ...(hint ? [div().mt(distance.next).text_color(t.muted).child(pretty(hint))] : []),
       ],
       buttons: [
         ringed(t, this.on === "cancel", textButton("ask-cancel", "Cancel", t, shut)),

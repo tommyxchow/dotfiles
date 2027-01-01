@@ -11,7 +11,7 @@ import { READ, blameArgs, byLine, parseBlame, titleOf, whyOf } from "./shared/bl
 import { hung, switcher, switchPx, textButton } from "./shared/buttons.js";
 import { codeWords } from "./shared/code-font.js";
 import { count, thousands } from "./shared/format.js";
-import { TEXT, WORDS_TALL, lookOf, textStyle, LINE_TALL } from "./shared/look.js";
+import { TEXT, WORDS_TALL, distance, lookOf, textStyle, LINE_TALL } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { gapArrow, lights } from "./shared/motion.js";
 import { textPx } from "./shared/lines.js";
@@ -182,11 +182,11 @@ export class Deeper {
     return panel.motion.folded(NAME, !now.goes, () => [
       v_flex()
         .id("deeper")
-        .mx(6)
-        .my(4)
-        .px(12)
-        .py(10)
-        .gap(10)
+        .mx(distance.near)
+        .my(distance.near)
+        .px(distance.box)
+        .py(distance.blocks)
+        .gap(distance.blocks)
         .rounded(lookOf(t).corner)
         .bg(lookOf(t).card)
         .font_family(uiFont())
@@ -196,8 +196,8 @@ export class Deeper {
         .children(now.names.length ? [this.uses(t, column - 60)] : [])
         .child(
           h_flex()
-            .gap(8)
-            .mb(-4)
+            .gap(distance.next)
+            .mb(-distance.near)
             .child(
               hung(
                 textButton(
@@ -220,7 +220,7 @@ export class Deeper {
       v_flex()
         .child(div().map(textStyle.title).child(title))
         .children(under ? [div().text_color(t.muted).child(under)] : [])
-        .children(why ? [div().pt(4).text_color(t.muted).child(why)] : []);
+        .children(why ? [div().pt(distance.near).text_color(t.muted).child(why)] : []);
     if (who === undefined)
       return v_flex()
         .child(bar(t, Math.min(room, 220), TEXT, 18))
@@ -238,18 +238,18 @@ export class Deeper {
       lead = asked && !all.length ? "Only here:" : "Also used:";
     // As many of the names as fit, taken with a count's room, so none goes as the counts come in.
     const names = [...now.names],
-      fits = () => textPx("Also used:", TEXT) + 8 + switchPx(names.map((name) => `${name} 200`)) <= room;
+      fits = () => textPx("Also used:", TEXT) + distance.next + switchPx(names.map((name) => `${name} 200`)) <= room;
     while (names.length > 1 && !fits())
       names.splice(
         names.findLastIndex((name) => name !== now.picked),
         1,
       );
     return v_flex()
-      .gap(2)
+      .gap(distance.set)
       .child(
         h_flex()
-          .gap(8)
-          .pb(4)
+          .gap(distance.next)
+          .pb(distance.near)
           .items_center()
           .child(div().flex_none().text_color(t.muted).child(lead))
           .child(
@@ -301,10 +301,10 @@ export class Deeper {
         h_flex()
           .id(`use-${key}`)
           .h(26)
-          .ml(-8)
-          .mr(-8)
-          .px(8)
-          .gap(8)
+          .ml(-distance.side)
+          .mr(-distance.side)
+          .px(distance.side)
+          .gap(distance.next)
           .items_center()
           .line_height(WORDS_TALL)
           .rounded(lookOf(t).corner)

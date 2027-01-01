@@ -51,21 +51,21 @@ const STATES = ["idle", "done", "shipped", "next", "waiting", "working", "wrong"
 const standing = ({ steps, state }) =>
   STATES.indexOf(state) * 100 + (steps?.findIndex(({ at }) => at === "now") ?? -1) + 1;
 
-// `by` is what a column sorts by, null where a row has nothing there, and `down` whether its most comes first. `px` is how wide it is, and the
-// ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
-/** @type {{ id: string, label: string, px: number, by: (row, now?) => unknown, grow?: number, most?: number, roomy?: number, right?: boolean, from?: number, down?: boolean, lead?: number }[]} */
+// `by` is what a column sorts by, null where a row has nothing there, and `down` whether its most comes first. `px` is how wide it is at least, which
+// for a number is its heading and the arrow beside that, and `most` how far it goes for what's in it. The ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
+/** @type {{ id: string, label: string, px: number, by: (row, now?) => unknown, grow?: number, most?: number, right?: boolean, from?: number, down?: boolean, lead?: number }[]} */
 const COLUMNS = [
   { id: "name", label: "Session", px: 124, grow: 12, most: 270, by: ({ name }) => name.toLowerCase() },
   {
     id: "project",
     label: "Project",
-    px: 90,
-    grow: 0.5,
+    px: 60,
+    most: 150,
     from: 680,
     by: (row) => agentProject(row)?.toLowerCase() ?? null,
   },
   { id: "doing", label: "Details", px: 100, grow: 4, from: UNDER_AT, by: (row) => doing(row).toLowerCase() || null },
-  { id: "step", label: "Status", px: 116, roomy: 172, by: standing, down: true },
+  { id: "step", label: "Status", px: 116, most: 172, by: standing, down: true },
   { id: "time", label: "How long", px: 74, right: true, from: 320, by: spentOf, down: true },
   { id: "shipped", label: "Last shipped", px: 92, right: true, from: 780, by: shippedAt, down: true },
   {
@@ -81,36 +81,56 @@ const COLUMNS = [
     id: "doc",
     label: "Doc",
     px: 150,
-    grow: 1.4,
+    grow: 2.5,
     from: 960,
     lead: distance.blocks,
     by: ({ doc }) => doc?.title?.toLowerCase() ?? null,
   },
 ];
 
+const FACTOR = 1.04; // How much wider a name's weight is than plain words.
+const stands = (row) => {
+  const step = stepBesideState(row);
+  return textPx(stateName(row.state) ?? "", TEXT) + (step ? distance.next + textPx(step, TEXT) : 0);
+};
+// How wide the longest of what's in a column is, for those whose words stay the same while a session works. Details change all day, so they
+// take what's left, or every column after them would move each time.
+export function longestIn(rows) {
+  const most = (of) => Math.ceil(Math.max(0, ...rows.map(of)));
+  return {
+    name: ICON + distance.next + most((row) => textPx(namesOf(row.name, row.id).lead, LEAD) * FACTOR),
+    project: most((row) => textPx(agentProject(row) || EVERYDAY, TEXT)),
+    step: ICON + distance.icon + most(stands),
+    doc: distance.blocks + most(({ doc }) => (doc ? textPx(doc.title, TEXT) : 0)),
+  };
+}
 // The columns there's room for, each with its width. Docs have one only while a session has a doc.
-export function columnsIn(room, docs = true) {
+export function columnsIn(room, docs = true, longest = {}) {
   const shown = COLUMNS.filter(({ id, from = 0 }) => room >= from && (id !== "doc" || docs)).map((one) => ({
-      ...one,
-    })),
-    grows = shown.reduce((sum, { grow = 0 }) => sum + grow, 0);
-  let left = room - shown.reduce((sum, { px }) => sum + px, 0) - GAP * (shown.length - 1);
-  // Leave space for the step beside its state only after each heading fits.
-  for (const column of shown) {
-    if (!column.roomy || room < UNDER_AT) continue;
-    const extra = Math.min(left, column.roomy - column.px);
-    column.px += extra;
-    left -= extra;
-  }
-  const [first] = shown,
-    more = Math.min((left * first.grow) / grows, (shown.length > 3 ? first.most : Infinity) - first.px);
-  left -= more;
-  return shown.map((column) => ({
-    ...column,
-    wide: Math.floor(
-      column.px + (column === first ? more : column.grow ? (left * column.grow) / (grows - first.grow) : 0),
-    ),
+    ...one,
   }));
+  let left = room - shown.reduce((sum, { px }) => sum + px, 0) - GAP * (shown.length - 1);
+  const give = (column, px) => {
+    const more = Math.max(0, Math.min(left, px));
+    column.px += more;
+    left -= more;
+  };
+  // Only after each heading fits, and with few columns the words need it more.
+  if (room >= UNDER_AT)
+    for (const column of shown)
+      if (column.most && !column.grow)
+        give(column, Math.min(column.most, longest[column.id] ?? column.most) - column.px);
+  // What's left goes to the names, up to the longest, then to the docs, and the rest is for the details.
+  const shares = (from) => from.reduce((sum, { grow = 0 }) => sum + grow, 0),
+    words = shown
+      .filter(({ grow }) => grow)
+      .toSorted((a, b) => (a.id === "doing" ? 1 : 0) - (b.id === "doing" ? 1 : 0));
+  words.forEach((column, i) => {
+    const rest = words.slice(i),
+      most = rest.length > 1 ? Math.min(longest[column.id] ?? Infinity, column.most ?? Infinity) : Infinity;
+    give(column, Math.min((left * column.grow) / shares(rest), most - column.px));
+  });
+  return shown.map((column) => ({ ...column, wide: Math.floor(column.px) }));
 }
 
 // { id, down }, as it was left, or the longest at its step first.
@@ -214,7 +234,7 @@ const CELLS = {
     const name = stepBesideState(row),
       loud = row.state === "blocked" || row.state === "wrong",
       says = stateName(row.state) ?? "",
-      step = name && textPx(`${says}  ${name}`, TEXT) <= column.wide - ICON - distance.icon ? name : "";
+      step = name && stands(row) <= column.wide - ICON - distance.icon ? name : "";
     return h_flex()
       .min_w(0)
       .gap(distance.icon)
@@ -341,6 +361,7 @@ export function table(t, view) {
     columns = columnsIn(
       at.main,
       crew.all.some(({ doc }) => doc),
+      longestIn(crew.was), // As they were when the pointer came over the page, so no column moves under it.
     ),
     sort = sortOf(localStorage.getItem(SORT)),
     // By what they were as the pointer came over the page, so no row moves under it.

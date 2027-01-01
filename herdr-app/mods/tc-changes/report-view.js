@@ -26,6 +26,8 @@ import {
   headlineLine,
   SUMMARY_TALL,
   LEAD_TALL,
+  buttonSide,
+  distance,
 } from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { failSign } from "./shared/notice.js";
@@ -72,7 +74,7 @@ const STUCK = {
   },
 };
 const TITLE = typeSize.lead,
-  IN = 12, // Of a block, on every side.
+  IN = distance.box, // Of a block, on every side.
   SAYS_TALL = 18,
   WIDE = 400, // A block from here on has its sentence a size up, so its room does some work.
   FILES = 12, // Of a part, before the rest is asked for.
@@ -269,7 +271,7 @@ export class Report {
     if (kind === "rentry") return this.entry(t, column);
     if (kind === "rback")
       return box()
-        .pt(12)
+        .pt(distance.blocks)
         .child(
           h_flex().child(
             hung(
@@ -288,7 +290,7 @@ export class Report {
     if (kind === "rwhat") {
       const narrow = column < 460;
       return box()
-        .pt(4)
+        .pt(distance.near)
         .text_size(narrow ? typeSize.body : typeSize.intro)
         .line_height(narrow ? "25px" : "27px")
         .map(reading)
@@ -299,7 +301,10 @@ export class Report {
     if (kind === "rflow") return this.flow(t, column);
     if (kind === "rmap") return this.map(t, column);
     if (kind === "rleft") return this.left(item, t, column);
-    if (kind === "rhead") return said(box().pt(16).pb(4), t.foreground).map(textStyle.section).child(pretty(item.text));
+    if (kind === "rhead")
+      return said(box().pt(distance.groups).pb(distance.near), t.foreground)
+        .map(textStyle.section)
+        .child(pretty(item.text));
     if (kind === "rfile") return this.file(item.file, t, column);
     if (kind === "rmore")
       return box().child(
@@ -333,7 +338,7 @@ export class Report {
         (title, under, ...buttons) =>
           this.card(
             h_flex()
-              .gap(6)
+              .gap(distance.icon)
               .items_center()
               .child(sign)
               .child(
@@ -380,13 +385,13 @@ export class Report {
   card(title, under, buttons, t, column) {
     return div()
       .w(column)
-      .pt(20)
+      .pt(distance.groups)
       .child(
         h_flex()
-          .py(10)
-          .pl(14)
-          .pr(10)
-          .gap(12)
+          .py(distance.blocks)
+          .pl(distance.box)
+          .pr(distance.blocks)
+          .gap(distance.blocks)
           .items_center()
           .rounded(lookOf(t).box)
           .bg(lookOf(t).card)
@@ -407,9 +412,9 @@ export class Report {
             e.child(
               h_flex()
                 .flex_none()
-                .gap(12)
+                .gap(distance.blocks)
                 .items_center()
-                .when(column < 460, (its) => its.flex_col().gap(6).items_stretch())
+                .when(column < 460, (its) => its.flex_col().gap(distance.icon).items_stretch())
                 .children(buttons),
             ),
           ),
@@ -420,12 +425,12 @@ export class Report {
     const steps = Object.keys(LEVELS).indexOf(level) + 1,
       color = steps === 3 ? t.needs : t.foreground;
     return h_flex()
-      .gap(9)
+      .gap(distance.next)
       .items_center()
       .text_size(size)
       .child(
         h_flex()
-          .gap(3)
+          .gap(distance.near)
           .children(
             [1, 2, 3].map((n) =>
               div()
@@ -488,8 +493,8 @@ export class Report {
       row = (_title, under, ...buttons) =>
         h_flex()
           .w(column)
-          .pb(12)
-          .gap(12)
+          .pb(distance.blocks)
+          .gap(distance.blocks)
           .items_center()
           .text_size(TEXT)
           .line_height(LINE_TALL)
@@ -521,12 +526,12 @@ export class Report {
       says = `A session’s report on #${pullOf(this.link).number}, as of`;
     return div()
       .w(column)
-      .pt(10)
-      .pb(10)
+      .pt(distance.next)
+      .pb(distance.next)
       .child(div().text_size(readingSection().size).line_height(headlineLine).map(sectioned).child(pretty(title)))
       .child(
         h_flex()
-          .pt(5)
+          .pt(distance.ends)
           .text_size(TEXT)
           .line_height(LINE_TALL)
           .text_color(t.dim)
@@ -552,8 +557,8 @@ export class Report {
     const { level, why, guess } = this.reader.page.report.report.risk;
     return v_flex()
       .w(column)
-      .pt(18)
-      .gap(4)
+      .pt(distance.groups)
+      .gap(distance.near)
       .child(this.meter(level, t, TITLE).line_height(LINE_TALL))
       .child(
         div()
@@ -582,29 +587,29 @@ export class Report {
       div()
         .flex_none()
         .max_w(column)
-        .px(10)
-        .py(5)
+        .px(buttonSide.words)
+        .py(distance.ends)
         .rounded(lookOf(t).corner)
         .bg(isNew ? t.solid : lookOf(t).card)
         .text_color(isNew ? t.solid_foreground : isGone ? t.dim : t.foreground)
         .child(pretty(curly(words)));
     const line = (name, steps, others) =>
       h_flex()
-        .gap(isStacked ? 6 : 12)
+        .gap(isStacked ? distance.icon : distance.blocks)
         .items_start()
         .when(isStacked, (e) => e.flex_col())
-        .child(div().w(44).flex_none().py(5).text_color(t.dim).child(name))
+        .child(div().w(44).flex_none().py(distance.ends).text_color(t.dim).child(name))
         .child(
           h_flex()
             .flex_1()
             .min_w(0)
             .flex_wrap()
-            .gap(6)
+            .gap(distance.icon)
             .items_center()
             .children(
               steps.map((words, i) =>
                 h_flex()
-                  .gap(6)
+                  .gap(distance.icon)
                   .items_center()
                   .child(step(words, name === "After" && !others.includes(words), !others.includes(words)))
                   .children(
@@ -617,8 +622,8 @@ export class Report {
         );
     return v_flex()
       .w(column)
-      .pt(24)
-      .gap(10)
+      .pt(distance.sections)
+      .gap(distance.next)
       .text_size(TEXT)
       .line_height(WORDS_TALL)
       .child(line("Before", before, after))
@@ -631,7 +636,7 @@ export class Report {
   words({ title, says }, width) {
     const room = width - 2 * IN;
     return {
-      title: wordLines(title, TITLE * 1.05, room - ICON - 6, Infinity).length,
+      title: wordLines(title, TITLE * 1.05, room - ICON - distance.icon, Infinity).length,
       says: wordLines(says, this.saysPx(width), room, Infinity).length,
     };
   }
@@ -644,7 +649,7 @@ export class Report {
         size: part.add + part.del,
         tall: (width) => {
           const { title, says } = this.words(part, width);
-          return 2 * IN + title * 21 + 3 + says * this.saysTall(width) + 8 + SAYS_TALL;
+          return 2 * IN + title * 21 + distance.set + says * this.saysTall(width) + distance.next + SAYS_TALL;
         },
       }));
       this.maps = { report, column, rows: mapOf(parts, column, Math.min(360, 90 + 60 * parts.length)) };
@@ -656,11 +661,11 @@ export class Report {
       );
     return v_flex()
       .w(column)
-      .pt(20)
+      .pt(distance.groups)
       .child(
         h_flex()
-          .pb(10)
-          .gap(10)
+          .pb(distance.next)
+          .gap(distance.next)
           .items_center()
           .text_size(TEXT)
           .line_height(LINE_TALL)
@@ -709,11 +714,11 @@ export class Report {
       max = this.reader.page.opened.has(key) ? FILES_MOST : FILES;
     return v_flex()
       .w(column)
-      .pb(8)
+      .pb(distance.next)
       .child(
         div()
-          .pt(8)
-          .pb(2)
+          .pt(distance.next)
+          .pb(distance.set)
           .text_size(TEXT)
           .line_height(LINE_TALL)
           .map(textStyle.emphasis)
@@ -761,7 +766,7 @@ export class Report {
       .text_color(words)
       .child(
         h_flex()
-          .gap(6)
+          .gap(distance.icon)
           .items_start()
           .child(
             div()
@@ -780,7 +785,7 @@ export class Report {
       )
       .child(
         div()
-          .pt(3)
+          .pt(distance.set)
           .text_size(this.saysPx(width))
           .line_height(`${this.saysTall(width)}px`)
           .text_color(quiet)
@@ -789,7 +794,7 @@ export class Report {
       .child(div().flex_1())
       .child(
         h_flex()
-          .gap(8)
+          .gap(distance.next)
           .text_size(TEXT)
           .line_height(`${SAYS_TALL}px`)
           .text_color(quiet)
@@ -812,19 +817,19 @@ export class Report {
       sum = left.reduce((all, one) => ({ add: all.add + one.add, del: all.del + one.del }), { add: 0, del: 0 });
     return v_flex()
       .id("report-left")
-      .w(column + 16)
-      .ml(-8)
-      .mt(14)
-      .px(8)
-      .py(6)
-      .gap(6)
+      .w(column + 2 * distance.side)
+      .ml(-distance.side)
+      .mt(distance.blocks)
+      .px(distance.side)
+      .py(distance.ends)
+      .gap(distance.icon)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, "report-left"))
       .on_click((_e, cx) => this.reader.toggle(foldKey, cx))
       .child(
         h_flex()
-          .gap(8)
+          .gap(distance.next)
           .items_center()
           .text_size(TEXT)
           .line_height(LINE_TALL)
@@ -854,7 +859,7 @@ export class Report {
       return h_flex()
         .w(column)
         .h(ROW)
-        .gap(12)
+        .gap(distance.next)
         .items_center()
         .text_size(TEXT)
         .line_height(WORDS_TALL)
@@ -863,11 +868,11 @@ export class Report {
         .child(div().flex_none().child("No longer changed"));
     return h_flex()
       .id(id)
-      .w(column + 16)
-      .ml(-8)
+      .w(column + 2 * distance.side)
+      .ml(-distance.side)
       .h(ROW)
-      .px(8)
-      .gap(12)
+      .px(distance.side)
+      .gap(distance.next)
       .items_center()
       .rounded(lookOf(t).corner)
       .cursor_pointer()

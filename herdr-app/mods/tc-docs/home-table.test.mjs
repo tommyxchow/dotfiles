@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { distance } from "../../shared/look.js";
 
-const { columnsIn, pressed, sortOf, sorted, spentOf } = await loadMod("tc-docs/home-table.js");
+const { columnsIn, longestIn, pressed, sortOf, sorted, spentOf } = await loadMod("tc-docs/home-table.js");
 const NOW = new Date(2026, 11, 24, 15).getTime(),
   MIN = 60_000;
 const row = (name, more = {}) => ({
@@ -63,6 +63,27 @@ test("the columns fill the page's width and never pass it, with fewer of them th
     last = columns.length;
   }
   assert.equal(last, 8);
+});
+
+test("Project and Status are as wide as what's in them, and the names, details and docs share what that leaves", () => {
+  const wide = (columns) => Object.fromEntries(columns.map(({ id, wide }) => [id, wide])),
+    crew = (project, name = "Customer email verification run") => [
+      row(name, { heldProject: project, doc: { title: "How each country rounds its tax, and where that is set" } }),
+    ],
+    short = wide(columnsIn(1090, true, longestIn(crew("shop")))),
+    long = wide(columnsIn(1090, true, longestIn(crew("a-much-longer-project")))),
+    fixed = wide(columnsIn(1090));
+  assert.ok(short.project < long.project && short.project < fixed.project);
+  assert.ok(short.step < fixed.step);
+  for (const id of ["name", "doing", "doc"]) assert.ok(short[id] > long[id] || short[id] >= fixed[id], id);
+  assert.ok(short.doing > fixed.doing && short.doc > fixed.doc, "the room goes to words");
+  assert.ok(wide(columnsIn(1090, true, longestIn(crew("shop", "Nav")))).name < short.name, "short names need less");
+  for (let room = 300; room <= 1400; room += 7) {
+    const columns = columnsIn(room, true, longestIn(crew("shop"))),
+      all = columns.reduce((sum, { wide }) => sum + wide, 0) + distance.groups * (columns.length - 1);
+    assert.ok(all <= room || room < 400, `${all} in ${room}`);
+    assert.ok(all > room - 8 || columns.length < 5, `${all} in ${room}`);
+  }
 });
 
 test("rows held under the pointer are sorted by the time they were held at", () => {

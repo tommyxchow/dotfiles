@@ -74,6 +74,8 @@ import {
   LINE_TALL,
   BODY_TALL,
   stepsBack,
+  buttonSide,
+  distance,
 } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { readingBody, textLayout } from "./shared/reading-font.js";
@@ -94,8 +96,8 @@ import { called } from "./shared/session-name.js";
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
 const HOLD = 1000; // How long after a jump or a new width the place is kept while heights come in.
-const FILE_GAP = 44,
-  CLOSE_GAP = 6; // Over a file's bar: a section's worth, and a list row's between two with nothing under them.
+const FILE_GAP = distance.sections,
+  CLOSE_GAP = distance.ends; // Over a file's bar: a section's worth, and a list row's between two with nothing under them.
 const HANG = 2; // Columns a wrapped line of code is set in by, as it has no line number to tell it from a new one.
 const SIGNS = { "+": "+", "-": "−" }, // As in the whole diff.
   SIGN_GAP = 6;
@@ -960,7 +962,7 @@ export class Reader {
   // Puts an item near the top, a file's bar right under the header.
   jump(at) {
     const item = this.page.items[at],
-      down = item?.kind === "file" ? 12 - gapOver(item) : ABOVE;
+      down = item?.kind === "file" ? distance.blocks - gapOver(item) : ABOVE;
     if (!item) return;
     this.hold(item, 0, down);
     this.landed = { key: item.key, path: item.path, line: item.line, y: null };
@@ -1381,7 +1383,7 @@ export class Reader {
     if (inFocus) return inFocus;
     if (kind === "fbeside")
       return box()
-        .pt(12)
+        .pt(distance.blocks)
         .child(
           this.band(
             `beside-${item.key}`,
@@ -1429,7 +1431,7 @@ export class Reader {
       const wide = ["code", "table", "front"].includes(item.like);
       const { size, line } = wide ? { size: typeSize.lead, line: readingLine } : readingBody();
       return box()
-        .pt(9)
+        .pt(distance.next)
         .text_size(size)
         .line_height(line)
         .when(!wide, reading)
@@ -1442,7 +1444,7 @@ export class Reader {
     }
     if (kind === "fold")
       return box()
-        .py(10)
+        .py(distance.blocks)
         .child(
           this.band(
             `fold-${item.key}`,
@@ -1453,7 +1455,7 @@ export class Reader {
         );
     if (kind === "rest")
       return box()
-        .pt(8)
+        .pt(distance.next)
         .child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
     const button = (id, label, onClick, top) =>
       box()
@@ -1464,20 +1466,20 @@ export class Reader {
         "more-commits",
         item.count ? `Show ${count(item.count, "earlier commit", "earlier commits")}` : "Show fewer commits",
         (cx) => this.toggleList("commits", cx),
-        6,
+        distance.ends,
       );
     if (kind === "past")
       return button(
         "past",
         `Open ${count(item.count, "more file", "more files")} in List`,
         (cx) => this.panel.toList(null, null, cx),
-        32,
+        distance.sections,
       );
     return button(
       `more-${item.key}`,
       `Open ${item.lines ? count(item.lines, "more changed line", "more changed lines") : count(item.changes, "more change", "more changes")} in List`,
       (cx) => this.panel.toList(item.path, item.line, cx),
-      10,
+      distance.next,
     );
   }
 
@@ -1491,23 +1493,23 @@ export class Reader {
     return v_flex()
       .pl(left)
       .w(left + column)
-      .child(div().h(32))
+      .child(div().h(distance.sections))
       .child(bar(t, title ? drawnPx(title, size) : Math.min(column * 0.6, 340), size, Math.round(size * titleLine)))
-      .child(div().h(8))
+      .child(div().h(distance.next))
       .child(bar(t, source ? drawnPx(source, TEXT) : Math.min(column * 0.5, 270), TEXT, Math.round(TEXT * 1.5)))
-      .child(div().h(38))
+      .child(div().h(distance.blocks + distance.sections))
       .child(
         h_flex()
           .justify_between()
           .child(bar(t, 58, typeSize.subheading, 26))
           .child(bar(t, 60, TEXT, 26)),
       )
-      .child(div().h(4))
+      .child(div().h(distance.near))
       .children(
         [220, 96, 64, 140, 88].map((wide, i) =>
           fainter(h_flex(), i * 0.7)
             .h(32)
-            .gap(8)
+            .gap(distance.next)
             .items_center()
             .child(block(t, 12, 12, 3))
             .child(
@@ -1519,9 +1521,9 @@ export class Reader {
             .child(bar(t, 44, TEXT, 32).flex_none()),
         ),
       )
-      .child(div().h(44))
+      .child(div().h(FILE_GAP))
       .child(fainter(div(), 3).child(block(t, column, 36, lookOf(t).box)))
-      .child(div().h(14))
+      .child(div().h(distance.near + distance.blocks))
       .child(fainter(div(), 4).child(bar(t, 120, TEXT, 26)))
       .child(fainter(div(), 5).child(block(t, column, 150, lookOf(t).box)));
   }
@@ -1544,12 +1546,12 @@ export class Reader {
     const size = titleSize(column);
     return div()
       .w(column)
-      .pt(32)
-      .pb(12)
+      .pt(distance.sections)
+      .pb(distance.blocks)
       .child(div().text_size(size).line_height(titleLine).map(textStyle.title).map(titled(size)).child(pretty(title)))
       .child(
         h_flex()
-          .pt(8)
+          .pt(distance.next)
           .text_size(TEXT)
           .line_height(LINE_TALL)
           .text_color(t.dim)
@@ -1585,11 +1587,11 @@ export class Reader {
       .child(
         h_flex()
           .id(`row-${key}`)
-          .ml(-8)
-          .mr(-8)
-          .px(8)
-          .py(4)
-          .gap(8)
+          .ml(-distance.side)
+          .mr(-distance.side)
+          .px(distance.side)
+          .py(distance.near)
+          .gap(distance.next)
           .items_start()
           .rounded(lookOf(t).corner)
           .map(offersCopy("Copy commit hash", commit.sha, { leaving: (cx) => putOut(t, cx) }))
@@ -1647,15 +1649,16 @@ export class Reader {
       narrow = column < NARROW;
     const pairs = BAND_IN + Math.max(...[total, ...listed].map(totalsPx));
     // On a narrow panel a note shows only where it leaves the name whole, past the letter's and the row's own space.
-    const fits = (file, note) => note && textPx(this.names.get(file.path) + note, TEXT) + pairs + 62 <= column;
+    const fits = (file, note) =>
+      note && textPx(this.names.get(file.path) + note, TEXT) + pairs + 32 + 3 * distance.next <= column;
     // On a narrow panel the viewed count leaves before it would push the totals out, and then how the list is sorted.
     const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`,
       notes = [!all && "Biggest first", viewed > 0 && `${thousands(viewed)} viewed`].filter(Boolean);
     const roomy = () =>
       textPx(label, typeSize.subheading) * 1.06 +
-        notes.reduce((px, note) => px + textPx(note, TEXT) + 10, 0) +
+        notes.reduce((px, note) => px + textPx(note, TEXT) + distance.next, 0) +
         pairs +
-        2 * 10 <=
+        2 * distance.next <=
       column; // 18 is semibold, a little wider.
     const switches = Boolean(this.page.focus);
     if (switches) notes.splice(0); // Its switch takes their room, and is where Focus has it.
@@ -1663,13 +1666,13 @@ export class Reader {
     return div()
       .id("file-lines")
       .w(column)
-      .pt(28)
+      .pt(distance.sections)
       .map((el) => this.panel.still.on(el))
       .child(
         h_flex()
           .h(ROW)
-          .mb(4)
-          .gap(10)
+          .mb(distance.near)
+          .gap(distance.next)
           .items_center()
           .child(div().text_size(typeSize.subheading).map(textStyle.section).child(label))
           .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
@@ -1687,12 +1690,12 @@ export class Reader {
             path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
           // The path only where the row doesn't have all of it, since most show the name alone, and the note where it's cut.
           const name = this.names.get(file.path),
+            // The letter, the gaps, the check and a little room, as a width is a guess.
+            besides = 26 + 3 * distance.next + (file.viewed ? ICON + distance.next : 0),
             nameMost = narrow
               ? column
-              : Math.max(Math.round(column * 0.45), column - pairs - (file.viewed ? 82 : 56) - textPx(note, TEXT));
-          const noteRoom = narrow
-              ? 0
-              : column - pairs - (file.viewed ? 82 : 56) - Math.min(textPx(name, TEXT), nameMost),
+              : Math.max(Math.round(column * 0.45), column - pairs - besides - textPx(note, TEXT));
+          const noteRoom = narrow ? 0 : column - pairs - besides - Math.min(textPx(name, TEXT), nameMost),
             noted = narrow ? fits(file, note) : textPx(note, TEXT) <= noteRoom;
           const tip =
             name !== path || textPx(name, TEXT) > nameMost
@@ -1700,11 +1703,11 @@ export class Reader {
               : !noted && note;
           return h_flex()
             .id(`line-${file.path}`)
-            .ml(-8)
-            .mr(-8)
+            .ml(-distance.side)
+            .mr(-distance.side)
             .h(32)
-            .px(8)
-            .gap(10)
+            .px(distance.side)
+            .gap(distance.next)
             .items_center()
             .rounded(lookOf(t).corner)
             .cursor_pointer()
@@ -1734,7 +1737,7 @@ export class Reader {
               div()
                 .flex_1()
                 .min_w(0)
-                .when(narrow, (e) => e.ml(-10))
+                .when(narrow, (e) => e.ml(-distance.next))
                 .truncate()
                 .text_size(TEXT)
                 .text_color(ink.muted)
@@ -1749,7 +1752,7 @@ export class Reader {
       .when(files.length > CAPS.listed + 2, (e) =>
         e.child(
           h_flex()
-            .pt(6)
+            .pt(distance.ends)
             .child(
               quiet(
                 "all-files",
@@ -1791,13 +1794,13 @@ export class Reader {
     return div()
       .w(column)
       .pt(gapOver({ close }))
-      .pb(alone ? 0 : 4)
+      .pb(alone ? 0 : distance.near)
       .child(
         h_flex()
           .map(tipRoom(t, `band-${path}`, BAND_PAD))
           .h(BAND)
           .px(BAND_IN)
-          .gap(8)
+          .gap(distance.next)
           .items_center()
           .rounded(lookOf(t).box)
           // The file you came to, until you scroll: near the page's end it can't get to the top.
@@ -1809,7 +1812,7 @@ export class Reader {
               .id(`band-${path}`)
               .flex_1()
               .min_w(0)
-              .gap(8)
+              .gap(distance.next)
               .items_center()
               .overflow_hidden()
               .map(tipOn(t, `band-${path}`, (file.oldPath || !whole) && pathTip(path, file.oldPath)))
@@ -1834,7 +1837,7 @@ export class Reader {
           .child(
             h_flex()
               .flex_none()
-              .gap(2)
+              .gap(distance.set)
               .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`, lookOf(t).box - BAND_PAD))
               .child(
                 iconButton(
@@ -1858,10 +1861,10 @@ export class Reader {
     return h_flex()
       .id(id)
       .h(ROW)
-      .ml(-8)
-      .mr(-8)
-      .px(8)
-      .gap(8)
+      .ml(-distance.side)
+      .mr(-distance.side)
+      .px(distance.side)
+      .gap(distance.next)
       .items_center()
       .rounded(lookOf(t).corner)
       .cursor_pointer()
@@ -1892,21 +1895,21 @@ export class Reader {
     const { size, line } = readingBody();
     const words = div()
       .map(reading)
-      .pt(6)
+      .pt(distance.ends)
       .text_size(size)
       .line_height(line)
       .text_color(t.dim)
       .child(this.oldWords(item, t));
-    if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
+    if (isShort(item)) return div().w(column).pt(distance.set).pb(distance.next).child(words);
     return div()
       .w(column)
-      .py(10)
+      .py(distance.blocks)
       .child(
         h_flex()
           .id(`gone-${item.key}`)
           .h(ROW)
-          .px(10)
-          .gap(8)
+          .px(buttonSide.words)
+          .gap(distance.next)
           .items_center()
           .rounded(lookOf(t).corner)
           .cursor_pointer()
@@ -1944,15 +1947,15 @@ export class Reader {
       // A + or − before each line that changed, since the tints alone are one gray to some eyes.
       isChange = rows.some(({ kind }) => SIGNS[kind]),
       signs = isChange ? Math.ceil(wide) + SIGN_GAP : 0,
-      columns = Math.max(8, Math.floor((column - 24 - signs) / wide)) + inset;
+      columns = Math.max(8, Math.floor((column - 2 * BAND_IN - signs) / wide)) + inset;
     if (!this.tokens.has(rows)) {
       const family = syntaxFor(path);
       if (family) colorRows(rows, family, isCss(path));
       this.tokens.add(rows); // After, since a draw can be cut off halfway.
     }
     return v_flex()
-      .mt(2)
-      .py(5)
+      .mt(distance.set)
+      .py(distance.ends)
       .rounded(lookOf(t).corner)
       .border_1()
       .border_color(lookOf(t).line)
@@ -1967,7 +1970,7 @@ export class Reader {
           const line = h_flex()
             .min_h(height)
             .flex_none()
-            .px(11)
+            .px(BAND_IN - 1) // With the box's line, as far in as the words of its file's bar.
             .items_start()
             .when(Boolean(tint), (e) => e.bg(tint))
             .map((e) => press?.(e, row, at) ?? e)
@@ -2006,15 +2009,15 @@ export class Reader {
       under = (_row, at) => (deeper.isAt(item.key, at) ? deeper.draw(t, column) : []);
     return div()
       .w(column)
-      .pt(14)
+      .pt(distance.blocks)
       .child(
         h_flex().child(
           h_flex()
             .id(`part-${item.key}`)
-            .ml(-6)
-            .px(6)
+            .ml(-buttonSide.short)
+            .px(buttonSide.short)
             .h(LOW)
-            .gap(8)
+            .gap(distance.next)
             .min_w(0)
             .items_center()
             .rounded(shortCorner(t, LOW))
@@ -2033,7 +2036,7 @@ export class Reader {
       .when(item.cut > 0, (e) =>
         e.child(
           h_flex()
-            .pt(6)
+            .pt(distance.ends)
             .child(
               quiet(
                 `cut-${item.key}`,
@@ -2106,7 +2109,7 @@ export class Reader {
             ? h_flex()
                 .id("viewed-next")
                 .h(ROW)
-                .px(10)
+                .px(buttonSide.words)
                 .justify_center()
                 .items_center()
                 .rounded(corner)
@@ -2115,7 +2118,7 @@ export class Reader {
                 .map(lights(t, "viewed-next", { radius: corner }))
                 .on_click((_e, cx) => this.viewedNext(cx))
                 .child(next)
-            : h_flex().px(10).text_color(t.dim).child("All viewed"),
+            : h_flex().px(buttonSide.words).text_color(t.dim).child("All viewed"),
         ),
       ],
       {

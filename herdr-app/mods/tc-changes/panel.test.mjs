@@ -1709,6 +1709,53 @@ test("Escape on a new comment leaves its words with Undo, which puts it among th
   assert.deepEqual(panel.removed, []);
 });
 
+test("Add and Save with nothing written say so beside them and go to the box, and what's typed takes that away", async () => {
+  const panel = await commentPanel(HUNK),
+    box = () => text(find(panel.render(cx), "comment-box")),
+    goes = () => {
+      let went = 0;
+      panel.comment.focus = () => went++;
+      click(panel.render(cx), "comment-add");
+      return went;
+    };
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = " ";
+  assert.doesNotMatch(box(), /first/);
+  assert.equal(goes(), 1);
+  assert.match(box(), /Write a comment first/);
+  assert.equal(panel.pending().length, 0);
+
+  panel.sel = { path: "src/a.js", a: 2, b: 2 };
+  assert.doesNotMatch(box(), /first/, "other lines start afresh");
+
+  panel.draft = "why a constant?";
+  assert.match(box(), /line 2/);
+  panel.addComment(cx);
+  panel.render(cx);
+  pressEdit(panel, panel.pending()[0].marks.length ? 2 : 1);
+  panel.draft = "";
+  assert.equal(goes(), 1);
+  assert.match(box(), /Write something, or cancel/);
+  assert.equal(panel.pending()[0].text, "why a constant?");
+});
+
+test("Send with no session to go to isn't dim, and a press on it lights the line that says what's missing", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.target = () => null;
+  const line = () =>
+    findAll(
+      panel.render(cx),
+      (n) => style(n, "text_color") && /^(Pick a session above|No agent is running)/.test(text(n)),
+    ).at(-1);
+  assert.equal(style(line(), "text_color"), theme().dim);
+  click(panel.render(cx), "comments-send");
+  assert.equal(style(line(), "text_color"), theme().foreground);
+  assert.equal(panel.pending().length, 1, "and nothing is sent");
+});
+
 test("an edit emptied of text can't be saved, and selecting lines leaves the comment unchanged", async () => {
   const panel = await commentPanel(HUNK);
   panel.sel = { path: "src/a.js", a: 1, b: 1 };

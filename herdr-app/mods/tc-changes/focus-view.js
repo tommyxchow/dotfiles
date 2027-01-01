@@ -9,7 +9,19 @@ import { field } from "./shared/field.js";
 import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, WORDS_TALL, lookOf, typeSize, textStyle, LINE_TALL, stepsBack } from "./shared/look.js";
+import {
+  ICON,
+  ROW,
+  buttonSide,
+  distance,
+  TEXT,
+  WORDS_TALL,
+  lookOf,
+  typeSize,
+  textStyle,
+  LINE_TALL,
+  stepsBack,
+} from "./shared/look.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn } from "./shared/tip.js";
@@ -27,7 +39,7 @@ export const modeSwitch = (reader, t) =>
   switcher("focus", MODES, reader.view.all ? "all" : "focus", t, (id, cx) => reader.showAll(id === "all", cx));
 
 // How far in from the column's edge a file's bar has its words, at both ends, and the lists over it their counts, so all of them end on one line.
-export const BAND_IN = 12;
+export const BAND_IN = distance.box;
 const signed = ({ add, del }) => ({
   added: add > 0 ? `+${thousands(add)}` : "",
   removed: del > 0 ? `−${thousands(del)}` : "",
@@ -64,11 +76,11 @@ function head(reader, item, t, column) {
     pick = (id, cx) => reader.pickPart(id || null, cx);
   return v_flex()
     .w(column)
-    .pt(28)
+    .pt(distance.sections)
     .child(
       h_flex()
         .min_h(ROW)
-        .gap(10)
+        .gap(distance.next)
         .items_center()
         .child(div().min_w(0).truncate().text_size(HEAD).map(textStyle.section).child(label))
         .when(roomy, (e) => e.child(totals(t, sum)))
@@ -77,8 +89,8 @@ function head(reader, item, t, column) {
     )
     .child(
       h_flex()
-        .pt(2)
-        .gap(8)
+        .pt(distance.set)
+        .gap(distance.next)
         .flex_wrap()
         .text_size(TEXT)
         .line_height(WORDS_TALL)
@@ -99,24 +111,28 @@ function head(reader, item, t, column) {
           ),
         ),
     )
-    .children(notes.map((note) => div().pt(4).text_size(TEXT).line_height(WORDS_TALL).text_color(t.muted).child(note)))
+    .children(
+      notes.map((note) =>
+        div().pt(distance.near).text_size(TEXT).line_height(WORDS_TALL).text_color(t.muted).child(note),
+      ),
+    )
     .when(isBig(focus), (e) =>
       e
         .when(parts.length > 1, (e) =>
           e.child(
             fits
               ? h_flex()
-                  .pt(14)
+                  .pt(distance.blocks)
                   .child(switcher("focus-part", choices, words ? null : (part ?? ""), t, pick))
               : h_flex()
-                  .pt(12)
-                  .ml(-8)
+                  .pt(distance.blocks)
+                  .ml(-distance.side)
                   .flex_wrap()
                   .children(
                     choices.map(({ id, label }) => {
                       const isOn = !words && (part ?? "") === id;
                       return textButton(`focus-part-${id}`, label, t, (cx) => pick(isOn ? "" : id, cx), null, true)
-                        .px(8)
+                        .px(distance.side)
                         .when(isOn, (e) => e.bg(t.selected).text_color(t.foreground));
                     }),
                   ),
@@ -124,7 +140,7 @@ function head(reader, item, t, column) {
         )
         .child(
           div()
-            .pt(8)
+            .pt(distance.next)
             .child(
               field(t, "focus-find", reader.panel.focusInput, reader.panel.isLooking, {
                 ...(words && { clear: (cx) => reader.panel.clearLooking(cx) }),
@@ -132,7 +148,7 @@ function head(reader, item, t, column) {
             ),
         ),
     )
-    .child(div().h(10));
+    .child(div().h(distance.next));
 }
 
 // The one below this pull request and those above, a press away each.
@@ -140,11 +156,11 @@ function stack(reader, { below, above }, t, column) {
   const step = (id, icon, says, { number, title }) =>
     h_flex()
       .id(id)
-      .ml(-8)
-      .mr(-8)
+      .ml(-distance.side)
+      .mr(-distance.side)
       .h(ROW)
-      .px(8)
-      .gap(8)
+      .px(distance.side)
+      .gap(distance.next)
       .items_center()
       .rounded(lookOf(t).corner)
       .cursor_pointer()
@@ -165,7 +181,7 @@ function stack(reader, { below, above }, t, column) {
       );
   return v_flex()
     .w(column)
-    .pt(16)
+    .pt(distance.groups)
     .children(
       above.map((one) => step(`stack-above-${one.number}`, "mods/tc-docs/arrow-up.svg", "Next in the stack,", one)),
     )
@@ -176,14 +192,14 @@ function heading({ label, note, picks, isQuiet, key }, reader, t, column) {
   const id = `head-${key}`;
   return div()
     .w(column)
-    .pt(isQuiet ? 12 : 16)
+    .pt(isQuiet ? distance.blocks : distance.groups)
     .child(
       h_flex()
         .id(id)
         .h(26)
-        .ml(-8)
-        .px(8)
-        .gap(8)
+        .ml(-distance.side)
+        .px(distance.side)
+        .gap(distance.next)
         .items_center()
         .rounded(lookOf(t).corner)
         .text_size(TEXT)
@@ -224,17 +240,22 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, theme, column) 
     name = reader.names.get(file.path) ?? basename(file.path),
     path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path,
     tucked = Boolean(stacked && why),
-    room = column - totalsPx(file) - BAND_IN - (file.viewed ? 24 : 0) - (why && !tucked ? 12 + textPx(why, TEXT) : 0);
+    room =
+      column -
+      totalsPx(file) -
+      BAND_IN -
+      (file.viewed ? ICON + distance.next : 0) -
+      (why && !tucked ? distance.next + textPx(why, TEXT) : 0);
   const viewed = () => svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.muted);
   return div()
     .w(column)
     .child(
       v_flex()
         .id(id)
-        .ml(-8)
-        .mr(-8)
-        .px(8)
-        .py(tucked ? 6 : 0)
+        .ml(-distance.side)
+        .mr(-distance.side)
+        .px(distance.side)
+        .py(tucked ? distance.ends : 0)
         .rounded(lookOf(t).corner)
         .cursor_pointer()
         .map(lights(t, id))
@@ -243,7 +264,7 @@ function row(reader, { key, file, why: said, isQuiet, stacked }, theme, column) 
         .child(
           h_flex()
             .h(tucked ? 20 : LINE)
-            .gap(12)
+            .gap(distance.next)
             .items_center()
             .text_size(TEXT)
             .line_height(WORDS_TALL)
@@ -277,7 +298,7 @@ function packaged({ name, version, was }, t, column) {
   return h_flex()
     .w(column)
     .h(26)
-    .gap(12)
+    .gap(distance.next)
     .items_center()
     .text_size(TEXT)
     .line_height(WORDS_TALL)
@@ -289,16 +310,16 @@ function packaged({ name, version, was }, t, column) {
 function left(reader, { key, foldKey, open, label, ...sum }, t, column) {
   const id = `left-${key}`,
     size = `+${thousands(sum.add)} −${thousands(sum.del)}`,
-    fits = textPx(label, TEXT) + figuresPx(size, TEXT) + 24 + 12 + 24 <= column; // What's in it matters more than how big it is.
+    fits = textPx(label, TEXT) + figuresPx(size, TEXT) + 2 * distance.box + ICON + 2 * distance.next <= column; // What's in it matters more than how big it is.
   return div()
     .w(column)
-    .pt(14)
+    .pt(distance.blocks)
     .child(
       h_flex()
         .id(id)
         .h(36)
-        .px(12)
-        .gap(8)
+        .px(distance.box)
+        .gap(distance.next)
         .items_center()
         .rounded(lookOf(t).box)
         .bg(lookOf(t).card)
@@ -315,7 +336,7 @@ function left(reader, { key, foldKey, open, label, ...sum }, t, column) {
     );
 }
 
-const link = (id, label, t, column, onClick, top = 4) =>
+const link = (id, label, t, column, onClick, top = distance.near) =>
   div()
     .w(column)
     .pt(top)
@@ -341,12 +362,18 @@ export function drawFocus(reader, item, t, column) {
   if (kind === "fpast")
     return div()
       .w(column)
-      .pt(8)
+      .pt(distance.next)
       .text_size(TEXT)
       .text_color(t.dim)
       .child(`And ${count(item.count, "more file", "more files")}. Add a word to narrow it.`);
   if (kind === "fnone")
-    return div().w(column).pt(8).text_size(TEXT).line_height(WORDS_TALL).text_color(t.muted).child(item.label);
+    return div()
+      .w(column)
+      .pt(distance.next)
+      .text_size(TEXT)
+      .line_height(WORDS_TALL)
+      .text_color(t.muted)
+      .child(item.label);
   if (kind === "fend")
     return link(
       "every-file",
@@ -354,13 +381,13 @@ export function drawFocus(reader, item, t, column) {
       t,
       column,
       (cx) => reader.showAll(true, cx),
-      32,
+      distance.sections,
     );
   if (kind === "fwhy")
     return div()
       .w(column)
-      .pt(8)
-      .pb(2)
+      .pt(distance.next)
+      .pb(distance.set)
       .text_size(TEXT)
       .line_height(LINE_TALL)
       .text_color(t.muted)
@@ -373,7 +400,7 @@ export function focusTall({ kind, stacked, why, notes = [] }) {
   if (kind === "fpart") return 42;
   if (kind === "frow") return stacked && why ? 51 : LINE;
   if (kind === "fpackage") return 26;
-  if (kind === "frest") return 50;
+  if (kind === "frest") return distance.blocks + 36;
   if (kind === "fwhy") return 29;
   return ROW;
 }
