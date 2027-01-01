@@ -7,6 +7,9 @@ The Inbox, what needs you, sending to a session, and keeping every word you type
 - **Which questions need me is `answers().waiting` in `tc-side/inbox.js`**, and every count, notice and dot follows it. It leaves out what's live
   already and what's set aside (`shared/at-rest.js`). The walk through the rest is plain data in `shared/tour.js`: the Docs page keeps where
   it is, and the sidebar still keeps and sends every answer. `herdr-app do tc-docs.tour` starts it.
+- **On the walk one Send takes every answer and comment in the doc it's at** (Tommy, 1/1: "I had to manually send each of the choices again"), and its button says what,
+  like "Send 4 and 8 comments". What you set aside stays, and so does one you skipped until it's up again or you answer it anew (`staysBehind` in `shared/tour.js`).
+  A row's Send in the Inbox takes that row and the comments on its doc, since each other answer has its own Send beside it, and the one at the top takes them all.
 - **The Inbox opens with a heading like Agents' and Activity's** (Tommy, 12/27: "maybe it's because it's the only one without like the heading section"): its icon, its name and,
   while something needs you, the red dot and the count. With nothing, a check is at its right end and "Nothing needs you" is what you read on resting there, since beside
   the name those words read as one more row. The lines under it are of one kind, a name and then its count, like "Picks being worked on 2", "Decided 20" and "Reads 2".

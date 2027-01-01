@@ -208,6 +208,7 @@ import { STARTED, TURNS } from "./shared/request-do.js";
 import {
   isOpen,
   isSame,
+  staysBehind,
   stillAsked,
   walkAlong,
   walkAt,
@@ -302,6 +303,7 @@ import { isWeb, openOut } from "./shared/outward.js";
 import { isInFront, isPullShown, openPull, pressPull } from "./shared/open-pull.js";
 import { isInBox } from "./shared/keep-typing.js";
 import { changesPull, pullOf } from "./shared/pull-address.js";
+import { isResting } from "./shared/at-rest.js";
 import { saysIn } from "./shared/link-says.js";
 import { DeadLinks, deadLines } from "./shared/dead-links.js";
 import { linkTips } from "./shared/link-spots.js";
@@ -1269,6 +1271,7 @@ export default class Docs extends View {
         this.walkBackTo(doc, failed.keys);
         if (!this.onScreen() || this.active !== doc.key) this.sayBack(doc, failed);
       };
+      this.answers.leftOut = (doc, keys) => this.walkBackTo(doc, keys);
       this.answers.tellLost = (doc, says) => {
         if (this.active !== doc.key) this.comesBack(doc.key);
         this.sayLost(doc, says);
@@ -3514,7 +3517,10 @@ export default class Docs extends View {
   // The same for its tooltip.
   onward(doc) {
     const tour = this.touring(doc);
-    if (tour) return tour.next && { title: tour.next.title, under: null };
+    if (tour) {
+      const next = this.afterSend(doc);
+      return next && { title: next.title, under: null };
+    }
     const next = this.sendsOnTo(doc),
       closes = (this.cameIn || inPile(doc)) && this.answers.settles(doc) && !isHeldTab(doc.key);
     return (
@@ -3524,11 +3530,43 @@ export default class Docs extends View {
       }
     );
   }
-  // The keys of the only answers that may go from a doc, or null for all of them. On the walk that's the one it's at: one you skipped or
-  // set aside keeps its pick, and doesn't go along.
+  // The keys of the only answers that may go from a doc, or null for all of them. On the walk one you skipped or set aside keeps its pick
+  // and doesn't go along (`staysBehind`). Any other you answered does, whichever the walk is at.
   mayGo(doc) {
-    const tour = this.touring(doc);
-    return tour && [tour.ask?.key];
+    if (!this.touring(doc)) return null;
+    const asks = this.walkAsks().filter((ask) => ask.doc === doc.key),
+      stays = ({ key }) =>
+        staysBehind(this.tour, asks.find((ask) => ask.key === key) ?? { doc: doc.key, key }, this.saysIn(doc, key));
+    return questionsIn(doc).flatMap((q) => (this.isSetAside(doc, q) || stays(q) ? [] : [q.key]));
+  }
+  // While Herdr starts the sidebar hasn't told its questions yet, and what it kept says it.
+  isSetAside(doc, { key, id }) {
+    const ask = this.walkAsks().find((ask) => ask.doc === doc.key && ask.key === key);
+    return ask ? Boolean(ask.aside) : isResting(doc.path, { key, id });
+  }
+  // An answer in a doc as it is now, to tell later whether it's still the same, or null for none.
+  saysIn(doc, key) {
+    const { pick, note } = this.answers.seen(doc)[key] ?? {};
+    return pick || note?.trim() ? JSON.stringify([pick ?? null, note?.trim() ?? ""]) : null;
+  }
+  // Whether the one the walk is at has an answer, so a Send goes on from it.
+  isAtAnswered(doc) {
+    const { ask } = this.touring(doc);
+    return !ask || isAnswered(this.answers.seen(doc)[ask.key]);
+  }
+  // The question the walk is at once what's answered in this doc has gone.
+  afterSend(doc) {
+    const may = this.mayGo(doc),
+      goes = this.answers.waiting(doc).flatMap(({ key }) => (may.includes(key) ? [key] : [])),
+      asks = this.asksWithout(doc, goes),
+      [id] = walkOn(this.tour, asks).left;
+    return asks.find((ask) => ask.id === id) ?? null;
+  }
+  // The walk's questions with those of a doc that go, or just went, as sent: the sidebar says so a moment later.
+  asksWithout(doc, went) {
+    return this.walkAsks().map((ask) =>
+      doc && ask.doc === doc.key && went.includes(ask.key) ? { ...ask, sent: true } : ask,
+    );
   }
   // The same for what goes with a comment on an enlarged picture, where no question is in view, so what's set aside never does. One opened from
   // the Inbox has no walk of its own, only the place a Docs page kept.
@@ -3538,8 +3576,9 @@ export default class Docs extends View {
         : this.onlyPicture
           ? null
           : this.mayGo(doc),
-      aside = new Set(this.walkAsks().flatMap((ask) => (ask.aside && ask.doc === doc.key ? [ask.key] : [])));
-    return aside.size ? (only ?? questionsIn(doc).map(({ key }) => key)).filter((key) => !aside.has(key)) : only;
+      asked = questionsIn(doc),
+      aside = new Set(asked.flatMap((q) => (this.isSetAside(doc, q) ? [q.key] : [])));
+    return aside.size ? (only ?? asked.map(({ key }) => key)).filter((key) => !aside.has(key)) : only;
   }
   // What a press on it does, and its key: sends what's here, and opens the next doc at once. One that doesn't go comes back (`comesBack`).
   // Where it goes is worked out now, since you can have typed, or answered another elsewhere, since it was drawn.
@@ -3548,18 +3587,19 @@ export default class Docs extends View {
   sendOn(doc, cx, keeps = false, field = null) {
     if (!this.answers.meant()) return false;
     this.answers.keepNotes(doc); // What's typed and not kept yet is something to send too.
-    const open = this.answers.openWith(doc, this.mayGo(doc));
+    const just = this.mayGo(doc),
+      open = this.answers.openWith(doc, just, this.touring(doc)?.ask?.key);
     if (open) return this.goToOpen(doc, open, cx);
-    if (!this.answers.isAsShown(doc, this.mayGo(doc))) return this.answers.turnDown(doc, cx);
+    if (!this.answers.isAsShown(doc, just)) return this.answers.turnDown(doc, cx);
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
-        just: this.mayGo(doc),
+        just,
         field,
-        then: () => {
+        then: (went) => {
           if (this.active === doc.key && this.touring(doc)) {
             this.answers.turnedAt = Date.now();
             if (keeps) keepTab(doc.key);
-            this.goTour(cx);
+            this.goTour(cx, { went });
             this.handle.focus();
             return;
           }
@@ -3618,15 +3658,23 @@ export default class Docs extends View {
       find = (id) => asks.find((ask) => ask.id === id) ?? null;
     return { nth, of, last: walk.left.length < 2, ask: find(at), next: find(walk.left[1]) };
   }
-  // On from the one that's up, which was answered, or is skipped or set aside.
-  goTour(cx, { skip = false, aside = false } = {}) {
+  // On from the one that's up, which was answered, or is skipped or set aside. `went` has the keys of all that went from its doc.
+  goTour(cx, { skip = false, aside = false, went = [] } = {}) {
     const doc = this.doc(),
-      asks = this.walkAsks(),
+      asks = this.asksWithout(doc, went),
       [at] = this.tour.left,
       its = doc && asks.find(({ id }) => id === at);
+    // Herdr just started and the sidebar hasn't told what else there is. What went is passed once it has (`passGone`), as you're on the walk.
+    if (!asks.length && !knowsAsks()) {
+      this.byHand = null;
+      return;
+    }
     if (aside) tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id: at, aside: true, at: Date.now() }]);
-    if (its && !skip && !aside && !isAnswered(this.answers.seen(doc)[its.key])) return; // Only a comment went, and it still waits.
-    this.keepTour(walkOn(this.tour, asks, { skip }), doc?.key);
+    if (its && !skip && !aside && !isAnswered(this.answers.seen(doc)[its.key])) {
+      if (went.length) this.keepTour(walkNow(this.tour, asks), doc.key);
+      return; // Only others or a comment went, and it still waits.
+    }
+    this.keepTour(walkOn(this.tour, asks, { skip, aside, says: its ? this.saysIn(doc, its.key) : null }), doc?.key);
     if (this.tour) this.landTour(cx);
     else if (!doc || skip || aside) this.turn(1, null, cx); // Answered in its doc, the last one stays, and its bar says it went.
     cx.notify();
@@ -10323,7 +10371,8 @@ export default class Docs extends View {
                         q,
                         () => this.doc() === doc && (this.mayGo(doc)?.includes(q.key) ?? true),
                         (cx, e, field) => this.sendOn(doc, cx, isKept(e), field),
-                        () => (this.touring(doc) || answers.allAnswered(doc)) && this.onward(doc),
+                        () =>
+                          (this.touring(doc) ? this.isAtAnswered(doc) : answers.allAnswered(doc)) && this.onward(doc),
                       ),
                     ),
                 ),
@@ -11617,6 +11666,7 @@ export default class Docs extends View {
         missing: (q, cx) => this.answers.meant() && this.goToOpen(doc, q, cx),
         tour: tour && {
           ...tour,
+          may: this.mayGo(doc),
           skip: this.answers.turns((cx) => this.goTour(cx, { skip: true })),
           aside: this.answers.turns((cx) => this.goTour(cx, { aside: true })),
         },

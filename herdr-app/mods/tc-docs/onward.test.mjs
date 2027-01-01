@@ -1152,7 +1152,296 @@ test("a walk started while the sidebar hasn't told Docs its questions yet waits 
 
 const PICTURED = (all) => [...all.map((ask) => ({ ...ask, picture: true })), loose({ onBoard: true })];
 
-test("on the walk only the question it's at goes, and one you picked for and skipped or set aside keeps its pick", async () => {
+// Four in one doc and one in another, the walk at the first of the four, with what `has` of the doc's comments waiting.
+const FOUR = { one: asking("One", 67, 68, 69, 70), two: asking("Two", 80) };
+async function walkFour({ comments = [], ...more } = {}) {
+  const box = mailbox(),
+    page = await walk({ hc: box.hc, docs: FOUR, asks: (all) => all, ...more }),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    { keepComments } = await loadMod("../shared/doc-comments.js"),
+    asked = questionsIn(page.docs.doc());
+  assert.deepEqual([page.on(), page.place()], ["One", "1 of 5"]);
+  const says = (...words) =>
+    keepComments(page.docs.doc(), {
+      list: words.map((text, i) => ({ id: `c${i}`, text, at: 1, on: { kind: "doc" } })),
+    });
+  if (comments.length) says(...comments);
+  return {
+    ...page,
+    box,
+    asked,
+    comment: says,
+    picks: (n, letter) => page.click(`choice-${asked.find(({ id }) => id === `${n}`).key}-${letter}`),
+    send: async () => {
+      await page.click("answers-send");
+      await lands();
+    },
+    // The answers in each message, and its comments.
+    went: () => box.went.map((words) => words.match(/\b(?:\d\d[ab]\b|Note \d)/g)),
+  };
+}
+
+test("on the walk one Send takes every answer and comment in the doc, says so first, and goes on to the next doc", async () => {
+  const page = await walkFour({ comments: ["Note 1", "Note 2"] });
+  for (const n of [67, 68, 69, 70]) await page.picks(n, "a");
+  assert.equal(page.says("answers-send"), "Send 4 and 2 comments");
+  assert.match(page.at("answers-send").tip, /^Send to HQ, then open “[^”]*80\?”/);
+  await page.send();
+  assert.deepEqual(page.went(), [["67a", "68a", "69a", "70a", "Note 1", "Note 2"]]);
+  assert.deepEqual([page.on(), page.place()], ["Two", "5 of 5"]);
+});
+
+test("on the walk Send leaves the one without an answer and goes on to it, from the one it's at or from another", async () => {
+  const page = await walkFour();
+  await page.picks(67, "a");
+  assert.equal(page.says("answers-send"), "Send and next", "one answer is what it always was");
+  const wide = style(page.at("answers-send"), "min_w");
+  await page.picks(69, "b");
+  assert.equal(page.says("answers-send"), "Send 2");
+  assert.equal(style(page.at("answers-send"), "min_w"), wide, "so nothing in the bar moves as you pick");
+  await page.send();
+  assert.deepEqual(page.went(), [["67a", "69b"]]);
+  assert.deepEqual([page.on(), page.place(), page.docs.touring().ask.number], ["One", "3 of 5", "68"]);
+  await page.picks(70, "a");
+  assert.equal(page.says("answers-send"), "Send 1", "not and next: the one it's at has no answer");
+  assert.doesNotMatch(page.at("answers-send").tip, /then open/);
+  await page.send();
+  assert.deepEqual(page.went().at(-1), ["70a"]);
+  assert.deepEqual([page.place(), page.docs.touring().ask.number], ["4 of 5", "68"]);
+  page.comment("Note 1");
+  assert.equal(page.says("answers-send"), "Send 1 comment");
+  await page.send();
+  assert.deepEqual([page.went().at(-1), page.docs.touring().ask.number], [["Note 1"], "68"]);
+  await page.click("answers-send");
+  assert.equal(page.docs.answers.lacks, page.docs.answers.noteKey(page.docs.doc(), page.asked[1]));
+  assert.equal(page.box.went.length, 3);
+});
+
+test("on the walk a question you set aside never goes, also before the Inbox has heard, and one you skipped only with a new answer", async () => {
+  const page = await walkFour();
+  for (const n of [67, 68, 69]) await page.picks(n, "a");
+  await page.click("aside-question");
+  assert.equal(page.docs.touring().ask.number, "68");
+  await page.click("skip-question");
+  assert.deepEqual([page.docs.touring().ask.number, page.says("answers-send")], ["69", "Send and next"]);
+  await page.send();
+  assert.deepEqual(page.went(), [["69a"]]);
+  await page.picks(68, "b");
+  await page.picks(70, "a");
+  assert.equal(page.says("answers-send"), "Send 2");
+  await page.send();
+  assert.deepEqual(page.went().at(-1), ["68b", "70a"]);
+  assert.equal(page.on(), "Two");
+  assert.deepEqual(page.said("one")[0], ["a", false], "its pick is kept");
+});
+
+test("on the walk answers that didn't arrive are all asked again, and go once", async () => {
+  const page = await walkFour();
+  page.box.fails = "68a";
+  for (const n of [67, 68]) await page.picks(n, "a");
+  const { left } = page.docs.tour;
+  await page.send();
+  assert.deepEqual(page.docs.tour.left.slice(-2), left.slice(0, 2));
+  assert.equal(page.docs.touring().ask.number, "69");
+  page.box.fails = null;
+  await page.picks(69, "a");
+  assert.equal(page.says("answers-send"), "Send 3");
+  await page.send();
+  assert.deepEqual(page.went(), [["67a", "68a", "69a"]]);
+});
+
+const typesIn = (page, n, words) => {
+  const { docs, cx } = page;
+  page.draw();
+  docs.answers.tick(docs.doc());
+  const q = page.asked.find(({ id }) => id === `${n}`),
+    { input } = docs.answers.notes.get(docs.answers.noteKey(docs.doc(), q));
+  input.listeners.focus?.({}, cx);
+  input.set_value(words);
+  input.listeners.change({}, cx);
+  return q;
+};
+
+test("on the walk an answer you wrote goes with the rest, also one still in its box", async () => {
+  const page = await walkFour();
+  await page.picks(67, "a");
+  typesIn(page, 69, "Only on Monday");
+  await page.send();
+  assert.equal(page.box.went.length, 1);
+  assert.match(page.box.went[0], /67a[^]*69[^]*Only on Monday/);
+  assert.equal(page.docs.touring().ask.number, "68");
+});
+
+for (const [n, goesOn] of [
+  [67, true],
+  [69, false],
+])
+  test(`the arrow of an answer you wrote for ${n} ${goesOn ? "says" : "doesn't say"} that the walk goes on`, async () => {
+    const page = await walkFour(),
+      { key: of } = typesIn(page, n, "Only on Monday");
+    assert.equal(/then open/.test(JSON.stringify(page.at(`note-send-${of}`).tip)), goesOn);
+    await page.send(); // Or its words would still be there in the next test.
+  });
+
+test("on the walk one you skipped with no answer goes once you give it one", async () => {
+  const page = await walkFour();
+  await page.click("skip-question");
+  await page.picks(67, "a");
+  await page.picks(68, "a");
+  assert.equal(page.says("answers-send"), "Send 2");
+  await page.send();
+  assert.deepEqual(page.went(), [["67a", "68a"]]);
+});
+
+test("what you set aside or skipped stays behind as Herdr starts again, before the sidebar has said anything", async () => {
+  const { tell } = await loadMod("../shared/tell.js"),
+    { TO_SEND } = await loadMod("../shared/home-data.js"),
+    { sayAtRest } = await loadMod("../shared/at-rest.js");
+  for (const heard of [false, true]) {
+    let aside = false;
+    const page = await walkFour({ asks: (all) => all.map((one) => (one.number === "67" ? { ...one, aside } : one)) }),
+      { docs, cx } = page;
+    for (const n of [67, 68, 69]) await page.picks(n, "a");
+    await page.click("aside-question");
+    await page.click("skip-question");
+    if (heard) {
+      aside = true;
+      sayAtRest([{ path: docs.doc().path, key: page.asked[0].key, id: "67" }]);
+      page.sidebar();
+      page.draw();
+    }
+    tell(TO_SEND, undefined);
+    Object.assign(docs, { walkList: [], heardAsks: null, tour: null });
+    docs.walkAgain();
+    // `page.at` has the sidebar tell them again, so these press what's drawn before that.
+    const presses = async (name) => {
+      const el = find(docs.render(cx), name);
+      docs.answers.turnedAt = 0;
+      el.handlers.on_click({}, cx);
+      await lands();
+    };
+    const { left } = docs.tour;
+    await presses("skip-question");
+    await presses("aside-question");
+    assert.deepEqual(docs.tour.left, left, "nowhere to go on to yet");
+    await presses("answers-send");
+    assert.deepEqual(page.went(), [["69a"]]);
+    page.sidebar();
+    docs.cameAt = 0;
+    docs.passGone(cx);
+    docs.passGone(cx);
+    assert.equal(docs.touring().ask.number, "70");
+    await page.picks(70, "a");
+    await page.send();
+    assert.deepEqual(page.went(), [["69a"], ["70a"]], "still without those two");
+    sayAtRest([]);
+  }
+});
+
+test("on the walk one you skipped and then sent is no longer skipped when it didn't arrive", async () => {
+  const page = await walkFour();
+  await page.picks(67, "a");
+  do await page.click("skip-question");
+  while (page.docs.touring().ask.number !== "67");
+  page.box.fails = "67a";
+  await page.send();
+  page.box.fails = null;
+  page.docs.show(key("one"), page.cx);
+  await page.send();
+  assert.deepEqual(page.went(), [["67a"]]);
+});
+
+test("one you skipped stays behind also when its question goes by another id", async () => {
+  let id = null;
+  const page = await walkFour({ asks: (all) => all.map((one) => (id && one.number === "67" ? { ...one, id } : one)) }),
+    { docs } = page,
+    goes = () => docs.mayGo(docs.doc()).includes(page.asked[0].key);
+  await page.picks(67, "a");
+  while (!docs.tour.done.length) await page.click("skip-question");
+  docs.show(key("one"), page.cx);
+  assert.equal(goes(), false);
+  id = "question 67|reworded|";
+  page.sidebar();
+  page.draw();
+  assert.equal(goes(), false);
+});
+
+test("on the walk an answer changed while its Send waits behind another is asked again", async () => {
+  const { say } = await loadMod("../shared/doc-answers.js");
+  const page = await walkFour();
+  let go;
+  page.box.waits = new Promise((done) => (go = done));
+  await page.picks(67, "a");
+  await page.click("answers-send");
+  await page.picks(69, "a");
+  await page.picks(70, "b");
+  await page.click("answers-send");
+  say(page.docs.doc(), page.asked[2], { pick: "b" });
+  go();
+  await lands();
+  await lands();
+  assert.deepEqual(page.went(), [["67a"], ["70b"]]);
+  const { left } = page.docs.tour;
+  assert.ok(left.some((id) => id.endsWith(page.asked[2].key)));
+});
+
+test("one taken back in the Inbox right before the press doesn't go along unsaid", async () => {
+  let aside = false;
+  const page = await walkFour({ asks: (all) => all.map((one) => (one.number === "69" ? { ...one, aside } : one)) });
+  aside = true;
+  page.sidebar();
+  await page.picks(67, "a");
+  await page.picks(69, "a");
+  const el = page.at("answers-send");
+  assert.equal(page.says("answers-send"), "Send and next");
+  aside = false;
+  page.sidebar();
+  page.docs.answers.turnedAt = 0;
+  el.handlers.on_click({}, page.cx);
+  await lands();
+  assert.deepEqual(page.went(), []);
+  await page.send();
+  assert.deepEqual(page.went(), [["67a", "69a"]]);
+});
+
+test("on the walk a second press right behind Send sends nothing twice", async () => {
+  const page = await walkFour({ comments: ["Note 1"] });
+  for (const n of [67, 68, 69, 70]) await page.picks(n, "a");
+  const old = page.at("answers-send").handlers.on_click;
+  page.docs.answers.turnedAt = 0;
+  old({}, page.cx);
+  old({}, page.cx);
+  page.docs.answers.turnedAt = 0;
+  old({}, page.cx);
+  await lands();
+  assert.deepEqual(page.went(), [["67a", "68a", "69a", "70a", "Note 1"]]);
+});
+
+test("on the walk, Send over an enlarged picture takes every answer in the doc, and its button counts them", async () => {
+  const docs4 = { ...FOUR, one: FOUR.one.replace("## 67", "![A look](look.png)\n\n## 67") },
+    page = await walkFour({ docs: docs4, comments: ["Note 1", "Note 2"] }),
+    { docs } = page,
+    look = { path: "docs-images/look.png", size: { width: 2000, height: 1000 } };
+  docs.height = 900;
+  docs.imageOf = () => look;
+  for (const n of [67, 69, 70]) await page.picks(n, "a");
+  docs.images.set(`${key("one")}|look.png`, { hash: docs.doc().hash, ...look });
+  const { blocks } = docs.doc();
+  docs.openImage({ ...look, alt: "A look" }, null, {
+    doc: docs.doc(),
+    blocks,
+    index: blocks.findIndex(({ kind }) => kind === "image"),
+  });
+  assert.deepEqual(
+    [page.says("zoomed-send"), page.at("zoomed-send").tip],
+    ["Send 5", "Send 2 comments and 3 answers to HQ"],
+  );
+  await page.click("zoomed-send");
+  await lands();
+  assert.deepEqual(page.went(), [["67a", "69a", "70a", "Note 1", "Note 2"]]);
+});
+
+test("on the walk one you picked for and skipped or set aside keeps its pick, and doesn't go with the one it's at", async () => {
   const box = mailbox();
   let aside = null;
   const page = await walk({
@@ -1267,10 +1556,10 @@ test("on the walk, Send over an enlarged picture leaves behind what you set asid
   page.sidebar();
   assert.equal(along(), null, "all of them");
   docs.tour = { left: [`question ${docs.doc().path}#${second}`], done: [], skipped: [], on: key("two") };
-  assert.deepEqual(along(), [second]);
+  assert.deepEqual(along(), [first, second]);
   aside = "21";
   page.sidebar();
-  assert.deepEqual(along(), [], "nor the one the walk is at, set aside in the Inbox meanwhile");
+  assert.deepEqual(along(), [first], "not the one the walk is at, set aside in the Inbox meanwhile");
   aside = null;
   page.sidebar();
   docs.onlyPicture = {};

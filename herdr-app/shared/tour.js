@@ -22,7 +22,9 @@ export function tourOf(asks) {
   return [...parts.values()].sort((a, b) => rank(a) - rank(b)).flat();
 }
 
-// A walk is { left, done, skipped }, each a list of ids. The first of `left` is the one that's up.
+// A walk is { left, done, skipped }, each a list of ids. The first of `left` is the one that's up. It can have `held`, the ones in a doc whose
+// answer stays behind: each you skipped, with what it `says` so far, and each you set `aside`, until the sidebar says so itself. They have their
+// doc and key too, since an id changes, and isn't known while Herdr starts.
 export const walkFrom = (asks) => ({ left: tourOf(asks).map(({ id }) => id), done: [], skipped: [] });
 export const walkAt = ({ left, done }) => ({
   at: left[0] ?? null,
@@ -44,16 +46,32 @@ export function walkNow(walk, asks) {
     done: [...walk.done, ...walk.left.filter((id) => !left.includes(id))],
   };
 }
-// On from the one that's up, which `skip` puts at the end. Skipped again there, it's left in the Inbox, so a walk always ends.
-export function walkOn(walk, asks, { skip = false } = {}) {
+const isHeld = (one, ask) => one.id === ask.id || (one.doc === ask.doc && one.key === ask.key);
+// On from the one that's up, which `skip` puts at the end. Skipped again there, it's left in the Inbox, so a walk always ends. `aside` is for one
+// you set aside, and `says` is your answer to it so far, if any.
+export function walkOn(walk, asks, { skip = false, aside = false, says = null } = {}) {
   const now = walkNow(walk, asks),
     [at, ...rest] = now.left,
-    again = skip && !now.skipped.includes(at) && rest.length > 0;
+    again = skip && !now.skipped.includes(at) && rest.length > 0,
+    { doc, key } = asks.find(({ id }) => id === at) ?? {},
+    holds = (skip || aside) && doc ? [{ id: at, doc, key, says, aside }] : [];
   return {
+    ...now,
     left: [...rest, ...(again ? [at] : [])],
     done: [...now.done, ...(again ? [] : [at])],
     skipped: again ? [...now.skipped, at] : now.skipped,
+    ...((now.held || holds.length > 0) && { held: [...(now.held ?? []).filter(({ id }) => id !== at), ...holds] }),
   };
+}
+// Whether your answer to `ask` stays behind as you press Send in its doc, `says` being that answer. One you set aside never goes. One you
+// skipped goes once it's up again, or with another answer than it had then, since you've been back to it.
+export function staysBehind(walk, ask, says) {
+  const held = walk.held?.find((one) => isHeld(one, ask));
+  if (ask.aside || held?.aside) return true;
+  if ((ask.id ?? held?.id) === walk.left[0]) return false;
+  if (held) return held.says === says;
+  // A walk from before it kept `held` has the ids alone, so while none is known any could be one you skipped.
+  return ask.id ? walk.skipped.includes(ask.id) : !walk.held && walk.skipped.length > 0;
 }
 // On from one that was dealt with elsewhere, with what else its doc asks before the rest, since you're there.
 export function walkPast(walk, asks, doc) {
@@ -61,12 +79,17 @@ export function walkPast(walk, asks, doc) {
     here = next.left.find((id) => !next.skipped.includes(id) && asks.some((ask) => ask.id === id && ask.doc === doc));
   return doc && here ? { ...next, left: [here, ...next.left.filter((id) => id !== here)] } : next;
 }
-// One whose answer didn't go after all is asked again, last, by the id it has now.
-export const walkBack = (walk, was, id = was) => ({
-  ...walk,
-  left: [...walk.left.filter((one) => one !== id), id],
-  done: walk.done.filter((one) => one !== was),
-});
+// One whose answer didn't go after all is asked again, last, by the id it has now. You sent it, so it isn't one you skipped any more.
+export const walkBack = (walk, was, id = was) => {
+  const others = (ids) => ids.filter((one) => one !== was && one !== id);
+  return {
+    ...walk,
+    left: [...others(walk.left), id],
+    done: walk.done.filter((one) => one !== was),
+    skipped: others(walk.skipped),
+    ...(walk.held && { held: walk.held.filter((one) => one.id !== was && one.id !== id) }),
+  };
+};
 
 // ---- the questions it goes by, as the sidebar tells them again and again
 
@@ -92,9 +115,17 @@ export function walkAlong(walk, was, asks) {
       next = one && isOpen(one) && asks.find((ask) => isSame(one, ask) && !was.some((old) => old.id === ask.id));
     if (next) now.set(id, next.id);
   }
-  if (!now.size) return walk;
+  // Once it says itself that you set it aside, that's what counts, or one you take back would stay out.
+  const held = walk.held
+      ?.filter((one) => !(one.aside && asks.some((ask) => ask.aside && isHeld(one, ask))))
+      .map((one) => {
+        const ask = !asks.some(({ id }) => id === one.id) && asks.find((ask) => isHeld(one, ask));
+        return ask ? { ...one, id: ask.id } : one;
+      }),
+    isSameHeld = !held || (held.length === walk.held.length && held.every((one, i) => one === walk.held[i]));
+  if (!now.size && isSameHeld) return walk;
   const named = (ids) => ids.map((id) => now.get(id) ?? id);
-  return { ...walk, left: named(walk.left), skipped: named(walk.skipped) };
+  return { ...walk, left: named(walk.left), skipped: named(walk.skipped), ...(held && { held }) };
 }
 
 // What its two ways past a question do, for their tooltips.

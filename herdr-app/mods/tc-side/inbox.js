@@ -128,7 +128,7 @@ import {
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { onHeading, railChange } from "./shared/changed.js";
-import { count, day, duration } from "./shared/format.js";
+import { count, day, duration, saysWhatGoes } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import {
   HOME_ANSWERS,
@@ -3655,7 +3655,7 @@ export class Inbox {
       n = manyOf(ready) || (isReady ? 0 : manyOf(waits)),
       said = countOf([...along, ...alone]);
     if (!isMore(n, along, alone)) return null;
-    const long = n ? `${SEND} ${n}${andOf(said)}` : `${SEND} ${count(said, "comment")}`,
+    const long = `${SEND} ${saysWhatGoes(n, said)}`,
       label = fits(long) ? long : `${SEND} ${n + said}`;
     // Who gets what, once for each session.
     const goes = new Map(),

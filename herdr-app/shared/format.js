@@ -136,6 +136,9 @@ export function duration(ms, { words = false } = {}) {
 // "1,204", "1 file" and "1,204 files".
 export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 export const count = (n, one, many = `${one}s`) => `${thousands(n)} ${n === 1 ? one : many}`;
+// What a Send takes, for its button: "4 and 8 comments", "4" or "8 comments".
+export const saysWhatGoes = (answers, comments) =>
+  answers ? `${thousands(answers)}${comments ? ` and ${count(comments, "comment")}` : ""}` : count(comments, "comment");
 
 // "950", "1.2K", "12K", "1.2M", at most four characters, for a slot too tight for the number. Its tooltip has the whole one.
 export function compact(n) {
