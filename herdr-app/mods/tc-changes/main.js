@@ -351,6 +351,8 @@ import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
+import { joinBoxes, keepBoxes } from "./shared/one-box.js";
+import { standing } from "./shared/two-versions.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isDue, typesOn } from "./shared/typing-rest.js";
 import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
@@ -930,9 +932,20 @@ const DRAFT_RESTS = 500; // How long typing rests before it's kept as a draft to
 const CODE = {}; // Tells a copy made by this code from one before an update.
 const GOES_ON_MS = 10_000; // How long the copies before an update are held for one with no folder yet.
 
+// The comments with `id` saying `text`, and what it says from then on. `had` is what it said as the edit began: where another copy has put other
+// words there since, both stay, and yours are a comment of their own beside it.
+function reworded(list, id, had, text) {
+  const there = list.find((c) => c.id === id),
+    stands = standing(had ?? there.text, text, there.text),
+    { goes: _goes, went: _went, ...its } = there,
+    own = stands === null ? { ...its, id: commentId(), text } : { ...there, text: stands };
+  return { own, list: list.flatMap((c) => (c !== there ? [c] : stands === null ? [c, own] : [own])) };
+}
+
 export default class Changes extends View {
   init(_props, cx) {
     void clearOldSends(cx);
+    joinBoxes(this);
     this.motion = new Motion();
     this.waits = { page: new Waits(), list: new Waits(), diff: new Waits() };
     this.reads = null; // The file whose changes are being read since it was picked, as { path, context }.
@@ -1076,9 +1089,11 @@ export default class Changes extends View {
         viewedTo: this.viewedTo,
         lines: this.linesOf(this.sel),
         editing: this.editing,
+        editedWas: this.editedWas,
         stash: this.stash && { lines: this.linesOf(this.stash.sel), draft: this.stash.draft },
         draft: this.draft,
         typedId: this.typedId,
+        kept: this.kept,
         on: this.typedNow()?.on ?? null,
         query: this.query,
         findAt: this.findAt,
@@ -2060,8 +2075,11 @@ export default class Changes extends View {
   }
 
   saveEdit(cx) {
-    if (!this.keepEdit()) return;
-    this.endEdit();
+    this.followEdit(); // Its comment can have been sent or removed since the last look, and then the words wait as a new one's.
+    if (this.editing) {
+      if (!this.keepEdit()) return;
+      this.endEdit();
+    }
     this.settleDraft();
     cx.notify();
   }
@@ -2091,12 +2109,7 @@ export default class Changes extends View {
       const words = box === "comment" ? typed.input.value() : typed.was.draft,
         list = this.pending(root, machine),
         edits = words.trim() && list.some((c) => c.id === editing);
-      if (edits)
-        this.setPending(
-          list.map((c) => (c.id === editing ? { ...c, text: words.trim() } : c)),
-          root,
-          machine,
-        );
+      if (edits) this.setPending(reworded(list, editing, typed.was.editedWas, words.trim()).list, root, machine);
       const rest = [stash?.draft, edits ? "" : words].filter((part) => part?.trim()).join("\n\n"),
         id = typedId ?? commentId();
       if (root) this.setDraftOf(id, rest ? { id, words: rest, on, edit: null } : null, root, machine, pullAt);
@@ -2105,11 +2118,19 @@ export default class Changes extends View {
       return;
     }
     // All of it is newer than the draft kept of it, which this copy may have taken already.
-    Object.assign(this, { editing: null, stash: null, typedId, wordsOn: on, comesBack: false, typedAt: 1 });
+    Object.assign(this, {
+      editing: null,
+      stash: null,
+      typedId,
+      kept: typed.was.kept ?? null,
+      wordsOn: on,
+      comesBack: false,
+      typedAt: 1,
+    });
     const here = this.open === path,
       edits = editing && this.pending().some((c) => c.id === editing);
     let words = box === "comment" ? typed.input.value() : typed.was.draft;
-    if (edits) this.editing = editing;
+    if (edits) Object.assign(this, { editing, editedWas: typed.was.editedWas });
     // The lines may count in another commit by now. `on` are the ones the new comment is on.
     const lineOf = (kept) => (viewedTo === this.viewedTo ? this.selectionOn(kept) : on && this.selectionFor(on));
     if (edits && here) this.stash = { sel: lineOf(stash?.lines), draft: stash?.draft ?? "" };
@@ -2157,10 +2178,13 @@ export default class Changes extends View {
 
   // Stores the open edit's text on its comment, unless it's empty. Says whether it did.
   keepEdit() {
-    const text = this.draft.trim();
-    if (!text) return false;
-    this.setPending(this.pending().map((c) => (c.id === this.editing ? { ...c, text } : c)));
-    this.editedWas = text;
+    const text = this.draft.trim(),
+      now = this.pending();
+    if (!text || !now.some((c) => c.id === this.editing)) return false;
+    const { list, own } = reworded(now, this.editing, this.editedWas, text);
+    this.setPending(list);
+    // With both kept, yours is a comment of its own, and it's the one that's open from here on.
+    Object.assign(this, { editing: own.id, editedWas: own.text });
     return true;
   }
 
@@ -2218,7 +2242,7 @@ export default class Changes extends View {
       on = this.draftLines(sel);
     const edit =
       this.editing && text && text !== this.pending().find((c) => c.id === this.editing)?.text
-        ? { id: this.editing, text: this.draft }
+        ? { id: this.editing, text: this.draft, was: this.editedWas }
         : null;
     if (!words.trim() && !edit) return null;
     if (on) Object.assign(this, { wordsOn: on, comesBack: false });
@@ -2244,11 +2268,41 @@ export default class Changes extends View {
   keepDraft(rested = 0) {
     if (!this.root || !isDue({ typed: this.typedAt, since: this.typedSince || this.typedAt }, rested)) return;
     this.typedAt = 0;
-    const typed = this.typedNow(),
-      { typedId } = this;
+    let typed = this.typedNow();
+    if (typed) {
+      const side = this.beside(typed);
+      if (side === "theirs") {
+        this.takeDraft(this.drafts().find(({ id }) => id === typed.id));
+        return;
+      }
+      // Theirs stays as it is, and these are a draft of their own from here on.
+      if (side === null) typed = { ...typed, id: (this.typedId = commentId()) };
+    }
+    const { typedId } = this;
     if (typedId) this.setDraftOf(typedId, typed);
     if (typed) Object.assign(this, { kept: typed, mine: true });
     else Object.assign(this, { typedId: null, wordsOn: null, comesBack: false, kept: null, mine: false });
+  }
+  // Which of two stands where another copy of the panel has typed in the same draft since this one last had it: "ours", "theirs", or null for both.
+  beside(typed) {
+    const kept = this.drafts().find(({ id }) => id === typed.id),
+      says = (draft) => [draft?.words ?? "", draft?.edit?.text ?? ""],
+      [had, ours, theirs] = [this.kept?.id === typed.id ? this.kept : null, typed, kept].map(says);
+    if (!kept || !had.some((words, i) => words !== theirs[i])) return "ours";
+    const stands = ours.map((words, i) => standing(had[i], words, theirs[i]));
+    if (stands.every((words, i) => words === ours[i])) return "ours";
+    return stands.every((words, i) => words === theirs[i]) ? "theirs" : null;
+  }
+  // As Herdr closes (`keepBoxes` in one-box.js).
+  get input() {
+    return this.comment;
+  }
+  keepsNow() {
+    this.keepDraft();
+    if (this.unkept.length) this.keepAgain();
+  }
+  close() {
+    keepBoxes();
   }
   settleDraft() {
     this.typedAt = 1;
@@ -2311,7 +2365,7 @@ export default class Changes extends View {
       kept: kept ?? null,
       mine: false,
       restored: false,
-      editedWas: there?.text,
+      editedWas: edit?.was ?? there?.text, // Another tab can have changed the comment since you began.
       typedId: id,
       wordsOn: on,
       comesBack: Boolean(on) && !stays,
@@ -2359,7 +2413,8 @@ export default class Changes extends View {
     const c = find(),
       same = this.draft.trim() === this.editedWas;
     if (c) {
-      if (c.text !== this.editedWas && same) this.setDraft(c.text);
+      if (!same) return; // `keepEdit` tells theirs from yours by what it said as you began.
+      if (c.text !== this.editedWas) this.setDraft(c.text);
       this.editedWas = c.text;
       return;
     }

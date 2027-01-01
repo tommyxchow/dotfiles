@@ -3243,6 +3243,27 @@ test("a comment being typed goes on after a reload, under the same lines whereve
   assert.ok(now.sel && find(now.render(cx), "comment-box"));
 });
 
+test("a draft changed in the middle right before a reload is still one draft", async () => {
+  const was = await commentPanel(HUNK);
+  was.sel = { path: "src/a.js", a: 3, b: 4 };
+  typeIn(was.comment, "hello world");
+  was.settleDraft();
+  was.setDraftOf("other", { id: "other", words: "another draft", on: null, edit: null });
+  typeIn(was.comment, "hello brave world");
+  const kept = was.drafts();
+
+  const now = await commentPanel(HUNK);
+  for (const draft of kept) now.setDraftOf(draft.id, draft);
+  settled(now).settleDraft();
+  assert.deepEqual(
+    now
+      .drafts()
+      .map(({ words }) => words)
+      .sort(),
+    ["another draft", "hello brave world"],
+  );
+});
+
 test("an edit of a comment goes on after a reload, with the one set aside for it", async () => {
   const kept = {
     id: "c1",
