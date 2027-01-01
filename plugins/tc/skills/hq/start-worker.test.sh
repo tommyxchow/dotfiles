@@ -619,6 +619,7 @@ case "$(last)" in *"{when}"* | *"{doc}"* | *"{about}"* | *"{others}"* | *"{hq}"*
 [[ "$(last)" = *"A red run is yours"*"this prompt is your authority to push"* ]] || fail "a repo of mine gets the push authority: $(last)"
 start --report-only --in "$tmp/app" survey "$tmp/brief.md" high g
 [[ "$code" = 0 && "$(last)" = *"Report only"*"HQ reads your last message"* && "$said" != *"what it may push"* ]] || fail "a report in my repo gets the task and reporting instructions: $said"
+[[ "$(last)" = *"git worktree add --detach"*"never a clone"*"undo your edits"* ]] || fail "a report reproduces bugs in a scratch worktree"
 case "$(last)" in *"Build what"* | *"push"* | *"careful lane"*) fail "a report gets no build or push instructions" ;; esac
 git -C "$tmp/app" remote add upstream "$tmp/blog.git"
 start --in "$tmp/app" forked "$tmp/brief.md" high g
@@ -700,7 +701,8 @@ start --in "$tmp/app" newcomer "$tmp/brief.md" high g
 case "$(last)" in *blogger* | *"server ("* | *'`hq`'*) fail "only other agents of this repo: $(last)" ;; esac
 start --report-only --in "$tmp/app" reader "$tmp/brief.md" high g
 [[ "$code" = 0 && "$(last)" = *"Report only"*"Never touch Tommy's own window"* ]] || fail "a report keeps the safety instructions"
-case "$(last)" in *"rebase"* | *"push"* | *"install"* | *"commit"*) fail "other workers don't turn a report into a build" ;; esac
+brief=$(last)
+case "${brief//<commit>/}" in *"rebase"* | *"push"* | *"install"* | *"commit"*) fail "other workers don't turn a report into a build" ;; esac
 rm "$tmp/terminals"
 start --in "$tmp/app" alone "$tmp/brief.md" high g
 [[ "$(last)" != *"Other sessions are in this repo"* ]] || fail "alone, nothing is said of others"
@@ -745,7 +747,8 @@ start --in "$tmp/app" --opencode maker/model-x mini "$tmp/brief.md" medium "g"
 HC_TERMINAL_ID=t77 start --report-only --in "$tmp/app" --opencode maker/model-x findings "$tmp/brief.md" medium g
 text=$(jq -r .text "$tmp/oc.prompt")
 [[ "$code" = 0 && "$text" = *"Report only"*"hc send t77"* ]] || fail "an OpenCode report can still reach HQ: $said"
-case "$text" in *"Build what"* | *"commit"* | *"push"*) fail "OpenCode gets no instruction to ship a report" ;; esac
+[[ "$text" = *"git worktree add --detach"*"never a clone"*"undo your edits"* ]] || fail "an OpenCode report gets the scratch worktree instructions"
+case "${text//<commit>/}" in *"Build what"* | *"commit"* | *"push"*) fail "OpenCode gets no instruction to ship a report" ;; esac
 rm -f "$tmp/oc.prompt" "$tmp/oc.create"
 start --in "$tmp/app" --opencode model-x mini "$tmp/brief.md" medium "g"
 [ "$code" = 1 ] && [ -z "$ran" ] || fail "a model is named with its provider: $code $said"

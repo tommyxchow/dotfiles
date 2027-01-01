@@ -254,25 +254,37 @@ export function toLive(things) {
   };
   return { ...usual(false), careful: usual(true) };
 }
-// The same worker can ship both kinds. Count a deep report only between
-// this ask and its push, including a second look from a returning reviewer.
-function live(lines, window, projectsDir) {
-  const { shipped, sessionOf } = shippedBy(lines, inside(window)),
-    timed = shipped.filter(({ took }) => took?.asked),
-    jobs = Map.groupBy(timed, sessionOf),
-    careful = new Set();
-  if (!timed.length) return toLive([]);
-  const since = Math.min(...timed.map(({ took }) => took.asked.at));
+// Look for overlaps across the whole session, even when the other job lands
+// on a different day. Count each landing only on its own day.
+export function landingTimes({ shipped, sessionOf }, window, projectsDir) {
+  const during = inside(window),
+    timed = shipped.filter(({ at, took }) => during(at) && took?.asked),
+    sessions = new Set(timed.map(sessionOf)),
+    careful = new Set(),
+    ambiguous = new Set();
+  if (!timed.length) return { ...toLive([]), omitted: 0 };
+  const since = Math.min(...timed.map(({ took }) => took.asked.at)),
+    jobs = Map.groupBy(
+      shipped.filter((job) => job.took?.asked && sessions.has(sessionOf(job))),
+      sessionOf,
+    );
   for (const { file, id, main } of listTranscripts(projectsDir, since)) {
     if (main || !jobs.has(id)) continue;
     try {
       const { agentType } = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
       if (agentType !== "reviewer-deep") continue;
-      for (const { at } of looksFrom(file))
-        for (const job of jobs.get(id)) if (job.took.asked.at <= at && at < job.took.live.at) careful.add(job);
+      for (const { at } of looksFrom(file)) {
+        const matches = jobs.get(id).filter(({ took }) => took.asked.at <= at && at < took.live.at);
+        if (matches.length === 1) careful.add(matches[0]);
+        else for (const job of matches) ambiguous.add(job);
+      }
     } catch {} // A helper with no note of its kind is no reviewer.
   }
-  return toLive(timed.map((entry) => ({ minutes: lengthOf(entry.took) / 60_000, careful: careful.has(entry) })));
+  const counted = timed.filter((job) => !ambiguous.has(job));
+  return {
+    ...toLive(counted.map((job) => ({ minutes: lengthOf(job.took) / 60_000, careful: careful.has(job) }))),
+    omitted: timed.length - counted.length,
+  };
 }
 
 // A rule's thing still happens when a day has at least half of what the day it was made had.
@@ -292,7 +304,11 @@ export function measure(day, window, { lines, kept, trend, projectsDir }) {
     "came-back": cameBack(asks, window),
     "seen-first": seenFirst(trend, day),
     cost: cost(lines, window, projectsDir),
-    "to-live": live(lines, window, projectsDir),
+    "to-live": landingTimes(
+      shippedBy(lines, () => true),
+      window,
+      projectsDir,
+    ),
     rules: rules(kept, day),
   };
 }
@@ -377,8 +393,14 @@ export function report(day, numbers, kept) {
       `  ${got.value > over ? "OVER" : "ok  "}  ${id}: ${put(id, got.value)} ${says} (${got.of} counted${week.length ? `, usually ${put(id, middle(week))}` : ""}), and past ${put(id, over)} is bad`,
     );
   }
-  const slow = numbers["to-live"]?.careful;
+  const live = numbers["to-live"],
+    slow = live?.careful;
   if (slow?.of) out.push(`        Careful work: ${slow.value} min from the ask to live (${slow.of})`);
+  if (live?.omitted != null) {
+    const total = live.of + slow.of + live.omitted,
+      why = live.omitted ? " because a deep review matched multiple jobs" : "";
+    if (total) out.push(`        Left out ${live.omitted} of ${total} ${total === 1 ? "landing" : "landings"}${why}.`);
+  }
   const pick = worst(day, numbers, kept);
   out.push(
     "",

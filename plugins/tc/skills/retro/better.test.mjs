@@ -11,6 +11,7 @@ import {
   cameBack,
   costs,
   kindOf,
+  landingTimes,
   learnedIn,
   lessonsIn,
   mayBeBack,
@@ -140,20 +141,12 @@ test("cost is the usual thing's, by kind, and says how many are only a share", (
   assert.equal(costs([]).of, 0);
 });
 
-test("a deep review counts only for the landing it read, even when the same reviewer returns", () => {
+const iso = (minute) => new Date(at + minute * 60_000).toISOString(),
+  log = (rows) => rows.map((row) => JSON.stringify(row)).join("\n");
+
+function reviewer(reports) {
   const projectsDir = tempFolder("better-reviews-"),
-    folder = join(projectsDir, "app", "worker", "subagents"),
-    iso = (minute) => new Date(at + minute * 60_000).toISOString(),
-    log = (rows) => rows.map((row) => JSON.stringify(row)).join("\n"),
-    land = (sha, ask, live) => {
-      const job = { session: "worker", repo: "app", by: "nav", sha, title: `Work ${sha}` };
-      return [
-        { ...job, id: sha, closed: true, ahead: 1, at: iso(live - 1) },
-        { ...job, id: `push-${sha}`, branch: "main", push: "passed", since: iso(live), at: iso(live + 1) },
-        { id: `ask-${live}`, title: job.title, by: job.by, ask: "live", asked: iso(ask), at: iso(live + 3) },
-      ];
-    },
-    lines = linesIn([log([...land("a", 0, 10), ...land("b", 15, 45), ...land("c", 50, 70), ...land("d", 75, 115)])]);
+    folder = join(projectsDir, "app", "worker", "subagents");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(projectsDir, "app", "worker.jsonl"), "");
   writeFileSync(join(folder, "agent-x.meta.json"), JSON.stringify({ agentType: "reviewer-deep" }));
@@ -161,18 +154,77 @@ test("a deep review counts only for the landing it read, even when the same revi
     join(folder, "agent-x.jsonl"),
     log([
       { timestamp: iso(4), type: "attachment" },
-      ...[20, 83].flatMap((minute) => [
-        { timestamp: iso(minute), type: "user", message: { content: "Review" } },
+      ...reports.flatMap((minute) => [
+        { timestamp: iso(minute - 1), type: "user", message: { content: "Review" } },
         {
-          timestamp: iso(minute + 5),
+          timestamp: iso(minute),
           type: "assistant",
           message: { content: [{ type: "tool_use", name: "SubagentHandback" }] },
         },
       ]),
     ]),
   );
-  const got = measure("1970-01-11", window, { lines, projectsDir, kept: [], trend: "" });
-  assert.deepEqual(got["to-live"], { of: 2, value: 20, careful: { of: 2, value: 40 } });
+  return projectsDir;
+}
+
+test("a deep review counts only for the landing it read, even when the same reviewer returns", () => {
+  const land = (sha, ask, live) => {
+      const job = { session: "worker", repo: "app", by: "nav", sha, title: `Work ${sha}` };
+      return [
+        { ...job, id: sha, closed: true, ahead: 1, at: iso(live - 1) },
+        { ...job, id: `push-${sha}`, branch: "main", push: "passed", since: iso(live), at: iso(live + 1) },
+        { id: `ask-${live}`, title: job.title, by: job.by, ask: "live", asked: iso(ask), at: iso(live + 3) },
+      ];
+    },
+    lines = linesIn([log([...land("a", 0, 10), ...land("b", 15, 45), ...land("c", 50, 70), ...land("d", 75, 115)])]),
+    got = measure("1970-01-11", window, { lines, projectsDir: reviewer([25, 88]), kept: [], trend: "" });
+  assert.deepEqual(got["to-live"], { of: 2, value: 20, careful: { of: 2, value: 40 }, omitted: 0 });
+  assert.match(report("1970-01-11", got, []), /Left out 0 of 4 landings/);
+});
+
+const landing = (ask, live) => ({
+  at: Date.parse(iso(live)),
+  took: { asked: { at: Date.parse(iso(ask)) }, live: { at: Date.parse(iso(live)) } },
+});
+
+test("a deep report at minute 6 could belong to either overlapping job, so both leave the medians", () => {
+  const shipped = [landing(0, 20), landing(2, 8)],
+    got = landingTimes({ shipped, sessionOf: () => "worker" }, window, reviewer([6]));
+  assert.deepEqual(got, { of: 0, value: 0, careful: { of: 0, value: 0 }, omitted: 2 });
+  assert.match(report("1970-01-11", { "to-live": got }, []), /Left out 2 of 2 landings/);
+});
+
+test("two reports during the same overlap count each landing once, even across days", () => {
+  const shipped = [landing(0, 730), landing(1, 9), landing(10, 15), landing(16, 22)],
+    jobs = { shipped, sessionOf: (entry) => (entry === shipped[2] ? "other" : "worker") },
+    projectsDir = reviewer([5, 7, 15, 22]);
+  assert.deepEqual(landingTimes(jobs, window, projectsDir), {
+    of: 2,
+    value: 6,
+    careful: { of: 0, value: 0 },
+    omitted: 1,
+  });
+  assert.deepEqual(landingTimes(jobs, { since: window.until, until: window.until + DAY }, projectsDir), {
+    of: 0,
+    value: 0,
+    careful: { of: 0, value: 0 },
+    omitted: 1,
+  });
+});
+
+test("two closing messages on one push both leave the daily report when the review could be either one's", () => {
+  const job = { session: "worker", repo: "app", sha: "b", closed: true, ahead: 1 },
+    lines = linesIn([
+      log([
+        { ...job, id: "a", by: "nav", at: iso(19), title: "Work a" },
+        { ...job, id: "b", by: "menu", at: iso(17), title: "Work b" },
+        { repo: "app", sha: "b", id: "push-b", branch: "main", push: "passed", since: iso(20), at: iso(21) },
+        { id: "ask-1", title: "Work a", by: "nav", ask: "live", asked: iso(0), at: iso(23) },
+        { id: "ask-2", title: "Work b", by: "menu", ask: "live", asked: iso(2), at: iso(23) },
+      ]),
+    ]),
+    got = measure("1970-01-11", window, { lines, projectsDir: reviewer([6]), kept: [], trend: "" });
+  assert.deepEqual(got["to-live"], { of: 0, value: 0, careful: { of: 0, value: 0 }, omitted: 2 });
 });
 
 test("the time from an ask to live is the usual quick thing's, with careful work apart", () => {

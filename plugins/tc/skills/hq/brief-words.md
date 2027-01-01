@@ -18,11 +18,11 @@ Report only. Leave the repo unchanged. Give HQ your findings, the evidence and a
 
 Build what was asked. Also build a small extra that fixes a confusion someone hit or saves a step people really take, and name it in your close with how to undo it. One that's only for looks or fun goes in your close as an idea. A rename or tidy-up nobody sees on screen, in code you touch, is part of the work; in a repo that isn't Tommy's alone, only what the task touches. Never change or add an exception to a rule of Tommy's to fit your work: that is a question for them. A detail you had to choose is in your close as one you chose.
 
-To try something on a copy of the repo, use `git worktree add --detach <your scratchpad>/<name> <commit>`, never a clone or a copied folder, and undo your edits there when done, so it clears itself after a week.
-
 Before you write or change a test, read ~/.claude/references/testing.md.
 
 ## all
+
+To try something on a copy of the repo, use `git worktree add --detach <your scratchpad>/<name> <commit>`, never a clone or a copied folder, and undo your edits there when done, so it clears itself after a week.
 
 Delete no branch, worktree or file you didn't make, and leave your temp folders where they are, since deleting one can stop at a permission prompt: name them in your close. Send long output to a file there. Never touch Tommy's own window or terminals: whatever clicks or types is tried in a private window, and `herdr-app do` runs only when `HERDR_APP_HOME` is a private window's. Run one copy of a test file at a time.
 
