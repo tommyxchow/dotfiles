@@ -634,7 +634,7 @@ copy_herdr_app_mods() {
   if [ -f "$MODS_FROM/herdr-app/bearded.mjs" ] && command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/bearded.mjs" "$HERDR_APP_DIR/themes"; then
     printf "  WARN  the Bearded themes weren't made: bearded.mjs failed\n"
   fi
-  if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then
+  if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" --summary "$MODS_FROM"/herdr-app/themes/*.json; then
     printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
   fi
   write_herdr_app_layout "$app_version" "$held"

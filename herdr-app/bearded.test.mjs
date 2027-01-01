@@ -4,7 +4,7 @@ import fs, { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } f
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { apart, calmed, contrast, convert, on, put, readable, trueRed } from "./bearded.mjs";
-import { themeGaps } from "./check-themes.mjs";
+import { panelPairs, themeGaps } from "./check-themes.mjs";
 import { BEARDED, OUR_THEMES } from "./shared/bearded.js";
 import { QUIET, ROLES, dress, noLouder, lookOf, onLane } from "./shared/look.js";
 import { tempFolder } from "./test/temp-folder.mjs";
@@ -64,6 +64,18 @@ test("one of theirs sets every color Tidy does, and none that nobody asks for", 
       assert.match(color, /^#[0-9a-f]{6}$/);
     for (const [name, color] of Object.entries(theme.colors)) assert.match(color, /^#[0-9a-f]{6}([0-9a-f]{2})?$/, name);
   }
+});
+
+test("a status mark that disappears on the selected row takes its own stronger text color", () => {
+  const theme = convert(LIGHT);
+  const marks = ["working", "waiting", "finished", "changed"];
+  const failures = panelPairs(theme).filter(
+    ({ role, ratio, least }) => marks.includes(role) && least === 3 && ratio < least,
+  );
+  assert.deepEqual(
+    failures.map(({ place, role }) => `${role} on ${place}`),
+    [],
+  );
 });
 
 test("everything our panels and a terminal write words in can be read there, and each mark can be seen", () => {

@@ -18,7 +18,7 @@ import { hasMark } from "./shared/program-mark.js";
 import { SINKS, waterOf } from "./shared/animals.js";
 import { bodyOf, overhead, poseOf, reporterOf, signAt } from "./shared/figure.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { isDark, lookOf, textStyle } from "./shared/look.js";
+import { lightOn, lookOf, textStyle } from "./shared/look.js";
 import { at, box, down, solid } from "./shared/shapes.js";
 import { HELD, PICK, isStill, lit } from "./shared/motion.js";
 import { OVER as FADE } from "./shared/skeleton.js";
@@ -325,8 +325,6 @@ const lineIn = (room = null) =>
     .text_center()
     .truncate();
 
-// What lights up under one you point at: the land there, a little brighter.
-const lightOn = (t) => (isDark(t) ? "#9fd0a01c" : "#4f7a2a20");
 // One in its place. Its state is at its shoulder, clear of its tail, and only where that asks something of you. `doing` gives
 // what it's on now, as { words, color }, or null.
 function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {

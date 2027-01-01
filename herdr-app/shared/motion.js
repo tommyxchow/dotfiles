@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { checking, exec, props, settings, window } from "herdr";
 import { giveBack, justGave } from "./carry-on.js";
-import { ICON, lookOf, raised } from "./look.js";
+import { ICON, lookOf, pickedLight, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
 import { useFonts } from "./interface-font.js";
 import { drawOf, follow } from "./lists.js";
@@ -1282,7 +1282,7 @@ export const NO_FILL = "#00000000";
 // The highlight of something that rests on the hover color, up to the selected one.
 export const more = (t) => ({ color: `${t.foreground}08`, press: `${t.foreground}0d` });
 // The highlight of a row that's selected, over the fill it has: `onOver` and `press` of the look, as a row of a list has them (row.js).
-export const picked = (t) => ({ color: `${t.foreground}0a`, press: `${t.foreground}1c` });
+export const picked = (t) => ({ color: pickedLight(t), press: `${t.foreground}1c` });
 
 // Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
 // look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with

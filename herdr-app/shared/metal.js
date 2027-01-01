@@ -10,7 +10,7 @@
 
 import { View, div } from "gpui-kit";
 import { settings } from "herdr";
-import { isDark, mix } from "./look.js";
+import { BUTTON_LIFT, buttonFace, isDark, mix } from "./look.js";
 import { Motion, NEXT, isStill } from "./motion.js";
 import { at, box, down, lit, stretched } from "./shapes.js";
 
@@ -28,26 +28,22 @@ const RIM = 1.5;
 // The rim, then the face from top to bottom at rest and pressed, each the button's own `color` a step lighter or darker. `lift` is
 // how much light it takes, at the end that it falls on and under the pointer: a pale face takes more than a red one, which would turn pink.
 // `tint` is how much of that color its rim has, for a red one: plain steel round it looks like a white outline.
-const STEEL = (color, dark, lift, tint) =>
-  dark
+const STEEL = (color, dark, lift, tint) => ({
+  ...buttonFace(dark, color, lift),
+  ...(dark
     ? {
         rim: [mix("#fffef8", color, tint), mix("#75736d", color, tint)],
-        face: [mix(color, "#ffffff", lift), mix(color, "#000000", 0.1)],
-        sunk: [mix(color, "#000000", 0.3), mix(color, "#000000", 0.08)],
-        shine: lift * 0.9,
         edge: 1,
         near: 0.6,
         far: 0.28,
       }
     : {
         rim: [mix("#a5a299", color, tint), mix("#1f1e1c", color, tint)],
-        face: [mix(color, "#ffffff", lift), mix(color, "#ffffff", 0.04)],
-        sunk: [mix(color, "#000000", 0.75), mix(color, "#ffffff", 0.02)],
-        shine: lift * 0.75,
         edge: 0.5,
         near: 0.22,
         far: 0.07,
-      };
+      }),
+});
 
 const layer = (id, on, policy, children) =>
   div()
@@ -109,14 +105,13 @@ class Metal extends View {
 
 // Puts `el`, a button with its id, size and padding, in metal of its own `color`, with `label` on it in `words`. `held` keeps it down and takes
 // no press, for one whose work is on its way.
-export function metal(t, id, el, label, { color, words, tall, radius, lift = 0.42, tint = 0, held = false }) {
+export function metal(t, id, el, label, { color, words, tall, radius, lift = BUTTON_LIFT, tint = 0, held = false }) {
   const { motion } = t,
     moves = motion instanceof Motion,
     it = moves ? motion.key(id) : { x: 0, w: 0 },
-    dark = isDark(t),
     low = held || it.down === true;
   if (held) Object.assign(it, { over: false, lit: false, down: false }); // Nothing follows the pointer then, so it starts over after.
-  const looks = { look: STEEL(color, dark, dark ? lift : lift * 0.6, tint), tall, radius, low };
+  const looks = { look: STEEL(color, isDark(t), lift, tint), tall, radius, low };
   it.paint = () => drawn(id, it, looks);
   // Drawn again with the page only where the page changed it.
   const now = JSON.stringify(looks);

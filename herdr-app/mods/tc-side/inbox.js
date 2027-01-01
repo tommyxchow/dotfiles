@@ -212,6 +212,7 @@ import {
   textStyle,
   FADE as GOES_BACK,
   stepsBack,
+  inboxCountFill,
 } from "./shared/look.js";
 import {
   panelKeys,
@@ -2515,7 +2516,7 @@ export class Inbox {
       motionOf(t)?.forget(CARD_LIST);
       this.split.still.drew("inbox", null);
     }
-    const countFill = `${t.needs}2e`,
+    const countFill = inboxCountFill(t),
       change = railChange(t, "inbox", peeks, card.open ? t.popover : names.length ? countFill : t.chrome);
     let cell;
     if (names.length) {

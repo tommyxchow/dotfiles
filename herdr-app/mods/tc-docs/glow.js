@@ -4,12 +4,10 @@
 
 import { div, Background, PathBuilder } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { lookOf, mix } from "./shared/look.js";
+import { inboxGlow, lookOf, mix } from "./shared/look.js";
 import { DRAW, isStill } from "./shared/motion.js";
 
-const EDGE = 0.27,
-  TOP = "26",
-  BOTTOM = "0a"; // 15% of the red, down to 4%: a softer red needs a bit more of it to stand out from the gray cards.
+const EDGE = 0.27;
 const RECT = PathBuilder.fill()
   .move_to(0, 0)
   .line_to("100%", 0)
@@ -42,8 +40,7 @@ export const glow = (t, id, radius, done = false) => [
     .child(red(t, radius - 1)),
 ];
 function red(/** @type {Drawn} */ t, radius) {
-  /** @type {Color[]} */
-  const [top, bottom] = [`${t.needs}${TOP}`, `${t.needs}${BOTTOM}`],
+  const { top, bottom } = inboxGlow(t),
     end = (color) =>
       div()
         .w_full()

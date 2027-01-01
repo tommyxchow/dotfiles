@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BEARDED } from "./shared/bearded.js";
-import { QUIET } from "./shared/look.js";
+import { QUIET, dress, pickedLight } from "./shared/look.js";
 import { jsonReader } from "./shared/retry-read.mjs";
 
 const VERSION = "10.1.0",
@@ -210,7 +210,7 @@ export function convert({ colors: ui, tokenColors }) {
     ...bright.slice(1, 7).map(said),
     dark ? said(bright[7]) : ink,
   ];
-  return {
+  const theme = {
     background: page,
     foreground: ink,
     selection: on(page, ui["editor.selectionBackground"]),
@@ -282,6 +282,17 @@ export function convert({ colors: ui, tokenColors }) {
       code_constant: code(inCode("constant")),
     },
   };
+  // On a tinted row a small mark can disappear even though it reads on
+  // the page. Keep its meaning: use its own text ink when that reads there.
+  const { colors } = theme,
+    t = dress({ background: page, ...colors });
+  const agent = on(on(side, t.selected), pickedLight(t));
+  for (const role of ["working", "waiting", "finished", "changed"]) {
+    const ground = role === "changed" ? on(page, t.hover) : agent;
+    const stronger = colors[`${role}_words`];
+    if (contrast(colors[role], ground) < MARKS && contrast(stronger, ground) >= MARKS) colors[role] = stronger;
+  }
+  return theme;
 }
 
 // ---- Putting them in
@@ -333,7 +344,15 @@ function write(path, text) {
 // Makes the ones that aren't there as this file makes them, and says what it did in installer lines.
 export async function put(
   to,
-  { themes = BEARDED, folder = FOLDER, ask = fetch, by = sum(read(fileURLToPath(import.meta.url))) } = {},
+  {
+    themes = BEARDED,
+    folder = FOLDER,
+    ask = fetch,
+    by = sum(
+      readFileSync(new URL(import.meta.url), "utf8") +
+        readFileSync(new URL("./shared/look.js", import.meta.url), "utf8"),
+    ),
+  } = {},
 ) {
   const noteAt = join(to, "bearded.made"), // Which are ours, and what made them. Herdr reads only the .json files there.
     at = (name) => join(to, `${name}.json`);

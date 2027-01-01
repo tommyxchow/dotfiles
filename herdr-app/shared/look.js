@@ -219,6 +219,30 @@ export const isDark = (t) => {
   return page < words;
 };
 
+export const pickedLight = (t) => `${t.foreground}0a`;
+export const inboxCountFill = (t) => `${t.needs}2e`;
+// A soft red needs a little more of it at the top to stand out from gray cards.
+/** @returns {{ top: Color, bottom: Color }} */
+export const inboxGlow = (/** @type {Drawn} */ t) => ({ top: `${t.needs}26`, bottom: `${t.needs}0a` });
+export const lightOn = (t) => (isDark(t) ? "#9fd0a01c" : "#4f7a2a20");
+
+// The two ends of the gradient behind a primary button's words (metal.js).
+// The red button takes less light, or it turns pink.
+export const BUTTON_LIFT = 0.42;
+export function buttonFace(dark, color, lift = BUTTON_LIFT) {
+  if (dark)
+    return {
+      face: [mix(color, "#ffffff", lift), mix(color, "#000000", 0.1)],
+      sunk: [mix(color, "#000000", 0.3), mix(color, "#000000", 0.08)],
+      shine: lift * 0.9,
+    };
+  return {
+    face: [mix(color, "#ffffff", lift * 0.6), mix(color, "#ffffff", 0.04)],
+    sunk: [mix(color, "#000000", 0.75), mix(color, "#ffffff", 0.02)],
+    shine: lift * 0.6 * 0.75,
+  };
+}
+
 // What's new since you last read it: one blue behind the words, the same on the page and on any card.
 // Dark takes the deep blue light has for its accent, since its own over near-black turns gray.
 const freshOf = (t) =>
