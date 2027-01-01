@@ -1,1 +1,1 @@
-{"at":1798815866113,"step":"build","since":1798814782483,"done":["plan"],"waits":false,"says":"giving each card the picture of its own change"}
+{"at":1798816115330,"step":"review","since":1798816115330,"done":["plan","build"],"waits":true,"says":"a fresh review reads the finished recap"}
