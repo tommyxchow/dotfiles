@@ -427,6 +427,9 @@ const UNFILMED = {
   "the made-up docs have no older versions, so no doc there has a list of updates to open": [
     'mods/tc-docs/main.js fold "updates-rest"',
   ],
+  "the made-up docs have no picture with a long list: it folds as every list does": [
+    "mods/tc-docs/comments.js fold `comments-${seat}`",
+  ],
   "not filmed yet: the page goes back to Day before it can be pressed": [
     "mods/tc-docs/activity-calendar.js fold `activity-ran-${was}`",
     "mods/tc-docs/activity-calendar.js fold `activity-ran-${day}`",
@@ -615,6 +618,8 @@ export const CONTROLS = {
   "mods/tc-docs/agents-extra.js foldArrow FOLD": "the demo has no closed sessions in Finished today",
   'mods/tc-docs/analytics-page.js switcher "analytics-view"': "analytics-view",
   'mods/tc-docs/analytics-page.js switcher "analytics-split"': "analytics-split",
+  "mods/tc-docs/comments.js foldArrow `${id}-arrow`":
+    "the made-up docs have no picture with a long list: motion.js folds it",
   "mods/tc-docs/doc-chart.js switcher `chart-as-${id}`":
     "the sample docs have no marked tables; analytics-range presses the same switch",
   "mods/tc-docs/home-asked.js foldArrow id": "home-request",

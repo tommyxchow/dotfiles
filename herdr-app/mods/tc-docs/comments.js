@@ -108,6 +108,12 @@ const isOnAll = ({ kind, re }) => kind === "doc" && !re; // One you add to a thr
 const ON_ALL = "Comment on the whole doc", // What the box for one says while it's empty.
   ON_IMAGE = "Comment on the whole image, or pick a spot"; // Its button's tooltip stops saying so once you know it.
 
+// Which picture of the doc a comment's spot is on, or null when that picture isn't there any more.
+function spotIndex(doc, on) {
+  const at = on.spot && placeOf(doc, on);
+  return at && (!at.changed || on.spot.src === doc.blocks[at.index]?.src) ? at.index : null;
+}
+
 // One for each page. The box identifies the comment and its place. Its text reads
 // the native input. Only the shared draft knows what Cancel and Undo restore.
 export class Comments {
@@ -146,7 +152,9 @@ export class Comments {
     this.had = null; // how many each comment had at the last look, as { key, counts },
     this.asParts = false; // Whether a front page shows its text, for an answer on a part of it, till you leave it.
     this.came = new Set(); // and the comments that got one since.
+    this.talls = new Map(); // How tall each row came out, by its first comment.
     this.folds = new Map(); // The lists under a picture that are one line (`foldsUp`), by that picture, as { ids, isOpen }, settled once a visit.
+    this.isUp = this.isAside = null; // Whether a comment's card is up at its pin, and whether the open box is in one (pin-cards.js).
     this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
     joinBoxes(this);
   }
@@ -461,6 +469,7 @@ export class Comments {
     this.seen = null;
     this.fresh.clear();
     this.folds.clear();
+    this.talls.clear();
     this.points = null;
     this.asParts = false;
   }
@@ -607,6 +616,9 @@ export class Comments {
     const first = this.all(doc).find((c) => c.id === id);
     if (!first || doc.visits) return;
     if (this.box?.key === doc.key && this.box.on.re === id) return this.goOn();
+    const { drafts, list } = commentsOn(doc),
+      begun = drafts.findLast((d) => d.on.re === id && saysOf(d) && !list.some((c) => c.id === d.id));
+    if (begun) return this.edit(doc, begun.id); // The one you left half written, here or in the card at its pin.
     const { spot: _spot, ...on } = first.on;
     this.start(doc, { id: commentId(), on: { ...on, re: id }, text: "", added: !isWhole(on), isReply: true });
   }
@@ -659,7 +671,7 @@ export class Comments {
   // A press on Cancel closes the room of a new one. Escape is a key, so that's at once.
   closes(doc) {
     const { box } = this;
-    if (!box || this.onAll()) return;
+    if (!box || this.onAll() || this.isAside?.(box)) return;
     if (box.added && !saysOf(box)) this.leaves(doc, box);
     else this.turns(this.placeFor(doc, box), { opens: false, comes: LINK });
   }
@@ -785,17 +797,18 @@ export class Comments {
   }
   // The pins on a picture (pins.js), an empty one that was just put there too.
   pinsOn(doc, index) {
-    const { src } = doc.blocks[index],
-      { box } = this,
+    const { box } = this,
       all = this.all(doc),
       open = box?.key === doc.key && box.on.spot && !all.some((c) => c.id === box.id) ? [box] : [];
     const bare = commentsOn(doc).drafts.filter((d) => isBare(d) && ![...all, ...open].some((c) => c.id === d.id)),
-      isHere = ({ on }) => {
-        const at = on.spot && placeOf(doc, on);
-        return at && at.index === index && (!at.changed || on.spot.src === src);
-      };
+      isHere = ({ on }) => spotIndex(doc, on) === index;
     // Each picture on screen asks at each draw, so whether one is on its way is asked only of those on it.
     return [...this.asShown(doc, all.filter(isHere)), ...[...bare, ...open].filter(isHere)];
+  }
+  // The picture a comment's pin is on, or null for one without a pin.
+  pinnedTo(doc, id) {
+    const c = this.all(doc).find((one) => one.id === id);
+    return c ? spotIndex(doc, c.on) : null;
   }
   // A new comment on one spot or area of the picture at `index`. What's in the open box is kept, and an empty one just goes.
   pin(doc, index, spot) {
@@ -868,9 +881,11 @@ export class Comments {
         const { index, changed } = placeOf(doc, on);
         now.set(index, [...(now.get(index) ?? []), { ...entry, changed }]);
       };
-    const list = this.asShown(doc),
-      // The same editor can't be mounted in the page and over the picture.
-      box = this.box?.key === doc.key && this.box.id !== picture?.writes ? this.box : null,
+    // The same editor can't be mounted in the page and over the picture, nor in the page and the card at a pin. A new one that's in the card isn't
+    // in the list till it's added or left, or that would grow with each line you type.
+    const isAside = this.box?.key === doc.key && Boolean(this.isAside?.(this.box)),
+      list = this.asShown(doc).filter((c) => !isAside || c.id !== this.box.id || this.isAdded(doc, c)),
+      box = this.box?.key === doc.key && !isAside && this.box.id !== picture?.writes ? this.box : null,
       removed = this.removed.filter(({ comment }) => comment.id !== this.box?.id),
       gone = new Set(removed.map((r) => r.comment.id));
     const all = removed
@@ -921,7 +936,7 @@ export class Comments {
     const ones = all.filter((one) => one === c || (one.on.re && rootOf(all, one) === id));
     return { c, more: this.after(c, ones, (c) => ({ c })) };
   }
-  // The comments with an answer on their thread you haven't read, nor answered since.
+  // The comments with an answer on their thread you haven't read, nor answered since. Sending the first one again is no answer.
   unread(doc) {
     const all = this.asShown(doc);
     return new Set(
@@ -929,7 +944,7 @@ export class Comments {
         const { replies, seen } = answersOn(one.id);
         if (replies.length <= seen) return [];
         const root = rootOf(all, one);
-        return all.some((c) => c.sent > replies.at(-1).at && rootOf(all, c) === root) ? [] : [root];
+        return all.some((c) => c.id !== root && c.sent > replies.at(-1).at && rootOf(all, c) === root) ? [] : [root];
       }),
     );
   }
@@ -939,11 +954,24 @@ export class Comments {
     const ids = (groupAt(doc, index)?.all ?? [index]).flatMap((i) => this.pinsOn(doc, i)).map(({ id }) => id);
     return new Map(ids.length > 1 ? ids.map((id, i) => [id, i + 1]) : []);
   }
+  // How tall a comment's row is, and how far its top is over the end of what's under its part, as last drawn. Null where no row of it shows.
+  rowOf(doc, id) {
+    const c = this.all(doc).find((one) => one.id === id);
+    if (!c) return null;
+    const { index } = placeOf(doc, c.on),
+      group = groupAt(doc, index),
+      fold = this.folds.get(this.foldKey(doc, group?.first ?? index)),
+      rows = (group?.all ?? [index]).flatMap((i) => this.now.get(i) ?? []),
+      after = rows.slice(rows.findIndex((one) => one.c.id === id)).map((one) => this.talls.get(one.c.id));
+    if ((fold?.ids && !fold.isOpen) || !after.length || after.some((high) => !high)) return null;
+    return { high: after[0], over: after.reduce((sum, high) => sum + high + APART, UNDER.foot - APART) };
+  }
   isLit(id) {
     return this.points === id || Boolean(this.isUp?.(id));
   }
   // A long list under a picture is one line from the next time you open the doc, once all of it is sent, something was answered and you've read
-  // that. It's settled as the doc opens, so nothing folds away under you, and an answer that comes opens it again.
+  // that. It's settled as the doc opens, so nothing folds away under you, and an answer that comes opens it again, as a reply of yours that
+  // hasn't gone does.
   foldsUp(doc) {
     const news = this.unread(doc),
       isNew = ({ c, more }) => news.has(c.id) || more.some((one) => one.isNew && !one.isAnswered);
@@ -955,7 +983,8 @@ export class Comments {
       const key = this.foldKey(doc, seat),
         entries = places.flatMap(([, entries]) => entries),
         fold = this.folds.get(key);
-      if (fold?.ids && entries.some((one) => fold.ids.has(one.c.id) && isNew(one))) this.folds.set(key, { ids: null });
+      const isOn = (one) => isNew(one) || one.more.some((its) => its.c && !its.c.sent);
+      if (fold?.ids && entries.some((one) => fold.ids.has(one.c.id) && isOn(one))) this.folds.set(key, { ids: null });
       if (fold) continue;
       const isDone = (one) => one.c.sent && !one.box && !one.leaves && !one.removed && !isNew(one),
         folds =
@@ -1131,7 +1160,10 @@ export class Comments {
     const draws = (entry) => {
       const el = (entry.box || entry.leaves) && !entry.more.length;
       const drawn = el ? this.writer(t, doc, entry, room, tint) : this.card(t, doc, entry, room);
-      return group ? v_flex().gap(distance.near).child(group.label(entry)).child(drawn) : drawn;
+      return (group ? v_flex().gap(distance.near).child(group.label(entry)) : div())
+        .id(`comment-row-${entry.c.id}`)
+        .on_size_change(({ height }) => this.talls.set(entry.c.id, height))
+        .child(drawn);
     };
     const fold = this.folds.get(doc.blocks[seat] && this.foldKey(doc, seat)),
       isIn = ({ c, removed, box, leaves }) => fold?.ids?.has(c.id) && c.sent && !removed && !box && !leaves,

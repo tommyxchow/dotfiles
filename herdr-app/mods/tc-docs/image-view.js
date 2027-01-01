@@ -691,7 +691,7 @@ export class ImageView {
       pins = [],
       marks = null,
       openPin = null,
-      cardOn = (_one, face) => face,
+      cardOn = (_one, face, _where) => face,
       send = null,
       sendWide = 0,
       line: said = null,
@@ -1252,7 +1252,7 @@ export class ImageView {
 
   // The pins and areas, over the picture wherever it's moved to. They fade in once it has grown, and a pin just put there drops onto its spot.
   // The area whose box is open can be moved and resized until it's sent.
-  pinned(t, view, pins, open, tool = null, side = null, on = (_one, face) => face) {
+  pinned(t, view, pins, open, tool = null, side = null, on = (_one, face, _where) => face) {
     const active = side === null || side === this.markSide,
       now = active || this.drag?.kind === "grab" ? this.drawing() : null,
       of = [this.size.width, this.size.height],
@@ -1363,6 +1363,15 @@ export class ImageView {
   onScreen(spot, view) {
     const { x, y, wide, high } = areaOn(spot, this.size);
     return { x: view.x + x * view.scale, y: view.y + y * view.scale, wide: wide * view.scale, high: high * view.scale };
+  }
+  // Whether a spot is out of the window, once you moved or zoomed the picture.
+  isAway(spot) {
+    const view = this.size && this.room && this.shown();
+    if (!view) return false;
+    const { x, y } = spotOn(spot, this.size),
+      across = view.x + x * view.scale,
+      down = view.y + y * view.scale;
+    return across < 0 || down < 0 || across > this.room.width || down > (this.room.full ?? this.room.height);
   }
   // A pin's box, beside it and clear of the bar, and of the close button where it reaches that. How tall it is says Herdr once it has drawn it.
   // It's out of the way while something is drawn or moved, and still there, so what's typed in it goes on.

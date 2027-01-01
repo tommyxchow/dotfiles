@@ -177,6 +177,7 @@ export class HoverCards {
     this.scroll = scroll;
     this.told = null;
     this.scrolled = new Map(); // By id, the opening in which it did.
+    this.starts = null; // The part of the body this opening begins at, until the card is laid out: before that there's nothing to scroll.
     this.before = 0; // How many parts scroll before the body's: its top, when that doesn't stay.
     this.opening = { id: null, count: 0 };
     this.had = new Map();
@@ -270,6 +271,7 @@ export class HoverCards {
   }
   opens(id) {
     this.opening = { id, count: this.opening.count + 1 };
+    this.starts = null;
     this.had = new Map();
   }
   // For what a card shows that's fetched, so it can come late: `value` as it was when `id`'s card came up, for as long as
@@ -484,6 +486,11 @@ export class HoverCards {
   }
   // Herdr lays a card out some frames after it's drawn, more of them on a busy computer, so what it heard can be old by then.
   sized(id, cx) {
+    if (this.on === id && this.starts !== null) {
+      this.reveal(this.starts);
+      this.starts = null;
+      cx.notify();
+    }
     if (this.on !== id || this.told !== false) return;
     cx.timer.after(NEXT, (cx) => {
       if (this.on === id && this.told === false && moreAt(this.scroll) !== null) this.tell(cx, id);

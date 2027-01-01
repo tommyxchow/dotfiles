@@ -469,6 +469,7 @@ export const PARTS = {
     "pin-*": "Comment: a pin on a picture",
     "small-pin-*": "Comment: a pin on a picture",
     "card-edit-*": "Comment: edit, from the card at its pin",
+    "card-reply-*": "Comment: reply, in the card at its pin",
     "comments-fold-*": "Comment: open or close a long list under a picture",
     "group-prev-*": "A group of pictures: the one before",
     "group-next-*": "A group of pictures: the next one",

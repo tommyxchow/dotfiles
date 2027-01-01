@@ -44,6 +44,7 @@ import NoticeMod from "./notice/main.js";
 import Pane from "./pane/main.js";
 import Search from "./search/main.js";
 import SessionHead from "./session/main.js";
+import { anchorOf } from "./docs/comment-store.js";
 import { parseDoc } from "./docs/docs.js";
 import { questionsIn } from "./docs/questions.js";
 import { markOpened, markRead } from "./docs/store.js";
@@ -264,7 +265,7 @@ const docs = (
       if (waited) it.home.awake = 0; // It's been up for a while.
       tells?.(it);
       for (const command of does) it.runCommand(command, cx);
-      once?.(it);
+      once?.(it, cx);
     },
     ...more,
   });
@@ -422,6 +423,63 @@ const selects = (words) => (it) => {
       size: { width: 1600, height: 900 },
       alt: "The light while something needs you",
     });
+// A picture with comments on three spots, each answered, and the last answer unread. `large` enlarges it and `opens` keeps one's card up.
+const LONG_ANSWER = Array.from(
+    { length: 6 },
+    (_, i) =>
+      `${i + 1}. It says the step it's on, then what it last said, cut at the end of the line so nothing under it moves.`,
+  ).join("\n\n"),
+  PICTURED = "pictured/plan.md",
+  pinTalk = ({ large = false, opens = null, writes = false, many = false } = {}) => {
+    const text = `# How it looks\n\nVerdict: good, nothing for you\n\n![The light](light.png)\n\nIt fades in once.\n`,
+      key = `~/docs/${PICTURED}`,
+      index = 0,
+      on = (x, y) => ({
+        ...anchorOf({ key, ...parseDoc("plan.md", text) }, index),
+        spot: { x, y, of: [1600, 900], src: "light.png" },
+      }),
+      size = { width: 1600, height: 900 },
+      at = Date.now() - 3_600_000,
+      by = { address: null, name: "Nav flicker", app: null };
+    const said = [
+      ["The glow starts too early", "It now waits for the second frame.", 500, 300],
+      ["Can this part say what it waits for? It's most of the screen and says nothing", LONG_ANSWER, 800, 560],
+      ["Too dark", "Left as it is, since that's the theme's own color.", 1380, 700],
+      ...(many ? [["Say when it ends", "It ends with the press.", 300, 700]] : []),
+    ];
+    return {
+      world: {
+        pages: { [PICTURED]: [text, 1] },
+        shared: {
+          "tc.docs.comments": {
+            [key]: {
+              list: said.map(([text, , x, y], i) => ({ id: `talk-${i}`, on: on(x, y), text, at, sent: at })),
+              drafts: [],
+            },
+          },
+          "tc.docs.threads": Object.fromEntries(
+            said.map(([, text], i) => [
+              `talk-${i}`,
+              { replies: [{ at: at + 60_000, by, text }], seen: many || i < 2 ? 1 : 0 },
+            ]),
+          ),
+        },
+      },
+      does: [`open=${key}`],
+      tells: (it) => {
+        it.imageOf = () => ({ path: "mods/tc-docs/light-needs-dark.png", size });
+        it.images.set(`${key}|light.png`, { path: "mods/tc-docs/light-needs-dark.png", size, reading: false });
+      },
+      once: (it, cx) => {
+        const doc = it.doc();
+        if (large) it.enlarge(doc);
+        if (opens === null) return;
+        it.pinCards.press(`${large ? "pin" : "small-pin"}-talk-${opens}`, `talk-${opens}`, cx);
+        if (writes) it.pinCards.opens(() => it.comments.reply(doc, `talk-${opens}`), cx);
+      },
+      rests: 250,
+    };
+  };
 // The reader remembers previous versions by path, even across pages drawn on the same sheet.
 function changedDoc(folder, before, now, ready) {
   const file = `${folder}/plan.md`,
@@ -494,6 +552,15 @@ const DOCS = {
       docs("One answered, and a comment", [900, 900], {
         does: [`open=${PLAN}`, "answer=20a", "comment=whole Does this also hold with no network?"],
       }),
+    ]),
+    part("A picture with comments on three spots", [
+      docs("Each with the number of its row", [900, 900], pinTalk()),
+      docs("Four, all answered and read", [640, 700], pinTalk({ many: true })),
+    ]),
+    part("The card at a pin", [
+      docs("With a long answer", [900, 900], pinTalk({ opens: 1 })),
+      docs("Replying in it", [640, 640], pinTalk({ opens: 0, writes: true })),
+      docs("Enlarged", [900, 700], pinTalk({ large: true, opens: 2 })),
     ]),
     part("Statements, full width and beside the folded sidebar", [
       docs("Six choices and forty pictures", [900, 1100], {

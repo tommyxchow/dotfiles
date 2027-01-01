@@ -21,6 +21,10 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   A comment on one spot of a picture is a pin, and one on a part of it an area, a box or red ink. The picture's bar has a button for each way of saying something, Comment and Draw, one press each and never a second row:
   `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
+  A pin you sent opens its conversation in a card beside it, on the page and on the enlarged picture (`pin-cards.js`), and the list under the picture
+  has the same ones. With more than one, a pin and its row carry one number (`numbers` in `comments.js`). There's one comment box per page, so Reply in
+  the card moves that box there (`opens`), and the list leaves it out while `isAside` says so. Whatever takes the card down shuts the box first
+  (`shuts`), which keeps its words as a draft, so a new way for a card to go calls `hide` or `leave` and never only `cards.reset`.
   `ink.js` turns a hand's moves into a line, for the page and for the close-up alike, and `pen.js` draws it. While the button is down only `Pen`
   is drawn again, a small view that holds just the ink, so keep anything that follows the pen in there and out of the page's own draw.
 - **A comment in Docs is one thing wherever it's kept.** A doc that moved to another folder has its comments in both places for a while, and a page or the Inbox can still know the old one. So whether one is on its way (`isGoing`) and that it went (`commentsWent`), both in `shared/doc-comments.js`, go by its own id and never by its doc. A Send that waits behind another has an entry of its own under its own id (`next` in `shared/doc-answers.js`), which only its page keeps up. Whoever finishes it for a page that's gone takes that entry away first (`takes` in `tc-docs/answers.js`), and one whose entry is gone sends nothing, so it goes once whoever is faster. What went is its words and its drawing (`wayOf`), so either one changed since goes again.
