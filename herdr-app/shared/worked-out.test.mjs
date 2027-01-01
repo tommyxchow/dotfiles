@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { random } from "../random.mjs";
 import { linesIn } from "./activity.js";
 import { workedOut } from "./worked-out.js";
+import { byDay } from "./by-day.js";
 
 const DAY = 86_400_000,
   START = Date.parse("2026-03-02T08:00:00Z"),
@@ -174,6 +175,34 @@ test("what the log says is the same worked out from the look before as from all 
       }
     }
   }
+});
+
+test("a week doesn't keep a growing copy of the log per day, and today's next line still takes one step", () => {
+  let copies = 0,
+    visits = 0;
+  const rules = {
+    none: () => [],
+    copy: (was) => {
+      copies++;
+      return [...was];
+    },
+    step: (list, line) => {
+      visits++;
+      list.push(line);
+    },
+  };
+  const days = Array.from({ length: 30 }, (_, i) => [i]);
+  const first = done(byDay(days, null, rules));
+  assert.ok(copies <= 2, `${copies} copies`);
+  visits = 0;
+  const more = days.with(-1, [29, 30]);
+  const last = done(byDay(more, first, rules));
+  assert.equal(visits, 1);
+  assert.deepEqual(last.now, more.flat());
+  assert.deepEqual(first.now, days.flat());
+  const edit = more.with(5, [-1]);
+  assert.deepEqual(done(byDay(edit, last, rules)).now, edit.flat());
+  assert.deepEqual(done(byDay(edit.slice(0, 5), last, rules)).now, edit.slice(0, 5).flat());
 });
 
 test("working out older days gives the window a turn within a long run of requests", () => {
