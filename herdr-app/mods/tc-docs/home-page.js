@@ -713,6 +713,7 @@ export class HomePage {
   // is when you asked it, for one from before the days that are read, and `goes` takes the page to a place (`Glide`).
   openAsk(number, cx, { asked = null, goes = null, stop = null, visible = null } = {}) {
     this.releaseRequest();
+    this.rings.letGo(cx); // The press that asked for it stopped at its button, and none of this is measured while one is held.
     this.stopRequest = stop;
     this.lookOn(); // Where it stands goes by the look that starts now, and not by the one before you were away.
     this.lent = null;

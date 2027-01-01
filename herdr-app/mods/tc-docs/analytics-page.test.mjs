@@ -83,6 +83,16 @@ const QUESTIONS = [
   "When do agents wait for you?",
 ];
 
+test("it starts as far from the pane's edge as Home and Agents do, however narrow", async () => {
+  const { layoutOf } = await loadMod("tc-docs/home-style.js");
+  for (const width of [320, 380, 480, 559, 560, 640, 720, 900]) {
+    const it = open({ width });
+    const column = it.draw(),
+      room = style(column, "w");
+    assert.equal((width - room) / 2, layoutOf(width, 1000).left, `at ${width}`);
+  }
+});
+
 test("it opens with what's kept, before the program has said anything", async () => {
   const it = open({ run: () => new Promise(() => {}) });
   await it.tick();

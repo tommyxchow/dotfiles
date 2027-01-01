@@ -45,11 +45,13 @@ const ROWS = {
   reviews: [2, 5, 8],
   repos: [2, 3, 5],
 };
+// From the pane's edge to what's on a page. Under 1200 it's Docs' own.
+export const edgeOf = (width) => (width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : 24);
 // Where everything goes at one size: { left, main, side, two, abreast, short, tall, rows, headline, gap }. `side` is one chart's width.
 export function layoutOf(width, height) {
   const two = width >= TWO_AT,
     short = height > 0 && height < SHORT,
-    edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : 24; // Under 1200, Docs' own.
+    edge = edgeOf(width);
   const full = width - 2 * edge,
     all = Math.min(full, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST),
     left = Math.max(edge, Math.floor((width - all) / 2));

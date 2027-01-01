@@ -4571,6 +4571,26 @@ test("Search still lands when the first measurement comes after the page stopped
   assert.equal(went.length, 1);
 });
 
+test("a press on the line that goes to a request goes there as soon as its place is known, not two seconds later", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next")] }),
+    { rings } = page.it,
+    went = [];
+  let at = null; // What just opened isn't measured yet.
+  rings.places = () => {
+    rings.aimAt = at;
+    return [];
+  };
+  rings.press(page.cx); // A button's click stops at the button, so the page never hears that it was let go of.
+  page.it.openAsk(1, quickOf(page), { goes: async (_scroll, top) => went.push(top) });
+  page.draw();
+  await page.settle();
+  assert.deepEqual(went, []);
+  at = 900;
+  rings.look(page.cx);
+  await page.settle();
+  assert.equal(went.length, 1);
+});
+
 test("a Search landing follows late sections until a wheel or press, even during the first measurements", async () => {
   for (const event of ["on_scroll_wheel", "on_mouse_down"]) {
     const page = await mod({ ...shared(CLEAR, work()), asked: [want(1, "next"), want(2, "next")] }),

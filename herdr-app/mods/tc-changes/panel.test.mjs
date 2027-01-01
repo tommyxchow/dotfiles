@@ -1739,6 +1739,23 @@ test("Add and Save with nothing written say so beside them and go to the box, an
   assert.equal(panel.pending()[0].text, "why a constant?");
 });
 
+test("what an empty comment or an emptied edit says has its whole room, and the box is as tall before the press", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  const { textPx } = await load("../shared/lines.js"),
+    { TEXT } = await load("../shared/look.js"),
+    rows = panel.selectedRows(),
+    // The least width with the buttons beside what the box says.
+    least = (edited) => Array.from({ length: 800 }, (_, i) => i).find((width) => !panel.boxNarrow(width, rows, edited)),
+    long = { lines: "1000-20000" },
+    buttons = least(long) - Math.ceil(textPx("Lines 1000–20000", TEXT));
+  for (const [says, edited] of [
+    ["Write a comment first", null],
+    ["It's empty", { lines: "2" }],
+  ])
+    assert.ok(least(edited) >= buttons + textPx(says, TEXT), `${says} is cut off at ${least(edited)}`);
+});
+
 test("Send with no session to go to isn't dim, and a press on it lights the line that says what's missing", async () => {
   const panel = await commentPanel(HUNK);
   panel.sel = { path: "src/a.js", a: 1, b: 1 };

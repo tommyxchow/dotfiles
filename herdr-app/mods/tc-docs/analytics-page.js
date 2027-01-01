@@ -46,6 +46,7 @@ import {
 } from "./analytics-says.js";
 import { effortDrawn, effortIn, effortSays } from "./analytics-effort.js";
 import { modelsDrawn } from "./analytics-models.js";
+import { edgeOf } from "./home-style.js";
 import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
 import { earlier } from "./shared/carry-on.js";
 import { onLog, slotsIn } from "./shared/chart-math.js";
@@ -310,7 +311,7 @@ export class AnalyticsPage {
   render(t, { width, top, tight }, cx) {
     return this.views.drawing(cx, () => {
       const { span } = this,
-        side = width < 560 ? 20 : 40,
+        side = Math.min(distance.page, edgeOf(width)), // Its columns are narrower than a wide pane, so they never need more.
         abreast = width >= ABREAST,
         isTwo = abreast && this.view === "overview",
         // Two of them share what there is, or the second one ran out of the page until it was wide enough for both at their widest.

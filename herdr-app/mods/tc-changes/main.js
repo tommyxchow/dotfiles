@@ -642,6 +642,8 @@ const SEND_MOST = 174; // The most room the comments' Send gives who they go to.
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
 const COPY = "Copy lines", // Its icon's tooltip.
   KEPT = "Your new comment is kept",
+  // What the box says in place of its lines once Add or Save is pressed with nothing in it.
+  LACKS = { added: "Write a comment first", edited: "It's empty" },
   px = (words) => Math.ceil(textPx(words, TEXT)),
   copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
 const boxButtons = () => px("Cancel") + 20 + 2 + 72;
@@ -4901,12 +4903,16 @@ export default class Changes extends View {
   }
 
   // Whether Cancel and Add go under what the box is on, for want of room beside it. `edited` is the comment it edits.
+  // It goes by the longest thing it can come to say there, so a press never cuts that off or makes the box taller.
   boxNarrow(width, selRows, edited) {
     const left = edited
-      ? px(linesText(edited.lines)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
-      : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) +
-        4 +
-        CARD_BUTTON;
+      ? Math.max(px(linesText(edited.lines)), px(LACKS.edited)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
+      : Math.max(
+          Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) +
+            4 +
+            CARD_BUTTON,
+          px(LACKS.added),
+        );
     return left + 12 + boxButtons() > width - WORDS_AT - TUCK;
   }
   emptyBox(size, side, selRows, edited) {
@@ -5186,8 +5192,8 @@ export default class Changes extends View {
     const lacks = this.lacksWords();
     const label = lacks
       ? edited
-        ? "It's empty"
-        : "Write a comment first"
+        ? LACKS.edited
+        : LACKS.added
       : edited
         ? linesText(edited.lines)
         : (this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel))));
