@@ -362,7 +362,10 @@ test("a long doc with a change in each paragraph is compared in a moment", () =>
         p(`Paragraph ${i} has some words of its own, number ${i * n}, and then it goes on for a line or two more.`),
       ),
     now = doc(7),
-    ms = cpuMs(() => assert.equal(whatChanged(doc(3), now).pieces.length, 400));
+    from = cpuMs(),
+    pieces = whatChanged(doc(3), now).pieces,
+    ms = cpuMs() - from;
+  assert.equal(pieces.length, 400);
   assert.ok(ms < 400, `took ${ms}ms`);
 });
 
