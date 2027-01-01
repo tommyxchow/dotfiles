@@ -353,6 +353,24 @@ test("each panel is in the kitchen sink, in each state a page can be in", async 
   assert.deepEqual(missing, [], "draw it in pages.js with a caption that says so (states.js), or say why `not` there");
 });
 
+test("a made-up page has each of Files' lists for itself, and its folder of unsaved edits is made and empty", async () => {
+  const { worldOf, within } = await import("./tc-parts/sink-world.js"),
+    files = await import("./tc-parts/sink-fs.js");
+  await loadMod("tc-files/drafts.js");
+  const shared = Object.keys(globalThis.tcFileEdits).filter((name) => name !== "asked"); // What a start asks, which a page never does.
+  assert.deepEqual(Object.keys(worldOf().edits).sort(), shared.sort(), "add it to `edits` in sink-world.js");
+  const given = { "/home/shop/a.js": "x" },
+    folder = "/home/.config/herdr-app/unsaved-edits";
+  await within(worldOf({ files: given }), async () => {
+    const all = [files.readdir(folder), files.mkdir(folder), files.readdir(folder), files.exists(`${folder}/a.json`)];
+    assert.deepEqual(
+      (await Promise.allSettled(all)).map(({ status, value }) => value ?? status),
+      ["rejected", "fulfilled", [], false],
+    );
+  });
+  assert.deepEqual(Object.keys(given), ["/home/shop/a.js"]);
+});
+
 // Whole pages, each read from its made-up Herdr the way main.js there has it read.
 test("each page in the kitchen sink draws from its made-up facts", async () => {
   const { SECTIONS } = await loadMod("../parts/tc-parts/pages.js"),

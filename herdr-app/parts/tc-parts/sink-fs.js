@@ -29,6 +29,16 @@ export async function readdir(path, { withFileTypes } = {}) {
     withFileTypes ? { name, isDirectory: () => folder, isFile: () => !folder } : name,
   );
 }
+export async function exists(path) {
+  const { files } = world.now;
+  return files ? slash(path) in files : never();
+}
+// Files makes its folder of unsaved edits before it takes that for empty.
+export async function mkdir(path) {
+  const { files } = world.now;
+  if (!files) return never();
+  world.now.files = { ...files, [`${slash(path)}/`]: "" };
+}
 export const stat = never,
   lstat = never,
   realpath = never,
@@ -36,7 +46,6 @@ export const stat = never,
   open = never,
   writeFile = never,
   appendFile = never,
-  mkdir = never,
   rename = never,
   unlink = never,
   rm = never,

@@ -77,7 +77,25 @@ export const worldOf = (given = {}) => ({
   facts: new Map(),
   hears: new Map(),
   notices: { list: [], n: 0, card: null, lit: new Set() },
-  edits: { drafts: new Map(), disk: new Map(), open: new Map(), saves: new Map(), jobs: new Map(), writing: null }, // Files' unsaved ones.
+  // Files' unsaved ones, each list of them (drafts.js), or a page would have another's.
+  edits: {
+    drafts: new Map(),
+    disk: new Map(),
+    open: new Map(),
+    saves: new Map(),
+    jobs: new Map(),
+    writing: null,
+    seen: new Map(),
+    names: new Map(),
+    apart: new Map(),
+    broken: new Map(),
+    leaves: new Map(),
+    done: new Set(),
+    lookedAt: 0,
+    gap: 0,
+    news: 0,
+    isAsked: false,
+  },
   // Its terminals are kept for it, as the row for Docs does in a real window (shared/lists.js). With nobody to, each asking compared all of them,
   // and one draw of a full Inbox took longer than Herdr gives it.
   lists: { lender: { list: given.terminals ?? [], at: Infinity, by: null }, ears: new Set() },

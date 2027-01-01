@@ -236,7 +236,7 @@ import { watchedPath } from "./shared/watched-path.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
-import { draftOf, drafts, loadDrafts, samePath } from "./drafts.js";
+import { drafts, isUnsaved, loadDrafts, samePath } from "./drafts.js";
 import { CodePlace } from "./code-place.js";
 import { CodeView, LEFT, TOP, codePitch } from "./code-view.js";
 import { lastChanged, stretch } from "./edit.js";
@@ -2254,7 +2254,7 @@ export default class Files extends View {
             : fileIcon(row.name, t, here).when(row.ignored, (el) => el.opacity(FADE.rests)),
         )
         .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name))
-        .when(!row.dir && !this.on && Boolean(this.root) && Boolean(draftOf(under(this.root, row.path))), (el) =>
+        .when(!row.dir && !this.on && Boolean(this.root) && isUnsaved(under(this.root, row.path)), (el) =>
           el.child(unsavedDot(t)),
         )
     );

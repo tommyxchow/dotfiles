@@ -2,10 +2,10 @@
 // node --test herdr-app/mods/tc-files/editing.test.mjs
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dress } from "../../shared/look.js";
-import { host, loadMod, find, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
 import { gate, slow } from "../../test/fake-modules/fs-at-once.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -17,8 +17,18 @@ let disk, home, clipboard;
 
 // Each panel here is loaded afresh, which to keep-typing.js is a reload in the middle of what the last one typed.
 const notReloaded = () => Object.assign(globalThis[TYPING]?.["tc-files"] ?? {}, { box: null, left: null });
+let panels = null; // What the panels here share. An engine of its own (`engine`) has another.
 beforeEach(() => {
-  // As a new script engine has it: nothing in memory.
+  globalThis[STORE] = panels ??= globalThis[STORE];
+  emptied();
+  notReloaded();
+  Object.assign(globalThis.tcWrote ?? {}, { since: Date.now() });
+  disk = {};
+  home = tempFolder("tc-files-edits-");
+  clipboard = "";
+});
+// As a new script engine has it: nothing in memory.
+function emptied() {
   Object.assign(globalThis[STORE] ?? {}, {
     drafts: new Map(),
     disk: new Map(),
@@ -26,20 +36,18 @@ beforeEach(() => {
     saves: new Map(),
     jobs: new Map(),
     writing: null,
+    lookedAt: 0,
+    gap: 0,
   });
-  notReloaded();
-  disk = {};
-  home = tempFolder("tc-files-edits-");
-  clipboard = "";
-});
+  for (const known of Object.values(globalThis[STORE] ?? {})) known?.clear?.();
+}
+// What's in the folder of unsaved edits, without those that say they're over.
 const kept = () => {
-  try {
-    return readdirSync(join(home, "unsaved-edits")).map((name) =>
-      JSON.parse(readFileSync(join(home, "unsaved-edits", name), "utf8")),
-    );
-  } catch {
-    return [];
-  }
+  const folder = join(home, "unsaved-edits");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")))
+    .filter(({ isDone }) => !isDone);
 };
 
 // A context whose `settled` waits for all that was started, the timers of a moment included.
@@ -1188,7 +1196,8 @@ test("words you discarded stay gone though the disk refused to delete them, and 
       gate.through = through;
       slow.read = null;
     }
-    assert.deepEqual(words(), ["a.js typed", names.length === 1 ? "b.js typed on" : "b.js typed"]);
+    // One that can be written says that its edit is over, until it can go.
+    assert.deepEqual(words(), names.length === 1 ? ["b.js typed on"] : ["a.js typed", "b.js typed"]);
   }
   await writeDrafts(sleep);
   assert.deepEqual(words(), ["b.js typed on"]);
@@ -1198,4 +1207,840 @@ test("words you discarded stay gone though the disk refused to delete them, and 
     drafts().map(({ text }) => text),
     ["one\nb.js typed on"],
   );
+});
+
+// Herdr swaps in a fresh script engine now and then, and for some seconds both have the folder of unsaved edits (2027-01-01).
+const engine = async () => {
+  delete globalThis[STORE];
+  const { default: _panel, ...drafts } = await loadMod("tc-files/drafts.js");
+  return drafts;
+};
+// Only once the other can't be there any more is a file of the folder deleted.
+const isAlone = () => (globalThis.tcWrote.since = Date.now() - 60_000);
+const sleep = () => new Promise((done) => setImmediate(done)),
+  ONE = `${ROOT}/a.js`,
+  textsOf = () =>
+    kept()
+      .map(({ text }) => text)
+      .sort();
+const refuses = (name, times = Infinity) => {
+  const { through } = gate;
+  let left = times;
+  gate.through = (what, args, work) => {
+    if (what === name && left-- > 0) throw new Error(`\`${args[0]}\` is outside every granted read root`);
+    return through(what, args, work);
+  };
+  return () => (gate.through = through);
+};
+
+test("words typed in the old engine after the fresh one read the folder are there beside yours", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  await old.loadDrafts(sleep);
+  old.keepDraft(ONE, "base", "base one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  await fresh.loadDrafts(sleep);
+  assert.equal(fresh.draftOf(ONE).text, "base one");
+  const mine = globalThis[STORE];
+  await new Promise((done) => setTimeout(done, 2)); // Typed later, by the clock too.
+  old.keepDraft(ONE, "base", "base one two three");
+  await old.writeDrafts(sleep);
+  await new Promise((done) => setTimeout(done, 2));
+  fresh.keepDraft(ONE, "base", "base one!");
+  await fresh.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["base one two three", "base one!"].sort());
+  assert.deepEqual(
+    fresh.asides(ONE).map(({ text }) => text),
+    ["base one two three"],
+  );
+  // Put back, it's the edit, and is there once.
+  fresh.keepDraft(ONE, "base", "base one two three");
+  await fresh.writeDrafts(sleep);
+  assert.deepEqual(fresh.asides(ONE), []);
+  assert.deepEqual(textsOf(), ["base one two three", "base one two three"], "the old one can count on its own");
+  isAlone();
+  assert.equal(fresh.isDue(), true);
+  await fresh.writeDrafts(sleep);
+  assert.equal(fresh.isDue(), false);
+  assert.deepEqual(textsOf(), ["base one two three"]);
+  assert.equal(globalThis[STORE], mine);
+});
+
+test("and with nothing typed in the fresh one they take the place of what it read", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "base one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  await fresh.loadDrafts(sleep);
+  await new Promise((done) => setTimeout(done, 2));
+  old.keepDraft(ONE, "base", "base one two");
+  await old.writeDrafts(sleep);
+  globalThis[STORE].lookedAt = 0; // A second later.
+  assert.equal(fresh.needsLook(), true);
+  await fresh.writeDrafts(sleep);
+  assert.equal(fresh.draftOf(ONE).text, "base one two");
+  assert.deepEqual(fresh.asides(ONE), []);
+  assert.deepEqual(textsOf(), ["base one two"]);
+});
+
+test("an edit that's open takes in what the old engine still had, and never over what you typed since", async () => {
+  await loadMod("tc-files/main.js");
+  const mine = (panels ??= globalThis[STORE]);
+  for (const isTyped of [false, true]) {
+    host.reset({ appHome: home, writeTextFile });
+    const old = await engine();
+    old.keepDraft(ONE, "one\n", "one\ntwo");
+    await old.writeDrafts(sleep);
+    globalThis[STORE] = mine;
+    emptied();
+    disk[ONE] = "one\n";
+    const { panel, cx, settled, open, type, strip, save, press } = await filesPanel();
+    await open("a.js");
+    assert.equal(panel.code.value(), "one\ntwo");
+    await new Promise((done) => setTimeout(done, 2));
+    old.keepDraft(ONE, "one\n", "one\ntwo three");
+    await old.writeDrafts(sleep);
+    await new Promise((done) => setTimeout(done, 2));
+    if (isTyped) await type("!");
+    for (let i = 0; i < 3; i++) {
+      globalThis[STORE].lookedAt = 0;
+      panel.edit.tick(cx);
+      await settled();
+    }
+    isAlone();
+    panel.edit.tick(cx);
+    await settled();
+    globalThis.tcWrote.since = Date.now();
+    assert.equal(panel.code.value(), isTyped ? "one\ntwo!" : "one\ntwo three");
+    assert.deepEqual(textsOf(), isTyped ? ["one\ntwo three", "one\ntwo!"] : ["one\ntwo three"]);
+    if (isTyped) {
+      await save();
+      assert.match(strip(), /Yours was set aside.*Put back/);
+      await press("edit-put-back");
+      assert.equal(panel.code.value(), "one\ntwo three");
+      isAlone();
+      panel.edit.tick(cx);
+      await settled();
+      assert.deepEqual(textsOf(), ["one\ntwo three"]);
+      globalThis.tcWrote.since = Date.now();
+    }
+    panel.edit.leave(cx);
+    await settled();
+    rmSync(join(home, "unsaved-edits"), { recursive: true });
+  }
+});
+
+test("a folder that can't be read as the panels start isn't taken for an empty one", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "typed yesterday");
+  old.keepDraft(`${ROOT}/b.js`, "base", "another");
+  await old.writeDrafts(sleep);
+  const fresh = await engine(),
+    { log } = console,
+    opens = refuses("readdir");
+  console.log = () => {};
+  try {
+    await fresh.loadDrafts(sleep);
+    assert.deepEqual(fresh.drafts(), []);
+    fresh.keepDraft(ONE, "base", "typed today"); // Nothing said that there was more.
+    await fresh.writeDrafts(sleep);
+  } finally {
+    opens();
+    console.log = log;
+  }
+  assert.deepEqual(textsOf(), ["another", "typed today", "typed yesterday"]);
+  globalThis[STORE].lookedAt = 0;
+  await fresh.writeDrafts(sleep);
+  assert.deepEqual(
+    fresh
+      .drafts()
+      .map(({ text }) => text)
+      .sort(),
+    ["another", "typed today"],
+  );
+  assert.deepEqual(
+    fresh.asides(ONE).map(({ text }) => text),
+    ["typed yesterday"],
+  );
+});
+
+test("an edit that can't be read or says nothing we know is never written over", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "typed yesterday");
+  await old.writeDrafts(sleep);
+  const folder = join(home, "unsaved-edits"),
+    [name] = readdirSync(folder),
+    raw = () => readdirSync(folder).map((name) => readFileSync(join(folder, name), "utf8")),
+    { log } = console;
+  console.log = () => {};
+  try {
+    let fresh = await engine();
+    slow.read = (file, ...how) =>
+      file.endsWith(name) ? Promise.reject(new Error("os error 32")) : Promise.resolve(readFileSync(file, ...how));
+    for (let i = 0; i < 6; i++) {
+      fresh.keepDraft(ONE, "base", `typed today ${i}`);
+      await fresh.writeDrafts(sleep);
+    }
+    slow.read = null;
+    assert.equal(fresh.isBehind(), false);
+    assert.deepEqual(textsOf(), ["typed today 5", "typed yesterday"]);
+    // The next start can read both, and goes on with the last.
+    fresh = await engine();
+    await fresh.loadDrafts(sleep);
+    assert.equal(fresh.draftOf(ONE).text, "typed today 5");
+    assert.deepEqual(
+      fresh.asides(ONE).map(({ text }) => text),
+      ["typed yesterday"],
+    );
+    rmSync(folder, { recursive: true });
+    fresh = await engine();
+    await fresh.loadDrafts(sleep);
+    writeFileSync(join(folder, name), '{"path":"cut off');
+    fresh.keepDraft(ONE, "base", "typed today");
+    await fresh.writeDrafts(sleep);
+    assert.equal(raw().length, 2);
+    assert.ok(raw().includes('{"path":"cut off'));
+  } finally {
+    slow.read = null;
+    console.log = log;
+  }
+});
+
+test("a letter typed in the last moment of an engine is on disk at once", async (t) => {
+  const was = globalThis.tcEngine;
+  t.after(() => (globalThis.tcEngine = was));
+  disk[ONE] = "one\n";
+  const { panel, cx, settled, open } = await filesPanel();
+  await open("a.js");
+  panel.edit.start(cx);
+  await settled();
+  const { after } = cx.timer;
+  cx.timer.after = () => {}; // No wait ends, as in an engine that's gone.
+  for (const [letter, held] of [
+    ["t", [1]],
+    ["w", []],
+  ]) {
+    globalThis.tcEngine = { held, ownAt: held.length ? undefined : Date.now() };
+    const at = panel.code.value().length;
+    panel.code.set_selected_range({ start: at, end: at });
+    panel.code.replace(letter);
+    panel.code.listeners.change({}, cx);
+    for (let i = 0; i < 9; i++) await sleep();
+    assert.deepEqual(textsOf(), [`one\n${letter === "t" ? "t" : "tw"}`]);
+  }
+  cx.timer.after = after;
+  await settled();
+});
+
+test("one typed while the letter before it was being written is on disk too", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const drafts = await engine();
+  drafts.keepDraft(ONE, "base", "S");
+  slow.write = async () => {
+    slow.write = null;
+    drafts.keepDraft(ONE, "base", "Sh");
+    await drafts.writeDrafts(sleep); // One is under way, so this says nothing of when it's there.
+  };
+  await drafts.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["Sh"]);
+});
+
+test("a look at the folder that took too long says nothing any more of what was written meanwhile", async (t) => {
+  for (const isLook of [true, false]) {
+    host.reset({ appHome: home, writeTextFile });
+    const drafts = await engine(),
+      held = Promise.withResolvers();
+    drafts.keepDraft(ONE, "base", "S");
+    await drafts.writeDrafts(sleep);
+    drafts.keepDraft(ONE, "base", "Sh");
+    const folder = join(home, "unsaved-edits"),
+      [name] = readdirSync(folder),
+      later = { path: ONE, base: "base", text: "from the old one", at: Date.now() + 50 };
+    writeFileSync(join(folder, name), JSON.stringify(later));
+    globalThis[STORE].lookedAt = isLook ? 0 : Date.now();
+    slow.read = (...how) => {
+      slow.read = null;
+      const said = readFileSync(...how);
+      return held.promise.then(() => said);
+    };
+    const first = drafts.writeDrafts(sleep);
+    while (slow.read) await sleep();
+    const { now } = Date;
+    t.mock.method(Date, "now", () => now() + 6000); // Nobody waits for it that long.
+    globalThis[STORE].jobs.delete("look");
+    globalThis[STORE].lookedAt = Date.now();
+    await drafts.writeDrafts(sleep);
+    held.resolve();
+    await first;
+    t.mock.restoreAll();
+    assert.equal(drafts.draftOf(ONE).text, "Sh");
+    assert.deepEqual(textsOf(), ["Sh", "from the old one"]);
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("what you throw away or save isn't there again from a second copy, and an edit that came meanwhile stays", async () => {
+  const folder = join(home, "unsaved-edits"),
+    words = (text, more = {}) => JSON.stringify({ path: ONE, base: "base", text, at: 5, ...more });
+  host.reset({ appHome: home, writeTextFile });
+  const first = await engine();
+  first.keepDraft(ONE, "base", "one");
+  await first.writeDrafts(sleep);
+  const [name] = readdirSync(folder),
+    beside = (n) => join(folder, name.replace(".json", `-${n}.aside`));
+  // A write nobody heard the end of was done again under another name.
+  for (const n of [1, 2]) writeFileSync(beside(n), words("two"));
+  writeFileSync(beside(3), words("one"));
+  const drafts = await engine();
+  await drafts.loadDrafts(sleep);
+  assert.deepEqual(
+    drafts.asides(ONE).map(({ text }) => text),
+    ["two"],
+  );
+  drafts.dropDraft(ONE);
+  isAlone();
+  await drafts.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["two"]);
+
+  drafts.keepDraft(ONE, "base", "two"); // Put back, and typed on.
+  drafts.keepDraft(ONE, "base", "two three");
+  await drafts.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["two three"]);
+
+  globalThis.tcWrote.since = Date.now();
+  drafts.dropDraft(ONE);
+  await drafts.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), []);
+  writeFileSync(join(folder, name), words("from the old one"));
+  isAlone();
+  await drafts.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["from the old one"]);
+});
+
+test("words set aside leave the disk only once the edit that has them now is there", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine(),
+    { log } = console;
+  old.keepDraft(ONE, "base", "typed in the old one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  fresh.keepDraft(ONE, "base", "typed in the fresh one");
+  await fresh.writeDrafts(sleep);
+  assert.equal(textsOf().length, 2);
+  fresh.keepDraft(ONE, "base", "typed in the old one");
+  isAlone();
+  slow.write = () => Promise.reject(new Error("os error 32"));
+  console.log = () => {};
+  try {
+    await fresh.writeDrafts(sleep);
+  } finally {
+    slow.write = null;
+    console.log = log;
+  }
+  assert.deepEqual(textsOf(), ["typed in the fresh one", "typed in the old one"]);
+  await fresh.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["typed in the old one"]);
+});
+
+test("the older of two stays aside, though it was written last", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  await old.loadDrafts(sleep);
+  old.keepDraft(ONE, "base", "older");
+  await new Promise((done) => setTimeout(done, 2));
+  const fresh = await engine();
+  fresh.keepDraft(ONE, "base", "newer");
+  await fresh.writeDrafts(sleep);
+  await old.writeDrafts(sleep);
+  globalThis[STORE].lookedAt = 0;
+  fresh.take(ONE, { build: fresh.BUILD });
+  await fresh.writeDrafts(sleep);
+  assert.equal(fresh.takesIn(ONE), null);
+  assert.equal(fresh.draftOf(ONE).text, "newer");
+  isAlone();
+  await fresh.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["newer", "older"]);
+});
+
+test("the last letters, a save under way, and a draw: what comes from another engine waits for each", async () => {
+  await loadMod("tc-files/main.js");
+  const LONG = `${"one ".repeat(60_000)}\n`; // What's typed in a long file is kept a moment later.
+  const mine = (panels ??= globalThis[STORE]);
+  for (const how of ["a letter", "a save"]) {
+    host.reset({ appHome: home, writeTextFile });
+    const old = await engine();
+    old.keepDraft(ONE, LONG, `${LONG}two`);
+    await old.writeDrafts(sleep);
+    globalThis[STORE] = mine;
+    emptied();
+    disk[ONE] = LONG;
+    const { panel, cx, settled, open } = await filesPanel(),
+      edit = panel.edit;
+    await open("a.js");
+    await new Promise((done) => setTimeout(done, 2));
+    old.keepDraft(ONE, LONG, `${LONG}two three`);
+    await old.writeDrafts(sleep);
+    globalThis[STORE].lookedAt = 0;
+    let draws = 0;
+    edit.tick(cx); // This one reads it,
+    await settled();
+    if (how === "a letter") {
+      // and a letter no timer has kept yet comes before the next.
+      const { after } = cx.timer;
+      cx.timer.after = () => {};
+      const at = panel.code.value().length;
+      panel.code.set_selected_range({ start: at, end: at });
+      panel.code.replace("!");
+      panel.code.listeners.change({}, cx);
+      cx.timer.after = after;
+    } else edit.now.saving = true;
+    cx.notify = () => draws++;
+    edit.tick(cx);
+    assert.ok(draws > 0, "it's drawn");
+    assert.equal(panel.code.value(), how === "a letter" ? `${LONG}two!` : `${LONG}two`);
+    if (how === "a letter") assert.equal(edit.now.thrown.at(-1).text, `${LONG}two three`);
+    else {
+      edit.now.saving = false;
+      edit.tick(cx);
+      assert.equal(panel.code.value(), `${LONG}two three`);
+    }
+    await settled();
+    edit.leave(cx);
+    await settled();
+    rmSync(join(home, "unsaved-edits"), { recursive: true });
+  }
+});
+
+test("words that are only set aside are offered in their file, and Put back has them", async () => {
+  await loadMod("tc-files/main.js");
+  const mine = (panels ??= globalThis[STORE]);
+  const old = await engine();
+  host.reset({ appHome: home, writeTextFile });
+  old.keepDraft(ONE, "one\n", "one\nfrom the old one");
+  await old.writeDrafts(sleep);
+  globalThis[STORE] = mine;
+  emptied();
+  disk[ONE] = "one\n";
+  const { panel, cx, settled, open, press, strip, type, save } = await filesPanel(),
+    opens = refuses("readdir"),
+    { log } = console;
+  console.log = () => {};
+  await open("a.js");
+  await press("edit-file");
+  await type("new\n");
+  opens();
+  console.log = log;
+  await save();
+  await press("edit-done");
+  panel.show(null, cx);
+  await settled();
+  const row = { path: "a.js", name: "a.js", dir: false, depth: 0 },
+    dots = (one) => findAll(panel.treeRow(one, theme()), (n) => style(n, "rounded_full")).length;
+  assert.equal(dots(row) - dots({ ...row, path: "b.js" }), 1, "its row in the tree has the dot");
+  await open("a.js");
+  assert.match(strip(), /You have unsaved edits here/);
+  await press("edit-here");
+  await press("edit-put-back");
+  assert.equal(panel.code.value(), "one\nfrom the old one");
+});
+
+test("words typed in the fresh engine stay on disk when a Save or Discard from the old one lands after them", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "base one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  await fresh.loadDrafts(sleep);
+  await new Promise((done) => setTimeout(done, 2));
+  fresh.keepDraft(ONE, "base", "base one two");
+  await fresh.writeDrafts(sleep);
+  old.dropDraft(ONE);
+  await old.writeDrafts(sleep);
+  globalThis[STORE].lookedAt = 0;
+  await fresh.writeDrafts(sleep);
+  isAlone();
+  for (let i = 0; i < 2; i++) await fresh.writeDrafts(sleep);
+  assert.equal(fresh.isBehind(), false);
+  assert.deepEqual(textsOf(), ["base one two"]);
+});
+
+test("the version before this one, which reads each .json there, finds only the edit you're on", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "typed in the old one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  fresh.keepDraft(ONE, "base", "the edit you're on");
+  await fresh.writeDrafts(sleep);
+  const folder = join(home, "unsaved-edits"),
+    names = readdirSync(folder),
+    plain = names.filter((name) => name.endsWith(".json"));
+  assert.equal(names.length, 2);
+  assert.deepEqual(
+    plain.map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")).text),
+    ["the edit you're on"],
+  );
+});
+
+test("what you throw away is gone at the next start, though its file couldn't be read for a while", async () => {
+  const { log } = console,
+    fails = () => Promise.reject(new Error("os error 32"));
+  console.log = () => {};
+  try {
+    for (const how of ["in a row", "now and then"]) {
+      host.reset({ appHome: home, writeTextFile });
+      const drafts = await engine();
+      isAlone();
+      drafts.keepDraft(ONE, "base", "one");
+      await drafts.writeDrafts(sleep);
+      if (how === "in a row") drafts.dropDraft(ONE);
+      for (let i = 0; i < 6; i++) {
+        if (how === "now and then") drafts.keepDraft(ONE, "base", `one ${i}`);
+        slow.read = fails;
+        await drafts.writeDrafts(sleep);
+        slow.read = null;
+        if (how === "now and then") await drafts.writeDrafts(sleep);
+      }
+      drafts.dropDraft(ONE);
+      for (let i = 0; i < 2; i++) await drafts.writeDrafts(sleep);
+      assert.equal(drafts.isBehind(), false);
+      assert.deepEqual(readdirSync(join(home, "unsaved-edits")), [], how);
+    }
+  } finally {
+    slow.read = null;
+    console.log = log;
+  }
+});
+
+test("words taken in while they're being set aside aren't offered a second time", async () => {
+  let held = null;
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  await fresh.loadDrafts(sleep);
+  fresh.take(ONE, { build: fresh.BUILD });
+  await new Promise((done) => setTimeout(done, 2));
+  old.keepDraft(ONE, "base", "one two");
+  await old.writeDrafts(sleep);
+  globalThis[STORE].lookedAt = 0;
+  held = Promise.withResolvers();
+  slow.write = (file) => file.endsWith(".aside") && held.promise;
+  const job = fresh.writeDrafts(sleep);
+  for (let i = 0; i < 20; i++) await sleep();
+  assert.equal(fresh.takesIn(ONE)?.text, "one two");
+  slow.write = null;
+  held.resolve();
+  await job;
+  fresh.keepDraft(ONE, "base", "one two three");
+  await fresh.writeDrafts(sleep);
+  isAlone();
+  for (let i = 0; i < 2; i++) await fresh.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["one two three"]);
+});
+
+test("one failed look at the folder is tried again a second later, however many wait for it", async () => {
+  const { log } = console,
+    opens = refuses("readdir");
+  console.log = () => {};
+  try {
+    host.reset({ appHome: home, writeTextFile });
+    const drafts = await engine();
+    await Promise.all(Array.from({ length: 6 }, () => drafts.loadDrafts(() => new Promise(() => {}))));
+    assert.equal(globalThis[STORE].gap, 1000);
+  } finally {
+    opens();
+    console.log = log;
+  }
+});
+
+test("any one call to the disk that fails costs no letter, though the engine ends right after", async () => {
+  const { log } = console,
+    { through } = gate,
+    lost = [];
+  console.log = () => {};
+  try {
+    for (const isFirst of [true, false])
+      for (let stop = 1, isOver = false; !isOver; stop++) {
+        host.reset({ appHome: home, writeTextFile });
+        const drafts = await engine();
+        await drafts.loadDrafts(sleep);
+        if (!isFirst) {
+          drafts.keepDraft(ONE, "base", "one");
+          await drafts.writeDrafts(sleep);
+        }
+        let calls = 0,
+          stopped = null;
+        const fails = (name) => {
+          if (++calls !== stop) return;
+          stopped = name;
+          throw new Error("out of memory");
+        };
+        gate.through = async (name, args, work) => {
+          fails(name);
+          return work();
+        };
+        slow.read = async (file, ...how) => {
+          fails("readFile");
+          return readFileSync(file, ...how);
+        };
+        slow.write = async () => fails("writeFile");
+        drafts.keepDraft(ONE, "base", "one two");
+        await drafts.writeDrafts(sleep);
+        Object.assign(slow, { read: null, write: null });
+        gate.through = through;
+        if (stopped !== "writeFile" && !textsOf().includes("one two")) lost.push(`${isFirst} ${stop} ${stopped}`);
+        isOver = !stopped;
+        rmSync(join(home, "unsaved-edits"), { recursive: true, force: true });
+      }
+  } finally {
+    Object.assign(slow, { read: null, write: null });
+    gate.through = through;
+    console.log = log;
+  }
+  assert.deepEqual(lost, []);
+});
+
+test("letters go on reaching the disk while an edit's own file can't be read, and go back there once it can", async () => {
+  const { log } = console,
+    folder = join(home, "unsaved-edits");
+  host.reset({ appHome: home, writeTextFile });
+  const drafts = await engine();
+  isAlone();
+  drafts.keepDraft(ONE, "base", "one");
+  await drafts.writeDrafts(sleep);
+  const [name] = readdirSync(folder);
+  slow.read = async (file, ...how) => {
+    if (file.endsWith(name)) throw new Error("os error 32");
+    return readFileSync(file, ...how);
+  };
+  console.log = () => {};
+  try {
+    for (const text of ["one two", "one two three"]) {
+      drafts.keepDraft(ONE, "base", text);
+      await drafts.writeDrafts(sleep);
+      assert.ok(textsOf().includes(text));
+    }
+  } finally {
+    slow.read = null;
+    console.log = log;
+  }
+  assert.equal(drafts.isDue(), true);
+  for (let i = 0; i < 2; i++) await drafts.writeDrafts(sleep);
+  assert.deepEqual(readdirSync(folder), [name]);
+  assert.deepEqual(textsOf(), ["one two three"]);
+  assert.equal(drafts.isDue(), false);
+});
+
+test("an edit that's thrown away in the old engine is gone in the fresh one too, where nobody had typed on", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "thrown away");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  await fresh.loadDrafts(sleep);
+  old.dropDraft(ONE);
+  await old.writeDrafts(sleep);
+  globalThis[STORE].lookedAt = 0;
+  await fresh.writeDrafts(sleep);
+  assert.equal(fresh.draftOf(ONE), null);
+  assert.deepEqual(textsOf(), []);
+});
+
+test("set-aside words that become your edit are in its own place, where a version before this one finds them", async () => {
+  const folder = join(home, "unsaved-edits");
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "from the old one");
+  await old.writeDrafts(sleep);
+  let fresh = await engine();
+  fresh.keepDraft(ONE, "base", "mine");
+  await fresh.writeDrafts(sleep);
+  const [name] = readdirSync(folder).filter((name) => name.endsWith(".json"));
+  fresh.dropDraft(ONE); // Saved.
+  await fresh.writeDrafts(sleep);
+  fresh = await engine();
+  await fresh.loadDrafts(sleep);
+  assert.equal(fresh.draftOf(ONE).text, "from the old one");
+  isAlone();
+  for (let i = 0; i < 2; i++) await fresh.writeDrafts(sleep);
+  assert.deepEqual(readdirSync(folder), [name]);
+  assert.deepEqual(textsOf(), ["from the old one"]);
+});
+
+test("a copy of your words stays when another engine wrote over the edit they were in", async () => {
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine(),
+    its = globalThis[STORE];
+  old.keepDraft(ONE, "base", "typed in the old one");
+  await old.writeDrafts(sleep);
+  const fresh = await engine();
+  fresh.keepDraft(ONE, "base", "typed in the fresh one");
+  await fresh.writeDrafts(sleep);
+  isAlone(); // The old one is still there after the minute, and finds the copy.
+  const [aside] = readdirSync(join(home, "unsaved-edits")).filter((name) => name.endsWith(".aside"));
+  its.apart.set(ONE.toLowerCase(), [{ ...its.drafts.get(ONE.toLowerCase()), name: aside }]);
+  await old.writeDrafts(sleep);
+  assert.deepEqual(textsOf(), ["typed in the fresh one", "typed in the old one"]);
+});
+
+test("an engine that goes on in its second file is followed there, and that's one version and not two", async () => {
+  const { log } = console,
+    folder = join(home, "unsaved-edits");
+  for (const isTyped of [true, false]) {
+    host.reset({ appHome: home, writeTextFile });
+    const old = await engine();
+    old.keepDraft(ONE, "base", "a");
+    await old.writeDrafts(sleep);
+    const [name] = readdirSync(folder);
+    slow.read = async (file, ...how) => {
+      if (file.endsWith(name)) throw new Error("os error 32");
+      return readFileSync(file, ...how);
+    };
+    console.log = () => {};
+    try {
+      old.keepDraft(ONE, "base", "a b");
+      await old.writeDrafts(sleep);
+      const fresh = await engine();
+      if (isTyped) fresh.keepDraft(ONE, "base", "mine");
+      await fresh.loadDrafts(sleep);
+      await new Promise((done) => setTimeout(done, 2));
+      old.keepDraft(ONE, "base", "a b c");
+      await old.writeDrafts(sleep);
+      globalThis[STORE].lookedAt = 0;
+      await fresh.writeDrafts(sleep);
+      if (isTyped)
+        assert.deepEqual(
+          fresh.asides(ONE).map(({ text }) => text),
+          ["a b c"],
+        );
+      slow.read = null;
+      isAlone();
+      for (let i = 0; i < 3; i++) await fresh.writeDrafts(sleep);
+      assert.ok(textsOf().includes("a b c"), `${textsOf()}`);
+    } finally {
+      slow.read = null;
+      console.log = log;
+    }
+    Object.assign(globalThis.tcWrote, { since: Date.now() });
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("letters go on reaching the disk while nobody can say what's there", async () => {
+  const { log } = console,
+    { through } = gate,
+    lost = [];
+  console.log = () => {};
+  try {
+    for (const broken of [["readFile"], ["exists"], ["readFile", "exists"], ["unlink"], ["mkdir"]])
+      for (const isFirst of [true, false]) {
+        host.reset({ appHome: home, writeTextFile });
+        const drafts = await engine();
+        await drafts.loadDrafts(sleep);
+        if (!isFirst) {
+          drafts.keepDraft(ONE, "base", "one");
+          await drafts.writeDrafts(sleep);
+        }
+        const fails = (name) => {
+          if (broken.includes(name)) throw new Error("out of memory");
+        };
+        gate.through = async (name, args, work) => (fails(name), work());
+        slow.read = async (file, ...how) => (fails("readFile"), readFileSync(file, ...how));
+        let text = "one";
+        for (let i = 0; i < 5; i++) {
+          drafts.keepDraft(ONE, "base", (text += "!"));
+          await drafts.writeDrafts(sleep);
+        }
+        slow.read = null;
+        gate.through = through;
+        if (!textsOf().includes(text)) lost.push(`${broken} ${isFirst ? "a first edit" : "one that's there"}`);
+        rmSync(join(home, "unsaved-edits"), { recursive: true, force: true });
+      }
+  } finally {
+    slow.read = null;
+    gate.through = through;
+    console.log = log;
+  }
+  assert.deepEqual(lost, []);
+});
+
+test("set-aside words that became your edit stay when a Discard from the old engine lands after", async () => {
+  const folder = join(home, "unsaved-edits");
+  host.reset({ appHome: home, writeTextFile });
+  const old = await engine();
+  old.keepDraft(ONE, "base", "the old one's");
+  await old.writeDrafts(sleep);
+  const [name] = readdirSync(folder),
+    newer = { path: ONE, base: "base", text: "set aside, and newer", at: Date.now() + 5 };
+  writeFileSync(join(folder, name.replace(".json", `-${newer.at.toString(36)}.aside`)), JSON.stringify(newer));
+  const fresh = await engine();
+  await fresh.writeDrafts(sleep);
+  assert.equal(fresh.draftOf(ONE).text, newer.text);
+  old.dropDraft(ONE);
+  await old.writeDrafts(sleep);
+  globalThis[STORE].lookedAt = 0;
+  await fresh.writeDrafts(sleep);
+  isAlone();
+  for (let i = 0; i < 3; i++) await fresh.writeDrafts(sleep);
+  assert.ok(textsOf().includes(newer.text), `${textsOf()}`);
+});
+
+test("words you threw away go though nobody can read their file, and hold a restart only while another engine can be there", async () => {
+  const { log } = console;
+  host.reset({ appHome: home, writeTextFile });
+  const drafts = await engine();
+  drafts.keepDraft(ONE, "base", "thrown away");
+  await drafts.writeDrafts(sleep);
+  console.log = () => {};
+  slow.read = async () => {
+    throw new Error("os error 32");
+  };
+  try {
+    drafts.dropDraft(ONE);
+    for (let i = 0; i < 2; i++) await drafts.writeDrafts(sleep);
+    assert.equal(drafts.isBehind(), true);
+    isAlone();
+    for (let i = 0; i < 2; i++) await drafts.writeDrafts(sleep);
+    assert.equal(drafts.isBehind(), false);
+  } finally {
+    slow.read = null;
+    console.log = log;
+  }
+  await drafts.writeDrafts(sleep);
+  assert.deepEqual(readdirSync(join(home, "unsaved-edits")), []);
+});
+
+test("words put back and thrown away before the folder could be listed are gone for good", async () => {
+  const { log } = console;
+  host.reset({ appHome: home, writeTextFile });
+  const before = await engine();
+  before.keepDraft(ONE, "base", "yesterday");
+  await before.writeDrafts(sleep);
+  await new Promise((done) => setTimeout(done, 2));
+  const opens = refuses("readdir"),
+    drafts = await engine();
+  console.log = () => {};
+  try {
+    for (const text of ["today", null, "yesterday", null]) {
+      if (text) drafts.keepDraft(ONE, "base", text);
+      else drafts.dropDraft(ONE);
+      await drafts.writeDrafts(sleep);
+    }
+  } finally {
+    opens();
+    console.log = log;
+  }
+  isAlone();
+  for (let i = 0; i < 3; i++) {
+    globalThis[STORE].lookedAt = 0;
+    await drafts.writeDrafts(sleep);
+  }
+  assert.equal(drafts.draftOf(ONE), null);
+  assert.deepEqual(textsOf(), []);
 });

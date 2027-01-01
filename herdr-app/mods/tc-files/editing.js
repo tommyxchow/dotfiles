@@ -17,6 +17,7 @@ import { failed } from "./shared/notice.js";
 import { sessionList } from "./shared/sessions.js";
 import { TOKEN_CHARS, syntaxFor, tokenize } from "./shared/syntax.js";
 import { tipOn } from "./shared/tip.js";
+import { isSwapping } from "./shared/handoff.js";
 import { keysWith } from "./code-place.js";
 import { asSaved, bothIn, byWord, differs, indentOf, stretch, versus } from "./edit.js";
 import {
@@ -27,16 +28,20 @@ import {
   dropDraft,
   flush,
   holds,
-  isBehind,
+  isDue,
   isElsewhere,
   isOwnSave,
+  isUnsaved,
   keepDraft,
   leftOpen,
   letGo,
+  news,
   noteSave,
   samePath,
   take,
   areWritten,
+  asides,
+  takesIn,
   writeDrafts,
 } from "./drafts.js";
 import { joinBoxes } from "./shared/one-box.js";
@@ -72,6 +77,7 @@ export class Editing {
     this.keeps = keeps;
     this.now = null; // The edit under way: { file, code, base, theirs, lost, dirty, both, saving, thrown, wroteAt }.
     this.held = null; // The keys typed while a page is read again as code, as { file, keys }. They go into its box once.
+    this.drew = news(); // What came from the folder by the last look.
     this.writes = 0; // Goes up as a save starts and ends, so words read meanwhile aren't taken for someone else's.
     this.me = {
       build: BUILD,
@@ -157,7 +163,7 @@ export class Editing {
       dirty: Boolean(draft) && !same && draft.text !== base,
       both: null,
       saving: false,
-      thrown: file.thrown ?? [], // What Discard and Use disk took away, the latest last, as { text, base, code }: `code` is the editor whose undo has it too.
+      thrown: this.withAsides(file.abs, file.thrown ?? []), // What Discard and Use disk took away, the latest last, as { text, base, code }: `code` is the editor whose undo has it too.
       back: null, // The words Put back brought last.
       wroteAt: null,
     };
@@ -194,6 +200,23 @@ export class Editing {
     const now = draftOf(abs);
     if (now) return draft && now.text === draft.text && now.base === draft.base ? draft : now;
     return disk === null ? draft : null; // With the file gone, these are all there is.
+  }
+
+  // What another engine had typed in the same file comes back with Put back as well. That's on disk until it's back (`isAside`).
+  withAsides(abs, thrown) {
+    const apart = asides(abs).filter(({ base, text }) => !thrown.some((one) => one.base === base && one.text === text));
+    return apart.length
+      ? [...apart.map(({ base, text }) => ({ text, base, code: null, isAside: true })), ...thrown]
+      : thrown;
+  }
+  // Words for the file that's open came from there. Typed on since, yours stay in the box.
+  takesIn(cx) {
+    const { now } = this;
+    if (now.saving || this.panel.place?.arriving) return;
+    if (this.late) this.keep(cx);
+    const next = takesIn(now.file.abs);
+    if (next) this.renew(next.base, next.text, cx);
+    now.thrown = this.withAsides(now.file.abs, now.thrown);
   }
 
   handOver(code) {
@@ -279,8 +302,13 @@ export class Editing {
       me.file = null;
       this.keeps.off(now.code);
       this.panel.show({ ...now.file, line: this.panel.selectedLine(), editing: false }, cx);
-    } else if (now) beat(me);
-    if (isBehind()) cx.spawn((cx) => write(cx));
+    } else if (now) {
+      beat(me);
+      this.takesIn(cx);
+    }
+    if (isDue()) cx.spawn((cx) => write(cx));
+    if (this.drew !== news()) cx.notify();
+    this.drew = news();
   }
 
   // ---- typing
@@ -376,6 +404,12 @@ export class Editing {
   }
   // On disk a moment after the last of a run of keys.
   soon(cx) {
+    if (isSwapping()) {
+      // This engine can be gone before that.
+      if (this.late) this.keep(cx);
+      cx.spawn((cx) => write(cx));
+      return;
+    }
     if (this.due) return;
     this.due = true;
     cx.timer.after(PAUSE_MS, (cx) => {
@@ -618,7 +652,7 @@ export class Editing {
       solid = (id, label, act, tip = null) =>
         solidButton(id, label, t, act, false, false, lookOf(t).corner, true).map(tipOn(t, id, tip));
     if (!now)
-      return file && !this.panel.onOf(file) && draftOf(file.abs)
+      return file && !this.panel.onOf(file) && isUnsaved(file.abs)
         ? row(
             [
               unsavedDot(t),
