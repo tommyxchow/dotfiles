@@ -33,6 +33,13 @@ function installed() {
   return has;
 }
 
+// How wide one digit of `figures` stands, to the tenth of a pixel, for digits drawn one by one. Our own font's get wider with their weight, and
+// Herdr rounds the width of each text up to a whole pixel, so neither asking it nor one number for all would do.
+const REGULAR_EM = 0.607,
+  STRONG_EM = 0.629;
+export const digitPx = (size, strong) =>
+  uiFont() === UI_FONT && installed() ? size * (strong ? STRONG_EM : REGULAR_EM) : figureWidth(size);
+
 // `text` in tabular digits, at `size`. Its weight and color are the ones around it.
 export function figures(text, size) {
   const family = uiFont();

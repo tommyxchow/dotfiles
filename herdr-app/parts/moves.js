@@ -431,6 +431,9 @@ const UNFILMED = {
     "mods/tc-docs/activity-calendar.js fold `activity-ran-${was}`",
     "mods/tc-docs/activity-calendar.js fold `activity-ran-${day}`",
   ],
+  "a number that rolls within its own slot, as HQ ships something, and nothing beside it moves": [
+    'shared/rolling.js transition "top"',
+  ],
   "it isn't motion: the name of another thing": ["mods/tc-files/editing.js swap old"],
   "it only fades where it stands, or a mark on something fades in, so nothing changes place": [
     'shared/beside.js transition "opacity"',

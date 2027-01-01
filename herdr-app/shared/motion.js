@@ -76,6 +76,9 @@ const OPEN_UP = { duration: 260, easing: "ease-in-out" },
   OPEN_UP_MS = OPEN_UP_FILL.delay + OPEN_UP_FILL.duration;
 // How long that is, with room for a draw that comes late.
 export const GOES_MS = CLOSE_UP.delay + CLOSE_UP.duration + 220;
+// The digits of a number that changes where it stands (rolling.js).
+/** @type {Transition} */
+export const ROLL = { duration: 260, easing: "ease-out" };
 // What only follows along behind something else, like the bar of today's docs.
 /** @type {Transition} */
 export const DRIFT = { duration: 400, easing: "ease-out" };

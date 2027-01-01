@@ -105,6 +105,7 @@ import { dialog, ringed } from "./shared/dialog.js";
 import { field, fieldDoor } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { figures, lineCounts } from "./shared/figures.js";
+import { rolling } from "./shared/rolling.js";
 import { bead, shine } from "./shared/finish.js";
 import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floatSteps } from "./shared/float-bar.js";
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
@@ -1736,12 +1737,13 @@ const ROWS = {
         ["In a sentence", words(duration(180_000, { words: true }))],
       ];
     }),
-    part("How many", () => [
+    part("How many", (t) => [
       ["One", words(count(1, "file"))],
       ["Thousands", words(count(1204, "file"))],
       ["Alone", words(thousands(1204))],
       ["Tight", words([950, 1204, 12_000, 1_240_000].map(compact).join("  "))],
       ["Even digits", figures("1,111  8,888", TEXT)],
+      ["Rolls as it changes", rolling(t, "sample", 1204, TEXT, 20)],
       ["Keys, Windows", words(formatShortcut("ctrl-shift-p", false))],
       ["Keys, macOS", words(formatShortcut("cmd-shift-p", true))],
     ]),

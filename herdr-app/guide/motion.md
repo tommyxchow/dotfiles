@@ -43,6 +43,10 @@ What may move, what a mark that turns costs, and how something opens, slides or 
     place and `trades` on each of the two (`shared/motion.js`). The room goes straight from the height it had to the one it gets, with no
     spring, since whatever is under it moves too. Taking one out before the other opens is what made Reply in a doc go 17px up and
     then 40 down (2026-12-26). The easing goes inside whatever has a fill, or its edge gets there before the words do.
+  - **A number that changes where it stands rolls**, with `rolling` from `shared/rolling.js`: how many HQ shipped, and the counts under Today on Home
+    (Tommy, 12/31: "I kind of like having nice animation movements here and there"). Each digit counts on down a column of its own, so one draw starts it and another number
+    halfway turns it around. It's for a count that changes a few times an hour, never a clock, a percent or tokens that tick, and for three numbers
+    at most that change together. One change took about 85ms of processor time more for both places together, spread over its 260ms, and none at rest (1/1).
   - **An element Herdr already knows takes a new place one frame late**, with a policy of 1ms too. So a list drawn in its new order, each
     row set back to where it was, flashes the new order for a frame. Give what moves a new id for each trip, as `Slides` in
     `shared/slides.js` does, which slides rows between groups. A spring's bounce is a share of its trip: 1.5% is a pixel on a switch and

@@ -22,6 +22,7 @@ import { HOLD, pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { partOfDay } from "./shared/today-front.js";
 import { only } from "./shared/projects.js";
+import { rolling } from "./shared/rolling.js";
 import { paint, pathOf } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
 import { barOf, bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
@@ -359,7 +360,14 @@ const numbers = (t, shown, side, before) => {
               .map(tipOn(t, `today-${id}`, its.tip(n, usual, before)))
               .whitespace_nowrap()
               .text_color(t.foreground)
-              .child(large(its.shown(n)))
+              .child(
+                its.shown === String
+                  ? div()
+                      .h(DAY.number)
+                      .map(textStyle.emphasis)
+                      .child(rolling(t, `today-${id}-${only() ?? ""}`, n, DAY.figure, DAY.number, { strong: true }))
+                  : large(its.shown(n)),
+              )
               .child(
                 h_flex()
                   .gap(6)

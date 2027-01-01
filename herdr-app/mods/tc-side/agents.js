@@ -99,6 +99,7 @@ import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.j
 import { LEAVE, LEAVE_GAP, leaveControl, leaveFor, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
+import { rolling } from "./shared/rolling.js";
 import { runsLine } from "./shared/runs-line.js";
 import { Finishes, bead } from "./shared/finish.js";
 import {
@@ -1214,7 +1215,7 @@ export class AgentList {
         }),
       )
       .accessibility_label(`${shipped} shipped today`)
-      .child(figures(shipped, TEXT))
+      .child(rolling(t, SHIPPED, shipped, TEXT, STATUS_LINE_PX))
       .child(stateMark(t, "shipped"));
     return {
       px: figuresPx(shipped, TEXT) + distance.icon + ICON,
