@@ -1,10 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  rmSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { holds, holdsNow, isPrivate, lastCommand, lastTurn, newest, reaches, sessionsIn } from "./idle.mjs";
+import {
+  closes,
+  holds,
+  holdsNow,
+  isOver,
+  isPrivate,
+  lastCommand,
+  lastTurn,
+  newest,
+  reaches,
+  sessionsIn,
+} from "./idle.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 
 // A window's folder as try.sh leaves it.
@@ -234,4 +254,45 @@ test("after two hours it goes in any case, and after eight when it was left open
   assert.equal(judged({ turn: null, hours: 2.1 }), "down 2 hours", "also one the list has lost");
   assert.equal(judged({ turn: { holder: null, stays: true }, hours: 7.9 }), null);
   assert.equal(judged({ turn: { holder: null }, hours: 8.1 }), "down 8 hours");
+});
+
+test("the made-up Herdr stays for as long as somebody looks at it now and then", () => {
+  const HOUR = 3600_000,
+    now = 100 * HOUR,
+    mock = { mock: true, holder: 1 };
+  assert.equal(isOver({ turn: mock, opened: now - 30 * HOUR, seen: now - HOUR, now }), null);
+  assert.equal(isOver({ turn: mock, opened: now - 7 * HOUR, now }), null, "one nobody has had in front yet");
+  assert.equal(isOver({ turn: mock, opened: now - 30 * HOUR, seen: now - 8 * HOUR, now }), "8 hours");
+  assert.equal(isOver({ turn: mock, opened: now, seen: now, now, stopped: "x" }), "its script was stopped");
+  assert.equal(isOver({ turn: { holder: 1 }, opened: now - 3 * HOUR, seen: now, now }), "2 hours");
+});
+test("a made-up home goes with its window when what opened it is gone, and no other folder ever does", () => {
+  const root = tempFolder("idle-made-"),
+    run = (dir, turn, code) => {
+      const by = join(root, "closes.sh");
+      writeFileSync(by, `exit ${code}\n`);
+      const { args, cwd } = closes(dir, turn, by);
+      spawnSync(process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash", args, { cwd });
+    },
+    make = (name, isMade = true) => {
+      mkdirSync(join(root, name, "try"), { recursive: true });
+      if (isMade) mkdirSync(join(root, name, "mock"));
+      if (isMade) writeFileSync(join(root, name, "mock/state.json"), "{}");
+      writeFileSync(join(root, `${name}.log`), "");
+      return join(root, name, "try");
+    };
+  const made = make("it's made");
+  run(made, { mock: true }, 1);
+  assert.ok(existsSync(made), "its window wouldn't close");
+  run(made, {}, 0);
+  assert.ok(existsSync(made), "somebody else's turn");
+  writeFileSync(join(made, "app.pid"), "win 1 2");
+  run(made, { mock: true }, 0);
+  assert.ok(existsSync(made), "its window is still there, though closing it said nothing was wrong");
+  rmSync(join(made, "app.pid"));
+  run(made, { mock: true }, 0);
+  assert.ok(!existsSync(join(root, "it's made")) && !existsSync(join(root, "it's made.log")));
+  const other = make("other", false);
+  run(other, { mock: true }, 0);
+  assert.ok(existsSync(other), "a folder with nothing made up in it");
 });

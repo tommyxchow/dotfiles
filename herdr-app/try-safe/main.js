@@ -15,7 +15,9 @@ export default class TrySafe extends View {
     if (checking()) return;
     const kept = guard();
     if (core) kept.env = { HC_SESSION: core };
-    kept.holds((ms) => new Promise((done) => cx.timer.after(ms, done)));
+    const wait = (ms) => new Promise((done) => cx.timer.after(ms, done));
+    kept.holds(wait);
+    if (globalThis.__mock) globalThis.__mock.wait = wait; // The made-up window's seal (../mock/mock-seal.js), which makes one page wait or fail.
     const delay = props()?.hold;
     if (delay) hold(delay);
     // Takes both the recorder's wake-ups and win.mjs's `try-safe.hold=3`.

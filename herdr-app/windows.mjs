@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   appendFileSync,
   closeSync,
   mkdirSync,
@@ -29,6 +30,7 @@ import { closeThere } from "./in-linux.mjs";
 const here = dirname(fileURLToPath(import.meta.url)),
   TURNS = ["1", "2"],
   THIRD = "3",
+  MOCK = ["mock"], // The made-up Herdr somebody opened to look around in (mock.mjs), which is there for hours and takes nobody's turn.
   LINUX = ["L1", "L2", "L3"], // Each takes about half a GB, and all of them share four processors (in-linux-inside.sh).
   OPENING_MS = 180_000, // To copy its home and open it, or to close it. A full PC took 60 seconds for each.
   FORGOTTEN_MS = 10 * 60_000, // Each looks after itself twice a minute, so one that didn't for this long is gone, and its id another program's.
@@ -67,7 +69,7 @@ export const me = (env = process.env) => ({
 });
 
 // Whether the window in a folder is there. A process id of Git Bash's own says nothing here, so then its file does.
-function isUp(dir) {
+export function isUp(dir) {
   try {
     const [first, pid] = readFileSync(join(dir, "app.pid"), "utf8").split(" ");
     if (first === "win") return running(Number(pid));
@@ -178,9 +180,9 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
   return {
     // One look at whether it's this one's turn, which also keeps its place in line. `dirOf` says the folder it's for, by turn.
     // `linux` is for one that can be done in a window there, which leaves the two here for the others, and "only" for one that goes nowhere else.
-    tryFor: ({ id, since, why, name, linux = false }, dirOf, more = {}) =>
+    tryFor: ({ id, since, why, name, linux = false, mock = false }, dirOf, more = {}) =>
       change((all) => {
-        const mine = all.line.find((one) => one.id === id) ?? { id, since, why, name, linux };
+        const mine = all.line.find((one) => one.id === id) ?? { id, since, why, name, linux, mock };
         mine.seen = now();
         all.line = [...all.line.filter((one) => one.id !== id && now() - one.seen <= GONE_MS), mine].sort(
           (a, b) => a.since - b.since || (a.id < b.id ? -1 : 1),
@@ -188,7 +190,15 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
         all.turns = all.turns.filter((turn) => alive(turn, now()));
         // Those with a reason have a line and a window of their own: a timing goes on for minutes, and one look for seconds.
         const turnsOf = (one) =>
-            one.why ? [THIRD] : one.linux === "only" ? LINUX : one.linux ? [...LINUX, ...TURNS] : TURNS,
+            one.mock
+              ? MOCK
+              : one.why
+                ? [THIRD]
+                : one.linux === "only"
+                  ? LINUX
+                  : one.linux
+                    ? [...LINUX, ...TURNS]
+                    : TURNS,
           turn = turnsOf(mine).find(
             (turn) =>
               !all.turns.some((one) => one.turn === turn) &&
@@ -342,9 +352,15 @@ function closeWindow(dir) {
     lending().give(dir, true);
     return;
   }
-  const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+  const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
+    ours = here.replaceAll("\\", "/");
   try {
-    execFileSync(bash, [`${here.replaceAll("\\", "/")}/try.sh`, "down", dir], {
+    // The made-up Herdr has a made-up home around its window, which goes with it.
+    const [program, ...args] =
+      turn?.mock && existsSync(`${ours}/mock.mjs`)
+        ? [process.execPath, `${ours}/mock.mjs`, "close"]
+        : [bash, `${ours}/try.sh`, "down", dir];
+    execFileSync(program, args, {
       stdio: ["ignore", "ignore", "inherit"],
       windowsHide: true,
       timeout: 90_000,

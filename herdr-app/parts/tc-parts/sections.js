@@ -1,6 +1,8 @@
 // What's in the Kitchen sink, in order. To add a part, give its section a line: a name, then what draws its states as [what it shows, the
 // element]. `v` is the part's view (main.js), whose `held` draws one at rest, pointed at and pressed: an id that ends in @over or @down is
-// drawn as if the pointer were on it. `real` is how many of it are drawn at once on my own screens, for how long all of them take.
+// drawn as if the pointer were on it. Its `picks` and `turns` keep what a press changes, which only the made-up Herdr's live page does
+// (../tc-live, where `isLive` is true): in a photo it's always what it starts as. `real` is how many of it are drawn at once on my own
+// screens, for how long all of them take.
 // parts.test.mjs fails for a shared part that isn't here.
 
 import { div, image, svg } from "gpui-kit";
@@ -478,8 +480,15 @@ const BUTTONS = {
       ];
     }),
     part("Icon that stays lit", (t, v) => [
-      ...v.held((end) => toggleButton(`toggle${end}`, own("wrap-text"), false, "Wrap", t, none)),
-      ["On", toggleButton("toggle-on", own("wrap-text"), true, "Wrap", t, none)],
+      ...v.held((end) =>
+        v.turns(`toggle${end}`, false, (on, turn) =>
+          toggleButton(`toggle${end}`, own("wrap-text"), on, "Wrap", t, turn),
+        ),
+      ),
+      [
+        "On",
+        v.turns("toggle-on", true, (on, turn) => toggleButton("toggle-on", own("wrap-text"), on, "Wrap", t, turn)),
+      ],
       ["On, pointed at", toggleButton("on@over", own("wrap-text"), true, "Wrap", t, none)],
       ["Nothing to act on", toggleButton("toggle-faded", own("wrap-text"), false, "Wrap", t, none, true)],
     ]),
@@ -507,10 +516,21 @@ const BUTTONS = {
         .map(([says, el]) => [`An icon, ${says.toLowerCase()}`, el]),
       ["24 tall", shortButton(t, "short-24@over", 24).child(svg(own("pin")).size(ICON))],
     ]),
-    part("Box to tick", (t) => [
-      ["Empty", tickBox(t, "tick-off", false)],
-      ["On, ticked", tickBox(t, "tick-on", true)],
-    ]),
+    part("Box to tick", (t, v) => {
+      // What it's in takes the press.
+      const box = (id, start) =>
+        v.turns(id, start, (on, turn) =>
+          div()
+            .id(`${id}-press`)
+            .on_click((_e, cx) => turn(cx))
+            .map(tipOn(t, `${id}-press`, on ? "Untick it" : "Tick it"))
+            .child(tickBox(t, id, on)),
+        );
+      return [
+        ["Empty", box("tick-off", false)],
+        ["On, ticked", box("tick-on", true)],
+      ];
+    }),
     part("Only button of a box", (t, v) =>
       v.held((end) => textButton(`filled${end}`, "Copy", t, none, null, false, true)),
     ),
@@ -525,7 +545,7 @@ const BUTTONS = {
       ["Under another", actionButton(t, "act-quiet", "session", none, { quiet: true })],
       ["Just pressed", actionButton(t, "act-now", "copy", none, { now: "Copied" })],
     ]),
-    part("Switch of a few", (t) => [
+    part("Switch of a few", (t, v) => [
       [
         "Two, the first picked",
         switcher(
@@ -534,9 +554,7 @@ const BUTTONS = {
             { id: "a", label: "Cards" },
             { id: "b", label: "Steps" },
           ],
-          "a",
-          t,
-          none,
+          ...v.picks("two", "a", t),
         ),
       ],
       [
@@ -548,9 +566,7 @@ const BUTTONS = {
             { id: "b@over", label: "Uncommitted" },
             { id: "c", label: "Last commit" },
           ],
-          "c",
-          t,
-          none,
+          ...v.picks("three", "c", t),
         ),
       ],
       [
@@ -562,9 +578,7 @@ const BUTTONS = {
             { id: "b@down", label: "Uncommitted" },
             { id: "c", label: "Last commit" },
           ],
-          "c",
-          t,
-          none,
+          ...v.picks("pressed", "c", t),
         ),
       ],
       [
@@ -575,9 +589,7 @@ const BUTTONS = {
             { id: "a", label: "", icon: own("list"), tip: "List" },
             { id: "b", label: "", icon: FILE, tip: "Reader" },
           ],
-          "b",
-          t,
-          none,
+          ...v.picks("icons", "b", t),
         ),
       ],
       [
@@ -591,9 +603,7 @@ const BUTTONS = {
             tip: ["In its own tab", "Below", "This space has nothing to put it next to"][i],
             off: i === 2,
           })),
-          "app-window",
-          t,
-          none,
+          ...v.picks("shares", "app-window", t),
           { wide: 234, aimed: "panel-bottom" },
         ),
       ],
@@ -799,13 +809,13 @@ const FLOATS = {
       "Menu",
       (t, v) => {
         const lead = () => svg(FILE).size(ICON),
-          rows = [
+          rows = () => [
             { id: "m1", label: "Open in a tab", lead: lead(), action: none, title: "Page position" },
             { id: "m2", label: LONG, note: "from a session far away", checked: true, lead: lead(), action: none },
             { id: "m3", label: "Mark all read", count: "12", action: none, line: true },
             { id: "m4", label: "Only says something" },
-            { id: "m5", label: "Full width", on: true, action: none },
-            { id: "m6", label: "Wrap lines", on: false, action: none, line: true },
+            v.turns("m5", true, (on, turn) => ({ id: "m5", label: "Full width", on, action: turn })),
+            v.turns("m6", false, (on, turn) => ({ id: "m6", label: "Wrap lines", on, action: turn, line: true })),
             {
               id: "m7",
               label: "Side",
@@ -815,16 +825,16 @@ const FLOATS = {
                 ["panel-bottom", "Below"],
                 ["panel-right", "To the right"],
               ].map(([id, tip]) => ({ id, label: "", icon: own(id), tip })),
-              picked: "app-window",
-              pick: none,
+              picked: v.picks("m7", "app-window", t)[0],
+              pick: v.picks("m7", "app-window", t)[2],
             },
           ],
           { button, icon, open } = v.made;
-        open.at = 1;
+        Object.assign(open, { at: 1, rowId: "m2" }); // The menu keeps its place by the row's name.
         return [
-          ["Its button", button.render(t, "View", rows, { width: 240 })],
-          ["Its icon button", icon.render(t, svg(own("wrap-text")).size(ICON), rows, { width: 240, icon: true })],
-          ["Open, a long row pointed at", open.list(t, rows, 260)],
+          ["Its button", button.render(t, "View", rows(), { width: 240 })],
+          ["Its icon button", icon.render(t, svg(own("wrap-text")).size(ICON), rows(), { width: 240, icon: true })],
+          ["Open, a long row pointed at", open.list(t, rows(), 260)],
         ];
       },
       {
@@ -1040,7 +1050,8 @@ const FLOATS = {
               { sideways: true, scroll: v.made.across },
             ),
           ],
-          ...[false, true].map((held) => [
+          // While one is dragged its cursor covers the whole window, so a live page would take no more presses.
+          ...(v.isLive ? [false] : [false, true]).map((held) => [
             held ? "Dragging under the tabs" : "Under the tabs",
             div()
               .relative()
