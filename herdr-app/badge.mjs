@@ -25,6 +25,7 @@ import { homedir } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { placeOf } from "./shared/pull-address.js";
 
 // Run through the installer's link, this file is in the checkout, and in a private window (try.sh) it's a copy in tc-side's own folder.
 const { joinedInto } = await import("./mods/tc-side/joined.mjs").catch(() => import("./joined.mjs"));
@@ -383,7 +384,7 @@ function remotesOf(checkout) {
 
 // The folder to ask about a repo from once nobody is in it: its main checkout, or its first one where the repo itself is a bare one. A
 // worktree goes with its work.
-function rootOf(checkout, gitFolder) {
+function rootOf(checkout) {
   const its = join(checkout, ".git");
   // Only a worktree's says it's one of the repo's, and only a repo with some lists more than itself.
   if (!lstatSync(its, { throwIfNoEntry: false })?.isFile() || !/[\\/]worktrees[\\/]/.test(readFileSync(its, "utf8")))
@@ -403,19 +404,6 @@ function repoOf(checkout, gitFolder) {
   return url ? placeOf(url) : gitFolder;
 }
 
-// "github.com/owner/name" for any way of writing a repo's address. Only one with a scheme can
-// have a port: in git@host:1234/app, 1234 is the owner.
-const placeOf = (url) =>
-  (/^\w+:\/\//.test(url)
-    ? url
-        .replace(/^\w+:\/\//, "")
-        .replace(/^[^@/]+@/, "")
-        .replace(/^([^/:]+):\d+\//, "$1/")
-    : url.replace(/^[^@/]+@/, "").replace(/^([^/:]{2,}):/, "$1/")
-  )
-    .replace(/(?:\.git)?\/?$/, "")
-    .toLowerCase();
-
 // The repo a push's runs are in.
 const runsIn = (push) => placeOf(push.url.replace(/\/actions\/runs\/.*/, ""));
 // Its owner and name alone, since an SSH alias hides the server's name.
@@ -432,7 +420,7 @@ export function folderState(folder, repos = new Map()) {
     repos.set(gitFolder, {
       repo: repoOf(checkout, gitFolder),
       hasRemote: remotesOf(checkout).urls.size > 0,
-      root: rootOf(checkout, gitFolder),
+      root: rootOf(checkout),
     });
   }
   const { repo, hasRemote } = repos.get(gitFolder);

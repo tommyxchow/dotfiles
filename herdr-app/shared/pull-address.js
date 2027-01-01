@@ -21,7 +21,8 @@ export const samePull = (link) => {
   return host ? `https://${host}/${repo.toLowerCase()}/pull/${number}` : link;
 };
 
-// "github.com/owner/name" for any way of writing a repo's address, as herdr-app/badge.mjs has it. Only one with a scheme can have a port.
+// "github.com/owner/name" for any way of writing a repo's address. Only one with a scheme can
+// have a port: in git@host:1234/app, 1234 is the owner.
 export const placeOf = (url) =>
   (/^\w+:\/\//.test(url)
     ? url

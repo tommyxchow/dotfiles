@@ -107,9 +107,10 @@ test("commits the session landing them has taken name its branch, until another 
   assert.deepEqual([folderState(mine).joined, folderState(mine).ahead], ["landing", 1]);
   const copied = join(root, "copied"),
     here = (file) => fileURLToPath(new URL(file, import.meta.url));
-  mkdirSync(copied);
+  mkdirSync(join(copied, "shared"), { recursive: true });
   for (const [file, name] of [
     ["./badge.mjs", "badge.mjs"],
+    ["./shared/pull-address.js", "shared/pull-address.js"],
     ["./mods/tc-side/joined.mjs", "joined.mjs"],
     ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"],
     ["./mods/tc-side/replace-file.mjs", "replace-file.mjs"],
