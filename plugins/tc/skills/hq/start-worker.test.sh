@@ -207,7 +207,8 @@ settings_are '{"autoContinueAtUsageLimit":false}' || fail "worker should stay of
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
 case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
-case "$ran" in *scratchpad*|*"memory note"*) fail "the main account got the second account's warnings" ;; esac
+case "$ran" in *"your own scratchpad"*|*"under 20,000 characters"*|*"memory note"*) fail "the main account got the second account's warnings" ;; esac
+[[ "$ran" == *'git worktree add --detach <your scratchpad>/<name> <commit>'*"undo your edits"* ]] || fail "the brief says how to make and leave a clean scratch worktree"
 [[ "$ran" == *"~/.claude/references/testing.md"* ]] || fail "the Claude brief points to the testing rules"
 # A flag that takes a list reads every word up to the next flag, so the brief
 # after one becomes more tool names. That lost HQ two starts.
@@ -547,6 +548,7 @@ case "$(jq -r '.params.argv[-1]' "$tmp/asked")" in
   *) fail "the second account needs both the output and memory warnings" ;;
 esac
 [[ "$(jq -r '.params.argv[-1]' "$tmp/asked")" == *"~/.claude/references/testing.md"* ]] || fail "the second account gets the testing rules too"
+[[ "$(jq -r '.params.argv[-1]' "$tmp/asked")" == *"git worktree add --detach"*"undo your edits"* ]] || fail "the second account gets the scratch worktree instructions too"
 unset CLAUDE_CONFIG_DIR NODE_OPTIONS
 
 # Each worker says whether it's screen work, and a brief holds only the task: the standing words are added.

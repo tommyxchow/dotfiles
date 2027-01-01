@@ -16,6 +16,8 @@ Build what was asked. Also build a small extra that fixes a confusion someone hi
 
 Delete no branch, worktree or file you didn't make, and leave your temp folders where they are, since deleting one can stop at a permission prompt: name them in your close. Send long output to a file there. Never touch Tommy's own window or terminals: whatever clicks or types is tried in a private window, and `herdr-app do` runs only when `HERDR_APP_HOME` is a private window's. Run one copy of a test file at a time.
 
+To try something on a copy of the repo, use `git worktree add --detach <your scratchpad>/<name> <commit>`, never a clone or a copied folder, and undo your edits there when done, so it clears itself after a week.
+
 HQ reads your last message when your turn ends, so send your full close there. When the result is a doc, your close names it by full path, says what to look at first, and holds anything Tommy has to pick, since HQ asks it and sends the doc. With no doc, a lesson Tommy would use again goes in one line that opens `Worth knowing:`.
 
 Before you write or change a test, read ~/.claude/references/testing.md.
