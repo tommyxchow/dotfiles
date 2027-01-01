@@ -6,7 +6,7 @@
 import { h_flex } from "gpui-base";
 import { div } from "gpui-kit";
 import { ICON_GAP } from "./ink.js";
-import { ICON, ROW, lookOf } from "./look.js";
+import { ICON, ROW, distance, lookOf } from "./look.js";
 
 // A sidebar row, also used for Activity on Home. Keep the icon and gap in one box to avoid rounding twice at 125%. GAP is between everything else in it.
 export const GAP = 8,
@@ -22,8 +22,8 @@ export function row(t, on = false, { hovers = true } = {}) {
     .mb(apart)
     .pt(apart)
     .flex_none()
-    .px(8)
-    .gap(7)
+    .px(distance.side)
+    .gap(distance.icon)
     .items_center()
     .rounded(corner)
     .cursor_pointer()

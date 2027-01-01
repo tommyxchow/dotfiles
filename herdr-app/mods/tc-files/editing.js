@@ -12,7 +12,7 @@ import { solidButton, textButton } from "./shared/buttons.js";
 import { colorOf } from "./shared/code-colors.js";
 import { codeFont } from "./shared/code-font.js";
 import { agoShort, byPath, count } from "./shared/format.js";
-import { BAR, TEXT, WORDS_TALL, lookOf, textStyle } from "./shared/look.js";
+import { BAR, TEXT, WORDS_TALL, lookOf, textStyle, buttonSide, distance, EDGE } from "./shared/look.js";
 import { failed } from "./shared/notice.js";
 import { sessionList } from "./shared/sessions.js";
 import { TOKEN_CHARS, syntaxFor, tokenize } from "./shared/syntax.js";
@@ -602,16 +602,16 @@ export class Editing {
         .id("edit-strip")
         .h(BAR)
         .flex_none()
-        .pl(14)
-        .pr(6)
-        .gap(6)
+        .pl(distance.box)
+        .pr(EDGE)
+        .gap(distance.icon)
         .items_center()
         .border_t(1)
         .border_color(t.border)
         .text_size(TEXT)
         .line_height(WORDS_TALL)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // The code keeps the keyboard.
-        .child(h_flex().flex_1().min_w(0).gap(7).items_center().overflow_hidden().children(words))
+        .child(h_flex().flex_1().min_w(0).gap(distance.icon).items_center().overflow_hidden().children(words))
         .children(buttons);
     const says = (words, color = t.muted) => div().min_w(0).truncate().text_color(color).child(words),
       quiet = (id, label, act, tip = null) => textButton(id, label, t, act, null, true).map(tipOn(t, id, tip)),
@@ -649,7 +649,7 @@ export class Editing {
       return row(
         [
           div()
-            .ml(-10) // Its words start where the strip's do.
+            .ml(-buttonSide.words) // Its words start where the strip's do.
             .child(
               quiet("edit-back", "Back", (cx) => {
                 this.escape(cx);
@@ -742,18 +742,18 @@ export class Editing {
       v_flex()
         .min_w(0)
         .when(wide, (e) => e.flex_1())
-        .gap(4)
+        .gap(distance.near)
         .child(
           h_flex()
-            .gap(6)
+            .gap(distance.icon)
             .child(div().text_color(color).map(textStyle.label).child(label))
             .children(lines.length ? [div().text_color(t.dim).child(`Line ${line}`)] : []),
         )
         .child(
           lines.length
             ? v_flex()
-                .px(10)
-                .py(6)
+                .px(buttonSide.words)
+                .py(distance.ends)
                 .rounded(lookOf(t).box)
                 .border(1)
                 .border_color(t.border)
@@ -780,15 +780,15 @@ export class Editing {
       .flex_1()
       .min_h(0)
       .overflow_y_scroll()
-      .px(14)
-      .py(12)
-      .gap(20)
+      .px(distance.box)
+      .py(distance.blocks)
+      .gap(distance.groups)
       .text_size(TEXT)
       .children(
         pages[page].map(({ disk, yours }) =>
           (wide ? h_flex().items_start() : v_flex())
             .flex_none()
-            .gap(12)
+            .gap(distance.blocks)
             .child(side("On disk", disk, yours.lines, t.muted))
             .child(side("Yours", yours, disk.lines, t.foreground)),
         ),
@@ -810,7 +810,7 @@ export class Editing {
         return e.child(
           h_flex()
             .flex_none()
-            .gap(6)
+            .gap(distance.icon)
             .items_center()
             .child(
               div()

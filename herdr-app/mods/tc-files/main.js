@@ -208,6 +208,8 @@ import {
   titleLine,
   FADE,
   onSelected,
+  distance,
+  EDGE,
 } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { PANE_STRIP } from "./shared/folded.js";
@@ -2390,10 +2392,10 @@ export default class Files extends View {
       name = m.path.slice(folder.length);
     // The row's room past the list's and row's padding, the icon and the gaps; the name takes
     // up to 220 of it and the folder what's left. The name cuts in the middle when it runs over, and the folder at a slash.
-    const room = this.listWidth() - 12 - 16 - 14 - 7,
+    const room = this.listWidth() - 2 * EDGE - 2 * distance.side - ICON - distance.icon,
       nameRoom = Math.min(220, room);
     const nameCut = overflows(name, nameRoom, TEXT);
-    const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - 7;
+    const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - distance.icon;
     const on = index === this.quickAt,
       dim = on ? lookOf(t).faint : t.dim;
     // The theme's stronger blue on the picked row, whose fill leaves the plain one too close to it.
@@ -2431,14 +2433,22 @@ export default class Files extends View {
         count = uses ? `${thousands(uses)}${row.group.more ? "+" : ""}` : ""; // A name's own file may only define it.
       // As in Go to file, a folder left under FOLDER_MIN drops rather than showing a stray "…".
       const folderRoom =
-        this.listWidth() - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, TEXT)) - 7 - figuresPx(count, TEXT) - 7;
+        this.listWidth() -
+        2 * EDGE -
+        2 * distance.side -
+        ICON -
+        distance.icon -
+        Math.min(220, textPx(name, TEXT)) -
+        distance.icon -
+        figuresPx(count, TEXT) -
+        distance.icon;
       const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT));
       return (
         h_flex()
           .h(ROW)
           .flex_none()
-          .px(8)
-          .gap(7)
+          .px(distance.side)
+          .gap(distance.icon)
           .items_center()
           .child(fileIcon(name, t))
           // Free to shrink, or a long name in a narrow list pushes the count off the edge.
@@ -2464,7 +2474,8 @@ export default class Files extends View {
     const numberWidth = Math.max(14, Math.ceil(results.numberChars * size * 0.64) + 2);
     // 4px spare: the plain and marked runs each round up to a whole pixel.
     const columns = this.width
-      ? Math.floor((this.listWidth() - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) - (row.hit.isMade ? 9 : 0)
+      ? Math.floor((this.listWidth() - 2 * EDGE - 2 * distance.side - distance.icon - numberWidth - 4) / (size * 0.6)) -
+        (row.hit.isMade ? 9 : 0)
       : 0;
     const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), results.query, columns, results.whole);
     const tint = (el) => el.bg(lookOf(t).marks.found.fill).rounded(CODE_ROUND);
@@ -2491,7 +2502,15 @@ export default class Files extends View {
         )
         .children(
           row.hit.isMade
-            ? [div().flex_none().ml(8).font_family(uiFont()).text_size(TEXT).text_color(t.dim).child("Defined")]
+            ? [
+                div()
+                  .flex_none()
+                  .ml(distance.next)
+                  .font_family(uiFont())
+                  .text_size(TEXT)
+                  .text_color(t.dim)
+                  .child("Defined"),
+              ]
             : [],
         )
     );
@@ -2503,8 +2522,8 @@ export default class Files extends View {
   box(id, state, focusedNow, note, clear, t) {
     return div()
       .flex_none()
-      .px(6)
-      .pt(4)
+      .px(EDGE)
+      .pt(distance.near)
       .h(this.columned() ? BAR : BAR - 1)
       .when(this.columned(), (e) => e.border_b(1).border_color(t.border))
       .child(field(t, id, state, focusedNow, { note, clear }));
@@ -2575,8 +2594,8 @@ export default class Files extends View {
       h_flex()
         .h(BAR)
         .flex_none()
-        .px(6)
-        .gap(2)
+        .px(EDGE)
+        .gap(distance.set)
         .items_center()
         .border_b(1)
         .border_color(t.border)
@@ -2651,7 +2670,7 @@ export default class Files extends View {
           e.child(
             div()
               .flex_none()
-              .mr(2)
+              .mr(distance.set)
               .when(Boolean(file.long || edits?.dirty), (e) => e.opacity(FADE.off))
               .child(
                 switcher(
@@ -3011,7 +3030,7 @@ export default class Files extends View {
                   : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted),
           (come) =>
             rowBars(t, {
-              left: 8 + ICON + 6, // Past the slot of a folder's chevron.
+              left: distance.side + ICON + distance.icon, // Past the slot of a folder's chevron.
               real: come
                 ? rows.slice(0, ROWS).map(({ name, depth }) => ({ name: drawnPx(name, TEXT), inset: depth * 18 }))
                 : [],
@@ -3023,8 +3042,8 @@ export default class Files extends View {
         e.child(
           div()
             .flex_none()
-            .px(14)
-            .py(6)
+            .px(distance.box)
+            .py(distance.ends)
             .text_size(TEXT)
             .text_color(t.dim)
             .border_t(1)
@@ -3066,7 +3085,15 @@ export default class Files extends View {
         ),
       )
       .when(under, (e) =>
-        e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))),
+        e.child(
+          div()
+            .id("search-summary")
+            .flex_none()
+            .px(distance.box)
+            .pt(distance.next)
+            .text_color(t.dim)
+            .child(figures(note, TEXT)),
+        ),
       )
       .child(
         this.waits.results.look(Boolean(r?.searching && !r.rows?.length), t.motion.cx).over(
@@ -3116,8 +3143,8 @@ export default class Files extends View {
         e.child(
           div()
             .flex_none()
-            .px(14)
-            .py(6)
+            .px(distance.box)
+            .py(distance.ends)
             .text_size(TEXT)
             .text_color(t.dim)
             .border_t(1)
@@ -3134,7 +3161,7 @@ export default class Files extends View {
       sessions = this.sessions();
     const pickerPx = this.picker.px(sessions, this.picked(), here),
       menuPx = (label) => MENU_BUTTON_PX + textPx(label, TEXT);
-    const room = this.width - 12 - switchPx(Object.values(VIEWS)) - menuPx("View") - 2 * HEADER_GAP;
+    const room = this.width - 2 * EDGE - switchPx(Object.values(VIEWS)) - menuPx("View") - 2 * HEADER_GAP;
     // In a panel too narrow for the session's name beside them, Files and Search head the View menu,
     // whose button names the picked one, as Changes' compare choices do.
     const merged = this.width > 0 && room < Math.min(pickerPx, PICKER_FLOOR);
@@ -3147,7 +3174,7 @@ export default class Files extends View {
       .id("files-header")
       .h(PANE_STRIP + 1) // Its line. The row is on one line with the bars over the panes beside it.
       .flex_none()
-      .px(6)
+      .px(EDGE)
       .gap(HEADER_GAP)
       .items_center()
       .border_b(1)
@@ -3162,7 +3189,11 @@ export default class Files extends View {
           .gap(HEADER_GAP)
           .child(
             this.picker.render(t, sessions, this.picked(), here, {
-              room: !this.width ? undefined : merged ? this.width - 12 - menuPx(VIEWS[this.view]) - HEADER_GAP : room,
+              room: !this.width
+                ? undefined
+                : merged
+                  ? this.width - 2 * EDGE - menuPx(VIEWS[this.view]) - HEADER_GAP
+                  : room,
               width: this.width,
               onPin: (address, cx) => this.pin(address, cx),
             }),

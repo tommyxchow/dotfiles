@@ -348,6 +348,7 @@ import {
   onSelected,
   buttonSide,
   distance,
+  EDGE,
 } from "./shared/look.js";
 import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
@@ -449,7 +450,6 @@ const NAME_KEEPS = 80;
 // the list is right above them, and last the word Viewed, whose box alone reads as a stray control.
 const FILE_GIVE_WAY = ["tools", "steps", "word"];
 // Keeps the file header's path clear of the buttons beside it, which stand 2px apart.
-const EDGE = distance.box - distance.side; // From the panel's edge to a row's fill, so the words in it stand as far in as a box's.
 const PATH_PAD = buttonSide.short;
 // The least room a folder too long to fit whole gets after a name before it's dropped, about six
 // characters: any less is a stub that says nothing.

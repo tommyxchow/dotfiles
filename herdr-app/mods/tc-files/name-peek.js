@@ -10,7 +10,7 @@ import { checking, readTextFile, settings } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { count, thousands } from "./shared/format.js";
-import { ROW, TEXT, WORDS_TALL, codeColors, inkOn } from "./shared/look.js";
+import { ROW, TEXT, WORDS_TALL, codeColors, inkOn, distance } from "./shared/look.js";
 import { basename } from "./shared/sessions.js";
 import { CodeCard, EDGES, wordsIn } from "./code-card.js";
 import { CodeLines } from "./code-lines.js";
@@ -475,8 +475,8 @@ export class NamePeek {
     const { uses } = found,
       foot = h_flex()
         .min_h(ROW) // As with the button that comes once they're counted, so the card stays as tall.
-        .my(-4)
-        .gap(8)
+        .my(-distance.near)
+        .gap(distance.next)
         .items_center()
         .line_height(WORDS_TALL)
         .child(div().min_w(0).truncate().text_color(t.muted).child(where))
@@ -498,10 +498,10 @@ export class NamePeek {
                 ).ml(0),
               ]
             : uses
-              ? [div().ml(8).text_color(t.dim).child("No uses")]
+              ? [div().ml(distance.next).text_color(t.dim).child("No uses")]
               : [],
         );
-    return found.isFile || found.isHere ? foot : v_flex().gap(7).child(this.lines(t, found)).child(foot);
+    return found.isFile || found.isHere ? foot : v_flex().gap(distance.icon).child(this.lines(t, found)).child(foot);
   }
   // Its code decides, not the comment over it.
   widthOf(found, view) {

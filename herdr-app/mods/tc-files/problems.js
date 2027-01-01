@@ -9,7 +9,7 @@ import { checking, window } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, typeSize } from "./shared/look.js";
+import { TEXT, typeSize, distance } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { selectable } from "./shared/select.js";
 import { helper } from "./shared/where.js";
@@ -187,7 +187,7 @@ export class Problems {
   draw(t, all) {
     const words = all.map(({ own }) => own).join("\n\n");
     return v_flex()
-      .gap(8)
+      .gap(distance.next)
       .children(
         all.map(({ own, rule, by }, i) =>
           v_flex()
@@ -201,7 +201,7 @@ export class Problems {
       )
       .child(
         h_flex()
-          .mb(-4)
+          .mb(-distance.near)
           .child(hung(textButton("problem-copy", "Copy", t, (cx) => cx.write_to_clipboard(words), null, true))),
       );
   }

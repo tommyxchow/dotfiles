@@ -5,7 +5,7 @@ import { InputState, h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
-import { BAR, WORDS_TALL } from "./shared/look.js";
+import { BAR, WORDS_TALL, distance, EDGE } from "./shared/look.js";
 import { LINE_MOST, inOrder } from "./code-lines.js";
 import { matchRanges } from "./files.js";
 
@@ -160,8 +160,8 @@ export class FindInCode {
       h_flex()
         .h(BAR)
         .flex_none()
-        .px(6)
-        .gap(2)
+        .px(EDGE)
+        .gap(distance.set)
         .items_center()
         .line_height(WORDS_TALL)
         .border_b(1)

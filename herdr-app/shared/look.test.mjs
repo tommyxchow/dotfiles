@@ -184,7 +184,7 @@ test("a theme that names some of our colors keeps those, and another theme never
 // The names of what's moved over, so a plain number there is a slip. One that's measured or set by eye keeps its number, with why beside it on the same
 // line. Every other panel's files come in here as they're moved.
 const NAMED =
-  /^(shared\/charts|mods\/(tc-ask\/[^/]+|tc-side\/[^/]+|tc-changes\/[^/]+|tc-docs\/(agents-extra|analytics-[a-z]+|answers|answer-rows|ask-page|changes|clip|comments|doc-chart|docs-skeleton|home-loose|home-table|image-view|main|replies|turn-card|was-view)))\.js$/;
+  /^(shared\/charts|mods\/(tc-ask\/[^/]+|tc-side\/[^/]+|tc-changes\/[^/]+|tc-files\/[^/]+|tc-docs\/(agents-extra|analytics-[a-z]+|answers|answer-rows|ask-page|changes|clip|comments|doc-chart|docs-skeleton|home-loose|home-table|image-view|main|replies|turn-card|was-view)))\.js$/;
 const AROUND = { set: "gap", near: "gap", icon: "gap", next: "gap", blocks: "gap", groups: "gap" };
 test("a distance in a screen that's moved over has the name of its job, or says beside it why it's a number", () => {
   const at = (path) => new URL(path, import.meta.url),

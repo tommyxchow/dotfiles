@@ -164,6 +164,8 @@ export const distance = {
   sections: 28, // Over a section of a page.
   page: 40, // From the edge of a page to what's on it, and under its last line.
 };
+// From the edge of a side panel to a row's fill, so the words in it stand as far in as a box's.
+export const EDGE = distance.box - distance.side;
 // What a button has between its side and its words: one as tall as a row, and a short one inside a line. With no fill it's moved out by as much where its
 // words have to line up with something.
 export const buttonSide = { words: 10, short: 6 };

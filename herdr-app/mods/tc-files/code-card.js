@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { v_flex, ScrollHandle } from "gpui-base";
 import { BAR_ROOM, scrollBar } from "./shared/scroll-bar.js";
 import { settings } from "herdr";
-import { LINE_TALL, TEXT, lookOf, raised } from "./shared/look.js";
+import { LINE_TALL, TEXT, lookOf, raised, distance } from "./shared/look.js";
 import { GONE_MS, NEXT, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { copiesPlainly } from "./shared/pretty.js";
@@ -94,7 +94,7 @@ export class CodeCard {
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_scroll_wheel((_e, cx) => cx.stop_propagation())
             .px(PAD)
-            .py(10)
+            .py(distance.next)
             .rounded(lookOf(t).box)
             .border_1()
             .border_color(lookOf(t).rim)

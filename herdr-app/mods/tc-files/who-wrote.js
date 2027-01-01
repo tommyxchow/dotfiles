@@ -12,7 +12,7 @@ import { openOrSay } from "./shared/open-file.js";
 import { namedLines, whoAre } from "./shared/session-line.js";
 import { selectable } from "./shared/select.js";
 import { SLOW, bar } from "./shared/skeleton.js";
-import { TEXT, textStyle } from "./shared/look.js";
+import { TEXT, textStyle, distance } from "./shared/look.js";
 import { READ, blameArgs, byLine, isNew, parseBlame, titleOf, whyOf } from "./shared/blame.js";
 import { helper } from "./shared/where.js";
 import { CodeCard } from "./code-card.js";
@@ -142,7 +142,7 @@ export class WhoWrote {
           ? "Git has no version of this file so far"
           : "This line changed after the file's last commit";
     return v_flex()
-      .gap(8)
+      .gap(distance.next)
       .child(
         v_flex()
           .child(v_flex().map(textStyle.title).child(selectable("who-title", title)))
@@ -159,7 +159,7 @@ export class WhoWrote {
             ? [selectable("who-why", why)]
             : [],
       )
-      .children(does.length ? [h_flex().flex_wrap().gap(8).mb(-4).children(does)] : []);
+      .children(does.length ? [h_flex().flex_wrap().gap(distance.next).mb(-distance.near).children(does)] : []);
   }
 
   openCommit(file, { sha, path, line }) {
@@ -170,7 +170,7 @@ export class WhoWrote {
 // About as tall as most, so little moves as the words come.
 const waiting = (t) =>
   v_flex()
-    .gap(8)
+    .gap(distance.next)
     .child(
       v_flex()
         .child(bar(t, 220, TEXT, LINE))
