@@ -10,7 +10,7 @@ const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/hill
 const { lightAt, skyAt } = await import("../../shared/sky.js");
 const { SEA, fogAt, groundAt } = await loadMod("tc-side/hills-bay.js"),
   { BRIDGE, LIGHTS, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/hills-city.js");
-const { HIGH, fogTimes, keptMore, moreOf, mix, oaksFor, outline, scene, sceneOf } =
+const { HIGH, fogTimes, keptMore, moreOf, mix, treesFor, outline, scene, sceneOf } =
   await loadMod("tc-side/hills-scene.js");
 const { livelierAt } = await loadMod("tc-side/hills-alive.js");
 const { paceAt } = await loadMod("tc-side/hills-moves.js");
@@ -174,7 +174,9 @@ test("a car stands out from the road at every step of the light, in both lanes",
         .join("")}`;
     };
   for (const dark of [true, false])
-    for (let minutes = 5 * 60; minutes < 24 * 60; minutes += 12) {
+    // Three days, for each has its own colors.
+    for (let minutes = 5 * 60; minutes < 72 * 60; minutes += 12) {
+      if (minutes % (24 * 60) < 5 * 60) continue;
       const its = sceneOf({ wide: 240, now: at(11, 0) + minutes * 60_000, dark });
       for (const lane of its.road) {
         const [x, { y }] = [...lane.at][0],
@@ -183,7 +185,7 @@ test("a car stands out from the road at every step of the light, in both lanes",
               fill.length === 7 && runs.some((run) => run.y === y && run.x <= x && x < run.x + run.wide),
           ).fill,
           slots = its.slots.filter(
-            ({ wheel, goes }) => goes === lane.goes && /^cars-[358]-(a|b|lamp|head|tail)$/.test(wheel),
+            ({ wheel, goes }) => goes === lane.goes && /^cars-[358]-(a|b|lamp|rear|head|tail)$/.test(wheel),
           ),
           best = Math.max(...slots.map(({ color }) => far(mixed(color, paved), paved)));
         assert.ok(best > SEEN, `${dark ? "dark" : "light"} at ${minutes / 60}, ${lane.goes}: ${best}`);
@@ -485,11 +487,11 @@ test("a light on the fir that goes on and off isn't drawn under itself", () => {
     );
 });
 
-test("each thing that shipped is one more oak, and none of the others moves for it", () => {
-  const few = oaksFor(4, 240),
-    more = oaksFor(5, 240);
+test("each thing that shipped is one more tree, and none of the others moves for it", () => {
+  const few = treesFor(4, 240),
+    more = treesFor(5, 240);
   assert.deepEqual(more.slice(0, few.length), few);
-  assert.ok(oaksFor(30, 240).length > oaksFor(3, 240).length + 20);
+  assert.ok(treesFor(30, 240).length > treesFor(3, 240).length + 20);
   const trees = (shipped) =>
     cellsOf(sceneOf({ wide: 240, now: at(6, 12), dark: true, shipped }).front.filter(({ runs }) => runs));
   assert.ok(trees(20) > trees(1));
@@ -511,17 +513,17 @@ test("the fog drifts by about a cell at most from one step to the next, and stan
   assert.ok(went > 1);
 });
 
-test("each thing that shipped has an oak of its own, up to the most there's room for", () => {
+test("each thing that shipped has a tree of its own, up to the most there's room for", () => {
   for (const wide of [120, 140, 160, 194, 240])
     for (let n = 1; n <= 60; n++) {
-      const all = oaksFor(n, wide);
-      assert.equal(all.length, oaksFor(n - 1, wide).length + 1, `${n} in ${wide}`);
+      const all = treesFor(n, wide);
+      assert.equal(all.length, treesFor(n - 1, wide).length + 1, `${n} in ${wide}`);
       assert.ok(Math.abs(all.at(-1).x) < wide / 2, `${n} in ${wide} is at ${all.at(-1).x}`);
     }
-  assert.equal(oaksFor(61, 240).length, oaksFor(60, 240).length);
+  assert.equal(treesFor(61, 240).length, treesFor(60, 240).length);
 });
 
-test("on the card and in a wide sidebar each of those oaks shows, however many there are", () => {
+test("on the card and in a wide sidebar each of those trees shows, however many there are", () => {
   // Every cell of the hills and what's on them that's over the ground's edge.
   const over = (wide, shipped) => {
     const all = new Set();

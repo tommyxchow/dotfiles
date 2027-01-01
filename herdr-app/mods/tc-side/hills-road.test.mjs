@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { RIM, TRAFFIC, carWheels, onWheel, trafficAt } = await import("./hills-road.js");
+const { BODIES, BOATS, RIM, TRAFFIC, carWheels, onWheel, trafficAt, vehicles } = await import("./hills-road.js");
 const { WHEELS } = await import("./hills-sky.js");
 const { clearOf, placed } = await loadMod("tc-side/hills-alive.js"),
   { sceneOf } = await loadMod("tc-side/hills-scene.js");
@@ -25,10 +25,10 @@ test("every piece of a lane shows the same wheel, so a car goes on from one to t
       const all = drivesIn(wide, hour);
       assert.ok(all.length > 5, `${wide} at ${hour}`);
       for (const [key, some] of Map.groupBy(all, ({ wheel, ms }) => `${wheel} ${ms}`)) {
-        // The ferry's rows each have one, right over another.
-        const isFerry = /-(hull|deck|roof) /.test(key),
+        // A boat's rows each have one, right over another.
+        const isBoat = /-(hull|deck|roof|top|lit) /.test(key),
           middles = new Set(
-            some.map(middleOf).map(({ x, y }) => (isFerry ? x : `${x.toFixed(3)} ${y.toFixed(3)}`).toString()),
+            some.map(middleOf).map(({ x, y }) => (isBoat ? x : `${x.toFixed(3)} ${y.toFixed(3)}`).toString()),
           );
         assert.equal(middles.size, 1, `${key}: ${[...middles]}`);
       }
@@ -104,5 +104,43 @@ test("every wheel they're on is drawn, and none of its cars runs into another", 
       bodies.every(([from], i) => !i || from > bodies[i - 1][1]),
       name,
     );
+  }
+});
+
+test("no two vehicles in a row are of one kind, no three of one color, and a busy road has all kinds on it", () => {
+  for (const many of TRAFFIC) {
+    const all = vehicles(many);
+    for (const [i, one] of all.entries()) {
+      const [next, after] = [all[(i + 1) % all.length], all[i + 2]];
+      assert.notEqual(one.kind, next.kind, `${many}: ${i}`);
+      assert.ok(one.color !== next.color || one.color !== after?.color, `${many}: ${i}`);
+    }
+    if (many > 3) assert.deepEqual(new Set(all.map(({ kind }) => kind)), new Set(Object.keys(BODIES)));
+  }
+});
+
+test("boats of other kinds sail by than the ferry, and none is as long as the way to the next", () => {
+  assert.ok(new Set(BOATS.map((boat) => JSON.stringify(boat))).size >= 4);
+  for (const { hull, ...rows } of BOATS) {
+    const [[from, long]] = hull;
+    for (const all of Object.values(rows))
+      for (const [at, wide] of all) assert.ok(at >= from && at + wide <= from + long, "it stands on its hull");
+  }
+});
+
+test("in the dusk a long one is red only at its back, and its headlights are at its front", () => {
+  const dusk = Array.from({ length: 60 }, (_, i) => at(16) + i * 120_000)
+    .map((now) => sceneOf({ wide: 240, now, dark: true }).slots)
+    .find((slots) => slots.some(({ wheel }) => wheel.endsWith("-lamp")));
+  const lamps = dusk.filter(({ wheel }) => /-(lamp|rear)$/.test(wheel));
+  assert.deepEqual(new Set(lamps.map(({ goes }) => goes)), new Set([1, -1]));
+  for (const { wheel, goes } of lamps) assert.match(wheel, goes < 0 ? /-lamp$/ : /-rear$/);
+  for (const many of TRAFFIC) {
+    const spots = (part) =>
+      onWheel(`cars-${many}-${part}`)
+        .filter((one) => one.part === 1)
+        .map((one) => one.at);
+    assert.deepEqual(spots("rear"), spots("tail"));
+    assert.deepEqual(spots("lamp"), spots("head"));
   }
 });

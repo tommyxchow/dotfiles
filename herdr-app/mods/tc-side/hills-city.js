@@ -30,11 +30,14 @@ export const MAST = { x: 94, rows: ["#.#.#", "#.#.#", "#####", ".#.#.", ".###.",
 /** @type {{ x: number, wide: number, wall: string, high?: number, rows?: string[], lit?: string }[]} */
 export const TOWERS = [
   { x: 62, wide: 3, high: 6, wall: "haze" },
-  { x: 69, wide: 4, high: 6, wall: "haze" },
-  { x: 74, wide: 3, high: 7, wall: "haze" },
-  { x: 77, wide: 4, high: 8, wall: "haze" },
-  { x: 84, wide: 4, high: 7, wall: "haze" },
-  { x: 88, wide: 4, high: 5, wall: "haze" },
+  // With a step at each side.
+  { x: 69, wide: 4, wall: "haze", rows: [".##.", ".##.", ...Array(5).fill("####")] },
+  // Two needles on one roof.
+  { x: 74, wide: 3, wall: "haze", rows: ["#.#", "#.#", ...Array(7).fill("###")] },
+  // Cut off at a slant.
+  { x: 77, wide: 4, wall: "haze", rows: ["#...", "##..", "###.", ...Array(6).fill("####")] },
+  { x: 84, wide: 4, wall: "haze", rows: ["..##", ...Array(7).fill("####")] },
+  { x: 88, wide: 4, wall: "haze", rows: [".#..", ".##.", ...Array(4).fill("####")] },
   // The pyramid.
   {
     x: 66,
@@ -53,14 +56,24 @@ export const TOWERS = [
   { x: 80, wide: 4, wall: "glass", lit: "crown", rows: [".##.", ...Array(12).fill("####")] },
   // The one with a spire.
   { x: 85, wide: 2, wall: "steel", rows: ["#.", "#.", ...Array(9).fill("##")] },
-  { x: 88, wide: 2, high: 8, wall: "cream" },
-  { x: 64, wide: 2, high: 7, wall: "cream" },
+  // An old one that gets narrower in steps, with a pole on it.
+  { x: 88, wide: 3, wall: "cream", rows: [".#.", ".#.", ".#.", "##.", "##.", ...Array(4).fill("###")] },
+  // The white column on the hill by the water.
+  { x: 62, wide: 2, wall: "white", lit: "crown", high: 9 },
+  { x: 64, wide: 2, wall: "cream", rows: ["#.", ...Array(5).fill("##")] },
   { x: 73, wide: 2, high: 6, wall: "rose" },
-  { x: 78, wide: 2, high: 5, wall: "cream" },
   { x: 83, wide: 2, high: 5, wall: "rose" },
-  { x: 90, wide: 2, high: 5, wall: "glass" },
+  { x: 90, wide: 2, high: 4, wall: "glass" },
   { x: 71, wide: 2, high: 4, wall: "blue" },
   { x: 87, wide: 1, high: 4, wall: "white" },
+  // The long hall on the water with its clock tower.
+  {
+    x: 75,
+    wide: 8,
+    wall: "white",
+    lit: "crown",
+    rows: [...Array(3).fill("...#...."), ...Array(4).fill("...##..."), ...Array(2).fill("########")],
+  },
 ];
 export const WALLS = {
   haze: "#a9b4c0",

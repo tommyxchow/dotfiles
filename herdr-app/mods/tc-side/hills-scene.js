@@ -1,6 +1,6 @@
 // Draws the hills at the sidebar's bottom (hills-strip.js), and nothing else does. From
 // the back to the front there's the sky, the sea with a far city on it and the coast's hills running down to it, a dark ridge with firs, the fog
-// that spills over it, bare hills with oaks and a highway along the far one, and the ground whoever is at work stands on. What makes it the Bay is
+// that spills over it, bare hills with trees and a highway along the far one, and the ground whoever is at work stands on. What makes it the Bay is
 // all in hills-bay.js: the colors by the hour and the season, and how everything lies. Each thing that shipped today is an oak on the hills.
 //
 // Each shape is a list of runs of cells of 2px, so its edges are steps, and all of one color is one path. They're worked out once for a
@@ -42,7 +42,7 @@ import {
   tintAt,
 } from "./hills-city.js";
 import { STARS, isLive, livelierAt, livesIn } from "./hills-alive.js";
-import { drives, sails, trafficAt } from "./hills-road.js";
+import { drives, paintsAt, sails, trafficAt } from "./hills-road.js";
 import { STEP } from "./hills-moves.js";
 import { fireworks, fireworksAt } from "./shared/fireworks.js";
 import { landOn } from "./shared/holidays.js";
@@ -54,7 +54,7 @@ import { chance, isTree, seasonOf } from "./hills-day.js";
 export const CELL = 2; // In px.
 export const HIGH = 84;
 const LIGHTS = ["#ffd36b", "#ff7a5c", "#8fd0ff"]; // On the fir.
-const MOST_OAKS = 60; // More than that would hide the hills, and the card has the count in words.
+const MOST_TREES = 60; // More than that would hide the hills, and the card has the count in words.
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
 /** @type {(all: number[]) => Color} */
@@ -160,10 +160,37 @@ const rounded = (from, to, foot, round) => [
   [to, foot],
 ];
 
-function oaks(list, body, light, trunk) {
-  for (const [x, y, size, seed] of list) {
+// Most are oaks. Now and then one is a cypress, flat and blown toward the land by the wind off the sea, and one a tall redwood, on the side by the sea
+// with nothing beside it (`isClear`): where the fog drifts one that tall would stand in its way, and in a clump its top looks like a chimney.
+const kindOf = (seed, isClear) =>
+  isClear && chance(seed, 76) < 0.5 ? "redwood" : chance(seed, 77) < 0.7 ? "oak" : "cypress";
+function grow(list, body, light, trunk, isClear) {
+  for (const [i, [x, y, size, seed]] of list.entries()) {
     const wide = Math.round(3 * size + 2 * size * chance(seed, 1)),
-      high = Math.max(3, Math.round(wide * 0.62));
+      high = Math.max(3, Math.round(wide * 0.62)),
+      kind = kindOf(seed, isClear(x, i));
+    if (kind === "redwood") {
+      const tall = Math.round(4 * size + 2 + 2 * chance(seed, 79));
+      trunk.put(x, y - 1, 1, 2);
+      for (let row = 0; row < tall; row++) {
+        const half = Math.round((1 - row / tall) * size * 1.05 - (row % 3 === 2 ? 0.7 : 0));
+        body.put(x - Math.max(0, half), y + 1 + row, 2 * Math.max(0, half) + 1);
+        if (half > 0 && row % 3 === 1) light.put(x, y + 1 + row, half + 1);
+      }
+      continue;
+    }
+    if (kind === "cypress") {
+      const stem = Math.max(2, Math.round(size));
+      for (let row = -1; row < stem; row++) trunk.put(x + Math.round(row / 2), y + row, 1);
+      // As three flat layers, the middle one the widest.
+      for (const [row, share] of [0.72, 1.1, 0.66].entries()) {
+        const across = Math.max(2, Math.round(share * wide)),
+          at = x + Math.round(stem / 2) - Math.round(across * (0.36 + 0.06 * row));
+        body.put(at, y + stem + row, across);
+        if (row) light.put(at + 1, y + stem + row, Math.max(1, Math.round(across * 0.55)));
+      }
+      continue;
+    }
     trunk.put(x, y - 1, Math.max(1, Math.round(size / 2)), 2);
     for (let row = 0; row < high; row++) {
       const up = (row + 0.5) / high,
@@ -174,14 +201,14 @@ function oaks(list, body, light, trunk) {
     }
   }
 }
-// The oaks there are: those that are always there (OAKS), and one more for each thing that shipped, each day's in the same places, so one more
+// The trees there are: those that are always there (OAKS), and one more for each thing that shipped, each day's in the same places, so one more
 // moves none of the others.
-export const oaksFor = (shipped, wide) => {
+export const treesFor = (shipped, wide) => {
   const half = wide / 2 - 4,
     home = homeIn(wide) + (HOUSE + TREE) / 2;
   return [
     ...OAKS,
-    ...Array.from({ length: Math.min(MOST_OAKS, shipped) }, (_, i) => {
+    ...Array.from({ length: Math.min(MOST_TREES, shipped) }, (_, i) => {
       const land = i % 3 === 1 ? "domes" : "front",
         // Where the sea begins, and on the near hill none stands by the house and its fir.
         to = Math.min(half, SHORE[land] - asideIn(wide)),
@@ -522,7 +549,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
           }
       });
   };
-  const grown = oaksFor(shipped, wide),
+  const grown = treesFor(shipped, wide),
     // Where the highway lies until it goes over the far hill, as [x, y, high] for each lane. Every edge is rounded by itself, so it narrows evenly.
     lanes = [
       { goes: 1, at: [] }, // The near one leads away.
@@ -538,7 +565,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       if (y < Math.round(domes(on - aside))) lanes[i].at.push([on - aside, y, high]);
     }
   }
-  // Its far edge, since the oaks of the far hill stand behind it.
+  // Its far edge, since the trees of the far hill stand behind it.
   const behind = new Map(lanes.flatMap(({ at }) => at.map(([x, y, high]) => [x, y + high])));
   const leaves = [],
     grass = [];
@@ -568,7 +595,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     yield;
     turf(top, away, name === "front" ? 7 : 3, name === "front" ? 20 : 12, name === "front" ? ground : () => 0);
     yield;
-    shore(top); // Before its oaks, which stand on it.
+    shore(top); // Before its trees, which stand on it.
     yield;
     const [body, bright, trunk] = [cells(), cells(), cells()],
       theirs = grown
@@ -593,7 +620,13 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       away,
     );
     yield;
-    oaks(theirs, body, bright, trunk);
+    grow(
+      theirs,
+      body,
+      bright,
+      trunk,
+      (x, i) => x > FOG_TO - aside && theirs.slice(0, i).every(([at]) => Math.abs(at - x) > 7), // Only those before it, so none changes as another is planted.
+    );
     for (const [its, fill] of [
       [trunk, seen("#5a4636", away, false)],
       [body, seen(season.oak, away, false)],
@@ -852,7 +885,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     moving = round
       ? []
       : [
-          ...drives({ lanes: road, many: trafficAt(now), lamps, faint: clear }),
+          ...drives({ lanes: road, many: trafficAt(now), nth: paintsAt(now), lamps, faint: clear }),
           ...(isAlive
             ? sails({
                 from,
@@ -974,8 +1007,8 @@ const SLICE_MS = 5,
 // The hills for `how` (`madeOf`), or null while they're being made. `ready(cx)` is called once they are.
 export function scene(kept, how, cx, ready) {
   const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
-    lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round, still]),
-    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now)])}`,
+    lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_TREES, shipped), round, still]),
+    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${paintsAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now)])}`,
     has = kept.get(key);
   if (has?.its) return has.its;
   if (checking()) return null; // Herdr's check warns of any timer it leaves behind.
