@@ -58,8 +58,8 @@ export const GLINTS = { swims: { x: 18, down: 3 }, shore: { x: 32, down: 3 } };
 // Whether what ends at `x` in the first row is over San Francisco, whose lights are too much to read a word on.
 export const isOverCity = (x, room) => x > room - CELL * CITY;
 // The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its ridge's foot is.
-// `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
-export function land(t, rows, steps, { room, tall, shades = [], now = Date.now() }) {
+// With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { x, feet } of whoever stands on it.
+export function land(t, rows, steps, { room, tall, shades = [], open = false, now = Date.now() }) {
   const dark = isDark(t),
     lights = lightsOf(t, now),
     first = rows[0].foot;
@@ -90,8 +90,8 @@ export function land(t, rows, steps, { room, tall, shades = [], now = Date.now()
   const over = first - CELL * VIEW.up;
   return [
     // It's behind the first ridge, and ends before the ground there is see-through.
-    piece("crew-view", 0, first - STANDS).children(drawn("view", 0, over, VIEW)),
-    ...(over < 0
+    piece("crew-view", 0, first - STANDS).children(drawn(open ? "hills" : "view", 0, over, VIEW)),
+    ...(over < 0 && !open
       ? [
           piece("crew-view-top", 0, SOFT).child(
             solid(box(0, 0, room, SOFT, 0), down(t.background, at(t.background, 0))),

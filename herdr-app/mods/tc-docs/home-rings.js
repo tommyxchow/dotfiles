@@ -52,6 +52,7 @@ export class HomeRings {
     this.at = null; // Where the page is, as { top, gap, height, from() }.
     this.aimAt = null; // How far down the page the request it goes to is, at the last look, or null while that can't be told.
     this.follow = null;
+    this.hills = null; // How far over the agents' end the foot of their hills is.
   }
   // The rings of a part that isn't laid line by line: `make` gives them, each { key, x, y, px } from its corner, with `px` across where one isn't a
   // mark's own size. With `high` on them, how tall the rows they were worked out by come to.
@@ -201,6 +202,11 @@ export class HomeRings {
       over = parts.slice(0, parts.indexOf(name) + 1).map((part) => this.tall.get(part));
     if (!over.length || over.includes(undefined)) return null;
     return top - from() + over.reduce((sum, tall) => sum + tall + gap, -gap);
+  }
+  // How far the foot of the hills behind the agents is from the window's top, or null while there are none.
+  foot() {
+    const end = this.hills === null || !this.at?.parts.includes("agents") ? null : this.endOf("agents");
+    return end === null ? null : end - this.hills;
   }
   // Where each thing a part laid starts, by its id, and its end: how far that is from the window's top edge, under nought once it's gone past it.
   // Null while that can't be told.

@@ -174,6 +174,8 @@ test("the hills are there from the first draw, and no name comes before them", a
   assert.equal(fadeOf(page, "land-steps"), 0, "its pictures are still being read");
   assert.equal(page.at("agent-line"), null);
   assert.doesNotMatch(text(page.draw()), /No agents running/);
+  const foot = page.it.rings.hills;
+  assert.ok(foot > 0, "so the sky is behind them from the start too");
   advance();
   assert.equal(fadeOf(page, "land-steps"), 1);
   const { [WORK]: known } = shared(CLEAR, work([agent("Nav", "working")])).shared;

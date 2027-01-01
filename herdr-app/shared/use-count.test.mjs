@@ -445,8 +445,8 @@ test("each button made with an id in the code has a name", async () => {
   const { DOWN, PANELS, PARTS, partOf } = await loadMod("../shared/part-names.js"),
     made =
       /\b(?:[a-z]*Button|quiet|button|Button\.new|v_virtual_list|this\.cell)\(\s*(?:t,\s*)?(["`])([a-z][a-z0-9-]*(?:\$\{[^}]*\}[a-z0-9-]*)*)\1/g,
-    // The first four get the start of their id elsewhere, one is a view, and the diff's lines hear a press by where it is.
-    apart = ["edit", "remove", "files", "changes", "sheet-agents-top-now", "changes-diff"],
+    // The first four get the start of their id elsewhere, one is a view, the diff's lines hear a press by where it is, and nobody presses the sky.
+    apart = ["edit", "remove", "files", "changes", "sheet-agents-top-now", "changes-diff", "home-sky-row"],
     nameless = [];
   for (const file of globSync("{mods/tc-*,shared}/*.js", { cwd: new URL("..", import.meta.url) })) {
     const own = /mods[\\/](tc-[a-z]+)/.exec(file)?.[1],

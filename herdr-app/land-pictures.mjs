@@ -4,6 +4,7 @@
 //
 //   land-view-<light>.png    what's far off behind the first row: the sky, which goes into the page at its top, a ridge with firs, fog, and at its right end the bay with San Francisco
 //                            beyond it, as hills-city.js has it for the sidebar too.
+//   land-hills-<light>.png   the same without the sky, for Home, where one sky is behind the whole page (home-sky.js).
 //   land-ridge-<light>.png   the ridge a row stands on, with mist and trees behind it, and the ground under it, where the names are, solid down
 //                            to the next one.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
@@ -117,7 +118,8 @@ function lightOf(name, calms = 1) {
 }
 const { grass, dry, oak } = SEASONS.spring;
 
-function viewOf(name, sky) {
+// Without a `sky` it has none of its own, nor stars or a moon, for the sky of the whole page to stand behind it.
+function viewOf(name, sky = null) {
   const { hour, dark, seen: seenAt, seenIn, of: ofAt, ...light } = lightOf(name),
     its = canvas(view.up, 0),
     { put } = its,
@@ -127,7 +129,7 @@ function viewOf(name, sky) {
   const fill = (top, color, foot = 0) => {
     for (let x = 0; x < WIDE; x++) for (let y = foot; y < Math.round(top(WIDE - 1 - x)); y++) put(x, y, color(x, y));
   };
-  if (hour === "night") {
+  if (sky && hour === "night") {
     for (let i = 0; i < 90; i++) {
       const y = 45 + chance(i, 6) * (view.up - 49); // Over the names of the steps, where one looks like a dash.
       const x = chance(i, 5) * WIDE;
@@ -365,6 +367,7 @@ export const landPictures = (skyOf) =>
       name: `land-view-${name}.png`,
       its: viewOf(name, skyOf(name, { width: LAND_PICTURES.wide, height: CELL * view.up })),
     },
+    { name: `land-hills-${name}.png`, its: viewOf(name) },
     { name: `land-ridge-${name}.png`, its: ridgeOf(name) },
     ...Object.keys(PONDS).map((which) => ({ name: `pond-${which}-${name}.png`, its: pondOf(name, which) })),
   ]);

@@ -72,7 +72,7 @@ import { keeps } from "./keeps.js";
 import { hasRoom } from "./shared/lists.js";
 import { textPx } from "./shared/lines.js";
 import { isPutAway } from "./shared/request-do.js";
-import { LINE_HIGH, LINE_TALL, ROW, TEXT, textStyle, headlineLine } from "./shared/look.js";
+import { LINE_HIGH, LINE_TALL, ROW, TEXT, headlineLine, onLane, textStyle } from "./shared/look.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -97,6 +97,7 @@ import {
 import { Round, RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
+import { homeSky } from "./home-sky.js";
 import { scrollAnchor } from "./shared/page.js";
 import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { HEAD as HEAD_TALL, MELTS } from "./shared/page-edge.js";
@@ -985,7 +986,7 @@ export class HomePage {
     const own = OWN.get(part);
     if (!own)
       return APART.get(part)(view)
-        ? this.views.row(t, this.viewId(id), (t) => this.apart(t, view, part, cx), {
+        ? this.views.row(t, this.viewId(id), (t) => this.apart(onLane(t), view, part, cx), {
             news: newsOf(part, view, this.minute),
           })
         : null;
@@ -999,12 +1000,14 @@ export class HomePage {
       only(),
     ].join(" ");
     if (this.parts.get(id)?.look !== look) this.parts.set(id, { look, any: own.any(view) });
-    return this.parts.get(id).any ? this.views.row(t, id, (t) => part(t, this.within(t, view), cx), { look }) : null;
+    return this.parts.get(id).any
+      ? this.views.row(t, id, (t) => part(onLane(t), this.within(t, view), cx), { look })
+      : null;
   }
 
   listed(t, view, part, id) {
     const draw = part(view);
-    return draw && this.views.row(t, id, (t) => draw(t, this.within(t, view)));
+    return draw && this.views.row(t, id, (t) => draw(onLane(t), this.within(t, view)));
   }
 
   // One of APART, in the page until its own view is made and in that from then on, with what moves in it kept there.
@@ -1653,6 +1656,22 @@ export class HomePage {
       .text_size(TEXT)
       .line_height(LINE_TALL)
       .text_color(t.foreground)
+      .children(
+        id === HOME
+          ? [
+              homeSky(t, {
+                width,
+                split,
+                words: [
+                  [at.left, at.left + at.main],
+                  ...(split ? [[split + at.gap / 2, split + at.gap / 2 + at.side]] : []),
+                ],
+                foot: () => this.rings.foot(),
+                now,
+              }),
+            ]
+          : [],
+      )
       .child(
         this.rest
           .on(div().id(`page-${id}`))

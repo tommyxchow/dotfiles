@@ -505,6 +505,7 @@ export function bareLand(t, view, room, was) {
       : laidIn(standsAt([]), inside, lineOf()),
     over = above(short),
     tall = over + line.tall + EDGE;
+  hillsEnd(view, line, { over, tall });
   return {
     tall,
     el: div()
@@ -531,6 +532,10 @@ const stepsOn = (t, view, line, inside) =>
   fadesIn(div().id("land-steps").absolute().inset_0(), view.firstLand?.steps).children(
     line.titles.map((step) => title(t, step, inside, line.titles[0].y)),
   );
+// Where the hills end on the page, for the sky behind them (home-sky.js).
+function hillsEnd(view, line, { over, tall }) {
+  if (view.rings) view.rings.hills = tall - (over + line.rows[0] + lineOf().top + TALL - FEET + GRASS);
+}
 // `shades` are of whoever stands on it.
 const groundOf = (t, view, room, line, { over, tall, shades = [] }) => {
   const row = lineOf();
@@ -543,7 +548,7 @@ const groundOf = (t, view, room, line, { over, tall, shades = [] }) => {
       w: x + w < room - 2 * AGENT_X ? w : w + 8, // The water at the end goes on toward the land's edge.
       row: line.rows.indexOf(y + TITLE),
     })),
-    { room, tall, shades },
+    { room, tall, shades, open: true },
   );
 };
 
@@ -671,6 +676,7 @@ export function hqCard(t, view, room, doing) {
               ),
           ),
       ];
+  hillsEnd(view, line, { over, tall });
   const isBare = Boolean(view.firstLand) && !view.firstLand.crew.shows; // No shadow, and no light on water, before who it belongs to.
   // A different layout gets its own land and places. Walking between them crosses names over one another.
   // Each pond is where its animal goes, and doesn't walk along.
