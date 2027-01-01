@@ -62,5 +62,24 @@ job 0 "check in again" "hc that doesn't answer leaves the deadline" 2 </dev/null
 terminal="" job 0 "check in again" "so does a session outside Herdr" 2 </dev/null
 echo "$tests" | job 64 "usage:" "a deadline that is no number is refused" soon
 
+# --line: what a log says, instead of a sleep loop around grep.
+# line <exit code> <words it says> <what the case shows> <arguments>
+line() {
+  local code=$1 words=$2 shows=$3 said got
+  shift 3
+  said=$(bash "$cmd" --line "$@" 2>&1)
+  got=$?
+  [ "$got" = "$code" ] && [[ $said == *"$words"* ]] || { echo "FAIL  $shows: exited $got and said: $said"; failed=1; }
+}
+log="$tmp/a log.txt"
+(sleep 2; printf 'one\ntwo\n-- 3 passed\n' >"$log") &
+line 0 "-- 3 passed" "a line that comes later ends the wait, also in a file that wasn't there, and the log's end is shown" "-- 3 passed|FAIL" "$log" 60
+line 1 "not there after 1s" "at the deadline it says so" "four" "$log" 1
+(exit 0) & ended=$!; wait "$ended"
+line 2 "ended after" "a program that ended without it stops the wait" "four" "$log" 60 "$ended"
+line 0 "there after" "one that wrote it and then ended counts as there" "two" "$log" 60 "$ended"
+line 64 "usage:" "a text with no file is refused" "two"
+line 64 "" "a pattern grep can't read is refused at once" "a(" "$log" 60
+
 [ "$failed" = 0 ] && echo "wait-for: all cases pass"
 exit "$failed"
