@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { timesIn, workKind } from "../plugins/tc/skills/hq/job-times.mjs";
 import { kindOf } from "../herdr-app/shared/schedule.js";
+import { jobRows } from "./model-jobs.mjs";
 
 const minute = 60_000;
 function* records(lines) {
@@ -66,7 +67,7 @@ export function history(home, ci = []) {
   const state = join(home, ".local/state"),
     hq = join(state, "hq");
   const sessions = new Map();
-  for (const { session, kind, project, min, reviews } of records(fileLines(join(hq, "model-jobs.jsonl")))) {
+  for (const { session, kind, project, min, reviews } of jobRows(fileLines(join(hq, "model-jobs.jsonl")))) {
     if (session) sessions.set(session, { work: workKind(kind), project, min, reviews: reviews?.length ?? null });
   }
   const activity = join(state, "activity");

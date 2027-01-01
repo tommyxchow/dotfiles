@@ -244,17 +244,23 @@ gone_quiet() {
 closes="$HOME/.local/state/hq/closes"
 closes_told="$HOME/.local/state/hq/closes-told"
 new_closes() {
-  local file name first told="" now=""
+  local file name first lock here told="" now=""
   { IFS= read -r -d '' told <"$closes_told"; } 2>/dev/null
   for file in "$closes"/*.md; do
     [ -s "$file" ] || continue
     name=${file##*/}
     name=${name%.md}
-    # Give save-close.sh its ten seconds to mark a waiting note or join the
-    # reply under the worker's name. A copy left by a kill is news after that.
+    # The pending copy appears before the writer takes its lock. After
+    # that grace period a slow writer can still be joining the reply.
     if [[ $name =~ -pending-([0-9]{10})[0-9]{3}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; then
       now=${now:-${EPOCHSECONDS:-$(date +%s)}}
       (( now - 10#${BASH_REMATCH[1]} < 10 )) && continue
+      lock="$closes/.${name%-pending-*}.lock"
+      if [ -e "$lock" ]; then
+        here=$(cd "$(dirname "$0")" && pwd -P) || continue
+        node "$here/../../../../herdr-app/mods/tc-side/owner-lock.mjs" check "$lock" || continue
+      fi
+      [ -s "$file" ] || continue # Joined while we checked.
     fi
     if [ ! "$file" -nt "$closes_told" ]; then case $'\n'"$told" in *$'\n'"$name"$'\n'*) continue ;; esac; fi
     first=""

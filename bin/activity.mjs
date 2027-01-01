@@ -185,6 +185,7 @@ import {
 } from "../herdr-app/shared/day-told.js";
 import { hoursTold } from "../herdr-app/shared/day-hours.js";
 import { tookIn } from "../herdr-app/shared/plan-order.js";
+import { jobRows } from "./model-jobs.mjs";
 import { aheadOf, comingOf, scheduleIn, workOf } from "../herdr-app/shared/schedule.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
 import {
@@ -2015,7 +2016,11 @@ function factsNow(now) {
     work =
       planned &&
       workOf(planned, {
-        took: tookIn(ifThere(() => fs.readFileSync(stateDir("hq", "model-jobs.jsonl"), "utf8"), "")),
+        took: tookIn(
+          jobRows(ifThere(() => fs.readFileSync(stateDir("hq", "model-jobs.jsonl"), "utf8"), ""))
+            .map((job) => JSON.stringify(job))
+            .join("\n"),
+        ),
         away: isHq("autopilot"),
         held: isHq("holding"),
       }),

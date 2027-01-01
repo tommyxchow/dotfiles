@@ -1,5 +1,6 @@
-// `token-spend jobs`: what each finished worker of HQ's was, cost and came to, a line each in
-// ~/.local/state/hq/model-jobs.jsonl. docs/models.md judges the model table by it, and the Analytics page counts it.
+// `token-spend jobs`: append Claude worker results to ~/.local/state/hq/model-jobs.jsonl.
+// A later `correction` replaces the same session when read. `pending: true` means still working.
+// `token-spend trial` joins these with the local evidence described in docs/models.md.
 //
 //   token-spend jobs add <session-id...>     as finished-workers.sh does for each worker it ends
 //   token-spend jobs since <YYYY-MM-DD>      every worker started since that day, again too
@@ -8,10 +9,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileLines, listTranscripts } from "../plugins/tc/skills/hq/transcripts.mjs";
-import { hold, replaceFile } from "./replace-file.mjs";
+import { hold } from "./replace-file.mjs";
 import { BRIEF, UNITS_PER_DOLLAR, localDay, priceKey, report } from "./token-spend.mjs";
 
+const IDLE_MS = 2 * 60 * 60 * 1000;
 const short = (text, most) => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > most ? `${line.slice(0, most - 1)}…` : line;
@@ -23,6 +26,7 @@ const textOf = (content) =>
         .filter(({ type }) => type === "text")
         .map(({ text }) => text)
         .join("\n");
+const completed = (message) => message.stop_reason === undefined || message.stop_reason === "end_turn";
 
 function* entriesOf(file) {
   for (const line of fileLines(file)) {
@@ -43,15 +47,27 @@ export function foundIn(reviewText) {
   return count < 0 ? null : count;
 }
 
-// One for each report it handed back, since a reviewer can be sent back for a second look.
-function reviewsIn(file) {
+export function isReviewer(file) {
   let kind;
   try {
     kind = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")).agentType;
   } catch {
-    return [];
+    return false;
   }
-  if (!/^(tc:)?reviewer/.test(kind ?? "")) return [];
+  if (/^(tc:)?reviewer/.test(kind ?? "")) return true;
+  if (kind === "general-purpose") {
+    for (const entry of entriesOf(file)) {
+      if (entry.type !== "user" || entry.isMeta) continue;
+      const prompt = textOf(entry.message?.content).slice(0, 300);
+      return /\bfinal task review\b|^read-only comparison of (?:rules|instruction)/i.test(prompt);
+    }
+  }
+  return false;
+}
+
+// One for each report it handed back, since a reviewer can be sent back for a second look.
+function reviewsIn(file) {
+  if (!isReviewer(file)) return [];
   const handed = [];
   let at = 0,
     model = null,
@@ -60,12 +76,12 @@ function reviewsIn(file) {
     if (type !== "assistant") continue;
     at = Date.parse(timestamp);
     model = priceKey(message?.model) ?? model;
-    said = textOf(message?.content) || said;
+    said = completed(message) ? textOf(message.content) || said : "";
     for (const { name, input } of message?.content ?? [])
       if (name === "SubagentHandback") handed.push({ at, by: model, found: foundIn(input?.message ?? "") });
   }
   // One with no such tool ends on its report.
-  return handed.length ? handed : [{ at, by: model, found: foundIn(said) }];
+  return handed.length || !said ? handed : [{ at, by: model, found: foundIn(said) }];
 }
 
 // HQ often opens with who the worker is, where it works and on which model, which says nothing of the job.
@@ -91,7 +107,9 @@ export function jobOf(id, files) {
     effort = null,
     began = 0,
     ended = 0,
-    closed = false;
+    closed = false,
+    working = false,
+    finished = false;
   const models = [],
     after = [];
   for (const entry of entriesOf(main.file)) {
@@ -104,6 +122,8 @@ export function jobOf(id, files) {
       effort = entry.effort ?? effort;
       ended = Date.parse(entry.timestamp);
       closed ||= /^\W*Checks:/m.test(textOf(message.content));
+      working = message.stop_reason === "tool_use";
+      finished = closed && completed(message);
       continue;
     }
     const queued = attachment?.type === "queued_command";
@@ -111,6 +131,7 @@ export function jobOf(id, files) {
     const origin = (entry.origin ?? attachment?.origin)?.kind,
       text = textOf(queued ? attachment.prompt : message?.content);
     if (!text || (origin !== "human" && origin !== "peer")) continue;
+    finished = false;
     if (brief === null) {
       if (!text.includes(BRIEF)) return null;
       brief = text;
@@ -147,48 +168,88 @@ export function jobOf(id, files) {
     // What it was told after its first full close. Whether that was a redo or new work is for whoever reads it.
     after,
     began,
+    ended,
+    working,
+    finished,
   };
 }
 
-function linesIn(file) {
+function textIn(file) {
   try {
-    return fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
+    return fs.readFileSync(file, "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") return [];
+    if (error.code === "ENOENT") return "";
     throw error;
   }
 }
-const sessionOf = (line) => {
-  try {
-    return JSON.parse(line).session;
-  } catch {}
-};
-
-// A worker that went on after its line was written has it replaced. Nothing else in the file changes.
-export function save(file, jobs) {
-  const fresh = new Set(jobs.map(({ session }) => session)),
-    kept = linesIn(file).filter((line) => !fresh.has(sessionOf(line)));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const next = `${file}.${process.pid}`;
-  fs.writeFileSync(next, `${[...kept, ...jobs.map((job) => JSON.stringify(job))].join("\n")}\n`);
-  replaceFile(next, file);
+// Keep the original position for estimates based on the last few jobs.
+// Handwritten entries predate session IDs and must stay separate.
+export function jobRows(text, includePending = false) {
+  const rows = new Map();
+  for (const line of typeof text === "string" ? text.split("\n") : text) {
+    if (!line) continue;
+    try {
+      const entry = JSON.parse(line);
+      const job = entry.correction ?? entry;
+      if (job && typeof job === "object") rows.set(job.session || Symbol(), job);
+    } catch {} // A writer may still be appending the last line.
+  }
+  return [...rows.values()].filter((job) => includePending || !job.pending);
 }
 
-export function collect({ projectsDir, ids = null, since = 0, now = Date.now() }) {
+// Older readers skip the envelope: no top-level model, session or minutes to count twice.
+export function save(file, jobs) {
+  const text = textIn(file);
+  const old = new Map(jobRows(text, true).map((job) => [job.session, job]));
+  const lines = [];
+  for (const job of jobs) {
+    const previous = old.get(job.session);
+    if (job.pending && (!previous || previous.pending || previous.min >= job.min)) continue;
+    // Resumed chats share response IDs. A sweep and a single-job read can
+    // assign their cost differently without any new work having happened.
+    if (
+      previous &&
+      (previous.min > job.min || isDeepStrictEqual(previous, { ...job, dollars: previous.dollars ?? job.dollars }))
+    )
+      continue;
+    lines.push(JSON.stringify(previous ? { correction: job } : job));
+  }
+  if (lines.length) {
+    const separator = text && !text.endsWith("\n") ? "\n" : "";
+    fs.appendFileSync(file, `${separator}${lines.join("\n")}\n`);
+  }
+  return lines.length;
+}
+
+export function collect({ projectsDir, ids = null, since = 0, now = Date.now(), pending = [] }) {
   const chats = new Map();
   for (const file of listTranscripts(projectsDir, since)) {
     if (ids && !ids.has(file.id)) continue;
     chats.set(file.id, [...(chats.get(file.id) ?? []), file]);
   }
-  const jobs = [...chats].map(([id, files]) => jobOf(id, files)).filter((job) => job && job.began >= since);
+  // Only `add` has HQ's signal that the worker ended. A date sweep can catch a
+  // worker between two tools, or working again after its first close. A
+  // worker stopped mid-tool may never close, so use its last answer after two hours.
+  const jobs = [];
+  for (const [id, files] of chats) {
+    const job = jobOf(id, files);
+    if (!job || job.began < since) continue;
+    if (ids || job.finished || now - job.ended > IDLE_MS) jobs.push(job);
+    else if (job.working) pending.push({ session: id, pending: true, min: job.min });
+  }
   if (!jobs.length) return [];
   const first = Math.min(...jobs.map(({ began }) => began)),
     days = Math.ceil((now - first) / 86_400_000) + 1,
     spent = report({ projectsDir, days, now, ids: new Set(jobs.map(({ session }) => session)) }),
-    costs = new Map(spent.bySession.map(({ id, units }) => [id, Number((units / UNITS_PER_DOLLAR).toFixed(2))]));
+    costs = new Map(
+      spent.bySession.map(({ id, units, unpricedTokens }) => [
+        id,
+        unpricedTokens ? null : Number((units / UNITS_PER_DOLLAR).toFixed(2)),
+      ]),
+    );
   return jobs
     .sort((a, b) => a.began - b.began)
-    .map(({ began, ...job }) => ({ ...job, dollars: costs.get(job.session) ?? null }));
+    .map(({ began, ended, working, finished, ...job }) => ({ ...job, dollars: costs.get(job.session) ?? null }));
 }
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -200,19 +261,20 @@ export async function main([what, ...rest], { home = os.homedir(), now = Date.no
     console.error("usage: token-spend jobs add <session-id...> | jobs since <YYYY-MM-DD>");
     return 2;
   }
-  const jobs = collect({ projectsDir, now, ...(since ? { since } : { ids: new Set(rest) }) });
-  // Two sweeps can end workers at once, and each writes the whole file.
-  let free;
+  const pending = [];
+  const jobs = collect({ projectsDir, now, pending, ...(since ? { since } : { ids: new Set(rest) }) });
+  // Serialize the comparison and append across concurrent sweeps.
+  let free, written;
   for (const until = Date.now() + 20_000; !(free = hold(`${file}.lock`)); await pause(100)) {
     if (Date.now() < until) continue;
     console.error("token-spend jobs: another one has had the log for 20s, so nothing was written");
     return 1;
   }
   try {
-    if (jobs.length) save(file, jobs);
+    written = save(file, [...jobs, ...pending]);
   } finally {
     free();
   }
-  console.log(`${jobs.length} ${jobs.length === 1 ? "job" : "jobs"} written`);
+  console.log(`${written} ${written === 1 ? "job" : "jobs"} written`);
   return 0;
 }

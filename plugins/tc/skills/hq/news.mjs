@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { replaceFile } from "../../../../bin/replace-file.mjs";
+import { locked } from "../../../../herdr-app/mods/tc-side/owner-lock.mjs";
 import { clock } from "../../../../herdr-app/shared/format.js";
 
 // Claude Code shows 30,000 characters of a command and cuts the rest off. This leaves room for what else is printed.
@@ -73,10 +74,10 @@ export async function readCloses(folder, print, now = Date.now(), room = ALL) {
     room -= text.length;
   };
   for (const { name } of dated) {
-    const joins = PENDING.exec(name);
-    if (joins && now - Number(joins[1]) < JOINING_MS) continue;
-    const peek = textOf(path.join(folder, name)),
+    const joins = PENDING.exec(name),
       who = name.replace(PENDING, "").replace(/\.md$/, "");
+    if (joins && (now - Number(joins[1]) < JOINING_MS || locked(path.join(folder, `.${who}.lock`)))) continue;
+    const peek = textOf(path.join(folder, name));
     if (peek === null) continue;
     if (peek.startsWith(STILL_WAITS)) {
       await say(`${who} still works, so its note stays. It ends: ${peek.trim().slice(-200).replace(/\s+/g, " ")}\n`);
