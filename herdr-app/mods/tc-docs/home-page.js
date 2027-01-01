@@ -1244,7 +1244,7 @@ export class HomePage {
       away = elsewhere(stuck, agentProject);
     const head = (t) => {
       const mine = this.within(t, view); // Its presses draw the page, where its own `cx` would draw the heading alone.
-      const both = textPx("Agents", at.headline) + 24 + textPx(START, TEXT) + 20 + (any ? 24 + byProjectPx() : 0),
+      const both = textPx("Agents", at.headline) + 24 + (any ? byProjectPx() : textPx(START, TEXT) + 20),
         fits = both + 18 + textPx(stands, LEAD) <= room,
         beside = this.rest.keep("agents-beside", fits, room),
         line =
@@ -1267,8 +1267,7 @@ export class HomePage {
           .items_center()
           .gap(12)
           .flex_none()
-          .child(startButton(t))
-          .when(any, (el) => el.child(projectButton(t, mine).mr(-PROJECT_PAD))),
+          .child(any ? projectButton(t, mine).mr(-PROJECT_PAD) : startButton(t)),
         says = line ? [line] : [],
         across = () => h_flex().gap(24).items_center().justify_between();
       // Where the three don't fit on one line the words go under the other two, as wide as the page, and in a pane too narrow for those the switch is last.
@@ -1289,7 +1288,12 @@ export class HomePage {
               .gap(12)
               .items_start()
               .child(v_flex().gap(4).min_w(0).child(name).children(says))
-              .child(pick.flex_wrap().max_w(room).ml(-START_PAD));
+              .child(
+                pick
+                  .flex_wrap()
+                  .max_w(room)
+                  .ml(any ? -PROJECT_PAD : -START_PAD),
+              );
     };
     const draw = (part) => {
       const el = this.part(t, under, part, cx);

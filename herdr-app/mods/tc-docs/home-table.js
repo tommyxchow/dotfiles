@@ -115,11 +115,15 @@ export function columnsIn(room, docs = true) {
 // { id, down }, as it was left, or the longest at its step first.
 export function sortOf(text) {
   const [, id, way] = /^(\w+) (down|up)$/.exec(text ?? "") ?? [];
-  return COLUMNS.some((one) => one.id === id) ? { id, down: way === "down" } : { id: "time", down: true };
+  return COLUMNS.some((one) => one.id === id) ? { id, down: way === "down" } : { ...AT_REST };
 }
-// What a press on a heading makes of it: the other way round, or that column the way it's most use.
-export const pressed = (sort, id) =>
-  sort.id === id ? { id, down: !sort.down } : { id, down: Boolean(COLUMNS.find((one) => one.id === id).down) };
+const AT_REST = { id: "time", down: true };
+// What a press on a heading makes of it: that column the way it's most use, then the other way round, and a third goes back to how it was.
+export function pressed(sort, id) {
+  const first = Boolean(COLUMNS.find((one) => one.id === id).down);
+  if (sort.id !== id) return { id, down: first };
+  return sort.down === first ? { id, down: !first } : { ...AT_REST };
+}
 // What needs you first, then by the column, with those that have nothing there last either way, and otherwise as they were.
 export function sorted(rows, { id, down }, now) {
   const { by } = COLUMNS.find((one) => one.id === id),

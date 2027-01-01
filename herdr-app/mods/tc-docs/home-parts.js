@@ -107,19 +107,20 @@ export function heading(t, id, name, many = null, more = null, says = null) {
         .text_color(t.dim)
         .child(typeof many === "number" ? figures(many, LEAD) : many),
   ].filter(Boolean);
-  // The name goes where "See all" does, since a page's own name is what's reached for first.
+  // The name itself opens all of it, and says so when the pointer rests on it. A link at the other end for the same lost (Tommy, 12/29).
   const lead = more
     ? lit(t, `${id}-name`, h_flex(), {})
         .h(ROW)
         .px(REACH)
         .ml(-REACH)
         .cursor_pointer()
+        .map(tipOn(t, `${id}-name`, more.says))
         .on_click((_e, cx) => {
           more.go(cx);
           cx.notify();
         })
     : h_flex();
-  // As wide as the highlights of its name and its link, which reach past the words, or the link would go under the pointer.
+  // As wide as the highlight of its name, which reaches past the words.
   const by = `${id}-heading`;
   return h_flex()
     .id(by)
@@ -135,25 +136,6 @@ export function heading(t, id, name, many = null, more = null, says = null) {
         .map((e) => (typeof many === "string" ? e.min_w(0) : e.flex_none()))
         .items_center()
         .children(words),
-    )
-    .when(Boolean(more), (e) =>
-      e.child(div().flex_1()).child(
-        lit(t, `${id}-more`, h_flex(), {})
-          .h(ROW)
-          .px(REACH)
-          .mr(-REACH)
-          .flex_none()
-          .items_center()
-          .cursor_pointer()
-          .text_size(TEXT)
-          .text_color(t.muted)
-          .hover((s) => s.text_color(t.foreground))
-          .on_click((_e, cx) => {
-            more.go(cx);
-            cx.notify();
-          })
-          .child(more.says),
-      ),
     );
 }
 // The rows of the table on Agents, those that need you first and then the rest, or with `grouped` by project, as [{ id, name, agents }]. While the

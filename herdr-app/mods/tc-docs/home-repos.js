@@ -336,7 +336,7 @@ const quietLine = (t, quiet, scope) =>
       div()
         .mr(GAP - 5)
         .text_color(t.dim)
-        .child("Quiet"),
+        .child("Nothing today"),
     )
     .children(
       quiet.map((one, i) => {

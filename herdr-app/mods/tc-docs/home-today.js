@@ -455,7 +455,7 @@ export function dayLine(view, now = Date.now()) {
   return (t) =>
     section(
       "day",
-      heading(t, "day", "Today", besideToday(view, head, now), { says: "Open", go }, head ? null : IN_IT),
+      heading(t, "day", "Today", besideToday(view, head, now), { says: "Open Today", go }, head ? null : IN_IT),
       ...(head ? [headed(t, head.title, view.at.main, go)] : []),
     );
 }

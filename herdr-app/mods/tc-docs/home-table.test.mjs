@@ -39,6 +39,8 @@ test("a heading sorts by its column the way it's most use, and pressed again the
     ],
   );
   assert.deepEqual(pressed(by, "shipped"), { id: "shipped", down: true });
+  assert.deepEqual(pressed(pressed(by, "name"), "name"), sortOf(null), "a third goes back to how it was");
+  assert.deepEqual(pressed({ id: "time", down: false }, "time"), sortOf(null));
 });
 
 test("how long is the step's own time where that's known, else since it came to a rest", () => {

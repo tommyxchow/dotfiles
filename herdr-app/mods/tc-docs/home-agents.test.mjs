@@ -1153,10 +1153,10 @@ test("one in the cloud that never said its step is only counted, and one of them
   find(page.draw(), "crew-cloud-asks").handlers.on_click({}, { ...page.cx, stop_propagation() {} });
   const after = findAll(find(page.draw(), "crew-cloud-asks"), (n) => text(n) === "Asks").at(-1);
   assert.equal(style(after, "text_color"), theme().needs_count, "opening it is no answer");
-  const slim = await home([agent("one")], { cloud: [inCloud("quiet", null)], width: 380 });
+  const slim = await home([agent("one")], { cloud: [inCloud("quiet", null)], width: 320 });
   assert.match(
     text(slim.at("agents-heading")),
-    /^AgentsSee all/,
+    /^Agents$/,
     "with no room for them the words go, not cut to a few letters",
   );
   const alone = await home([], { cloud: [inCloud("quiet", null)] });

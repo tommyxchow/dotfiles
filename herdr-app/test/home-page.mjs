@@ -329,9 +329,8 @@ test("Today stands over the side column as the day by its hours with a few numbe
       page.click(id);
       return JSON.stringify(request());
     };
-  assert.equal(text(page.at("section-today")), `TodayOpen12am6am6pmNow3live42mto ship${count}decided1new doc`);
-  assert.notEqual(style(page.at("today-more"), "opacity"), 0);
-  page.click("today-more");
+  assert.equal(text(page.at("section-today")), `Today12am6am6pmNow3live42mto ship${count}decided1new doc`);
+  page.click("today-name");
   assert.equal(request().path, TODAY_PATH);
   assert.match(text(page.at("home-side-0")), /^Today/, "over the rest of that column");
   assert.equal(page.at("section-day"), null, "there once");
@@ -344,11 +343,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
 
   const quiet = await at({ entries: [] });
   quiet.docs.dayLine = () => null;
-  assert.equal(
-    text(quiet.at("section-today")),
-    "TodayOpenWhat to try, what waits and what went live",
-    "no row of zeros",
-  );
+  assert.equal(text(quiet.at("section-today")), "TodayWhat to try, what waits and what went live", "no row of zeros");
   localStorage.setItem("today.pinned", "1");
   localStorage.setItem("tabs.kept", "[]");
   quiet.click("today-name");
@@ -443,19 +438,19 @@ test("Home says what Today is headed with, beside the chart or in a line of its 
 
   const narrow = await at(700, { title, name: null }),
     order = () => text(narrow.at("home-main"));
-  assert.equal(text(narrow.at("section-day")), `TodayOpen${title}`);
+  assert.equal(text(narrow.at("section-day")), `Today${title}`);
   assert.equal(narrow.at("section-today"), null);
   assert.ok(order().indexOf("needs you") < order().indexOf(title), "what needs you comes first");
   assert.equal(opens(narrow, "today-headline"), TODAY_PATH);
 
   const away = { title: "Tax is ready", name: "While you were away" };
-  assert.match(text((await at(1500, away)).at("section-today")), /^TodayWhile you were awayOpenTax is ready/);
-  assert.equal(text((await at(700, away)).at("section-day")), "TodayWhile you were awayOpenTax is ready");
+  assert.match(text((await at(1500, away)).at("section-today")), /^TodayWhile you were awayTax is ready/);
+  assert.equal(text((await at(700, away)).at("section-day")), "TodayWhile you were awayTax is ready");
 
   // On a day headed by a count the chart has that already, and a narrow page says it beside the heading.
   assert.equal((await at(1500, null)).at("today-headline"), null);
-  assert.equal(text((await at(700, null)).at("section-day")), "Today1 liveOpen");
-  assert.equal(text((await at(700, null, { entries: [] })).at("section-day")), "TodayOpen");
+  assert.equal(text((await at(700, null)).at("section-day")), "Today1 live");
+  assert.equal(text((await at(700, null, { entries: [] })).at("section-day")), "Today");
   assert.equal((await at(700, null, shared(asks([doc(1)]), work()))).at("section-day"), null, "with no doc to open");
   // The first line of a night can be longer than a headline.
   const long = "Tax is ready and so is everything else that was asked for ".repeat(6);
@@ -2304,7 +2299,7 @@ test("a failed push is there until one passes, and anything else that went wrong
     ...more,
   });
   const open = await mod({ ...shared(CLEAR, work()), entries: [fail("one"), fail("two", { fixed: Date.now() })] });
-  assert.match(text(open.at("section-wrong")), /^Went wrong1See allCI failed on one/);
+  assert.match(text(open.at("section-wrong")), /^Went wrong1CI failed on one/);
   assert.equal(open.at("wrong-failed-two"), null);
   const old = await mod({
     ...shared(CLEAR, work()),
@@ -2632,8 +2627,8 @@ test("how the agents stand goes under the page's name and its buttons where the 
       return findAll(page.draw(), (n) => /^Agents(?=.)/.test(text(n)) && /By project$/.test(text(n))).at(-1);
     };
   assert.match(text(await beside(1200)), /^Agents1 needs you.*By project$/);
-  assert.equal(text(await beside(480)), "AgentsStart an agentBy project", "so the words have the page's full width");
-  assert.match(text(await beside(300)), /^Agents1 needs you.*Start an agentBy project$/);
+  assert.equal(text(await beside(480)), "AgentsBy project", "so the words have the page's full width");
+  assert.equal(text(await beside(300)), "AgentsBy project", "with no room held for a button that isn't there");
 });
 
 test("Agents has every agent in a table, and the work no agent has under it", async () => {
@@ -3253,13 +3248,13 @@ test("Home opens Activity at one of today's five newest stories, or earlier work
     shown(),
     [0, 2, 3, 4, 5].map((i) => `activity-went-${i}`),
   );
-  for (const id of ["agents-more", "activity-more"]) {
+  for (const id of ["agents-name", "activity-name"]) {
     assert.ok(page.at(id), id);
     assert.notEqual(style(page.at(id), "opacity"), 0, id);
   }
   page.click("activity-went-2");
   assert.equal(request().activity.id, "went-2");
-  page.click("activity-more");
+  page.click("activity-name");
   assert.equal(page.docs.active, "activity");
   page.show("home");
   host.state.shared["tc.projects.only"] = "billing";
@@ -3268,7 +3263,7 @@ test("Home opens Activity at one of today's five newest stories, or earlier work
 
 test("an empty Agents section still opens Agents", async () => {
   const page = await mod(shared(CLEAR, work()));
-  page.click("agents-more");
+  page.click("agents-name");
   assert.equal(page.docs.active, "agents");
 });
 
@@ -3290,13 +3285,13 @@ test("the grid has a square a day up to today, and the last seven days' total be
     const section = page.at("section-commits"),
       squares = findAll(section, (n) => /^day-\d{4}-\d\d-\d\d$/.test(n.elementId ?? ""));
     assert.match(text(section), /^Commits1,211 in 7 days/);
-    assert.equal(text(page.at("commits-more")), "Analytics");
+    assert.ok(page.at("commits-name"));
     let onPage = 0;
     page.it.onPage = (press) => {
       onPage++;
       press(page.cx);
     };
-    page.click("commits-more");
+    page.click("commits-name");
     assert.equal(onPage, 1, "the link in the grid's own view tells the page to draw");
     assert.equal(page.docs.active, "analytics");
     assert.equal(squares.length, 16 * 7);
@@ -7418,6 +7413,7 @@ test("the table keeps Needs you first and adds the current step only where it fi
     assert.deepEqual(order(), ["Tax", "Cart", "Back", "Ask", "Again", "Nav"]);
     page.click("agents-sort-step");
     assert.deepEqual(order(), ["Ask", "Again", "Cart", "Back", "Tax", "Nav"]);
+    page.click("agents-sort-step"); // And back to how it was.
     page.docs.width = 390;
     assert.match(row("cart"), /Needs you$/);
   }
@@ -7487,13 +7483,13 @@ test("project totals on Agents include those pinned under Needs you, as on Home"
     );
   page.click("agents-by-project");
   assert.equal(text(page.at("hill-project-0")), "billing4");
-  page.click("agents-more");
+  page.click("agents-name");
   assert.equal(text(page.at("group-project-0")), "billing4");
   assert.equal(text(page.at("group-project-1")), "shop1");
   assert.equal(findAll(page.at("page-rows"), (el) => el.elementId === "work-a").length, 1);
 });
 
-test("By project carries through See all, with attention pinned and the chosen sort inside projects", async () => {
+test("By project carries through to Agents, with attention pinned and the chosen sort inside projects", async () => {
   const all = [
       agent("tax", "waiting"),
       agent("nav", "working"),
@@ -7504,7 +7500,7 @@ test("By project carries through See all, with attention pinned and the chosen s
     page = await mod(shared(CLEAR, work(all), projects(["billing", "shop"]))),
     order = () => findAll(page.at("page-rows"), (n) => /^work-\w+$/.test(n.elementId)).map((n) => n.elementId.slice(5));
   page.click("agents-by-project");
-  page.click("agents-more");
+  page.click("agents-name");
   assert.equal(page.docs.active, "agents");
   assert.deepEqual(order(), ["help", "tax", "export", "nav", "scratch"]);
   assert.match(text(page.at("page-rows")), /billing2/);
@@ -7654,7 +7650,7 @@ test("Where things stand shows the active filter on loud and quiet rows and clea
 test("a lane that's one project is that one, and the others have a line only for what's in none of their projects", async () => {
   const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } });
   assert.deepEqual(standingOn(lanes), { shown: ["shop", "billing", "Everyday"], quiet: ["Setup"] });
-  assert.match(text(lanes.at("section-repos")), /QuietSetup$/);
+  assert.match(text(lanes.at("section-repos")), /Nothing todaySetup$/);
   assert.equal(text(lanes.at("project-Everyday")), "Everyday1");
   lanes.click("project-Setup");
   assert.equal(host.state.shared["tc.projects.only"], "Setup");
@@ -8007,7 +8003,7 @@ test("a press in a section with a view of its own reaches the page", async () =>
   page.click("needs-more");
   await page.settle();
   assert.equal(cardsOf(page).length, many.length);
-  page.click("agents-more");
+  page.click("agents-name");
   await page.settle();
   assert.equal(page.docs.active, "agents");
 });

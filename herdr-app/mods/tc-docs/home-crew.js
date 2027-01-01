@@ -69,8 +69,8 @@ function doingOf(t, view, agent) {
         : saysOf(agent);
   return words ? { words, color: loud ? t.foreground : t.muted } : null;
 }
-// What the heading of the agents has beside those words: its name, See all, By project and the room between them.
-const BESIDE_REST = 262,
+// What the heading of the agents has beside those words: its name, By project and the room between them.
+const BESIDE_REST = 206,
   SAYS_LEAST = 100; // Enough for "1 in the back…", which its tooltip has whole.
 // Home's: everyone once, on the land of the steps, and the way to the page with all of them.
 export function agents(t, view) {
@@ -78,7 +78,7 @@ export function agents(t, view) {
     behind = running.alone.length,
     empty = !hq && !crew.line.length && !behind && !inCloud.length && view.needs && !view.needs.stale,
     rest = [behind && `${behind} in the background`, restSays(inCloud, crew.line)].filter(Boolean).join(", "),
-    // Cut to "1 more i…" it says nothing, and See all has them.
+    // Cut to "1 more i…" it says nothing, and the page has them.
     says = empty
       ? `No agents running${inOnly()}`
       : Math.min(drawnPx(rest, LEAD), SAYS_LEAST) <= at.main - BESIDE_REST
@@ -94,7 +94,10 @@ export function agents(t, view) {
       .items_center()
       .gap(12)
       .child(
-        heading(t, "agents", "Agents", says, { says: empty ? "Open" : "See all", go: (cx) => view.show("agents", cx) })
+        heading(t, "agents", "Agents", says, {
+          says: empty ? "Open Agents" : "See all",
+          go: (cx) => view.show("agents", cx),
+        })
           .flex_1()
           .min_w(0),
       )

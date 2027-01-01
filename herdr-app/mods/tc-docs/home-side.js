@@ -152,7 +152,7 @@ export function commits(t, view) {
       "commits",
       "Commits",
       !view.commits.current ? null : sum ? `${thousands(sum)} in 7 days` : "none in 7 days",
-      { says: "Analytics", go: (cx) => view.show("analytics", cx) },
+      { says: "Open Analytics", go: (cx) => view.show("analytics", cx) },
     ),
     div()
       .w(at.wide)

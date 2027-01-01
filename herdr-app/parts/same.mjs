@@ -253,8 +253,6 @@ export const SAME = [
     [
       ["Sidebar, Inbox", "home", "recommend-all"],
       ["Sidebar, Activity", "home", "activity-all"],
-      ["Home, Agents", "home", "agents-more"],
-      ["Home, Went wrong", "home", "wrong-more"],
     ],
   ],
   [
