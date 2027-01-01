@@ -1,7 +1,7 @@
 // Run: node --test herdr-app/shared/format.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clock, day, daysAgo, momentTip } from "./format.js";
+import { day, daysAgo, momentTip } from "./format.js";
 
 const at = (...when) => new Date(...when).getTime();
 

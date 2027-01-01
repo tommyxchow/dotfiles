@@ -200,8 +200,7 @@ function lineCount(content) {
 }
 
 // The spaces row shares about 16 columns with the branch and the PR badge, so
-// 12345 shows as "12K". The mods' own is in shared/format.js, and a test holds
-// the two to the same strings.
+// 12345 shows as "12K". The panels format counts in shared/format.js.
 export function compact(count) {
   if (count < 1000) return String(count);
   const [of, unit] = count < 999_500 ? [count / 1000, "K"] : [count / 1_000_000, "M"];

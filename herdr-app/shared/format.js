@@ -1,7 +1,6 @@
 // How the mods write a time, a date, a duration and a count, so each reads the same everywhere. Which form goes where is
 // "Numbers, times, and dates" in .claude/references/ui-words.md. By hand, since Herdr's engine has no Intl, and with nothing
-// imported, so it runs in Node too. The status line (bash), badge.mjs and the hq, retro and token-spend scripts can't
-// load it and keep a few lines of their own. test/formats.json holds what they all have to print.
+// imported, so it runs in Node too. The status line keeps its own duration examples in test/formats.json.
 
 // The first `most` of a list that says how many more there are, or all of it where that's one more: "and 1 more" takes the room the one would.
 export const fewOf = (all, most) => (all.length > most + 1 ? all.slice(0, most) : all);

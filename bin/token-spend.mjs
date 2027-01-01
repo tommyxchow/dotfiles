@@ -149,7 +149,7 @@ function readMeta(meta, line) {
   }
 }
 
-// The mods' own is in herdr-app/shared/format.js, whose test holds the two to the same strings.
+// The panels format local times in herdr-app/shared/format.js.
 export function clock(at) {
   const d = new Date(at),
     hour = d.getHours();

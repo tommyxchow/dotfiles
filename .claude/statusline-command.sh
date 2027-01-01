@@ -35,9 +35,8 @@ def used: if . == null then "" else (floor | if . > 100 then 100 else . end | to
 def over: if . == null then "" elif . > 100 then "1" else "" end;
 # Tokens in k, or M with one decimal from a million up (1M, 1.2M).
 def tok: if type != "number" then "" elif . >= 999500 then (([., 1000000] | max) / 100000 | floor) / 10 | tostring + "M" else ((. / 1000) | round | tostring) + "K" end;
-# Compact "time until" (4d 6h / 1h 48m / 47m). The Herdr mods have their own in
-# herdr-app/shared/format.js, and both are tested against
-# herdr-app/test/formats.json.
+# Compact "time until" (4d 6h / 1h 48m / 47m). The status line test reads
+# these examples from herdr-app/test/formats.json.
 def until_reset:
   if type != "number" then "" else
     (. - ($clock // now) | floor) as $s
