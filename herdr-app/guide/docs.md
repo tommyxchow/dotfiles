@@ -104,6 +104,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
     the doc's own words, name included, or a comment on it would be on other letters.
   - A paragraph right under any picture that's only a link to the web is where it's from (`isSource` in `shared/markdown.js`): small, and the last line of that block. It stays a part of its own, so
     Find and comments reach it as any other.
+  - Enlarged, it grows out of the spot it was pressed in and flies back there (`takePressed` in `shared/pairs.js` hands the spot over, `trip` in `image-view.js` moves it), and fades where there's no spot or with reduced motion.
 - **A video in a doc plays as short animated pictures, one after the other** (`tc-docs/clip.js`), since Herdr draws no video. `clip.mjs` makes them with ffmpeg, as a
   WebP for each 8 frames, and only the one that shows and the next are up. One picture with every frame in it is out: Herdr opens all of its
   frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.

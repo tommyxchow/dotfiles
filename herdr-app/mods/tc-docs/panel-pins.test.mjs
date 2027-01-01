@@ -4092,7 +4092,9 @@ async function overQuestion(pair) {
 test("questions and pairs show the dimmed page even before their first tick", async () => {
   for (const pair of [{ pictures: [] }, null]) {
     const { docs, cx } = await overQuestion(pair);
-    assert.equal(style(docs.render(cx), "bg"), `${dress(theme()).background}cc`);
+    const drawn = docs.render(cx),
+      shade = pair ? find(drawn, "docs-picture-shade") : drawn; // A pair's fades in as it grows.
+    assert.equal(style(shade, "bg"), `${dress(theme()).background}cc`);
   }
 });
 test("Escape belongs to a picture even before it loads, and can't close its replacement", async () => {
@@ -4976,7 +4978,8 @@ test("a card keeps both previews until both originals are ready and swaps withou
   await ready;
   assert.deepEqual(
     paths().map((path) => path.split("/")[0]),
-    ["docs-images", "docs-images"],
+    ["card", "docs-images", "card", "docs-images"],
+    "each whole one over its small one, which shows until Herdr has opened it",
   );
   assert.equal(docs.zoomed.size.width, 2400);
   assert.equal(docs.zoomed.pair.share, 0.7);

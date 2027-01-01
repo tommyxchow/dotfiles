@@ -8,6 +8,7 @@
 import { lengthOf } from "./clip-length.js";
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { settings } from "herdr";
 import { showPair } from "./ask-picture.js";
 import { forTheme } from "./doc-images.js";
 import { dragCursor } from "./drag-cursor.js";
@@ -136,7 +137,7 @@ export function divider(key, x, wide, high, dragged, down, moves = (el, _side) =
         .map((el) => strip(el, "shade", SHADE, lineLeft))
         .opacity(x > 0 && x < wide ? 1 : 0),
       "left",
-    ).child(strip(div().absolute().top(0).left(1).w(LINE).h(high), "pale", PALE, lineLeft + 1)),
+    ).child(strip(div().absolute().top(0).left(1).w(LINE).h_full(), "pale", PALE, lineLeft + 1)),
     moves(
       h_flex()
         .id(`pair-handle-${key}`)
@@ -169,6 +170,7 @@ export class Pairs {
   // `onPage(press)` runs what changes more than the pair, as if on the page itself (`onView`).
   constructor(onPage) {
     this.onPage = onPage;
+    this.pressed = null; // Where the last one pressed is in the window, edge and all, for the large one to grow out of.
     // For what a press here opens on the page, like a menu: it comes in with a timer, and this view's own would draw only the pair then.
     this.page = {
       notify: () => onPage(() => {}),
@@ -183,6 +185,11 @@ export class Pairs {
     this.presses = new Presses();
     this.drag = null;
     this.held = null; // The one whose line the last press took hold of.
+  }
+  takePressed() {
+    const at = this.pressed;
+    this.pressed = null;
+    return at;
   }
   share(group) {
     return this.at.get(keyOf(group)) ?? 0.5;
@@ -290,7 +297,10 @@ export class Pairs {
         moves = (el, side) =>
           dragged && this.drag.moved ? el : el.transition(side, isStill() ? { duration: 1 } : GOES);
       const corner = x > wide - CORNER ? before : after,
-        down = (e, cx, on = undefined) => this.down(group, key, wide, rests, e, cx, on),
+        down = (e, cx, on = undefined) => {
+          if (!on) this.pressed = e.bounds ?? null;
+          this.down(group, key, wide, rests, e, cx, on);
+        },
         of = (e) => (e.bounds && e.local_position.x / e.bounds.width < share ? before : after);
       const stage = div()
         .id(`pair-${key}`)
@@ -337,6 +347,7 @@ export class Pairs {
         over: `pair-${key}`,
         name: group.sides[corner === before ? 0 : 1],
         opens: () => this.onPage((cx) => open(corner, cx)),
+        from: (at) => (this.pressed = at),
         // In the press itself, or the page around it doesn't hear that a menu opened, and where.
         ask: (e) => framed.ask(of(e), e, this.page),
         run: this.onPage, // This view can go while a picture is copied.
@@ -503,7 +514,7 @@ export class PlainPairs extends Pairs {
     });
     const opens = (cx) => {
       ahead(cx);
-      showPair({ pictures, share: this.share(group) });
+      showPair({ pictures, share: this.share(group), from: this.takePressed() });
     };
     return this.parts(t, {
       doc,
@@ -519,9 +530,12 @@ export class PlainPairs extends Pairs {
       picture: now,
       came: () => true,
       away: false,
-      framed: Object.assign((t, el, _i, { over }) => framed(t, over, el, opens), {
-        ask: none,
-      }),
+      framed: Object.assign(
+        (t, el, _i, { over, wide, high, from }) => framed(t, over, el, opens, (at) => from(around(t, at, wide, high))),
+        {
+          ask: none,
+        },
+      ),
       pinned: (_t, el) => el,
       rest: none,
       open: (_i, cx) => opens(cx),
@@ -559,7 +573,19 @@ export class PlainPairs extends Pairs {
 }
 export const COVERED = Symbol("under the picture beside it");
 const SIDES = ["Before", "After"];
-const framed = (t, over, el, opens) => {
+// Where the picture is, from where the mark in its corner is.
+const around = (t, at, wide, high) => {
+  if (!at) return null;
+  const zoom = settings().zoom ?? 1,
+    { gap } = inCorner(lookOf(t).corner);
+  return {
+    x: at.x + at.width + (gap - wide - 2) * zoom,
+    y: at.y - gap * zoom,
+    width: (wide + 2) * zoom,
+    height: (high + 2) * zoom,
+  };
+};
+const framed = (t, over, el, opens, from) => {
   const id = `${over}-frame`;
   return div()
     .id(id)
@@ -568,5 +594,14 @@ const framed = (t, over, el, opens) => {
     .on_hover(t.motion?.hovering?.(id) ?? none)
     .when(Boolean(opens), (el) => el.on_click((_e, cx) => cx.stop_propagation())) // Or a press on it would fold the row it's in.
     .child(el)
-    .children(opens ? [enlargeSign(t, id, false, opens).on_mouse_down("left", (_e, cx) => cx.stop_propagation())] : []);
+    .children(
+      opens
+        ? [
+            enlargeSign(t, id, false, opens).on_mouse_down("left", (e, cx) => {
+              cx.stop_propagation();
+              from(e.bounds);
+            }),
+          ]
+        : [],
+    );
 };

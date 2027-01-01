@@ -1405,6 +1405,7 @@ test("sending over a pair leaves the walk on its question until the pair closes"
   assert.equal(docs.tour.left[0], first);
   host.state.props = props;
   large.docs.key({ key: "escape", keystroke: "escape" }, cx);
+  large.docs.key({ key: "escape", keystroke: "escape" }, cx); // The first sends it back, and this one doesn't wait for that.
   host.state.props = {};
   docs.passGone(cx);
   assert.equal(docs.tour.left[0], next);

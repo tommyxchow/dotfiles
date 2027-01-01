@@ -4968,7 +4968,7 @@ test("Find closes an enlarged pair, keeps the draft and focuses the page's searc
   );
 });
 
-async function escaping(t) {
+async function escaping(t, { lands = true } = {}) {
   const page = await pair(),
     { cx } = page;
   host.state.focused = { pane: "agent", tab: "one", terminal: "t14" };
@@ -4997,12 +4997,74 @@ async function escaping(t) {
     assert.ok(stopped);
     assert.ok(!host.ran.some(([name]) => name === "pane.focus"), "the agent got the keyboard mid-press");
   };
-  assert.ok(large.at("zoomed"));
+  const tick = (ms) => t.mock.timers.tick(ms);
+  large.draw();
+  tick(0);
+  tick(GROW);
+  assert.equal(large.docs.zoomed.phase, "open");
   escape("on_key_down");
-  assert.ok(!large.at("zoomed"), "the first draw after key-down shows the page again");
+  assert.equal(large.docs.zoomed.phase, "back", "it's on its way at once");
+  if (!lands) return { large, cx, escape, tick };
+  tick(BACK);
+  assert.ok(!large.at("zoomed"), "the first draw after it's back shows the page again");
   assert.equal(style(large.draw(), "w"), 0, "a click can reach the page while the window has the keys");
-  return { large, cx, escape, tick: (ms) => t.mock.timers.tick(ms) };
+  return { large, cx, escape, tick };
 }
+
+const { BACK, GROW } = await loadMod("tc-docs/image-view.js"),
+  { setStill } = await import("../../shared/motion.js");
+test("a letter typed while a comparison flies back goes to the terminal at once, and only there", async (t) => {
+  const { large, cx } = await escaping(t, { lands: false });
+  large.at("docs-picture").handlers.on_key_down({ key: "l", keystroke: "l", key_char: "l" }, cx);
+  assert.equal(host.state.closed, host.state.props.overlay);
+  assert.deepEqual(
+    host.ran.filter(([name]) => name === "terminal.send_key"),
+    [["terminal.send_key", { terminal: "t14", keys: "l" }]],
+  );
+});
+
+test("a press on a comparison that flies back turns it around, and one beside it lets it go", async (t) => {
+  const { large, cx, tick } = await escaping(t, { lands: false }),
+    view = large.docs.zoomed,
+    press = (x, y) => large.docs.turnsBack({ local_position: { x, y } }, cx);
+  view.from = { x: 100, y: 100, width: 300, height: 200 };
+  tick(BACK / 2);
+  press(200, 200);
+  assert.equal(view.phase, "growing");
+  tick(BACK);
+  assert.notEqual(host.state.closed, host.state.props.overlay, "what would have ended it is off");
+  tick(1500);
+  assert.equal(view.phase, "open");
+  assert.notEqual(host.state.closed, host.state.props.overlay);
+  large.docs.closeImage(cx);
+  assert.equal(view.phase, "back");
+  press(20, 20);
+  assert.equal(host.state.closed, host.state.props.overlay);
+});
+
+test("a comparison grows out of the pair that was pressed and goes back to it, or fades with reduced motion", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const still of [false, true]) {
+    const page = await pair();
+    setStill(still);
+    try {
+      page.docs.pane = { x: 400, y: 0, width: 900, height: 800 };
+      page.docs.pairs.pressed = { x: 500, y: 200, width: 402, height: 302 };
+      page.docs.enlarge(page.docs.doc());
+      const large = await overlay(page),
+        view = large.docs.zoomed;
+      view.phase = "placed";
+      const box = ["left", "top", "w", "h"].map((side) => style(large.at("zoomed-picture"), side));
+      if (still) assert.equal(view.from, null);
+      else {
+        assert.deepEqual(box, [501, 201, 400, 300]);
+        assert.equal(style(large.at("pair-before-zoomed"), "w"), 400 * view.pair.share);
+      }
+    } finally {
+      setStill(false);
+    }
+  }
+});
 
 test("a held Escape or two rapid presses stay with the comparison until it closes", async (t) => {
   const { escape, tick } = await escaping(t);
@@ -5105,6 +5167,8 @@ test("the button on a pair enlarges both pictures over the window and Escape lea
     assert.match(text(large.at("zoomed")), /Before\s*a gray list.*After\s*a blue one/);
     assert.equal(findAll(large.at("zoomed-picture"), (n) => n.kind === "image").length, 2);
     large.docs.key({ key: "escape", keystroke: "escape" }, cx);
+    assert.equal(large.docs.zoomed.phase, "back");
+    large.docs.key({ key: "escape", keystroke: "escape" }, cx); // A second press doesn't wait for it.
     assert.equal(host.state.closed, host.state.props.overlay);
     assert.equal(docs.zoomed, null);
   };

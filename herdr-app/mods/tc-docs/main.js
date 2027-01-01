@@ -254,7 +254,7 @@ import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./shared/usage.js";
 import { copyWidth } from "./picture-size.js";
 import { fitPages, sidebarPages } from "./sidebar-pages.js";
-import { BACK, GROW, ImageView, UNDER_MS, pictureShade } from "./image-view.js";
+import { BACK, GROW, ImageView, UNDER_MS, pace, pictureShade } from "./image-view.js";
 import { Said } from "./said.js";
 import { STRANDED, forTheme, pictureIn, pictureKind, sameSize, waits } from "./shared/doc-images.js";
 import {
@@ -649,6 +649,16 @@ const aroundButton = (t, { x, y, width }, wide, high) => {
     width: (wide + 2) * zoom,
     height: (high + 2) * zoom,
   };
+};
+// What of the page shows, in the window: all of its pane but the top, which has the page's buttons.
+const shownIn = ({ x, y, width, height }) => {
+  const top = HEAD_TALL * (settings().zoom ?? 1);
+  return { x, y: y + top, width, height: height - top };
+};
+// The same place in the picture's own page, which has all of the window. `edge` is what of it isn't the picture.
+const inWindow = ({ x, y, width, height }, edge = 0) => {
+  const zoom = settings().zoom ?? 1;
+  return { x: x / zoom + edge, y: y / zoom + edge, width: width / zoom - 2 * edge, height: height / zoom - 2 * edge };
 };
 const foundLast = () => {
   const text = localStorage.getItem(LOOKED_UP) ?? null;
@@ -1447,6 +1457,7 @@ export default class Docs extends View {
       return;
     }
     if (this.onlyPicture) {
+      if (this.onlyPicture.pair) cx.timer.after(0, (cx) => this.aloneTick(cx)); // It grows out of the press, so it's there at once.
       cx.timer.every(TICK, (cx) => this.aloneTick(cx));
       return;
     }
@@ -5564,9 +5575,10 @@ export default class Docs extends View {
       if (!this.zoomed) this.holdEscape(cx);
       else if (!e.is_held)
         this.backOut(cx, () => {
+          const flies = this.fliesHome(cx, (cx) => cx.notify());
           this.holdEscape(cx);
           // The page can wait for the release to redraw unless its divider moved.
-          if (this.zoomed.pair?.share !== this.onlyPicture.pair?.share) pairPage()?.notify();
+          if (!flies && this.zoomed.pair?.share !== this.onlyPicture.pair?.share) pairPage()?.notify();
         });
       cx.notify();
     } else if (this.escapeClose && !this.answers.busy) this.finishEscape(cx, () => shutForKey(e.keystroke, cx));
@@ -6092,7 +6104,12 @@ export default class Docs extends View {
       came: (i) => this.motion.arrived(`picture-${doc.key}|${blocks[i].src}`),
       away: group.all.some((i) => this.away() === `${doc.key}|${i + 1}`),
       framed: Object.assign(
-        (t, el, i, more) => this.pictures.frame(t, el, its(i), { ...more, marking: Boolean(this.pageTool(doc)) }),
+        (t, el, i, more) =>
+          this.pictures.frame(t, el, its(i), {
+            ...more,
+            from: (at) => more.from(at && aroundButton(t, at, more.wide, more.high)),
+            marking: Boolean(this.pageTool(doc)),
+          }),
         {
           ask: (i, e, cx) => this.pictures.ask({ ...its(i), name: blocks[i].side }, e, cx),
         },
@@ -11679,6 +11696,8 @@ export default class Docs extends View {
       share: this.pairs.share(group),
       tool: this.marking.on && this.marking.shape,
       scale,
+      from: this.pairs.takePressed(),
+      within: this.pane && shownIn(this.pane),
     };
     // The large one is another page, with a player of its own. It goes on from here, and this one stops.
     const its = this.playedIn({ clip: null, path: null, pair: { shown: pair.pictures } });
@@ -11699,11 +11718,14 @@ export default class Docs extends View {
       this.openImage(pair.pictures[1]);
       const view = this.zoomed;
       view.compare(pair.pictures, pair.share);
+      this.growsFrom(view, pair);
       cx.notify();
       const originals = await Promise.all(
         pair.pictures.map(async (one) => {
           const full = one.file && (await copyImage(one.file, null, (ms) => cx.sleep(ms)).catch(() => null));
-          return full?.size && full.path ? { ...one, ...full, light: full.light } : null;
+          // The page's own copy stays under it, or it would be blank on its way while Herdr opens the whole one.
+          const under = { path: one.path, light: one.light };
+          return full?.size && full.path ? { ...one, ...full, light: full.light, under } : null;
         }),
       );
       if (
@@ -11838,6 +11860,7 @@ export default class Docs extends View {
       if (pair) {
         const view = this.zoomed;
         this.readImage(view, cx);
+        this.growsFrom(view, pair);
         if (pair.scale && view.size) {
           view.room = { width: this.width, height: this.height };
           view.jump(scaledTo(view.fit(), pair.scale, view.middle(), view.size, view.room));
@@ -11890,7 +11913,7 @@ export default class Docs extends View {
   alonePicture(t, cx) {
     this.shownThreads = null;
     // Herdr sizes the window to its content. Keep the keyboard but leave no area to catch a click.
-    if (this.escapeClose && !this.answers.busy)
+    if (this.escapeClose && !this.answers.busy && !this.zoomed?.trip)
       return div()
         .id("docs-picture")
         .w(0)
@@ -11912,6 +11935,7 @@ export default class Docs extends View {
       this.readImage(view, cx);
     if (this.wasTyping && !this.wasTyping.to && view?.size) cx.timer.after(0, (cx) => this.typeOnPicture(cx));
     view?.wear(t);
+    if (this.width > 0) this.takeOff(view, cx);
     if (view) view.uncaptioned = Boolean(this.onlyPicture.still); // What a still's says is for the session. You were just there.
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
     return div()
@@ -11919,8 +11943,25 @@ export default class Docs extends View {
       .h(this.onlyPicture.height)
       .relative()
       .when(apart(), (el) => el.rounded(ROUND))
-      .bg(this.onlyPicture.still ? t.background : pictureShade(t)) // The window behind a still is the same picture, and would show double.
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .when(!this.onlyPicture.pair, (el) => el.bg(this.onlyPicture.still ? t.background : pictureShade(t))) // The window behind a still is the same picture, and would show double.
+      .children(
+        this.onlyPicture.pair
+          ? [
+              div()
+                .id("docs-picture-shade")
+                .absolute()
+                .inset_0()
+                .when(apart(), (el) => el.rounded(ROUND))
+                .bg(pictureShade(t))
+                .opacity(view && view.phase !== "placed" && view.phase !== "back" ? 1 : 0)
+                .transition("opacity", pace(view?.phase ?? "placed")),
+            ]
+          : [],
+      )
+      .on_mouse_down("left", (e, cx) => {
+        cx.stop_propagation();
+        if (view?.phase === "back") this.turnsBack(e, cx);
+      })
       .child(
         v_flex()
           .id("docs-picture")
@@ -11940,7 +11981,7 @@ export default class Docs extends View {
           // A press that got as far as Herdr would drag all of it.
           .on_mouse_down("left", (e, cx) => {
             this.pane = e.bounds ?? null;
-            cx.stop_propagation();
+            if (view?.phase !== "back") cx.stop_propagation();
           })
           .on_mouse_down("right", (e, cx) => {
             this.pane = e.bounds ?? this.pane;
@@ -13248,7 +13289,7 @@ export default class Docs extends View {
         by();
       };
       if (this.answers.busy && !this.closes) this.closes = shut;
-      else shut();
+      else if (by !== shutPicture || !this.fliesHome(cx, shut)) shut();
       return;
     }
     view.closed = true;
@@ -13275,15 +13316,61 @@ export default class Docs extends View {
     if (view?.phase !== "placed") return;
     cx.timer.after(0, (cx) => {
       if (view.phase !== "placed") return;
-      view.phase = "growing";
-      cx.notify();
-      cx.timer.after(GROW, (cx) => {
-        if (view.phase === "growing") {
-          view.phase = "open";
-          cx.notify();
-        }
-      });
+      this.grow(view, cx);
     });
+  }
+  grow(view, cx) {
+    const trip = (view.trip = {});
+    view.phase = "growing";
+    cx.notify();
+    cx.timer.after(GROW, (cx) => {
+      if (view.trip !== trip) return;
+      view.trip = null;
+      view.phase = "open";
+      cx.notify();
+    });
+  }
+  // A pair's page is made for it, over the whole window, so it's told where the pair was pressed. With reduced motion, or no place, it fades.
+  growsFrom(view, { from, within }) {
+    if (!view.size) return;
+    view.phase = "placed";
+    if (!from || isStill()) return;
+    view.from = inWindow(from, 1);
+    view.within = within ? inWindow(within) : null;
+    if (view.set) view.set.first.from = view.from;
+  }
+  // Its way back, and then `done`. Says whether it goes: one that's on its way already doesn't again.
+  fliesHome(cx, done) {
+    const view = this.zoomed;
+    if (!this.onlyPicture?.pair || !view?.size || view.phase === "back" || this.answers?.busy) return false;
+    if (this.writesOn(view)) this.shutBox();
+    this.marking.on = false;
+    view.goal = null;
+    const trip = (view.trip = {});
+    view.phase = "back";
+    if (view.pair?.share !== this.onlyPicture.pair.share) pairPage()?.notify(); // It lands on the page's own, whose line is where this one's is by then.
+    cx.timer.after(BACK, (cx) => {
+      if (view.trip !== trip) return;
+      view.trip = null;
+      done(cx);
+    });
+    cx.notify();
+    return true;
+  }
+  // A press on it as it goes back has it grow again from where it is. One beside it was for the page, so it's gone at once.
+  turnsBack(e, cx) {
+    const view = this.zoomed,
+      at = view.at(e),
+      { from } = view;
+    if (!from || !at || at.x < from.x || at.y < from.y || at.x > from.x + from.width || at.y > from.y + from.height) {
+      view.trip = null;
+      return this.escapeClose ? this.finishEscape(cx) : this.closeImage(cx);
+    }
+    const hold = this.escapeClose;
+    hold?.watch?.cancel?.();
+    hold?.timer?.cancel?.();
+    this.escapeClose = null;
+    this.grow(view, cx);
   }
   // Where a pressed picture is in the pane, inside its 1px edge. A press says where it is in the window.
   placeOf(at) {

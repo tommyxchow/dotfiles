@@ -79,6 +79,11 @@ const STEP = 1.5,
   ARROW = 80;
 export const GROW = 260,
   BACK = 200; // In ms: long enough to follow, and shorter going, since by then it's in the way.
+/** @returns {import("gpui-shell").TransitionPolicy} */
+export const pace = (phase) => ({
+  duration: phase === "back" ? BACK : phase === "open" ? 0 : GROW,
+  easing: "ease-out",
+});
 const EDGE = 16,
   BAR = ROW + 2 * FLOAT_PAD + 2,
   GAP = 10,
@@ -142,6 +147,8 @@ export class ImageView extends PictureHand {
     this.player = null; // What plays it: { parts(room), toggle(), press() }, as of the last draw.
     this.from = from;
     this.phase = phase;
+    this.within = null; // The part of its page that shows, in the same pixels as `from`, for one whose place can go on past it.
+    this.trip = null; // What's under way, so an earlier one that was turned around doesn't end it.
     this.focus = focus;
     this.set = null;
     this.among = null;
@@ -203,38 +210,37 @@ export class ImageView extends PictureHand {
     const split = this.split();
     return x < split.left + split.x ? 0 : 1;
   }
-  compared(t, place, corner, moves) {
+  compared(t, place, corner, moves, grows) {
     const [before, after] = this.pair.shown,
-      { left, x } = this.split();
+      { left, x } = this.phase === "open" ? this.split() : this.splitIn(place);
     return [
       ...(after.below ? [filling(after.below, corner)] : []),
       filling(after.path, corner),
       ...moves(1),
-      div()
-        .id("pair-before-zoomed")
-        .absolute()
-        .left(0)
-        .top(0)
-        .w(left + x - place.x)
-        .h_full()
-        .overflow_hidden()
-        .bg(t.background)
-        .children(
-          [before.below, before.path].filter(Boolean).map((path) =>
-            image(path)
-              .absolute()
-              .left(0)
-              .top(0)
-              .w(place.width)
-              .h(place.height)
-              .rounded(corner - 1),
-          ),
-        )
-        .children(moves(0).map((el) => el.w(place.width).h(place.height))),
+      grows(
+        div()
+          .id("pair-before-zoomed")
+          .absolute()
+          .left(0)
+          .top(0)
+          .w(left + x - place.x)
+          .h_full()
+          .overflow_hidden()
+          .bg(t.background),
+      ).child(
+        grows(div().id("pair-before-whole").absolute().left(0).top(0).w(place.width).h(place.height)).children([
+          ...[before.below, before.path].filter(Boolean).map((path) => filling(path, corner)),
+          ...moves(0),
+        ]),
+      ),
     ];
   }
-  slider(t, view, lift = 0) {
-    const { left, top, wide, high, x } = this.split(view),
+  // The same for the whole of it in its place, as it stands in the page and on the way there.
+  splitIn({ x, y, width, height }) {
+    return { left: x, top: y, wide: width, high: height, x: Math.round(this.pair.share * width) };
+  }
+  slider(t, view, lift, place, grows) {
+    const { left, top, wide, high, x } = this.phase === "open" ? this.split(view) : this.splitIn(place),
       [before, after] = this.pair.shown;
     const down = (e, cx, on) => {
       if (this.handOn() || this.drag) return;
@@ -244,12 +250,7 @@ export class ImageView extends PictureHand {
       cx.notify();
     };
     const grip = 12; // A 24px target along the line, plus the whole round handle.
-    return div()
-      .absolute()
-      .left(left)
-      .top(top)
-      .w(wide)
-      .h(high)
+    return grows(div().id("pair-over-zoomed").absolute().left(left).top(top).w(wide).h(high))
       .child(pairName(t, "zoomed", before.name, 0, x, lift))
       .child(pairName(t, "zoomed", after.name, 1, wide - x, lift))
       .child(
@@ -264,7 +265,7 @@ export class ImageView extends PictureHand {
           .on_mouse_down("left", (e, cx) => down(e, cx, { left: x - grip })),
       )
       .children(
-        divider("zoomed", x, wide, high, Boolean(this.sliding), down).map((el, i) =>
+        divider("zoomed", x, wide, high, Boolean(this.sliding), down, grows).map((el, i) =>
           i
             ? el.map(
                 tipOn(t, "pair-handle-zoomed", {
@@ -585,7 +586,7 @@ export class ImageView extends PictureHand {
     };
     const { path, size, phase } = this,
       home = phase === "placed" || phase === "back",
-      ms = { duration: phase === "back" ? BACK : phase === "open" ? 0 : GROW, easing: "ease-out" };
+      ms = pace(phase);
     const space = room.width - 2 * EDGE;
     const view = size && this.shown(),
       inside = view && this.zoomedIn();
@@ -657,6 +658,26 @@ export class ImageView extends PictureHand {
       // jumped up to 170px with an ease-out. The shade and controls still fade immediately.
       flight = { ...ms, easing: "ease-in-out" },
       moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, flight), el);
+    // Its place can go on under the top of its page. What's under there stays out of sight until it's on its way.
+    const { within } = this,
+      seen = within && (home ? within : { x: 0, y: 0, ...room }),
+      inSight = (id, el) =>
+        seen
+          ? moving(
+              div()
+                .id(`zoomed-sight-${id}`)
+                .absolute()
+                .left(seen.x)
+                .top(seen.y)
+                .w(seen.width)
+                .h(seen.height)
+                .overflow_hidden(),
+            ).child(
+              moving(
+                div().id(`zoomed-still-${id}`).absolute().left(-seen.x).top(-seen.y).w(room.width).h(room.height),
+              ).child(el),
+            )
+          : el;
     const bar = this.bar(t, {
       room,
       space,
@@ -741,53 +762,9 @@ export class ImageView extends PictureHand {
     };
     const playing = foot && player?.parts(room.width - foot.left - foot.right),
       moves = (side) => (playing?.sides ? [filled(playing.sides[side])] : []);
-    return (
-      stage
-        .map(tipRoom(t, "zoomed", 12))
-        .when(!shaded, (e) =>
-          e.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(pictureShade(t)))),
-        )
-        .child(
-          size
-            ? faded(
-                moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)),
-                home && !this.from,
-              )
-                .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
-                .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner, moves)))
-                .when(Boolean(playing), (e) => e.on_hover(playing.hover))
-                .when(!this.pair, (e) => e.children([...pictured(), ...moves(0)]))
-                .when(!inside && !home, (e) =>
-                  e.child(
-                    boxEdge(t)
-                      .id("zoomed-rim")
-                      .rounded(corner - 1)
-                      .border_color(`${t.foreground}33`),
-                  ),
-                )
-            : div()
-                .w_full()
-                .h(this.room.height)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                  path
-                    ? image(path)
-                        .max_w(room.width - 48)
-                        .max_h(this.room.height - 48)
-                        .rounded(corner - 1)
-                    : this.loading
-                      ? waitingIn(t, this.waits, this.room)
-                      : div()
-                          .max_w(Math.min(CAPTION, room.width - 48))
-                          .text_size(typeSize.body)
-                          .text_color(t.muted)
-                          .child(noPicture(this.alt, this.src)),
-                ),
-        )
-        .when(Boolean(caption.words && (path || this.loading)), (e) =>
-          e.child(
+    const worded =
+      caption.words && (path || this.loading)
+        ? [
             under(shade(div().id("zoomed-caption")).absolute())
               .left(0)
               .right(0)
@@ -814,8 +791,60 @@ export class ImageView extends PictureHand {
                       : pretty(caption.words),
                   ),
               ),
-          ),
+          ]
+        : [];
+    return (
+      stage
+        .map(tipRoom(t, "zoomed", 12))
+        .when(!shaded, (e) =>
+          e.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(pictureShade(t)))),
         )
+        .children(short ? [] : worded) // Under the picture on its way, which starts where they'll be.
+        .child(
+          size
+            ? inSight(
+                "picture",
+                faded(
+                  moving(
+                    div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height),
+                  ),
+                  home && !this.from,
+                )
+                  .when(Boolean(shape) && holds?.kind !== "grab", (e) => e.cursor_crosshair())
+                  .when(Boolean(this.pair), (e) => e.children(this.compared(t, place, corner, moves, moving)))
+                  .when(Boolean(playing), (e) => e.on_hover(playing.hover))
+                  .when(!this.pair, (e) => e.children([...pictured(), ...moves(0)]))
+                  .when(!inside && !home, (e) =>
+                    e.child(
+                      boxEdge(t)
+                        .id("zoomed-rim")
+                        .rounded(corner - 1)
+                        .border_color(`${t.foreground}33`),
+                    ),
+                  ),
+              )
+            : div()
+                .w_full()
+                .h(this.room.height)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                  path
+                    ? image(path)
+                        .max_w(room.width - 48)
+                        .max_h(this.room.height - 48)
+                        .rounded(corner - 1)
+                    : this.loading
+                      ? waitingIn(t, this.waits, this.room)
+                      : div()
+                          .max_w(Math.min(CAPTION, room.width - 48))
+                          .text_size(typeSize.body)
+                          .text_color(t.muted)
+                          .child(noPicture(this.alt, this.src)),
+                ),
+        )
+        .children(short ? worded : [])
         .children(
           (pins.length || holds || marks?.pen) && phase === "open" && view
             ? this.pair
@@ -848,7 +877,9 @@ export class ImageView extends PictureHand {
               : [this.pinned(t, view, pins, openPin, shape, null, cardOn)]
             : [],
         )
-        .when(Boolean(this.pair && view), (e) => e.child(this.slider(t, view, playing ? LIFT : 0)))
+        .when(Boolean(this.pair && view), (e) =>
+          e.child(inSight("slider", this.slider(t, view, playing ? LIFT : 0, place, moving))),
+        )
         .when(Boolean(playing && phase === "open" && !shape), (e) => e.child(atFoot(playing.bar, foot)))
         .when(Boolean(edge && inside && place.y < 0), (e) => e.child(across("top").top(0)))
         .when(Boolean(edge && inside && place.y + place.height > room.height), (e) =>
