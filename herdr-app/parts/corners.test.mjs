@@ -24,6 +24,29 @@ function photo(all, width = 200, height = 100) {
 const found = (...all) => misfits(boxesIn(...photo(all))).map(cornerSays);
 const capsule = { left: 10, top: 10, wide: 150, tall: 38, round: 19 };
 
+test("one pixel where two others mix into a box's color stretches no box, and a line a pixel thick is whole", () => {
+  const [frame, shapes] = photo([
+      { left: 10, top: 10, wide: 20, tall: 20, round: 4 },
+      { left: 50, top: 10, wide: 40, tall: 1, round: 0 },
+      { left: 50, top: 20, wide: 1, tall: 30, round: 0 },
+    ]),
+    boxes = () => boxesIn(frame, structuredClone(shapes)).map(({ box }) => Object.values(box)),
+    was = boxes();
+  assert.deepEqual(was, [
+    [10, 10, 30, 30],
+    [50, 10, 90, 11],
+    [50, 20, 51, 50],
+  ]);
+  for (const [n, x, y] of [
+    [0, 150, 90],
+    [0, 199, 99],
+    [1, 0, 0],
+    [2, 199, 40],
+  ])
+    frame.data.writeUIntBE(colorOf(n), (y * frame.width + x) * 4, 3);
+  assert.deepEqual(boxes(), was);
+});
+
 test("a live corner seven pixels in gives the same advice at double zoom and on a denser screen", () => {
   for (const [zoom, density] of [
     [1, 1],

@@ -7,15 +7,25 @@ const OFF = 1.5, // Less than this is half a pixel or can't be seen.
 
 const colorOf = (n) => ((n + 1) * 0x9e3779b1) >>> 8;
 
-// Each shape's box as { left, top, right, bottom } in the photo, for those that can be seen.
+// Each shape's box as { left, top, right, bottom } in the photo, for those that can be seen. Where two others meet at a soft edge, their mix can
+// be a box's very color, so a pixel counts only beside another of its color. One such pixel made a box 319px taller (12/31).
 export function boxesIn({ width, height, data }, shapes, scale = 1) {
-  const byColor = new Map(shapes.map((shape) => [colorOf(shape.n), shape]));
-  for (let p = 0, i = 0; p < width * height; p++, i += 4) {
-    const shape = byColor.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+  const byColor = new Map(shapes.map((shape) => [colorOf(shape.n), shape])),
+    colorAt = (p) => (data[p * 4] << 16) | (data[p * 4 + 1] << 8) | data[p * 4 + 2];
+  for (let p = 0; p < width * height; p++) {
+    const color = colorAt(p),
+      shape = byColor.get(color);
     if (!shape) continue;
     const x = p % width,
       y = (p - x) / width,
-      box = (shape.box ??= { left: x, top: y, right: x + 1, bottom: y + 1 });
+      isAlone = !(
+        (x > 0 && colorAt(p - 1) === color) ||
+        (x < width - 1 && colorAt(p + 1) === color) ||
+        (y > 0 && colorAt(p - width) === color) ||
+        (y < height - 1 && colorAt(p + width) === color)
+      );
+    if (isAlone) continue;
+    const box = (shape.box ??= { left: x, top: y, right: x + 1, bottom: y + 1 });
     if (x < box.left) box.left = x;
     if (x >= box.right) box.right = x + 1;
     box.bottom = y + 1;
