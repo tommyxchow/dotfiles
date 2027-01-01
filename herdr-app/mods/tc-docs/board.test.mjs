@@ -358,9 +358,9 @@ test("a request shows one label from its recorded part or project, even beside a
   const read = (n) => text(page.at(`asked-${n}`));
   assert.match(read(1), /^Ask 1Home.*Copy/);
   assert.match(read(2), /^Ask 2Sidebar/);
-  assert.match(read(3), /^Ask 3Dream house/);
+  assert.match(read(3), /^Ask 3dream-house/);
   assert.match(read(4), /^Ask 4Setup/);
-  assert.match(read(5), /^Search the DocsFrosty/);
+  assert.match(read(5), /^Search the Docsfrosty/);
   assert.match(read(6), /^Ask 6Everyday/);
   page.click("asked-3");
   assert.match(read(3), /Nav/, "the session is still named in the open request");

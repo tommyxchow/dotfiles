@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 
 export const NEW = 8;
 export const unreadDot = (t, color = t.unread) => div().size(NEW).flex_none().rounded_full().bg(color);
-export const quietDot = (t) => div().size(NEW).flex_none().rounded_full().border_1().border_color(t.dim);
+export const quietDot = (t, color = t.dim) => div().size(NEW).flex_none().rounded_full().border_1().border_color(color);
 
 // x and y are the centre of the icon, relative to its host. Paint the ground separately:
 // a border over the blue leaves a fringe on glass, and the hollow mark needs a clear centre too.

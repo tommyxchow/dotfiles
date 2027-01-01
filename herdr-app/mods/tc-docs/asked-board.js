@@ -12,7 +12,6 @@ import { projectIn } from "./shared/projects.js";
 import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.js";
 import { PICTURE, resultIn } from "./shared/request-pictures.js";
 import { whereIn } from "./shared/steps-view.js";
-import { plainly } from "./shared/titles.js";
 import { openActivity } from "./shared/open-page.js";
 import { entryMenu } from "./shared/activity-view.js";
 import { putOut } from "./shared/motion.js";
@@ -68,7 +67,7 @@ const LABELS = new Map([
   ["activity", "Activity"],
   ["home", "Home"],
 ]);
-const projectLabel = (project) => (project?.toLowerCase() === "dotfiles" ? "Setup" : plainly(project) || EVERYDAY);
+const projectLabel = (project) => (project?.toLowerCase() === "dotfiles" ? "Setup" : project || EVERYDAY);
 // What a card has of its request alone. Most of a few hundred are over and never change again, so each is made once and holds until the log
 // has another in its place: making them all took half of what the board needs for a draw (2026-12-26).
 const plain = new WeakMap();

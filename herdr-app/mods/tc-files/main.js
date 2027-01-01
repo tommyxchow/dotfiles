@@ -214,6 +214,7 @@ import {
 import { uiFont } from "./shared/interface-font.js";
 import { PANE_STRIP } from "./shared/folded.js";
 import { row as listRow } from "./shared/row.js";
+import { panelInSight } from "./shared/sidebar.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { HeldList } from "./shared/held-list.js";
@@ -3267,6 +3268,7 @@ export default class Files extends View {
         .id("files")
         .map(tipRoom(t, "files", 6))
         .size_full()
+        .when(bare && panelInSight(), (e) => e.max_w(panelInSight()))
         .min_h(0)
         .overflow_hidden()
         .when(!bare, (e) => e.bg(t.background))

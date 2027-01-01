@@ -5444,11 +5444,12 @@ test("the docs of running agents lead the list, new until you open them, and say
   assert.equal(list().match(/House/g).length, 1, "and only there");
   const { state } = await loadMod("tc-docs/store.js"),
     mark = () => find(page.draw(), `mark-${key("house.md")}`),
-    isBlue = () => findAll(mark(), (n) => style(n, "bg") === theme().unread).length === 1;
+    dots = (how) => findAll(mark(), (n) => style(n, how) === theme().unread).length,
+    isHollow = () => dots("bg") === 0 && dots("border_color") === 1; // Unread doesn't count one that needs nothing.
   const plans = host.state.shared["tc.docs.plans"];
   host.state.shared["tc.docs.plans"] = [];
   assert.match(list(), /Everything else.*House/s);
-  assert.ok(isBlue(), "its agent closed before you opened it");
+  assert.ok(isHollow(), "its agent closed before you opened it");
   find(page.draw(), `doc-${key("house.md")}`).handlers["on_mouse_down right"](
     { position: { x: 500, y: 300 } },
     page.cx,
@@ -5458,7 +5459,7 @@ test("the docs of running agents lead the list, new until you open them, and say
   assert.equal(text(find(page.draw(), "row-read")).trim(), "Mark as read", "the menu says what the dot does");
   page.docs.rowMenu.setOpen(false, page.cx);
   host.state.shared["tc.docs.plans"] = plans;
-  assert.ok(isBlue());
+  assert.ok(isHollow());
   click(mark(), { ...page.cx, stop_propagation() {} });
   assert.equal(typeof state().seen[key("house.md")], "string", "its dot marks it read, though its verdict had it so");
   host.state.shared["tc.docs.plans"] = [];

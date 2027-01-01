@@ -782,7 +782,15 @@ export class Reader {
         alone = note !== null,
         its = shown?.bands[i];
       // Files with nothing under them sit together, like a list.
-      add(`${path}|file`, { kind: "file", path, file, alone, close: alone && before, note, change: alone });
+      add(`${path}|file`, {
+        kind: "file",
+        path,
+        file,
+        alone,
+        close: alone && before,
+        note: note ?? (file.status === "A" ? "New" : null),
+        change: alone,
+      });
       before = alone && !its?.why;
       if (its?.why) add(`${path}|why`, { kind: "fwhy", path, why: its.why });
       const parts = section?.page ? pageItems(section.page, { opened, path }) : (section?.items ?? []),

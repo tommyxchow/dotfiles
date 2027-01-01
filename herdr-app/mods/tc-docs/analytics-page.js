@@ -74,7 +74,7 @@ import {
   WORDS_TALL,
   distance,
   textStyle,
-  titleLine,
+  headlineLine,
   typeSize,
 } from "./shared/look.js";
 import { lights, lightsWords } from "./shared/motion.js";
@@ -353,7 +353,7 @@ export class AnalyticsPage {
           .when(!under, (e) => e.flex_1())
           .min_w(0)
           .text_size(big)
-          .line_height(titleLine)
+          .line_height(headlineLine)
           .map(textStyle.title)
           .text_color(t.foreground)
           .child("Analytics"),

@@ -41,6 +41,7 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
 
 ## The doc called Today
 
+- **A full blue dot is a doc that Unread counts, and a hollow one is a doc nobody has opened that needs nothing** (1/1): `looksOf` in `docs.js`. So the number is always how many full dots there are.
 - **Today stays before pinned tabs** (12/28, 1068). Home links to `~/docs/today/plan.md` too. Its icon follows `partOfDay` and waits for the pointer to leave. Press it to resume reading. A new day, “While you were away” or an unseen reply lights the blue dot without adding to Unread. Only that section or a question gets a card. `tc-docs/today-page.js` remembers what you saw and asks `bin/today.mjs` for updates. The date on top is Activity's own control and steps through the days (`today-dates.js`).
 - **Today says what was decided** (12/26, 943), as question and answer. One made for you comes first, says so, and has Change, which opens it in the Inbox. When a question went live is written nowhere, so the sidebar notes when it first saw each (`shared/made-for-you.js`), and Activity's week and its list of what was decided count by the same.
   - **One press opens where it's told whole** (12/31, Tommy: "shouldn't we link it to our doc with that relevant decision"), here, in Activity and in the Inbox: its doc at that question. A doc is rewritten after an answer, so `shared/decided-place.js` also finds the line that only says what was picked, like "45a". With neither it's the entry in Activity, and with nothing to open the row takes no press.

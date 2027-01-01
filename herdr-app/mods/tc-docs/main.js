@@ -883,7 +883,14 @@ const TO_READ = "Mark as read",
 const markTip = (status) =>
   status === "read"
     ? TO_UNREAD
-    : { title: TO_READ, under: { new: "It's new", changed: "Changed since you read it" }[status] };
+    : {
+        title: TO_READ,
+        under: {
+          new: "It's new",
+          unopened: "You haven't opened it, and it needs nothing from you",
+          changed: "Changed since you read it",
+        }[status],
+      };
 const SENDS = "tc-docs-send", // Its key, also from a text box.
   HELD_MS = 2500; // A key held down comes again within this, on the slowest a Mac can be set to. Letting go of it ends that sooner.
 const goesTo = (next) => next?.ask?.id ?? next?.doc.key ?? null;
@@ -6202,7 +6209,7 @@ export default class Docs extends View {
           this.toggleRead(doc);
         });
       })
-      .child(unreadDot(t, read ? `${t.dim}80` : t.unread));
+      .child(status === "unopened" ? quietDot(t, t.unread) : unreadDot(t, read ? `${t.dim}80` : t.unread));
   }
   // The same for a row whose card shows a doc's first picture: a rest on it has that one made where nobody opened the doc here before.
   hoveringDoc(key, doc) {

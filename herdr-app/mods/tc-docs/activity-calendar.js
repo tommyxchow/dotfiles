@@ -14,6 +14,7 @@ import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { called, isHq } from "./shared/session-name.js";
 import { textPx, wordLines } from "./shared/lines.js";
+import { onLineOf } from "./home-parts.js";
 import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL, distance } from "./shared/look.js";
 import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
 import { isHere, only } from "./shared/projects.js";
@@ -898,7 +899,12 @@ export class Calendar {
           .line_height(WORDS_TALL)
           .text_color(t.dim)
           .whitespace_nowrap()
-          .child(`${month.slice(0, 3)} ${number}`),
+          .child(`${month.slice(0, 3)} ${number}`)
+          .map((el) =>
+            narrow
+              ? onLineOf(el, { size: typeSize.lead, tall: LEAD_LINE }, { size: SMALL, tall: parseFloat(WORDS_TALL) })
+              : el,
+          ),
       );
   }
   // The day that's open: the hours again, its sessions, and what the dots are. Nothing where it still closes after its week has gone.

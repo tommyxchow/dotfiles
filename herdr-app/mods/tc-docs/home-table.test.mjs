@@ -91,6 +91,16 @@ test("with no room for a Project column, a name's column fits the project under 
   assert.ok(of("the-customer-email-service") > of("shop"));
 });
 
+test("Last shipped has a column once a quarter of the sessions did, and under that the details and docs get its room", () => {
+  const crew = (shipped) =>
+      Array.from({ length: 8 }, (_, i) =>
+        row(`Session ${i}`, { shippedAt: i < shipped ? NOW : null, doc: { title: "Every invoice exports" } }),
+      ),
+    of = (shipped, sort) => columnsIn(1090, true, longestIn(crew(shipped)), sort).map(({ id }) => id);
+  assert.ok(!of(1).includes("shipped") && of(2).includes("shipped"));
+  assert.ok(of(1, "shipped").includes("shipped"), "one you sorted by stays");
+});
+
 test("rows held under the pointer are sorted by the time they were held at", () => {
   const said = { ...row("said", { time: "Build for 12m" }), state: "working" },
     counted = { ...row("counted", { since: NOW - 11.5 * MIN }), state: "working" },

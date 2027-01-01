@@ -14,6 +14,7 @@ const {
   statusOf,
   findRepeats,
   isFinished,
+  looksOf,
   needsYou,
   fileNamed,
   parseListing,
@@ -279,6 +280,18 @@ test("a doc is new, changed or read by what was last opened", () => {
     ["a", "b", "c"].map((key) => statusOf(good(key), sent)),
     ["read", "changed", "new"],
     "sent as finished, it's news until this version is read",
+  );
+});
+
+test("the full dots are the docs Unread counts, and one nobody opened that needs nothing has a mark of its own", () => {
+  const state = { since: 50, seen: { b: "h0" }, opened: { b: true }, done: {} },
+    good = (key) => D(key, { verdict: { kind: "good", label: "Good", text: "nothing for you" } }),
+    docs = [D("a"), D("b"), good("c"), D("d", { at: 40 })],
+    looks = docs.map((doc) => looksOf(doc, state));
+  assert.deepEqual(looks, ["new", "changed", "unopened", "read"]);
+  assert.equal(
+    looks.filter((look) => look !== "read" && look !== "unopened").length,
+    groupDocs(docs, state).updated.length,
   );
 });
 
