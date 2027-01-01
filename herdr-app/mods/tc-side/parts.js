@@ -446,18 +446,12 @@ export const grown = (t) =>
     .border_color(lookOf(t).rim)
     .rounded_tl(lookOf(t).corner)
     .rounded_bl(lookOf(t).corner);
+// The card is hung from the cell's end, never pulled there by a margin: a press on what a margin pulls out of the box the kit gave it isn't heard, so its
+// heading's buttons did nothing and the card shut (2026-12-31).
 export function grownCard(t, el) {
   const { box, rim } = lookOf(t),
     edge = () => div().absolute().left(0).right(0).border_r(1).border_color(rim);
-  return floats(
-    t,
-    el
-      .mt(-CELL)
-      .ml(RAIL_W - KIT_GAP)
-      .rounded(box)
-      .rounded_tl(0),
-    1,
-  )
+  return floats(t, el.rounded(box).rounded_tl(0), 1)
     .child(
       edge()
         .top(0)
@@ -475,7 +469,6 @@ export function grownCard(t, el) {
         .rounded_br(box),
     );
 }
-const KIT_GAP = 4;
 const floats = (t, el, line = 0) =>
   el
     .w(cardWide())

@@ -670,13 +670,6 @@ export class PageBar {
         action: () => this.press("bring-back"),
       });
     }
-    // The pages are the first rows on each, a doc's too. What differs is what's under them.
-    const menu = this.pages.render(t, svg(`${OWN}/chevron-down.svg`).size(ICON), [...rows, ...back], {
-      width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
-      tip: others,
-      icon: TO_PAGES,
-      before: wide + 1,
-    });
     const says = front ?? others;
     const name = lit(t, "page-name", h_flex())
       .h(ROW)
@@ -702,6 +695,13 @@ export class PageBar {
       })
       .when(!this.pages.open, (e) => e.map(tipOn(t, "page-name", says)))
       .child(short ? svg(page.icon).size(ICON) : page.name);
+    // The pages are the first rows on each, a doc's too. What differs is what's under them.
+    const menu = this.pages.render(t, svg(`${OWN}/chevron-down.svg`).size(ICON), [...rows, ...back], {
+      width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
+      tip: others,
+      icon: TO_PAGES,
+      beside: [name, div().w(1).h(14).flex_none().bg(line)],
+    });
     // Beside both and not in them, so a press on it does neither. It ends where the name does, so it never lies over the arrow.
     const dot = onHeading(t, PAGE_PARTS[page.id] ?? page.id, this.copyChange, wide - DOT_HIT);
     return h_flex()
@@ -711,8 +711,6 @@ export class PageBar {
       .mx(APART - 2)
       .items_center()
       .rounded(corner)
-      .child(name)
-      .child(div().w(1).h(14).flex_none().bg(line))
       .child(menu)
       .children(dot ? [dot] : []);
   }

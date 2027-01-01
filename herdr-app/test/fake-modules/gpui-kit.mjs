@@ -44,6 +44,29 @@ for (const name of moves)
     return this;
   };
 
+// What a margin pulls out of the box Herdr gave what opens is drawn there all the same, but a press on it isn't heard, and shuts a popover. So the
+// menu of pages went nowhere, and neither did the buttons of the folded Inbox (2026-12-31). Hang it from where it starts instead.
+// `inside` is how far in from that box's edges it may start, by the padding of what holds it. It looks through what holds one thing only, as a menu
+// over its button has, and no further.
+const SIDES = { "": "tblr", x: "lr", y: "tb", t: "t", b: "b", l: "l", r: "r" };
+function staysInBox(id, content, inside = { t: 0, b: 0, l: 0, r: 0 }) {
+  const { calls = [], children = [] } = content?.[RAW] ?? {},
+    along = (kind) => {
+      const px = { t: 0, b: 0, l: 0, r: 0 };
+      for (const [name, [by]] of calls)
+        if (name[0] === kind && typeof by === "number") for (const side of SIDES[name.slice(1)] ?? "") px[side] = by;
+      return px;
+    };
+  const margin = along("m"),
+    padding = along("p"),
+    out = Object.keys(inside).find((side) => inside[side] + margin[side] < 0);
+  if (out)
+    throw new Error(`${id}: m${out}(${margin[out]}) draws what opens outside its own box, where no press is heard`);
+  const room = Object.fromEntries(
+    Object.keys(inside).map((side) => [side, inside[side] + margin[side] + padding[side]]),
+  );
+  if (children.length === 1) staysInBox(id, children[0], room);
+}
 export function element(kind, arg) {
   const node = {
     kind,
@@ -91,6 +114,7 @@ export function element(kind, arg) {
         case "content":
         case "trigger":
           return (c) => {
+            if (prop === "content") staysInBox(node.elementId, c);
             addChild(node, c, prop);
             return proxy;
           };

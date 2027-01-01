@@ -203,6 +203,7 @@ import { goalOf } from "./work.js";
 import {
   TEXT,
   ROW,
+  RAIL_W,
   ICON,
   lookOf,
   nested,
@@ -2548,10 +2549,11 @@ export class Inbox {
           cell.on_click((_e, cx) => this.showCard(true, cx)),
           "top_left",
           (over, up) => (rows ? this.answerCard(t, rows, cx, { over, up }) : div()),
-          { motion: t.motion },
+          { beside: RAIL_W, motion: t.motion },
         )
         .map(change);
-    return Popover.new("answer-card")
+    // Its cell takes no press while it's open: that's one beside the card, which shuts it.
+    const hung = Popover.new("answer-card")
       .anchor("top_left")
       .open(true)
       .track_focus(card.handle)
@@ -2566,8 +2568,14 @@ export class Inbox {
         }
         if (!this.cards.occupied) this.showCard(false, cx);
       })
-      .trigger(cell.map(change))
+      .trigger(div().size_full())
       .content(this.answerCard(t, rows, cx));
+    return div()
+      .relative()
+      .flex_none()
+      .child(cell)
+      .child(div().absolute().top(0).left(RAIL_W).w(0).h(0).child(hung))
+      .map(change);
   }
 
   showCard(open, cx) {

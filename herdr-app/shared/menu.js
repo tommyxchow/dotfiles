@@ -4,7 +4,6 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { settings } from "herdr";
 import {
   LINE_HIGH,
   LINE_TALL,
@@ -181,14 +180,16 @@ export class Menu {
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
   // A row of a few choices that a picture says each, as a switch, has `choices` and `picked` as `switcher` has them, and `pick` in place of `action`.
   // One that isn't a list, like a month to pick a day from, has no rows and says what it `draws` in the same box, and how `tall` that is.
-  // `before` is how much of its shape stands before the button, like the name it's the arrow of, so the menu starts at the left edge of the whole.
+  // `beside` is what stands before the button in one shape with it, like the name it's the arrow of. The menu starts at the left edge of the whole, and a
+  // press there is that part's own. The whole is what Herdr hangs the menu from: one pulled left by a margin instead is drawn outside the box Herdr goes
+  // by, so a press on most of its rows counted as one beside it and only shut it (2026-12-31).
   /**
    * @typedef {{ id: string, label: unknown, action?: (cx) => void, lead?: unknown, note?: string, mark?: unknown,
    *   count?: number, checked?: boolean, on?: boolean, stays?: boolean, title?: string | null, line?: boolean,
    *   tip?: unknown, under?: string, end?: unknown, here?: boolean, choices?: { id: string, label: string, icon?: string, tip?: unknown, off?: boolean }[],
    *   picked?: string, pick?: (id: string, cx) => void }} MenuRow
    * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null,
-   *   draws?: (() => unknown) | null, tall?: number, lead?: number, before?: number }} MenuLook
+   *   draws?: (() => unknown) | null, tall?: number, lead?: number, beside?: import("gpui-kit").NativeElement[] }} MenuLook
    */
   render(t, face, /** @type {MenuRow[]} */ rows, /** @type {MenuLook} */ look) {
     const {
@@ -200,7 +201,7 @@ export class Menu {
       draws = null,
       tall = 0,
       lead = ICON,
-      before = 0,
+      beside = [],
     } = look;
     this.motion = t.motion;
     if (this.open && !this.placed) {
@@ -213,6 +214,9 @@ export class Menu {
           ),
         );
     }
+    const boxed = (/** @type {import("gpui-kit").MouseButtonEvent} */ { bounds }) => {
+      if (bounds) this.box = bounds;
+    };
     const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover })
       .h(ROW)
       .when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center())
@@ -220,9 +224,7 @@ export class Menu {
       .flex_none()
       .items_center()
       .cursor_pointer()
-      .on_mouse_down("left", ({ bounds }) => {
-        if (bounds) this.box = { ...bounds, x: bounds.x - before * (settings().zoom ?? 1) };
-      })
+      .on_mouse_down("left", boxed)
       .text_size(TEXT)
       .line_height(LINE_TALL)
       .map(textStyle.label)
@@ -232,6 +234,20 @@ export class Menu {
       .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip)))
       .child(face)
       .when(!icon, (e) => e.child(svg("mods/tc-docs/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
+    const whole = beside.length
+      ? h_flex()
+          .flex_none()
+          .items_center()
+          .on_mouse_down("left", boxed) // Heard after the button's own.
+          .child(
+            h_flex()
+              .flex_none()
+              .items_center()
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .children(beside),
+          )
+          .child(button)
+      : button;
     // Under its button, or over it where there's more room, with their edges lined up (place.js).
     const { drop } = lookOf(t),
       most = (tall || (rows.some((row) => row.under) ? TALL_MAX : LIST_MAX)) + 2 * (FLOAT_CLEAR + FLOAT_ENDS + 1);
@@ -243,8 +259,8 @@ export class Menu {
       .open(this.open)
       .track_focus(this.handle)
       .on_open_change((open, cx) => this.setOpen(open, cx))
-      .trigger(button)
-      .when(this.open, (e) => e.content(this.list(t, rows, width, at, draws?.(), lead).ml(-before)));
+      .trigger(whole)
+      .when(this.open, (e) => e.content(this.list(t, rows, width, at, draws?.(), lead)));
   }
 
   list(t, rows, width, at = { side: "below", sure: true }, drawn = null, lead = ICON) {

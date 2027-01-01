@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, host, kids, loadMod, saidNow, style, text, theme } from "../test/fake-host.mjs";
-const { div } = await import("gpui-kit");
+import { find, findAll, host, kids, loadMod, saidNow, style, text, theme } from "../test/fake-host.mjs";
+const { div } = await import("gpui-kit"),
+  { Popover } = await import("gpui-base");
 const { Menu } = await loadMod("../shared/menu.js"),
   { Motion } = await loadMod("../shared/motion.js"),
   { PageBar } = await loadMod("../shared/page-bar.js");
@@ -128,6 +129,29 @@ test("over the list of docs the ⋯ has how it's grouped, and over a doc or anot
   assert.deepEqual(pressed, ["view=day"]);
   bar.pageMenu.setOpen(true, cx);
   assert.equal(find(draw({}), "view-day"), null);
+});
+
+test("the menu of pages hangs from the page's name and its arrow as one, and a press on the name stays the name's", () => {
+  const { bar, t, cx } = header(),
+    pressed = [],
+    draw = (state) => bar.draw(t, { pane: "p", tab: "t" }, state, cx);
+  bar.press = (command) => pressed.push(command);
+  bar.width = 800;
+  for (const state of [{ page: "activity" }, { page: "docs", ...openDocs }]) {
+    draw(state);
+    bar.pages.setOpen(true, cx);
+    const [whole, list] = kids(find(draw(state), "pages"));
+    assert.ok(find(whole, "page-name") && find(whole, "pages-button"), "so its left edge is the name's");
+    find(list, "page-analytics").handlers.on_click({}, cx);
+    assert.equal(pressed.at(-1), "page=analytics");
+    assert.equal(bar.pages.open, false);
+    // Herdr opens it at a press anywhere on what it hangs from that gets as far as that.
+    let stopped = 0;
+    findAll(whole, (el) => el !== whole && find(el, "page-name") && el.handlers["on_mouse_down left"]).forEach((el) =>
+      el.handlers["on_mouse_down left"]({}, { ...cx, stop_propagation: () => stopped++ }),
+    );
+    assert.equal(stopped, 1);
+  }
 });
 
 test("the arrow keys go to Page position and along it, past the places that are off", () => {
@@ -300,4 +324,13 @@ test("a menu that draws something of its own has that in its box, and leaves the
   assert.equal(menu.at, -1, "with no rows there's none to be on");
   menu.key({ key: "escape" }, [], cx);
   assert.equal(menu.open, false);
+});
+
+test("what opens can't be drawn outside its own box, where no press is heard, nor in something that only holds it", () => {
+  const opens = (content) => () => Popover.new("list").content(content),
+    pulled = () => div().mt(-32);
+  assert.throws(opens(pulled()), /list: mt\(-32\)/);
+  assert.throws(opens(div().child(pulled())), /list: mt\(-32\)/);
+  // A row's highlight that reaches into the room around it is still in the box.
+  opens(div().px(8).child(div().mx(-8).px(8)))();
 });
