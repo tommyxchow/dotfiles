@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { find, findAll, host, style, text } from "../../test/fake-host.mjs";
 import { KEY, OTHER, kept, settle } from "../../test/doc-page.mjs";
 import { BODY, SIZE, pinned } from "../../test/pictured-page.mjs";
+import { until } from "../../test/patience.mjs";
 import { runsOut } from "../../test/runs-out.mjs";
 
 // The page with its picture, and a hand on it: where it presses, moves and lets go is in the picture's own pixels.
@@ -176,7 +177,7 @@ test("ink with no word yet stays on the page once its card is closed, also with 
   page.type("This gap");
   await page.click("comment-add");
   await page.click("answers-send");
-  await settle(6);
+  await until(() => page.sent.length); // It reads the picture from the disk first, for a close look at the ink.
   assert.equal(page.sent.length, 1);
   assert.deepEqual(
     page.all().map((c) => [c.id, c.on.spot.ink.length]),
