@@ -77,6 +77,7 @@ test("a change of theme and UI font reaches the layout, drawings and phone pages
     "herdr-app/test/temp-folder.mjs",
     "plugins/tc/skills/uat",
     "bin/phone-doc.mjs",
+    "bin/phone-fonts.mjs",
     "bin/phone-picks.mjs",
     "bin/phone-picks.html",
   ])

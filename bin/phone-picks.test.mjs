@@ -8,6 +8,8 @@ import { ownTemp } from "../herdr-app/test/temp-folder.mjs";
 import { PATIENCE } from "../herdr-app/test/patience.mjs";
 
 const home = ownTemp("phone picks, test-");
+// No Herdr settings, so the pages are in the repo's own font and colors whatever is picked on this computer.
+process.env.HERDR_APP_HOME = home;
 // A frozen Chrome answers nothing, and three such waits once held a run for five minutes each.
 const test = (says, run) => nodeTest(says, { timeout: 2 * PATIENCE }, run);
 let browser;

@@ -15,6 +15,9 @@
 // loads when the picture is tapped. A picture above the options whose caption starts with an option's letter, like
 // "a. Floating controls", goes under that option.
 //
+// The page is in the fonts and themes picked in Herdr. A phone has none of the fonts installed here, so the page carries
+// them, cut to the letters it uses (phone-fonts.mjs).
+//
 // Done on the page keeps the picks in the page's own record, picks/now, under the round this prints, for a session to read
 // once "done" is typed in the chat. .claude/references/next-block.md says how.
 //
@@ -28,8 +31,10 @@ import { pathToFileURL } from "node:url";
 import { hash, pageOf, plain, wordCount } from "../herdr-app/shared/markdown.js";
 import { missedSome, questionsIn } from "../herdr-app/shared/questions.js";
 import { choiceLines, NOTE, OWN, RECOMMENDED } from "../herdr-app/shared/choice-row.js";
-import { fontCss, pageCss, pageTheme } from "../herdr-app/pick-theme.mjs";
+import { UI_FONT } from "../herdr-app/shared/look.js";
+import { appHome, fromApp, pageCss, pageTheme, pickedThemes } from "../herdr-app/pick-theme.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
+import { facesCss } from "./phone-fonts.mjs";
 import { inline, picture, prose, table } from "./phone-doc.mjs";
 
 const TEMPLATE = new URL("./phone-picks.html", import.meta.url),
@@ -189,7 +194,7 @@ export function linkFor(questions, url) {
   return `**[Answer ${n} question${n === 1 ? "" : "s"} (about ${long === 1 ? "a minute" : `${long} minutes`})](${url})**`;
 }
 
-export function htmlFor({ questions, settled, round }) {
+export function htmlFor({ questions, settled, round, warnings = [] }, { home = appHome(), dirs } = {}) {
   // Lay out the same lines before packing the page, so it still works offline.
   const option = ({ said, ...o }) => ({
     ...o,
@@ -204,16 +209,26 @@ export function htmlFor({ questions, settled, round }) {
       (name, tag) => `${name}\u2002${tag}`,
     ).join(""),
   });
-  const data = JSON.stringify({
+  const said = JSON.stringify({
     questions: questions.map(({ words, options, ...q }) => ({ ...q, options: options.map(option) })),
     settled,
     round,
     OWN,
     NOTE,
-  }).replace(/</g, "\\u003c");
-  // The two weights the page uses, since each is over 200 KB to download on a phone.
-  const fill = { TITLE, FONTS: fontCss(undefined, [400, 600]) + pageCss(), DATA: data };
-  return fs.readFileSync(TEMPLATE, "utf8").replace(/__(TITLE|FONTS|DATA)__/g, (_all, name) => fill[name]);
+  });
+  const template = fs.readFileSync(TEMPLATE, "utf8");
+  // The pictures are most of what's said and hold no character the page's own words don't.
+  const text = template + said.replace(/data:image\/[^"\\]+/g, "");
+  const settings = fromApp(home, "settings.json"),
+    face = (picked, instead, weights) =>
+      facesCss(picked, instead, weights, { text, dirs, warn: (why) => warnings.push(why) });
+  // Only the weights the page uses, and code's family only where there's code.
+  const fonts = [
+    face(settings?.ui_font ?? UI_FONT, UI_FONT, [400, 600]),
+    /<(?:code|pre)[ >]/.test(said) ? face(settings?.font, "JetBrains Mono", [400]) : "",
+  ].join("\n");
+  const fill = { TITLE, FONTS: fonts + pageCss(home, pickedThemes(home)), DATA: said.replace(/</g, "\\u003c") };
+  return template.replace(/__(TITLE|FONTS|DATA)__/g, (_all, name) => fill[name]);
 }
 
 // Runs in the page before its own script: stand-ins for the saved data, kept so a reload finds it, and for copying, which
@@ -411,14 +426,29 @@ export async function tryPage(browser, file, { questions }, phones = PHONES) {
       check = (what, got, should) => {
         if (got !== should) wrong.push(`${what} were ${got} instead of ${should} on ${phone.name}`);
       };
+    // Done and Copy sit where they sat once pressed. Larger text wraps what Saved says, and so does a long list to type.
+    const still = !phone.text && !questions.some((q) => q.alone),
+      foot = () =>
+        js(
+          '[document.querySelector("footer").offsetHeight, document.getElementById("next").getBoundingClientRect().left]',
+        ),
+      moved = async (what, from) => {
+        const now = await foot();
+        if (still && `${now}` !== `${from}`)
+          wrong.push(`${what} moves the buttons from ${from} to ${now} on ${phone.name}`);
+      };
+    const unsaved = await foot();
     await press("#next");
     await until(`${NEXT}.startsWith("Saved") || /^(Couldn|Your)/.test(${SAID})`);
+    await moved("Done", unsaved);
     await looks("the last screen once saved");
     const kept = await js('JSON.parse(sessionStorage.getItem("picks/now"))?.done ?? {}');
     check("the saved answers", kept.picks, picked(questions.filter((q) => !q.alone)));
     check("the ones left for the chat", kept.inChat ?? "", picked(questions.filter((q) => q.alone)));
+    const uncopied = await foot();
     await press("#copy");
     await until(`document.getElementById("copy").textContent.startsWith("Copied") || ${SAID} !== ""`);
+    await moved("Copy", uncopied);
     check("the copied answers", await js("window.copied ?? null"), picked(questions));
     await js("window.failing = true");
     if (questions.length > 1) await press(".row");
@@ -443,14 +473,14 @@ const COPY = 1320,
 // What one publish takes, with room left for the page (publish_files of the claude-artifacts tools: 64 MiB, 32 a file).
 const MOST = 55e6,
   MOST_EACH = 32e6;
-async function smaller(browser, data) {
+async function smaller(browser, data, ground) {
   if (data.length < LIGHT || data.startsWith("data:image/svg")) return null;
   const { id, cdp } = await browser.newPage();
   try {
     return await cdp.evaluate(
       `(async () => { const img = new Image(); img.src = ${JSON.stringify(data)}; await img.decode();
       const by = Math.min(1, ${COPY} / img.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
-      const draw = c.getContext("2d"); draw.fillStyle = "${pageTheme("dark").background}"; draw.fillRect(0, 0, c.width, c.height); draw.drawImage(img, 0, 0, c.width, c.height); const src = c.toDataURL("image/jpeg", 0.85); return src.length < img.src.length ? { src, wide: img.naturalWidth } : null; })()`,
+      const draw = c.getContext("2d"); draw.fillStyle = "${ground}"; draw.fillRect(0, 0, c.width, c.height); draw.drawImage(img, 0, 0, c.width, c.height); const src = c.toDataURL("image/jpeg", 0.85); return src.length < img.src.length ? { src, wide: img.naturalWidth } : null; })()`,
       60000,
     );
   } finally {
@@ -459,14 +489,14 @@ async function smaller(browser, data) {
   }
 }
 // Gives each picture its small copy as `src`, and its whole file as `full` with how wide that is. One used twice is one file.
-async function split(browser, pictures, folder) {
+async function split(browser, pictures, folder, ground) {
   const files = new Map(),
     warnings = [];
   let bytes = 0;
   fs.rmSync(path.join(folder, PICTURES), { recursive: true, force: true });
   for (const p of pictures) {
     const [, kind, code] = /^data:image\/([a-z]+)[^,]*,([\s\S]*)$/.exec(p.src) ?? [],
-      copy = await smaller(browser, p.src);
+      copy = await smaller(browser, p.src, ground);
     if (!copy) continue;
     const whole = Buffer.from(code, "base64"),
       as = `${PICTURES}/${createHash("sha256").update(whole).digest("hex").slice(0, 16)}.${kind}`;
@@ -489,7 +519,14 @@ async function split(browser, pictures, folder) {
 // Makes the page and tries it. `docs` and `chrome` are for the tests.
 export async function phonePicks(
   file,
-  { docs = path.join(os.homedir(), "docs"), folder = path.join(os.homedir(), "docs", "phone"), chrome, phones } = {},
+  {
+    docs = path.join(os.homedir(), "docs"),
+    folder = path.join(os.homedir(), "docs", "phone"),
+    chrome,
+    phones,
+    home = appHome(),
+    dirs,
+  } = {},
 ) {
   const full = path.resolve(file),
     out = path.join(path.resolve(folder), "picks.html"),
@@ -511,9 +548,10 @@ export async function phonePicks(
       ...q.options.flatMap((o) => o.pictures),
       ...q.afterPictures,
     ]);
-    const { files, warnings } = await split(browser, all, path.dirname(out));
+    const ground = pageTheme("dark", pickedThemes(home).dark, home).background;
+    const { files, warnings } = await split(browser, all, path.dirname(out), ground);
     picks.warnings.push(...warnings);
-    fs.writeFileSync(out, htmlFor(picks));
+    fs.writeFileSync(out, htmlFor(picks, { home, dirs }));
     return { ...picks, to: out, files, wrong: await tryPage(browser, out, picks, phones) };
   } finally {
     await browser.close();

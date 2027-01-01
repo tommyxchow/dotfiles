@@ -17,11 +17,13 @@ import {
   UI_FONT,
   annotation,
   dress,
+  headlineLine,
   inkOn,
   isDark,
   lookOf,
   mix,
   nested,
+  tallAt,
   typeSize,
 } from "./shared/look.js";
 
@@ -34,9 +36,17 @@ export const slugOf = (name) => plain(name).replaceAll("&", "and");
 
 // Standalone pages have no Herdr host. Give dress() the same roles the host supplies, including
 // the UI foreground (the top-level foreground is the terminal's). Never depend on a local install.
-export function pageTheme(side) {
-  const { background, colors, ansi } = JSON.parse(readFileSync(join(here, "themes", `${THEME[side]}.json`), "utf8"));
-  return dress({ background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors });
+export function pageTheme(side, name = THEME[side], home) {
+  for (const dir of [home && join(home, "themes"), join(here, "themes")]) {
+    if (!dir) continue;
+    try {
+      const { background, colors, ansi } = JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
+      return dress({ background, ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors });
+    } catch {
+      // Not in this folder, or it's one of Herdr's own, which has no file.
+    }
+  }
+  return pageTheme(side);
 }
 
 export const FONTS = join(here, "../fonts", UI_FOLDER);
@@ -72,6 +82,8 @@ function palette(t) {
     grid: look.over,
     main: inkOn(t, t.link, look.card),
     mainOn: t.background,
+    // Quiet words on a fill as strong as a rule, like a step's number.
+    onRule: inkOn(t, look.faint, look.rule),
     bar: look.rule,
     new: inkOn(t, t.finished_words, look.card),
     newFill: mix(t.background, t.finished, 0.1),
@@ -85,15 +97,30 @@ function family(name, fallback) {
   const use = typeof name === "string" && name !== fallback && /^[\p{L}\p{N} ._()-]+$/u.test(name) && name.trim();
   return use ? `"${name}","${fallback}"` : `"${fallback}"`;
 }
-export function pageCss(home = process.env.HERDR_APP_HOME ?? join(homedir(), ".config/herdr-app")) {
-  let picked;
+export const appHome = () => process.env.HERDR_APP_HOME ?? join(homedir(), ".config/herdr-app");
+// One of the app's own files, or nothing: no Herdr here, or it's being saved.
+export function fromApp(home, ...name) {
   try {
-    picked = JSON.parse(readFileSync(join(home, "settings.json"), "utf8").replace(/^\uFEFF/, ""));
+    return JSON.parse(readFileSync(join(home, ...name), "utf8").replace(/^\uFEFF/, ""));
   } catch {
-    // No Herdr here, or the settings are being saved.
+    return undefined;
   }
-  const dark = pageTheme("dark"),
-    light = pageTheme("light"),
+}
+// The theme picked for each side in the layout that's up, as `app.theme` keeps it.
+export function pickedThemes(home = appHome()) {
+  const layout = fromApp(home, "shared.json")?.layout ?? "main",
+    kept = fromApp(home, "layouts", ".state", `${layout}.json`);
+  const named = (side) => {
+    const name = kept?.theme?.[side] ?? kept?.file?.theme?.[side];
+    return typeof name === "string" && !/[/\\]/.test(name) ? name : THEME[side];
+  };
+  return { light: named("light"), dark: named("dark") };
+}
+// Tidy unless `themes` names others, so a picture made on any computer looks the same.
+export function pageCss(home = appHome(), themes = THEME) {
+  const picked = fromApp(home, "settings.json");
+  const dark = pageTheme("dark", themes.dark, home),
+    light = pageTheme("light", themes.light, home),
     { corner, box } = lookOf(dark),
     day = palette(light),
     colors = Object.entries(palette(dark)).map(([key, value]) => `--${key}:light-dark(${day[key]},${value})`),
@@ -101,13 +128,20 @@ export function pageCss(home = process.env.HERDR_APP_HOME ?? join(homedir(), ".c
       .filter(([, n]) => typeof n === "number")
       .map(([key, n]) => `--${key}:${n}px`),
     // Keep iOS Dynamic Type: scale relative to the phone's reading size.
-    phone = ["lead", "summary", "body", "storyNarrow", "heading"].map(
+    phone = ["lead", "summary", "body", "intro", "storyNarrow", "heading"].map(
       (key) => `--phone-${key}:${typeSize[key] / typeSize.intro}rem`,
-    );
+    ),
+    // One line height for each size, in whole pixels: Herdr's own at the phone's usual size, and rounded at any other.
+    // Titles go by its ratio for a headline.
+    tall = ["lead", "summary", "body", "intro", "storyNarrow", "heading"].map((key) => {
+      const size = typeSize[key],
+        px = size > typeSize.intro ? Math.round(size * headlineLine) : Number.parseInt(tallAt(size), 10);
+      return `--tall-${key}:round(${(px / typeSize.intro).toFixed(4)}rem,1px)`;
+    });
   return `:root{color-scheme:dark;--font:${family(picked?.ui_font, UI_FONT)},system-ui,sans-serif;--mono:${family(picked?.font, "JetBrains Mono")},Menlo,Consolas,monospace;
     --corner:${corner}px;--box:${box}px;--inset:${nested(box, 8)}px;--chip:${nested(corner, 4)}px;
     --mark:${annotation};--markInk:${dark.background};
-    ${sizes.join(";")};${phone.join(";")};${colors.join(";")}}
+    ${sizes.join(";")};${phone.join(";")};${tall.join(";")};${colors.join(";")}}
     :root[data-theme=light],.view.light{color-scheme:light}
     :root[data-theme=dark],.view.dark{color-scheme:dark}`;
 }
