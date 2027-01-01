@@ -751,6 +751,9 @@ test("HQ looks where it's told to and now and then round at the others", () => {
 
 // Tommy, 12/28: on a full computer the hills had Herdr's error in place of the cars, from a draw that was cut off while their paths were made.
 test("a draw of what the pointer adds that's late already gives what was last drawn, for the same hills alone", (t) => {
+  let now = 0,
+    each = 0; // How long goes by between two looks at the clock. None at first, or a slow computer is late by itself.
+  t.mock.method(Date, "now", () => (now += each));
   const its = sceneOf({ wide: 240, now: at(11, 22), dark: true }),
     kept = keptMore(),
     how = (lived) => ({ lived, pace: 1, kept }),
@@ -758,8 +761,7 @@ test("a draw of what the pointer adds that's late already gives what was last dr
   assert.ok(first.length > 1);
   assert.notEqual(moreOf(its, how(5000)), first, "in time they go on");
   const last = kept.drawn;
-  let now = Date.now();
-  t.mock.method(Date, "now", () => (now += 9));
+  each = 9;
   assert.equal(moreOf(its, how(9000)), last);
   assert.notEqual(moreOf({ ...its }, how(9000)), last, "other hills are drawn whole");
 });
