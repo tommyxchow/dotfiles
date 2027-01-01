@@ -204,6 +204,48 @@ test("a section of the list is gone to by how tall the ones above it are", async
   assert.equal(goes.at, docs.sections.length - 1);
   assert.deepEqual(goes.tops.slice(0, 3), [0, 300, 601]);
 });
+test("a page goes along with a fold of the sidebar, and never counts a drag of its edge twice", async (t) => {
+  const { docs, draw } = await open(),
+    { tell } = await loadMod("../shared/tell.js"),
+    { window } = globalThis,
+    edge = (px) => (host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px } }] });
+  t.after(() => (globalThis.window = window));
+  globalThis.window = { ...window, viewport_size: () => ({ width: 1600, height: 900 }) };
+  let presses = Date.now();
+  for (const [gap, from, to] of [
+    [8, 400, 396],
+    [8, 400, 399],
+    [0, 400, 406],
+  ]) {
+    edge(from);
+    docs.width = 1600 - from - gap;
+    draw();
+    // Herdr says the page's size in the drag, and the sidebar's only as it ends.
+    docs.width = 1600 - to - gap;
+    draw();
+    edge(to);
+    draw();
+    assert.equal(docs.width, 1600 - to - gap, `${from} to ${to}`);
+    tell("tc.sidebar.goes", (presses += 1));
+    draw(); // A busy computer can draw it before the layout has the new edge.
+    edge(300);
+    draw();
+    assert.equal(docs.width, 1300 - gap, "a press is there at once");
+    edge(304);
+    docs.width = 1296 - gap;
+    draw();
+    assert.equal(docs.width, 1296 - gap, "and counts for one move of the edge");
+  }
+  // Two presses right after each other can leave the edge where it was.
+  tell("tc.sidebar.goes", Date.now() - 5000);
+  draw();
+  docs.width = 1292;
+  draw();
+  edge(300);
+  docs.width = 1292;
+  draw();
+  assert.equal(docs.width, 1292, "a press from before has no say in a later drag");
+});
 test("a save in the first moments of the first read is read again", async (t) => {
   const files = { "a.md": "# Old\n\nold\n" };
   await open(files);

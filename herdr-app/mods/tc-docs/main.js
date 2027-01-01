@@ -915,6 +915,7 @@ const ASK_MOST = 160; // The most letters of a question, or of what's recommende
 const TOUR = "tour"; // The walk through every question, as `keepTour` has it.
 const WENT_LOOKS = 1500; // How long after the sidebar took an answer it's plain whether that went.
 const TOUR_WAITS = 3000; // How long it waits for the sidebar to say what there is to ask.
+const GOES_BY = 1000; // How long after a press on the sidebar's button its edge can still be about to move.
 const TOUR_SETTLES = 1500; // How long a question that just came up can take to be told, and one you just answered to be told so.
 const nowOf = (key) => (typeof key === "string" ? keyNow(key) : key); // Where a doc is by now. A page, or none, is where it was.
 const asNow = (docs) => (docs?.some(({ key }) => keyNow(key) !== key) ? docs.map(whereNow) : docs); // A list can be from before one moved.
@@ -13185,14 +13186,19 @@ export default class Docs extends View {
     if (this.here() === ANALYTICS) return page.child(this.numbersPage(t, cx));
     return page.child(this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()));
   }
-  // As the sidebar folds or opens, its width is in the layout before Herdr has said this page's.
+  // As a press folds or opens the sidebar, its width is in the layout before Herdr has said this page's. In a drag of its edge it can be the other way
+  // around, and there Herdr's own word is enough: counted from the edge too, a few px were taken off twice, until the next resize.
   followsSidebar() {
     const sidebar = findNode(layout(), SIDEBAR.id),
       now = !sidebar || sidebar.hidden ? 0 : sidebarWidth(sidebar),
       was = this.sideWas,
       whole = (globalThis.window?.viewport_size?.().width ?? 0) / (settings().zoom ?? 1),
-      width = widthBeside(this.width, { was, now, window: whole });
+      pressed = told(SIDEBAR_GOES),
+      // Until the edge has moved, since a busy computer can draw the press before the layout has it.
+      waits = pressed !== this.sidePressed && Date.now() - pressed < GOES_BY,
+      width = waits ? widthBeside(this.width, { was, now, window: whole }) : this.width;
     this.sideWas = now;
+    if (now !== was) this.sidePressed = pressed;
     if (width === this.width) return;
     this.holdPlace();
     this.width = width;

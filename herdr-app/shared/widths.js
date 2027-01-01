@@ -48,7 +48,8 @@ export class Widths {
 
 // How wide a page that was `width` is with the sidebar gone from `was` to `now`, in a window this wide. Herdr says so only after it has drawn the
 // page once, so that picture had it in its new place and laid out for the old width, and the next one moved all of it: on Home by 208 px (2027-01-01).
-// Only for one that fills the window beside the sidebar: where two panes share it, each waits for its own.
+// Only for one that fills the window beside the sidebar: where two panes share it, each waits for its own. And only for a press, which changes far
+// more than the few px allowed for here: a small drag that Herdr has already said looks the same as the room beside the page.
 export function widthBeside(width, { was, now, window }) {
   const past = window - was - width;
   return width > 0 && was !== now && past >= -1 && past <= FRAME + 1 ? width + was - now : width;

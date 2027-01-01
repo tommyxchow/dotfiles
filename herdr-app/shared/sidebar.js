@@ -7,7 +7,7 @@ import { setShared, shared } from "./one-read.js";
 import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, TOP_IN, blocksTall, railFor } from "./folded.js";
 import { GAP_PX, apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
-import { wake } from "./tell.js";
+import { tell, wake } from "./tell.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export const SIDEBAR_ROOM = "tc.sidebar.room";
@@ -137,6 +137,11 @@ export function findNode(node, id) {
   return null;
 }
 
+// When the last press was, which a draw can read before the news of it gets there.
+function goes() {
+  tell(SIDEBAR_GOES, Date.now(), { quiet: true });
+  wake(SIDEBAR_GOES);
+}
 export function toggleSidebar() {
   const root = layout();
   const sidebar = findNode(root, SIDEBAR.id);
@@ -151,10 +156,10 @@ export function toggleSidebar() {
       run("layout.show", SIDEBAR);
       run("layout.hide", { id: "sheet-left-margin" });
     }
-    wake(SIDEBAR_GOES);
+    goes();
     return;
   }
   setShared(sidebarWidthKey(), width);
   resizeSidebar(railWidth());
-  wake(SIDEBAR_GOES);
+  goes();
 }
