@@ -142,10 +142,12 @@ async function setUp(
     if (at.startsWith("git/matching-refs/"))
       return reply(
         200,
-        git(bare, "for-each-ref", "--format=%(refname)", "refs/heads/before-push")
+        // In one look, since another run can delete its branch between two.
+        git(bare, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/before-push")
           .split("\n")
           .filter(Boolean)
-          .map((ref) => ({ ref, object: { sha: git(bare, "rev-parse", ref) } })),
+          .map((line) => line.split(" "))
+          .map(([ref, sha]) => ({ ref, object: { sha } })),
       );
     if (request.method === "DELETE") {
       git(bare, "update-ref", "-d", at.replace(/^git\//, ""));
