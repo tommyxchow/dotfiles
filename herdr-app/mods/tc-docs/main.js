@@ -363,8 +363,10 @@ import {
   PLACES,
   inDocs,
   dropHandles,
+  finishWaiting,
   lies,
   movePage,
+  waitsForHerdr,
   notePlaceOf,
   placeOf as placeAt,
   namePanes,
@@ -1465,6 +1467,7 @@ export default class Docs extends View {
   }
 
   tick(cx) {
+    finishWaiting();
     if (bigPicture()) this.clips.hold(true); // Only the one that's large over it plays.
     if (this.pairPage.find) {
       const key = this.pairPage.find;
@@ -4885,6 +4888,7 @@ export default class Docs extends View {
       notify({ title: "Docs is still sending", body: "Move it once that's done.", level: "info" });
       return;
     }
+    if (waitsForHerdr(this.me, () => this.move(place))) return;
     this.keepTyped();
     const doc = this.doc(),
       here = this.here(),

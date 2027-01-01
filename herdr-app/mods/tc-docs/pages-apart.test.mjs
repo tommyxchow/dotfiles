@@ -552,8 +552,9 @@ test("the × closes a page while another one sends, and what was being typed goe
   assert.equal(both.shows().new1, "home");
 });
 
-// Herdr takes up to half a second to see what the helper wrote, and until then it takes back what's done to a tab.
-test("the drag handle goes once the page has settled, and the × waits for Herdr to have seen that", async () => {
+// Herdr takes up to half a second to see what the helper wrote, and until then it takes back what's done to a tab. The page asks for the
+// helper and the strip over it has the ×, and each of those panels has its own copy of the code.
+test("the drag handle goes once the page has settled, and the strip's × and a move wait for Herdr to have seen that", async () => {
   const pane = { pane: "p1", mod: "tc-docs", tab: "t", movable: true },
     runs = [],
     closed = () => host.ran.filter(([name]) => name === "pane.close").length;
@@ -564,45 +565,87 @@ test("the drag handle goes once the page has settled, and the × waits for Herdr
     focused: { tab: "t", pane: "k" },
     exec: (_program, args) => new Promise((done) => runs.push({ args, done })),
   });
-  const { closeHalf, dropHandles } = await loadMod("../shared/open-page.js");
-  dropHandles(10_000);
-  dropHandles(11_000);
+  const page = await loadMod("../shared/open-page.js"),
+    strip = await loadMod("../shared/open-page.js");
+  assert.notEqual(page.closeHalf, strip.closeHalf);
+  const tick = (now) => {
+      page.finishWaiting(now);
+      page.dropHandles(now);
+    },
+    // Another page, whose helper has started at `at`.
+    opens = (name, at) => {
+      Object.assign(pane, { pane: name, movable: true });
+      tick(at - 2000);
+      tick(at);
+    };
+  tick(10_000);
+  tick(11_000);
   assert.equal(runs.length, 0, "it was only just opened");
-  dropHandles(12_000);
+  tick(12_000);
   assert.deepEqual(
     runs.map(({ args }) => args.at(-1)),
     ["p1"],
   );
-  closeHalf("p1");
+  strip.closeHalf("p1");
+  assert.equal(closed(), 0, "the helper is at it");
   runs[0].done({ code: 0, stdout: "", stderr: "" });
   await settle();
-  dropHandles(12_200);
+  tick(12_200);
   assert.equal(closed(), 0, "Herdr hasn't seen it");
   pane.movable = false;
-  dropHandles(12_400);
-  dropHandles(12_600);
+  tick(12_400);
+  tick(12_600);
   assert.equal(closed(), 1);
 
-  // One that fails, or that Herdr never says it saw, closes all the same.
-  Object.assign(pane, { pane: "p2", movable: true });
-  dropHandles(20_000);
-  dropHandles(22_000);
-  closeHalf("p2");
-  assert.equal(closed(), 1);
+  // A page that moves waits too, and goes then with what it shows by then.
+  opens("p2", 22_000);
+  const moved = [];
+  assert.equal(
+    page.waitsForHerdr("p2", () => moved.push("p2")),
+    true,
+  );
   runs[1].done({ code: 1, stdout: "", stderr: "hc ended" });
   await settle();
-  dropHandles(22_200);
-  assert.equal(closed(), 2);
-  Object.assign(pane, { pane: "p3" });
-  dropHandles(30_000);
-  dropHandles(32_000);
-  closeHalf("p3");
+  tick(22_200);
+  assert.deepEqual(moved, [], "one that failed can have written for some");
+  tick(23_800);
+  assert.deepEqual([moved, closed()], [["p2"], 1]);
+  assert.equal(
+    page.waitsForHerdr("p2", () => {}),
+    false,
+  );
+
+  // It never waits for long: not where Herdr doesn't say it saw, nor where the helper hangs.
+  opens("p3", 32_000);
+  strip.closeHalf("p3");
   runs[2].done({ code: 0, stdout: "", stderr: "" });
   await settle();
-  dropHandles(32_200);
+  tick(32_200);
+  assert.equal(closed(), 1);
+  tick(34_000);
   assert.equal(closed(), 2);
-  dropHandles(34_000);
+  opens("p4", 42_000);
+  strip.closeHalf("p4");
+  tick(42_200);
+  tick(44_000);
+  assert.equal(closed(), 2);
+  tick(45_300);
   assert.equal(closed(), 3);
+
+  // One that's been up for long waits for another's helper too, and one that went meanwhile is left alone.
+  opens("p5", 52_000);
+  host.state.panes.push({ pane: "old", mod: "tc-docs", tab: "t", movable: false });
+  strip.closeHalf("old");
+  strip.closeHalf("p5");
+  assert.equal(closed(), 3);
+  host.state.panes = host.state.panes.filter((one) => one !== pane);
+  tick(52_200);
+  tick(56_000);
+  assert.deepEqual(host.ran.filter(([name]) => name === "pane.close").slice(3), [["pane.close", { pane: "old" }]]);
+  assert.deepEqual(
+    Object.values(globalThis.tcHandles).map(({ size }) => size),
+    [0, 0, 0, 0],
+  );
 });
 
 test("the menu names the pane a page really goes next to: the one you're in, or its own neighbour from the page itself", async () => {

@@ -368,30 +368,45 @@ export function namePanes(now = Date.now()) {
 // handle only stays. A space on another computer keeps its tabs there, so its pages keep theirs.
 //
 // The helper writes to the tabs Herdr keeps, which Herdr looks at every half second. Until it has, it takes back whatever you do to a tab
-// and says "Layout changed elsewhere". So a page just opened is left to settle first, and its × waits while that's so.
+// and says "Layout changed elsewhere". So a page just opened is left to settle first, and closing or moving it waits while that's so. The
+// page starts the helper and the strip over it has the ×, in two panels that each have a copy of this file, so what they know is in one place.
 const OPENED_MS = 1500;
 const SEEN_MS = 1500; // Longer than Herdr takes, for one it never says it saw.
+const MOST_MS = 3000; // What a press waits at most, also where the helper hangs.
 const RUNS = -1,
   WROTE = 0;
-const asked = new Set(),
-  opened = new Map(), // When each page with a handle was first seen.
-  unseen = new Map(), // By pane: RUNS while the helper is at it, WROTE once it's done, and then the time of the next tick.
-  closing = new Set();
-function closeWaiting(now) {
-  for (const { pane, movable } of panes()) {
-    const wrote = unseen.get(pane);
-    if (wrote === undefined) continue;
+const { asked, opened, unseen, later } = (globalThis.tcHandles ??= {
+  asked: new Set(),
+  opened: new Map(), // When each page with a handle was first seen.
+  unseen: new Map(), // By pane: RUNS while the helper is at it, WROTE once it's done, and then the time of the next tick.
+  later: new Map(), // What waits for that, by pane: { does, since }, and with no `does` it closes.
+});
+// Whether the page in `pane` can't close or move yet, whichever page the helper is at, since Herdr takes back any change then. A page's
+// tick does it once it can.
+export function waitsForHerdr(pane, does = null) {
+  if (!unseen.size) return false;
+  later.set(pane, { does, since: later.get(pane)?.since ?? null });
+  return true;
+}
+export function finishWaiting(now = Date.now()) {
+  const all = new Map(panes().map((p) => [p.pane, p]));
+  for (const known of [asked, opened]) for (const pane of known.keys()) if (!all.has(pane)) known.delete(pane);
+  for (const [pane, wrote] of unseen) {
     if (wrote === WROTE) unseen.set(pane, now);
-    if (!movable || (wrote > WROTE && now - wrote >= SEEN_MS)) unseen.delete(pane);
+    const seen = all.has(pane) && !all.get(pane).movable;
+    if (seen || !all.has(pane) || (wrote > WROTE && now - wrote >= SEEN_MS)) unseen.delete(pane);
   }
-  for (const pane of closing)
-    if (!unseen.has(pane)) {
-      closing.delete(pane);
-      closeHalf(pane);
-    }
+  for (const [pane, wait] of later) {
+    wait.since ??= now;
+    if (unseen.size && now - wait.since < MOST_MS) continue;
+    unseen.clear();
+    later.delete(pane);
+    if (!all.has(pane)) continue;
+    if (wait.does) wait.does();
+    else closeHalf(pane);
+  }
 }
 export async function dropHandles(now = Date.now()) {
-  closeWaiting(now);
   const has = panes().filter((p) => p.mod === MOD && p.movable && !asked.has(p.pane));
   for (const { pane } of has) if (!opened.has(pane)) opened.set(pane, now);
   if (!has.length || has.some(({ pane }) => now - opened.get(pane) < OPENED_MS)) return;
@@ -412,11 +427,10 @@ export async function dropHandles(now = Date.now()) {
       timeout: 12000,
     });
     if (code !== 0) throw new Error(String(stderr).trim());
-    for (const one of ours) if (unseen.has(one)) unseen.set(one, WROTE);
   } catch (err) {
-    for (const one of ours) unseen.delete(one);
     console.log(`tc-docs: the drag handle stays: ${err?.message ?? err}`);
   }
+  for (const one of ours) if (unseen.has(one)) unseen.set(one, WROTE); // Also one that failed, which can have written for some.
 }
 
 const LIST = "Docs";
@@ -496,8 +510,7 @@ export function closeHalf(pane) {
   if (!onHalf(tabOf(pane))) return;
   // Closing it stops its script before it notes that the answers went, so they could go again.
   if (pageSending(pane)) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
-  else if (unseen.has(pane)) closing.add(pane);
-  else run("pane.close", { pane });
+  else if (!waitsForHerdr(pane)) run("pane.close", { pane });
 }
 
 // The page in `pane`, back in front, turns to the doc its tab named meanwhile (doc-tab.js).
