@@ -2828,6 +2828,26 @@ test("the ⋯ over the list groups its last part by day or by kind, and keeps th
   docs.show(docs.docs[0].key, cx);
   assert.equal(docs.bar().groups, null, "a doc has none");
 });
+test("by kind, More holds recent overflow, Older holds older docs and a kind never opens empty", async () => {
+  const plans = Array.from({ length: 12 }, (_, i) => [`p${i}/plan.md`, `# Plan ${i}\n\nVerdict: good.\n`]),
+    { docs, draw, cx } = await open(
+      { ...Object.fromEntries(plans), "nav/report-nav.md": "# Report: nav\n\nDone.\n" },
+      { ...here, shared: readAll },
+    );
+  for (const d of docs.docs) d.at = NOW - (d.title === "Plan 11" || d.title === "Report: nav" ? 5 : 0) * 86400000;
+  docs.runCommand("press=view=kind", cx);
+  const list = () => find(draw(), "docs-list"),
+    rows = () => findAll(list(), (n) => /^doc-~.*\.md$/.test(n.elementId ?? "")).length;
+  assert.match(text(list()), /More3Older1/);
+  assert.ok(find(list(), `doc-${key("nav/report-nav.md")}`));
+  assert.equal(rows(), 9);
+  click(find(list(), "more-rest:kind:plan"), cx);
+  assert.equal(rows(), 12);
+  assert.equal(find(list(), `doc-${key("p11/plan.md")}`), null);
+  click(find(list(), "more-older:plan"), cx);
+  assert.equal(rows(), 13);
+});
+
 test("a doc that needs you or is unread leads the page however old it is, and never hides in a fold", async () => {
   const { docs, draw } = await open(
     {

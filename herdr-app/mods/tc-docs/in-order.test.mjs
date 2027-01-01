@@ -99,8 +99,12 @@ function listed(p) {
   docs.show(null, cx);
   p.draw();
   const { sections } = docs.lastList;
-  for (const key of sections.flatMap(({ key, older }) => [key, ...(older ? [key.replace("kind:", "older:")] : [])]))
+  for (const { key, more, older } of sections) {
     if (!docs.isOpen(key)) docs.fold(key, cx);
+    if (more && !docs.isOpen(`rest:${key}`)) docs.fold(`rest:${key}`, cx);
+    const past = key.replace("kind:", "older:");
+    if (older && !docs.isOpen(past)) docs.fold(past, cx);
+  }
   for (const folder of [`${HOME}/docs/task`]) if (!docs.isOpen(folder)) docs.fold(folder, cx);
   const keys = findAll(p.draw(), (el) => /^doc-~.*\.md$/.test(el.elementId ?? "")).map((el) => el.elementId.slice(4));
   return [...new Set(keys)].map((key) => docs.doc(key).title);

@@ -6940,8 +6940,9 @@ export default class Docs extends View {
       cards: it.cards,
       under: it.under.map((says) => drawnPx(says, TEXT_PX)),
       parts: parts.map(
-        ({ key, name, many, first, older = 0, asks = false, works = false, top = false, over = null }) => ({
+        ({ key, name, many, first, more = 0, older = 0, asks = false, works = false, top = false, over = null }) => ({
           head: counted(name, many, typeSize.lead),
+          more: more && this.isOpen(key) ? counted("More", more, TEXT_PX) : 0,
           older: older && this.isOpen(key) ? counted("Older", older, TEXT_PX) : 0,
           top,
           over,
@@ -7569,7 +7570,7 @@ export default class Docs extends View {
   // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
   // row, or by what kind of doc it is. Either way recent docs show and older ones are folded with their count.
   // None of those needs anyone or is unread, since such a doc leads the page however old it is.
-  /** @returns {{ key: string, name: string, many: number, first: { docs: any[], at?: number }[], body: import("gpui-kit").NativeElement[], asks?: boolean, works?: boolean, top?: boolean, over?: unknown, kind?: object, older?: number }[]} */
+  /** @returns {{ key: string, name: string, many: number, first: { docs: any[], at?: number }[], body: import("gpui-kit").NativeElement[], asks?: boolean, works?: boolean, top?: boolean, over?: unknown, kind?: object, more?: number, older?: number }[]} */
   byDays(t, days) {
     return days.map(([name, rows]) => {
       const key = `day:${name}`,
@@ -7610,8 +7611,9 @@ export default class Docs extends View {
         const recent = byDay(of)
             .filter(([name]) => RECENT.includes(name))
             .flatMap(([, some]) => some),
-          [first] = newest(recent, IN_KIND),
-          rest = of.slice(first.length),
+          [first] = newest(recent.length ? recent : of, IN_KIND),
+          more = recent.slice(first.length),
+          older = of.slice(first.length + more.length),
           key = `kind:${kind.id}`;
         return {
           key,
@@ -7619,7 +7621,8 @@ export default class Docs extends View {
           many: of.length,
           kind,
           first: first.map((doc) => ({ docs: [doc] })),
-          older: rest.length,
+          more: more.length,
+          older: older.length,
           body: this.foldable(
             t,
             key,
@@ -7627,8 +7630,9 @@ export default class Docs extends View {
             of.length,
             () => [
               ...first.map(line),
-              ...this.rest(t, `older:${kind.id}`, "Older", rest.length, () =>
-                byDay(rest).flatMap(([name, some]) => [
+              ...this.rest(t, `rest:${key}`, "More", more.length, () => more.map(line)),
+              ...this.rest(t, `older:${kind.id}`, "Older", older.length, () =>
+                byDay(older).flatMap(([name, some]) => [
                   v_flex()
                     .pt(distance.next)
                     .child(this.dayHead(t, name, some.length)),

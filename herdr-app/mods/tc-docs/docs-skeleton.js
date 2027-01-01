@@ -205,7 +205,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
   };
   // A heading is as faint as the row under it.
   const heading = (el) => fainter(el, n);
-  const part = ({ head, top, over, rows, older = 0 }) =>
+  const part = ({ head, top, over, rows, more = 0, older = 0 }) =>
     v_flex()
       .when(Boolean(over), (e) =>
         e.child(
@@ -237,12 +237,12 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
           .pt(rows.length ? 2 : 0)
           .gap(distance.set)
           .children(rows.map(row))
-          .when(older > 0, (e) =>
-            e.child(
+          .children(
+            [more, older].filter(Boolean).map((width) =>
               heading(h_flex())
                 .py(distance.ends)
                 .pl(pad + words)
-                .child(bar(t, older, typeSize.ui, 20)),
+                .child(bar(t, width, typeSize.ui, 20)),
             ),
           ),
       );
