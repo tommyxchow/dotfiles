@@ -578,6 +578,40 @@ test("a card without a picture of its own has the one of its doc that fits it, o
   );
 });
 
+test("a card never has its doc's first picture by way of the day's own line, and an After has its Before", () => {
+  const home = docsHome({
+    "docs/menu/table.png": png(1600, 900),
+    "docs/menu/before.png": png(1600, 900),
+    "docs/menu/after.png": png(1600, 900),
+    "docs/menu/plan.md":
+      "# What a week says\n\n![The table on top](table.png)\n\n![Before: the list of orders](before.png)\n![After: the list of orders](after.png)\n",
+  });
+  cli(
+    [
+      "add",
+      "shipped",
+      "Parcels say who sent them on their label",
+      "--id",
+      "p",
+      "--link",
+      join(home, "docs/menu/plan.md"),
+    ],
+    {
+      home,
+    },
+  );
+  const wrote = cli(["today", "-"], {
+    home,
+    input:
+      "## Better now\n\n- [Parcels say who sent them](../menu/plan.md).\n- [The list of orders is short](../menu/plan.md).\n",
+  });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  const [parcels, orders] = frontIn(pageIn(home)).better;
+  assert.ok(parcels.id, "it's the day's own line");
+  assert.equal(parcels.picture, undefined);
+  assert.deepEqual([orders.picture.src, orders.picture.was], ["../menu/after.png", "../menu/before.png"]);
+});
+
 test("what HQ first says of an evening after midnight leads its page, while nothing bigger went live", () => {
   const home = docsHome(),
     then = time.ahead,

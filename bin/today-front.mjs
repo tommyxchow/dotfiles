@@ -94,56 +94,61 @@ function lightOf(docs, file, view) {
   const { view: part = [0, 0, size.width, size.height] } = viewIn(noteOf(head));
   return { light: onPage(docs, light), viewLight: part };
 }
-// The one that fits a card's words best, by what it says and the heading it's under, or null where the doc is about other things. Of
-// two that fit as well, one with a photo to show by itself goes before a sheet.
-const FITS = 2; // Words they share. One alone is "week" or "docs", which fits anything.
-function fittingIn(docs, doc, words) {
+// What a doc has of pictures, in its order: what each says, the heading it's under, where its file is on the page, and `see()` for the picture itself.
+function picturesOf(docs, doc) {
   const text = bytesOf(doc, MOST_DOC)?.toString("utf8") ?? "",
-    its = wordsOf(words),
-    fits = (says) => [...wordsOf(says)].filter((word) => its.has(word)).length,
     from = doc.replaceAll("\\", "/"),
-    lines = withoutComments(text.split(/\r?\n/));
-  let under = "",
-    seen = 0,
-    best = null;
+    lines = withoutComments(text.split(/\r?\n/)),
+    all = [];
+  let under = "";
   for (const i of outsideCode(lines)) {
-    const heading = /^#{2,} +(.+)/.exec(lines[i]);
-    if (heading) under = heading[1];
+    under = /^#{2,} +(.+)/.exec(lines[i])?.[1] ?? under;
     for (const [, alt, wrapped, bare] of imagesIn(lines[i])) {
-      seen++;
-      const many = fits(`${alt} ${under}`),
-        file = many >= FITS && resolvePath(wrapped ?? bare, from),
-        picture = file && !file.startsWith("//") && shown(docs, file),
-        rank = picture && many + (picture.isSheet ? 0 : 0.5);
-      if (rank > (best?.rank ?? 0)) best = { rank, picture };
+      const file = resolvePath(wrapped ?? bare, from),
+        isHere = Boolean(file) && !file.startsWith("//");
+      all.push({
+        alt: alt ?? "",
+        under,
+        on: isHere ? onPage(docs, file) : null,
+        see: () => (isHere ? shown(docs, file) : null),
+      });
     }
   }
-  if (best) return best.picture;
-  const title = /^# +(.+)/m.exec(text)?.[1] ?? "";
-  return seen === 1 || fits(title) >= FITS ? firstIn(docs, doc) : null;
+  return { title: /^# +(.+)/m.exec(text)?.[1] ?? "", all };
 }
-// The first in a doc, and with an After the Before it's held against.
+const sideOf = (one) => /^(before|after)\b/i.exec(one?.alt ?? "")?.[1].toLowerCase();
+// That one, or for a Before the After behind it with what it was.
+function seenAt(all, at) {
+  const its = all[at].see(),
+    after = its && sideOf(all[at]) === "before" && sideOf(all[at + 1]) === "after" && all[at + 1].see();
+  return after ? { ...after, was: its.src } : its;
+}
 function firstIn(docs, doc) {
-  const text = bytesOf(doc, MOST_DOC)?.toString("utf8");
-  if (!text) return null;
-  const from = doc.replaceAll("\\", "/"),
-    lines = withoutComments(text.split(/\r?\n/)),
-    all = [...outsideCode(lines)].flatMap((i) => imagesIn(lines[i])),
-    its = ([, , wrapped, bare]) => {
-      const file = resolvePath(wrapped ?? bare, from);
-      return file && !file.startsWith("//") ? shown(docs, file) : null;
-    };
+  const { all } = picturesOf(docs, doc);
   // A sheet with no photo to show by itself is passed over for the next picture.
   let at = all.findIndex((one) => {
-    const seen = its(one);
+    const seen = one.see();
     return seen && !seen.isSheet;
   });
-  if (at < 0) at = all.findIndex(its);
-  if (at < 0) return null;
-  const side = (one) => /^(before|after)\b/i.exec(one?.[1] ?? "")?.[1].toLowerCase();
-  const first = its(all[at]),
-    after = side(all[at]) === "before" && side(all[at + 1]) === "after" && its(all[at + 1]);
-  return after ? { ...after, was: first.src } : first;
+  if (at < 0) at = all.findIndex((one) => one.see());
+  return at < 0 ? null : seenAt(all, at);
+}
+// The one that fits a card's words best, by what it says and the heading it's under, or null where the doc is about other things. Of two that fit as
+// well, one with a photo to show by itself goes before a sheet.
+const FITS = 2; // Words they share. One alone is "week" or "docs", which fits anything.
+function fittingIn(docs, doc, words) {
+  const { title, all } = picturesOf(docs, doc),
+    its = wordsOf(words),
+    fits = (says) => [...wordsOf(says)].filter((word) => its.has(word)).length;
+  let best = null;
+  for (const [i, { alt, under }] of all.entries()) {
+    const at = sideOf(all[i]) === "after" && sideOf(all[i - 1]) === "before" ? i - 1 : i, // A pair is one picture.
+      many = fits(`${alt} ${under}`),
+      picture = many >= FITS && seenAt(all, at),
+      rank = picture ? many + (picture.isSheet ? 0 : 0.5) : 0;
+    if (rank > (best?.rank ?? 0)) best = { rank, picture };
+  }
+  return best?.picture ?? (all.length === 1 || fits(title) >= FITS ? firstIn(docs, doc) : null);
 }
 // The one an agent saved for its card, whose folder has its name. `small` is that spot alone, for a story that's drawn small.
 function cardOf(docs, story) {
@@ -294,6 +299,13 @@ function pictureIn({ says, link, picture }, docs) {
     null
   );
 }
+// The picture of the day's line a card is about, unless it's one of the doc's, where none fit the card.
+function ofLine(line, link, docs) {
+  const file =
+      link && fileOf(link) && resolvePath(fileOf(link), path.join(docs, "today/plan.md").replaceAll("\\", "/")),
+    isDocs = /\.md$/i.test(file ?? "") && picturesOf(docs, file).all.some(({ on }) => on && on === line?.picture?.src);
+  return isDocs ? null : (line?.picture ?? null);
+}
 // The cards somebody wrote for the page, under "Better now", or null for none, and then the page takes the day's own biggest. A line's first sentence is its
 // title and the rest is what you can do. `id` is the line of the day it's about, by its request's number or by its words, which gives it its hour on the chart.
 export function betterOf(text, { day, asks, docs }) {
@@ -305,7 +317,7 @@ export function betterOf(text, { day, asks, docs }) {
           (number && asks.find((ask) => ask.number === number)) ||
           lines.find((one) => link && one.link === link) ||
           aboutOf(words, lines),
-        shows = pictureIn({ says: words, link, picture }, docs) ?? (picture ? null : (its?.picture ?? null));
+        shows = pictureIn({ says: words, link, picture }, docs) ?? (picture ? null : ofLine(its, link, docs));
       return {
         title: title.replace(/\.$/, ""),
         ...(rest && { says: rest }),
