@@ -201,7 +201,7 @@ import { quietDot, unreadDot } from "./shared/news-dot.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { ASKING, HOME_ANSWERS, NEEDS, TO_SEND, WORK, STALE_MS, heardOf, homeData } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
-import { CLOSED, ownClosed } from "./shared/one-box.js";
+import { CLOSED, keepBoxes, ownClosed } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import {
   isOpen,
@@ -1296,8 +1296,8 @@ export default class Docs extends View {
       forgetReplies();
       nameReplies();
     }
-    this.wasTyping = this.inSidebar || (this.onlyPicture && !this.onlyPicture.still) ? null : keeps.back();
-    // The window opens before its picture has loaded. The page behind a still can have started first, and given the stand-in the keyboard.
+    this.wasTyping = this.inSidebar ? null : keeps.back();
+    // The window opens before its picture has loaded. The page behind it can have started first, and given the stand-in the keyboard.
     if (this.onlyPicture && !(this.wasTyping && keeps.has(this.wasTyping))) this.handle.focus();
     goAlong(); // A doc can have moved right before this copy of Docs, and nothing tells it of that.
     if (this.onlyPicture?.pair && this.onlyPicture.doc) {
@@ -2935,7 +2935,7 @@ export default class Docs extends View {
   // What was typed a moment ago in any box, before this page goes. Behind another app Herdr doesn't say that a box lost the keyboard, which
   // would keep it too.
   keepTyped() {
-    if (this.doc()) this.answers.keepNotes(this.doc());
+    this.answers.keepsNow(); // Each by its own doc, since the one on screen can't always be read.
     this.comments.keep();
     for (const { own } of [this.home.typing, this.home.notes, this.writing]) own.keep();
   }
@@ -2944,7 +2944,10 @@ export default class Docs extends View {
     const key = nowOf(asked);
     // Herdr calls this too, as a view goes, and then what's only told is saved. Not for a doc's own tab, which each turn of the page closes:
     // that wrote it all in the middle of the slide, and every write draws every panel.
-    if (typeof key !== "string") saveKept(true);
+    if (typeof key !== "string") {
+      keepBoxes(); // Every panel's, since Herdr may end before the others hear of it.
+      saveKept(true);
+    }
     // The Send bar, the part in the sidebar and a question's picture have no docs open.
     if (this.onlyPicture) {
       this.comments.shut();
@@ -11449,6 +11452,24 @@ export default class Docs extends View {
     else
       this.writeOver(this.zoomed, at, () => (spot ? comments.pin(doc, at.index, spot) : comments.open(doc, at.index)));
   }
+  // What was typed on a picture as this was loaded again goes on in its box. That one is drawn only with the picture, which a question's has to be read
+  // for, and a box that isn't drawn gets no letters. A still has its picture from the start, and its box is back by now (`standAgain`) or doesn't come.
+  typeOnPicture(cx) {
+    const typed = this.wasTyping,
+      view = this.zoomed,
+      doc = this.doc(),
+      { still } = this.onlyPicture;
+    if (!typed || typed.to || !view?.set || !doc || !(still || view.size || keeps.overdue(typed))) return;
+    const at = !still && typed.was.comment && keyNow(typed.was.page) === doc.key && this.commentedAt(view);
+    if (at && view.size) this.writeOver(view, at, () => this.comments.typeOn(doc, typed));
+    // Its box didn't open, so what's typed waits as a draft, and Escape closes this again.
+    if (!typed.to) {
+      const typing = keeps.has(typed);
+      keeps.give(typed);
+      if (typing) this.handle.focus();
+    }
+    cx.notify();
+  }
   aloneTick(cx) {
     if (!isUp(props()?.overlay)) {
       closeOverlay(props()?.overlay);
@@ -11478,8 +11499,11 @@ export default class Docs extends View {
       const { pair, pin, still } = this.onlyPicture,
         left = still && standNow(), // It was loaded again, with an update.
         placeIn = (src) => doc.blocks.findIndex((block) => block.src === src),
+        its = !pair && typed?.was.comment && placeOf(doc, typed.was.comment.on).index, // You can have gone to the next picture.
         index = !still
-          ? this.onlyPicture.index
+          ? doc.blocks[its]?.kind === "image"
+            ? its
+            : this.onlyPicture.index
           : left && placeIn(left.src) >= 0
             ? placeIn(left.src)
             : placeIn(still.src);
@@ -11504,12 +11528,9 @@ export default class Docs extends View {
       if (still) {
         if (left) this.standAgain(left, doc, cx);
         else this.pickTool("box", cx);
-        // Its box didn't open, so what's typed waits as a draft, and Escape closes this again.
-        if (this.wasTyping && !this.wasTyping.to) {
-          const typing = keeps.has(this.wasTyping);
-          keeps.give(this.wasTyping);
-          if (typing) this.handle.focus();
-        }
+      }
+      this.typeOnPicture(cx);
+      if (still) {
         const words = takeWords();
         if (words && this.writesOn(this.zoomed) && !this.comments.input.value()) {
           this.comments.typed(words);
@@ -11518,6 +11539,7 @@ export default class Docs extends View {
       }
       cx.notify();
     }
+    this.typeOnPicture(cx);
     if (this.tickComments(doc)) cx.notify();
     if (this.onlyPicture.still) this.sayStand();
     sayUnsent(
@@ -11561,6 +11583,7 @@ export default class Docs extends View {
       (!this.onlyPicture.pair || (view.imageTurn !== this.images.turn && this.doc()?.hash === view.set.doc.hash))
     )
       this.readImage(view, cx);
+    if (this.wasTyping && !this.wasTyping.to && view?.size) cx.timer.after(0, (cx) => this.typeOnPicture(cx));
     view?.wear(t);
     if (view) view.uncaptioned = Boolean(this.onlyPicture.still); // What a still's says is for the session. You were just there.
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
@@ -11675,7 +11698,7 @@ export default class Docs extends View {
       this.zoomed.set = { ...set, first: { index, room, id: this.zoomed.id, from: this.zoomed.from } };
     }
     this.pressed = null;
-    // A still that loads again while you type in it leaves the keyboard with what takes the letters meanwhile.
+    // A picture that loads again while you type on it leaves the keyboard with what takes the letters meanwhile.
     if (!this.onlyPicture || !this.wasTyping || !keeps.has(this.wasTyping)) this.handle.focus();
   }
   // The page's pictures and which one is enlarged, as { at, all }.
@@ -11807,7 +11830,7 @@ export default class Docs extends View {
   // With the doc's file gone there's nothing to write on, and the words wait.
   writesOn(view) {
     const { box } = this.comments;
-    return Boolean(view?.writes) && view.writes === box?.id && this.doc()?.key === box.key;
+    return Boolean(view?.writes) && view.writes === box?.opened && this.doc()?.key === box.key;
   }
   // Whether the box over it is for the whole image and not a pin's.
   writesOnAll(view) {
@@ -12237,7 +12260,7 @@ export default class Docs extends View {
       top = index === WHOLE ? at.index : Math.min(at.index, index); // A box open in the page closes too.
     write();
     view.undoes = null;
-    view.writes = comments.box?.id;
+    view.writes = comments.box?.opened;
     view.phase = "open"; // The page is drawn while it grows, and has the box too.
     if (top < first.index) first.from = view.from = null; // What's written above it moves the place it would fly back to.
     if (this.onlyPicture?.still) this.sayStand(); // An update can come before the next tick.

@@ -34,7 +34,8 @@ import { copyLong, forgetSaved, savedDocs, saveOne, shareBody, stampOf } from ".
 import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
-import { isFromBefore } from "./shared/sent-back.js";
+import { isFromBefore, isUnsent } from "./shared/sent-back.js";
+import { freeSecondOf } from "./shared/two-versions.js";
 import { allComments, commitComments, commentsOn, newReplies } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
@@ -517,15 +518,46 @@ function caughtUp(last, went) {
   return next;
 }
 const MOST_MOVED = 50; // How many of those that moved are remembered (`MOVED`).
+// Whether one of `saved` is now what another doc was that isn't there any more. That one moved to where a doc had been before.
+function isFromOther(saved, last, docs) {
+  const here = new Set(docs.map(({ key }) => key)),
+    left = new Set(Object.keys(last).flatMap((key) => (here.has(key) ? [] : [last[key]])));
+  return saved.some(({ hash }) => left.has(hash));
+}
+// What was said of the doc that was there before stays too: nobody sent it or took it away.
+const bothDocs = {
+  [ANSWERS]: (there, came) => {
+    const said = { ...there.said, ...came.said };
+    // A note on the same question stays behind under it, to use or dismiss.
+    for (const [key, one] of Object.entries(there.said ?? {})) {
+      const note = one.note?.trim();
+      if (!came.said?.[key] || !note || !isUnsent(one)) continue;
+      const isIn = (at) => said[at]?.note?.trim() === note;
+      if (!isIn(key)) said[freeSecondOf(key, (at) => !said[at] || isIn(at))] = one;
+    }
+    return { ...there, ...came, said };
+  },
+  comments: (there, came) => {
+    const all = { ...came };
+    for (const field of ["list", "drafts", "gone"]) {
+      const its = came[field] ?? [];
+      all[field] = [...its, ...(there[field] ?? []).filter((c) => !its.some(({ id }) => id === c.id))];
+    }
+    return all;
+  },
+};
 export function followMoves(docs) {
   const went = shared(MOVED) ?? {},
     last = caughtUp(toldKept(LISTED), went);
   // Nearly always they're all where they were, with other words in one of them at most, and the rest of this took half the time of a list.
   // One where another moved away from has a "-" there, and is a new doc.
   if (last && docs.every(({ key }) => key in last && !last[key].startsWith("-"))) {
-    const saved = docs.filter(({ key, hash }) => last[key] !== hash);
-    if (saved.length) tellSame(LISTED, { ...last, ...Object.fromEntries(saved.map(({ key, hash }) => [key, hash])) });
-    return;
+    const saved = docs.filter(({ key, hash }) => last[key] !== hash),
+      took = saved.length && isFromOther(saved, last, docs);
+    if (!took) {
+      if (saved.length) tellSame(LISTED, { ...last, ...Object.fromEntries(saved.map(({ key, hash }) => [key, hash])) });
+      return;
+    }
   }
   // With no record yet, what was read stands in for it.
   const was = last ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
@@ -533,13 +565,16 @@ export function followMoves(docs) {
   const here = new Set(docs.map((doc) => doc.key)),
     gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
   const tail = (key, parts) => key.split("/").slice(-parts).join("/");
-  const moved = new Map();
+  const moved = new Map(),
+    wasThere = ({ key }) => key in was && !was[key].startsWith("-"),
+    over = new Set(); // Those that are where another doc was.
   for (const alike of [(a, b) => tail(a, 2) === tail(b, 2), (a, b) => tail(a, 1) === tail(b, 1), () => true]) {
     for (const doc of docs) {
-      if ((doc.key in was && !was[doc.key].startsWith("-")) || moved.has(doc.key)) continue;
+      if ((wasThere(doc) && was[doc.key] === doc.hash) || moved.has(doc.key)) continue;
       const from = [...gone].find((key) => was[key] === doc.hash && alike(key, doc.key));
       if (from) {
         moved.set(doc.key, from);
+        if (wasThere(doc)) over.add(doc.key);
         gone.delete(from);
         now[from] = `-${was[from]}`;
       }
@@ -559,11 +594,12 @@ export function followMoves(docs) {
   // writers still use the old one.
   if (moved.size) {
     const s = state(),
-      carry = (all) => {
+      carry = (all, both = null) => {
         const next = { ...all };
         for (const [to, from] of moved) {
-          if (from in next) next[to] = next[from];
-          else delete next[to];
+          const there = both && over.has(to) ? next[to] : null;
+          if (from in next) next[to] = there ? both(there, next[from]) : next[from];
+          else if (!there) delete next[to];
         }
         return next;
       };
@@ -575,10 +611,10 @@ export function followMoves(docs) {
       sent: carry(s.sent),
       waved: carry(s.waved),
     });
-    if (readShared(ANSWERS)) write(ANSWERS, carry(readShared(ANSWERS)));
+    if (readShared(ANSWERS)) write(ANSWERS, carry(readShared(ANSWERS), bothDocs[ANSWERS]));
     // An empty set can be the pending removal of the last comment. It
     // must replace the copy left by a stopped move before we publish.
-    commitComments(carry(allComments()));
+    commitComments(carry(allComments(), bothDocs.comments));
     // Another doc can have been at the new path, and its words aren't this one's.
     for (const [to, from] of moved)
       if (linesOf(from)) {

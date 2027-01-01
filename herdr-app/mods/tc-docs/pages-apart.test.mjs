@@ -594,7 +594,7 @@ test("a page that moves keeps a half-typed note, and one that's sending stays wh
   it.openDoc(`${FOLDER}/one.md`);
   await it.later();
   const kept = [];
-  page.answers.keepNotes = (doc) => kept.push(doc.title);
+  page.answers.keepsNow = () => kept.push(page.doc().title);
   page.answers.busy = 1;
   page.move("above");
   assert.equal(it.page("new2"), page);

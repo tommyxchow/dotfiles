@@ -5,13 +5,25 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
-import { WHOLE, anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
+import {
+  WHOLE,
+  anchorOf,
+  commentsOn,
+  followParts,
+  followed,
+  keepComments,
+  isDropped,
+  keepTyped,
+  keepWords,
+  placeOf,
+  saidOf,
+} from "./comment-store.js";
 import { accept, putBack, removeEdit, replacesWords, sendEdits, undoEdit, without, writeEdit } from "./comment-edit.js";
+import { closeBoxes, isTypedElsewhere, joinBoxes } from "./shared/one-box.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import {
   refreshComments,
   forgetUndo,
-  bothSaid,
   undoRows,
   saveComments,
   into,
@@ -80,6 +92,15 @@ const FIELD = "field", // What trades places in a thread: the box for a reply, a
   LINK = "link",
   FRESH = 1000; // How long after a press its place still moves, in ms: a part out of sight is drawn much later.
 const inCard = (place) => `${place}-card`;
+const boxOf = ({ id }) => `comment ${id}`; // What its box is known by in every page.
+// What was typed in a box that had `was`, wherever the caret was.
+function typedIn(was, now) {
+  let from = 0,
+    to = 0;
+  while (from < now.length && was[from] === now[from]) from++;
+  while (to < Math.min(was.length, now.length) - from && was.at(-1 - to) === now.at(-1 - to)) to++;
+  return now.slice(from, now.length - to).trimStart();
+}
 const isOnAll = ({ kind, re }) => kind === "doc" && !re; // One you add to a thread there is written in the thread.
 const ON_ALL = "Comment on the whole doc", // What the box for one says while it's empty.
   ON_IMAGE = "Comment on the whole image, or pick a spot"; // Its button's tooltip stops saying so once you know it.
@@ -122,6 +143,7 @@ export class Comments {
     this.asParts = false; // Whether a front page shows its text, for an answer on a part of it, till you leave it.
     this.came = new Set(); // and the comments that got one since.
     this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
+    joinBoxes(this);
   }
   get input() {
     return this.inputFor(this.box);
@@ -143,15 +165,44 @@ export class Comments {
     this.box = null;
     this.focused = this.writing = false;
   }
-  mount(doc, { id, on, quote, added, isReply }, text, draft) {
+  // A comment is open in one page at a time, and the others show its words. So opening it here closes it there, with all that was typed.
+  holds(names) {
+    return Boolean(this.box) && names.includes(boxOf(this.box)) && typeof this.input.value() === "string"; // Which fails once its copy is gone.
+  }
+  isTypedIn(names) {
+    return this.focused && this.holds(names);
+  }
+  closeFor(names) {
+    if (!this.holds(names)) return false;
+    this.keep();
+    const { input, box } = this,
+      had = saysOf(box);
+    this.end();
+    this.stray = { input, box, had };
+    return true;
+  }
+  // Whether what a box was on is there yet: a key that comes late doesn't bring back what you cancelled or removed in another page.
+  isStill({ box, had }) {
+    const { list, drafts } = commentsOn(box),
+      same = (c) => c.id === box.id;
+    return drafts.some(same) || Boolean(list.find(same)?.text.includes(had));
+  }
+  // As Herdr closes.
+  keepsNow() {
+    this.keep();
+  }
+  mount(doc, { id, on, quote, added, isReply, by = {} }, text, draft) {
+    closeBoxes([boxOf({ id })], this);
     const input = this.inputFor({ on });
     this.box = {
       key: doc.key,
       id,
+      opened: id, // Its words can become a second version of it, with an id of its own, and it's the same box.
       on,
       quote,
       added,
       isReply,
+      by, // The same through a reload, which tells your own emptying of it from another page's (`isDropped`).
       typed: 0,
       get text() {
         return input.value();
@@ -161,20 +212,12 @@ export class Comments {
     this.source = draft ? "draft" : commentsOn(doc).list.some((c) => c.id === id) ? "saved" : "new";
   }
   typed(text) {
-    const { box, beforeChange } = this,
-      state = commentsOn(box),
-      same = (c) => c.id === box.id,
-      draft = state.drafts.find(same),
-      saved = state.list.find(same),
-      current = draft ?? saved,
-      words = bothSaid(beforeChange, current?.text ?? beforeChange, text);
+    const { box } = this;
+    box.typed = Date.now();
+    const words = keepWords(box, this.beforeChange, text, box.typed, { due: box.typed + IDLE });
     if (words !== text) setWords(this.input, words);
     this.beforeChange = words;
-    box.typed = Date.now();
-    if (current?.on.spot && box.on.spot) box.on = current.on;
-    const next = writeEdit(state, box, words, box.typed);
-    this.source = next.drafts.some(same) ? "draft" : "new";
-    keepComments(box, next, { due: box.typed + IDLE });
+    this.source = commentsOn(box).drafts.some((c) => c.id === box.id) ? "draft" : "new";
   }
   inputFor(box) {
     const { kind, spot, re, text } = box?.on ?? {};
@@ -193,18 +236,19 @@ export class Comments {
         this.keep();
         // Closed since, or you're in another by now that has a text box of its own, and none of what's in this one is about that.
         if (!this.box || input !== this.input) return false;
-        const { id, key, on, quote } = this.box;
+        const { id, key, on, quote, by } = this.box;
         return {
           page: key,
           box: "comment",
-          comment: { id, key, on, quote },
+          comment: { id, key, on, quote, by },
           held: this.stands?.(),
         };
       });
     input.on("change", (_e, cx) => {
       caretInSight(input, cx);
       // A key that was on its way to it is yours all the same, so it's open again with that.
-      if (!this.box && this.stray?.input === input) {
+      const isBack = !this.box && this.stray?.input === input && this.isStill(this.stray);
+      if (isBack) {
         this.box = this.stray.box;
         this.focused = true; // The keyboard never left, so nothing else says so.
       }
@@ -214,7 +258,7 @@ export class Comments {
         const { left } = this,
           { text } = this.box,
           had = left.passedOn ? "" : left.box.text, // The words it was opened on, which are about its own part.
-          typed = bothSaid(had, "", input.value()),
+          typed = typedIn(had, input.value()),
           words = `${text}${text && !left.passedOn && !/\s$/.test(text) ? " " : ""}${typed}`;
         left.passedOn = true;
         input.set_value("");
@@ -228,7 +272,7 @@ export class Comments {
       }
       const text = input.value(),
         box = this.box;
-      if (!box || input !== this.input || text === this.beforeChange) return;
+      if (!box || input !== this.input || text === this.beforeChange) return isBack && closeBoxes([boxOf(box)], this);
       const prior = this.beforeChange,
         before = { id: box.id, text: prior, quote: box.quote },
         filled = Boolean(saysOf(box)) !== Boolean(saysOf(before)),
@@ -238,6 +282,7 @@ export class Comments {
         drew = this.strokes;
       this.strokes = null;
       this.typed(text);
+      if (isBack) closeBoxes([boxOf(box)], this); // Last, since Herdr can stop it.
       if (this.room?.box !== box) this.room = { box };
       // A replacement can arrive in a single change, with no empty input
       // between. Keep it before another page can send the previous words.
@@ -319,7 +364,8 @@ export class Comments {
     const { list, drafts } = commentsOn(doc),
       { box } = this;
     if (!box) {
-      const waiting = opens && drafts.findLast((d) => !isOnAll(d.on) && saysOf(d));
+      const waiting =
+        opens && drafts.findLast((d) => !isOnAll(d.on) && saysOf(d) && !isTypedElsewhere([boxOf(d)], this));
       if (!waiting) return false;
       this.mount(doc, waiting, waiting.text, true);
       this.box.isTaken = true;
@@ -329,7 +375,8 @@ export class Comments {
     const draft = drafts.find((c) => c.id === box.id),
       saved = list.find((c) => c.id === box.id);
     if (!draft && (this.source === "draft" || (this.source === "saved" && !saved))) {
-      this.stray = this.focused && saved?.text.includes(saysOf(box)) ? { input: this.input, box } : null;
+      this.stray =
+        this.focused && saved?.text.includes(saysOf(box)) ? { input: this.input, box, had: saysOf(box) } : null;
       this.end();
       return true;
     }
@@ -408,32 +455,28 @@ export class Comments {
   typeOn(doc, typed) {
     this.keep();
     this.ready(doc);
-    const { comment } = typed.was,
-      had = typed.left.wrote; // What's kept of it by now (keeps.js).
+    const { comment } = typed.was;
     if (!comment) return keeps.give(typed); // One from before 12/26, closed as Docs was loaded again.
     this.cameWith = comment;
-    // You can have opened it again since and typed on, here or in another page, so both sides' words stay.
+    const stood = typed.input.value();
+    if (isDropped(comment)) return keeps.give(typed);
+    if (stood !== typed.left.wrote) keepTyped(comment, stood, typed.left.wrote); // Herdr stopped that right after the letter.
+    // You can have opened it again since and typed on, here or in another page, and then it's as it is there.
     const { list, drafts } = commentsOn(doc),
       isOpen = this.box?.id === comment.id,
       isAdded = !isOpen && !drafts.some((d) => d.id === comment.id),
-      now = (isOpen ? this.box : [...drafts, ...list].find((c) => c.id === comment.id))?.text ?? had,
-      words =
-        comment.merge?.result === now && typed.input.value() === had ? now : bothSaid(had, now, typed.input.value()),
-      puts = (input) => {
-        setWords(input, words);
-        input.set_selected_range({ start: words.length, end: words.length });
-      };
+      now = [...drafts, ...list].find((c) => c.id === comment.id)?.text ?? stood;
     if (isOpen && !keeps.has(typed)) {
-      if (words !== now) {
-        this.typed(words);
-        puts(this.input);
-        this.keep();
-      }
+      this.ready(doc);
       return keeps.give(typed);
     }
-    if (isAdded && now !== had && words === now) return keeps.give(typed); // You finished it since.
-    typed.left.wrote = now; // `words` have what's kept in them by now, so only what comes after that is to be added.
-    if (words !== typed.input.value()) puts(typed.input);
+    if (isAdded && now !== stood) return keeps.give(typed); // You finished it since.
+    typed.left.wrote = now;
+    if (isOpen) this.box.by = comment.by ??= this.box.by; // The page opened it by itself a moment ago, and it's the same box.
+    if (now !== stood) {
+      setWords(typed.input, now);
+      typed.input.set_selected_range({ start: now.length, end: now.length });
+    }
     if (this.box?.id !== comment.id) {
       this.letGo(); // You can be writing in another by now, and that waits as a draft.
       this.mount(doc, followed(doc, comment), now, !isAdded);
@@ -605,11 +648,8 @@ export class Comments {
     let next = state,
       back;
     if (own) {
-      const accepted = saved?.text ?? "",
-        other = bothSaid(this.beforeChange, accepted, own.text);
-      if (saved && own.text !== this.beforeChange && !saysOf(own)) next = state;
-      else if (saved && own.text !== this.beforeChange && other !== accepted)
-        next = writeEdit(state, own, other, Date.now());
+      // What another page made of it since isn't what you cancel, so that stays.
+      if (saved && own.text !== this.beforeChange) next = state;
       else {
         next = { ...state, drafts: without(drafts, box.id) };
         const reason = saved?.sent && isMarkAlone(saved) && !isMarkAlone(own);
@@ -755,6 +795,7 @@ export class Comments {
   take(doc) {
     const { box } = this;
     if (box && this.source === "new" && isBare(box)) this.typed(box.text);
+    closeBoxes(commentsOn(doc).drafts.map(boxOf), this);
     refreshComments();
     const state = commentsOn(doc);
     if (state.drafts.length) keepComments(doc, sendEdits(state), { saveFirst: true, close: () => this.end() });

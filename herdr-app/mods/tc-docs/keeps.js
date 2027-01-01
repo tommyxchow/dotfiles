@@ -16,12 +16,14 @@ const goesAlong = (was) => {
   if (was.page) was.page = keyNow(was.page);
   if (was.comment) was.comment.key = keyNow(was.comment.key);
 };
-// The Inbox can still have a note's doc where it was before, so its box goes by all of those. `names` is its question, as it was worded when this was made.
+// The Inbox can still have a note's doc where it was before, so its box goes by all of those. `names` is its question as it was worded when this was made, and it can have been put another way since.
 class NoteStanding extends Standing {
   isFor(names) {
-    const { key, path } = docOf(this.left.was.page);
+    const { was } = this.left,
+      doc = docOf(was.page),
+      { key, path } = doc;
     return [path, ...pathsBefore(key)].some((path) =>
-      this.names.some((question) => names.includes(nameOfAsked({ path, key: question }))),
+      [...this.names, noteKeyOf(doc, was)].some((question) => names.includes(nameOfAsked({ path, key: question }))),
     );
   }
 }

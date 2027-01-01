@@ -332,6 +332,7 @@ test("a refused Cancel reaches another window and the Inbox before a tick", () =
     other = new Comments();
   type("Discard");
   c.keep();
+  c.input.listeners.focus({}, cx);
   other.ready(doc);
   interrupt("refuseShared", () => c.cancel(doc));
   assert.deepEqual(
@@ -377,7 +378,10 @@ for (const hook of ["refuseShared", "afterShared"]) {
     delete globalThis.tcComments;
     const next = new Comments();
     next.ready(doc);
-    assert.equal(next.input.value(), "Original words extended here there");
+    assert.deepEqual(
+      dc.commentsOn(doc).drafts.map((x) => x.text),
+      ["Original words extended here", "Original words extended there"],
+    );
   });
 }
 
@@ -391,7 +395,7 @@ test("Add in the outgoing engine accepts its words and keeps the incoming editor
   delete globalThis.tcComments;
   const next = new Comments();
   next.ready(doc);
-  assert.equal(next.input.value(), "Original words extended here there");
+  assert.equal(next.input.value(), "Original words extended here");
   next.cancel(doc);
   assert.deepEqual(
     dc.unsentOn(doc).map((x) => x.text),
@@ -430,17 +434,18 @@ for (const action of ["close", "add", "send"])
     else
       assert.deepEqual(
         c.take(doc).map((x) => x.text),
-        ["Original words extended here there"],
+        ["Original words extended here", "Original words extended there"],
       );
     delete globalThis.tcComments;
     host.state.copies = false;
+    const { list, drafts } = dc.commentsOn(doc);
     assert.deepEqual(
-      dc.unsentOn(doc).map((x) => x.text),
-      ["Original words extended here there"],
+      [...list, ...drafts].map((x) => x.text),
+      ["Original words extended here", "Original words extended there"],
     );
   });
 
-test("without a redraw Cancel removes only the changes this editor saw", () => {
+test("without a redraw Cancel in the page it was open in before takes nothing away in the one that has it now", () => {
   const { doc, c, type } = begin(),
     other = new Comments();
   type("Original words here");
@@ -449,11 +454,11 @@ test("without a redraw Cancel removes only the changes this editor saw", () => {
   c.cancel(doc);
   assert.deepEqual(
     other.take(doc).map((x) => x.text),
-    ["Original words there"],
+    ["Original words here there"],
   );
 });
 
-test("without a redraw the other editor's next letter goes with the newer words", () => {
+test("without a redraw the other editor's next letter keeps both versions whole", () => {
   const { doc, c, type, id } = begin(),
     other = new Comments();
   other.ready(doc);
@@ -462,7 +467,7 @@ test("without a redraw the other editor's next letter goes with the newer words"
   type("Original words there", other);
   assert.deepEqual(
     c.take(doc).map((x) => x.text),
-    ["Original words here there"],
+    ["Original words here", "Original words there"],
   );
 });
 
@@ -581,7 +586,10 @@ test("an older panel saving an open draft beside unsaved typing keeps both addit
   delete globalThis.tcComments;
   const next = new Comments();
   next.ready(doc);
-  assert.deepEqual(next.input.value().split(" ").sort(), ["Original", "here", "shared", "there", "words"]);
+  assert.deepEqual(
+    dc.commentsOn(doc).drafts.map((d) => d.text),
+    ["Original words shared here", "Original words shared there"],
+  );
 });
 
 for (const action of ["close", "add"])
@@ -678,8 +686,9 @@ for (const action of ["clear", "type"])
       other = new Comments();
     type("Keep these words");
     c.keep();
-    other.ready(doc);
     c.shut(true);
+    other.ready(doc);
+    other.edit(doc, id);
     type(action === "clear" ? "" : "More words", other);
     other.keep();
     other.cancel(doc);
@@ -774,18 +783,17 @@ test("replacing the words then losing the page before blur never sends the old v
   );
 });
 
-test("a second editor follows a clear of sent words before appending new words", () => {
+test("a key on its way in the page that had a comment isn't lost where the other has just cleared it", () => {
   const { doc, c, type, id, saved } = begin(),
     other = new Comments();
   dc.commentsWent(doc, [saved], { at: 5, to: "t14" });
   other.ready(doc);
   other.edit(doc, id);
   type("");
-  other.ready(doc);
-  type(other.input.value() + "Next", other);
+  type("Original wordsNext", other);
   assert.deepEqual(
     other.take(doc).map((d) => d.text),
-    ["Next"],
+    ["Original wordsNext"],
   );
 });
 
@@ -814,8 +822,9 @@ test("Cancel in the other window keeps a draft closed by hand", () => {
     other = new Comments();
   type("Keep these words");
   c.keep();
-  other.ready(doc);
   c.shut(true);
+  other.ready(doc);
+  other.edit(doc, id);
   other.cancel(doc);
   assert.equal(dc.unsentOn(doc).find((d) => d.id === id)?.text, "Keep these words");
 });
@@ -1036,6 +1045,7 @@ test("cancelling a quick mark after another window left it takes it out of Inbox
   b.ready(doc);
   b.open(doc, 3);
   a.ready(doc);
+  a.edit(doc, id);
   a.cancel(doc);
   assert.deepEqual(dc.unsentOn(doc), []);
   a.undo(doc, id);
@@ -1127,6 +1137,7 @@ const stopped = Symbol("stopped");
 const kinds = ["saved", "new", "sent", "mark", "legacy", "editing"];
 function replay(kind, count, steps, sample, leaf = false) {
   host.reset({ shared: {} });
+  globalThis[Symbol.for("tc.boxes")].clear(); // Those of the replay before.
   const original = mkDoc("~/docs/walk.md", "walk");
   let doc = original,
     current = doc,
@@ -1525,7 +1536,7 @@ const describeStep = ({ action, who, stop, nth }) =>
 // a path and count a sequence once even when two checks disagree.
 // Stop on both sides of every write, including a second stop before retry.
 // At a repeated state only a shorter path can uncover more continuations.
-test("walk comment actions and stop each write", (t) => {
+test("walk comment actions and stop each write", async (t) => {
   // Both histories need more steps than the default depth. Check every
   // intermediate state as well as the final Send.
   const a = (action) => ({ action, who: 0 });
@@ -1545,6 +1556,7 @@ test("walk comment actions and stop each write", (t) => {
     a("cancel"),
     a("undo"),
     a("restart"),
+    a("open"), // The page that loads last has the box.
     a("cancel"),
   ];
   check("editing", 2, twice);
@@ -1595,6 +1607,8 @@ test("walk comment actions and stop each write", (t) => {
     }
   for (const { steps, cut, choices, walk } of queue) {
     if (performance.now() >= deadline) break;
+    // The pages of a replay are only let go once the script rests, since each was in a list of weak references (one-box.js).
+    await new Promise((rests) => setImmediate(rests));
     states++;
     for (const choice of choices) {
       if (!steps.length && roots++ % total !== part - 1) continue;

@@ -51,6 +51,7 @@ import {
   isChanged,
   keepAnswers,
   keepWait,
+  renamesWait,
   marks,
   keyNow,
   landed,
@@ -128,7 +129,7 @@ import {
 } from "./shared/float-bar.js";
 import { withSign } from "./shared/notice.js";
 import { slash } from "./shared/doc-paths.js";
-import { joinBoxes, nameOfAsked } from "./shared/one-box.js";
+import { joinBoxes, nameOfAsked, standAside } from "./shared/one-box.js";
 import { isDue, typesOn } from "./shared/typing-rest.js";
 import { GOES_MS, NEXT, NO_FILL, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
@@ -928,6 +929,9 @@ const turnOf = (address) => terminals().find((k) => address && k.address === add
 const begun = (told) => (told.begun ||= told.turn != null && turnOf(told.to.address) > told.turn);
 
 const inUi = (el) => el.font_family(uiFont());
+// Whether what's kept is what a row with a button was drawn for.
+const isStill = (kept, drawn) =>
+  Boolean(kept) && (kept.pick ?? null) === (drawn.pick ?? null) && (kept.note ?? "") === (drawn.note ?? "");
 let made = 0;
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
@@ -1212,9 +1216,11 @@ export class Answers {
     return waitsOf(answersTo(doc))
       .filter(([was]) => ids.includes(was))
       .map(([was, one]) => {
-        const id = this.nameOf(Date.now());
-        for (const at of waitingAt(was)) keepWait(at, was, null);
-        this.waitsBehind(doc, id, one, one.chat);
+        const id = this.nameOf(Date.now()),
+          places = waitingAt(was);
+        // In each place one save puts it under this page's name and ends it under the other's, so it's never in neither.
+        this.queued.add(id);
+        for (const at of places) renamesWait(at, was, id, { ...one, at: Date.now() });
         return { ...one, id };
       });
   }
@@ -1354,6 +1360,12 @@ export class Answers {
     return any;
   }
 
+  // As Herdr closes (`keepBoxes` in one-box.js). Each goes by the doc it was typed in, which can't be read just then, or isn't on screen.
+  keepsNow() {
+    this.move();
+    for (const note of this.notes.values()) this.keepNote(note.doc, note.q, note);
+  }
+
   // Herdr makes a text box only outside a render, so each is made as its doc opens. One nobody is
   // typing in follows what another page showing this doc wrote.
   ready(doc) {
@@ -1400,7 +1412,9 @@ export class Answers {
           note.filled = Boolean(kept.trim());
           if (value === kept) return;
         }
+        const first = !note.typed;
         Object.assign(note, { ...typesOn(note), read: readInDoc(asSidebar(note.q)) });
+        if (first) standAside([nameOfAsked({ path: slash(note.doc.path), key: note.q.key })]);
         // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
         // only when it changes something else: the first one, or whether there's a note at all.
         if (this.writing?.key === note.key && filled === note.filled && !this.failures.has(note.doc.key)) return;
@@ -1552,23 +1566,26 @@ export class Answers {
   }
   // Lets go of an answer that stayed behind. As with a comment, its place says so until Undo or the doc is left, and that
   // follows its question as the answer would have.
-  drop(doc, { key }) {
+  drop(doc, { key, answer: drawn }) {
     const { [key]: answer, ...said } = answersTo(doc).said;
-    if (!answer) return;
+    if (!answer || (drawn && !isStill(answer, drawn))) return;
     this.dropped.push({ key, answer });
     keepAnswers(doc, { said });
   }
   restore(doc, one) {
-    this.dropped = this.dropped.filter((other) => other.key !== one.key);
     const { said } = answersTo(doc);
-    if (!said[one.key]) keepAnswers(doc, { said: { ...said, [one.key]: one.answer } });
+    if (said[one.key]) return; // Something else is there by now. It stays here to be taken back.
+    keepAnswers(doc, { said: { ...said, [one.key]: one.answer } });
+    this.dropped = this.dropped.filter((other) => other.key !== one.key);
   }
   // Takes a note that stayed behind over to the question as it is now, after what its box has. Only a click does this.
+  // Another page can have taken it over, let it go or changed it since this one drew it, and then this press does nothing: what it was about isn't there.
   use(doc, q, { key, answer }) {
     if (this.sending(doc)) return;
     this.keepNotes(doc);
-    const { [key]: _old, ...said } = answersTo(doc).said,
-      note = [said[q.key]?.note?.trim(), answer.note.trim()].filter(Boolean).join("\n");
+    const { [key]: old, ...said } = answersTo(doc).said;
+    if (!isStill(old, answer)) return;
+    const note = [said[q.key]?.note?.trim(), answer.note.trim()].filter(Boolean).join("\n");
     keepAnswers(doc, {
       said: {
         ...said,

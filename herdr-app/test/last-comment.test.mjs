@@ -165,7 +165,7 @@ test("Remove on what the pages drew before a reload takes no comment away, since
     await it.press(remove);
     assert.deepEqual(listNow(), ["w1"]);
   }));
-// Both panes have the same comment open, and one is typed in and left before the other has looked again.
+// The other pane opens the comment you're typing in, and a key is still on its way to where it was. That one has it again then.
 const inBoth = async (it, by) => {
   await it.pass(5000);
   await opens(it, inPane(by, 0));
@@ -176,25 +176,26 @@ const inBoth = async (it, by) => {
   two.view.comments.edit(two.view.doc(), id);
   two.cx.notify();
   await it.pass(20);
-  // It looks again only after this.
-  two.view.comments.ready = () => false;
-  one.view.comments.goOn();
-  await it.pass(20);
+  assert.equal(one.view.comments.box, null, "one page at a time");
+  one.view.comments.input.focus();
+  it.keyboard = { box: one.view.comments.input, panel: one };
   await it.type("w2");
   one.view.comments.keep();
+  assert.equal(two.view.comments.box, null);
   return { one, two };
 };
-test("Cancel on a new comment takes along what the other pane just put in it, and Undo has all of it", () =>
+test("a press on Cancel in the page that no longer has the comment open takes nothing away", () =>
   inWindow(async (it, { by }) => {
     const { two } = await inBoth(it, by);
     two.view.comments.cancel(two.view.doc());
-    const [{ comment }] = two.view.comments.removed;
-    assert.equal(comment.text, "w1 w2");
+    assert.deepEqual(draftsNow(), ["w1 w2"]);
   }));
-test("words typed in the same comment in both panes are both kept, and both are added", () =>
+test("words typed in the same comment in one pane and then the other are all there, and are added once", () =>
   inWindow(async (it, { by }) => {
-    const { two } = await inBoth(it, by);
-    two.view.comments.goOn();
+    const { two } = await inBoth(it, by),
+      [{ id }] = Object.values(host.state.shared["tc.docs.comments"])[0].drafts;
+    two.view.comments.edit(two.view.doc(), id);
+    two.cx.notify();
     await it.pass(20);
     await it.type("w3");
     two.view.comments.keep();
@@ -288,7 +289,7 @@ for (const isEdit of [false, true])
       await it.pass(1500);
       const { input, box } = one.view.comments;
       two.view.comments.edit(two.view.doc(), box.id);
-      one.view.comments.goOn();
+      input.focus();
       await it.pass(20);
       two.view.comments.cancel(two.view.doc());
       for (let n = 0; n < 200 && one.view.comments.box; n++) await it.pass(10);
@@ -393,7 +394,7 @@ for (const [how, does, left] of [
       await it.pass(3000);
       assert.deepEqual([draftsNow(), page.view.comments.box?.text], [left, left.length ? "" : undefined]);
     }));
-test("what you type as Docs loads again stays in one piece beside what another pane puts in the comment", () =>
+test("what you type as Docs loads again and what another pane puts in the comment are two versions, both whole", () =>
   inWindow(async (it, { by }) => {
     await it.pass(5000);
     await opens(it, inPane(by, 0));
@@ -404,7 +405,7 @@ test("what you type as Docs loads again stays in one piece beside what another p
     otherPuts("OTHER");
     await spells(it, " as it loads");
     await it.pass(5000);
-    assert.deepEqual(draftsNow(), ["mine OTHER as it loads"]);
+    assert.deepEqual(draftsNow().sort(), ["mine OTHER", "mine as it loads"]);
   }));
 test("another pane's words stay in the comment through a second reload, as the page's box has them and not the keyboard yet", () =>
   inWindow(async (it, { by }) => {

@@ -2,10 +2,11 @@
 // in are shared with the sidebar (doc-comments.js), and comments.js draws them. No drawing here, so Node tests it directly.
 
 import { codeOf, hash, isDraft, pieceLines, plain } from "./shared/markdown.js";
-import { bothSaid, commentsOn as keptOn, isWhole, keepComments as keepOn, textOf } from "./shared/doc-comments.js";
+import { commentsOn as keptOn, isWhole, keepComments as keepOn, textOf, wasTaken } from "./shared/doc-comments.js";
 import { keyNow } from "./shared/doc-answers.js";
 import { startedAt } from "./shared/one-read.js";
 import { writeEdit } from "./comment-edit.js";
+import { freeSecondOf, standing } from "./shared/two-versions.js";
 
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
 
@@ -225,17 +226,42 @@ export function followed(doc, comment) {
 const nowAt = (doc) => ({ key: keyNow(doc.key) });
 export const commentsOn = (doc) => keptOn(nowAt(doc));
 export const keepComments = (doc, change, options = {}) => keepOn(nowAt(doc), change, options);
-// The keyboard can still belong to the previous copy of the page. Keep
-// its input against the same baseline until the new page takes it over.
+// Keeps `words` for the comment that `box` is for, over what it had of it. Where another page has said something else there since, ours is a draft of
+// its own from here on, with the box's own `id`, and theirs stays as it is. Gives what the box is to show. Herdr can stop a save right after it, so
+// what this box wrote before is known by `wrote`, and isn't taken for another page's.
+export function keepWords(box, had, words, at = Date.now(), options = {}) {
+  const state = commentsOn(box),
+    wrote = (box.wrote ??= []);
+  const its = (id) => state.drafts.find((c) => c.id === id) ?? state.list.find((c) => c.id === id),
+    current = its(box.id);
+  let text = current ? standing(wrote.includes(current.text) ? current.text : had, words, current.text) : words;
+  if (text === null) {
+    box.id = freeSecondOf(box.id, (id) => {
+      const other = its(id);
+      return !other || other.text === had || other.text === words;
+    });
+    text = words;
+  } else if (current?.on.spot && box.on.spot) box.on = current.on;
+  if (text === words) wrote.push(text);
+  if (wrote.length > 8) wrote.shift();
+  keepComments(box, writeEdit(state, { ...box, on: box.on, quote: box.quote, id: box.id }, text, at), {
+    ...options,
+    emptied: { id: box.id, by: (box.by ??= {}) },
+  });
+  return text;
+}
+// Whether it was cancelled, removed or emptied, also in another page. Asked each time, since Undo there brings it back.
+export function isDropped(comment) {
+  if (comment.isDropped) return true;
+  const { drafts, list } = commentsOn(comment);
+  return wasTaken(comment.id, comment.by) && ![...drafts, ...list].some((c) => c.id === comment.id);
+}
+// The keyboard can still belong to the previous copy of the page.
 export function keepTyped(comment, words, had) {
-  if (comment.isDropped) return;
-  const state = commentsOn(comment),
-    current = [...state.drafts, ...state.list].find((c) => c.id === comment.id),
-    text = current?.text ?? had,
-    base = comment.merge?.result === text ? comment.merge : { shown: had, current: text },
-    result = bothSaid(base.shown, base.current, words);
-  comment.merge = { ...base, result };
-  keepComments(comment, writeEdit(state, { ...comment, on: current?.on ?? comment.on }, result, Date.now()));
+  if (isDropped(comment)) return;
+  const on = commentsOn(comment).drafts.find((c) => c.id === comment.id)?.on;
+  if (on) comment.on = on;
+  keepWords(comment, had, words);
 }
 export function followParts(doc) {
   const { list, drafts, gone } = commentsOn(doc),

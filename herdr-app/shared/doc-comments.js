@@ -8,6 +8,7 @@ import { day } from "./format.js";
 import { hash, inShort as cutShort, plain } from "./markdown.js";
 import { isHq } from "./session-name.js";
 import { forgetCopy, read, shared, terminals, write } from "./one-read.js";
+import { freeSecondOf, standing } from "./two-versions.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
 // { [doc's key]: { list: [{ id, on, text, at, sent, to, copied, was, loose }], drafts: [{ id, on, text, at, quote, was }], gone: [{ id, text, sent, to, copied }] } }.
@@ -24,17 +25,6 @@ const NONE = { list: [], drafts: [], gone: [] };
 // All panels (including the Inbox) run in the same engine. A panel reload
 // replaces its views, but doesn't lose a press whose write was interrupted.
 const memory = () => (globalThis.tcComments ??= { now: { undo: new Map() } });
-// Apply only the letters that changed in the second input since it showed
-// `was`. The rest belongs to the first writer.
-export function bothSaid(was, now, other) {
-  if (now === was || now === other) return other;
-  let from = 0,
-    to = 0;
-  while (from < other.length && was[from] === other[from]) from++;
-  while (to < Math.min(was.length, other.length) - from && was.at(-1 - to) === other.at(-1 - to)) to++;
-  const more = other.slice(from, other.length - to).trimStart();
-  return more ? `${now.trimEnd()} ${more}`.trimStart() : now;
-}
 // An older panel or outgoing engine can still save an input during an
 // install. Compare with what was on disk before our first pending action.
 // A stopped write of our own is never another writer.
@@ -62,9 +52,10 @@ function alongside(now, disk) {
     const current = { ...NONE, ...all[key] },
       drafts = current.drafts.filter(retained("drafts")),
       list = current.list.filter(retained("list")),
-      edits = [...(incoming?.drafts ?? [])];
+      edits = [...(incoming?.drafts ?? [])],
+      added = new Set();
     // Add can move the outgoing editor's words from drafts into the list.
-    // Keep that version for Cancel, and merge its new letters into our edit.
+    // Keep that version for Cancel, and its words beside our edit.
     for (const saved of incoming?.list ?? []) {
       const original = before?.list?.find((c) => c.id === saved.id),
         index = list.findIndex((c) => c.id === saved.id);
@@ -75,8 +66,10 @@ function alongside(now, disk) {
         drafts.some((d) => d.id === saved.id) &&
         !edits.some((d) => d.id === saved.id) &&
         saved.text !== original?.text
-      )
+      ) {
         edits.push(saved);
+        added.add(saved);
+      }
     }
     for (const d of edits) {
       const old = before?.drafts?.find((c) => c.id === d.id);
@@ -84,14 +77,19 @@ function alongside(now, disk) {
       const index = drafts.findIndex((c) => c.id === d.id);
       if (index < 0) drafts.push(d);
       else {
-        // A write can stop just after it reached disk. If the older panel
-        // read and extended that attempt, only its suffix is new.
-        const attempted = now.attempt?.[key]?.drafts?.find((c) => c.id === d.id)?.text,
-          base =
-            attempted && d.text.startsWith(attempted)
-              ? attempted
-              : (old?.text ?? before?.list?.find((c) => c.id === d.id)?.text ?? "");
-        drafts[index] = { ...drafts[index], text: bothSaid(base, drafts[index].text, d.text) };
+        const had = old?.text ?? before?.list?.find((c) => c.id === d.id)?.text ?? "",
+          text = standing(had, drafts[index].text, d.text);
+        if (text !== null) drafts[index] = { ...drafts[index], text };
+        else {
+          const second = added.has(d) ? drafts.splice(index, 1)[0] : d, // Theirs is the comment now, and ours isn't an edit of that.
+            its = (id) => drafts.findIndex((c) => c.id === id),
+            // One that was made here before goes on with what was typed since.
+            withThat = (id) => (its(id) < 0 ? second.text : standing(had, second.text, drafts[its(id)].text)),
+            id = freeSecondOf(d.id, (id) => !list.some((c) => c.id === id) && withThat(id) !== null),
+            one = { ...second, id, text: withThat(id) };
+          if (its(id) < 0) drafts.push(one);
+          else drafts[its(id)] = one;
+        }
       }
     }
     all[key] = { ...current, list, drafts };
@@ -256,10 +254,28 @@ export function commentsOn(doc) {
   }
   return { ...state, drafts };
 }
+// The comments that were taken away in any page, by Cancel, Remove or taking all the words out, and which box it was that had its words taken out.
+// A box that goes on through a reload asks it (`isDropped` in tc-docs/comment-store.js): that a comment is nowhere says nothing, since its first save can
+// have been stopped, and one that you emptied yourself to write something else is still yours to type in.
+const TAKEN = 200;
+export function wasTaken(id, by = null) {
+  const { taken } = memory();
+  return Boolean(taken?.has(id)) && (!by || taken.get(id) !== by);
+}
+function marksTaken(before, now, emptied = null) {
+  const taken = (memory().taken ??= new Map()),
+    ids = ({ list, drafts }) => new Set([...list, ...drafts].map((c) => c.id)),
+    here = ids(now);
+  for (const id of here) taken.delete(id);
+  for (const id of ids(before)) if (!here.has(id)) taken.set(id, id === emptied?.id ? emptied.by : null);
+  while (taken.size > TAKEN) taken.delete(taken.values().next().value);
+}
+// `emptied` is the comment whose words are being written, as { id, by }, `by` being the box that writes them.
 export function keepComments(doc, change, options = {}) {
   const { [doc.key]: _was, ...others } = allComments(),
     before = commentsOn(doc),
     now = { ...before, ...change };
+  marksTaken(before, now, options.emptied); // First, since the save can get through and still be stopped.
   commitComments(
     now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others,
     options,

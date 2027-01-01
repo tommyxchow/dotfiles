@@ -423,7 +423,9 @@ test("a box that comes back late after a reload keeps what you're writing in ano
   await page.click(`answer-back-${page.id}-0`);
   page.type("Half a thought.");
   const { on } = kept().list[0],
-    was = { comment: { id: "old", key: KEY, on, text: "Typed before", typed: 1 } };
+    was = { comment: { id: "old", key: KEY, on, text: "Typed before", typed: 1 } },
+    { keepTyped } = await loadMod("tc-docs/comment-store.js");
+  keepTyped(was.comment, "Typed before", "");
   comments.typeOn(page.docs.doc(), {
     was,
     input: TextareaState.new({ value: "Typed before" }),
@@ -432,13 +434,13 @@ test("a box that comes back late after a reload keeps what you're writing in ano
   assert.equal(comments.box.id, "old");
   assert.deepEqual(
     kept().drafts.map((d) => d.text),
-    ["Half a thought."],
+    ["Half a thought.", "Typed before"],
   );
 });
 
 for (const [what, stand, now, result] of [
   ["you typed on in the page", "Typed before", "Typed before and after.", "Typed before and after."],
-  ["both got words", "Typed before xyz", "Typed before and after.", "Typed before and after. xyz"],
+  ["both got words", "Typed before xyz", "Typed before and after.", "Typed before xyz"],
   ["only it got words", "Typed before xyz", "Typed before", "Typed before xyz"],
   ["you took words out just before the reload", "Typed", "Typed before", "Typed"],
 ])
@@ -454,6 +456,7 @@ for (const [what, stand, now, result] of [
       if (!isOpen) comments.shut();
       const base = what.startsWith("you took") ? now : "Typed before",
         input = TextareaState.new({ value: stand });
+      input.set_selected_range({ start: stand.length, end: stand.length });
       comments.typeOn(page.docs.doc(), {
         was: { comment: { id, key: KEY, on, text: base, typed: 0 } },
         input,
@@ -461,8 +464,9 @@ for (const [what, stand, now, result] of [
       });
       assert.equal(comments.box.text, result);
       assert.equal(comments.input.value(), result);
-      const saved = kept().drafts.find((d) => d.id === id)?.text;
+      const saved = kept().drafts.find((d) => d.id === comments.box.id)?.text;
       assert.equal(saved, result, "at once, or another pane could still open the older words");
+      if (what.startsWith("both")) assert.equal(kept().drafts.find((d) => d.id === id)?.text, now, "the other version");
       if (what.startsWith("both")) assert.equal(comments.input.selected_range().end, result.length);
     });
 

@@ -1112,11 +1112,11 @@ test("a note and a comment still being typed are kept as their pane closes, whic
   const page = await open(),
     { docs } = page;
   let kept = 0;
-  docs.comments.keep = () => kept++;
+  docs.comments.keep = () => kept++; // By `keepBoxes` too.
   page.type(0, "The last words");
   docs.close(undefined, page.cx);
   assert.equal(host.state.shared["tc.docs.answers"][KEY].said[page.q[0]].note, "The last words");
-  assert.equal(kept, 1);
+  assert.ok(kept);
 });
 
 test("a note still being typed as the sidebar's send lands is kept, and waits to be sent", async () => {

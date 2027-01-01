@@ -9111,13 +9111,13 @@ test("a still opens ready for a comment, with a failure's words in the box, and 
 });
 
 // A still of the window as the button opens it, in a copy of Docs of its own. `reload` is what an update of the panel does.
-async function stillUp(panes = []) {
+async function stillUp(panes = [], isQuestion = false) {
   for (const kept of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) kept.box = kept.left = null; // An earlier test's.
-  const { showStill, shutPicture } = await loadMod("../shared/ask-picture.js"),
+  const { showPicture, showStill, shutPicture } = await loadMod("../shared/ask-picture.js"),
     { commentsOn } = await loadMod("../shared/doc-comments.js"),
     key = "~/.claude/plans/looks.md",
     size = { width: 2000, height: 1000 },
-    { cx } = await open(
+    { cx, docs } = await open(
       {
         "looks.md": "# Looks\n\nVerdict: good, nothing for you.\n\n![New](two.png)\n\nBetween.\n\n![Old](one.png)\n",
       },
@@ -9132,7 +9132,13 @@ async function stillUp(panes = []) {
     },
     is_focused: () => false,
   });
-  showStill(key, { src: "two.png", copy: "docs-ready/two.png", size });
+  if (isQuestion)
+    showPicture(
+      "hq 7",
+      { left: 0 },
+      { doc: { key }, index: docs.docs[0].blocks.findIndex(({ src }) => src === "two.png") },
+    );
+  else showStill(key, { src: "two.png", copy: "docs-ready/two.png", size });
   const [, spec] = host.ran.findLast(([name]) => name === "openOverlay"),
     overlay = `overlay-${host.ran.findLastIndex(([name]) => name === "openOverlay") + 1}`,
     tick = (page) => {
@@ -9154,6 +9160,11 @@ async function stillUp(panes = []) {
         assert.equal(page.zoomed, null, "its box waits for a size, or it gets no letters");
       }
       page.width = 1200;
+      if (isQuestion && page.wasTyping) {
+        for (const name of ["one", "two"]) page.images.delete(`${key}|${name}.png`);
+        tick(page);
+        assert.ok(!page.wasTyping.to, "the letters wait for its picture, since a box that isn't drawn gets none");
+      }
       for (const name of ["one", "two"])
         page.images.set(`${key}|${name}.png`, {
           hash: page.docs?.[0].hash,
@@ -9350,14 +9361,17 @@ const letters = (from = 0) => {
   };
 };
 
-test("what you type in a still as Docs loads is all in its box, in order, through one reload after another", async () => {
-  for (const [start, docsPanes] of [
-    ["This gap ", 1],
-    ["", 1],
-    ["This gap ", 2],
+test("what you type on a still or a question's picture as Docs loads is all in its box, in order, through one reload after another", async () => {
+  for (const [start, docsPanes, isQuestion] of [
+    ["This gap ", 1, false],
+    ["", 1, false],
+    ["This gap ", 2, false],
+    ["This gap ", 1, true],
+    ["This gap ", 2, true],
   ]) {
     const still = await stillUp(
         Array.from({ length: docsPanes }, (_, i) => ({ pane: `p${i + 1}`, mod: "tc-docs", tab: "t1" })),
+        isQuestion,
       ),
       { cx, said, shut } = still,
       typed = letters();
@@ -9377,6 +9391,47 @@ test("what you type in a still as Docs loads is all in its box, in order, throug
       assert.equal(page.wasTyping, null);
       assert.deepEqual(said(), [[start + typed.all(), 200]]);
     }
+    shut();
+  }
+});
+
+test("a question's other picture is the one that's up again after a reload, with the box you were typing in", async () => {
+  const still = await stillUp([{ pane: "p1", mod: "tc-docs", tab: "t1" }], true),
+    { cx, said, shut, steps } = still,
+    typed = letters();
+  let { page } = still;
+  steps(page);
+  assert.equal(
+    page.zoomed.set.index,
+    page.doc().blocks.findIndex(({ src }) => src === "one.png"),
+  );
+  page.putSpot(AREA);
+  writesIn(page, "This one ", cx);
+  page = await typedThrough(still, page, typed.next);
+  assert.equal(
+    page.zoomed.set.index,
+    page.doc().blocks.findIndex(({ src }) => src === "one.png"),
+  );
+  assert.ok(page.writesOn(page.zoomed));
+  assert.deepEqual(said(), [["This one " + typed.all(), 200]]);
+  shut();
+});
+
+test("the box over a picture stays there when its words become a second version", async () => {
+  for (const isQuestion of [false, true]) {
+    const still = await stillUp([], isQuestion),
+      { cx, key, page, kept, shut, tick } = still,
+      { keepComments } = await loadMod("tc-docs/comment-store.js");
+    page.putSpot(AREA);
+    writesIn(page, "send it", cx);
+    keepComments({ key }, { drafts: kept().drafts.map((d) => ({ ...d, text: "send it today" })) });
+    for (const words of ["send it later", "send it later on"]) {
+      still.types(page, words);
+      tick(page);
+      assert.ok(page.writesOn(page.zoomed), words);
+      assert.equal(page.comments.input.value(), words);
+    }
+    assert.deepEqual(new Set(kept().drafts.map(({ text }) => text)), new Set(["send it today", "send it later on"]));
     shut();
   }
 });

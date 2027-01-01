@@ -524,7 +524,7 @@ test("two pages on one doc show the same comments, one opened later has the box 
   );
 });
 
-test("a comment open but untouched in another page follows what was saved, and its Save changes nothing", async () => {
+test("a comment that was open in another page too closes there, and that page follows what was saved", async () => {
   const one = await open();
   await one.write("First", "Original");
   const [id] = ids(),
@@ -533,7 +533,7 @@ test("a comment open but untouched in another page follows what was saved, and i
   two.docs.comments.edit(two.docs.doc(), id);
   one.type("New version");
   await one.click("comment-add");
-  await two.click("comment-add");
+  assert.equal(two.at("comment-add"), null);
   assert.deepEqual(
     kept().list.map((c) => c.text),
     ["New version"],
@@ -544,11 +544,11 @@ test("a comment open but untouched in another page follows what was saved, and i
   one.type("Newer");
   await one.click("comment-add");
   two.docs.comments.tick(two.docs.doc());
-  assert.equal(two.docs.comments.input.value(), "Newer");
   assert.deepEqual(
     two.docs.comments.waiting(two.docs.doc()).map((c) => c.text),
     ["Newer"],
   );
+  two.docs.comments.edit(two.docs.doc(), id);
   await one.click(`remove-${id}`);
   await two.click("comment-add");
   assert.deepEqual(kept().list, [], "nor does it bring back one removed there");
@@ -1077,10 +1077,11 @@ test("words typed after another page took the first ones are still there, whatev
     const two = await one.page();
     assert.equal(two.docs.comments.input.value(), "Words");
     one.type("Words and the rest");
-    await two.click(act === "add" ? "comment-add" : "answers-send");
+    assert.equal(two.docs.comments.box, null, "it's open where the keyboard is");
+    await (act === "add" ? one.click("comment-add") : two.click("answers-send"));
     one.docs.comments.tick(one.docs.doc());
     one.docs.comments.keep();
-    assert.equal(one.docs.comments.box, null, "the other page finished the edit");
+    assert.equal(one.docs.comments.box, null, "the edit is finished");
     assert.deepEqual(
       kept().list.map((c) => c.text),
       ["Words and the rest"],
@@ -1528,16 +1529,17 @@ test("a mark whose pane closed or stopped with its box open still goes with any 
     }
 });
 
-test("another pane that had the mark's box too and goes on leaves yours open, with its reason held back", async () => {
+test("another pane that opens the doc and goes on leaves the mark's box you're in open, with its reason held back", async () => {
   const { unsentOn } = await loadMod("../shared/doc-comments.js"),
     page = await open(),
     select = selecting(page);
   select([page.part("Second") + 1, "Second"]);
   await page.click("quote-not");
   const { comments } = page.docs,
-    { id } = comments.box,
-    other = await page.page();
-  assert.equal(other.docs.comments.box?.id, id);
+    { id } = comments.box;
+  comments.focused = true;
+  const other = await page.page();
+  assert.equal(other.docs.comments.box, null);
   other.docs.comments.leave();
   comments.tick(page.docs.doc());
   assert.equal(comments.box?.id, id);

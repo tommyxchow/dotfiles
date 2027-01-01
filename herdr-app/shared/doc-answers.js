@@ -256,6 +256,10 @@ export function keepWait(doc, id, one) {
     now = one ? { ...others, [id]: one } : others;
   keepAnswers(doc, { next: Object.keys(now).length ? now : null });
 }
+export function renamesWait(doc, from, id, one) {
+  const { [from]: _was, ...others } = answersTo(doc).next ?? {};
+  keepAnswers(doc, { next: { ...others, [id]: one } });
+}
 const isPages = ({ sendId, goes, goesTo }) => Boolean(goes && goesTo && sendId?.startsWith("page-"));
 export const unsettled = (doc) => {
   const kept = answersTo(doc);
