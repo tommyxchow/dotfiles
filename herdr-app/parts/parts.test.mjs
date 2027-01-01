@@ -152,6 +152,8 @@ const NOT_ALONE = {
   focusRing: "around each kind of text box, which are there with the keyboard in them",
   flare: "there only as something that failed comes in",
   keyStop: "over a cloud row's steps, only with the keyboard on it",
+  wordLink: "a name in a sentence, which Question in the Inbox has, and what ends the line under a recap's headline",
+  stopAround: "around what you press on a recap, only with the keyboard on it",
   Plays: "it draws nothing itself: it says which drawing of a move an animal is in",
   changing: "the fade between two poses in Agent rows",
   petOf: "the hill drawing that Agent rows uses for Went wrong and Needs you",

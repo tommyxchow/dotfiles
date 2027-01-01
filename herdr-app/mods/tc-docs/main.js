@@ -11200,7 +11200,7 @@ export default class Docs extends View {
         ends: openSays,
         keep,
         ...(held.front.range.of + held.front.range.many > 0 && {
-          corner: copyRange(t, this.copies.at(`range-${doc.key}`, held.front.range.copy)),
+          corner: copyRange(this.copies.at(`range-${doc.key}`, held.front.range.copy)),
         }),
       }),
       picture: (src, doc, cx, shows) =>

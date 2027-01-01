@@ -30,6 +30,7 @@ import {
   titleLine,
   typeSize,
 } from "./shared/look.js";
+import { stopAround } from "./shared/row-end.js";
 import { SEEN, lights, lightsWords, loadedIn } from "./shared/motion.js";
 import { boxEdge, cornersOver, pictureBlock, reading, sectioned, titled as titleFace } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
@@ -85,7 +86,8 @@ export const text = (t, words, px, color = t.foreground) =>
   div().text_size(px).line_height(tallAt(px)).text_color(color).child(set(words));
 // The day's own sentence, in lines about as long as each other, so its last is never a word or two. It and the line under it are the only words here in
 // the font picked for docs (guide/look.md).
-const SERIF_TO = 0.98;
+const SERIF_TO = 0.98,
+  SERIF_IN = 1; // How far its first letter stands in at a headline's size. A recap takes that back, so it starts where the cards do.
 const big = (t, words, px, room) =>
   (px >= typeSize.title ? titleFace(typeSize.title) : sectioned)(div())
     .text_size(px)
@@ -130,7 +132,8 @@ const ROW_PAD = 9, // Above and below each.
       .items_start()
       .gap(GAP)
       .py(ROW_PAD)
-      .when(!first, (el) => el.border_t_1().border_color(lookOf(t).over));
+      .when(!first, (el) => el.border_t_1().border_color(lookOf(t).over)),
+  ARROW_PAST = 4.5; // What the arrow's drawing leaves empty at its right.
 
 // ---- what's true right now
 
@@ -398,6 +401,7 @@ export class TodayFront {
     this.tall = new Map(); // How tall each part was, by its name.
     this.asked = new Set(); // The pictures that were near enough to be read.
     this.order = []; // The parts as they're drawn, each with its pictures.
+    this.stopsIn = new Map(); // By a part, what the keyboard can stop at in it.
     this.pointed = new Pointed((cx) => cx.notify());
     this.cols = 1;
     this.found = null; // The number whose card you just went to, which stays lit for a moment.
@@ -501,6 +505,34 @@ export class TodayFront {
     const { at } = this.pointed;
     return cards.find(({ number }) => number && (number === this.found || pinId(number) === at))?.number ?? null;
   }
+  // The keyboard's stop on something you can press, with a line around it. Only a recap of any days has them so far.
+  stop({ t, front, goes }, id, tip, does, look = {}) {
+    if (!front.range) return [];
+    const its = this.stopsIn.get(this.drawing) ?? this.stopsIn.set(this.drawing, []).get(this.drawing);
+    if (!its.includes(id)) its.push(id);
+    return [stopAround(t, { id, tip, does, came: (cx) => this.bring(id, goes, cx), ...look })];
+  }
+  // Has the page come along to what Tab went to, where that's out of sight: the part it's in, or where that's taller than the view, about as far down in
+  // it as it is among its stops.
+  bring(id, goes, cx) {
+    const i = this.order.findIndex((one) => this.stopsIn.get(one.id)?.includes(id));
+    if (i < 0) return;
+    const { id: part, guess } = this.order[i],
+      its = this.stopsIn.get(part),
+      tall = this.tall.get(part) ?? guess,
+      top = this.tops()[i],
+      isWhole = tall + 2 * PART < this.high,
+      cols = part === "cards" ? this.cols : 1,
+      // The small things stand in one place of the cards' rows, the last.
+      places = its.filter((one) => part !== "cards" || one.startsWith(CARD)).length,
+      row = isWhole ? 0 : Math.floor(Math.min(its.indexOf(id), places) / cols),
+      rows = isWhole ? 1 : Math.ceil(Math.min(its.length, places + 1) / cols),
+      from = top + (tall * row) / rows,
+      to = top + (tall * (row + 1)) / rows,
+      above = this.y - this.over;
+    if (from - GAP < above || to - from + 2 * PART > this.high) goes(from - GAP, cx);
+    else if (to + PART > above + this.high) goes(to + PART - this.high, cx);
+  }
   // To one of its parts, with some of what's over it still in view.
   toPart(id, goes, cx) {
     goes(this.tops()[this.order.findIndex((one) => one.id === id)] - GAP, cx);
@@ -562,6 +594,13 @@ export class TodayFront {
       day = held.day?.midnight === midnight ? held.day : (held.day = this.dayOn(held, midnight)),
       { away, cards, small } = day,
       minute = minutesFrom(midnight, this.at ? doc.at : Date.now()),
+      // Where the small things take a place a row leaves empty. What HQ wrote of them is else right under the cards.
+      tail =
+        room >= STACKS &&
+        small.length > 0 &&
+        [1, 2, 5].includes(cards.length) &&
+        cards.some(({ picture }) => picture) &&
+        small,
       hours = { ...day.hours, ahead: day.hours.ahead.filter(({ at }) => at > minute) }, // What had its time by now isn't ahead.
       isBack = away.length > 0 && held.away === "leads", // You're just back, so that's what the page opens with.
       told = isBack ? headOfAway(away[0]) : headOf(front, phase),
@@ -631,8 +670,16 @@ export class TodayFront {
         guess: 280 * Math.ceil(cards.length / 3),
         gap: hasChart ? 36 : PART,
         pictures: cards.flatMap(({ picture }) => (picture ? [this.src(t, seenOf(picture, true))] : [])),
-        el: () => this.cards(its, cards, small, day.own),
+        el: () => this.cards(its, cards, tail),
       },
+      cards.length > 0 &&
+        !tail &&
+        day.own.length > 0 && {
+          id: "small",
+          guess: 30 + 30 * day.own.length,
+          gap: 36,
+          el: () => this.small(its, day.own, Math.min(room, READS)),
+        },
       !away.length && decidedForYou,
       decided.length > 0 && { id: "decided", guess: 60 + 44 * decided.length, el: () => this.decided(its, decided) },
       ...(on.parts?.(this, its) ?? []),
@@ -649,6 +696,8 @@ export class TodayFront {
       .filter(Boolean)
       .map((one, i) => ({ pictures: [], ...one, gap: i ? (one.gap ?? PART) : 0 }));
     this.near(on.y, on.height);
+    this.over = on.top;
+    this.stopsIn.clear();
     return div()
       .w_full()
       .flex_none()
@@ -666,10 +715,15 @@ export class TodayFront {
                 .on_size_change((size) => {
                   this.tall.set(id, size.height / on.zoom);
                 })
-                .child(el()),
+                .child(this.drawn(id, el)),
             ),
           ),
       );
+  }
+  // A part, which its stops go by (`stop`).
+  drawn(id, el) {
+    this.drawing = id;
+    return el();
   }
   // The midnight the page's day begins at.
   midnight({ phase }, doc) {
@@ -705,7 +759,7 @@ export class TodayFront {
       { before } = front,
       px = room >= 640 ? typeSize.frontNarrow : typeSize.title,
       under = [...head.under, ...(then && !head.under.length ? [then.says] : [])],
-      goes = { id: head.of, link: head.link },
+      goes = { id: head.of, link: head.link, title: head.title },
       said = under.slice(0, 2),
       end = on.ends?.(this, on);
     const column = v_flex().child(
@@ -714,7 +768,7 @@ export class TodayFront {
         .items_center()
         .gap(16)
         .child(dates)
-        .children(on.corner ? [on.corner] : phase === "past" ? [] : [this.fresh(on)]),
+        .children(on.corner ? [on.corner(this, on)] : phase === "past" ? [] : [this.fresh(on)]),
     );
     if (welcome)
       return column
@@ -748,7 +802,11 @@ export class TodayFront {
           div()
             .pt(GAP - 6)
             .children(on.isBack ? [text(t, this.awayName(front), typeSize.lead, t.muted).pb(4)] : [])
-            .child(this.words(on, "front-headline", goes, div().self_start()).child(big(t, title, px, room))),
+            .child(
+              this.words(on, "front-headline", goes, div().self_start()).child(
+                big(t, title, px, room).ml(front.range ? -SERIF_IN : 0),
+              ),
+            ),
         )
         .children(
           (end ? said.slice(0, -1) : said).map((one) => text(t, one, typeSize.subheading, t.muted).map(reading).pt(4)),
@@ -811,7 +869,7 @@ export class TodayFront {
     return this.words(
       on,
       id,
-      { id: one.id, link: one.web ?? one.link },
+      { id: one.id, link: one.web ?? one.link, title },
       v_flex()
         .max_w(READS)
         .child(text(t, title, typeSize.summary, t.wrong))
@@ -953,45 +1011,57 @@ export class TodayFront {
 
   // ---- the cards
 
-  // Five cards leave a sixth place in rows of three, one leaves a second, and two a third, and there the small things stand.
-  cards(on, cards, small, own) {
-    const { room, stacks } = on,
+  // Five cards leave a sixth place in rows of three, one leaves a second, and two a third, and there the small things stand (`tail`).
+  cards(on, cards, tail) {
+    const { front, room, stacks } = on,
       n = cards.length,
-      tail = !stacks && small.length > 0 && [1, 2, 5].includes(n) && cards.some(({ picture }) => picture),
-      all = n + Number(tail),
+      all = n + Number(Boolean(tail)),
       cols = stacks ? 1 : all === 2 || all === 4 ? 2 : Math.min(3, Math.max(all, 2)),
       gap = cols === 2 ? PART : GAP,
-      wide = Math.floor((room - (cols - 1) * gap) / cols);
+      each = Math.floor((room - (cols - 1) * gap) / cols),
+      // The last of a row in a recap has the pixel or two that are left, so it ends where the lists under it do.
+      left = front.range ? room - cols * each - (cols - 1) * gap : 0,
+      wide = (i) => each + (i % cols === cols - 1 ? left : 0),
+      high = Math.round(each * SHAPE); // One height for all, so their words start on one line.
     this.cols = cols; // For the way to one of them (`toCard`).
-    if (own.length && !tail)
-      return v_flex()
-        .gap(36)
-        .child(this.cards(on, cards, [], []))
-        .child(this.small(on, own, Math.min(room, READS)));
-    if (n === 1 && !tail && !stacks && cards[0].picture) return this.card(on, cards[0], 0, wide, true);
-    return h_flex()
-      .flex_wrap()
-      .items_start()
-      .gap_x(gap)
-      .gap_y(36)
-      .children(cards.map((one, i) => this.card(on, one, i, wide)))
-      .children(tail ? [this.small(on, small, wide)] : []);
+    if (n === 1 && !tail && !stacks && cards[0].picture) return this.card(on, cards[0], 0, wide(0), true);
+    const its = [
+      ...cards.map((one, i) => this.card(on, one, i, wide(i), false, high)),
+      ...(tail ? [this.small(on, tail, wide(n))] : []),
+    ];
+    // Row by row, since a row that's exactly as wide as the page can wrap once it's drawn at a size that isn't whole.
+    return v_flex()
+      .gap(36)
+      .children(
+        Array.from({ length: Math.ceil(all / cols) }, (_, i) =>
+          h_flex()
+            .items_start()
+            .gap(gap)
+            .children(its.slice(i * cols, (i + 1) * cols)),
+        ),
+      );
   }
   // What's better now: its picture, what it is, and what you can do. A press anywhere on it opens it.
   // `beside` has its words at the picture's side, for a lone one.
-  card(on, one, i, wide, beside = false) {
+  card(on, one, i, wide, beside = false, high = Math.round(wide * SHAPE)) {
     const { t, doc, follow, story } = on,
       id = `${CARD}-${i}`,
       isLit = Boolean(one.number) && this.lit([one]) !== null,
       to = one.web ?? one.link,
       words = wide - (one.number ? 30 : 0),
-      drawn = one.picture && this.picture(on, i, seenOf(one.picture, true), wide, Math.round(wide * SHAPE)),
+      drawn = one.picture && this.picture(on, i, seenOf(one.picture, true), wide, high),
       goes = to ? follow(to, doc) : one.id ? (cx) => story(one.id, cx) : null,
       point = (isOn, cx) =>
         isOn ? this.pointed.to(pinId(one.number), cx, CARD) : this.pointed.leave(pinId(one.number), cx, CARD);
     return (beside ? h_flex().items_center().gap(PART) : v_flex().w(wide).flex_none().gap(12))
       .id(id)
-      .when(Boolean(goes), (el) => el.cursor_pointer().on_click((_e, cx) => goes(cx)))
+      .when(Boolean(goes), (el) =>
+        el
+          .relative()
+          .cursor_pointer()
+          .on_click((_e, cx) => goes(cx))
+          .children(this.stop(on, id, one.title, goes, { past: 8, radius: lookOf(t).box + 8 })),
+      )
       .when(Boolean(one.number), (el) => el.on_hover(point))
       .children(drawn ? [drawn] : [])
       .child(
@@ -1104,8 +1174,9 @@ export class TodayFront {
       .children(lengthOn(found, wide, lookOf(t).box, 0));
   }
   // A story's words, which lead to its doc, or to its place in Activity where it has none.
-  words({ t, doc, follow, story }, id, one, el) {
-    const goes = one.link ? follow(one.link, doc) : (cx) => story(one.id, cx),
+  words(on, id, one, el) {
+    const { t, doc, follow, story } = on,
+      goes = one.link ? follow(one.link, doc) : (cx) => story(one.id, cx),
       set = el.id(id).py(6);
     if (!one.link && !one.id) return set; // A line of HQ's that leads nowhere.
     return set
@@ -1114,16 +1185,20 @@ export class TodayFront {
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, id))
-      .on_click((_e, cx) => goes(cx));
+      .on_click((_e, cx) => goes(cx))
+      .children(this.stop(on, id, one.title, goes));
   }
 
   // ---- what was decided
 
   // One line of it: what was asked at the left, and at the right what it came to, as wide as the second of two cards, which stand over it.
   // A press opens where it's told whole, which the icon at its end names.
-  settled({ t, room, stacks }, id, first, asks, says, to) {
-    const wide = Math.floor(stacks ? room * 0.4 : (room - PART) / 2),
-      line = row(t, first)
+  settled(on, id, first, asks, says, to) {
+    const { t, front, room, stacks } = on,
+      wide = Math.floor(stacks ? room * 0.4 : (room - PART) / 2),
+      // In a recap the line over it is as wide as the words and the cards, and its arrow ends there. A day has the line as wide as what lights up.
+      isEven = Boolean(front.range && to),
+      line = row(t, first || isEven)
         .id(id)
         .child(text(t, asks, typeSize.lead, t.muted).flex_1().min_w(0))
         .child(h_flex().w(wide).flex_none().items_start().justify_between().gap(8).children(says));
@@ -1133,11 +1208,14 @@ export class TodayFront {
       .py(ROW_PAD) // Which that took away.
       .map(tipOn(t, id, to.tip ?? (to.isDoc ? "Open where it was decided" : "Open it in Activity")))
       .on_click((_e, cx) => to.go(cx))
+      .when(isEven && !first, (el) => el.mt(1).child(div().absolute().top(-1).left(8).right(8).h(1).bg(lookOf(t).over)))
+      .children(this.stop(on, id, asks, to.go))
       .child(
         h_flex()
           .h(tallAt(typeSize.lead))
           .flex_none()
           .items_center()
+          .when(isEven && !to.isDoc, (el) => el.mr(-ARROW_PAST))
           .child(
             svg(`mods/tc-docs/${to.isDoc ? "file-text" : "chevron-right"}.svg`)
               .size(ICON)
@@ -1251,11 +1329,18 @@ export class TodayFront {
     );
   }
   // One line that opens what it's about, where it's about something.
-  line({ t, doc, follow, story }, key, { link, web, id }, words) {
+  line(on, key, one, words) {
+    const { t, doc, follow, story } = on,
+      { link, web, id } = one;
     const to = web ?? link,
       goes = to ? follow(to, doc) : id ? (cx) => story(id, cx) : null,
       el = words.id(key);
-    return goes ? el.map(lightsWords(t, key, { x: 8, y: 3 })).on_click((_e, cx) => goes(cx)) : el;
+    return goes
+      ? el
+          .map(lightsWords(t, key, { x: 8, y: 3 }))
+          .on_click((_e, cx) => goes(cx))
+          .children(this.stop(on, key, one.title ?? one.says, goes))
+      : el;
   }
   // Where to go on from here, and how much of what's planned is only there.
   toRoadmap({ t, doc, roadmap, follow }, more) {

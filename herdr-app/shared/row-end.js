@@ -76,6 +76,13 @@ const pressed = (cx, does, e = null) => {
   does(cx, e);
 };
 
+// What Enter and Space do there.
+const entered = (t, does) =>
+  panelKeys(t, (e, cx) => {
+    if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+    pressed(cx, does);
+  });
+
 // Herdr doesn't say when the keyboard gets there, so this has a drawing of its own, over all of the fact. It has no size until
 // then: an unseen button takes no press, and one there would give this the keyboard, so the next Enter would do it.
 // It goes in a box as wide as the fact and as tall as `line`. With `bare` it's only a line around the fact, for one that never gives way.
@@ -111,12 +118,28 @@ export const keyStop = (t, { id, icon, tip, does, line, px = ICON, bare = false 
             .border_color(t.focus)
             .when(!bare, (s) => s.bg(t.raised)),
         )
-        .map(
-          panelKeys(t, (e, cx) => {
-            if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
-            pressed(cx, does);
-          }),
-        )
+        .map(entered(t, does))
         .children(bare ? [] : [svg(icon).size(px).flex_none().text_color(t.foreground)]),
     );
 };
+
+// The same on something that's pressed as a whole, like a row, a card or a link: a line around all of it, `past` its words on every side. It goes in
+// that, which has to be `relative`. `came` is called once Tab brought the keyboard there, so the page can come along.
+export const stopAround = (t, { id, tip, does, came = null, past = 0, radius = lookOf(t).corner }) =>
+  div()
+    .absolute()
+    .inset(-past)
+    .child(
+      div()
+        .id(`${id}-stop`)
+        .size(0)
+        .rounded(radius)
+        .role("button")
+        .accessibility_label(tip)
+        .tab_index(0)
+        .focus((s) => s.size_full().border(EDGE).border_color(t.focus))
+        .on_key_up((e, cx) => {
+          if (e.key === "tab") came?.(cx); // The key went down where the keyboard was before.
+        })
+        .map(entered(t, does)),
+    );
