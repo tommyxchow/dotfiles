@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for run-tests.sh: red and hung suites, and what they leave running. Run: bash .github/run-tests-red.test.sh
 # run-tests.fixture.sh has what the run-tests suites share.
+# What it prints goes through leak-check.mjs, named here so a change to it runs this suite.
 . "$(dirname "$0")/no-runaway.sh" watch "$@" || exit 1
 . "$(dirname "$0")/run-tests.fixture.sh"
 

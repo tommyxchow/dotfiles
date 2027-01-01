@@ -3,6 +3,7 @@
 # what a repo brings with it.
 # Run: bash plugins/tc/skills/hq/start-worker-checkout.test.sh
 # start-worker.fixture.sh has what the suites share.
+# It checks what a worker is told, from brief-words.md.
 . "$(dirname "$0")/start-worker.fixture.sh" || exit 1
 
 start --from other --branch ABC-12 --model haiku --chrome --continue search "$tmp/brief.md" medium "g"
