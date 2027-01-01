@@ -14,9 +14,9 @@ import {
   theme,
   focus_handle,
   nested,
-} from "../../test/fake-host.mjs";
-import { tempFolder } from "../../test/temp-folder.mjs";
-import { until } from "../../test/patience.mjs";
+} from "./fake-host.mjs";
+import { tempFolder } from "./temp-folder.mjs";
+import { until } from "./patience.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
 export const text = (el) => drawn(el).replaceAll("\u00a0", " "),
@@ -296,7 +296,7 @@ export const menuIn = (title = "Menu look") => {
   ];
 };
 export const inDocs = async (pick) => {
-  const { say } = await import("../../shared/doc-answers.js"),
+  const { say } = await import("../shared/doc-answers.js"),
     [doc] = host.state.shared["tc.docs.questions"];
   say(doc, doc.questions[0], { pick, note: "", sent: null, asked: { id: "10" } });
 };

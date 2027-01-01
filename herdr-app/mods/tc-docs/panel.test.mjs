@@ -83,7 +83,7 @@ import {
   two,
   waiting,
   skip,
-} from "./panel.fixture.mjs";
+} from "../../test/panel.fixture.mjs";
 
 const oneNew = (tree) => /^1 change since you read it/.test(text(find(tree, "since-read") ?? {}));
 test("docs are read one after another, with a pause only once they've taken a while, so the window can draw", async (t) => {

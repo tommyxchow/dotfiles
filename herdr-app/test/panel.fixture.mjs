@@ -1,14 +1,14 @@
 // The tests here skip the clock ahead by most of an hour in all, and late at night that made today's docs yesterday's.
-import "../../test/midday.mjs";
+import "./midday.mjs";
 import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { host, loadMod, nested, find, findAll, text, style, theme } from "../../test/fake-host.mjs";
-import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
-import { tempFolder } from "../../test/temp-folder.mjs";
-import { sidebarTells } from "../../test/home-pages.mjs";
-import { hush } from "../../shared/quiet.js";
-import { blocksTall } from "../../shared/folded.js";
+import { host, loadMod, nested, find, findAll, text, style, theme } from "./fake-host.mjs";
+import { RAW } from "./fake-modules/gpui-kit.mjs";
+import { tempFolder } from "./temp-folder.mjs";
+import { sidebarTells } from "./home-pages.mjs";
+import { hush } from "../shared/quiet.js";
+import { blocksTall } from "../shared/folded.js";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 export const settle = () => new Promise((resolve) => setImmediate(resolve));

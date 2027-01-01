@@ -109,7 +109,7 @@ import {
   worded,
   writeDown,
   wrote,
-} from "./sections.fixture.mjs";
+} from "../../test/sections.fixture.mjs";
 
 // As when another question is opened, which leaves a change of this one waiting for its Send.
 const leaveOpen = () => (latest.inbox.answering.opened = null);

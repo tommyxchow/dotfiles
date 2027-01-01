@@ -96,7 +96,7 @@ import {
   writeDown,
   wrote,
   setLatest,
-} from "./sections.fixture.mjs";
+} from "../../test/sections.fixture.mjs";
 
 test("Inbox lists HQ's questions with who asked and the pick, then the docs no question names, and counts both", async () => {
   const { ids, row } = await open();

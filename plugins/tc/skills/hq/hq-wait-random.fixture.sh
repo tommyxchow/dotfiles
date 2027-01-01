@@ -1,6 +1,7 @@
 # The random days themselves, shared by the hq-wait-random suites, which each run some of the seeds
 # in $parts: made-up workers finish, stop at a prompt, fail, crash and go on, and Tommy answers them, while waits return, are
 # stopped, are ended outright, can't list the workers or learn who HQ is, and find an old list.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 reset
 RANDOM=$1
@@ -153,6 +154,8 @@ hear() {
   publish
 }
 returned() { gone "$wrapper"; }
+# One with news at hand can be over before it ever starts hc, and waiting for that start sat out the whole deadline.
+started_or_returned() { started || returned; }
 # Two whole looks, or its end.
 looked() {
   local failing=""
@@ -179,7 +182,7 @@ while [ "$steps" -lt "${STEPS:-6}" ]; do
   start_wait
   # Up to four things happen while it waits, close together or far apart.
   for _ in 1 2 3 4; do
-    [ $((RANDOM % 3)) = 0 ] || within 30 started || returned || die "it never started"
+    [ $((RANDOM % 3)) = 0 ] || within 30 started_or_returned || die "it never started"
     i=$((RANDOM % 3))
     if [ "${states[i]}" = gone ] && [ -z "${owed[i]}" ] && [ $((RANDOM % 2)) = 0 ]; then start_worker "$i"; fi
     act "$i"

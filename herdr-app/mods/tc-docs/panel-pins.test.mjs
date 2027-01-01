@@ -83,7 +83,7 @@ import {
   viewsIn,
   waiting,
   skip,
-} from "./panel.fixture.mjs";
+} from "../../test/panel.fixture.mjs";
 
 const { placeOf } = await loadMod("tc-docs/comment-store.js");
 // Herdr says how tall a title or heading came out up to each place it can break: `lines(words)` is how many lines that is.
@@ -5607,7 +5607,7 @@ test("a page that closes while it reads the docs' words leaves the rest to anoth
       docs.query = query;
       return docs.foundDocs().all.length;
     },
-    closed = { ...cx, sleep: () => new Promise(() => {}) }, // Its wait never ends.
+    closed = { ...cx, sleep: () => new Promise(() => {}) }, // intentional wait: this one never ends.
     { readWords } = docs;
   let now = real();
   assert.equal(many("quokka"), 1);

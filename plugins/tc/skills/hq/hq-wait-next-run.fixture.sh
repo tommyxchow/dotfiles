@@ -1,4 +1,5 @@
 # What hq-wait-next-run.test.sh and hq-wait-answers.test.sh share.
+. "$(dirname "$0")/../../../../.github/no-runaway.sh" watch "$@" || exit 1
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 
 # What a run leaves the next is what HQ was told, so all the rest is still news, however a run ended.
