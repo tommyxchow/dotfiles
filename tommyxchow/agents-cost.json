@@ -1,1 +1,1 @@
-{"at":1798824751580,"step":"uat","since":1798824751580,"done":["plan","build","review"],"waits":true,"says":"running the last tests before the push"}
+{"at":1798825198581,"step":"shipped","since":1798825198581,"done":["plan","build","review","uat"],"waits":false,"says":"the agents' part of Analytics is done and on its branch"}
