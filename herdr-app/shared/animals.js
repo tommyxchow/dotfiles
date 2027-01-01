@@ -18,13 +18,13 @@ import { inCoats } from "./agent-animals.js";
 // in its `back` or tail begins, up where the sign of one that needs you stands. `works` is how tall it is at work, where that's more, one that `swims`
 // has its patch of water in the last rows of each drawing, and one of the `shore` has none and stands beside it where there's land (`waterOf`).
 export const ANIMALS = inCoats({
-  tiger: { tall: 15, low: 8, head: [12.5, 1], back: 1 },
+  tiger: { tall: 13, low: 6, head: [13, 1], back: 0 },
   lion: { tall: 13, low: 3, head: [11.5, 0], works: 14 },
   elephant: { tall: 13, low: 3, head: [11, 0], works: 15 },
   giraffe: { tall: 15, low: 3, head: [12.5, 2], back: 3 },
   panda: { tall: 13, low: 5, head: [13, 0], back: 1, works: 14 },
   bear: { tall: 13, low: 4, head: [13, 0], back: 1, works: 15 },
-  wolf: { tall: 14, low: 5, head: [12.5, 1], works: 15 },
+  wolf: { tall: 13, low: 4, head: [13, 1], works: 15 },
   gorilla: { tall: 14, low: 3, head: [12, 0], back: 1, works: 15 },
   dog: { tall: 15, low: 8, head: [12.5, 0], back: 1 },
   eskimo: { tall: 15, low: 7, head: [13, 1], back: 1 },
@@ -54,9 +54,9 @@ const DRAGON = { tall: 18, low: 0, head: [17.5, 3], back: 0 };
 // Where a hat sits in those of its drawings where its head isn't where it has it standing, from the drawing's own top. One that looks left has it mirrored,
 // and one with its head under water has none on.
 const HEADS = inCoats({
-  "tiger-low": [13.5, 11],
-  "tiger-creeps": [13.5, 11],
-  "tiger-wags": [13.5, 11],
+  "tiger-low": [13, 10],
+  "tiger-creeps": [13, 10],
+  "tiger-wags": [13, 10],
   "lion-looks": [13.5, 4],
   "elephant-looks": [7, 4],
   "giraffe-chews": [12.5, 5],

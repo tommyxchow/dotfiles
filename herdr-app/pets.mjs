@@ -7,14 +7,14 @@
 // middle of a step (one without goes on its belly, or under), and the rest are made of those (`posesOf`). To change one, change its rows and make the sheets again. A test fails while they differ.
 export const PETS = {
   tiger: {
-    ink: { o: "#E39A62", s: "#4F3A31", c: "#F0E2C8", p: "#D99A96", k: "#2A2726" },
+    ink: { o: "#E39A62", s: "#3B2C27", c: "#F0E2C8", p: "#D99A96", k: "#2A2726" },
     near: {
       stands: `
         ......oo.oo
         s.....ososo
         o.....kosok
-        s.....ocpco
-        .soosooccco
+        s.....ccpcc
+        .soososcccs
         .osoosoooo.
         .osoosoooo.
         .occcccoo..
@@ -27,8 +27,8 @@ export const PETS = {
         ......oo.oo
         ......ososo
         .osooskosok
-        sosoosocpco
-        oosoosoccco
+        sosoosccpcc
+        oosoosscccs
         .cccccooccc`,
       faces: `
         .oo....oo.
@@ -44,14 +44,14 @@ export const PETS = {
         s......oo.oo
         o......ososo
         .osoosokosok
-        .osoosoocpco
+        .osoosoccpcc
         .osoosoococo
         .ccc..cccc..`,
       "works-b": `
         .......oo.oo
         so.....ososo
         .osoosokosok
-        .osoosoocpco
+        .osoosoccpcc
         .osoosoococo
         ..ccc..cccc.`,
     },
@@ -60,7 +60,7 @@ export const PETS = {
         s...oo.oo
         o...ososo
         s...kosok
-        .sosocpco
+        .sosccpcc
         .ososooo.
         .ccccoo..
         .o.o.o.o.`,
@@ -70,7 +70,7 @@ export const PETS = {
         ....oo.oo
         ....ososo
         sosokosok
-        ososocpco`,
+        ososccpcc`,
       faces: `
         oo...oo
         ososoos
@@ -82,13 +82,13 @@ export const PETS = {
         s...oo.oo
         o...ososo
         .osokosok
-        .osoocpco
+        .osoccpcc
         .c...c...`,
       "works-b": `
         ....oo.oo
         so..ososo
         .osokosok
-        .osoocpco
+        .osoccpcc
         ..c...c..`,
     },
   },
