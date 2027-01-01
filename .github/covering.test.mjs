@@ -100,6 +100,16 @@ test("a changed test reaches the guard that checks it, without passing on its im
   assert.deepEqual(covers("app/test/press.mjs"), ["app/home.test.mjs"], "the guard stops at the test");
 });
 
+test("48356484d: a test covers a file without an extension that it opens by its URL", () => {
+  const { put, covers } = repo();
+  put("ci/seconds", "");
+  put("other/seconds", "");
+  put("ci/seconds.test.mjs", 'readFileSync(new URL("seconds", import.meta.url), "utf8");');
+  put("ci/words.test.mjs", 'console.log("seconds");');
+  assert.deepEqual(covers("ci/seconds"), ["ci/seconds.test.mjs"]);
+  assert.deepEqual(covers("other/seconds"), []);
+});
+
 test("Git includes hidden folders even when a filesystem glob skips them", () => {
   const { put, covers } = repo();
   put(".github/preview-example.sh", ["brew", "install", "example-unlisted-preview"].join(" "));

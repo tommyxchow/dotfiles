@@ -90,7 +90,13 @@ const linksOf = (file) => {
       direct: [...text.matchAll(QUOTED)]
         .map(([, , name]) => name)
         .concat(assembled(text))
-        .flatMap((name) => named(file, name)),
+        .flatMap((name) => named(file, name))
+        // A file without an extension looks like any other word, so only as the address of one beside it.
+        .concat(
+          [...text.matchAll(/new URL\(\s*["']([\w./-]+)["'],\s*import\.meta\.url/g)]
+            .map(([, name]) => path.posix.join(path.posix.dirname(file), name))
+            .filter((name) => all.has(name)),
+        ),
       scans: [...beside, ...globbed, ...listed],
     });
   }
