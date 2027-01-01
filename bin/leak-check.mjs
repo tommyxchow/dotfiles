@@ -59,6 +59,10 @@ export const PUBLIC_HOSTS = [
   "sketchagent.dev",
   "threejseval.com",
   "vals.ai",
+  // Game studios' public docs and talks, which the 3D guide's rules come from.
+  "dev.epicgames.com",
+  "advances.realtimerendering.com",
+  "media.gdcvault.com",
   // Docs for the stacks and tools the repo's files name.
   "nodejs.org",
   "npmjs.com",
