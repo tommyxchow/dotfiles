@@ -1732,7 +1732,7 @@ test("folded, the counts are all as tall, with room for the number under each, a
 });
 
 test("folded, the counts stand closer where the window is short, and the card still starts where they do", async () => {
-  const { BETWEEN, CELL, LETTERS_LEAST } = await import("../../shared/folded.js"),
+  const { BETWEEN, CELL, GROUP, LETTERS_LEAST } = await import("../../shared/folded.js"),
     { side, at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "done")]),
     tall = () => {
       const all = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
@@ -1743,7 +1743,7 @@ test("folded, the counts stand closer where the window is short, and the card st
         alone: false,
         inbox: 33,
         spaces: 200,
-        total: 33 + LETTERS_LEAST + px + BETWEEN,
+        total: 33 + LETTERS_LEAST + px + GROUP,
       });
   const [many] = tall();
   room(many * (CELL + BETWEEN) - BETWEEN);

@@ -3826,7 +3826,7 @@ test("an unattended old run or disconnected runner stays red in the row and head
     const t = Object.assign(theme(), { motion: side.motion });
     for (const el of [row, side.sections.heading(t, "prs", 1, true, null, "-kept")])
       assert.ok(findAll(el, (n) => n.kind === "svg" && style(n, "text_color") === t.wrong).length, text(el));
-    assert.equal(side.sections.cells().find((cell) => cell.id === "prs").tone, "wrong");
+    assert.equal(side.sections.cells().find((cell) => cell.id === "prs").isWrong, true);
   }
 });
 

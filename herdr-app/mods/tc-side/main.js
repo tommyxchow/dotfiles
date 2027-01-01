@@ -187,7 +187,7 @@ const UNREAD_MS = 5000; // How long the log may take to be read before what goes
 const SPACES_END = SECTION_END;
 /** @type {Transition} */
 const SKY_GOES = { duration: 480, easing: "ease-out" }; // How the sky over the hills takes the room a shorter list leaves, or gives it back.
-// Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
+// Folded, each space has what's between two under it, the last one too.
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
 const HEADING = HEADING_TOP + ROW + HEADING_BOTTOM;
@@ -798,6 +798,13 @@ export default class SheetSide extends View {
   }
   // The column all three are in. One that grows or shrinks moves the ones under it as it does.
   column(agents, /** @type {import("gpui-kit").NativeElement[]} */ [inbox, spaces], { t, narrow, width }) {
+    const first = div()
+        .relative()
+        .w_full()
+        .flex_none()
+        .child(inbox)
+        .children((narrow ? [] : (this.inside[0]?.inbox?.spins ?? [])).map((ring) => pickRing(t, ring))),
+      letters = div().w_full().flex_none().child(spaces); // Folded they come first, since who waits on you grows down from the Inbox.
     return v_flex()
       .id("sheet-lists")
       .size_full()
@@ -810,15 +817,7 @@ export default class SheetSide extends View {
         this.split.total = tall;
         asksFor("the sidebar's height", cx);
       }) // Not for its width, which each step of a drag changes.
-      .child(
-        div()
-          .relative()
-          .w_full()
-          .flex_none()
-          .child(inbox)
-          .children((narrow ? [] : (this.inside[0]?.inbox?.spins ?? [])).map((ring) => pickRing(t, ring))),
-      )
-      .child(div().w_full().flex_none().child(spaces))
+      .children(narrow ? [letters, first] : [first, letters])
       .child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }
 
@@ -864,7 +863,8 @@ export default class SheetSide extends View {
       cx.notify();
     });
     // Folded, what it has is its cell's, which says nothing about its rows.
-    const inbox = split.inbox > CELL + UNDER_INBOX ? split.inbox : (this.inside[0]?.inbox?.openingHeight() ?? 0);
+    const list = this.inside[0]?.inbox,
+      inbox = split.inbox && split.inbox !== list?.foldedNeed() ? split.inbox : (list?.openingHeight() ?? 0);
     const over = this.wasRail
       ? [
           first("Inbox", Math.min(ROWS, Math.floor(inbox / TWO_LINES)), Math.min(inbox, split.below() / 2), TWO_LINES),
@@ -913,14 +913,11 @@ export default class SheetSide extends View {
       0,
     );
   }
-  overSpaces() {
-    return this.split.inbox ? UNDER : 0; // Folded, that is the Inbox's cell or nothing.
-  }
   spacesTall() {
     if (this.spaces.alone) return 0;
     return this.narrow
       ? this.rowKeys.length
-        ? this.overSpaces() + this.rowsTall() + UNDER
+        ? this.rowsTall() + UNDER
         : 0
       : HEADING + this.rowsTall() + SPACES_END + 1;
   } // The 1 is the line under it.
@@ -1060,7 +1057,6 @@ export default class SheetSide extends View {
         .min_h(0)
         .max_h(most)
         .pb((narrow || !cut ? end : 0) + (narrow ? 0 : 1))
-        .when(narrow, (el) => el.pt(this.overSpaces()))
         .when(!narrow, (el) => el.child(sectionLine(t).bottom(0)))
         .text_size(TEXT)
         // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
@@ -1152,7 +1148,7 @@ export default class SheetSide extends View {
             ),
         )
         .when(!folded && !narrow && !this.split.own, (el) => el.child(this.grip(t)))
-        .when(narrow, railChange(t, "spaces", null, t.chrome, Boolean(this.overSpaces())))
+        .when(narrow, railChange(t, "spaces"))
     );
   }
 
@@ -1234,7 +1230,8 @@ export default class SheetSide extends View {
     // macOS keeps the window's own buttons where the fold button is, so there's one down here.
     const ends = lightsRoom() > 0,
       { split } = this,
-      most = split.spacesMost();
+      rooms = () => `${split.spacesMost()} ${split.facesRoom()}`,
+      most = rooms();
     const cell = this.rail.render(t, {
       counts: agents.counts(at),
       // With no agents at all, what's new of them still needs a mark for its dot.
@@ -1248,9 +1245,9 @@ export default class SheetSide extends View {
         if (id !== AGENTS) sections.opensAt(id);
         toggleSidebar();
       },
-      roomFor: (tall, close) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0), close),
+      roomFor: (tall, close) => split.countsRoom(tall, GROUP + (ends ? CELL + GROUP : 0), close),
     });
-    if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
+    if (this.persist && rooms() !== most) cx.timer.after(0, (cx) => this.told(cx));
     const lists = sections.listsActivity();
     putList("activity", lists ? { cards: this.rail.cards, id: ACTIVITY_LIST } : null);
     return v_flex()
@@ -1260,13 +1257,14 @@ export default class SheetSide extends View {
       .size_full()
       .min_h(0)
       .items_center()
-      .pb(BETWEEN)
+      .pb(GROUP)
+      .gap(GROUP)
       .text_size(TEXT)
       .line_height(LINE_TALL)
+      .justify_end()
       .children(
         [
           cell,
-          div().flex_1(),
           ends && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
           lists &&
             this.rail.hung(t, "activity", pageTop("activity") - this.partTop(), () =>

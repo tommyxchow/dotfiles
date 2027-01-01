@@ -2482,8 +2482,7 @@ test("the Spaces rail dot keeps its card across draws and dismisses it", async (
       corner = kids(sheet).find((el) => find(el, "changed-spaces-rail")),
       hit = find(corner, "changed-spaces-rail");
     assert.ok(
-      style(corner, inbox ? "top" : "bottom") + (style(hit, "h") ?? style(hit, "size")) <=
-        style(sheet, inbox ? "pt" : "pb"),
+      style(corner, "bottom") + (style(hit, "h") ?? style(hit, "size")) <= style(sheet, "pb"),
       "the whole target stays in the gap, whichever tile is scrolled there",
     );
   }

@@ -231,8 +231,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Since:** 12/24, "doesn't the gaps feel a bit weird here". The check was 44 under the pages and 42 over the counts, so it belonged to neither. The Inbox's number or check, the counts and the reviews are one group now, 33 apart like the page icons, with 50 over it. 46 read as a slip and 56 made the check float again.
 - **Since:** 12/24, "show all the icons like how I was expecting to". The foot has all three rings folded too, each with its number under it, in place of one that took turns. Bare rings on the 33 step lost: the numbers read well at 48 wide, and "it shouldn't be only icons".
 - **Since:** 12/25, "it should be just as capable about being able to see all the information too". Every section has a cell with the icon it has open, the agents' counts are only agents, and any row in a card opens its own card beside it. A number stands only at what failed, needs you, or waits for a review or in the cloud. The agents and the sections are two groups now, with the one gap between them. A gap of 8 there lost, as another in-between one.
-- **Since:** 1/1, "to me some icons feel inconsistent ... maybe the hover". Every icon is on the middle line at one size, with its number under it as the rings have theirs, where the lower ones stood 7px left of the pages' and were smaller. Everything answers the pointer after the same wait. The second clock is gone, and Activity's list opens from its page's clock. Lost: the number at the icon's corner, which reads like an exponent and is kept only for windows too short for the rest. Waits on a look.
-- **Source:** 12/22, `folded-side`. Live.
+- **Since:** 1/1, "to me some icons feel inconsistent ... maybe the hover". Every icon is on the middle line at one size, with its number under it as the rings have theirs, where the lower ones stood 7px left of the pages' and were smaller. Everything answers the pointer after the same wait. The second clock is gone, and Activity's list opens from its page's clock. Lost: the number at the icon's corner, which reads like an exponent and is kept only for windows too short for the rest.
+- **Source:** 12/22, `folded-side`. Replaced 1/1 by the next one, which kept its gaps and its red shape.
+
+### Folded, the middle is for who needs you
+
+- **Built:** the red number has the animal of each agent that waits on you under it, in one shape that grows down. The counts and the sections moved to the foot, over the rings.
+- **Not built:** one ring for all agents with a single animal beside the number, which loses the exact counts, and every agent's animal two across under its state, which is never quiet.
+- **Why:** "You're free to redesign overhaul it too if you want to the collapsed version". The strip said how many, and never who, though each agent has an animal he knows by sight. 183a's reason still holds: an animal for everyone lost again, and only those who need you have one.
+- **Source:** 1/1, `folded-sidebar`. Live. Waits on a look.
 
 ### Home shows a bit of everything
 

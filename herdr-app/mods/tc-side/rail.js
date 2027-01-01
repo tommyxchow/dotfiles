@@ -1,7 +1,7 @@
-// The folded sidebar's strip under the Inbox: how many agents are in each state, and under them a cell for each section the open sidebar has
-// under its agents, by the icon its heading has there. Activity's is the page's own button (strip-list.js). Pointing at one opens what it stands for beside it, as the open sidebar has it, and each
-// row there opens its own card beside that. The Inbox counts what needs you here and in the cloud. The cloud's own cell still opens
-// the whole section, with its number in red while any of those sessions needs you.
+// The foot of the folded sidebar's strip, over the rings: how many agents are in each state, and under them a cell for each section the open
+// sidebar has under its agents, by the icon its heading has there. It stands on the rings, so who waits on you has the room over it (inbox.js). Activity's is the page's own button (strip-list.js). Pointing at one opens what it stands for beside it, as the open sidebar has it, and each
+// row there opens its own card beside that. The Inbox counts what needs you here and in the cloud. The cloud's own cell opens
+// the whole section.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -39,7 +39,7 @@ export class Rail {
   }
 
   // `counts` are the agents by state, `face` is the first one's picture, and `holding` whether HQ starts nothing new. `cells` are the
-  // sections, as { id, icon, tone, count } (sections.js). `list(id, width)` draws one's card, the agents' by `AGENTS`, as its heading and its rows ({ top, rows }), and
+  // sections, as { id, icon, isWrong, count } (sections.js). `list(id, width)` draws one's card, the agents' by `AGENTS`, as its heading and its rows ({ top, rows }), and
   // `unfold(id)` opens the sidebar there. Null with nothing at all.
   // `roomFor` takes how tall they'd be together, as they are and standing closer, and says how tall they may be, or null where that isn't known.
   render(theme, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall, _close) => null }) {
@@ -118,11 +118,6 @@ export class Rail {
         .when(holding, (el) =>
           el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(glyph).text_color(t.muted))),
         );
-    // What needs you or failed has a color, so what's only so many is quieter than that.
-    const tones = {
-      wrong: [t.wrong, stateColor(t, "wrong")],
-      needs: [t.needs, t.needs_words],
-    };
     const hangs = (id, el, name) =>
       this.hangs(t, name, id, el.id(id).gap(BETWEEN), {
         draw: () => list(name, cardAs()),
@@ -145,8 +140,9 @@ export class Rail {
                   .flex_none(),
               ]
             : []),
-          ...cells.map(({ id, name, icon, tone, count }) => {
-            const [mark, words] = tones[tone] ?? [null, t.muted];
+          // Only what failed has a color. What needs you in the cloud does so in the Inbox's red, so a glance has one place to go.
+          ...cells.map(({ id, name, icon, isWrong, count }) => {
+            const [mark, words] = isWrong ? [t.wrong, stateColor(t, "wrong")] : [null, t.muted];
             return hangs(
               `rail-${id}`,
               v_flex()

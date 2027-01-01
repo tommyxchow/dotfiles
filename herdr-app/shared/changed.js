@@ -220,16 +220,17 @@ export function onHeading(t, part, copy = undefined, left = 8 + ICON / 2 + PAST_
 
 const COUNT_HIT = 12;
 export const railChange =
-  (t, part, list = null, ground = t.chrome, above = true) =>
+  (t, part, list = null, ground = t.chrome) =>
   (cell) => {
     const dot = changedDot(t, part, { rail: true, list, ground });
     if (!dot) return cell;
-    // Spaces belongs to the whole list. When there's no Inbox there is only a gap below it.
+    // Spaces belongs to the whole list, and has a gap only below it.
     const corner = div().absolute();
     if (part === "spaces") {
-      corner.left_1_2().ml(-HIT / 2);
-      if (above) corner.top(0);
-      else corner.bottom(0);
+      corner
+        .left_1_2()
+        .ml(-HIT / 2)
+        .bottom(0);
     } else corner.right(0).top(part === "agents" ? -2 : 0);
     return cell.relative().child(corner.child(dot));
   };

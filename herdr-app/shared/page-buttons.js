@@ -221,6 +221,7 @@ function pageButton(
     fill = null,
     makesRoom = false,
     moves = (el) => el,
+    counts = true, // Whether it says how many wait there. The folded sidebar's Inbox has those agents themselves.
     list = null, // What it opens beside the folded sidebar (strip-list.js), which has its name at the top and so stands in for its tooltip.
     ...look
   } = {},
@@ -229,7 +230,7 @@ function pageButton(
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
-    { many, color, dot, says } = waitsOn(t, page),
+    { many, color, dot, says } = counts ? waitsOn(t, page) : { many: 0 },
     whole = wholeName(page);
   return navButton(t, id, {
     width,
@@ -294,7 +295,14 @@ export const pageColumn = (t, cell = pageCell(foldedTall())) => [
   searchCell(t, cell),
   ...PAGES.map((page) => {
     const list = listOf(page.id),
-      button = pageButton(t, page, { width: RAIL_W, glyph: GLYPH, cell, list, ...cellLook(t) });
+      button = pageButton(t, page, {
+        width: RAIL_W,
+        glyph: GLYPH,
+        cell,
+        list,
+        counts: page.id !== "agents",
+        ...cellLook(t),
+      });
     return div()
       .relative()
       .mt(BETWEEN)

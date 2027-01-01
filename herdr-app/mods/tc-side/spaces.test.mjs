@@ -374,16 +374,16 @@ test("a double click on the line under Spaces gives it its rows' height again, a
   assert.ok(most() > 100, "up to its room again");
 });
 
-test("folded, the letters have the same gap over and under them, and give way before the counts do", async () => {
+test("folded, the letters stand right under the pages, and give way before the counts do", async () => {
   const rail = async (more) => {
     const { side, part } = await spacesPart({ spaces: 2, width: 48, inbox: 33, fit: { cap: 63 }, ...more });
     part();
     side.split.counts = 5 * 33;
     return [style(part(), "pt"), style(part(), "pb"), style(part(), "max_h")];
   };
-  assert.deepEqual(await rail(), [17, 17, 900 - 33 - 165], "a drag of the open list doesn't count");
-  assert.deepEqual(await rail({ inbox: 0 }), [0, 17, 900 - 165], "with no Inbox cell the gap over them is the pages'");
-  assert.deepEqual(await rail({ total: 240 }), [17, 17, 32 + 2 * 18], "one letter stays in sight");
+  assert.deepEqual(await rail(), [undefined, 17, 900 - 33 - 165], "a drag of the open list doesn't count");
+  assert.deepEqual(await rail({ inbox: 0 }), [undefined, 17, 900 - 165], "with no Inbox cell they have its room");
+  assert.deepEqual(await rail({ total: 240 }), [undefined, 17, 32 + 2 * 18], "one letter stays in sight");
 });
 
 test("a click on the Spaces heading folds its rows, remembered, and a second one halfway turns it around", async () => {

@@ -402,20 +402,24 @@ export function dayHeading(
   });
 }
 // One thing on the folded sidebar, over what's `under` it.
-export const railCell = (t, id, tip, child, under = null) =>
-  h_flex()
+// `more` is what stands under it in the same cell, as { tall, kids }.
+export const railCell = (t, id, tip, child, under = null, more = null) =>
+  v_flex()
     .id(id)
     .relative()
     .w(RAIL_W)
-    .h(CELL)
+    .h(CELL + (more?.tall ?? 0))
     .flex_none()
     .items_center()
-    .justify_center()
     .rounded(lookOf(t).corner)
     .cursor_pointer()
     .map(lights(t, id))
     .map(tipOn(t, id, tip))
-    .children(under ? [under, child] : [child]);
+    .children([
+      ...(under ? [under] : []),
+      h_flex().relative().h(CELL).flex_none().items_center().justify_center().child(child),
+      ...(more?.kids ?? []),
+    ]);
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_PAD = 4;
@@ -450,20 +454,21 @@ export const grown = (t) =>
     .rounded_bl(lookOf(t).corner);
 // The card is hung from the cell's end, never pulled there by a margin: a press on what a margin pulls out of the box the kit gave it isn't heard, so its
 // heading's buttons did nothing and the card shut (2026-12-31).
-export function grownCard(t, el) {
+// `high` is how tall that cell is.
+export function grownCard(t, el, high = CELL) {
   const { box, rim } = lookOf(t),
     edge = () => div().absolute().left(0).right(0).border_r(1).border_color(rim);
   return floats(t, el.rounded(box).rounded_tl(0), 1)
     .child(
       edge()
         .top(0)
-        .h(CELL - 1)
+        .h(high - 1)
         .border_t(1)
         .rounded_tr(box),
     )
     .child(
       edge()
-        .top(CELL - 1)
+        .top(high - 1)
         .bottom(0)
         .border_l(1)
         .border_b(1)

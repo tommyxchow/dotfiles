@@ -1,7 +1,7 @@
 import { layout } from "herdr";
 import { setShared, shared } from "./shared/one-read.js";
 import { CUSTOM } from "./shared/custom.js";
-import { BETWEEN, LETTERS_LEAST, blocksTall, panelId, stacked } from "./shared/folded.js";
+import { BETWEEN, CELL, GROUP, LETTERS_LEAST, blocksTall, panelId, stacked } from "./shared/folded.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { apart } from "./shared/gaps.js";
 import { NEXT, windowTall } from "./shared/motion.js";
@@ -86,6 +86,7 @@ export class Split {
     this.spaces = 0;
     this.inbox = 0;
     this.counts = stacked(5) + BETWEEN; // How tall the folded counts are, until they've been drawn.
+    this.countsWant = this.counts; // And how tall they'd be with room for all of it.
     this.dragged = null;
     this.other = null;
     this.narrow = false;
@@ -140,8 +141,14 @@ export class Split {
   // do where it keeps every space's letter in sight. Null until it's known.
   countsRoom(tall, under, close = tall) {
     const free = this.total - this.inbox - under - this.spaces;
+    this.countsWant = tall + under;
     this.counts = (free >= close ? Math.min(tall, free) : tall) + under;
     return this.own || !this.total ? null : this.total - this.inbox - Math.min(this.spaces, this.spacesMost()) - under;
+  }
+  // What's left under the folded Inbox's number for who waits on you. The counts have theirs first, and a group's gap stays between the two.
+  facesRoom() {
+    const total = this.total || grownRoom() - blocksTall(true, foldedTall())["sidebar-footer"];
+    return total - CELL - GROUP - this.countsWant - Math.min(this.spaces, LETTERS_LEAST);
   }
   // How far down a list's own top the Inbox's light is behind it (scroll-bar.js), for one `under` px below the Inbox's end, or below
   // its top with `from` 0.
@@ -163,8 +170,10 @@ export class Split {
 // would be moved up, and the Inbox's would come away from its cell.
 const ROW_TOP = 45,
   CLEAR = 16;
-export const grownRoom = () =>
+// `over` is what stands between the pages and that cell, the spaces' letters.
+export const grownRoom = (over = 0) =>
   windowTall() -
+  over -
   (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) -
   blocksTall(true, foldedTall()).pages -
   CLEAR;

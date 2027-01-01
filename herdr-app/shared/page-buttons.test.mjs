@@ -82,7 +82,11 @@ test("a number on a page's button says what waits there, in its color, and no bu
     PAGES.map(({ id }) => style(button(busy, id), "accessibility_label")),
     ["Home", "Agents, 1 needs you", "Docs, 12 unread docs", "Activity, new since you last looked", "Analytics"],
   );
-  assert.deepEqual(dots({ children: pageColumn(t) }), ["agents", "docs", "activity"], "folded, a dot for each");
+  assert.deepEqual(
+    dots({ children: pageColumn(t) }),
+    ["docs", "activity"],
+    "folded, the agents stand under the Inbox's number",
+  );
   nothing();
   assert.deepEqual(dots({ children: pageColumn(t) }), []);
 });

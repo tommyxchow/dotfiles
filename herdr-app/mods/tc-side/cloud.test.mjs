@@ -585,14 +585,14 @@ test("one that waits on you has its dot however narrow it is, and over its folde
   assert.deepEqual(says(await folded([session("types", 7), session("other", 9)])), ["Cloud2", 2]);
 });
 
-test("the folded sidebar counts them, and only those that wait on you while any does", async () => {
+test("the folded sidebar counts them all, and the Inbox has those that wait on you", async () => {
   const count = async (kept) => {
     const { row } = await sidebar({ kept, width: 48 }),
       line = row("count-cloud");
     return line && text(line);
   };
   assert.equal(await count([session("lists", 42), session("types", 7)]), "2");
-  assert.equal(await count([session("lists", 42, { state: "needs" }), session("types", 7)]), "1");
+  assert.equal(await count([session("lists", 42, { state: "needs" }), session("types", 7)]), "2");
   assert.ok(!(await count([])));
 });
 
@@ -621,13 +621,10 @@ test("folded marks and counts read on the frame with Pane gaps, including under 
       [working] = inks("working"),
       [done] = inks("done"),
       [shipped] = inks("shipped"),
-      [cloud, count] = inks("cloud"),
+      [cloud] = inks("cloud"),
       [, failed] = inks("wrong");
     if (name === "dark")
-      assert.deepEqual(
-        [working, done, shipped, cloud, count],
-        [t.working, t.look.steps.done, t.finished, t.needs, t.needs_words],
-      );
+      assert.deepEqual([working, done, shipped, cloud], [t.working, t.look.steps.done, t.finished, t.muted]);
     const down = pressed("agents-counts");
     assert.equal(pressed("rail-cloud"), down);
     assert.notEqual(down, t.hover);
@@ -636,8 +633,7 @@ test("folded marks and counts read on the frame with Pane gaps, including under 
         ["Working", working, 3],
         ["Finished", done, 3],
         ["Shipped", shipped, 3],
-        ["Cloud", cloud, 3],
-        ["Cloud count", count, 4.5],
+        ["Cloud and its count", cloud, 4.5],
         ["Failed count", failed, 4.5],
       ]) {
         const ratio = contrast(color, ground);

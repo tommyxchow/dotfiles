@@ -113,6 +113,7 @@ export const PARTS = {
     "go-through": "Inbox: go through the questions one at a time",
     "answer-clear": "Inbox: clear an answer",
     "answer-count": "The folded sidebar's Inbox",
+    "inbox-face-*": "The folded sidebar's Inbox: one who waits on you",
     "copy-left-*": "Inbox: copy an answer that was left over",
     "put-away-*": "Inbox: put away",
     "dismiss-*": "Inbox: dismiss",

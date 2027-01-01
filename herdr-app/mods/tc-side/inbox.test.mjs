@@ -276,6 +276,92 @@ test("the folded sidebar's Inbox has the open one's heading: its icon, its name 
   assert.equal(says(true)[1], 1);
 });
 
+// Two agents that stopped and a question of HQ's, with the sidebar folded.
+async function waited(more = {}) {
+  const at = Date.now(),
+    one = { state: "live", program: { ...claude, icon: "icons/claude.svg" }, status: "blocked" },
+    hq = { address: "t1", state: "live", program: claude, labels: { "tc.agent": "hq" } },
+    page = await open({
+      terminals: [hq, ...["t8", "t9"].map((address) => ({ ...one, address, name: address, turn: 1, created_ms: at }))],
+      agents: ["t8", "t9"].map((address) => ({ ...one, address, tab: `tab-${address}`, space: "s1", title: "x" })),
+      readTextFile: async (path) =>
+        path.endsWith("/board.md") ? "## Needs you\n- 9. hq: save the rule (pick a: yes / b: no).\n" : null,
+      ...more,
+    }),
+    timers = [];
+  page.inbox.split.total = 1800;
+  page.cx.timer.after = (_ms, fn) => timers.push(fn);
+  const at48 = (id) => find(page.inbox.render(theme(), true, 48, page.cx), id);
+  return {
+    ...page,
+    at: at48,
+    rest: () => timers.splice(0).forEach((fn) => fn(page.cx)),
+    faces: () =>
+      findAll(at48("answer-count"), (el) => /^inbox-face-/.test(el.elementId ?? "")).map((el) => el.elementId),
+  };
+}
+
+test("folded, each one who waits on you stands under the number, and keeps its place", async () => {
+  const { inbox, at, faces } = await waited();
+  assert.deepEqual(faces(), ["inbox-face-t8", "inbox-face-t9", "inbox-face-t1"]);
+  assert.match(text(at("answer-count")), /^3/);
+  const tall = style(at("answer-count"), "h");
+  assert.equal(inbox.need() > tall, true, "Spaces and the counts make way for them");
+  host.state.terminals.find(({ address }) => address === "t8").status = "working";
+  host.state.agents.find(({ address }) => address === "t8").status = "working";
+  assert.deepEqual(faces(), ["inbox-face-t9", "inbox-face-t1"]);
+  assert.ok(style(at("answer-count"), "h") < tall);
+});
+
+test("folded in a window with no room for them, the number stands alone", async () => {
+  const { inbox, faces } = await waited();
+  inbox.split.total = 200;
+  assert.deepEqual(faces(), []);
+  assert.ok(inbox.answers().open);
+});
+
+test("resting on one lights its row in the list, and only once the pointer has rested", async () => {
+  const { inbox, cx, at, rest } = await waited();
+  inbox.peeks.on = "answer-peek";
+  inbox.peeks.warm = inbox.peeks.up = true;
+  at("row-answer-peek").handlers.on_hover(true, cx);
+  assert.ok(at("answer-card-inside"));
+  at("inbox-face-t8").handlers.on_hover(true, cx);
+  at("inbox-face-t8").handlers.on_hover(false, cx);
+  at("inbox-face-t9").handlers.on_hover(true, cx);
+  assert.deepEqual(inbox.facedRows(), []);
+  rest();
+  assert.deepEqual(inbox.facedRows(), ["stopped t9"]);
+  at("inbox-face-t9").handlers.on_hover(false, cx);
+  rest();
+  assert.deepEqual(inbox.facedRows(), []);
+});
+
+test("the list comes with the row of the one you point at lit, in one draw", async () => {
+  const { inbox, cx, at, rest } = await waited();
+  at("row-answer-peek").handlers.on_hover(true, cx);
+  at("inbox-face-t9").handlers.on_hover(true, cx);
+  inbox.peeks.warm = inbox.peeks.up = true;
+  assert.ok(at("answer-card-inside"));
+  assert.deepEqual(inbox.facedRows(), ["stopped t9"]);
+  const draws = cx.redraws;
+  rest();
+  assert.equal(inbox.faced, "t9");
+  assert.ok(cx.redraws - draws <= 1, "only the list's own");
+});
+
+test("a press on one goes to where it stopped, or opens what it asks", async () => {
+  const went = [],
+    { inbox, cx, at } = await waited();
+  inbox.leave = (_cx, go) => went.push(go);
+  at("inbox-face-t9").handlers.on_click({}, cx);
+  assert.deepEqual([went.length, inbox.card.open], [1, false], "it goes there, and no list stays over it");
+  at("inbox-face-t1").handlers.on_click({}, cx);
+  assert.equal(went.length, 1);
+  assert.deepEqual([inbox.card.open, inbox.card.peek], [true, false]);
+  assert.ok(at("choice-9-a"), "its question is open to answer");
+});
+
 for (const key of ["opencode", "claude"]) {
   test(`${key}: only unlisted first-turn blocks hide the launch prompt`, async () => {
     const program = { key, agent: false, shell: false },

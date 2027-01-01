@@ -514,15 +514,14 @@ export class Sections {
   cells() {
     const cells = this.groups().map(({ id, name, rows }) => {
       const wrong = rows.filter(
-          (row) => !isCloud(row) && !isReview(row) && stateOf(row.state).loud && !isOn(row),
-        ).length,
-        needs = rows.filter((row) => isCloud(row) && waitsOnYou(row)).length;
+        (row) => !isCloud(row) && !isReview(row) && stateOf(row.state).loud && !isOn(row),
+      ).length;
       return {
         id,
         name,
         icon: SECTION_ICONS[id],
-        tone: wrong ? "wrong" : needs ? "needs" : null,
-        count: wrong || needs || (COUNTED.has(id) ? rows.length : 0),
+        isWrong: wrong > 0,
+        count: wrong || (COUNTED.has(id) ? rows.length : 0),
       };
     });
     return cells;
