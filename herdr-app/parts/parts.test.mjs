@@ -1175,3 +1175,9 @@ test("a page that Herdr cut off is drawn again, and what isn't on the sheet any 
   await drawnWhole({ ...cx, notify() {} }, [part], 3);
   assert.equal(isCut(part), true, "one that never draws is still cut off");
 });
+
+test("the made-up docs have one of each kind, so none is on the Kitchen sink twice", async () => {
+  const { KIND_DOCS } = await import("./tc-parts/made-up.js"),
+    { KINDS, aboutOf } = await loadMod("tc-docs/about.js");
+  assert.deepEqual(KIND_DOCS.map((doc) => aboutOf(doc).kind.id).sort(), KINDS.map(({ id }) => id).sort());
+});
