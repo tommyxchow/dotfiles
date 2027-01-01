@@ -888,6 +888,28 @@ test("a card's number is the one over the chart, and one that's in no hour has n
   assert.ok(lit(1), "it stays lit a moment for the eye to find it");
 });
 
+test("every problem under the hours has its words on a narrow page too, each whole on its own side", async () => {
+  const at = [600, 620, 640, 700],
+    says = [
+      "The label printer stopped",
+      "Checks failed on a push",
+      "The export had no dates",
+      "Two orders went out twice",
+    ],
+    hours = {
+      lanes: [{ name: "Orders", its: [[500, "An order says when it left", "a"]] }],
+      here: [],
+      wrong: at.map((minute, i) => ({ at: minute, says: says[i], id: `w${i}` })),
+    };
+  for (const width of [420, 560, 1400]) {
+    const p = await openFront({ ...FRONT, hours });
+    p.docs.width = width;
+    seen(p);
+    const words = p.words();
+    for (const one of says) assert.ok(words.includes(one.slice(0, 9)), `${one} at ${width}`);
+  }
+});
+
 test("the cards leave no place empty, one without a picture is a small thing, and with no picture at all they're words", async () => {
   const card = (i, more) => ({ title: `Thing number ${i}`, says: "", id: `t${i}`, ...more }),
     drawn = async (withs, without) => {
@@ -1045,11 +1067,9 @@ test("Today shows who is at work now and what waits for you, and leaves stale on
   assert.deepEqual(p.rows(), ["head", "needs", "hours", "lists"]);
   const words = p.words();
   assert.match(words, /Nothing yet today/);
+  assert.equal(text(find(p.draw(), "front-hours")).match(/now/g).length, 1, "two that share a time say it once");
   assert.match(words, /Ship on Friday\?.*Recommended: Yes\. The mail is ready.*Answer.*1 more on Home/);
-  assert.match(
-    words,
-    /The day.*now.*Orders say when they left.*Review.*now.*Round the totals.*Up next.*Pack the orders/,
-  );
+  assert.match(words, /The day.*now.*Orders say when they left.*Review.*Round the totals.*Up next.*Pack the orders/);
   // Where each one is stands at its row, and what comes after it over the chart. Both are live, while the rows hold still.
   p.front.touch();
   p.front.pointed.to("plan:shop", p.cx, "front-hours");

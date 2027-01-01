@@ -35,9 +35,10 @@ const LANE = 28,
   NAME = Number.parseInt(SMALL_TALL, 10),
   PIN = 20,
   PINS = PIN + 8, // The row of numbers over the lanes.
-  NAMES = 132, // As wide as the names of the lanes get.
+  NAMES = 140, // As wide as the names of the lanes and the times of what's ahead get.
   AXIS = 30, // The hours under them.
   LABEL = 18, // One row of what broke.
+  LABELS = 4, // As many rows of them as there can be, so each says what broke where it's narrow too.
   LABEL_MOST = 300,
   ROW = 28, // One thing ahead, as tall as a lane,
   STACKED = 48, // or with its bar under its words, where the morning leaves them no room.
@@ -150,10 +151,11 @@ export function dayChart(
       .toSorted((a, b) => a.at - b.at)
       .map((one) => {
         const whole = `${saysTime(one.at)}: ${one.says}`,
-          words = wordLines(whole, typeSize.small, Math.min(LABEL_MOST, room), 1)[0];
-        return { ...one, words, x: x(one.at), wide: textPx(words, typeSize.small) };
+          left = x(one.at),
+          words = wordLines(whole, typeSize.small, Math.min(LABEL_MOST, Math.max(left, room - left) - 8), 1)[0]; // On its wider side.
+        return { ...one, words, x: left, wide: textPx(words, typeSize.small) };
       }),
-    places = labelled(marks, { room }),
+    places = labelled(marks, { room, rows: LABELS }),
     // Its line stops over the labels where it would go through the words of another, or has none of its own.
     isCrossed = (mark, i) =>
       !places[i] ||
@@ -164,7 +166,7 @@ export function dayChart(
     named = Array.from({ length: Math.floor(long / EVERY) + 1 }, (_, i) => i * EVERY).map((hour) => {
       const words = saysTime(hour * 60),
         px = textPx(words, typeSize.small);
-      return { words, px, left: Math.min(room - px, Math.max(name, x(hour * 60) - Math.round(px / 2))) };
+      return { words, px, left: Math.min(room - px, Math.max(0, x(hour * 60) - Math.round(px / 2))) };
     }),
     nowPx = textPx("Now", typeSize.small),
     isFree = ({ left, px }) => !marks.some((mark) => mark.x > left - 5 && mark.x < left + px + 5),
@@ -226,6 +228,7 @@ export function dayChart(
           isOver: over === PLAN + row.id,
           isLast: i === first + timed - 1,
           at: way.get(row.who),
+          isSame: !isStacked && i > 0 && row.when === planRows[i - 1].when, // Said once for those that share it, as a calendar does.
         }),
       ),
     ],
@@ -354,7 +357,7 @@ export function dayChart(
 function planRow(
   t,
   { who, says, when, kind, from, low, high, under, yours, isMany },
-  { top, tall, name, room, x, now, isStacked, isOver, isLast, at: work },
+  { top, tall, name, room, x, now, isStacked, isOver, isLast, isSame, at: work },
 ) {
   const hasBar = from !== undefined,
     left = isStacked ? 0 : name,
@@ -371,7 +374,7 @@ function planRow(
     time =
       isStacked && waits
         ? small(set(waits), color).w(room).truncate()
-        : small(when, kind === "set" ? t.foreground : t.muted),
+        : small(isSame ? "" : when, kind === "set" ? t.foreground : t.muted),
     body = (el, color) => el.text_size(TEXT).line_height(LINE_TALL).text_color(color);
   return (
     div()

@@ -11133,7 +11133,7 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, scroll)),
       )
-      .children(this.floats(t, doc, null, across));
+      .children(this.floats(t, doc, null, across, { left: left + room, column: this.width - left - room }));
   }
 
   // Leave the full bar to the counts and arrows for questions and changes.
@@ -11144,11 +11144,13 @@ export default class Docs extends View {
   // The one bar of a doc, at the page's foot on every doc, short or long, so it's always on the same spot. It's there as
   // long as the doc is, and changes with what they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
   // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
-  // It's in the middle of the text, between the two arrows.
-  floats(t, doc, now, across) {
+  // It's in the middle of the text, between the two arrows. On a page with rows right across, like Today, it's in the `margin` right of them where it fits.
+  floats(t, doc, now, across, margin = null) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
-    const { left, column } = this.foot(across, doc),
+    const takes = commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD,
+      fits = Boolean(margin) && !writes && margin.column >= takes + 2 * FLOAT_UP,
+      { left, column } = fits ? margin : this.foot(across, doc),
       room = column - 2 * FLOAT_PAD - 2,
       was =
         this.floated.key === doc.key
