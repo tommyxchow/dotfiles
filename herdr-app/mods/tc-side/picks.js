@@ -94,7 +94,7 @@ export class Picks {
   keep() {
     if (this.persist) keepLast(LAST, { list: this.list, shown: this.shown, open: [...this.open] });
   }
-  // `at` is { place, isSeen, pointed, read, named }. Gives whether anything shows another way than it did. Only with answers that were read: with none
+  // `at` is { place, isSeen, pointed, read, named, reported }. Gives whether anything shows another way than it did. Only with answers that were read: with none
   // it forgets what each pick has been through.
   look(answers, asks, at, now = Date.now()) {
     const before = toldKept(KEPT) ?? null,
@@ -125,6 +125,7 @@ export class Picks {
       pointed: at.pointed,
       read: at.read,
       named: at.named,
+      reported: at.reported,
       now,
       hasAll: this.hasAll,
     });

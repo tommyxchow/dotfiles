@@ -89,7 +89,7 @@ import { RequestWords } from "./shared/request-words.js";
 import { NAME_WIDER, nameWeight, taskWords } from "./shared/names.js";
 import { withSign } from "./shared/notice.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
-import { namedIn } from "./shared/picked.js";
+import { namedIn, reportedIn } from "./shared/picked.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
@@ -481,6 +481,7 @@ export class Inbox {
     this.answered = []; // Every one of the last days.
     this.allDecided = []; // What was decided in them, with a question or none, for the count of today's (today.js).
     this.named = new Map(); // The picks a push named, with when (picked.js).
+    this.reported = new Map(); // When each session last handed in its report (picked.js).
     this.news = new Map(); // When each session last said what it did, by its name.
     this.titled = null; // How many the window's title says. Not known at first, since it stays as the copy before a reload had it.
     this.asides = false; // Whether the ones you set aside are in the list, under the line that counts them.
@@ -645,6 +646,7 @@ export class Inbox {
         this.heard = heard;
         this.news = newsIn(lines);
         this.named = namedIn(lines); // A pick is only in the list for a day.
+        this.reported = reportedIn(lines);
         this.hear();
       }),
     );
@@ -1250,6 +1252,7 @@ export class Inbox {
       pointed: this.over || Boolean(this.split.still.of("inbox")),
       read: docs,
       named: this.named,
+      reported: this.reported,
     });
     // What the copy before had read can be older than what you did since, and telling a session that you did your part can't be taken back.
     const isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx);

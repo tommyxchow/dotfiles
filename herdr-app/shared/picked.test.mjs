@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 import { linesIn } from "./activity.js";
 
-const { changeSays, namedIn, picksNow, standsAt, workSays } = await loadMod("../shared/picked.js");
+const { changeSays, namedIn, picksNow, reportedIn, standsAt, workSays } = await loadMod("../shared/picked.js");
 const AT = 1_800_000_000_000,
   S = 1000,
   MIN = 60 * S,
@@ -199,6 +199,42 @@ test("a request said to be live after the pick settles it, whenever it went live
     "working",
     "nobody said so since",
   );
+});
+
+// Question 48 on 12/31: the view he picked was built on in two more rounds, and its line still said it was being worked on.
+test("a pick is done once the session its request was with has reported and gone, though nobody marked the request", () => {
+  const working = ask("working", { by: "house-plans", at: AT + MIN }),
+    line = (by, after) =>
+      JSON.stringify({
+        id: by,
+        closed: true,
+        by,
+        title: "Three houses are drawn",
+        at: new Date(AT + after).toISOString(),
+      }),
+    reported = (...lines) => reportedIn(linesIn([lines.join("\n")])),
+    of = (reports, { isThere = false, isOn = () => false } = {}) =>
+      picksNow(
+        [pick(41, { by: "hq" })],
+        { from: AT - MIN, its: {} },
+        {
+          asks: [working],
+          runOf: ({ by }) => (isThere || by === "hq" ? idle : null),
+          runs: isOn,
+          reported: reports,
+          inSight: () => false,
+          now: AT + 2 * HOUR,
+        },
+      ).picks.map((one) => [one.state, one.turns])[0];
+  assert.deepEqual(of(reported(line("House-plans", 40 * MIN))), ["done", false]);
+  assert.deepEqual(of(reported(line("house-plans", 40 * MIN)), { isThere: true }), ["working", false], "it can go on");
+  assert.deepEqual(
+    of(reported(line("house-plans", 40 * MIN)), { isOn: () => true }),
+    ["working", true],
+    "in the cloud",
+  );
+  assert.deepEqual(of(reported(line("house-plans", 0))), ["working", false], "that report was of something before it");
+  assert.deepEqual(of(reported(line("other", 40 * MIN))), ["working", false]);
 });
 
 test("a pick with more than one request goes by the one that's worked on, then by one still to do", () => {

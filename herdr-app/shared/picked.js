@@ -67,6 +67,13 @@ export function namedIn(lines) {
   }
   return named;
 }
+// When each session last handed in its report, by its name in lowercase, from the log's lines.
+export function reportedIn(lines) {
+  const reported = new Map();
+  for (const { closed, by, at } of lines)
+    if (closed && by) reported.set(by.toLowerCase(), Math.max(at, reported.get(by.toLowerCase()) ?? 0));
+  return reported;
+}
 // What's left is for you to do, as in "Next you copy your clips onto it", and not "Next you'll get two pictures".
 const IS_YOURS = /\bnext,? you\b(?!['\u2019]| (?:will|get|see|have|can)\b)|\byour turn\b|\bthe rest is yours\b/i,
   // What one that isn't begun waits for, as in "The switch goes once the open work is in".
@@ -87,7 +94,15 @@ const parkedOn = (ask, now) => {
 // `run` is the session that asked, { name, address, atWork }, or null when it has ended, and `kept` what's remembered of this pick, { worked, done }.
 export function standsAt(
   one,
-  { asks = [], run = null, kept: { worked = false } = {}, isOn, named = new Map(), now = Date.now() },
+  {
+    asks = [],
+    run = null,
+    kept: { worked = false } = {},
+    isOn,
+    hasLeft = (_ask) => false,
+    named = new Map(),
+    now = Date.now(),
+  },
 ) {
   const ask = askFor(one, asks, isOn),
     isBusy = ask ? ask.stands === "working" && Boolean(isOn?.(ask)) : Boolean(run?.atWork) && !isHq(one.by);
@@ -102,6 +117,8 @@ export function standsAt(
       return { state: "done", says: said, by: ask.by };
     if (["live", "done", "answered"].includes(ask.stands)) return { state: "done", says: said, by: ask.by };
     if (ask.stands === "not-doing") return { state: "none", says: "", by: ask.by };
+    // Its session handed in its report and is gone, and nobody marked the request.
+    if (ask.stands === "working" && !isBusy && hasLeft(ask)) return { state: "done", says: "", by: ask.by };
     if (ask.stands === "working") return { state: "working", says: said, by: ask.by };
     // Said to be next since you picked it, so that its session is busy is about something else.
     if (ask.stands === "next" && ask.at >= one.at)
@@ -120,7 +137,7 @@ export function standsAt(
 // `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by }, one)` whether it's at work now, here or in the cloud (at-work.js).
 // `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
 // object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
-// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now, `named` the picks that pushes named (namedIn), and `hasAll` whether these are all the answers there are.
+// `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now, `named` the picks that pushes named (namedIn), `reported` when each session last reported (reportedIn), and `hasAll` whether these are all the answers there are.
 export function picksNow(
   answers,
   before,
@@ -133,6 +150,7 @@ export function picksNow(
     pointed = false,
     read = [],
     named,
+    reported = new Map(),
     now = Date.now(),
     hasAll = true,
   },
@@ -153,7 +171,15 @@ export function picksNow(
         continue;
       }
     }
-    const at = standsAt(one, { asks, run: runOf(one), kept: old, isOn: (ask) => runs(ask, one), named, now }),
+    const at = standsAt(one, {
+        asks,
+        run: runOf(one),
+        kept: old,
+        isOn: (ask) => runs(ask, one),
+        hasLeft: (ask) => reported.get(ask.by?.toLowerCase()) > Math.max(ask.at, one.at) && !runOf(ask),
+        named,
+        now,
+      }),
       next = { ...old };
     if (at.state === "working") next.worked = true;
     if (old.gone || at.state === "working" || at.state === "sent") {
