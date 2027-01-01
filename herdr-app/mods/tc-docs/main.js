@@ -11051,6 +11051,8 @@ export default class Docs extends View {
       height: this.height,
       top: this.top(),
       y: scroll.offset().y,
+      goes: (top, cx) =>
+        cx.spawn((cx) => this.glide.to(scroll, () => ({ item: 0, tops: [this.top() + top], at: 0 }), cx)),
       checked: isToday(doc) ? this.todayPage.checked : null,
       again: (cx) => this.todayPage.again(cx),
       dates: this.dayControl(t, doc, room, cx),

@@ -69,7 +69,11 @@ test("all that shipped is counted, also what nobody wrote words for, and a reque
   assert.equal(lanes.flatMap(({ its }) => its).length, 2);
   const [first, second] = lanes.flatMap(({ its }) => its).sort((a, b) => a[0] - b[0]);
   assert.equal(first[1], "");
-  assert.deepEqual(second.slice(1), ["Every invoice exports now, also an old one", "ask-4"]);
+  assert.deepEqual(second.slice(1), [
+    "Every invoice exports now, also an old one",
+    "ask-4",
+    "2026-12-22/invoices@shop",
+  ]);
 });
 
 test("more lanes than can be read share the last one, and nothing is lost", () => {
@@ -149,6 +153,34 @@ test("cards are numbered through the day, and one the chart doesn't have has no 
       [2, 1, 300],
       [3, 0, 720],
       [undefined, undefined, undefined],
+    ],
+  );
+});
+
+test("of two requests that came out of one change, both have their card on the chart", () => {
+  const lanes = [
+      {
+        name: "Cart",
+        its: [
+          [60, "", "x", "cart"],
+          [200, "The cart is faster", "ask-1", "cart"],
+          [300, "Mail goes out", "m", "mail"],
+        ],
+      },
+    ],
+    lines = [
+      { id: "ask-2", of: ["cart"], at: 190 },
+      { id: "ask-4", of: ["tax"], at: 240 },
+    ];
+  assert.deepEqual(
+    placed([{ id: "ask-1" }, { id: "ask-2" }, { id: "ask-3" }, { id: "ask-4" }], lanes, lines).map(
+      ({ id, at, number }) => [id, at, number],
+    ),
+    [
+      ["ask-1", 200, 1],
+      ["ask-2", 200, 2],
+      ["ask-4", 240, 3],
+      ["ask-3", undefined, undefined],
     ],
   );
 });

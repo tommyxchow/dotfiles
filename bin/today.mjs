@@ -19,6 +19,7 @@ import {
   AWAY,
   BETTER,
   TIP,
+  TLDR,
   TOMORROW,
   awayEdition,
   blankFront,
@@ -62,7 +63,6 @@ export const UNWRITTEN = "What changed today is here, and it fills itself in.";
 // What it said until 12/29 and until 12/31, so no page takes those for words somebody wrote.
 const UNTIL_NOW =
   /^(?:Nobody has written the rest of today|Everything that happened today is here, and it fills itself in\.$)/;
-export const TLDR = "TL;DR";
 
 const sameName = (a, b) => a.replaceAll("’", "'").toLowerCase() === b.toLowerCase();
 const partOf = (name) => PARTS.find((part) => sameName(name, part.name));
@@ -253,6 +253,17 @@ export function withWords(text, gave) {
     checked(part.name, lines, part.lines);
   }
   return withParts(text, parts, lead && `**${TLDR}**\n\n${lead.replace(LABEL, "").trim()}`);
+}
+// The page with the newest thing HQ said of the day on top, where that was said in the log alone (`activity headline`). The page's other lines stay.
+export function withSays(text, says) {
+  const { title, rest } = headlineOf(plain(says)),
+    left = isWritten(text) ? items(split(text).lead.replace(LABEL, "").trim()).slice(1) : [],
+    first = [`- **${title}.**`, rest].filter(Boolean).join(" "); // HQ's own words, as it would write them here.
+  return withParts(
+    text,
+    [],
+    [`**${TLDR}**`, [first, ...left].join(ITEM.test(left[0] ?? "- ") ? "\n" : "\n\n")].join("\n\n"),
+  );
 }
 function withParts(text, parts, lead = "") {
   const was = split(text);

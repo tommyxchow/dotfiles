@@ -7,7 +7,7 @@
 
 import { h_flex, v_flex } from "gpui-base";
 import { div, image } from "gpui-kit";
-import { CHART, chartSays, chartTall, dayChart, pin } from "./day-chart.js";
+import { CHART, chartSays, chartTall, dayChart, pin, pinId } from "./day-chart.js";
 import { startButton } from "./home-parts.js";
 import { drawAnimal } from "./shared/animals.js";
 import { hung, solidButton, textButton } from "./shared/buttons.js";
@@ -28,7 +28,7 @@ import {
   titleLine,
   typeSize,
 } from "./shared/look.js";
-import { lights, lightsWords, loadedIn } from "./shared/motion.js";
+import { SEEN, lights, lightsWords, loadedIn } from "./shared/motion.js";
 import { boxEdge, cornersOver, pictureBlock, sectioned, titled as titleFace } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
@@ -49,6 +49,7 @@ import {
   linesUnder,
   partOfDay,
   seenOf,
+  stillAway,
   tomorrowIn,
 } from "./shared/today-front.js";
 
@@ -66,6 +67,7 @@ const CARDS = 5,
   NEEDS = 3,
   ROWS = 6, // Of what was decided,
   NEXT = 3; // and of what comes next where there's no schedule.
+const CARD = "front-card"; // What the pointer is on, where that's a card.
 const READS = 760; // As wide as a line is read at.
 
 const set = (words) => pretty(curly(words));
@@ -430,6 +432,8 @@ export class TodayFront {
     this.asked = new Set(); // The pictures that were near enough to be read.
     this.order = []; // The parts as they're drawn, each with its pictures.
     this.pointed = new Pointed((cx) => cx.notify());
+    this.cols = 1;
+    this.found = null; // The number whose card you just went to, which stays lit for a moment.
     this.touched = 0;
     this.live = null;
     this.at = null; // A part of the day it's shown at whatever the hour.
@@ -523,6 +527,27 @@ export class TodayFront {
     this.held = null;
   }
 
+  // The number that's lit, over the chart and on its card: the one the pointer is on in either place, or the one you went to.
+  lit(cards) {
+    const { at } = this.pointed;
+    return cards.find(({ number }) => number && (number === this.found || pinId(number) === at))?.number ?? null;
+  }
+  // From a number over the chart to its card, with some of what's over it still in view.
+  toCard(number, cards, goes, cx) {
+    const i = this.order.findIndex(({ id }) => id === "cards"),
+      rows = Math.ceil(cards.length / this.cols),
+      tall = this.tall.get("cards") ?? this.order[i].guess,
+      row = Math.floor(cards.findIndex((one) => one.number === number) / this.cols);
+    goes(this.tops()[i] + (tall / rows) * row - GAP, cx);
+    this.found = number;
+    cx.notify();
+    cx.timer.after(SEEN, (cx) => {
+      if (this.found !== number) return;
+      this.found = null;
+      cx.notify();
+    });
+  }
+
   // Where each part starts, by how tall those before it are. One not measured yet counts as about as tall as its kind is.
   tops() {
     let top = 0;
@@ -550,7 +575,7 @@ export class TodayFront {
     return news;
   }
 
-  // `on` is the page's own: { width, height, y, zoom, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
+  // `on` is the page's own: { width, height, y, zoom, goes, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
   // checked, again, decided, cx }, with what's true right now (`liveOn`).
   draw(t, doc, held, on) {
     const pad = on.width < 700 ? 24 : 40,
@@ -665,10 +690,16 @@ export class TodayFront {
     return {
       midnight,
       hours,
-      cards: placed(cards, hours.lanes),
+      cards: placed(
+        cards,
+        hours.lanes,
+        (front.day?.groups ?? []).flatMap(({ lines }) =>
+          lines.flatMap(({ id, of, at, kind }) => (kind === "live" ? [{ id, of, at: minutesFrom(midnight, at) }] : [])),
+        ),
+      ),
       small,
       own,
-      away: isPast || away === "gone" ? [] : linesUnder(body, AWAY),
+      away: isPast || away === "gone" ? [] : stillAway(linesUnder(body, AWAY), front),
       wrong: (front.day?.groups ?? []).flatMap(({ lines }) => lines).filter(({ kind }) => kind === "wrong"),
     };
   }
@@ -859,7 +890,7 @@ export class TodayFront {
       );
   }
   hours(on, { hours, cards, midnight }, plan) {
-    const { t, room, phase, doc, activity, story, head, roadmap, follow, way, home } = on,
+    const { t, room, phase, doc, activity, story, head, roadmap, follow, way, home, goes } = on,
       over = this.pointed.over === CHART ? this.pointed.at : null,
       isOver = phase === "past" || (hours.began ?? midnight) !== midnight, // Or it's from the day before, and today's isn't written yet.
       its = {
@@ -867,6 +898,8 @@ export class TodayFront {
         cards,
         room,
         over,
+        lit: this.lit(cards),
+        toCard: (number, cx) => this.toCard(number, cards, goes, cx),
         isCounted: Boolean(head.counts),
         now: isOver ? null : minutesFrom(midnight, this.at ? doc.at : Date.now()),
         plan,
@@ -904,6 +937,7 @@ export class TodayFront {
       cols = stacks ? 1 : all === 2 || all === 4 ? 2 : Math.min(3, Math.max(all, 2)),
       gap = cols === 2 ? PART : GAP,
       wide = Math.floor((room - (cols - 1) * gap) / cols);
+    this.cols = cols; // For the way to one of them (`toCard`).
     if (own.length && !tail)
       return v_flex()
         .gap(36)
@@ -922,21 +956,33 @@ export class TodayFront {
   // `beside` has its words at the picture's side, for a lone one.
   card(on, one, i, wide, beside = false) {
     const { t, doc, follow, story } = on,
-      id = `front-card-${i}`,
+      id = `${CARD}-${i}`,
+      isLit = Boolean(one.number) && this.lit([one]) !== null,
       to = one.web ?? one.link,
       words = wide - (one.number ? 30 : 0),
       drawn = one.picture && this.picture(on, i, seenOf(one.picture, true), wide, Math.round(wide * SHAPE)),
-      goes = to ? follow(to, doc) : one.id ? (cx) => story(one.id, cx) : null;
+      goes = to ? follow(to, doc) : one.id ? (cx) => story(one.id, cx) : null,
+      point = (isOn, cx) =>
+        isOn ? this.pointed.to(pinId(one.number), cx, CARD) : this.pointed.leave(pinId(one.number), cx, CARD);
     return (beside ? h_flex().items_center().gap(PART) : v_flex().w(wide).flex_none().gap(12))
       .id(id)
       .when(Boolean(goes), (el) => el.cursor_pointer().on_click((_e, cx) => goes(cx)))
+      .when(Boolean(one.number), (el) => el.on_hover(point))
       .children(drawn ? [drawn] : [])
       .child(
         h_flex()
           .items_start()
           .gap(10)
           .when(beside, (el) => el.w(wide))
-          .children(one.number ? [div().pt(2).child(pin(t, one.number))] : [])
+          .children(
+            one.number
+              ? [
+                  div()
+                    .pt(2)
+                    .child(pin(t, one.number, isLit)),
+                ]
+              : [],
+          )
           .child(
             v_flex()
               .id(`${id}-words`)
@@ -944,6 +990,7 @@ export class TodayFront {
               .min_w(0)
               .gap(4)
               .when(Boolean(goes), lightsWords(t, `${id}-words`, { x: 8, y: 4 }))
+              .when(isLit, (el) => el.bg(t.selected))
               .child(text(t, within(one.title, typeSize.intro, words, 3), typeSize.intro).map(textStyle.title))
               .children(one.says ? [text(t, within(one.says, typeSize.lead, words, 3), typeSize.lead, t.muted)] : []),
           ),

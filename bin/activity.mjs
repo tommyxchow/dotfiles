@@ -187,7 +187,16 @@ import { hoursTold } from "../herdr-app/shared/day-hours.js";
 import { tookIn } from "../herdr-app/shared/plan-hours.js";
 import { aheadOf, comingOf, scheduleIn, workOf } from "../herdr-app/shared/schedule.js";
 import { headlineDue, headlineOf, holds, storiesOf, storiesWith, wordsOn } from "../herdr-app/shared/stories.js";
-import { AWAY, OPENED_AWAY, STARTS, awayIn, frontIn, sleptIn, withFront } from "../herdr-app/shared/today-front.js";
+import {
+  AWAY,
+  OPENED_AWAY,
+  STARTS,
+  TLDR,
+  awayIn,
+  frontIn,
+  sleptIn,
+  withFront,
+} from "../herdr-app/shared/today-front.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { FIND_KINDS, asFound, closest, find, inDocs, inLog, isKind, lineOf } from "./activity-find.mjs";
 import { replaceFile } from "./replace-file.mjs";
@@ -207,6 +216,7 @@ import {
   pageDay,
   sumOf,
   theDay,
+  withSays,
   withWords,
   writeDay,
   wroteIn,
@@ -1970,7 +1980,11 @@ function factsNow(now) {
     entries = entriesOf(lines),
     { stories, main } = storiesWith({ entries, asks: kept }),
     summaries = summariesOf(lines, now),
-    few = summaries.get(theDay(now));
+    few = summaries.get(theDay(now)),
+    // After midnight it's said of the next date, and the page is still this one.
+    said = [few, summaries.get(dayOf(now))]
+      .filter((one) => one?.now && one.at >= dayFrom(now))
+      .sort((a, b) => b.at - a.at)[0];
   const acts = actsIn(lines, asks),
     pulls = pullsKept(theDay(now));
   const failed = pulls?.failed ?? [];
@@ -2006,6 +2020,11 @@ function factsNow(now) {
     asLines = (some = []) => some.map(({ says, under }) => ({ title: under ? `${says}. ${under}` : says }));
   return {
     acts,
+    said,
+    // Whether a doc had an answer since then, and asks nothing any more.
+    isSettled: (since) => (file) =>
+      answers.some(({ doc, at, back }) => !back && at > since && slashed(doc ?? "") === file) &&
+      !open.some((ask) => ask.path === file),
     rest: asLines(coming?.today),
     tonight: asLines(coming?.tonight),
     better: (text) => betterOf(text, { day, asks: all, docs: docsDir() }),
@@ -2096,7 +2115,12 @@ function writeToday(now, words = null) {
     if (isPast(its) && !isKept(HISTORY(), was)) keepDay(COPIES(), day, was);
     const starts = !was || isPast(its),
       isBefore = isPast(its) && day < theDay(now),
-      page = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
+      // What's kept beside the words of this day so far, if it had any.
+      mine = frontIn(starts ? back : was),
+      saidAt = mine?.wrote?.[TLDR] ?? 0,
+      kept = starts ? filled(back, facts, now) : filled(was, facts, now, saved),
+      isNewer = facts.said?.at > saidAt && facts.said.now !== sumOf(kept)?.now,
+      page = isNewer ? withSays(kept, facts.said.now) : kept,
       next = words === null ? page : withWords(page, words),
       catchUp = isBefore || (!starts && words !== null),
       opened = catchUp && sharedNote(OPENED_AWAY),
@@ -2106,14 +2130,16 @@ function writeToday(now, words = null) {
       previous = frontIn(isPast(its) && !isBefore ? back : was),
       before = isBefore ? beforeFrom(was, previous, day, headOf(was)?.title) : previous?.before,
       head = facts.says || words !== null ? headOf(written) : null,
-      away = wrote[AWAY] && awayOf(written, awayIn(facts.acts, wrote[AWAY], now), docsDir()),
+      sums = words !== null && sumOf(words) ? now : isNewer ? facts.said.at : saidAt,
+      away =
+        wrote[AWAY] && awayOf(written, awayIn(facts.acts, wrote[AWAY], now), docsDir(), facts.isSettled(wrote[AWAY])),
       better = facts.better(written),
       text = withFront(written, {
         ...facts.front(before, !starts && previous?.here),
         ...(head && { says: head }),
         ...(away && { away }),
         ...(better && { better }),
-        ...(Object.keys(wrote).length > 0 && { wrote }),
+        ...((sums > 0 || Object.keys(wrote).length > 0) && { wrote: { ...wrote, ...(sums > 0 && { [TLDR]: sums }) } }),
       });
     if (text !== was) {
       fs.mkdirSync(path.dirname(file), { recursive: true });

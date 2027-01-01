@@ -47,10 +47,17 @@ export const withFront = (text, front) =>
 
 export const AWAY = "While you were away",
   BETTER = "Better now", // What's worth trying of what went live, each with a picture: the cards.
-  TIP = "For you"; // The one thing a day's retro says to you.
+  TIP = "For you", // The one thing a day's retro says to you.
+  TLDR = "TL;DR"; // HQ's own words on the day, which lead the page.
 // The page and the writer recognize the same news across changes of date, counts and pictures elsewhere.
 export const OPENED_AWAY = "tc.docs.away";
 export const awayEdition = (lines) => (lines.length ? hash(JSON.stringify(lines)) : "");
+// What of it is still so: a line that waited for an answer you've given since is over (`awayOf` in bin/today-front.mjs).
+export const stillAway = (lines, front) => lines.filter((_, i) => !front?.away?.over?.includes(i));
+// Whether HQ summed up the day again after you'd been back for a while. What it says then is newer than the news you came back to, read or not.
+/** @param {{ wrote?: Record<string, number>, away?: { to?: number } }} front */
+export const isToldSince = ({ wrote = {}, away } = {}) =>
+  Boolean(away?.to) && wrote[TLDR] > Math.max(wrote[AWAY] ?? 0, away.to + JUST);
 
 const ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/,
   LINK = /(?<!!)\[((?:[^[\]\\]|\\.)*)\]\((?:<([^<>]*)>|((?:[^()\s<>]|\([^()\s<>]*\))+))[^)]*\)/;

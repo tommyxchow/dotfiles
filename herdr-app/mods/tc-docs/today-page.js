@@ -8,7 +8,7 @@ import { DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { slash } from "./shared/doc-paths.js";
 import { dayOf } from "./shared/activity.js";
 import { hash } from "./shared/markdown.js";
-import { AWAY, OPENED_AWAY, awayEdition, linesUnder } from "./shared/today-front.js";
+import { AWAY, OPENED_AWAY, awayEdition, isToldSince, linesUnder, stillAway } from "./shared/today-front.js";
 import { dayFrom } from "./shared/format.js";
 
 const LIMIT_MS = 20_000,
@@ -68,7 +68,8 @@ export class TodayPage {
         day: hash(doc.title),
         away: awayEdition(lines),
         wrote: doc.front?.wrote?.[AWAY] ?? 0,
-        first: lines[0],
+        first: stillAway(lines, doc.front)[0], // Of what still holds, or nothing once all of it is over.
+        isOver: isToldSince(doc.front ?? {}),
       };
     }
     return this.last;
@@ -101,12 +102,13 @@ export class TodayPage {
     const [of, at] = (localStorage.getItem(OPENED) ?? "").split("/");
     return of === away && Number(at) >= wrote ? Number(at) : null;
   }
-  // Where "While you were away" goes: it "leads" until you've read it, then it's a "part" lower down, and "gone" once that day is over too.
+  // Where "While you were away" goes: it "leads" until you've read it or HQ has newer words on the day, then it's a "part" lower down, and "gone" once
+  // that day is over too, or nothing in it holds any more.
   away(doc) {
-    const { away, wrote } = this.edition(doc),
+    const { away, wrote, first, isOver } = this.edition(doc),
       opened = away ? this.openedAt(away, wrote) : null;
-    if (!away) return "gone";
-    if (opened === null || Date.now() - opened < LEADS_MS) return "leads";
+    if (!first) return "gone";
+    if (opened === null || Date.now() - opened < LEADS_MS) return isOver ? "part" : "leads";
     return opened >= dayFrom(Date.now()) ? "part" : "gone";
   }
   // `isUp` is whether it's on screen, and then GitHub is asked now and then too, which no line of the log says anything of.

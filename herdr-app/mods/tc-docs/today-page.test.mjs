@@ -523,6 +523,31 @@ test("what happened while you were away leads the page until you've read it, the
   }
 });
 
+test("HQ's newer words lead over news you came back to hours ago, and a line you've answered since is gone", async () => {
+  const hour = 3_600_000,
+    back = Date.now() - 4 * hour,
+    lead = async (sums, over) => {
+      const p = await openFront(
+        {
+          ...FRONT,
+          says: { title: "The house is planned", rest: "" },
+          away: { from: back - hour, to: back, pictures: {}, ...(over && { over }) },
+          wrote: { "While you were away": back - 60_000, "TL;DR": sums },
+        },
+        `${paper}\n## While you were away\n\n- [Three views](../nav/plan.md) wait for your pick.\n- The menu is new.\n`,
+      );
+      return { head: text(find(p.draw(), "front-row-head")), all: p.words() };
+    };
+  const early = await lead(back + 60_000),
+    later = await lead(back + 2 * hour),
+    answered = await lead(back + 60_000, [0]);
+  assert.match(early.head, /Three views wait for your pick/, "what was written as you came back still leads");
+  assert.match(later.head, /The house is planned/);
+  assert.match(later.all, /Three views wait for your pick/, "not read yet, so it's lower down");
+  assert.match(answered.head, /The menu is new/);
+  assert.doesNotMatch(answered.all, /Three views/);
+});
+
 test("nothing is seen, or read, in front of an empty chair", async () => {
   const realNow = Date.now,
     at = (hour) => () => new Date(2026, 11, 26, hour, 30).getTime();
@@ -845,6 +870,22 @@ test("a card's number is the one over the chart, and one that's in no hour has n
   assert.match(card(1), /^2The menu stays put/);
   assert.match(card(2), /^Nobody logged this/);
   assert.match(p.words(), /4:17am: The label printer lost its connection/);
+  // The chart says what a number stands for, lights its card, and a press goes there.
+  const wide = 1000,
+    spot = (x, y = 10) => ({ bounds: { width: wide, height: 200 }, local_position: { x, y } }),
+    chart = () => find(p.draw(), "front-hours"),
+    lit = (i) => style(find(p.draw(), `front-card-${i}-words`), "bg");
+  let x = 0;
+  for (; x < wide && !/12pm|11:40am/.test(text(find(p.draw(), "front-row-hours")).slice(0, 40)); x += 8)
+    chart().handlers.on_mouse_move(spot(x), p.cx);
+  assert.match(text(find(p.draw(), "front-row-hours")), /11:40am.*The menu stays put/);
+  assert.ok(lit(1) && !lit(0), "only its own card");
+  const gone = [];
+  p.docs.glide.to = async (_scroll, place) => gone.push(place().tops[0]);
+  chart().handlers.on_click(spot(x), p.cx);
+  assert.equal(gone.length, 1);
+  assert.ok(gone[0] > 0);
+  assert.ok(lit(1), "it stays lit a moment for the eye to find it");
 });
 
 test("the cards leave no place empty, one without a picture is a small thing, and with no picture at all they're words", async () => {

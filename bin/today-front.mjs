@@ -284,16 +284,25 @@ export function betterOf(text, { day, asks, docs }) {
   return cards.length ? cards : null;
 }
 
-// Of "While you were away" in the page: when that was, and the picture of each line that has one, by its place in the part. It's the line's own, or
-// the first in what it links to. Its words are read from the page itself.
-export function awayOf(text, away, docs) {
+// Says that it's your turn, as "wait for your pick" does.
+const ASKS =
+  /\bwait(?:s|ing)?\b|\bneeds? (?:you|your)\b|\byour (?:pick|answer|yes|say|call|turn|choice|look)\b|\b(?:to|you) (?:pick|choose|decide|answer)\b/i;
+// Of "While you were away" in the page: when that was, the picture of each line that has one, by its place in the part, and which are `over`. It's
+// the line's own picture, or the first in what it links to. Its words are read from the page itself. `isSettled(file)` is whether all a doc asked
+// has been answered since the part was written.
+export function awayOf(text, away, docs, isSettled = (_file) => false) {
   const lines = linesUnder(text, AWAY),
+    on = path.join(docs, "today/plan.md").replaceAll("\\", "/"),
+    over = lines.flatMap(({ says, link }, i) => {
+      const file = link && ASKS.test(says) && fileOf(link) && resolvePath(fileOf(link), on);
+      return file && isSettled(file) ? [i] : [];
+    }),
     pictures = {};
   for (const [i, line] of lines.entries()) {
     const its = pictureIn(line, docs);
     if (its) pictures[i] = its;
   }
-  return lines.length ? { ...away, pictures } : null;
+  return lines.length ? { ...away, pictures, ...(over.length && { over }) } : null;
 }
 
 // A request number is the only safe match. Two steps can be for the same doc, agent or change.

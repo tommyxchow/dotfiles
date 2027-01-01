@@ -287,6 +287,59 @@ test("HQ's first line heads the front page while it holds, and yesterday leaves 
   }
 });
 
+test("what HQ says of the day in the log alone leads the page too, unless the page has newer words", () => {
+  const home = docsHome(),
+    minute = 60_000,
+    then = time.ahead,
+    title = () => frontIn(pageIn(home)).says?.title;
+  try {
+    cli(["today", "-"], { home, input: "- The house stands. Its rooms get planned next.\n- The menu opens.\n" });
+    time.ahead += minute;
+    cli(["summary", "The rooms are planned, sea side first. You can walk through them"], { home });
+    assert.equal(title(), "The rooms are planned, sea side first");
+    assert.match(
+      todayIn(home),
+      /\*\*TL;DR\*\*\n\n- \*\*The rooms are planned, sea side first\.\*\* You can walk through them\n- The menu opens\.\n/,
+    );
+    time.ahead += minute;
+    cli(["today", "-"], { home, input: "- The garden is next to the sea.\n" });
+    cli(["ask", "Round the totals", "working", "--by", "invoices"], { home });
+    assert.equal(title(), "The garden is next to the sea", "a later line of the log brings no older words back");
+  } finally {
+    time.ahead = then;
+  }
+});
+
+test("a line that waited for your pick is over once you've given it, and other news of that doc isn't", () => {
+  const home = docsHome({ "docs/house/plan.md": "# House\n\nVerdict: good, nothing for you\n" }),
+    doc = `${home.replaceAll("\\", "/")}/docs/house/plan.md`,
+    then = time.ahead,
+    over = () => frontIn(pageIn(home)).away.over;
+  try {
+    cli(["today", "-"], {
+      home,
+      input:
+        "## While you were away\n\n- [Three views](../house/plan.md) wait for your pick.\n- [The house](../house/plan.md) has a garden.\n- Nobody tried a Mac.\n",
+    });
+    assert.equal(over(), undefined);
+    time.ahead += 60_000;
+    append(
+      {
+        id: "d1",
+        kind: "decided",
+        title: "48b",
+        answers: [{ id: "48", key: "k", title: "Which view?", pick: "b", says: "The sea", doc }],
+      },
+      realNow() + time.ahead,
+      join(home, ".local/state/activity"),
+    );
+    cli(["today"], { home });
+    assert.deepEqual(over(), [0]);
+  } finally {
+    time.ahead = then;
+  }
+});
+
 test("without HQ, Today starts with open requests, and removes a dropped one", () => {
   const home = docsHome();
   cli(["ask", "Fix receipts", "working", "--by", "billing"], { home });

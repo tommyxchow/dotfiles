@@ -51,15 +51,15 @@ const small = (words, color) =>
   div().whitespace_nowrap().text_size(typeSize.small).line_height(SMALL_TALL).text_color(color).child(words);
 const at = (left, top, el) => div().absolute().left(left).top(top).child(el);
 
-// The same number on the chart and beside what it stands for.
-export const pin = (t, number) =>
+// The same number on the chart and beside what it stands for. While the pointer is on either, both are lit.
+export const pin = (t, number, isLit = false) =>
   h_flex()
     .size(PIN)
     .flex_none()
     .items_center()
     .justify_center()
     .rounded_full()
-    .bg(t.foreground)
+    .bg(isLit ? hue(t, "shipped", 0) : t.foreground)
     .text_color(t.background)
     .text_size(typeSize.small)
     .line_height(SMALL_TALL)
@@ -79,15 +79,21 @@ export function pinsAt(middles, room) {
 export const chartTall = ({ lanes }, plan) =>
   PINS + lanes.length * LANE + AXIS + LABEL + 40 + (plan?.rows.length ?? 0) * ROW;
 
-// What the pointer is on among what's ahead, beside the numbers of the columns.
-const PLAN = "plan:";
+// What the pointer is on besides a column: a number over the hours, or a row of what's ahead.
+const PINNED = "pin:",
+  PLAN = "plan:";
+export const pinId = (number) => PINNED + number;
+const pinOver = (over, cards) => cards.find(({ number }) => number && pinId(number) === over) ?? null;
 export const planOver = (over, plan) =>
   typeof over === "string" ? (plan?.rows.find(({ id }) => PLAN + id === over) ?? null) : null;
 
 // `hours` are the day's (`hoursIn`), `cards` those told under it (`placed`), `now` in minutes or null for a day that's over, `over` the column the pointer is on
 // and `point(column, cx)` says so. `open(id, cx)` shows that hour in Activity. `plan` is what's ahead (`planOn` in today-front.js) or null, and `goTo(row, cx)`
-// opens what one of it is about.
-export function dayChart(t, { hours, cards, now, room, over, point, open, plan = null, way = new Map(), goTo }) {
+// opens what one of it is about. `lit` is the number that's pointed at, here or on its card, and `toCard(number, cx)` goes to that card.
+export function dayChart(
+  t,
+  { hours, cards, now, room, over, point, open, plan = null, way = new Map(), goTo, lit = null, toCard },
+) {
   const { lanes, here, wrong } = hours,
     ahead = plan ? [] : hours.ahead, // Each has a row of its own there.
     planRows = plan?.rows ?? [],
@@ -226,14 +232,19 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
     has = (column) => many.some((counts) => counts[column]) || marks.some((mark) => columnOf(mark.at) === column),
     columnAt = (e) => {
       if (!e.bounds?.width || !e.local_position) return null;
-      const y = (e.local_position.y * room) / e.bounds.width;
+      const y = (e.local_position.y * room) / e.bounds.width,
+        across = (e.local_position.x * room) / e.bounds.width,
+        number = y < top ? lefts.findIndex((left) => across >= left - 2 && across < left + PIN + 2) : -1;
+      if (number >= 0) return pinId(pinned[number].number);
       if (planRows.length && y >= planTop) {
         const row = planRows[Math.floor((y - planTop) / tall)];
         return row ? PLAN + row.id : null;
       }
-      const column = Math.floor(((room * e.local_position.x) / e.bounds.width - name) / step);
+      const column = Math.floor((across - name) / step);
       return column >= 0 && has(column) ? column : null;
-    };
+    },
+    pinLit = pinned.find(({ number }) => number === lit),
+    column = pinLit ? columnOf(pinLit.at) : typeof over === "number" ? over : null;
   return div()
     .id(CHART)
     .relative()
@@ -254,12 +265,12 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
       ),
     )
     .children(
-      typeof over !== "number"
+      column === null
         ? []
         : [
             div()
               .absolute()
-              .left(name + Math.round(over * step))
+              .left(name + Math.round(column * step))
               .w(Math.max(3, Math.round(step)))
               .top(top)
               .h(high)
@@ -324,16 +335,18 @@ export function dayChart(t, { hours, cards, now, room, over, point, open, plan =
           : []),
       ]),
     )
-    .children(pinned.map(({ number }, i) => at(lefts[i], 0, pin(t, number))))
+    .children(pinned.map(({ number }, i) => at(lefts[i], 0, pin(t, number, number === lit))))
     .children(planned)
     .on_hover((isOver, cx) => {
       if (!isOver) point(null, cx);
     })
     .on_mouse_move((e, cx) => point(columnAt(e), cx))
     .on_click((_e, cx) => {
-      const row = planOver(over, plan);
+      const row = planOver(over, plan),
+        card = pinOver(over, cards);
       point(null, cx); // A press leads away, where no leaving is heard.
-      if (row) goTo(row, cx);
+      if (card) toCard(card.number, cx);
+      else if (row) goTo(row, cx);
       else if (over !== null) open(columnId(hours, over), cx);
     });
 }
@@ -463,7 +476,7 @@ const columnId = (hours, column) => {
 
 // The line over it: the day's count, or what the half hour under the pointer had.
 // `isCounted` is for a page whose headline is that count already.
-export function chartSays(t, { hours, over, room, isCounted, plan = null, way = new Map() }) {
+export function chartSays(t, { hours, cards = [], over, room, isCounted, plan = null, way = new Map() }) {
   const line = (words, color) =>
     div()
       .min_w(0)
@@ -473,6 +486,9 @@ export function chartSays(t, { hours, over, room, isCounted, plan = null, way = 
       .text_color(color)
       .child(set(words));
   const row = h_flex().w(room).min_w(0).gap(8).min_h(LINE_TALL);
+  const card = pinOver(over, cards);
+  if (card)
+    return row.child(line(saysTime(card.at), t.muted).flex_none()).child(line(card.title, t.foreground).flex_1());
   const ahead = planOver(over, plan);
   if (ahead) {
     const { next } = way.get(ahead.who) ?? {},

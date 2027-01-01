@@ -23,7 +23,7 @@ export function minutesFrom(midnight, at) {
 
 // `stories` are the log's (stories.js) and `main` the repo most were in, `shipped` the entries Home counts (shipped.js), `acts` when you did something,
 // and `began` midnight. It's { began, lanes, here, wrong }: a lane is { name, its: [[minute, title, id, story]] }, the title "" where nobody wrote words that make sense
-// alone, `here` is [[from, to]], and `wrong` is { at, says, id }.
+// alone and `story` the one it's part of, which a card can be about, `here` is [[from, to]], and `wrong` is { at, says, id }.
 export function hoursTold({ stories, main, shipped, acts, began, now }) {
   const minute = (at) => minutesFrom(began, at),
     isIn = ({ at }) => at >= began && at <= now,
@@ -38,11 +38,8 @@ export function hoursTold({ stories, main, shipped, acts, began, now }) {
     name,
     its: some
       .map(({ entry }) => {
-        const its = says.get(entry.id);
-        // One with no words of its own has the story it's part of beside it, since that's what a card can be about.
-        return its
-          ? [minute(entry.at), its.title, its.id]
-          : [minute(entry.at), "", entry.id, ...(storyOf.has(entry.id) ? [storyOf.get(entry.id)] : [])];
+        const its = says.get(entry.id) ?? { title: "", id: entry.id };
+        return [minute(entry.at), its.title, its.id, ...(storyOf.has(entry.id) ? [storyOf.get(entry.id)] : [])];
       })
       .sort((a, b) => a[0] - b[0]),
   }));
@@ -136,14 +133,24 @@ export const inColumn = (lanes, column) =>
   lanes.flatMap(({ its }) => its.filter(([at]) => columnOf(at) === column)).sort((a, b) => a[0] - b[0]);
 
 // Where each card is on the chart, as { ...card, number, lane, at }, in the order of the day. One that's on none, like work that waits to be merged, comes last and
-// has no number, or it would point at nothing.
-export function placed(cards, lanes) {
+// has no number, or it would point at nothing. `lines` are the day's as { id, of, at }: two requests can come out of one change, whose mark has the words of
+// one of them, so a card with no mark of its own takes the nearest in time of the stories (`of`) its line is from, and one whose change the log has no
+// push of stands at its own hour.
+export function placed(cards, lanes, lines = []) {
   const all = lanes.flatMap(({ its }, lane) => its.map(([at, title, id, story]) => ({ at, title, id, story, lane }))),
+    nearest = ({ id }) => {
+      const line = id && lines.find((one) => one.id === id);
+      return all
+        .filter(({ story }) => story && line?.of?.includes(story))
+        .sort((a, b) => Math.abs(a.at - line.at) - Math.abs(b.at - line.at))[0];
+    },
     found = cards.map((card) => {
       const one =
         all.find(({ id, title }) => (card.id && id === card.id) || (card.title && title === card.title)) ??
-        all.findLast(({ story }) => story && story === card.id);
-      return one ? { ...card, lane: one.lane, at: one.at } : card;
+        nearest(card) ??
+        all.findLast(({ story }) => story && story === card.id) ??
+        (card.id && lines.find(({ id }) => id === card.id));
+      return one ? { ...card, lane: one.lane ?? null, at: one.at } : card;
     });
   let number = 0;
   return [
