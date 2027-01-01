@@ -540,4 +540,24 @@ test("a draw of pictures with many unsent comments goes through everyone's answe
   assert.equal(docs.comments.waiting(docs.doc()).length, 23);
   drawn();
   assert.ok(drawn() <= without, `${asked} times in one draw, and ${without} with no comments`);
+  // Whether one is on its way is asked only of the pins on the picture.
+  docs.comments.pin(docs.doc(), pictures[3], {
+    shape: "point",
+    x: 0.5,
+    y: 0.5,
+    src: docs.doc().blocks[pictures[3]].src,
+  });
+  docs.comments.typed("Lower");
+  docs.comments.add(docs.doc());
+  const { since } = docs.comments,
+    of = [];
+  docs.comments.since = (doc, one) => (of.push(one.text), Date.now());
+  const pins = pictures.slice(0, 6).map((at) => docs.comments.pinsOn(docs.doc(), at));
+  docs.comments.since = since;
+  assert.deepEqual(
+    pins.map((all) => all.length),
+    [0, 0, 0, 1, 0, 0],
+  );
+  assert.ok(pins[3][0].sent, "one on its way looks sent");
+  assert.equal(of.length, 1, "asked of that one alone");
 });

@@ -148,6 +148,14 @@ export function doc(title, parts, { asks = false, lines = 24 } = {}) {
   );
 }
 
+// Rooms of a house, two pictures side by side in each, as my longest docs of pictures have them.
+const rooms = (many) =>
+  `# A house\n\n${Array.from(
+    { length: many },
+    (_, i) =>
+      `## Room ${i + 1}\n\n${said(30, i)}\n\n![A ${said(3, i)}](shot-${i % 6}.png) ![B ${said(3, i + 1)}](shot-${(i + 1) % 6}.png)`,
+  ).join("\n\n")}\n`;
+
 // A page of links, three to a paragraph: to a doc, to a commit and to a page nothing is known of. Every fourth is a list with one in it.
 const links = (parts) =>
   `# A page of links\n\n${Array.from(
@@ -214,6 +222,8 @@ export function build(home, times, { asks: some = true, heavy = false } = {}) {
   for (let i = 0; i < 4; i++)
     put(`small-${i}`, doc(`A small doc ${i}`, 1, { lines: 8, asks: some && i === 1 }), 60_000 * (i + 20));
   put("links", links(40), 60_000 * 30);
+  put("rooms", rooms(24), 60_000 * 32);
+  pictures.forEach((png, k) => writeFileSync(join(home, "docs/rooms", `shot-${k}.png`), png));
   // A before and an after as large as my screen, over a long doc.
   put(
     "pair",
@@ -223,7 +233,7 @@ export function build(home, times, { asks: some = true, heavy = false } = {}) {
     60_000 * 31,
   );
   ["old", "new"].forEach((name, i) => writeFileSync(join(home, "docs/pair", `${name}.png`), picture(3840, 2160, i)));
-  const rest = REAL.docs * times - Object.keys(HEAVY).length - 6;
+  const rest = REAL.docs * times - Object.keys(HEAVY).length - 7;
   for (let i = 0; i < rest; i++)
     put(
       `work-${i}`,
@@ -436,6 +446,12 @@ export const ACTS = `export const ACTS = {
   },
   requests: (view, [many], cx) => { for (const id of ["next", "finished", "today", "earlier"]) many ? view.home.list.hand.open(id, { more: many }) : view.home.list.hand.drop(id); cx.notify(); },
   marker: (view, _args, cx) => { view.marking = { on: true, shape: "ink" }; view.pen ??= view.penOut?.(cx); cx.notify(); },
+  remarks: (view, [many], cx) => {
+    const doc = view.doc(),
+      free = doc.blocks.flatMap(({ kind }, i) => (kind === "image" ? [i] : [])).slice(0, many - view.comments.waiting(doc).length);
+    for (const at of free) { view.comments.open(doc, at); view.comments.input.set_value("Warmer"); view.comments.typed("Warmer"); view.comments.add(doc); }
+    cx.notify();
+  },
   jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
 };
 export const KEYS = { "tc-docs": (view) => (view.docs || view.early ? view.here() : undefined) };
@@ -1070,6 +1086,19 @@ export const SWEEPS = [
       { name: "", what: "run", args: ["tc-docs.press=home"], key: null },
       { name: "", what: "save", args: ["heavy-a"] },
       { name: "", ...press("heavy-a") },
+    ],
+    wheel: true,
+    whole: 14,
+  },
+  // On 2026-12-31 each unsent comment went through the answers of every doc for each picture on screen, and every draw of the page was cut off.
+  {
+    name: "Scrolling pictures with comments",
+    x: [900, 1500],
+    y: [300, 900],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", ...press("rooms") },
+      { name: "", what: "remarks", args: [23], key: open("rooms") },
     ],
     wheel: true,
     whole: 14,

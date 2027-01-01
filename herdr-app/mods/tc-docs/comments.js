@@ -673,8 +673,8 @@ export class Comments {
     return state.drafts.reduce(into, state.list);
   }
   // The same as they show: one on its way looks sent from the press (answers.js gives `since`).
-  asShown(doc) {
-    return this.all(doc).map((c) => {
+  asShown(doc, some = this.all(doc)) {
+    return some.map((c) => {
       const at = !c.sent && this.since?.(doc, c);
       return at ? { ...c, sent: at } : c;
     });
@@ -697,13 +697,15 @@ export class Comments {
   pinsOn(doc, index) {
     const { src } = doc.blocks[index],
       { box } = this,
-      all = this.asShown(doc),
+      all = this.all(doc),
       open = box?.key === doc.key && box.on.spot && !all.some((c) => c.id === box.id) ? [box] : [];
-    const bare = commentsOn(doc).drafts.filter((d) => isBare(d) && ![...all, ...open].some((c) => c.id === d.id));
-    return [...all, ...bare, ...open].filter(({ on }) => {
-      const at = placeOf(doc, on);
-      return on.spot && at.index === index && (!at.changed || on.spot.src === src);
-    });
+    const bare = commentsOn(doc).drafts.filter((d) => isBare(d) && ![...all, ...open].some((c) => c.id === d.id)),
+      isHere = ({ on }) => {
+        const at = on.spot && placeOf(doc, on);
+        return at && at.index === index && (!at.changed || on.spot.src === src);
+      };
+    // Each picture on screen asks at each draw, so whether one is on its way is asked only of those on it.
+    return [...this.asShown(doc, all.filter(isHere)), ...[...bare, ...open].filter(isHere)];
   }
   // A new comment on one spot or area of the picture at `index`. What's in the open box is kept, and an empty one just goes.
   pin(doc, index, spot) {

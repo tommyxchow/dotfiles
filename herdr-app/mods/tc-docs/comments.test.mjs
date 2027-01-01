@@ -6138,3 +6138,71 @@ test("the place a doc was moved from says nothing of a send that's looked up in 
   );
   assert.deepEqual(went, []);
 });
+
+// Herdr stops a draw that takes over 50 ms wherever it is, and then draws again. What you typed is in none of what it had done by then.
+test("wherever a draw is stopped, a comment, one you're still writing, a pick and its note are all there in the next one", async () => {
+  const page = await open({ body: ASKS }),
+    { docs, draw, at } = page,
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    [q, later] = questionsIn(docs.doc());
+  await page.write("Why we", "Say more.");
+  await page.click(`choice-${q.key}-b`);
+  draw();
+  const { input: note } = docs.answers.notes.get(`${KEY}|${later.key}`);
+  note.set_value("But later");
+  note.listeners.change({}, page.cx);
+  const i = page.part("Which way");
+  page.hover(i);
+  await page.click(`comment-${i}`);
+  page.type("Is there a th");
+  const all = () => ({
+    shared: Object.fromEntries(
+      ["tc.docs.comments", "tc.docs.answers"].map((key) => [key, structuredClone(host.state.shared[key])]),
+    ),
+    shown: text(at(`float-${KEY}-in`)),
+    first: /Say more\./.test(text(draw())),
+    box: docs.comments.input.value(),
+    isOpen: Boolean(at("comment-add")),
+    note: docs.answers.notes.get(`${KEY}|${later.key}`).input.value(),
+  });
+  draw();
+  const was = all();
+  assert.deepEqual([was.first, was.box, was.isOpen, was.note], [true, "Is there a th", true, "But later"]);
+  // Each call of the page, its comments and its answers is a place to stop at.
+  let calls = 0,
+    stop = Infinity;
+  const owners = [docs, docs.comments, docs.answers];
+  for (const one of owners)
+    for (let its = Object.getPrototypeOf(one); its && its !== Object.prototype; its = Object.getPrototypeOf(its))
+      for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(its))) {
+        if (typeof value !== "function" || name === "constructor" || Object.hasOwn(one, name)) continue;
+        one[name] = function (...args) {
+          if (++calls === stop) throw new Error("interrupted");
+          return value.apply(this, args);
+        };
+      }
+  draw();
+  const many = calls;
+  assert.ok(many > 200, `${many} places`);
+  let stopped = 0;
+  for (let nth = 1; nth <= many; nth += Math.ceil(many / 75)) {
+    calls = 0;
+    stop = nth;
+    try {
+      draw();
+    } catch {
+      stopped++;
+    }
+    stop = Infinity;
+    await settle();
+    assert.deepEqual(all(), was, `stopped at call ${nth} of ${many}`);
+  }
+  assert.ok(stopped > 30, `${stopped} were stopped`);
+  page.type("Is there a third?");
+  assert.equal(docs.comments.input.value(), "Is there a third?");
+  await page.click("comment-add");
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Say more.", "Is there a third?"],
+  );
+});
