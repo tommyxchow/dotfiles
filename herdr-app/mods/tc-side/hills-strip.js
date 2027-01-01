@@ -546,7 +546,7 @@ export class HillsStrip {
       };
     next(cx);
   }
-  // Those that fly have a view of their own, and their shadow is with whoever stands there.
+  // Those that fly have a view of their own.
   drawCrew(cx) {
     this.moves.draws("crew", cx);
     if (this.inView().some((pet) => this.isUp(pet))) this.moves.draws("fliers", cx);
@@ -998,7 +998,7 @@ export class HillsStrip {
           .transition("opacity", COMES),
       );
   }
-  // Whoever stands there, as a picture alone, and on the ground the shadow of whoever flies over it.
+  // Whoever stands there, as a picture alone. One in the air has no shadow: so far under it, that was a smudge in the grass that belonged to nobody.
   crew(t, wide) {
     if (!this.shown) return div();
     const at = this.moves.seenBy("crew", t, STEP, { rests: true }),
@@ -1006,35 +1006,11 @@ export class HillsStrip {
     return div()
       .size_full()
       .overflow_hidden()
-      .children(all.filter((pet) => this.isUp(pet)).map((pet) => this.shade(t, this.spot(pet, wide), wide)))
       .children(
         all
           .filter((pet) => !this.isUp(pet))
           .flatMap((pet) => this.stands(t, this.shown.its, pet, this.spot(pet, wide), this.moves.on ? at : null)),
       );
-  }
-  shade(t, { x, across }, wide) {
-    const long = CELL * Math.round((across * 0.24) / CELL),
-      up = CELL * Math.round(groundAt((x - wide / 2) / CELL)) - FEET - 3 * CELL;
-    return (
-      div()
-        .absolute()
-        .left(CELL * Math.round((x - long) / CELL) - 3 * CELL)
-        .bottom(up)
-        .w(2 * long + 6 * CELL)
-        .h(CELL)
-        .opacity(isDark(t) ? 0.26 : 0.15)
-        // Fainter toward its ends, as from something high up.
-        .children([
-          div().absolute().size_full().bg("#0a102080"),
-          div()
-            .absolute()
-            .left(3 * CELL)
-            .w(2 * long)
-            .h(CELL)
-            .bg("#0a1020"),
-        ])
-    );
   }
   // Those in the air. They go by the fog's clock, whose steps draw the window anyway, so a wave along the dragon costs next to nothing.
   fliers(t, wide) {

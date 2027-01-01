@@ -44,6 +44,7 @@ import {
 import { STARS, isLive, livelierAt, livesIn } from "./hills-alive.js";
 import { drives, paintsAt, sails, trafficAt } from "./hills-road.js";
 import { STEP } from "./hills-moves.js";
+import { SPOTS } from "./hills-roam.js";
 import { fireworks, fireworksAt } from "./shared/fireworks.js";
 import { landOn } from "./shared/holidays.js";
 import { piecesOf } from "./hills-feasts.js";
@@ -54,6 +55,7 @@ import { chance, isTree, seasonOf } from "./hills-day.js";
 export const CELL = 2; // In px.
 export const HIGH = 84;
 const LIGHTS = ["#ffd36b", "#ff7a5c", "#8fd0ff"]; // On the fir.
+const BESIDE = Array.from({ length: 49 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2)); // The nearest first, in cells.
 const MOST_TREES = 60; // More than that would hide the hills, and the card has the count in words.
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
@@ -568,7 +570,28 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   }
   // Its far edge, since the trees of the far hill stand behind it.
   const behind = new Map(lanes.flatMap(({ at }) => at.map(([x, y, high]) => [x, y + high])));
+  // Nobody rests on top of a tree: on its leaves one looked left there by a flood. So a tree whose leaves would be under one's feet has its own foot a little
+  // further up or down its hill, or else stands beside that place. The far hill's leaves that the near one hides don't count.
+  const rests = Object.values(SPOTS)
+      .filter(({ isSea }) => !isSea)
+      .map(({ x, up }) => ({ x: x - aside, up })),
+    // Whether one may stand there. A tree of the far hill that showed isn't put where the near one hides all of it.
+    fits = (tree, isClear, isFront, mustShow) => {
+      const near = rests.filter(({ x }) => Math.abs(x - tree[0]) < 24);
+      if (!near.length) return true;
+      const body = cells();
+      grow([tree], body, cells(), cells(), () => isClear);
+      const seen = isFront ? body.runs : body.runs.filter(({ x, y }) => y >= hills(x));
+      return (
+        (seen.length > 0 || !mustShow) &&
+        !seen.some(({ x, y, wide }) =>
+          near.some((rest) => y <= rest.up && y >= rest.up - 1 && x < rest.x + 5 && x + wide > rest.x - 5),
+        )
+      );
+    };
   const leaves = [],
+    crowns = [], // What's a tree's leaves, as runs, so nobody lies down on top of one.
+    trees = [], // Where each stands. Both are for the tests.
     grass = [];
   const byRoad = (x) => x > ROAD.from && x < ROAD.low;
   let roadAt = 0;
@@ -599,14 +622,41 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     shore(top); // Before its trees, which stand on it.
     yield;
     const [body, bright, trunk] = [cells(), cells(), cells()],
-      theirs = grown
-        .filter(({ land }) => land === name)
-        .map(({ x, size, seed }) => {
-          const edge = Math.round(top(x)),
-            isFront = name === "front",
-            y = edge - (isFront && byRoad(x + aside) ? 5 : 2) - Math.floor(chance(seed, 4) * (isFront ? 7 : 8));
-          return [x, Math.max(y, isFront ? Math.round(ground(x)) : (behind.get(x) ?? 0) + 1), size, seed];
-        });
+      isFront = name === "front",
+      theirs = [],
+      isAlone = (x) => x > FOG_TO - aside && theirs.every(([at]) => Math.abs(at - x) > 7); // Only those before it, so none changes as another is planted.
+    for (const { x: at, size, seed } of grown.filter(({ land }) => land === name)) {
+      const places = function* () {
+        for (const by of BESIDE) {
+          const x = at + by,
+            edge = Math.round(top(x)),
+            least = isFront ? Math.round(ground(x)) : (behind.get(x) ?? 0) + 1,
+            y = Math.max(
+              least,
+              edge - (isFront && byRoad(x + aside) ? 5 : 2) - Math.floor(chance(seed, 4) * (isFront ? 7 : 8)),
+            );
+          if (by && (Math.abs(x) > wide / 2 - 4 || x > SHORE[name] - aside)) continue;
+          if (by && isFront && x > house - 8 && x < tree + 8) continue;
+          if (by && theirs.some(([other]) => Math.abs(other - x) < 3)) continue; // Or it'd hide behind that one.
+          yield [x, y, size, seed];
+          for (let on = 1; on < 9; on++)
+            for (const other of [y + on, y - on]) if (other >= least && other < edge) yield [x, other, size, seed];
+        }
+      };
+      let first = null,
+        to = null;
+      for (const one of places()) {
+        first ??= one;
+        const [x, y] = one;
+        if (trees.some((other) => other.isMoved && other.land === name && other.x === x && other.y === y)) continue;
+        if (!fits(one, isAlone(x), isFront, one !== first)) continue;
+        to = one;
+        break;
+      }
+      theirs.push(to ?? first);
+      trees.push({ land: name, x: (to ?? first)[0], y: (to ?? first)[1], size, isMoved: Boolean(to && to !== first) });
+      yield;
+    }
     shadows(
       [
         ...theirs.map(([x, y, size]) => [x, y, 3 * size]),
@@ -626,14 +676,15 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       body,
       bright,
       trunk,
-      (x, i) => x > FOG_TO - aside && theirs.slice(0, i).every(([at]) => Math.abs(at - x) > 7), // Only those before it, so none changes as another is planted.
+      (x, i) => x > FOG_TO - aside && theirs.slice(0, i).every(([at]) => Math.abs(at - x) > 7),
     );
     for (const [its, fill] of [
       [trunk, seen("#5a4636", away, false)],
-      [body, seen(season.oak, away, false)],
+      [body, seen(mix(season.oak, season.grass, 0.35 * lamps), away, false)], // At night it was a black lump.
       [bright, seen(mix(season.oak, "#a8b860", 0.35), away)],
     ])
       if (its.rows.size) front.push({ fill, runs: its.runs });
+    crowns.push(...body.runs.map((run) => ({ ...run, land: name })));
     if (name === "front")
       leaves.push(
         ...bright.runs
@@ -935,6 +986,8 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     ridge,
     back,
     front,
+    crowns,
+    trees,
     fog: calm(light.fog),
     foot: foots, // The ground's last color, which goes on under it.
     tint: (color) => (hour === "day" ? color : mix(color, light.sky[1], hour === "night" ? 0.2 : 0.1)),

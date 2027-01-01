@@ -5,7 +5,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 - **The Bay's hills** are at the sidebar's bottom (`tc-side/hills-strip.js`).
   `hills-scene.js` paints them, as shapes: no picture and no other program. What makes it the Bay is all in `hills-bay.js`: `HOURS` and
   `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, and the fog and the first oaks. San Francisco and the Golden Gate Bridge across the water are in
-  `hills-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `treesFor` adds a tree for each thing that shipped, 60 at most, and `kindOf` says which are oaks, cypresses and redwoods. From the first of December to the sixth of
+  `hills-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `treesFor` adds a tree for each thing that shipped, 60 at most, none with its leaves under a place where an animal rests (`fits`), and `kindOf` says which are oaks, cypresses and redwoods. From the first of December to the sixth of
   January one fir is lit. To take the city out, have `cityOf` give no shapes.
   The land lies further to the left in a narrow sidebar (`asideIn`), so the bridge, the pyramid, the rounded tower and the mast are in sight at any width, and the house comes in from its edge (`homeIn`).
 - **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). With none to show until then they're slices of 25. The last eight are kept.
@@ -30,8 +30,8 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   A step draws the view with whoever stands there and nothing else, and there's
   none in a scroll, with the processor full, while words of yours lie in a box, or out of sight. To have less of it, raise `OFTEN.walks`.
 - **HQ's dragon is always in the air**, over everybody else, and flies over to whoever has just reported. The eagle is up there as long as it works, and comes down once it's done or needs you. `SKY` in
-  `hills-roam.js` is where they can be, clear of the moon and the fold button. They're in a view of their own (`fliers` in `hills-strip.js`), whose wave and wings go by the fog's clock, so at rest they cost no draw of their own, with a
-  shadow on the ground under each. What HQ says up there is under it.
+  `hills-roam.js` is where they can be, clear of the moon and the fold button. They're in a view of their own (`fliers` in `hills-strip.js`), whose wave and wings go by the fog's clock, so at rest they cost no draw of their own. They
+  have no shadow: so far down it was a smudge that belonged to nobody. What HQ says up there is under it.
 - **The miniatures are drawn in the land's own cells of 2px**, in `herdr-app/pets.mjs`: rows of letters, `near` for the front, 7 to 11 cells tall, and `far` for up the hills, 4 to 8,
   so they get smaller with the land and none is taller than the house. The large drawings made smaller would be a smudge. `node herdr-app/draw-sky.mjs` makes a sheet of each,
   `tc-side/hills-<animal>.svg`, and `hills-sizes.js` with where each drawing is on it, and a test fails while they differ from the rows. A new animal needs its rows there too, and so does the hat of a new holiday (`HATS`).

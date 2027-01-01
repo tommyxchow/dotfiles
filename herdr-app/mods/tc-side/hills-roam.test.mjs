@@ -5,7 +5,7 @@ import { loadMod } from "../../test/fake-host.mjs";
 
 const { AT_SEA, OFTEN, Roam, SMALL, SPOTS, landIn, spotsIn } = await loadMod("tc-side/hills-roam.js"),
   { goesFar, trickAt, trickOf } = await loadMod("tc-side/hills-tricks.js"),
-  { asideIn, cellsIn } = await loadMod("tc-side/hills-scene.js"),
+  { asideIn, cellsIn, sceneOf } = await loadMod("tc-side/hills-scene.js"),
   { LAND, ROAD, SEA, groundAt } = await loadMod("tc-side/hills-bay.js"),
   { SIZES } = await import("../../shared/hills-sizes.js"),
   { HQ_ANIMAL, LOOKS, isFlying } = await import("../../shared/agent-animals.js");
@@ -554,4 +554,48 @@ test("the eagle is in the air while it works, comes down once it's done, and is 
     assert.ok(roam.where("hq").up > 2 * SEA, "HQ stays up there with its red mark");
   }
   assert.equal(isFlying({ animal: "eagle", state: "waiting" }), false);
+});
+
+test("nobody has a place on top of a tree, however much shipped", () => {
+  const on = [];
+  for (let wide = 180; wide <= 900; wide += 20)
+    for (const shipped of [0, 2, 9, 30]) {
+      const cells = cellsIn(wide),
+        { crowns } = sceneOf({ wide: cells, now: new Date(2026, 11, 22, 12).getTime(), dark: true, shipped });
+      assert.ok(crowns.length > 0 || shipped < 9);
+      for (const { id, x, up, isSea, animal } of spotsIn(wide, asideIn(cells), EDGE)) {
+        if (isSea || animal) continue;
+        const [middle, foot] = [(x - wide / 2) / 2, up / 2],
+          // Those of the far hill that the near one hides don't count.
+          isOn = crowns.some(
+            (run) =>
+              (run.land === "front" || run.y >= LAND.front(middle + asideIn(cells))) &&
+              run.y <= foot &&
+              run.y >= foot - 1 &&
+              run.x < middle + 5 &&
+              run.x + run.wide > middle - 5,
+          );
+        if (isOn) on.push(`${id} at ${wide} with ${shipped}`);
+      }
+    }
+  assert.deepEqual(on, []); // At 60, the most there are, it's a wood, and two or three are.
+});
+
+test("a tree that gave way to who rests there still shows, and no other stands right in its place", () => {
+  const off = [];
+  for (let wide = 130; wide <= 400; wide += 10) {
+    // Under that the most there are have no room left to give way in.
+    const { trees, crowns } = sceneOf({ wide, now: new Date(2026, 11, 22, 12).getTime(), dark: true, shipped: 60 }),
+      near = (x) => LAND.front(x + asideIn(wide));
+    for (const [i, { land, x, y, size, isMoved }] of trees.entries()) {
+      if (trees.slice(0, i).some((one) => one.isMoved && one.land === land && one.x === x && one.y === y))
+        off.push(`${wide}: one right behind the one at ${x}`);
+      const shows = crowns.some(
+        (run) =>
+          run.land === "domes" && Math.abs(run.x + run.wide / 2 - x) < 3 * size && run.y >= y && run.y >= near(run.x),
+      );
+      if (isMoved && land === "domes" && !shows) off.push(`${wide}: the one at ${x} is hidden`);
+    }
+  }
+  assert.deepEqual(off, []);
 });

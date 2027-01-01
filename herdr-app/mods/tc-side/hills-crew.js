@@ -99,12 +99,15 @@ export function figure(t, pet, as, size, { says = false, pat = null } = {}) {
     );
   if (as === "naps")
     on.push(
-      dots(Z, "#ffffffd9", 1)
-        .left(Math.round(head.x + CELL))
-        .bottom(over + 1),
-      dots(Z_LARGE, "#ffffffd9", 1)
-        .left(Math.round(head.x + 3 * CELL))
-        .bottom(over + 3 * CELL),
+      // By day white on grass or water is faint, so each has its own dark under it, a px down and to the right.
+      ...[EDGE, "#ffffff"].flatMap((color, i) => [
+        dots(Z, color, 1)
+          .left(Math.round(head.x + CELL) + 1 - i)
+          .bottom(over + i),
+        dots(Z_LARGE, color, 1)
+          .left(Math.round(head.x + 3 * CELL) + 1 - i)
+          .bottom(over + 3 * CELL - 1 + i),
+      ]),
     );
   if (pat !== null)
     on.push(
