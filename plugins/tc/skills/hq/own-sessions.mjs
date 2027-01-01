@@ -5,6 +5,8 @@
 //   own-sessions.mjs wait      what hq-wait.sh runs: names each that needs him, finished or failed, once. Exit 0 with something to
 //                              say, 3 while one may still have news, 1 with none, 2 when it can't tell
 //   own-sessions.mjs list      all of them and how each stands, for pickup.sh and a status, and any computer that can't be reached
+//   own-sessions.mjs look      the same for a program that shows only some of it, as JSON: [{ who, place, state, says }]. It marks nothing as
+//                              told, so the wait still says it
 //   own-sessions.mjs working   the names of those at work, for reminders.sh
 //   own-sessions.mjs outside   the names of those outside Herdr that work, however long, or don't say, for sleep-now.sh. Exit 2 when
 //                              it can't tell
@@ -123,8 +125,9 @@ const clean = (words) => {
     .trim();
   return line.length > 60 ? `${line.slice(0, 59)}…` : line;
 };
-const lineOf = ({ name, address, cwd }, says) =>
-  `"${clean(name) || "no name"}"${address ? ` (${address})` : ""} ${codeFolder(cwd) ? `in ${clean(codeFolder(cwd))}` : "outside the code folders"}: ${says}`;
+const whoIs = ({ name, address }) => `"${clean(name) || "no name"}"${address ? ` (${address})` : ""}`;
+const placeOf = ({ cwd }) => (codeFolder(cwd) ? `in ${clean(codeFolder(cwd))}` : "outside the code folders");
+const lineOf = (one, says) => `${whoIs(one)} ${placeOf(one)}: ${says}`;
 
 const json = (command, ...args) =>
   new Promise((resolve) =>
@@ -166,8 +169,8 @@ const fail = (why, code) => {
 };
 
 export async function main([command], world = computer) {
-  if (!["wait", "list", "working", "outside"].includes(command))
-    return fail("use it as own-sessions.mjs wait | list | working | outside", 64);
+  if (!["wait", "list", "look", "working", "outside"].includes(command))
+    return fail("use it as own-sessions.mjs wait | list | look | working | outside", 64);
   const [found, listed] = await Promise.all([world.sessions(), world.terminals()]);
   // Where Claude Code isn't installed there are none. It is where HQ is one of its sessions, though this can't find it.
   const sessions = found === undefined && !(command === "outside" && world.session) ? [] : found;
@@ -181,7 +184,9 @@ export async function main([command], world = computer) {
     own = ownIn({ sessions, terminals, details, session: world.session });
   const now = world.now(),
     notes = world.notes(),
-    lines = [];
+    lines = [],
+    rows = [], // What `list` and `look` say of each.
+    isAll = command !== "wait";
   // Since when one stands as it does, as far as HQ has looked, and whether that's too long to keep the wait up for.
   const standing = ({ id, state }) => {
     const last = notes[id];
@@ -206,7 +211,7 @@ export async function main([command], world = computer) {
     if (one.isLost) {
       notes[lost] = { ...standing({ id: lost, state: "lost" }), at: now };
       if (now - notes[lost].since < REST_MS) later = true;
-      if (command === "list") lines.push(`${one.address} didn't answer, so there's no telling whose it is`);
+      rows.push({ who: one.address, state: "lost", says: "didn't answer, so there's no telling whose it is" });
       continue;
     }
     delete notes[lost];
@@ -217,22 +222,34 @@ export async function main([command], world = computer) {
     note.at = now;
     notes[one.id] = note;
     const isNews = state in NEWS && (state === "needs" ? !note.told : note.owed),
-      isDue = isNews && (command === "list" || now - note.since >= AFTER[state]);
+      isDue = isNews && (isAll || now - note.since >= AFTER[state]);
     if (isDue && state === "needs") note.told = true;
     else if (isDue) note.owed = false;
-    if (isDue || command === "list") lines.push(lineOf(one, isDue ? NEWS[state] : STANDS[state]));
+    if (isDue) lines.push(lineOf(one, NEWS[state]));
+    rows.push({ who: whoIs(one), place: placeOf(one), state, says: isDue ? NEWS[state] : STANDS[state] });
     // One at a prompt goes on once he answers it, and nothing else would say so.
     if ((state === "working" || state === "needs" || (isNews && !isDue)) && !isOld(note)) later = true;
   }
-  if (command === "list")
-    for (const one of listed.machines ?? [])
-      if (one.state !== "connected")
-        lines.push(`The computer ${clean(one.name)} can't be reached (${clean(one.state)}), so nothing on it shows`);
+  for (const one of listed.machines ?? [])
+    if (one.state !== "connected")
+      rows.push({
+        who: `The computer ${clean(one.name)}`,
+        state: "away",
+        says: `can't be reached (${clean(one.state)}), so nothing on it shows`,
+      });
+  if (command === "look") {
+    world.say(JSON.stringify(rows));
+    return 0;
+  }
+  const told =
+    command === "list"
+      ? rows.map(({ who, place, says }) => (place ? `${who} ${place}: ${says}` : `${who} ${says}`))
+      : lines;
   for (const id in notes) if (!(now - notes[id].at < KEEP_MS)) delete notes[id];
   // Said first, since told twice is better than never.
-  if (lines.length) world.say(lines.join("\n"));
+  if (told.length) world.say(told.join("\n"));
   world.keep(notes);
-  return command === "list" || lines.length ? 0 : later ? 3 : 1;
+  return command === "list" || told.length ? 0 : later ? 3 : 1;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)))

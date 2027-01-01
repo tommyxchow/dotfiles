@@ -22,6 +22,20 @@ test("what needs you leads, from questions, prompts and the cloud alike, and is 
   assert.match(all({}), /^\*\*Nothing needs you\.\*\*\n\nAs of 9:00pm\.$/);
 });
 
+test("a session of his own that waits or failed needs him, one that finished is listed, and only the name is cut", () => {
+  const his = { who: `"${"A long name that goes on ".repeat(3)}"`, place: "in ~/.herdr/worktrees/shop/nav-flicker" },
+    own = [
+      { ...his, state: "needs", says: "needs Tommy" },
+      { who: '"no name" (t3)', place: "outside the code folders", state: "failed", says: "stopped on an error" },
+      { ...his, state: "rests", says: "finished" },
+      { who: "The computer work", state: "away", says: "can't be reached" },
+    ];
+  assert.match(
+    all({ own }),
+    /^\*\*Needs you, 2\*\*\n- "A long name.*…" in nav-flicker: at a prompt on the computer\n- "no name" \(t3\) outside the code folders: stopped on an error\n\n\*\*Started by you\*\*\n- "A long name.*…" in nav-flicker: finished\n- The computer work: can't be reached\n\nAs of/,
+  );
+});
+
 test("a step is told only when something says so", () => {
   assert.equal(doing({ status: "working" }), "step not known");
   assert.equal(doing({ status: "working", step: "plan" }), "step not known");

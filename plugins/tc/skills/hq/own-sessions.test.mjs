@@ -115,6 +115,32 @@ test("what pickup names isn't named again, and one at rest when HQ first looks i
   assert.deepEqual(await at.ask("wait"), [3, []]);
 });
 
+test("a look for the phone says how each stands and uses up no news", async () => {
+  for (const [status, after, state, news] of [
+    ["idle", REST_MS + MIN, "rests", "finished"],
+    ["waiting", PROMPT_MS, "needs", "needs Tommy"],
+    ["failed", 0, "failed", "stopped on an error"],
+  ]) {
+    const at = computer(),
+      nav = at.session("nav", "busy");
+    at.machines = [{ name: "work", state: "offline" }];
+    await at.ask("wait");
+    nav.status = status;
+    await at.ask("working");
+    const before = structuredClone(at.notes);
+    const [code, [line]] = await at.ask("look");
+    assert.equal(code, 0);
+    assert.deepEqual(JSON.parse(line), [
+      { who: '"nav"', place: "in ~/Developer/shop", state, says: news },
+      { who: "The computer work", state: "away", says: "can't be reached (offline), so nothing on it shows" },
+    ]);
+    assert.deepEqual(at.notes, before, "nothing is kept of it");
+    if (after) await at.ask("wait");
+    at.now += after;
+    assert.deepEqual(await at.ask("wait"), [0, [`"nav" in ~/Developer/shop: ${news}`]], "the wait still tells it");
+  }
+});
+
 test("one at work since yesterday, like with a server left up, asks for no wait, but time nobody looked doesn't count", async () => {
   const at = computer(),
     nav = at.session("nav", "busy");

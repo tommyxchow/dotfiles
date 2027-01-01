@@ -17,6 +17,7 @@ import { labelled } from "../../../../herdr-app/shared/steps.js";
 const WIDE = 60, // About one line on a phone.
   LEAST = 18, // A goal cut shorter than this at a comma says too little.
   GOAL = 42, // What a goal always has, also where that makes its line longer.
+  NAME = 24, // What a session he started himself has for its name, beside its folder.
   NEXT = 4,
   DAY = 24 * 60 * 60_000,
   DOING = { plan: "planning", build: "building", review: "in review", uat: "being tried", shipped: "shipping" };
@@ -35,6 +36,12 @@ export function fit(words, room) {
 // "- <what>: <how it stands>", of which the second part always stays whole.
 const line = (what, how) => `- ${fit(what, Math.max(GOAL, WIDE - 4 - how.length))}${how && `: ${how}`}`;
 
+// One he started himself. Only its name is ever cut, since two can have none and differ by their folder alone.
+function lineOfHis({ who, place = "", says }) {
+  const short = who.replace(/^"(.*)"/, (_, name) => `"${fit(name, NAME)}"`);
+  return `- ${short}${place && ` ${place.replace(/^in .*\//, "in ")}`}: ${says}`;
+}
+
 // `edited` says its checkout has changes of its own, so it's past planning. start-worker.sh labels every one it starts as at Plan, so that
 // alone says nothing.
 export function doing({ status, step, edited }) {
@@ -46,11 +53,16 @@ export function doing({ status, step, edited }) {
 }
 
 const IN_CLOUD = { running: "at work", needs: "waits on you", idle: "done" };
+// `own` are the sessions he started himself, as own-sessions.mjs look gives them.
 export function told({ needs, agents, cloud, own, schedule, now, missing = [] }) {
-  const stuck = agents.filter(({ status }) => status === "blocked"),
+  const isHis = ({ state }) => state === "needs" || state === "failed",
+    stuck = agents.filter(({ status }) => status === "blocked"),
     waits = [
       ...needs.map((one) => `- ${fit(one, WIDE * 2)}`),
       ...stuck.map(({ goal }) => line(goal, "at a prompt on the computer")),
+      ...own
+        .filter(isHis)
+        .map((one) => lineOfHis(one.state === "needs" ? { ...one, says: "at a prompt on the computer" } : one)),
       ...cloud
         .filter(({ state }) => state === "needs")
         .map(({ goal, url }) => `${line(goal, "asks you something")} ${url ?? ""}`.trim()),
@@ -83,10 +95,7 @@ export function told({ needs, agents, cloud, own, schedule, now, missing = [] })
   return [
     ...(waits.length ? part(`Needs you, ${waits.length}`, waits) : ["**Nothing needs you.**", ""]),
     ...part(`Agents, ${here.length + away.length}`, [...here, ...away]),
-    ...part(
-      "Started by you",
-      own.map((one) => `- ${fit(one, WIDE)}`),
-    ),
+    ...part("Started by you", own.filter((one) => !isHis(one)).map(lineOfHis)),
     ...part("Next", [...shown, ...(more > 0 ? [`- and ${more} more`] : []), ...timed]),
     ...missing.map((what) => `I couldn't read ${what}, so that may be missing.`),
     `As of ${clock(now)}.`,
@@ -150,7 +159,7 @@ async function main() {
   const [listed, cloud, own, asks] = await Promise.all([
     json("hc", ["ls", "--json"]).then(async (all) => all && agentsOf(all.terminals, process.env.HC_TERMINAL_ID)),
     listNow(home).catch(() => null),
-    run(...node("plugins/tc/skills/hq/own-sessions.mjs", "list")),
+    json(...node("plugins/tc/skills/hq/own-sessions.mjs", "look")),
     run(...node("bin/activity.mjs", "ask")),
   ]);
   let shared = null;
@@ -168,7 +177,7 @@ async function main() {
       needs: [...asked.map(({ id, title }) => `${id}. ${title}`), ...wanted.map((row) => row.split(" | ")[0])],
       agents: listed ?? [],
       cloud: (cloud?.sessions ?? []).map((one) => ({ ...one, goal: one.goal || one.title, began: one.started })),
-      own: (own ?? "").split("\n").filter((row) => row.trim() && !/: (?:finished|done|idle|ended)/.test(row)),
+      own: own ?? [],
       schedule: scheduleIn(textOf(path.join(home, ".local/state/hq/schedule.json"))) ?? { lines: [] },
       now: Date.now(),
       missing: [
