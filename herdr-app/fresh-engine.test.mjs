@@ -12,9 +12,10 @@ function herdr(
 ) {
   const app = tempFolder("fresh-");
   t.after(() => rmSync(app, { recursive: true, force: true }));
-  const write = (id, loads) => writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads, sound }));
-  if (loads) write("old", loads);
   const at = { now: 1_000_000, asked: 0 };
+  const write = (id, loads) =>
+    writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads, sound, checked: at.now }));
+  if (loads) write("old", loads);
   const run = (more) =>
     freshEngine(app, {
       platform: "win32",
@@ -23,15 +24,76 @@ function herdr(
       look: async () => ({ overlays: open(at.now - 1_000_000), errors: at.asked ? errors : [] }),
       rest: async (ms) => {
         at.now += ms;
-        if (!existsSync(join(app, "panel-engine-ask.json"))) return;
+        if (!existsSync(join(app, "panel-engine-ask.json"))) {
+          if (JSON.parse(readFileSync(join(app, "panel-engine.json"))).id === "old") write("old", loads);
+          return;
+        }
         assert.equal(JSON.parse(readFileSync(join(app, "panel-engine-ask.json"), "utf8")).id, "old");
         at.asked += 1;
         if (answers) write("new", Math.min(10, at.asked * 5));
       },
       ...more,
     });
-  return { at, run, write, asking: () => existsSync(join(app, "panel-engine-ask.json")) };
+  return { app, at, run, write, asking: () => existsSync(join(app, "panel-engine-ask.json")) };
 }
+
+test("an exhausted window refuses both new code and --now even when it started with the iterator fix", async (t) => {
+  for (const [state, errors] of [
+    [{ exhausted: true }, []],
+    [{}, ["tc-docs: out of memory"]],
+    [{}, ['tc-side: Null"null"']],
+  ]) {
+    const one = herdr(t, { loads: 9 });
+    writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify({ id: "old", loads: 9, sound: true, ...state }));
+    const look = async () => ({ errors, overlays: [] });
+    assert.match(await noRoom(one.app, { look }), /^WARN .*terminal/);
+    assert.match(await one.run({ now: true, look }), /^WARN .*terminal/);
+    assert.equal(one.at.asked, 0);
+  }
+});
+
+test("a silent sidebar, or an error logged after it started, blocks an install and an explicit request", async (t) => {
+  const one = herdr(t),
+    look = async () => ({ errors: [], overlays: [] });
+  const state = { id: "old", loads: MANY, sound: true, started: 1000, checked: 1000 };
+  const check = async () => {
+    writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
+    assert.match(await noRoom(one.app, { look, clock: () => one.at.now }), /^WARN .*terminal/);
+    assert.match(await one.run({ now: true }), /^WARN .*terminal/);
+    assert.equal(one.at.asked, 0);
+  };
+  await check();
+  state.checked = one.at.now;
+  writeFileSync(join(one.app, "herdr-errors.jsonl"), JSON.stringify({ last: new Date(2000), says: "out of memory" }));
+  await check();
+  state.started = 3000;
+  writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
+  assert.equal(await noRoom(one.app, { look, clock: () => one.at.now }), null);
+});
+
+test("exhaustion on disk still blocks new code if the window itself no longer answers", async (t) => {
+  const one = herdr(t);
+  writeFileSync(
+    join(one.app, "panel-engine.json"),
+    JSON.stringify({ id: "old", loads: 10, sound: true, exhausted: true }),
+  );
+  const look = async () => null;
+  assert.match(await noRoom(one.app, { look, rest: async () => {} }), /^WARN .*terminal/);
+  assert.match(await one.run({ now: true, look }), /^WARN .*terminal/);
+  assert.equal(one.at.asked, 0);
+});
+
+test("a window near the limit gets no new code, even if status stops answering", async (t) => {
+  const one = herdr(t);
+  const state = { id: "old", loads: 12, sound: true, tight: true, checked: one.at.now };
+  writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
+  for (const seen of [{ errors: [] }, null]) {
+    const its = { look: async () => seen, rest: async () => {}, clock: () => one.at.now };
+    assert.match(await noRoom(one.app, its), /^WARN .*start afresh/);
+  }
+  one.write("new", 10);
+  assert.equal(await noRoom(one.app, { look: async () => ({}), clock: () => one.at.now }), null);
+});
 
 test("the panels start afresh once enough has piled up, and the line says they all came back", async (t) => {
   const one = herdr(t);
@@ -130,7 +192,20 @@ test("an install lets what's being sent from Docs, the Inbox or Changes get ther
   }
 });
 
-test("the panels change once your hands are off the keys for three seconds, or after half a minute at most", async () => {
+test("a timed-out send or a held mouse button does not give an install permission to reload code", async () => {
+  const app = tempFolder("blocked-install-");
+  writeFileSync(join(app, "panel-engine.json"), "{}");
+  let at = 1_000_000;
+  const check = async (still) =>
+    sent(app, { now: false, clock: () => at, rest: async (ms) => (at += ms), idle: async () => still });
+  assert.equal(await check(0), false);
+  assert.equal(await check(null), false);
+  assert.equal(await check(3000), true);
+  writeFileSync(join(app, "shared.json"), JSON.stringify({ "tc.changes.sending": { a: at } }));
+  assert.equal(await check(3000), false);
+});
+
+test("the installer waits up to half a minute for a three-second pause", async () => {
   const app = tempFolder("hands-off-"),
     // How long it waited with somebody whose last key was `still` ms ago at each look.
     took = async (still, its = {}) => {
@@ -150,7 +225,7 @@ test("the panels change once your hands are off the keys for three seconds, or a
   writeFileSync(join(app, "panel-engine.json"), "{}");
   assert.equal(await took(() => 3000), 0);
   assert.equal(await took((gone) => gone), 3000, "your last key was just now");
-  assert.equal(await took(typing), 30_000, "it goes in anyway");
+  assert.equal(await took(typing), 30_000, "it stops waiting");
   assert.equal(await took(() => null), 0, "whether you're there can't be read");
   assert.equal(await took(typing, { now: true }), 0, "--now");
   // An answer that takes long uses up the same half minute.

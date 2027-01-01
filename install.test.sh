@@ -269,7 +269,7 @@ case "\$*" in
   *--still-open*) echo "  WARN  looked after it"; exit ;;
   *--open*) [ -f "$tmp/window" ]; exit ;;
 esac
-case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; exit ;; esac
+case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; [ ! -f "$tmp/failed-while-waiting" ] || exit 3; exit ;; esac
 exec "$(command -v node)" "\$@"
 STUB
 chmod +x "$bin/node"
@@ -299,6 +299,10 @@ out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an inst
 [ -e "$badge" ] || fail "and the sidebar's link stays, since taking it away loads the sidebar again" "$out"
 case "$out" in *"SKIP  herdr-app tc layout"*) ;; *) fail "and so does the layout, which could name a panel that isn't in yet" "$out" ;; esac
 rm "$tmp/no-room"
+touch "$tmp/failed-while-waiting"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the window can run out during a send" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] || fail "a refusal after waiting leaves the window alone too" "$out"
+rm "$tmp/failed-while-waiting"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the install after that succeeds" "$out"
 [ "$(cat "$panel/said.js")" = 'export const said = 11;' ] || fail "and they come with the next one" "$out"
 

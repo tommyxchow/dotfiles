@@ -533,9 +533,12 @@ copy_herdr_app_mods() {
   # The pieces of their code go in first, which loads nothing again, and the panels on screen read them ahead (read-ahead.mjs).
   put_herdr_pieces "$aside" $ready || return
   # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so
-  # does the word you're typing: half a minute at most, and then it goes in anyway.
+  # does the word you're typing. If the panels still aren't safe after half a minute, the next install tries again.
   if [ -n "$ready" ] && [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || true
+    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || {
+      for name in $ready; do link_herdr_badge "$name"; done
+      held="$held$ready" ready=""
+    }
   fi
   # Only now. Those that read theirs ahead go in one after another, since each stops the window for a moment, and all of them at once for
   # three times as long (2026-12-25). The others go in together, or the window would stop for each in turn.
