@@ -339,7 +339,7 @@ function count(state, ids, { id, main }, buffer, end, from) {
 }
 
 // A file by its place under its session, since two runs of a workflow can have helpers' files of one name.
-const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
+export const nameOf = ({ file, id }) => file.slice(file.lastIndexOf(id));
 
 // Local noon keeps the date stable across daylight saving changes.
 function newestDay(state) {
@@ -351,8 +351,8 @@ function newestDay(state) {
   return date ? new Date(`${date}T12:00`).getTime() : null;
 }
 
-// Reads on for `ms`. Gives { state, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
-// some, by when it was last written. Null if another writer got there first.
+// Reads on for `ms`. Gives { state, files, left, all, unread }: how many bytes there still are to read, and of how many, and `unread` has each file with
+// some, by when it was last written. `files` are all there are. Null if another writer got there first.
 export function readUsage(
   dir,
   { projectsDir, openCodeDb, now = Date.now(), ms = Infinity, clock = Date.now, temp = tempFolders() },
@@ -462,6 +462,7 @@ export function readUsage(
   } else if (!current()) return null;
   return {
     state,
+    files,
     left,
     unread: unread.map(({ mtimeMs, left }) => ({ at: mtimeMs, left })),
     all: files.reduce((sum, { size }) => sum + size, 0),

@@ -6,6 +6,7 @@
 //
 //   usage       Claude Code's files, a piece of `ms` at a time, and local OpenCode counts (usage-days.mjs)
 //   --page      also prints model and HQ job aggregates for those same dates, without changing the saved spans
+//   reviews     what reviewers used of it, which is read apart (agent-work.mjs)
 //   the log     what shipped, went wrong and was asked of you (~/.local/state/activity), read again only once it has more
 //   the notes   how full the computer was, the plan's limits, and when sessions stood waiting (herdr-app/shared/day-notes.js)
 //
@@ -36,6 +37,7 @@ import { lengthOf, middle } from "../herdr-app/shared/ship-times.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
 import { NEARLY, SAME_MS, isModelName } from "../herdr-app/shared/usage.js";
 import { needingDocs } from "./activity.mjs";
+import { isReviewSession, planOf, readReviews, workOf } from "./agent-work.mjs";
 import { jobRows } from "./model-jobs.mjs";
 import { locked } from "./live-spend.mjs";
 import { UNITS_PER_DOLLAR, sessionLabel } from "./token-spend.mjs";
@@ -389,14 +391,24 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
           })
           .sort()
       : [];
+  // The day that's as far into the days before as `start` is into these, and how much of it counts: the last only up to this time of day.
+  const dayBefore = (start) => {
+      const day = dayStart(daysBefore(start, days)),
+        to = daysBefore(now, days),
+        whole = sum(usage.state.days[dayOf(day)]?.hours ?? []) / UNITS_PER_DOLLAR;
+      return { date: dayOf(day), part: day === dayStart(to) && whole ? units(day, to) / whole : 1 };
+    },
+    // Whether those days are all read, or a first day by itself would pass for a week.
+    isBack = () => {
+      const since = dayStart(daysBefore(now, days), 1 - days);
+      return usedDays[0] <= dayOf(since) && isRead(since);
+    };
   // What each project used, all of them, with what it did in as many days before, up to the same time of the last of them: { projects: [{ name,
   // dollars, before, shipped }], hq: { dollars, before } }, for the page to sum by lane. HQ runs all of them from one folder, so what it used is no
   // project's. `before` is null while Claude Code's files aren't read back that far.
   function effort(isHq) {
     const { state } = usage,
-      to = daysBefore(now, days),
-      since = dayStart(to, 1 - days),
-      isBack = usedDays[0] <= dayOf(since) && isRead(since), // Or a first day by itself would pass for a week.
+      hasBefore = isBack(),
       all = new Map();
     const add = (day, key, part) => {
       for (const [id, [main, helpers]] of Object.entries(day?.by ?? {})) {
@@ -407,14 +419,12 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
     };
     for (const start of starts) {
       add(state.days[dayOf(start)], "dollars", 1);
-      if (!isBack) continue;
-      const day = dayStart(daysBefore(start, days)),
-        its = state.days[dayOf(day)],
-        whole = sum(its?.hours ?? []) / UNITS_PER_DOLLAR;
-      add(its, "before", day === dayStart(to) && whole ? units(day, to) / whole : 1);
+      if (!hasBefore) continue;
+      const { date, part } = dayBefore(start);
+      add(state.days[date], "before", part);
     }
     const cents = (n) => Math.round(n * 100) / 100,
-      said = ({ dollars, before }) => ({ dollars: cents(dollars), before: isBack ? cents(before) : null }),
+      said = ({ dollars, before }) => ({ dollars: cents(dollars), before: hasBefore ? cents(before) : null }),
       hq = all.get(null);
     return {
       projects: [...all]
@@ -424,12 +434,29 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
       hq: hq ? said(hq) : null,
     };
   }
+  const labelOf = (id) => sessionLabel(usage.state.sessions[id] ?? {}, id),
+    kindOf = (id) => {
+      const label = labelOf(id);
+      return label === "hq" ? "hq" : usage.state.sessions[id]?.worker || usage.workers.has(label) ? "workers" : "own";
+    };
+  // What kind of work used the most, and how much of the plan. The plan's own week is only ever this one.
+  function work() {
+    const { state, reviews } = usage,
+      since = dayStart(daysBefore(now, days), 1 - days),
+      // A few small files can be most of the reviews, so each has to be read once.
+      isCounted = (from) => !reviews.unread.some(({ at, isNew }) => isNew && at >= from),
+      on = (date, part) => ({ by: state.days[date]?.by, reviews: reviews.days[date], part });
+    if (!isRead(from) || !isCounted(from)) return { waits: "reading" };
+    const before = isBack() && isCounted(since) ? starts.map(dayBefore).map(({ date, part }) => on(date, part)) : null,
+      its = workOf(
+        starts.map((start) => on(dayOf(start))),
+        before,
+        (id) => (isReviewSession(labelOf(id)) ? "reviews" : kindOf(id)),
+      );
+    return its && { ...its, plan: days === WEEK ? planOf(limits, now) : null };
+  }
   function used() {
-    const { state, workers } = usage,
-      kindOf = (id) => {
-        const label = sessionLabel(state.sessions[id] ?? {}, id);
-        return label === "hq" ? "hq" : state.sessions[id]?.worker || workers.has(label) ? "workers" : "own";
-      };
+    const { state } = usage;
     const parts = {
         workers: starts.map(() => 0),
         helpers: starts.map(() => 0),
@@ -574,6 +601,7 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
       usage?.left > LAG || (usage && !isRead(from)) ? { left: usage.left, all: usage.all, isDue: !isRead(from) } : null,
     normal,
     usage: usage?.any ? (isRead(from) ? used() : { waits: "reading" }) : null,
+    work: usage?.any && usage.reviews ? work() : null,
     ships: things.length
       ? {
           // Only how long each took, since a month has thousands of them.
@@ -684,10 +712,12 @@ function jobTotals(jobs, dates) {
 export const SPANS = { week: WEEK, month: 4 * WEEK };
 // Gives { left, all }, or null while another window has it at work.
 export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, clock, needing, page = false } = {}) {
-  const dir = path.join(home, NOTES);
+  const dir = path.join(home, NOTES),
+    time = clock ?? Date.now;
   let said = null;
   locked(path.join(dir, "page"), now, () => {
-    const data = (home === os.homedir() && process.env.XDG_DATA_HOME) || path.join(home, ".local/share"),
+    const began = time(),
+      data = (home === os.homedir() && process.env.XDG_DATA_HOME) || path.join(home, ".local/share"),
       read = readUsage(dir, {
         projectsDir: path.join(home, ".claude", "projects"),
         openCodeDb: path.join(data, "opencode/opencode.db"),
@@ -696,11 +726,12 @@ export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, 
         clock,
       });
     if (!read) return;
+    const reviews = readReviews(dir, read.files, { now, ms: Math.max(0, ms - (time() - began)), clock: time });
     const log = readLog(home, dir, needing),
       notes = readNotes(home),
       jobs = page ? readJobs(home) : [],
-      usage = { ...read, workers: workersWithCloses(closeDirsIn(home)) };
-    said = { left: read.left, all: read.all };
+      usage = { ...read, reviews, workers: workersWithCloses(closeDirsIn(home)) };
+    said = { left: read.left + reviews.left, all: read.all };
     if (page) Object.assign(said, { at: now, models: {}, jobs: {} });
     for (const [name, days] of Object.entries(SPANS)) {
       saveWhole(path.join(dir, `${name}-things.json`), JSON.stringify(thingsOf(days, { now, log })));
