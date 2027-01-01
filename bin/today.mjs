@@ -20,11 +20,9 @@ import {
   BETTER,
   TIP,
   TOMORROW,
-  TOLD,
   awayEdition,
   blankFront,
   frontIn,
-  goalOf,
   linesUnder,
   tomorrowIn,
   withFront,
@@ -42,8 +40,7 @@ export const theDay = (now) => dayOf(dayFrom(now));
 // Midnight of that day, from which its page tells it: what went live while the person slept is on the page they wake up to.
 export const midnightOf = (now) => new Date(dayFrom(now)).setHours(0, 0, 0, 0);
 
-// The parts in their order, what to try before what was done. HQ writes those with no `of`, and the others are filled in: at most `most`
-// lines, and then `where` the rest are.
+// The parts in page order. HQ writes those without `of`. Each other part gets its contents from that field in `facts`.
 const PARTS = [
   { name: AWAY }, // What to try now, what waits and what nobody checked, each with its picture where it looks different.
   { name: BETTER }, // Each what is different now, what the person can do, a link and a picture: the page's cards.
@@ -180,8 +177,8 @@ const listOf = (all) =>
 const told = ({ theme, happened }) =>
   [`**${literal(theme)}**`, happened && literal(happened)].filter(Boolean).join("\n\n");
 
-// The page with what's true `now`, from the page as it is. `facts` are { waits, working, live }, each [{ title, link }] with what matters most
-// first, what went live also with what it `says` and its `picture`, and `before`, the recap of the day before, or none. HQ's words stay as they are for as long as the day does. `saved` is when the page was, for one whose title has no date.
+// Refresh the lists, the day's story (`day`) and yesterday's recap (`before`) while keeping HQ's words for the same day.
+// When the title has no date, `saved` tells us which day it belongs to.
 export function filled(text, facts, now, saved = now) {
   const day = theDay(now),
     was = pageDay(text, saved) === day ? split(text) : { lead: "", parts: [] };

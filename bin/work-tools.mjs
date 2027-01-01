@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { findTools, hostOf, jsonOf, repoOf, serverIds } from "./work-tools-find.mjs";
+import { findTools, jsonOf, repoOf, serverIds } from "./work-tools-find.mjs";
 
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
