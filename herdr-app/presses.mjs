@@ -228,11 +228,27 @@ async function pointerOf(app) {
     },
   };
 }
+// A press before it can have closed the panel it's for, and then there's nothing to show. Right after an install a panel can still be loading, and has five
+// seconds for that. What else Herdr turns down is said in its own words.
+async function asks(command, steps) {
+  for (const until = Date.now() + 5000; ;)
+    try {
+      return void command(...steps);
+    } catch (error) {
+      const said = String(error.stdout ?? "");
+      if (said.includes("in the shown layout")) return;
+      if (!said.includes("need the mod loaded") || Date.now() > until) {
+        if (said) error.message = `${error.message.trim()}: ${said.trim()}`;
+        throw error;
+      }
+      await sleep(250);
+    }
+}
 async function pressAll({ app, command }, { say, at }, presses, done) {
   await say("active");
   for (const [i, one] of presses.entries()) {
     done.push(saysOf(one));
-    if (one.do) command(...one.do);
+    if (one.do) await asks(command, one.do);
     else if (one.press) {
       await say(at(one.press));
       await sleep(20);
