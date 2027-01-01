@@ -259,6 +259,21 @@ test("a space's color is picked by hand or by the arrow keys, and Escape folds t
   assert.equal(host.state.shared["space.colors"].s1, "ansi3");
 });
 
+test("leaving Color with either arrow gives the keys back to the highlighted row", async () => {
+  for (const key of ["down", "up"]) {
+    const menu = await open(
+      { tab: "space", target: { id: "s1", git: null } },
+      { spaces: [{ ...SPACE, name: "shop" }] },
+    );
+    menu.keys("up", "up", "enter");
+    menu.over();
+    assert.ok(find(menu.draw(), "swatch-ansi3"));
+    menu.keys(key, "right", "right", "enter");
+    assert.equal(host.state.shared["space.colors"]?.s1, undefined);
+    assert.ok(menu.ran().length, "Enter acts on the new row");
+  }
+});
+
 const PAGES = ["Home", "Agents", "Docs", "Activity", "Analytics", "Files", "Changes"];
 test("the + menu follows HQ after a resume on the other account with shared history", async () => {
   const files = new Map(

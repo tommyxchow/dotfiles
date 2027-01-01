@@ -158,7 +158,7 @@ export default class Menu extends View {
       if (this.colors) this.showColors(false, cx);
       else closeOverlay(props().overlay);
     } else if (e.key === "up" || e.key === "down") {
-      this.swatch = -1;
+      if (this.colors) this.showColors(false, cx);
       if (!rows.some((row) => !row.off)) return;
       const from = rows.findIndex((row) => row.id === this.on);
       let at = from < 0 && step < 0 ? 0 : from;
