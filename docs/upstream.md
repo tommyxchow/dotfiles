@@ -121,10 +121,9 @@ fork, or send anything anywhere.
    from the copy of this repo that step 1 got, since the fork's own copy can
    be older: `node <clone>/bin/leak-check.mjs copy <note file>`, or with a
    fetched remote, `git show <remote>/main:bin/leak-check.mjs` saved to a
-   temporary file first. It loads the denylist on its own, and on a clean
-   note it prints the note and puts it on the clipboard with the platform's
-   own command. Text that doesn't start with `UPSTREAM NOTE` is only checked
-   and printed. On a hit it copies nothing and prints the hit lines: reword
+   temporary file first. It requires a denylist with at least one name and
+   a note that starts with `UPSTREAM NOTE`. It copies a clean note without
+   printing it. On a hit it copies nothing and gives the location and kind: reword
    or drop those items and run it again. Never copy the note any other way.
    When a hit is a public site the checker doesn't list yet, drop the link
    and add an item proposing that host for its public list. Without a

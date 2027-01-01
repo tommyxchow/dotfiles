@@ -38,6 +38,7 @@ if (words[0] === "add") require("fs").writeFileSync(require("path").join(__dirna
 else process.exitCode = require("child_process").spawnSync(process.execPath, [process.env.REAL, ...words], { stdio: "inherit" }).status;
 EOF
 export REAL="$here/../../../../bin/cloud-sessions.mjs"
+cp "$here/../../../../bin/leak-check.mjs" "$tmp/bin/"
 # By its Windows path, since node asks for that one.
 export USERPROFILE="$HOME"
 if command -v cygpath >/dev/null; then USERPROFILE=$(cygpath -m "$HOME") REAL=$(cygpath -m "$REAL"); fi
@@ -74,6 +75,18 @@ for off in "" '{"cloud": "off"}' 'claude'; do
 done
 
 echo '{"cloud": "claude"}' >"$setting"
+owner=tommyxchow
+git -C "$tmp/repo" remote add origin "git@github.com:$owner/imaginary-lilac.git"
+echo "See https://github.com/$owner/imaginary-lilac/issues/2" >"$tmp/own"
+start lists "$tmp/own" Goal
+[ "$code" = 0 ] && grep -q imaginary-lilac "$tmp/run" || fail "a brief can name its own origin"
+echo "See https://github.com/$owner/imaginary-lilac-other" >"$tmp/other"
+start lists "$tmp/other" Goal
+[ "$code" = 1 ] && ! grep -q imaginary-lilac <<<"$out" || fail "another project is still checked"
+nothing_ran "a different personal project"
+echo "row-120" >"$tmp/counter"
+start lists "$tmp/counter" Goal
+[ "$code" = 0 ] && grep -q 'stdin:1  lowercase ticket' <<<"$out" && ! grep -q row-120 <<<"$out" || fail "a cloud warning keeps its line but hides its value"
 start lists "$tmp/brief" "The list keeps its place"
 [ "$code" = 0 ] && [ "$out" = "session_01Abc
 https://claude.ai/code/session_01Abc" ] || fail "a start prints its id and page, got $code: $out"
@@ -95,9 +108,9 @@ start lists "$tmp/dashes" "/model lists every model"
 grep -q '^Your task:|- fix it' "$tmp/run" || fail "a brief that starts with a dash isn't a flag"
 [ "$(sed -n 5p "$tmp/added")" = "/model lists every model" ] || fail "a goal with a slash stays, got: $(cat "$tmp/added")"
 
-echo "Do you trust the files in this folder?" >"$tmp/screen"
+echo "Do you trust the files in this folder? Quuxcorp" >"$tmp/screen"
 start lists "$tmp/brief" "Goal"
-[ "$code" = 4 ] && grep -q "look at t9: Do you trust" <<<"$out" || fail "with no id it says what's on the screen, got $code: $out"
+[ "$code" = 4 ] && grep -q "look at t9" <<<"$out" && ! grep -q Quuxcorp <<<"$out" || fail "with no id it gives only the address"
 [ ! -f "$tmp/added" ] && ! grep -q "^rm" "$tmp/calls" || fail "and leaves its terminal"
 
 seen
@@ -118,9 +131,16 @@ rm "$tmp/gh.out"
 : >"$tmp/run.fails"
 refused "hc that doesn't start it" "didn't start it: .*no core" lists "$tmp/brief" Goal
 rm "$tmp/run.fails"
+export LEAK_CHECK_DENYLIST="$tmp/names"
+echo Quuxcorp >"$tmp/names"
+echo 'For Quuxcorp' >"$tmp/private"
+refused "no repo checker" "denylisted name" lists "$tmp/private" Goal; nothing_ran "a private brief"
+refused "a private goal" "denylisted name" lists "$tmp/brief" Quuxcorp; nothing_ran "a private goal"
+git init -q "$tmp/Quuxcorp"
+refused "a private path" "denylisted name" --repo "$tmp/Quuxcorp" lists "$tmp/brief" Goal; nothing_ran "a private path"
 mkdir "$tmp/repo/bin"
 echo 'let text = ""; process.stdin.on("data", (d) => (text += d)).on("end", () => { if (/list\./.test(text)) { console.log("line 1: a name"); process.exit(1); } });' >"$tmp/repo/bin/leak-check.mjs"
-refused "a brief with something private in it" "can't go to this repo: line 1: a name" lists "$tmp/brief" Goal; nothing_ran "a leak"
+refused "a brief with something private in it" "its own leak check refused" lists "$tmp/brief" Goal; nothing_ran "a leak"
 
 # How it stands, which only a repo that has the script for it can say.
 asks_note() { grep -q "cloud-sessions.mjs note" "$1"; }
@@ -145,6 +165,11 @@ EOF
 theirs="$tmp/their start.sh"
 ! command -v cygpath >/dev/null || theirs=$(cygpath -m "$theirs")
 jq -n --arg start "$theirs" '{cloud: {start: ["bash", $start]}}' >"$setting"
+refused "another system's goal" "denylisted name" lists "$tmp/dashes" Quuxcorp
+refused "another system's model" "denylisted name" --model Quuxcorp lists "$tmp/dashes" Goal
+[ ! -f "$tmp/handed" ] || fail "a private field reached the provider"
+start lists "$tmp/own" Goal
+[ "$code" = 0 ] && grep -q imaginary-lilac "$tmp/handed" || fail "a custom provider can get its own origin"
 printf -- '- fix $(touch %s/ran) `it` "now" \\ é\n' "$tmp" >"$tmp/odd"
 start --branch ABC-1 --effort low lists "$tmp/odd" '/model lists "every" $HOME'
 [ "$code" = 0 ] && [ "$out" = "box-1

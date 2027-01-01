@@ -1,7 +1,7 @@
 // Tests for cloud-sessions, each in a throwaway home folder. Run: node --test bin/cloud-sessions.test.mjs
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import test from "node:test";
@@ -860,6 +860,25 @@ test("a list that fails says so, and nothing is taken for none", async () => {
   assert.equal(ran(home, ["wait"]).code, 2);
 });
 
+test("a direct cloud handover can name only its own unlisted personal origin", () => {
+  const home = homeWith();
+  const start = program(home, "start", "console.log('box-1\\nhttps://box.example/s/1')");
+  const repo = path.join(home, "checkout");
+  const project = "tommyxchow/" + "imaginary-lilac";
+  execFileSync("git", ["init", "-q", repo]);
+  execFileSync("git", ["-C", repo, "remote", "add", "origin", `https://github.com/${project}.git`]);
+  const brief = `See git@github.com:${project}.git`;
+  assert.equal(handOver(home, start, { repo, brief }).id, "box-1");
+  for (const tail of [` https://github.com/${project}-other`, " ticket " + "qfp-123"]) {
+    assert.throws(() => handOver(home, start, { repo, brief: brief + tail }), {
+      code: 1,
+      message: /nothing was started/,
+    });
+  }
+  execFileSync("git", ["-C", repo, "remote", "set-url", "origin", `https://example.com/${project}.git`]);
+  assert.throws(() => handOver(home, start, { repo, brief }), { code: 1 });
+});
+
 test("another system's start is handed every word as it is, and its answer is the id and the page", () => {
   const home = homeWith(),
     got = path.join(home, "got.json"),
@@ -875,6 +894,15 @@ test("another system's start is handed every word as it is, and its answer is th
   starts(`import { readFileSync, writeFileSync } from "node:fs";
     writeFileSync(${JSON.stringify(got)}, JSON.stringify({ words: process.argv.slice(2), ...JSON.parse(readFileSync(0, "utf8")) }));
     console.log("box-1\\r\\nhttps://box.example/s/1\\r");`);
+  const marker = ["TST", "7342"].join("-");
+  for (const field of [0, 1, 2, 3, 4, 5]) {
+    const args = ["lists", goal, "/a repo", "me/lists", "opus", "high"];
+    args[field] = `folder/${marker}`;
+    const blocked = hand(...args);
+    assert.equal(blocked.code, 1);
+    assert.ok(!blocked.err.includes(marker));
+    assert.equal(existsSync(got), false);
+  }
   assert.deepEqual(hand("lists", goal, "/a repo", "me/lists", "opus", "high"), {
     code: 0,
     out: "box-1\nhttps://box.example/s/1\n",

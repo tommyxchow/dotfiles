@@ -73,14 +73,22 @@ message="$message
 
 You run in the cloud, on this one repo. Push your work to the branch $branch and to no other.$never Read another public repo with a plain git clone.$note When a site is blocked, say which in your last message and go on with the rest."
 
-# Nothing checks a push from the cloud in a public repo that has this.
-if [ -f "$repo/bin/leak-check.mjs" ]; then
-  found=$(printf '%s\n' "$message" | node "$repo/bin/leak-check.mjs" 2>&1) || stop "the brief can't go to this repo: $found"
-fi
-
 # By its path as Windows has it, since with nothing rewritten node couldn't find it.
 sessions=$(command -v cloud-sessions)
 ! command -v cygpath >/dev/null || sessions=$(cygpath -m "$sessions")
+# The installed checker goes first, even for a repo with no check of its own.
+# A checkout can have stricter checks. Never print its raw refusal.
+check=$(node -e 'console.log(require("path").join(require("path").dirname(require("fs").realpathSync(process.argv[1])), "leak-check.mjs"))' "$sessions") ||
+  stop "couldn't find the installed leak check"
+payload() { printf '%s\n' "$message" "$name" "$goal" "$repo" "$branch" "$model" "$effort"; }
+found=$(payload | node "$check" cloud "$repo") || stop "the brief can't go to this repo: $found"
+# hand-over reports its own warnings. Keep stdout for the id and page.
+if [ "$cloud" = claude ]; then
+  sed -n '/^leak-check: check /p' <<<"$found" >&2
+fi
+if [ -f "$repo/bin/leak-check.mjs" ] && [ ! "$repo/bin/leak-check.mjs" -ef "$check" ]; then
+  payload | node "$repo/bin/leak-check.mjs" >/dev/null 2>&1 || stop "the brief can't go to this repo: its own leak check refused it"
+fi
 if [ "$cloud" = another ]; then
   printf '%s' "$message" |
     MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" hand-over "$name" "$goal" "$repo" "$branch" "$model" "$effort" || exit
@@ -108,7 +116,7 @@ for _ in $(seq "${START_CLOUD_TRIES:-90}"); do
   [ -z "$id" ] || break
   sleep 1
 done
-[ -n "$id" ] || stop "its id never showed, so look at $address: $(printf '%s\n' "$screen" | grep -v '^ *$' | tail -n 5)" 4
+[ -n "$id" ] || stop "its id never showed, so look at $address" 4
 title=$(printf '%s\n' "$screen" | sed -n 's/^ *Created cloud session: *//p' | head -n 1)
 
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' node "$sessions" add "$id" "$name" "$title" "$goal" "$repo" "$branch" ||

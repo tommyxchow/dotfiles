@@ -694,34 +694,52 @@ function clipboardSpy() {
   return { out, env: JSON.stringify([process.execPath, spy]) };
 }
 
-test("copy puts a clean note on the clipboard and prints it", () => {
+test("copy puts a clean note on the clipboard without printing it", () => {
   const { out, env } = clipboardSpy();
   const note = "UPSTREAM NOTE 2026-12-06\nBased on: 2f115d6\n1. Clean item\n";
   const result = spawnSync(process.execPath, [script, "copy", scratch("note.txt", note)], {
     encoding: "utf8",
-    env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
+    env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: scratch("names", DENYLIST) },
   });
   assert.equal(result.status, 0);
   assert.equal(readFileSync(out, "utf8"), note);
-  assert.match(result.stdout, /1\. Clean item\nleak-check: clean \(denylist: none\), copied to the clipboard/);
+  assert.match(result.stdout, /copied to the clipboard/);
+  assert.doesNotMatch(result.stdout + result.stderr, /Clean item/);
+});
+
+test("a work copy needs names even when the note has no recognizable shape", () => {
+  const { out, env } = clipboardSpy();
+  const file = scratch("note.txt", "UPSTREAM NOTE\nlocal-only-marker\n");
+  for (const denylist of [
+    join(tmpdir(), "no-such-denylist.txt"),
+    scratch("empty", ""),
+    scratch("names", "  # none\n  "),
+  ]) {
+    const result = spawnSync(process.execPath, [script, "copy", file], {
+      encoding: "utf8",
+      env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: denylist },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /denylist/);
+    assert.doesNotMatch(result.stdout + result.stderr, /local-only-marker/);
+    assert.equal(existsSync(out), false);
+  }
 });
 
 // The exact text a helper tried copy mode with on 2026-12-22, which replaced
 // what the user had copied.
-test("copy checks and prints text that isn't a note, and leaves the clipboard alone", () => {
+test("copy refuses non-notes without printing them or touching the clipboard", () => {
   const { out, env } = clipboardSpy();
   const text = "const cache_key = makeKey2(folder);\nconst row_key = keyOf(row1);\n";
   for (const body of [text, `${text}UPSTREAM NOTE 2026-12-06\n`]) {
     const result = spawnSync(process.execPath, [script, "copy", scratch("lk.txt", body)], {
       encoding: "utf8",
-      env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
+      env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: scratch("names", DENYLIST) },
     });
-    assert.equal(result.status, 0, result.stderr);
+    assert.notEqual(result.status, 0);
     assert.equal(existsSync(out), false, "it wrote the clipboard");
-    assert.equal(
-      result.stdout,
-      `${body}leak-check: clean (denylist: none), but not copied, since it doesn't start with "UPSTREAM NOTE"\n`,
-    );
+    assert.match(result.stdout + result.stderr, /UPSTREAM NOTE/);
+    assert.doesNotMatch(result.stdout + result.stderr, /cache_key/);
   }
 });
 

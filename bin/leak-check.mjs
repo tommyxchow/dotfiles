@@ -11,10 +11,9 @@
 //                                  `git rev-list <rev ...>` lists
 //   leak-check outgoing <sha> [url]  exclude only commits the push destination has
 //   leak-check redact              replace private lines in a log on stdin
-//   leak-check copy <file>         scan a note and, only when it's clean,
-//                                  print it and put it on the clipboard. Text
-//                                  that doesn't start with UPSTREAM NOTE is
-//                                  only checked and printed
+//   leak-check cloud <checkout>    check stdin for a launch in that repo
+//   leak-check copy <file>         with a populated work list, copy a clean
+//                                  UPSTREAM NOTE without printing it
 //
 // Exit 0 is clean, 1 means hits (each printed with its line), 2 is a usage
 // or git error. docs/upstream.md says where each side of the loop runs it, and
@@ -746,7 +745,15 @@ function clipboardCommand() {
 }
 
 function copyNote(file, matchers, denylistNote) {
+  if (!matchers.length) {
+    process.stderr.write("leak-check: add work names to the denylist before copying a note. Nothing was copied.\n");
+    return 1;
+  }
   const text = fs.readFileSync(file, "utf8");
+  if (!/^\uFEFF?UPSTREAM NOTE\b/.test(text)) {
+    process.stderr.write("leak-check: the file must start with UPSTREAM NOTE. Nothing was copied.\n");
+    return 1;
+  }
   const hits = scanText(text, file, matchers);
   if (hits.length) {
     process.stdout.write(
@@ -754,25 +761,29 @@ function copyNote(file, matchers, denylistNote) {
     );
     return 1;
   }
-  process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
-  // The clipboard belongs to whoever is at the computer, and a try with two
-  // lines of test text once wiped what they had copied (2026-12-22).
-  if (!/^\uFEFF?UPSTREAM NOTE\b/.test(text)) {
-    process.stdout.write(
-      `leak-check: clean (${denylistNote}), but not copied, since it doesn't start with "UPSTREAM NOTE"\n`,
-    );
-    return 0;
-  }
   const [command, ...args] = clipboardCommand();
   const copied = spawnSync(command, args, { input: text });
   if (copied.status !== 0) {
-    process.stderr.write(
-      `leak-check: clean (${denylistNote}), but ${command} failed, so copy the note above by hand\n`,
-    );
+    process.stderr.write("leak-check: the clipboard command failed. Check it and retry.\n");
     return 2;
   }
   process.stdout.write(`leak-check: clean (${denylistNote}), copied to the clipboard\n`);
   return 0;
+}
+
+// A launch can refer to the project it already targets. Resolve it locally,
+// and never exempt the same owner/repo on a different server.
+function cloudProject(checkout) {
+  if (!checkout) return;
+  try {
+    const origin = git(["remote", "get-url", "origin"], checkout).trim();
+    return /^(?:(?:https?|ssh):\/\/(?:[^/@]+@)?github\.com(?::\d+)?\/|(?:[\w.-]+@)?github\.com:)([\w-]+\/[\w.-]+)\/?$/i
+      .exec(origin)?.[1]
+      .toLowerCase()
+      .replace(/\.git$/, "");
+  } catch {
+    // With no origin the usual checks all apply.
+  }
 }
 
 async function main(argv) {
@@ -815,6 +826,12 @@ async function main(argv) {
       for (const [file, short] of result.media) console.log(`leak-check: media ${short} ${safeSource(file, matchers)}`);
       hits = result.hits;
       scanned = `${result.commits} commits`;
+    } else if (argv[0] === "cloud") {
+      const own = cloudProject(argv[1]);
+      hits = scanText(fs.readFileSync(0, "utf8"), "stdin", matchers).filter(
+        (hit) => hit.kind !== "GitHub project" || hit.match.toLowerCase().replace(/\.git$/, "") !== own,
+      );
+      scanned = "stdin";
     } else {
       const files = argv.length ? argv : ["-"];
       hits = files.flatMap((file) =>

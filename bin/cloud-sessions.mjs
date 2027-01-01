@@ -187,6 +187,15 @@ function theirList(command, home, now, soon) {
 // Hands another system a new session as JSON on its stdin, which takes any text at any length. Returns its id and page.
 export function handOver(home, start, session, minutes = 5) {
   const fail = (code, why) => Object.assign(new Error(why), { code });
+  // Check the actual fields before JSON escaping can disguise a match.
+  const checker = fileURLToPath(new URL("leak-check.mjs", import.meta.url));
+  const checked = spawnSync(process.execPath, [checker, "cloud", session.repo ?? ""], {
+    input: Object.values(session).join("\n"),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (checked.status !== 0) throw fail(1, `nothing was started: ${checked.stdout || "the leak check couldn't run"}`);
+  for (const line of checked.stdout.split(/\r?\n/)) if (line.startsWith("leak-check: check ")) console.error(line);
   const said = runTheirs(start, home, minutes, JSON.stringify(session));
   // Stopped halfway, for its time or for saying too much, it can have started one, and the same task would run twice.
   if (said.pid && (said.status === null || ["ETIMEDOUT", "ENOBUFS"].includes(said.error?.code)))
