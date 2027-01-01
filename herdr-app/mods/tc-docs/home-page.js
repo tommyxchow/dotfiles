@@ -1112,7 +1112,7 @@ export class HomePage {
             const el = this.part(t, view, part === asked && isBoard ? board : part, cx);
             if (!el || !MEASURED.has(part)) return el;
             drawn.push(part);
-            const over = this.rings.over(t, part.name, el, this.skeleton.lifts(part.name));
+            const over = this.rings.over(t, part.name, el, this.skeleton.lifts(part.name), this.viewId(part.name));
             return part === asked && this.requestRoom
               ? v_flex().id("requests-room").flex_none().min_h(this.requestRoom.high).child(over)
               : over;

@@ -19,12 +19,15 @@ const FOLDS_MS = 80, // How often it looks again while rows fold.
   HELD_MS = 2000; // A press let go of elsewhere is over by then.
 const highOf = ({ height }) => height / (settings().zoom ?? 1);
 
+const WAYS = 3; // As many ways of drawing a part keep their heights: your requests as a list, a board and a timeline.
+
 export class HomeRings {
   // `redraw(then)` runs `then` and draws the page.
   constructor(redraw) {
     this.redraw = redraw;
     this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
     this.tall = new Map(); // How tall each part is, by its name.
+    this.ways = new Map(); // As what each part is drawn now, by its name.
     this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
     this.given = new Set(); // The parts `spot` was told of.
     this.living = new Map(); // The animals of a part that go on with what they do (shared/animal-loop.js), each { key, up, left, size, animal, as }.
@@ -51,6 +54,7 @@ export class HomeRings {
   // `roof` says down to where from the window's top the part keeps something of its own there, which a ring would be drawn over.
   lay(part, motion, low = 0, roof = null) {
     const its = this.parts.get(part) ?? { heights: new Map() },
+      { heights } = its,
       laid = [];
     this.parts.set(part, Object.assign(its, { laid, motion, low, roof }));
     this.soon(motion.cx);
@@ -61,8 +65,8 @@ export class HomeRings {
         .flex_none()
         .on_size_change((size, cx) => {
           const high = highOf(size);
-          if (its.heights.get(id) === high) return;
-          its.heights.set(id, high);
+          if (heights.get(id) === high) return;
+          heights.set(id, high);
           this.soon(cx);
         })
         .child(el);
@@ -219,8 +223,27 @@ export class HomeRings {
       starts: new Map(laid.toReversed().map(({ id }) => [id, (y -= heights.get(id))])),
     };
   }
-  // A part with its rings over it. One with a loader that goes `lift` up, over the space before it, takes that along.
-  over(t, part, el, lift = 0) {
+  // A part that's now drawn another way, like the list as a timeline, has other lines. So the rings it had go in the same draw, or they'd stand beside
+  // words they aren't about, and each way keeps how tall its own lines came out.
+  isNow(part, as) {
+    const was = this.ways.get(part);
+    if (was?.as === as) return;
+    const all = was?.all ?? new Map(),
+      its = this.parts.get(part);
+    if (its && was) {
+      all.delete(was.as);
+      all.set(was.as, its.heights);
+    }
+    // Each project's are another way, and never come back once you pick the next.
+    if (all.size > WAYS) all.delete(all.keys().next().value);
+    this.ways.set(part, { as, all });
+    if (!was) return;
+    this.on = this.on.filter((ring) => ring.part !== part || ring.isFire);
+    if (its) Object.assign(its, { laid: [], heights: all.get(as) ?? new Map() });
+  }
+  // A part with its rings over it, `as` what it's drawn now. One with a loader that goes `lift` up, over the space before it, takes that along.
+  over(t, part, el, lift = 0, as = part) {
+    this.isNow(part, as);
     return div()
       .id(`over-${LOADED}-${part}`)
       .relative()
