@@ -1426,7 +1426,8 @@ export default class SheetSide extends View {
     });
     this.ground((!isShut && !this.motion.folds.has("hills") && hills?.foot) || null, cx);
     lap("the hills and what's under the list");
-    const sky = hills ? this.sections.sky : null;
+    // Till it's known how much is free, it has what it always has. With none, the hills came in over a black room.
+    const sky = hills ? (this.sections.sky ?? this.sections.skyIn("hills", 0, 0)) : null;
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
     const waiting = this.agentWait;
