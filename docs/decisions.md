@@ -193,8 +193,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   mostly ... Trying to be more mindful and balance of usage". It builds, at
   `medium`, what has a clear brief and a check, and at `medium` too it does every
   review that isn't `deep`. Opus keeps the rows it has in the table. This replaced a
-  trial of six small Sonnet jobs from 2026-12-26, before it had its six. Lookups stay on
-  Haiku, which costs less than Sonnet and does them.
+  trial of six small Sonnet jobs from 2026-12-26, before it had its six.
+  **Lookups and small edits left Haiku for Sonnet at `low` (2026-12-31).** In two
+  weeks 87 lookups on Haiku at `high` took a median of 3.7 working minutes at
+  $0.22 each, and 20 on Sonnet, nearly all at `high`, took 2.3 at $0.81. On
+  [Artificial Analysis](https://artificialanalysis.ai/leaderboards/models) Haiku
+  at `high` has 26 in 7.9 minutes and Sonnet at `low` 46 in 2.8, and on
+  [CodeBench](https://cursor.com/evals) they have 37.5% and 48.5%. Haiku keeps
+  steps that edit nothing and repeat many times, where its price counts most.
   Reviews ran at `low` for a few hours, and I picked `medium` the same evening. All
   read that day: [Greptile's test](https://github.com/greptileai/validation-bench/blob/main/results/claude-5.6.md)
   ran Claude Code three times on 168 pull requests, and Sonnet found 37.6% of
@@ -575,8 +581,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   purpose, since a body would replace Claude Code's own system
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
   words. `.claude/agents/lookup.md` sits beside it for the global lookup list:
-  read-only, no body, `model: haiku` at `high` effort, the level `hq` runs the
-  cheapest model at. `.claude/agents/critic.md` is the cold look at a finished
+  read-only, no body, `model: sonnet` at `low` effort. `.claude/agents/critic.md` is the cold look at a finished
   screen (2026-12-05): Opus at `high` effort, since a Sonnet session may have
   built it, read-only, no body. Its instructions live in
   `.claude/references/ui-done.md` under "The critic", which every screen task already reads, so a plain session

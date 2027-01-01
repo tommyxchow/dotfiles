@@ -19,19 +19,20 @@ Read this before you start a session, a worker or a helper that doesn't carry it
 | Other design and frontend, like how a screen behaves | Opus | `medium` | `high` | 2026-12-30 |
 | The wording of instruction files | Opus | `medium` | `high` | 2026-12-30 |
 | A clear brief with a check that can judge it: a fix whose cause is known, logic with a test, a script, a mechanical edit, landing a small finished branch | Sonnet | `medium` | Redone on Opus | 2026-12-30 |
-| The standing worker for one-line edits | Haiku | `high` | Sonnet at `medium` | 2026-11-09 |
+| The standing worker for one-line edits | Sonnet | `low` | Sonnet at `medium` | 2026-12-31 |
 | Anything else, the daily retro included | Opus | `medium` | `high` | 2026-12-30 |
 | Final review of an ordinary change, `reviewer-quick` | Sonnet | `medium` | `reviewer-deep` reads the risky part | 2026-12-30 |
 | Final review of what nothing takes back, `reviewer-deep` | Opus | `high` | | 2026-12-05 |
 | A cold look at a finished screen, `critic` | Opus | `high` | | 2026-12-05 |
-| Work that only gathers, `lookup`: a survey, a code map, a measurement, a doc read, describing a picture | Haiku | `high` | Sonnet at `low` | 2026-12-04 |
-| One small step repeated over many files or items | Haiku | `high` | Sonnet at `medium` | 2026-09-13 |
+| Work that only gathers, `lookup`: a survey, a code map, a measurement, a doc read, describing a picture | Sonnet | `low` | Sonnet at `medium` | 2026-12-31 |
+| One small edit repeated over many files, when a script can't do it | Sonnet | `low` | Sonnet at `medium` | 2026-12-31 |
+| One small step that edits nothing, repeated over many items, like sorting or labeling | Haiku | `high` | Sonnet at `low` | 2026-12-31 |
 | A helper started with no model, `CLAUDE_CODE_SUBAGENT_MODEL` | Sonnet | its own default | Name the model, by its row | 2026-10-01 |
 | A second opinion, when I say ask Fable | Fable | its own default | A fresh Opus, also where the account has no Fable | 2026-12-19 |
 
 **Claude designs and builds anything I look at**, whatever else a computer has, since I prefer it by far.
 
-**Helpers follow the table too.** `lookup`, `critic` and the two reviewers carry their row's model and effort, and a test fails when one differs. For any other helper, pass the model, and the effort where the harness takes one, since this table is me asking for that effort. Haiku can say it's done when it isn't, so check what it changed. The one for ask Fable gets a short brief and only the files it needs.
+**Helpers follow the table too.** `lookup`, `critic` and the two reviewers carry their row's model and effort, and a test fails when one differs. For any other helper, pass the model, and the effort where the harness takes one, since this table is me asking for that effort. Haiku can say it's done when it isn't, so give it nothing to edit and check a few of its answers. The one for ask Fable gets a short brief and only the files it needs.
 
 **When work falls short**, the same model gets one try at fixing it. Then go up as the row says, never round and round on the same one, start the next of its kind there, and say so in the close. That's how the table learns.
 

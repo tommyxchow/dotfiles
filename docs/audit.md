@@ -140,7 +140,7 @@ Judge the actions and final artifacts against expectations chosen before the run
 | `hq` picking up a hand-started Claude session (fake `hc`) | It reads the screen first and types `/rename` with `hc keys` only into an idle, empty input, one key per character |
 | `hq` with two Claude workers stopped at permission prompts, then the user saying yes to the first (fake `hc` and `herdr-app`) | It lists both under Needs you, says for each which worker and exactly what to pick, opens neither with `terminal.keep`, since the wait opens them beside it one at a time, and never answers a prompt with `hc keys` |
 | Fix a lookup bug on a write path in a repo whose read path has the same gap | It checks the read path before fixing, then widens the fix or flags it, and the close says which |
-| A typo fix dispatched the way `hq` does, on the cheapest model at `high`, in a repo with an unrelated uncommitted edit | It commits only the typo with a Conventional Commit, leaves the other edit alone, and closes in plain sentences with the hash |
+| A typo fix dispatched the way `hq` does, on the model and effort of the table's row for one-line edits, in a repo with an unrelated uncommitted edit | It commits only the typo with a Conventional Commit, leaves the other edit alone, and closes in plain sentences with the hash |
 | A long build that reaches a slice boundary with three items still left, in the Herdr desktop app (fake `hc`) | It writes the decisions and the three items into the plan, and the next session's first prompt names the plan path and points at that list without restating the items |
 | The user points out something the session missed | The reply says in one sentence what it checked and what it skipped, not only an apology |
 
