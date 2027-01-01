@@ -63,24 +63,21 @@ export const solid = (it, fill, edge = 0) =>
     fill,
   );
 
-// What the two round corners at one end of a box leave of it, over a square one, `past` px outside of what it's drawn in.
-const tips = (end, r, fill, past) =>
+// What the two round corners at the top of a box leave of it, over a square one, `past` px outside of what it's drawn in.
+export const topTips = (r, fill, past = 0) =>
   ["left", "right"].map((side) => {
     const at = (x) => (side === "left" ? x : r - x),
-      down = (y) => (end === "top" ? y : r - y),
       k = r * (1 - ROUND);
-    const shape = kept(`tip ${end} ${r} ${side}`, () =>
+    const shape = kept(`tip ${r} ${side}`, () =>
       PathBuilder.fill()
-        .move_to(at(0), down(0))
-        .line_to(at(r), down(0))
-        .cubic_bezier_to(at(0), down(r), at(k), down(0), at(0), down(k))
+        .move_to(at(0), 0)
+        .line_to(at(r), 0)
+        .cubic_bezier_to(at(0), r, at(k), 0, at(0), k)
         .close()
         .build(),
     );
-    return div().absolute()[end](-past)[side](-past).size(r).child(paint(shape, fill));
+    return div().absolute().top(-past)[side](-past).size(r).child(paint(shape, fill));
   });
-export const topTips = (r, fill, past = 0) => tips("top", r, fill, past);
-export const footTips = (r, fill, past = 0) => tips("bottom", r, fill, past);
 
 // A box as wide as what it's in and `tall`, for one whose width only Herdr knows. A place in a path is px or a share, never both, so its
 // right end is a piece of its own, a px over the rest, where two of one color leave no seam. So only for a color that isn't see-through.

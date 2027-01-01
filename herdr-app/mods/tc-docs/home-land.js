@@ -1,22 +1,22 @@
 // The land the agents stand in on Home (home-agents.js): one open meadow with the light, the colors and the blocks of the sidebar's hills. It has one horizon, with the
-// hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. It ends on the column's own
-// edges with a card's corners at its foot. Only the sky goes into the page, at its top, and on Home the hills and the city go into that sky at both ends, or they'd
-// look cut off where the sky goes on.
+// hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. Its foot is straight. At both sides it
+// thins out, and on Home the hills and the city go into the sky there, which goes on beside them.
 // Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. Trees, stones and poppies
 // stand where there's room for them (`growsAt`). All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, and none of it moves.
 
 import { div, image } from "gpui-kit";
-import { isDark, lookOf } from "./shared/look.js";
-import { at, box, down, footTips, solid } from "./shared/shapes.js";
+import { isDark } from "./shared/look.js";
+import { at, box, down, solid } from "./shared/shapes.js";
 import { waterOf } from "./shared/animals.js";
 import { chance } from "./home-sky.js";
-import { GROWS, LAND_PICTURES, PONDS, farIn, landsOf, lightAt, pathAt } from "./shared/sky.js";
+import { GROWS, LAND_PICTURES, PONDS, farIn, landsOf, lightAt, meadowEdge, pathAt } from "./shared/sky.js";
 
 const { wide: WIDE, view: VIEW, meadow: MEADOW } = LAND_PICTURES,
   CELL = 2;
 const SOFT = 28, // How far down the sky comes out of the page where a short one has no room for all of it.
   SOLID = 10, // How far over the first row's foot the meadow is solid all along.
-  ENDING = { wide: 8, count: 8 }, // The strips in which the hills go into the sky at each end, so many px wide and so many of them.
+  SIDES = CELL * MEADOW.ends, // How far from its ends the land thins out.
+  STRIP = 8, // And how wide each strip of the hills is there.
   SHADE = 28, // How wide the shadow under one is.
   STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
   FLOATS = 10;
@@ -91,7 +91,7 @@ function placeIn({ down, along }, kind, { first, room, tall }) {
     foot = CELL * Math.round(((down + 0.1 + 0.8 * chance(3 * n + 2)) * PATCH.high) / CELL),
     off = Math.abs((room - x - w / 2) / CELL - pathAt(foot / CELL + MEADOW.up / 2));
   if (!down && kind === "oak") return null;
-  if (x < AIR || x + w > room - AIR || first + foot > tall - AIR) return null;
+  if (x < SIDES / 2 || x + w > room - SIDES / 2 || first + foot > tall - AIR) return null;
   return off < wide / 2 + 3 + 6 * farIn(foot / CELL) ? null : { kind, x, top: first + foot - h, w, h };
 }
 export function growsAt({ first, room, tall, taken }) {
@@ -198,9 +198,8 @@ function groundsOf(first, tall, from = -Infinity) {
   return all;
 }
 // The hills `room` px wide, as strips beside one another, the first and last ones with less of the picture in them.
-function hillsIn(lights, room, top, high, tall) {
-  const { wide, count } = ENDING,
-    ends = wide * count,
+function hillsIn(lights, room, top, high) {
+  const count = SIDES / STRIP,
     strip = (left, w, part) =>
       div()
         .absolute()
@@ -210,15 +209,15 @@ function hillsIn(lights, room, top, high, tall) {
         .h(high)
         .overflow_hidden()
         .opacity(part)
-        .children(drawnIn(lights, room - left, "hills", top, tall)),
+        .children(drawnIn(lights, room - left, "hills", top, CELL * VIEW.up)),
     parts = Array.from({ length: count }, (_, i) => {
       const part = (i + 0.5) / count;
       return part * part * (3 - 2 * part);
     });
   return [
-    ...parts.map((part, i) => strip(wide * i, wide, part)),
-    strip(ends, room - 2 * ends, 1),
-    ...parts.toReversed().map((part, i) => strip(room - ends + wide * i, wide, part)),
+    ...parts.map((part, i) => strip(STRIP * i, STRIP, part)),
+    strip(SIDES, room - 2 * SIDES, 1),
+    ...parts.toReversed().map((part, i) => strip(room - SIDES + STRIP * i, STRIP, part)),
   ];
 }
 // The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its feet stand.
@@ -242,13 +241,13 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
     ];
   };
   const piece = (id, top, high) => div().id(id).absolute().left(0).top(top).w(room).h(high).overflow_hidden();
-  const over = first - CELL * VIEW.up;
+  const over = first - CELL * VIEW.up,
+    // How far down its picture the left end starts: no higher than the land it goes over, which in a narrow pane is the shore.
+    shore = CELL * (MEADOW.up - Math.round(meadowEdge((room - SIDES) / CELL - 8)));
   return [
     // It's behind the meadow, and ends before the ground there is see-through.
     piece("crew-view", 0, first - SOLID).children(
-      open
-        ? hillsIn(lights, room, over, first - SOLID, CELL * VIEW.up)
-        : drawnIn(lights, room, "view", over, CELL * VIEW.up),
+      open ? hillsIn(lights, room, over, first - SOLID) : drawnIn(lights, room, "view", over, CELL * VIEW.up),
     ),
     ...(over < 0 && !open
       ? [
@@ -264,10 +263,36 @@ export function land(t, rows, steps, { room, tall, shades = [], open = false, no
       .overflow_hidden()
       .children(
         groundsOf(first, tall).map(({ top, high, from }, i) =>
-          piece(`crew-land-${i}`, top, high).children(drawnIn(lights, room, "meadow", from, MEADOW_TALL)),
+          piece(`crew-land-${i}`, top, high).children([
+            div()
+              .absolute()
+              .left(SIDES)
+              .top(0)
+              .w(room - SIDES)
+              .h(high)
+              .overflow_hidden()
+              .children(drawnIn(lights, room - SIDES, "meadow", from, MEADOW_TALL)),
+            div()
+              .absolute()
+              .left(0)
+              .top(Math.max(0, from + shore))
+              .w(CELL * MEADOW.left)
+              .h(high - Math.max(0, from + shore))
+              .overflow_hidden()
+              .children(
+                lights.map(([light, part]) =>
+                  image(`mods/tc-docs/land-meadow-left-${light}.png`)
+                    .absolute()
+                    .left(0)
+                    .top(from - Math.max(0, from + shore))
+                    .w(CELL * MEADOW.left)
+                    .h(MEADOW_TALL)
+                    .opacity(part),
+                ),
+              ),
+          ]),
         ),
       ),
-    ...footTips(lookOf(t).box, t.background),
     ...shades.map(({ x, feet }) =>
       div()
         .absolute()

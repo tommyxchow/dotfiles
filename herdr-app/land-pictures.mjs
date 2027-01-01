@@ -7,6 +7,8 @@
 //   land-hills-<light>.png   the same without the sky, for Home, where one sky is behind the whole page (home-sky.js).
 //   land-meadow-<light>.png  the one meadow all of them stand in, from its far edge down toward you, with no path on it. What lies on it gets larger as
 //                            it comes nearer, and its last part goes on again and again under as many rows as there are.
+//   land-meadow-left-<light>.png  its left end, `left` cells wide, since the land is as wide as its page and the others are counted from the right. In the first
+//                            `ends` cells from either side the grass thins out, stroke by stroke, and this one goes over the meadow beside it the same way.
 //   land-path-<light>.png    the path from the bay across it, as large as it. home-land.js shows the stretches of it where no word is.
 //   grows-<what>-<light>.png an oak, a young one, stones and poppies. home-land.js puts them where nobody stands and no word is.
 //   pond-<which>-<light>.png the water for one that swims, what of it is in front of them, and the smaller one another stands beside (`PONDS`).
@@ -26,7 +28,7 @@ import {
 } from "./mods/tc-side/hills-city.js";
 import { chance } from "./mods/tc-side/hills-chance.js";
 import { INK, STAR } from "./mods/tc-side/hills-sky.js";
-import { LAND_PICTURES, PONDS, farIn, pathAt } from "./shared/sky.js";
+import { LAND_PICTURES, PONDS, coast, farIn, meadowEdge, pathAt, wave } from "./shared/sky.js";
 
 const CELL = 2,
   WIDE = LAND_PICTURES.wide / CELL;
@@ -41,8 +43,6 @@ const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16)),
   hexOf = (all) => `#${all.map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`,
   soft = (n) => n * n * (3 - 2 * n),
   within = (n) => Math.max(0, Math.min(1, n));
-const wave = (x, ...all) =>
-  all.reduce((sum, [high, long, from]) => sum + high * Math.sin((x / long + from) * 2 * Math.PI), 0);
 const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
 
 // A picture of cells, each a color and how much of it there is.
@@ -82,7 +82,6 @@ function picture({ high, wide, data }, behind = null) {
 }
 
 // How high each part of the land is over a row's foot, `x` cells from the right end of the picture. The two at the back run down to the water there.
-const coast = (x, wide = 9) => 1 / (1 + Math.exp((x - 150) / wide));
 // The headland the bridge starts from ends steeply, right where the bridge does.
 const FAR = (x) =>
     34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x + 29, 3) - 4 * coast(x - 14),
@@ -249,6 +248,7 @@ const READS = {
     light: [0.63, 0.78],
   },
   MEADOW = { night: 1.4, dawn: 0.5, day: 0.5, dusk: 0.66, light: 1 }, // And how much light there is far off.
+  LEFT = 420, // Where on the land the left end is drawn as if it were, in cells from the right.
   NAMES = 9;
 const shareOf = (n) => (n <= 10.31475 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4),
   lumOf = ([r, g, b]) => 0.2126 * shareOf(r) + 0.7152 * shareOf(g) + 0.0722 * shareOf(b);
@@ -263,17 +263,19 @@ function asBright(color, lum, dark) {
   }
   return lit(dark ? least : most);
 }
-// As the meadow itself, or with `isPath` as only the path across it, which stops where words are (home-land.js).
-function meadowOf(name, isPath = false) {
+// As the meadow itself, its `left` end, or only the `path` across it, which stops where words are (home-land.js).
+function meadowOf(name, which = "meadow") {
   const { hour, dark, seenIn, of, ...light } = lightOf(name),
-    { up, deep, again } = meadow,
+    { up, deep, again, ends, left } = meadow,
+    isPath = which === "path",
+    isLeft = which === "left",
+    across = isLeft ? left : WIDE,
     seen = (color, ...how) =>
       between(seenIn(color, ...how), rgb(color), dark ? (KEEPS[hour] ?? 0) : 0).map(
         (n) => n * (dark ? MEADOW[hour] : 1),
       ),
-    its = canvas(up, deep + again),
+    its = canvas(up, deep + again, across),
     { put } = its;
-  const edge = (x) => 15.5 + wave(x, [1.3, 330, 0.1], [0.6, 120, 0.4]) - 7 * coast(x - 36, 26);
   const lit = between(seen(grass, 0), seen(dry, 0), light.lamps ? 0.25 : 0.4),
     shade = between(seen(grass, 0, false), seen(oak, 0, false), 0.35),
     earth = dark ? seen("#a98a5e", 0) : rgb("#d8bd82"); // Sand in a light window, where its own brown went pink.
@@ -312,9 +314,18 @@ function meadowOf(name, isPath = false) {
         long = 3 + Math.floor(9 * farIn(at) * chance(at, seed)) + 2;
       return chance(Math.floor((x + 40 * chance(at, seed + 1)) / long) + 977 * at, seed + 2);
     };
-  for (let x = 0; x < WIDE; x++) {
-    const from = WIDE - 1 - x,
-      over = edge(from),
+  // How much grass there is so many cells from a side: each stroke thins out a little sooner or later than the next, so there's no line.
+  const thins = (x, down) => {
+    if (isPath) return 1;
+    const sooner = 0.5 + 0.5 * stroke(x, down, 71),
+      side = (isLeft ? x : WIDE - 1 - x) + 0.5;
+    return isLeft && x >= ends
+      ? soft(within((left - x - 0.5) / ((left - ends - 1) * sooner)))
+      : soft(within(side / ((ends - 1) * sooner)));
+  };
+  for (let x = 0; x < across; x++) {
+    const from = across - 1 - x + (isLeft ? LEFT : 0),
+      over = meadowEdge(from),
       top = Math.round(over);
     for (let y = top - 1; y >= -(deep + again); y--) {
       const down = Math.max(0, top - 1 - y),
@@ -331,9 +342,9 @@ function meadowOf(name, isPath = false) {
             : off < 1
               ? bank
               : null;
-      if (color) put(x, y, between(color.near, color.far, soft(within((y + NAMES) / (up + 2)))));
+      if (color) put(x, y, between(color.near, color.far, soft(within((y + NAMES) / (up + 2)))), thins(x, down));
     }
-    if (!isPath) put(x, top - 1, of(light.rim), hour === "night" ? 0.14 : 0.24);
+    if (!isPath) put(x, top - 1, of(light.rim), (hour === "night" ? 0.14 : 0.24) * thins(x, 0));
   }
   return picture(its);
 }
@@ -508,7 +519,8 @@ export const landPictures = (skyOf) =>
     },
     { name: `land-hills-${name}.png`, its: viewOf(name) },
     { name: `land-meadow-${name}.png`, its: meadowOf(name) },
-    { name: `land-path-${name}.png`, its: meadowOf(name, true) },
+    { name: `land-meadow-left-${name}.png`, its: meadowOf(name, "left") },
+    { name: `land-path-${name}.png`, its: meadowOf(name, "path") },
     ...Object.keys(GROWS).map((which) => ({ name: `grows-${which}-${name}.png`, its: growth(name, which) })),
     ...Object.keys(PONDS).map((which) => ({ name: `pond-${which}-${name}.png`, its: pondOf(name, which) })),
   ]);

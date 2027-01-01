@@ -41,7 +41,17 @@ export const skiesOf = ({ sky: { was, next, part }, dark }) =>
 // the foot of the row it's for and down under it.
 // `city` is how many cells from the right end San Francisco starts.
 // The meadow is for all the rows at once: it goes `deep` down to where what lies on it is as large as it gets, and the part of it after that comes `again` and again.
-export const LAND_PICTURES = { wide: 1400, city: 136, view: { up: 78 }, meadow: { up: 24, deep: 230, again: 240 } };
+export const LAND_PICTURES = {
+  wide: 1400,
+  city: 136,
+  view: { up: 78 },
+  meadow: { up: 24, deep: 230, again: 240, ends: 32, left: 52 },
+};
+// The lie of the land as it goes down to the bay, by how far from its right end, and how far up the meadow's far edge is there.
+export const coast = (x, wide = 9) => 1 / (1 + Math.exp((x - 150) / wide));
+export const wave = (x, ...all) =>
+  all.reduce((sum, [high, long, from]) => sum + high * Math.sin((x / long + from) * 2 * Math.PI), 0);
+export const meadowEdge = (x) => 15.5 + wave(x, [1.3, 330, 0.1], [0.6, 120, 0.4]) - 7 * coast(x - 36, 26);
 // How far the middle of the meadow's path is from its right end, so many cells `down` from its far edge. It starts at the bay.
 export function pathAt(down) {
   const { deep, again } = LAND_PICTURES.meadow,

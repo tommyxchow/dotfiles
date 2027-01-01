@@ -112,6 +112,7 @@ const NOT_ALONE = {
   "factsLine, runsLine": "in the cards, a chart's heading and a question's page",
   dragBar: "unseen, under a scroll bar",
   dragCursor: "unseen, over the whole window while something is dragged",
+  topTips: "the round corners at the top of a pane that lies under another",
   pinTile: "in the two rows of tabs, for a pinned one and for Today",
   "turning, allTurning": "small windows onto a wheel, which the hills, Home's ponds and the fireworks are made of",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",

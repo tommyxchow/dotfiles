@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { nightTurns } from "../../shared/sun.js";
 import { find, findAll, host, kids, loadMod, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
-import { contrast } from "../../shared/look.js";
+import { contrast, mix } from "../../shared/look.js";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
@@ -482,7 +482,7 @@ test("nothing grows behind HQ or its name, in a narrow pane or a wide one", asyn
     }
 });
 
-test("the land ends on the column's own edges, with its pictures under all of it and only round corners at its foot", async () => {
+test("the land is as wide as its column with its pictures under all of it, down to its foot", async () => {
   const { SECTIONS } = await import("./home-page.js"),
     { side } = SECTIONS,
     all = [1800, 1490, 1100, 340].map((width) => [width, side]);
@@ -496,10 +496,18 @@ test("the land ends on the column's own edges, with its pictures under all of it
       for (const piece of pieces) {
         assert.deepEqual([style(piece, "left"), style(piece, "w")], [0, room], `${piece.elementId} at ${width}`);
         if (piece.elementId === "crew-view") continue; // The next test has the hills, which go into the sky there.
-        for (const image of pictures(piece)) {
-          const left = style(image, "left");
-          assert.ok(left <= 0 && left + style(image, "w") >= room, nameOf(image));
+        const [rest, left] = findAll(piece, (n) => n !== piece && n.kind !== "image" && style(n, "w") > 0),
+          ends = 2 * LAND_PICTURES.meadow.ends,
+          low = style(left, "top");
+        assert.deepEqual([style(left, "left"), low + style(left, "h")], [0, style(piece, "h")]);
+        assert.deepEqual([style(rest, "left"), style(rest, "w")], [ends, room - ends]);
+        for (const image of pictures(rest)) {
+          assert.equal(ends + style(image, "left") + style(image, "w"), room, nameOf(image));
+          assert.ok(style(image, "left") <= 0);
+          for (const n of pictures(left))
+            assert.equal(low + style(n, "top"), style(image, "top"), "they go on together");
         }
+        assert.ok(pictures(left).every((n) => /left/.test(nameOf(n))));
       }
       const last = pieces.at(-1);
       assert.equal(
@@ -591,7 +599,7 @@ test("gray and red words read on the ground at every hour, wherever a stroke of 
   const themes = { dark: "tidy-dark", light: "tidy-light" },
     seen = new Map();
   for (const { name, its } of homePictures().filter(({ name }) => /meadow/.test(name))) {
-    const { colors } = JSON.parse(
+    const { colors, background } = JSON.parse(
         readFileSync(
           new URL(`../../themes/${themes[/light/.test(name) ? "light" : "dark"]}.json`, import.meta.url),
           "utf8",
@@ -601,7 +609,9 @@ test("gray and red words read on the ground at every hour, wherever a stroke of 
     for (const words of ["muted", "error_words"]) {
       let least = Infinity;
       for (let at = 4 * its.width * from; at < its.data.length; at += 4 * 2) {
-        const under = `#${its.data.subarray(at, at + 3).toString("hex")}`;
+        // At a side, where the grass thins out, the page is under it.
+        const part = its.data[at + 3] / 255,
+          under = mix(background, `#${its.data.subarray(at, at + 3).toString("hex")}`, part);
         if (!seen.has(colors[words] + under)) seen.set(colors[words] + under, contrast(colors[words], under));
         least = Math.min(least, seen.get(colors[words] + under));
       }
@@ -957,7 +967,7 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
       size = pond
         ? [2 * pond.wide, 2 * (pond.up + pond.down)]
         : (grown?.map((n) => 2 * n) ?? [
-            wide,
+            /left/.test(name) ? 2 * meadow.left : wide,
             2 * (/view|hills/.test(name) ? view.up : meadow.up + meadow.deep + meadow.again),
           ]);
     assert.deepEqual([width, height], size, name);
@@ -967,8 +977,16 @@ test("the land's pictures and marks are what draw-sky.mjs draws, as large as Hom
     assert.ok(most(0) <= 2, `${name} has an edge at its top`);
     if (!/meadow/.test(name)) continue;
     // Solid from the names on, or the page would show through.
-    for (let at = 4 * width * 2 * meadow.up + 3; at < data.length; at += 4)
-      if (data[at] !== 255) assert.fail(`${name} is see-through`);
+    // At a side it starts from nothing, and the left end is solid where the rest starts under it.
+    const ends = 2 * meadow.ends,
+      isLeft = /left/.test(name),
+      [from, to] = isLeft ? [ends - 2, ends + 2] : /path/.test(name) ? [0, 0] : [ends, width - ends];
+    for (let y = 2 * meadow.up; y < height; y++) {
+      const part = (x) => data[4 * (y * width + x) + 3];
+      for (let x = from; x < to; x++) if (part(x) !== 255) assert.fail(`${name} is see-through at ${x}, ${y}`);
+      for (const x of isLeft ? [0, width - 1] : [width - 1])
+        assert.ok(part(x) <= 8, `${name} has an edge at ${x}, ${y}: ${part(x)}`);
+    }
   }
 });
 
@@ -1231,4 +1249,32 @@ test("a pond is on whole pixels wherever who it's for stands, or it's blurred wi
       for (const n of [...under, ...over])
         assert.ok(Number.isInteger(style(n, "left")) && Number.isInteger(style(n, "top")), `${animal} at ${by}`);
     }
+});
+
+test("the meadow's left end is no higher than the shore beside it, in a narrow pane too", () => {
+  const all = new Map(homePictures().map(({ name, its }) => [name, its])),
+    topIn = (name, x) => {
+      const { width, height, data } = all.get(`land-${name}.png`);
+      for (let y = 0; y < height; y++) if (data[4 * (y * width + x) + 3] > 128) return y;
+      return Infinity;
+    };
+  for (let room = 250; room <= 1100; room += 10) {
+    const [ground] = land(LIGHT, [{ foot: 120 }], [], { room, tall: 400, open: true }).flatMap((n) =>
+        findAll(n, (one) => one.elementId === "crew-land-0"),
+      ),
+      [main, left] = ["meadow-light", "meadow-left-light"].map((name) => {
+        const box = findAll(
+          ground,
+          (n) => n !== ground && style(n, "overflow_hidden") && pictures(n).length === 1,
+        ).find((n) => nameOf(pictures(n)[0]) === name);
+        return { box, image: pictures(box)[0], name };
+      });
+    for (const x of [64, 74]) {
+      const [beside, its] = [main, left].map(({ box, image, name }) => {
+        const top = style(image, "top") + topIn(name, x - style(box, "left") - style(image, "left"));
+        return style(box, "top") + Math.max(0, top);
+      });
+      assert.ok(its >= beside - 4, `${beside - its}px over it at ${x} of ${room}`);
+    }
+  }
 });
