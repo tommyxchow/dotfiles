@@ -96,7 +96,7 @@ export async function githubTests(
       ),
       // The pre-push hook does this again where it's installed. A clone without it isn't a way round.
       twice(() =>
-        run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"], {
+        run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "outgoing", sha], {
           cwd,
         }).then(
           (stdout) => {
@@ -189,7 +189,7 @@ export async function githubTests(
   }
 }
 
-// These branches are never kept as origin/before-push/..., or the sidebar and the next leak check would take the commit for one
+// These branches are never kept as origin/before-push/..., or the sidebar would take the commit for one
 // that's pushed. The setting keeps them out of every fetch, and what a killed run left goes here.
 async function untracked(git) {
   const skip = `^refs/heads/${UNDER}*`,

@@ -81,7 +81,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
+[ "$repo" = "${FAKE_REPO:-github.com/o/r}" ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
 case "$args" in *" --event push "*) [ -f "$FAKE/group" ] || exit 1; jq -r "$filter" "$FAKE/group" | tr -d '\r'; exit ;; esac
 case "$verb" in */jobs)
   id=${verb%/jobs} id=${id##*/}

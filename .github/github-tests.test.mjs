@@ -283,6 +283,7 @@ test("nothing is sent with edits that aren't committed, or from another repo", a
 test("a private word in any commit stops it, also one a later commit takes out", async (t) => {
   const { mine, bare, go, left } = await setUp(t);
   const leaked = commit(mine, "notes", "for Quuxcorp");
+  git(mine, "update-ref", "refs/remotes/origin/old-work", leaked);
   commit(mine, "notes", "for nobody");
   const { code, out } = await go();
   assert.equal(code, 1);
@@ -420,7 +421,7 @@ test("offline, the runner stops", async (t) => {
   git(mine, "remote", "set-url", "origin", `${root}/gone/github.com/tommyxchow/dotfiles.git`);
   const { code, out } = await go();
   assert.equal(code, 75);
-  assert.match(out, /GitHub didn't get the commit/);
+  assert.match(out, /leak check couldn't run/);
   assert.deepEqual(seen.runs, []);
 });
 

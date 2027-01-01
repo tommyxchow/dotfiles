@@ -9,6 +9,7 @@
 //   leak-check commits <rev ...>   scan the authors, messages, file paths and
 //                                  added lines of the commits
 //                                  `git rev-list <rev ...>` lists
+//   leak-check outgoing <sha> [url]  exclude only commits the push destination has
 //   leak-check copy <file>         scan a note and, only when it's clean,
 //                                  print it and put it on the clipboard. Text
 //                                  that doesn't start with UPSTREAM NOTE is
@@ -479,8 +480,49 @@ export function scanText(text, source, matchers = []) {
   return hits;
 }
 
-function git(args, cwd) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+function git(args, cwd, input) {
+  return execFileSync("git", args, { cwd, input, encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
+}
+
+// A fetch URL can belong to a different repo, and tracking refs survive URL changes.
+// Ask the push URL itself. A sibling checkout may already have pushed a
+// newer tip. Get the objects only, without changing any of this clone's refs.
+function destinationTips(url = git(["remote", "get-url", "--push", "origin"]).trim()) {
+  const refs = git(["ls-remote", "--heads", "--tags", "--", url])
+    .split("\n")
+    .filter(Boolean)
+    .map((row) => row.split("\t"));
+  if (!refs.length) return [];
+  const inspect = () =>
+    git(["cat-file", "--batch-check=%(objectname) %(objecttype)"], undefined, refs.map(([id]) => id).join("\n") + "\n")
+      .trimEnd()
+      .split("\n");
+  let known = inspect();
+  const branches = refs.filter(([, ref], i) => ref.startsWith("refs/heads/") && known[i].endsWith(" missing"));
+  if (branches.length) {
+    try {
+      git(
+        [
+          "fetch",
+          "--no-write-fetch-head",
+          "--no-tags",
+          "--no-prune",
+          "--no-recurse-submodules",
+          "--refmap=",
+          "--stdin",
+          "--",
+          url,
+        ],
+        undefined,
+        branches.map(([, ref]) => ref).join("\n") + "\n",
+      );
+    } catch {
+      // Missing objects only widen the scan. Keep every tip we already verified.
+      console.error("leak-check: couldn't fetch missing branches, checking against the known tips");
+    }
+    known = inspect();
+  }
+  return known.filter((row) => row.endsWith(" commit")).map((row) => row.split(" ")[0]);
 }
 
 // Hits on who wrote or committed: a name like any other text, and any address not
@@ -527,8 +569,9 @@ const MEDIA =
   /\.(?:png|apng|jpe?g|gif|webp|avif|heic|heif|svgz?|ico|icns|bmp|tiff?|mp4|webm|mov|m4v|mkv|avi|mpeg|mpg|wmv|ogv)$/i;
 // Scans who made each listed commit, its message, the path of each file it adds
 // or changes, and the lines its diff adds.
-export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
-  const shas = git(["rev-list", ...revArgs], cwd)
+export function scanCommits(revArgs, matchers = [], cwd = process.cwd(), exclude = []) {
+  // A busy destination can have more tips than fit on a Windows command line.
+  const shas = git(["rev-list", ...revArgs, "--stdin"], cwd, exclude.map((id) => `^${id}\n`).join(""))
     .split("\n")
     .filter(Boolean);
   const hits = [];
@@ -680,12 +723,23 @@ function main(argv) {
       }
       return copyNote(argv[1], matchers, denylistNote);
     }
-    if (argv[0] === "commits") {
+    if (argv[0] === "commits" || argv[0] === "outgoing") {
       if (argv.length < 2) {
         process.stderr.write("usage: leak-check commits <rev-list arguments>\n");
         return 2;
       }
-      const result = scanCommits(argv.slice(1), matchers);
+      let exclude = [];
+      if (argv[0] === "outgoing") {
+        try {
+          exclude = destinationTips(argv[2]);
+        } catch {
+          console.error(
+            "leak-check: couldn't ask the push destination which commits it has, check the network or sign-in",
+          );
+          return 2;
+        }
+      }
+      const result = scanCommits(argv[0] === "outgoing" ? [argv[1]] : argv.slice(1), matchers, process.cwd(), exclude);
       for (const [file, short] of result.media) console.log(`leak-check: media ${short} ${safeSource(file, matchers)}`);
       hits = result.hits;
       scanned = `${result.commits} commits`;

@@ -6,7 +6,6 @@
 # without node, nothing is pushed.
 # The installer links this file into the repo's hooks folder; its test is
 # pre-push.test.sh.
-remote="$1"
 url="$2"
 # Only the public repo on github.com, in any case and with or without a port,
 # like ssh.github.com:443, or through an SSH host alias with no dot, like
@@ -21,17 +20,37 @@ shopt -u nocasematch
 [ -n "$public" ] || exit 0
 
 root="$(git rev-parse --show-toplevel)" || exit 1
-checker="$root/bin/leak-check.mjs"
+# The shared hook can be newer than the worktree that is pushing.
+checker=$(node -p 'require("path").resolve(require("fs").realpathSync(process.argv[1]), "../../../bin/leak-check.mjs")' "$0" 2>/dev/null)
+[ -f "$checker" ] || checker="$root/bin/leak-check.mjs"
 if ! command -v node >/dev/null 2>&1 || [ ! -f "$checker" ]; then
-  printf 'pre-push: node or %s is missing, so the leak check could not run and the push is stopped.\n' "$checker" >&2
+  printf 'pre-push: node or bin/leak-check.mjs is missing, so the push is stopped.\n' >&2
   exit 1
 fi
 
+check() {
+  local what=$1 out code
+  shift
+  out=$(node "$checker" "$@" 2>&1)
+  code=$?
+  case "$code:$out" in
+    0:*) if grep -q '^leak-check: clean (' <<<"$out"; then printf '%s\n' "$out" >&2; return 0; fi ;;
+    1:*) if grep -Eq '^leak-check: [0-9]+ hits? in ' <<<"$out"; then
+           printf '%s\n' "$out" >&2
+           echo "pre-push: reword or drop the flagged $what before pushing." >&2
+           return 1
+         fi ;;
+    2:leak-check:*) printf '%s\n' "$out" >&2; return 1 ;;
+  esac
+  echo "pre-push: the leak checker crashed or gave no verdict. The push is stopped." >&2
+  return 1
+}
 status=0
 while read -r _local_ref local_sha remote_ref remote_sha; do
   # A deleted ref sends no commits.
   [ -z "${local_sha//0/}" ] && continue
   # The branch or tag's own name, and who made a tag and what it says, go along too.
+  case "$remote_ref" in refs/tags/*) what="tag name or annotation" ;; *) what="branch name" ;; esac
   {
     printf '%s\n' "$remote_ref"
     # A tag can be of another tag, which goes along as well.
@@ -40,18 +59,13 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
       git cat-file tag "$at"
       at="$(git cat-file tag "$at" | sed -n '1s/^object //p')"
     done
-  } | node "$checker" >&2 || status=1
+  } | check "$what" || { status=1; continue; }
   if [ -z "${remote_sha//0/}" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    # A new branch, or a remote tip this clone doesn't have: everything not
-    # already on that remote.
-    set -- "$local_sha" --not "--remotes=$remote"
+    # A new branch, or a remote tip this clone doesn't have.
+    set -- outgoing "$local_sha" "$url"
   else
-    set -- "$remote_sha..$local_sha"
+    set -- commits "$remote_sha..$local_sha"
   fi
-  node "$checker" commits "$@" >&2 || status=1
+  check "commit content" "$@" </dev/null || status=1
 done
-
-if [ "$status" != 0 ]; then
-  printf 'pre-push: reword or drop what leak-check found before pushing. A public host it flags wrongly goes on PUBLIC_HOSTS in bin/leak-check.mjs, with its reason.\n' >&2
-fi
 exit "$status"

@@ -32,6 +32,36 @@ cmd="$tmp/stopped" expect 3 'NO RESULT: *' "a silent stop cannot mean success"
 cd "$tmp" || exit 1
 
 # Pushes that don't land, or can't be confirmed.
+for mode in empty partial crash; do
+  ci_passes
+  git remote set-url origin git@github.com:tommyxchow/dotfiles.git
+  case "$mode" in
+    empty) : >"$tmp/leak-check.mjs" ;;
+    partial) echo 'if (!process.argv[2]) console.log("leak-check: clean (stdin)")' >"$tmp/leak-check.mjs" ;;
+    crash) echo 'throw Error("checker broke")' >"$tmp/leak-check.mjs" ;;
+  esac
+  FAKE_REPO=github.com/tommyxchow/dotfiles expect 2 'NOT PUSHED: *leak check*' "$mode checker stops a public push"
+  case "$out" in *crashed*|*"no verdict"*) ;; *) fail "no explanation for a checker without a verdict" ;; esac
+  remote_at main "$(git rev-parse HEAD~)"; never_asked_gh
+done
+
+ci_passes
+git remote set-url origin git@github.com:tommyxchow/dotfiles.git
+mkdir bin
+echo 'if (process.argv[2] === "outgoing") process.exit(2)' >bin/leak-check.mjs
+cp "$(dirname "$real")/leak-check.mjs" "$tmp/"
+FAKE_REPO=github.com/tommyxchow/dotfiles expect 0 'GREEN:*' "a push from an older checkout uses the installed checker"
+remote_at main "$(git rev-parse HEAD)"
+
+fresh
+git remote set-url origin git@github.com:tommyxchow/dotfiles.git
+mkdir bin
+cp "$(dirname "$real")/leak-check.mjs" bin/
+echo Quuxcorp >"$tmp/denylist"
+echo Quuxcorp >>README.md; git commit -q -am notes
+LEAK_CHECK_DENYLIST="$tmp/denylist" expect 2 'NOT PUSHED: *leak check*' "even without a hook, private commits stay here"
+remote_at main "$(git rev-parse HEAD~2)"; never_asked_gh
+
 fresh
 printf '#!/bin/sh\necho "leak found" >&2\nexit 1\n' >.git/hooks/pre-push; chmod +x .git/hooks/pre-push
 expect 2 'NOT PUSHED: *refused*' "a pre-push hook that stops the push"

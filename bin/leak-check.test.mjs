@@ -162,6 +162,70 @@ function repo() {
   return { dir, git };
 }
 
+function withDestination() {
+  const { dir, git } = repo();
+  const remote = tempFolder("leak-destination-");
+  // A clone doesn't inherit the source repo's local author settings.
+  git("clone", "-q", "--no-local", "-c", "user.name=test", "-c", "user.email=test@example.com", dir, remote);
+  return { dir, git, remote };
+}
+
+test("an unfamiliar destination tip brings in history without changing refs or FETCH_HEAD", () => {
+  const { dir, git, remote } = withDestination();
+  git("-C", remote, "commit", "-qm", "elsewhere", "--allow-empty");
+  git("-C", remote, "tag", "remote-only");
+  git("commit", "-qm", "mine", "--allow-empty");
+  git("remote", "add", "origin", remote);
+  const before = git("show-ref");
+  const fetchHead = join(dir, ".git", "FETCH_HEAD");
+  writeFileSync(fetchHead, "keep me");
+  const result = spawnSync(process.execPath, [script, "outgoing", "HEAD"], { cwd: dir, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /clean \(1 commits/);
+  assert.equal(git("show-ref"), before);
+  assert.equal(readFileSync(fetchHead, "utf8"), "keep me");
+});
+
+test("a failed fetch keeps known exclusions and scans everything else", () => {
+  const { dir, git, remote } = withDestination();
+  git("-C", remote, "branch", "known");
+  git("-C", remote, "commit", "-qm", "unknown", "--allow-empty");
+  git("commit", "-qm", "mine", "--allow-empty");
+  // Only fetch reads this setting. ls-remote and the local object checks still work.
+  git("config", "fetch.showForcedUpdates", "invalid");
+  const scan = () => spawnSync(process.execPath, [script, "outgoing", "HEAD", remote], { cwd: dir, encoding: "utf8" });
+  const result = scan();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /couldn't fetch missing branches/);
+  assert.match(result.stdout, /clean \(1 commits/);
+  git("commit", "-qm", "see " + ["QFP", 4821].join("-"), "--allow-empty");
+  assert.equal(scan().status, 1);
+});
+
+test("a destination with 900 branches fits even on Windows", () => {
+  const { dir, git } = repo();
+  const remote = tempFolder("leak-many-");
+  git("clone", "-q", "--bare", dir, remote);
+  const base = git("rev-parse", "HEAD").trim();
+  const updates = Array.from({ length: 900 }, (_, i) => `create refs/heads/topic-${i} ${base}\n`).join("");
+  execFileSync("git", ["update-ref", "--stdin"], { cwd: remote, input: updates });
+  git("commit", "-qm", "mine", "--allow-empty");
+  const result = spawnSync(process.execPath, [script, "outgoing", "HEAD", remote], { cwd: dir, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /clean \(1 commits/);
+});
+
+test("an unreachable push destination gives a remedy without its address", () => {
+  const { dir } = repo();
+  const result = spawnSync(process.execPath, [script, "outgoing", "HEAD", join(dir, "unknown-mirror")], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /couldn't ask the push destination which commits it has, check the network or sign-in/);
+  assert.doesNotMatch(result.stderr, /unknown-mirror/);
+});
+
 test("commits mode reports a leak in a message and in an added line, with sha and file line", () => {
   const { dir, git } = repo();
   writeFileSync(join(dir, "README.md"), "base\nclone https://github.quillfeather-corp.com/x\n");

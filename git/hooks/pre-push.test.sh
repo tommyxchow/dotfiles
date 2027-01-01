@@ -61,6 +61,11 @@ expect stopped "a clean commit made under a work email is stopped"
 
 fresh github.com/tommyxchow/dotfiles.git
 git switch -q -c topic; echo ok >> README.md; git commit -q -am "fix: follow QFP-4821"
+git remote add work "$tmp/work.git"
+git init -q --bare "$tmp/work.git"
+git push -q work topic || exit 1
+# origin used to fetch from that fork too. Its old tracking ref is still here.
+git update-ref refs/remotes/origin/old-work HEAD
 if git push -q origin topic 2>/dev/null; then echo "FAIL  a new branch with a leak: push landed, expected stopped"; failed=1; fi
 
 fresh git.qfcorp.net/tommyxchow/dotfiles.git
@@ -102,6 +107,36 @@ git tag -a v1-again -m "clean outside" v1 2>/dev/null; git update-ref -d refs/ta
 if git push -q origin v1-again 2>/dev/null; then echo "FAIL  a tag of a tag whose message has a ticket landed"; failed=1; fi
 git tag -d v1-again >/dev/null; git tag -a v2 -m "the second one"
 git push -q origin v2 2>/dev/null || { echo "FAIL  a clean tag is stopped"; failed=1; }
+
+fresh github.com/tommyxchow/dotfiles.git
+echo 'if (process.argv[2] === "outgoing") process.exit(2)' >bin/leak-check.mjs
+git add bin/leak-check.mjs && git commit -qm "old checkout"
+git worktree add -q -b older "$tmp/older" HEAD || exit 1
+git -C "$tmp/older" -c core.hooksPath="$here" push -q origin older 2>/dev/null ||
+  { echo "FAIL  the installed hook uses the old worktree checker"; failed=1; }
+zero=0000000000000000000000000000000000000000
+out=$(bash "$hook" origin "$tmp/missing/github.com/tommyxchow/dotfiles.git" <<<"HEAD $(git rev-parse HEAD) refs/heads/older $zero" 2>&1)
+[ $? != 0 ] && grep -q 'network or sign-in' <<<"$out" && ! grep -q reword <<<"$out" ||
+  { echo "FAIL  an unavailable destination asks for a rewrite"; failed=1; }
+for kind in branch tag; do
+  ref=heads; [ "$kind" != tag ] || ref=tags
+  out=$(bash "$hook" origin "$(git remote get-url origin)" <<<"HEAD $(git rev-parse HEAD) refs/$ref/QFP-4821 $zero" 2>&1)
+  [ $? != 0 ] && grep -q "$kind name" <<<"$out" && grep -q reword <<<"$out" ||
+    { echo "FAIL  a refused $kind name needs an explanation"; failed=1; }
+done
+
+fresh github.com/tommyxchow/dotfiles.git
+echo more >>README.md; git commit -qam more
+for mode in empty partial crash; do
+  case "$mode" in
+    empty) : >bin/leak-check.mjs ;;
+    partial) echo 'if (!process.argv[2]) console.log("leak-check: clean (stdin)")' >bin/leak-check.mjs ;;
+    crash) echo 'throw Error("checker broke")' >bin/leak-check.mjs ;;
+  esac
+  out=$(git push -q origin HEAD:main 2>&1)
+  [ $? != 0 ] && grep -Eq 'crashed|no verdict' <<<"$out" && ! grep -q reword <<<"$out" ||
+    { echo "FAIL  $mode checker gave no verdict"; failed=1; }
+done
 
 fresh github.com/tommyxchow/dotfiles.git
 rm bin/leak-check.mjs; git commit -q -am "chore: drop the checker"

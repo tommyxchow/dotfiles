@@ -499,6 +499,17 @@ test("a session leaves its note on a branch of its own, and its checkout stays a
   assert.equal(git(server, "branch", "--format=%(refname:short)"), "cloud-notes");
 });
 
+test("an old notes branch from a different fetch remote is checked before it goes to the push destination", async () => {
+  const [{ folder, server }] = checkouts(1);
+  const destination = checkouts(1)[0].server;
+  git(folder, "commit", "--allow-empty", "-qm", ["qwert", "9876"].join("-").toUpperCase());
+  git(folder, "push", "origin", "HEAD:refs/heads/cloud-notes");
+  git(folder, "remote", "set-url", "--push", "origin", destination);
+  assert.equal((await notes(folder, ["me/lists", "plan", "Reads"])).code, 1);
+  assert.equal(git(destination, "branch"), "");
+  assert.ok(git(server, "branch"));
+});
+
 test("ordinary words get through, also on a branch the cloud named itself", async () => {
   const [{ folder }] = checkouts(1);
   for (const says of [

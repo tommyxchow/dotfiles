@@ -218,6 +218,27 @@ prior=
 if [ "$there" = 0 ]; then
   echo "origin/$branch already has $short, so there was nothing to push."
 else
+  # A checkout with its own hooks directory can lack our pre-push hook.
+  if [ "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" = github.com/tommyxchow/dotfiles ]; then
+    checker=$(node -p 'require("path").join(require("path").dirname(require("fs").realpathSync(process.argv[1])), "leak-check.mjs")' "$0" 2>/dev/null)
+    [ -f "$checker" ] || checker="$(git rev-parse --show-toplevel)/bin/leak-check.mjs"
+    check_push() {
+      local what=$1 out code
+      shift
+      out=$(node "$checker" "$@" 2>&1)
+      code=$?
+      case "$code:$out" in
+        0:*) if grep -q '^leak-check: clean (' <<<"$out"; then printf '%s\n' "$out"; return 0; fi ;;
+        1:*|2:leak-check:*) if grep -Eq '^leak-check: ([0-9]+ hits? in |couldn.t )' <<<"$out"; then
+          printf '%s\n' "$out"
+          finish 2 "NOT PUSHED: the leak check stopped the $what, see above."
+        fi ;;
+      esac
+      finish 2 "NOT PUSHED: the leak checker crashed or gave no verdict."
+    }
+    check_push "branch name" <<<"refs/heads/$branch"
+    check_push "commits" outgoing "$sha" </dev/null
+  fi
   # Claude Code's push guard only reads commands typed as `git push`, so ask it
   # here about pushing the checked-out branch, which hq's workers may share.
   guard="$HOME/.claude/hooks/push-guard.sh"

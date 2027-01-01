@@ -74,7 +74,9 @@ set_up; photos kitchen
 check "$code $(cat "$GH/log" 2>/dev/null)" "1 " "a screen there isn't is never sent"
 echo edit > new; photos home
 check "$code $(cat "$GH/log" 2>/dev/null)" "1 " "nor are edits that aren't committed"
-git add new && git commit -qm "notes from Quuxcorp"; photos home
+git add new && git commit -qm "notes from Quuxcorp"
+git update-ref refs/remotes/origin/old-work HEAD
+photos home
 check "$code $(cat "$GH/log" 2>/dev/null) $(branches)" "1  main" "nor a commit the leak check stops"
 git reset -q --hard HEAD~1
 git remote set-url origin https://github.com/someone/dotfiles.git; set_up; photos home
