@@ -1,7 +1,7 @@
 // Run: node --test herdr-app/test/room.test.mjs
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { Room } from "./room.mjs";
@@ -219,6 +219,35 @@ test("a test by itself never asks whether I'm there, and one started by a suite 
   await its.done;
   assert.equal(pc.looks, 0);
   for (const one of [...suites, its]) one.leave();
+});
+
+test("one started by a suite never waits behind a suite that waits for that one's place", async () => {
+  const pc = computer(100 * GB);
+  pc.there = true;
+  const suites = [1, 2].map(() => pc.comes(0.1 * GB, { cores: 2 }));
+  await Promise.all(suites.map(({ done }) => done));
+  const next = pc.comes(0.1 * GB, { cores: 2 });
+  await looks();
+  assert.equal(next.isIn, false);
+  const its = pc.comes(0.1 * GB, { cores: 0 });
+  await looks();
+  assert.deepEqual([its.isIn, next.isIn], [true, false]);
+  for (const one of [its, ...suites]) one.leave();
+  await next.done;
+  next.leave();
+});
+
+test("no test fails where whether I'm there can't be told or kept", async () => {
+  const pc = computer(100 * GB),
+    first = pc.comes(0.1 * GB, { cores: 4 });
+  await first.done;
+  mkdirSync(join(pc.dir, "there.json")); // So nothing can be written there.
+  const second = pc.comes(0.1 * GB, { cores: 4 });
+  second.there = async () => {
+    throw new Error("no such file");
+  };
+  await second.done;
+  for (const one of [first, second]) one.leave();
 });
 
 test("a suite keeps its place until its program ends, though it says nothing", async () => {

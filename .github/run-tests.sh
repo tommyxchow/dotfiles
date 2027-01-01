@@ -115,9 +115,9 @@ one() {
   # Never a name that starts with a dot, like .claude's, which ls and * skip.
   local name=suite-${1//\//_} start end=passed
   takes_place "$1" # Before its time starts.
+  trap '[ -z "$place" ] || rm -f "$place"' EXIT # Each suite has a shell of its own here, and this one is over with it, also when it's stopped.
   start=$SECONDS
   limited "$SUITE_LIMIT" "$out/$name.hung" bash "$1" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
-  [ -z "$place" ] || rm -f "$place"
   : >"$out/$name.ran"
   {
     # What a passing suite wrote costs a session tokens and tells it nothing. GitHub folds it away, so there it stays. What it skipped still shows.

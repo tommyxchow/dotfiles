@@ -62,6 +62,13 @@ git add waits.test.mjs; git commit -qm waits
 out=$(WAITS=1 NODE_FILE_LIMIT=3 bash "$here/run-tests.sh" node) || fail "a file that waited for room has its whole time after that"
 out=$(NODE_FILE_LIMIT=3 bash "$here/run-tests.sh" node) && fail "one that didn't wait is stopped at its limit"
 
+# Ctrl+C gives its place back as well.
+rm -f pids; (unset TEST_PLACE; CI= exec bash long.sh) & caller=$!
+until [ -s pids ]; do sleep 0.2; done
+ls "$TEST_ROOM"/*.in >/dev/null 2>&1 || fail "a suite run by itself takes a place"
+kill -TERM "$caller"; wait "$caller" 2>/dev/null
+out=$(ls "$TEST_ROOM"); ! grep -q '\.in$' <<<"$out" || fail "one that's stopped leaves no place taken"
+
 # Sessions run one suite by itself more often than all of them, and 44 of them took no place then (2026-12-31).
 cd "$here/.." || exit 1
 without=$(git ls-files '*.test.sh' | while read -r each; do

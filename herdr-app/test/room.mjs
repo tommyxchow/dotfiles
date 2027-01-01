@@ -106,8 +106,11 @@ export class Room {
     } catch {}
     const age = now() - (known?.at ?? 0);
     if (age >= 0 && age < LOOK_THERE) return known.is;
-    const is = await this.there();
-    writeFileSync(file, JSON.stringify({ at: now(), is }));
+    // No test fails for this: where it can't be told, nobody waits.
+    const is = await this.there().catch(() => false);
+    try {
+      writeFileSync(file, JSON.stringify({ at: now(), is }));
+    } catch {}
     return is;
   }
   async fits() {
@@ -116,9 +119,10 @@ export class Room {
     const ahead = others.filter(({ isIn, name }) => !isIn && name < basename(this.file)),
       line = [...inside, ...ahead].map(({ name, isIn }) => name + isIn).join();
     if (line !== this.line) Object.assign(this, { line, still: performance.now() });
-    this.isFirst = !ahead.length;
+    // One that a suite started isn't in line: who's ahead may be waiting for that suite to end.
+    this.isFirst = !ahead.length || !this.cores;
     if (!line) return true;
-    if (ahead.length) return false;
+    if (!this.isFirst) return false;
     const busy = inside.reduce((sum, { cores = 1 }) => sum + cores, 0);
     this.why = "I'm at this computer, and a few tests run already";
     if (this.cores && inside.length && busy + this.cores > this.most && (await this.isBusy())) return false;

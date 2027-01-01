@@ -92,8 +92,7 @@ if [ "$1" = watch ] && [ -z "$RUNAWAY_WATCHED" ]; then
   export RUNAWAY_WATCHED=1
   shift
   takes_place "${0##*/}"
+  trap '[ -z "$place" ] || rm -f "$place"' EXIT # Also when it's stopped, where `limited` exits by itself.
   limited 86400 "${TMPDIR:-/tmp}/suite-$$.hung" bash "$0" "$@"
-  code=$?
-  [ -z "$place" ] || rm -f "$place"
-  exit "$code"
+  exit
 fi
