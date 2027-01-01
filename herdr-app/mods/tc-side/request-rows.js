@@ -34,13 +34,12 @@ import { pasted, stepList } from "./shared/request-parts.js";
 import { pretty } from "./shared/pretty.js";
 import { linkLabels } from "./shared/request-links.js";
 import { tipOn } from "./shared/tip.js";
-import { GAP, LINE_PX } from "./parts.js";
+import { GAP, LINE_PX, ROW_PAD } from "./parts.js";
 import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 
 const CIRCLE = "mods/tc-side/circle.svg";
 // The button at a closed row's end, a little less tall than one under the words, as a question's Send is there.
 const END_PX = 20,
-  END_UNDER = 6,
   COPIED = "Copied";
 export const requestKey = ({ id }) => `request ${id}`;
 
@@ -166,7 +165,7 @@ function body(inbox, t, ask, presses, open) {
       .id(`${name}-inside`)
       .pl(8 + inbox.lead + 6)
       .pr(8)
-      .pt(6)
+      .pt(ROW_PAD)
       .pb(16) // Or the list's end fades the box's bottom edge.
       .children(ask.missed ? [div().line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(MISSED))] : [])
       .children(
@@ -297,8 +296,8 @@ export function requestRow(
     const row = h_flex()
       .id(`${name}-row`)
       .px(8)
-      .pt(6)
-      .pb(open ? 4 : END_UNDER)
+      .pt(ROW_PAD)
+      .pb(open ? 4 : ROW_PAD)
       .gap(6)
       .items_start()
       .rounded(lookOf(t).corner)

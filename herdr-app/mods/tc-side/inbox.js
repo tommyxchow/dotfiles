@@ -59,6 +59,9 @@ import {
   sayOf,
   userHome,
   headRoom,
+  LINES_GAP,
+  ROW_PAD,
+  TWO_LINES,
 } from "./parts.js";
 import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 import { foldedSays } from "./shared/folded-says.js";
@@ -306,13 +309,8 @@ const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there
 // How far past the words' end a heading's last button goes, of the 8 its highlight does. With gaps the heading is in the middle of its sheet, so the
 // button ends where everything under it does. With none it's in the sidebar's own corner, and lies as evenly in it as it's round.
 const headPast = () => (apart() ? 0 : 8 - (ROW - SEND_PX) / 2);
-// A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one is a
-// little less tall and ends where they do. Every row of two lines is as tall, with a button in it or without (Tommy, 12/31), so the room at
-// a row's ends is one number and what the button takes past its line comes out of it.
-const UNDER = 4,
-  ROW_SEND_PX = 20,
-  ROW_PAD = 6;
-export const TWO_LINES = 2 * LINE_PX + UNDER + 2 * ROW_PAD;
+// The button in a question's second line is a little less tall than others, so it's clear of the ones over it and ends where they do.
+const ROW_SEND_PX = 20;
 // Whether a question of HQ's is something to do, like "Paste tonight's note", so there's nothing to say of it but that it's done. The board's reader
 // says so (`toDo` in asks.js). What waits in its own session isn't, and one that names a doc is dealt with there, where it can have choices.
 const isToDo = (ask) => Boolean(ask.toDo) && !(ask.options.length || ask.live || ask.path || ask.doc);
@@ -327,7 +325,7 @@ const LETTER_PX = ICON;
 // How far a choice's fill reaches past the words of the card it's on.
 const CARD_REACH = 8;
 // How tall a pick's row is from the line its ring is in, and the line of several (pick-rows.js).
-const PICK_PX = 2 * LINE_PX + UNDER + ROW_PAD,
+const PICK_PX = 2 * LINE_PX + LINES_GAP + ROW_PAD,
   SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
 // Over an answer that's still on its way, whose button would read as the last question's.
 const APART = 6;
@@ -2193,7 +2191,7 @@ export class Inbox {
                   )
                   .children(
                     waiting.bars("inbox-loading", () =>
-                      rowBars(t, { pad: 0, left: 16, gap: GAP, rows: 2, tall: LINE_PX + UNDER }),
+                      rowBars(t, { pad: 0, left: 16, gap: GAP, rows: 2, tall: LINE_PX + LINES_GAP }),
                     ),
                   ),
               )
@@ -3062,7 +3060,7 @@ export class Inbox {
     return div()
       .id(`cant-show-${ask?.id ?? key}`)
       .px(8)
-      .py(6)
+      .py(ROW_PAD)
       .text_color(t.muted)
       .child(`${ask?.id ? `Question ${ask.id}` : "Something"} couldn't be shown here. It still waits for you.`);
   }
@@ -3491,7 +3489,7 @@ export class Inbox {
     const row = v_flex()
       .id(`decided-${key}`)
       .px(8)
-      .py(6)
+      .py(ROW_PAD)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, `decided-${key}`))
@@ -3509,7 +3507,7 @@ export class Inbox {
       )
       .child(
         h_flex()
-          .mb(UNDER)
+          .mb(LINES_GAP)
           .gap(6)
           .items_start()
           .child(
@@ -3794,7 +3792,7 @@ export class Inbox {
     const row = h_flex()
       .id(`stopped-${address}`)
       .px(8)
-      .py(6)
+      .py(ROW_PAD)
       .gap(6)
       .flex_none()
       .items_start()
@@ -3848,7 +3846,7 @@ export class Inbox {
               : line(opening ?? says ?? "Needs you")
             )
               .id(`stopped-says-${address}`)
-              .mt(UNDER)
+              .mt(LINES_GAP)
               .text_color(t.muted),
           ),
       );
@@ -3977,7 +3975,7 @@ export class Inbox {
         );
     return h_flex()
       .id(`says-${id}`)
-      .mt(UNDER)
+      .mt(LINES_GAP)
       .h(LINE_PX)
       .line_height(`${LINE_PX}px`)
       .text_color(color)
@@ -4104,7 +4102,7 @@ export class Inbox {
       const row = h_flex()
         .id(`question-row-${name}`)
         .px(8)
-        .pt(6)
+        .pt(ROW_PAD)
         .pb(open ? 4 : ROW_PAD)
         .gap(6)
         .items_start()

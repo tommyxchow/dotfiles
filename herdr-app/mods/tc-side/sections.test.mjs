@@ -10849,6 +10849,9 @@ test("Reads stays as you left it, opens a doc, and isn't there while something w
   const pictures = (at) =>
     findAll(row(`read-${READS[at].path}`), (el) => el.kind === "svg" && /image\.svg$/.test(el.arg)).length;
   assert.match(text(row(`read-${READS[0].path}`)), /4 min readOne page wins\.$/);
+  // As tall as the Inbox's other rows of two lines.
+  const [why] = findAll(row(`read-${READS[0].path}`), (el) => text(el) === "One page wins." && style(el, "mt"));
+  assert.deepEqual([style(why, "mt"), style(row(`read-${READS[0].path}`), "py")], [4, 6]);
   assert.deepEqual([pictures(0), pictures(1)], [1, 0]);
   click(row(`read-${READS[0].path}`), cx);
   assert.deepEqual(host.ran.at(-1)[0], `tc-docs.read-worth=${READS[0].path}`);

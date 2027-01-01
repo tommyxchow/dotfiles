@@ -7,7 +7,19 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { GAP, HEADING_BOTTOM, LINE_PX, SECTION_END, heading, line, rowsEnd, underRows } from "./parts.js";
+import {
+  GAP,
+  HEADING_BOTTOM,
+  LINE_PX,
+  LINES_GAP,
+  ROW_PAD,
+  SECTION_END,
+  TWO_LINES,
+  heading,
+  line,
+  rowsEnd,
+  underRows,
+} from "./parts.js";
 import { firstIcon } from "./shared/ink.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
@@ -30,7 +42,6 @@ const TITLE = "Reads",
   UNDER = SECTION_END; // Under its last row, or its heading alone, as under the Inbox's other parts.
 export const READS_FOLD = "reads";
 
-const LINES = 2; // A row's: its title with how long it takes, and why it's worth it.
 const lengthOf = ({ minutes, pictures }) =>
   `${minutes} min read${pictures ? ` with ${pictures > 1 ? "images" : "an image"}` : ""}`;
 
@@ -177,23 +188,23 @@ export class ReadsRow {
       inbox.cards.reset();
       cx.notify();
     };
-    const el = h_flex().id(id).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).child(lead);
+    const el = h_flex().id(id).px(8).py(ROW_PAD).gap(6).flex_none().items_start().rounded(lookOf(t).corner).child(lead);
     // One box round either, since its height is known by the id of the box that's measured.
     const lay = (el) => inbox.lay(id, div().id(`${id}-row`).flex_none().child(el));
     // As tall as it was, so the other one stays where it is.
     if (gone)
       return lay(
         el
-          .h(LINES * LINE_PX + 12)
+          .h(TWO_LINES)
           .text_color(faint)
           .child(
             v_flex()
               .flex_1()
               .min_w(0)
               .child(nameWeight(line(title)))
-              .child(line("Won't show here again")),
+              .child(line("Won't show here again").mt(LINES_GAP)),
           )
-          .child(textButton(`${id}-undo`, "Undo", t, (cx) => wave(false, cx)).my((LINES * LINE_PX - ROW) / 2)),
+          .child(textButton(`${id}-undo`, "Undo", t, (cx) => wave(false, cx)).my((TWO_LINES - 2 * ROW_PAD - ROW) / 2)),
       );
     const row = el
       .cursor_pointer()
@@ -223,7 +234,7 @@ export class ReadsRow {
                 }),
               ),
           )
-          .child(line(says).text_color(t.muted)),
+          .child(line(says).mt(LINES_GAP).text_color(t.muted)),
       );
     const card = () => {
       const owner = inbox.owner(path);

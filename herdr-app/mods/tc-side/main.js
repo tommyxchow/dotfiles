@@ -69,7 +69,7 @@ import { SHOWS, shownPages } from "./shared/pages.js";
 import { PROJECTS } from "./shared/projects.js";
 import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
-import { Inbox, TWO_LINES } from "./inbox.js";
+import { Inbox } from "./inbox.js";
 import {
   GAP,
   INDENT_PX,
@@ -90,6 +90,7 @@ import {
   sized,
   headRoom,
   DOT_PX,
+  TWO_LINES,
 } from "./parts.js";
 import { foldedSays } from "./shared/folded-says.js";
 import { AGENTS, Rail } from "./rail.js";

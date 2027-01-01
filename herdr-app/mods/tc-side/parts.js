@@ -5,6 +5,11 @@ import { fewOf } from "./shared/format.js";
 import { ICON_GAP, firstIcon, inkFirst } from "./shared/ink.js";
 import { GAP, INDENT_PX, LINE_PX, iconFirst, line } from "./shared/row.js";
 export { GAP, INDENT_PX, LINE_PX, iconFirst, line };
+// Every row of two lines in the Inbox is as tall, with a button in it or without (Tommy, 12/31): this far between its lines, and this much at
+// either end, out of which comes what a button takes past its line.
+export const LINES_GAP = 4,
+  ROW_PAD = 6,
+  TWO_LINES = 2 * LINE_PX + LINES_GAP + 2 * ROW_PAD;
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines, settings } from "herdr";
