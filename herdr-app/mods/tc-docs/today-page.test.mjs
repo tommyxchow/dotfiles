@@ -28,7 +28,7 @@ const { dress } = await loadMod("../shared/look.js");
 let opened = 0;
 async function open({ files = FILES, terminals = [], days = DAYS } = {}) {
   const asked = [],
-    at = Date.now() - 1000 * ++opened; // A file as old as it was before isn't read again.
+    at = Date.now() - 60_000 * ++opened; // A minute apart: a file from the same second as the last one isn't read again, and opening a page takes a while.
   host.reset({
     appHome: tempFolder("docs-today-"),
     window: { platform: "windows", visible: true },
