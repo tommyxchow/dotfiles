@@ -46,7 +46,8 @@ Node tests and shell suites that cover the changed files on GitHub's free
 computers. A change under `.claude/hooks` also runs all hook tests on one
 Windows runner there, even for a Windows-only fix. A test file the push adds or
 edits runs on a Windows runner there too, and so do three quick tests that use a
-test helper it changes, as far as they fit in the time. Run it once per push, beside your own look. After a rebase without a conflict that brought in none of the files you changed, run only the test files you touched again and push: CI runs them all. It also fails when a JS
+test helper it changes, as far as they fit in the time. When more changed than fits in its time, it runs every test by itself and says so.
+Run it once per push, beside your own look. After a rebase without a conflict that brought in none of the files you changed, run only the test files you touched again and push: CI runs them all. It also fails when a JS
 file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
 the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
 leak check has read it. When it can't use GitHub, it stops and says why: run the

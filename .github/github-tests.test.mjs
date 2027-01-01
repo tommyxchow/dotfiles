@@ -300,6 +300,53 @@ test("a failing test fails it, with what its part said and no other", async (t) 
   assert.deepEqual([left(), seen.cancelled], ["main", 0]);
 });
 
+test("when more files changed than fit in the time, every Node test and then every shell suite runs instead", async (t) => {
+  const late = {
+      red: true,
+      said: [
+        "##[error]a.test.mjs didn't finish: the run was out of time, 1s after it started",
+        "##[error]b.test.mjs didn't start: the run was out of time",
+        "a.test.mjs died with exit code ~, signal 'SIGKILL'. The last it wrote:",
+        "2 shell suites and 9 Node test files cover what changed, and some failed, see above.",
+      ],
+    },
+    parts = [passed, late];
+  const { go, seen } = await setUp(t, {
+    parts,
+    during: ({ seen }) => {
+      if (seen.runs.at(-1).what === "node") parts[1] = passed;
+    },
+  });
+  const fine = await go();
+  assert.equal(fine.code, 0, fine.out);
+  assert.deepEqual(
+    seen.runs.map(({ what }) => what),
+    ["changed", "node", "shell"],
+  );
+  assert.match(
+    fine.out,
+    /more than fits in a run of what changed, so every Node test runs now, and then every shell suite/,
+  );
+  assert.doesNotMatch(fine.out, /out of time|SIGKILL|some failed/);
+
+  // A failure of its own beside it is one, and so is one in the runs after it.
+  parts[1] = { red: true, said: [...late.said, ...red.said] };
+  const broken = await go();
+  assert.deepEqual([broken.code, seen.runs.length], [1, 4], broken.out);
+  parts[1] = late;
+  const { go: again, seen: then } = await setUp(t, {
+    parts: [passed, late],
+    during: ({ seen }) => {
+      if (seen.runs.at(-1).what === "node") late.said = red.said;
+    },
+  });
+  assert.equal((await again()).code, 1);
+  assert.deepEqual(
+    then.runs.map(({ what }) => what),
+    ["changed", "node"],
+  );
+});
+
 test("nothing is sent with edits that aren't committed, or from another repo", async (t) => {
   const { mine, go, seen } = await setUp(t);
   writeFileSync(join(mine, "new"), "");

@@ -3,8 +3,9 @@
 // linux-tests.sh starts it, with what run-tests.sh takes: changed, or node or shell.
 //
 // It sends that one commit to a branch of its own under before-push/, starts before-push.yml on it, waits, prints what the
-// parts with a failing test said, and deletes the branch. The repo is public, so nothing is sent before the leak check
-// has read every commit in it, and never an edit that isn't committed.
+// parts with a failing test said, and deletes the branch. When `changed` is more than fits in its time, it runs node and
+// then shell. The repo is public, so nothing is sent before the leak check has read every commit in it, and never an edit that
+// isn't committed.
 //
 // Exit 0: every test passed. 1: one failed, or the leak check found something. 75: GitHub has no answer, and it says
 // why and how to run them on this computer by choice.
@@ -44,7 +45,16 @@ class NotOnGitHub extends Error {
   }
 }
 
-export async function githubTests(
+// A change to what nearly every test uses covers more files than `changed` has time for. Those cut off say nothing about the code, so
+// then every test runs, in the two runs that have the time.
+export async function githubTests(what, options = {}) {
+  const code = await oneRun(what, options);
+  if (code !== TOO_MANY) return code;
+  return (await oneRun("node", options)) || oneRun("shell", options);
+}
+const TOO_MANY = "too many";
+
+async function oneRun(
   what,
   { cwd = process.cwd(), api = "https://api.github.com", token = ghToken, say = console.log, limits = LIMITS } = {},
 ) {
@@ -193,6 +203,13 @@ export async function githubTests(
     // Refused, a pass still stands, but nobody would see what failed.
     const refused = failed.length && said.find((one) => one instanceof NotOnGitHub);
     if (refused) throw refused;
+    if (what === "changed" && failed.length && jobs.every((job, i) => !failed.includes(job) || cutOff(job, said[i]))) {
+      if (broken.length) throw new NotOnGitHub(`GitHub didn't finish ${broken.map((job) => job.name).join(" and ")}`);
+      say(
+        `github-tests: ${short} touches more than fits in a run of what changed, so every Node test runs now, and then every shell suite.`,
+      );
+      return TOO_MANY;
+    }
     for (const [i, job] of jobs.entries())
       if (failed.includes(job)) say(said[i] ?? `github-tests: what ${job.name} said couldn't be read: ${job.html_url}`);
     const took = `in ${Math.round((Date.now() - began) / SECOND)}s`,
@@ -298,6 +315,14 @@ async function finished(ask, id, limits, began, windows) {
       throw new NotOnGitHub(`GitHub had no computer free in ${wait / SECOND}s`);
     if (now - began > limits.all) throw new NotOnGitHub(`GitHub wasn't done in ${limits.all / 60 / SECOND} minutes`);
   }
+}
+
+// Whether the time is all that failed a Linux part. A Node test that failed beside it fails again in the run of them all.
+function cutOff(job, said) {
+  const errors = typeof said === "string" ? said.split("\n").filter((line) => line.startsWith("::error::")) : [];
+  return (
+    job.name.includes("/") && errors.length > 0 && errors.every((line) => line.includes("the run was out of time"))
+  );
 }
 
 const COVER = /^(\d+) shell suites and (\d+) Node test files cover what changed/m;
