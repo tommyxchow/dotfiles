@@ -1420,6 +1420,7 @@ export default class SheetSide extends View {
       hills = this.agents.hillsAt(t, form && !isShut ? form : hillsGo ? this.sections.wasHills : null, width);
     Object.assign(this.sections, {
       hillsHigh: hillsHigh,
+      waitingTall: folded ? null : this.agents.waitingTall,
       airIn: (whole) => Math.max(0, airIn(whole) - leastAir(windowTall())),
       skyIn: (form, whole, free) =>
         form === "hills" ? skyTall({ hills: hillsHigh(form), horizon: HORIZON, free, whole, wide: width }) : null,
