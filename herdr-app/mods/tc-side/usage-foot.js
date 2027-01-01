@@ -123,7 +123,7 @@ const PAD = (ROW - RING) / 2;
 const BESIDE = 5,
   SPACE = 4,
   APART_BY = 16,
-  END = 10,
+  END = 6, // Looks as wide as PAD does before a round ring, where 10 looked lopsided (Tommy, 12/29).
   GAP = APART_BY - PAD - END, // Between two highlights, so the rings stand that far apart.
   percentPx = () => figuresPx("88%", TEXT);
 const RINGS = 0,

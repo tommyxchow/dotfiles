@@ -7,6 +7,7 @@ import { isTwice, shortButton } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
 import { figures } from "./figures.js";
 import { count } from "./format.js";
+import { textPx } from "./lines.js";
 import { inkFirst } from "./ink.js";
 import { ICON, TEXT, lookOf, textStyle } from "./look.js";
 import { foldArrow, lights, swap } from "./motion.js";
@@ -108,7 +109,14 @@ function workMark(t, id, pick, isDrawn) {
 
 // Where there's room for both on one line, your pick has a column of its own, so all of them start at one place down the list.
 const BESIDE_GAP = 24,
-  besidePx = (room) => Math.round(room * 0.4);
+  BESIDE_LEAST = 60,
+  saysOf = (pick) => pick.came || pick.words;
+// As wide as the longest of `picks` needs and two fifths of the `room` at most, so short ones leave the questions their room and no white at the end.
+export const besideOf = (picks, room, size = TEXT) =>
+  Math.min(
+    Math.round(room * 0.4),
+    Math.max(BESIDE_LEAST, ...picks.map((pick) => Math.ceil(textPx(saysOf(pick) ?? "", size) * 1.05))),
+  );
 // What you read on resting there: how the work stands and what a press does. A question or a pick that's cut says the rest of itself.
 function restSays(pick) {
   const [title, ...under] = [
@@ -122,11 +130,11 @@ function restSays(pick) {
 // The question, and one quiet line under it: your pick, or once it's over what came of it. The mark says that it's being worked on, and the rest
 // is on resting there: "You picked", the pick, a dot and the news on one line in three colors were "a lot going on" (Tommy, 12/27).
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
-// have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
+// have, `size` and `high` their lines, `px` what's beside it, `beside` how wide the column of the picks is where they have one (besideOf), and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
 export function pickRow(
   t,
   pick,
-  { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, pad = 6, beside = false, over = [] },
+  { lead, inset = 0, gap = 6, room, size = TEXT, high, px = 8, pad = 6, beside = 0, over = [] },
   presses,
 ) {
   const name = `pick-${pick.row}`;
@@ -135,7 +143,7 @@ export function pickRow(
     .id(name)
     .px(px)
     .py(pad)
-    .when(beside, (el) => el.h(high + 2 * pad))
+    .when(beside > 0, (el) => el.h(high + 2 * pad))
     .gap(gap)
     .flex_none()
     .items_start()
@@ -166,7 +174,7 @@ export function pickRow(
         .min_w(0)
         .child(
           h_flex()
-            .when(beside, (el) => el.flex_1().min_w(0))
+            .when(beside > 0, (el) => el.flex_1().min_w(0))
             .gap(8)
             .items_center()
             .child(
@@ -192,10 +200,10 @@ export function pickRow(
             ),
         )
         .child(
-          line(pick.came || pick.words)
+          line(saysOf(pick))
             .id(`${name}-words`)
-            .map(tipOn(t, `${name}-words`, pick.came || pick.words, { cut: size }))
-            .map((el) => (beside ? el.w(besidePx(room)).flex_none() : el.mt(4))),
+            .map(tipOn(t, `${name}-words`, saysOf(pick), { cut: size }))
+            .map((el) => (beside ? el.w(beside).flex_none() : el.mt(4))),
         ),
     );
 }

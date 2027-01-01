@@ -151,8 +151,8 @@ export function finished({ ended, team, jobs, cloud, terminalNames, crew, runnin
     return section(
       "finished",
       pressable(t, FOLD, h_flex().items_center().gap(6), toggle)
-        .child(heading(t, "finished", "Finished today", done.length))
-        .child(foldArrow(t, FOLD, fold.open)),
+        .child(foldArrow(t, FOLD, fold.open))
+        .child(heading(t, "finished", "Finished today", done.length)),
       ...t.motion.folded(FOLD, fold.open, () => [
         rows(
           LINE_PAD,

@@ -645,7 +645,7 @@ test("Today pairs both hourly counts, including zero, with the colors of the cha
     colors,
   );
   hour = 10;
-  assert.match(text(card().top), /0 live.*0 decided/);
+  assert.equal(card(), null, "nothing but zeros is no card");
   hour = 12;
   assert.match(text(card().top), /0 live.*1 decided/);
 });
@@ -8650,6 +8650,27 @@ test("closing a line of picks takes them away at once, and one that's done waits
   assert.ok(own.picksOpen.size);
   page.click("picks-on");
   assert.deepEqual(settles(), []);
+});
+
+test("the column of the picks goes by those in sight, and stays as it is under the pointer", async () => {
+  const pick = (row, words, turns) => ({
+      ...{ row, title: `Question ${row}`, words, turns, says: "" },
+      state: turns ? "working" : "done",
+    }),
+    long = "The reader, with the list beside it and its words in two columns",
+    picks = [pick("1", long, true), pick("2", long, true), pick("3", long, true), pick("4", "Yes", false)],
+    page = await mod({ ...shared({ ...CLEAR, picks }, work()), window: { active: true } }),
+    { rest } = page.docs.home,
+    wide = () => style(page.at("pick-4-words"), "w");
+  const short = wide();
+  assert.ok(short < 100, `${short}, with the long ones under a closed line`);
+  page.click("picks-on");
+  const open = wide();
+  assert.ok(open > short, "and wider once they're there");
+  rest.here.add("lists");
+  page.at("section-needs");
+  host.state.shared[NEEDS] = { ...host.state.shared[NEEDS], picks: picks.map((one) => ({ ...one, words: "Yes" })) };
+  assert.equal(wide(), open, "nothing moves under the pointer");
 });
 
 test("as a minute turns Home's times move on in their turn, as for news, so its parts don't all draw in one frame", async () => {

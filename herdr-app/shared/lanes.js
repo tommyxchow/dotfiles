@@ -1,15 +1,15 @@
 // A lane is the part of life a thing is for, the level over a project. It comes by itself from the project a thing is in (projects.js),
 // so nobody files anything. This calls nothing of Herdr's, since bin/activity.mjs reads it too.
 //
-// To tune it, change LANES: their names, in the order the pages have them, and the projects of each, by the folder of the repo's main
+// To tune it, change LANES: their names, in the order the pages have them, what one holds in a few words (`says`) where its name doesn't tell, and the projects of each, by the folder of the repo's main
 // checkout. A project that's in no list is in `rest`, and what has no project is in `none`. What a computer keeps to itself, like the projects
 // of a job, goes in LANES_FILE there, as { "Work": ["billing"] }, which `activity lane <project> <lane>` writes. That one wins.
 
 export const LANES = [
-  { name: "Setup", projects: ["dotfiles"] },
+  { name: "Setup", projects: ["dotfiles"], says: "Your own tools" },
   { name: "Projects", projects: [], rest: true },
   { name: "Work", projects: [] },
-  { name: "Everyday", projects: [], none: true },
+  { name: "Everyday", projects: [], none: true, says: "In no project" },
 ];
 export const LANES_FILE = "lanes.json"; // Beside the activity log's days, so it's watched and backed up with them.
 
@@ -18,6 +18,7 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase(),
 export const EVERYDAY = LANES.find(({ none }) => none).name;
 // A lane's name as it's written here, from how anyone types it, or null for what is none.
 export const laneNamed = (words) => LANES.find(({ name }) => same(name, words))?.name ?? null;
+export const laneSays = (name) => LANES.find((lane) => lane.name === name)?.says ?? null;
 export const isLane = (name) => LANES.some((lane) => lane.name === name);
 
 // A computer's own file as it's written there, or null for text that isn't one, like a lane with no list.

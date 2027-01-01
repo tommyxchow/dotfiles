@@ -1646,7 +1646,7 @@ const ROWS = {
                   pickRow(
                     t,
                     { row, title, did: "picked", words, state, turns: state === "working", says: "", path: "/d.md" },
-                    { ...at, room: 820, beside: true },
+                    { ...at, room: 820, beside: 328 }, // As wide as a long one may be at most.
                     { doc: none, change: none },
                   ),
                 ),

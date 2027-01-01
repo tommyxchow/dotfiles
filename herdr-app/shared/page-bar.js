@@ -41,6 +41,7 @@ import { MENU_BUTTON_PX, Menu } from "./menu.js";
 import { HELD, Motion, NEXT, NO_FILL, isStill, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { menuTall, openMenu } from "./open-menu.js";
+import { laneSays } from "./lanes.js";
 import { isMany, lanes, only, showOnly } from "./projects.js";
 import { pinLetters, pinTile } from "./pin-tile.js";
 import { SERIFS, facesOf } from "./serifs.js";
@@ -582,7 +583,7 @@ export class PageBar {
       [
         { ...row("all", ALL, null), line: true },
         ...lanes().flatMap(({ name, inside }) => [
-          row(name, name, name),
+          { ...row(name, name, name), ...(laneSays(name) && { end: laneSays(name) }) },
           // A repo can be called "all" or have a lane's name.
           ...inside.map((one) => row(`repo-${one}`, div().pl(16).truncate().text_color(t.muted).child(one), one)),
         ]),

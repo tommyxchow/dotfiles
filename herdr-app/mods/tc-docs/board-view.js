@@ -739,7 +739,7 @@ function nearIn(board, one) {
 // About how wide a title is, by its letters alone.
 const pxOf = (title) => title.length * LEAD * 0.52;
 
-const SIDE_FADE = 28,
+const SIDE_FADE = 56, // At 28 it looked like an edge (Tommy, 12/29).
   TALLEST = 20_000; // Of a fade, which its own box cuts.
 // Fade only the part of a column clipped at the actual edge, including the page margins.
 function sideFades({ all, left, room, beyond }, strip) {

@@ -140,6 +140,8 @@ function hourCard(t, day, hour, now) {
   const isAhead = hour > new Date(now).getHours(),
     halves = HALVES.map((half) => ({ ...half, ...day[half.id][hour] }));
   if (isAhead && !day.isKnown) return null;
+  // Nothing under the pointer says as much as a card of zeros (Tommy, 12/29).
+  if (halves.every(({ had, usual }) => !(isAhead ? usual : had.length))) return null;
   const listed = halves.flatMap(({ id, had, hue: name }) => {
     const shown = had.length > CARD_ROWS + 1 ? had.slice(0, CARD_ROWS) : had;
     return [

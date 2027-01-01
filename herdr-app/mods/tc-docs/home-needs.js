@@ -13,7 +13,7 @@ import { actionButton, labelWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
 import { openDoc, openList } from "./shared/open-page.js";
-import { CHANGE, asGrouped, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
+import { CHANGE, asGrouped, besideOf, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { inPlace } from "./shared/cloud-row.js";
 import { outArrow } from "./shared/outward.js";
@@ -707,7 +707,6 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
       px: REACH,
       high: WORDS,
       pad: LINE_PAD,
-      beside: room >= 400,
       room: room - ASK_WORDS - 20,
       over: rings?.on.map(({ key }) => key),
     },
@@ -723,6 +722,18 @@ function picked(t, { needs, motion, asks: own, rest, rings }, cards, room, cx) {
       held: ({ many }) => (many ? 0 : rest.held()),
       all: true,
     });
+  // By those in sight, also one that's on its way out. It stays as it is under the pointer, unless a press there opened or closed some.
+  at.beside =
+    room >= 400
+      ? rest.keep(
+          "picks-beside",
+          besideOf(
+            rows.flatMap(({ item }) => item.pick ?? []),
+            at.room,
+          ),
+          `${room} ${[...own.picksOpen].join(" ")}`,
+        )
+      : 0;
   if (isHeld) rest.waits = true; // Drawn again once the pointer goes.
   const lay = rings?.lay("needs", t.motion) ?? ((_id, el) => el);
   if (!rows.length) return [];

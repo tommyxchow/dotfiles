@@ -10068,7 +10068,7 @@ test("the header has a switch over the lanes and their projects from two project
   row.projects.open = true;
   assert.deepEqual(
     findAll(draw(), (el) => /^project-(?:repo-)?[^-]+$/.test(el.elementId ?? "")).map(text),
-    ["All", "Setup", "Projects", "shop", "billing", "Everyday"],
+    ["All", "SetupYour own tools", "Projects", "shop", "billing", "EverydayIn no project"],
     "no lane with nothing in it, and Setup's one project isn't said twice",
   );
   for (const [pick, says] of [
