@@ -10,7 +10,7 @@ import { evenLines, textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
-import { TEXT_WIDTH, reading, sectioned } from "./shared/page.js";
+import { TEXT_WIDTH, sectioned } from "./shared/page.js";
 import { curly } from "./shared/quotes.js";
 import { readingRoom, readingSerif } from "./shared/reading-font.js";
 import { tipOn } from "./shared/tip.js";
@@ -67,8 +67,7 @@ export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { col
       .text_size(SAYS)
       .line_height(`${SAYS_LINE}px`)
       .text_color(mix(t.background, t.foreground, 0.86))
-      .map(reading)
-      .children(lines(curly(happened), SAYS, readingRoom(room)));
+      .children(lines(curly(happened), SAYS, room));
   const light = (one, i) => {
     const name = `${id}-${i}`,
       out = one.link && !one.story && isOut(one.link),

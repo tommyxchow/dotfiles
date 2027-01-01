@@ -771,14 +771,22 @@ test("what comes in while you read Today waits behind a count, and a press shows
   assert.equal(find(p.draw(), "front-new"), null);
 });
 
-test("Today's headlines are in the serif picked for docs", async () => {
-  const p = await openDay("workday"),
-    { titled } = await loadMod("../shared/page.js"),
-    { typeSize } = await loadMod("../shared/look.js"),
-    nameOf = (size) => titled(size)({ font_family: (name) => name }),
-    drawn = new Set(findAll(p.draw(), (el) => el.calls).map((el) => style(el, "font_family")));
-  assert.ok(drawn.has(nameOf(typeSize.title)), "the large ones");
-  assert.ok(drawn.has(nameOf(typeSize.heading)), "and the small ones");
+test("on Today only the headline and the line under it are in the serif picked for docs", async () => {
+  const p = await openFront(FRONT),
+    { setReadingFont } = await loadMod("../shared/reading-font.js"),
+    { uiFont } = await loadMod("../shared/interface-font.js"),
+    { monoFont } = await loadMod("../shared/code-font.js"),
+    own = [uiFont(), monoFont()];
+  setReadingFont({ font: "libron", serif: "literata" });
+  const inSerif = findAll(p.draw(), (el) => el.calls && style(el, "font_family")).filter(
+    (el) => !own.includes(style(el, "font_family")),
+  );
+  assert.equal(inSerif.length, 2, inSerif.map(text).join(" | "));
+  assert.ok(find(p.draw(), "front-headline"));
+  assert.ok(
+    inSerif.every((el) => text(el).length > 20),
+    inSerif.map(text).join(" | "),
+  );
 });
 
 test("a new computer and its first hour each give a way on, never a loading promise", async () => {

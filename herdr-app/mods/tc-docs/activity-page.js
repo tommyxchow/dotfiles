@@ -53,17 +53,7 @@ import { forTheme, imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { pageOf, plain } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
-import {
-  BESIDE_WORDS,
-  Counted,
-  Glide,
-  Pieces,
-  drawPiece,
-  pieceAt,
-  reading,
-  scrollAnchor,
-  topsOf,
-} from "./shared/page.js";
+import { BESIDE_WORDS, Counted, Glide, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { readingBody } from "./shared/reading-font.js";
 import { hung, textButton } from "./shared/buttons.js";
 import {
@@ -281,9 +271,6 @@ function reportPreview(blocks, width) {
   return null;
 }
 
-// An open one is read, so its words are in the font picked for docs. A decision's questions and choices stay in the app's, as they do there.
-const told = (t, id, entry, gist, sizes) =>
-  story(t, id, entry, gist, sizes).map((el) => (entry.kind === "decided" ? el : el.map(reading)));
 // Keep the original, selectable Markdown for anything the summary would say again.
 function underHeading(blocks, title, gist, width) {
   if (!blocks) return { gist, blocks, first: "", preview: null };
@@ -2065,7 +2052,7 @@ export class ActivityPage {
       inside.push(
         ...(failure
           ? failureStory(t, id, failure, entry)
-          : told(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: `${said}\n${first}` })),
+          : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: `${said}\n${first}` })),
       );
       const picture = fitted(t, summary.picture, room);
       if (picture) inside.push(this.saved(t, id, entry, picture));
@@ -2104,7 +2091,7 @@ export class ActivityPage {
         ];
       if (ask) return asked && ask.links.includes(asked) ? [this.picture(t, tale, asked, room, layout, docs)] : [];
       return entry === main && gist
-        ? told(t, id, main, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: `${titleOf(main)}\n${first}` })
+        ? story(t, id, main, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: `${titleOf(main)}\n${first}` })
         : [];
     };
     return [

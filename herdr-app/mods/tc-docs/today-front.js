@@ -30,10 +30,10 @@ import {
   typeSize,
 } from "./shared/look.js";
 import { SEEN, lights, lightsWords, loadedIn } from "./shared/motion.js";
-import { boxEdge, cornersOver, headed, pictureBlock, reading, sectioned, titled as titleFace } from "./shared/page.js";
+import { boxEdge, cornersOver, pictureBlock, reading, sectioned, titled as titleFace } from "./shared/page.js";
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
-import { readingRoom, readingSection, readingSerif } from "./shared/reading-font.js";
+import { tipOn } from "./shared/tip.js";
 import { biggestOf, clearOf } from "./shared/recap.js";
 import { isBegun, planned, whenOf } from "./shared/plan-hours.js";
 import { terminals } from "./shared/one-read.js";
@@ -75,12 +75,8 @@ const READS = 760; // As wide as a line is read at.
 const set = (words) => pretty(curly(words));
 const text = (t, words, px, color = t.foreground) =>
   div().text_size(px).line_height(tallAt(px)).text_color(color).child(set(words));
-// What tells the day is in the font picked for docs: its sentence, the line under it, the headings, and each thing's title and words. The chart, job names,
-// counts and whatever is pressed stay in the app's own, as in a doc (55a). With Sans picked the two are one font.
-const prose = (t, words, px, color) => text(t, words, px, color).map(reading);
-// A thing's own title, which is a small heading of a doc.
-const named = (t, words, px) => text(t, words, px).map(textStyle.title).map(headed);
-// The day's own sentence, in lines about as long as each other, so its last is never a word or two.
+// The day's own sentence, in lines about as long as each other, so its last is never a word or two. It and the line under it are the only words here in
+// the font picked for docs (guide/look.md).
 const SERIF_TO = 0.98;
 const big = (t, words, px, room) =>
   (px >= typeSize.title ? titleFace(typeSize.title) : sectioned)(div())
@@ -93,7 +89,7 @@ const big = (t, words, px, room) =>
       ),
     );
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
-const within = (words, px, room, most) => wordLines(words, px, readingRoom(room), most).join(" ");
+const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
 // One heading for each part, always the same, with the way to the rest of it at its end.
 const heading = (words, t, more = null) =>
   h_flex()
@@ -103,9 +99,9 @@ const heading = (words, t, more = null) =>
     .child(
       div()
         .min_w(0)
-        .text_size(readingSerif() ? readingSection().size : typeSize.feature)
+        .text_size(typeSize.feature)
         .line_height(subheadingLine)
-        .map(readingSerif() ? sectioned : textStyle.title)
+        .map(textStyle.title)
         .text_color(t.foreground)
         .child(set(words)),
     )
@@ -777,7 +773,7 @@ export class TodayFront {
             .children(on.isBack ? [text(t, this.awayName(front), typeSize.lead, t.muted).pb(4)] : [])
             .child(this.words(on, "front-headline", goes, div().self_start()).child(big(t, title, px, room))),
         )
-        .children(under.slice(0, 2).map((one) => prose(t, one, typeSize.subheading, t.muted).pt(4)))
+        .children(under.slice(0, 2).map((one) => text(t, one, typeSize.subheading, t.muted).map(reading).pt(4)))
         // A page with nothing in it yet says where you left off.
         .children(
           isEmpty && phase !== "past" && before?.title
@@ -806,8 +802,8 @@ export class TodayFront {
                         { id: one.id, link: one.web ?? one.link },
                         v_flex()
                           .max_w(READS)
-                          .child(prose(t, `Still wrong: ${one.title}`, typeSize.summary, t.wrong))
-                          .children(one.says ? [prose(t, one.says, typeSize.lead, t.muted)] : []),
+                          .child(text(t, `Still wrong: ${one.title}`, typeSize.summary, t.wrong))
+                          .children(one.says ? [text(t, one.says, typeSize.lead, t.muted)] : []),
                       ),
                     ),
                   ),
@@ -1014,8 +1010,8 @@ export class TodayFront {
               .gap(4)
               .when(Boolean(goes), lightsWords(t, `${id}-words`, { x: 8, y: 4 }))
               .when(isLit, (el) => el.bg(t.selected))
-              .child(named(t, within(one.title, typeSize.intro, words, 3), typeSize.intro))
-              .children(one.says ? [prose(t, within(one.says, typeSize.lead, words, 3), typeSize.lead, t.muted)] : []),
+              .child(text(t, within(one.title, typeSize.intro, words, 3), typeSize.intro).map(textStyle.title))
+              .children(one.says ? [text(t, within(one.says, typeSize.lead, words, 3), typeSize.lead, t.muted)] : []),
           ),
       );
   }
@@ -1025,14 +1021,14 @@ export class TodayFront {
       .w(wide)
       .flex_none()
       .gap(6)
-      .child(named(t, "Small things", typeSize.intro))
+      .child(text(t, "Small things", typeSize.intro).map(textStyle.title))
       .children(
         small.map((one, i) =>
           this.line(
             on,
             `front-small-${i}`,
             one,
-            prose(t, within(one.title, typeSize.lead, wide, 2), typeSize.lead, t.muted),
+            text(t, within(one.title, typeSize.lead, wide, 2), typeSize.lead, t.muted),
           ),
         ),
       );
@@ -1215,13 +1211,7 @@ export class TodayFront {
           .child(heading(name, t))
           .children(
             items.map((one, i) =>
-              // What comes next are names of jobs, and the others are told.
-              this.line(
-                on,
-                `front-line-${id}-${i}`,
-                one,
-                (id === "next" ? text : prose)(t, one.says, typeSize.lead, t.foreground),
-              ),
+              this.line(on, `front-line-${id}-${i}`, one, text(t, one.says, typeSize.lead, t.foreground)),
             ),
           ),
       ),

@@ -11,6 +11,7 @@ import { home, shared } from "herdr";
 import { hue } from "./shared/charts.js";
 import { slash } from "./shared/doc-paths.js";
 import { openActivity, openDoc, openPage } from "./shared/open-page.js";
+import { reading } from "./shared/page.js";
 import { DOC_LIST, TODAY } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
@@ -77,7 +78,7 @@ function headed(t, title, side, go) {
       div()
         .flex_1()
         .min_w(0)
-        .font_family("Literata")
+        .map(reading)
         .text_size(typeSize.intro)
         .text_color(t.foreground)
         .child(set(title.length > HEADLINE ? wordLines(title, typeSize.intro, side - 40, HEAD_MOST).join(" ") : title)),

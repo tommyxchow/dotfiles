@@ -112,6 +112,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Since:** 12/28, IBM Plex Serif and Source Serif 4 came out because I prefer Literata and Roboto Serif's “bigger, cleaner letters.” A doc left on either opens in Literata.
 - **Reading fonts, 12/28:** Keep three serifs in this order: Literata (the default), Merriweather and Roboto Serif. Merriweather uses heavier cuts because its usual SemiBold barely stood out.
 - **Section headings in a serif, 12/29 (513b):** Regular and larger, 25px (24 in Merriweather), and small headings stay Bold at 18px. This won over Bold for both, which made a page look spotted, and over Light for all, where a heading no longer stood out from the text. A page's title stays Light and is 28px where there's little room, so it still leads. Sans keeps 22px and semibold.
+- **On Today, 12/31:** only the headline and the line under it are in the serif. For about half an hour section titles, picture titles and their words had it too: "sometimes we're using serif, sometimes we're not for the bodies, and it feels kind of off."
 - **Source:** 12/19, `serif-ranking` and `allo-everywhere`. Live.
 
 ## Lists and rows
