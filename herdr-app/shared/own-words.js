@@ -129,6 +129,12 @@ class Leftover {
     this.isSaving = false;
     this.had = words;
   }
+  // What it has by now, where nobody told of it.
+  takesIn(words) {
+    if (this.isOver) return;
+    this.words = words;
+    this.keep();
+  }
   // As Herdr closes (`keepBoxes` in one-box.js).
   keepsNow() {
     if (!this.isOver) this.keep();
@@ -236,21 +242,24 @@ export class OwnWords {
     this.had = ""; // What was last kept of it, or taken from there.
     this.back = null; // What's still coming back into it after a reload (keep-typing.js).
     this.keeping = null; // While it's kept: { words, as, first }, what the box had, what that is with what came from elsewhere, and what was kept before.
-    this.input = this.made();
+    const { input, its } = this.made();
+    this.input = input;
+    this.its = its;
     answering.typing = this;
     joinBoxes(this);
   }
   // Only what the box of now says is heard.
   made() {
     const input = TextareaState.new({ value: "" }),
-      its = (this.its = { leftover: null }), // What comes for it once it closed by itself.
+      its = { leftover: null, place: null, closedAt: 0 }, // What comes for it once it closed by itself, and what that's for.
       hears = (does) => (e, cx) => {
         if (this.input === input) does(e, cx);
       };
     input.set_auto_grow(1, ROWS);
-    this.keeps.watches(input, this.inNet(input));
+    const inNet = this.inNet(input, its);
+    this.keeps.watches(input, inNet);
     input.on("change", (_e, cx) => {
-      this.keeps.hears(input, this.inNet(input));
+      this.keeps.hears(input, inNet);
       if (this.input === input) this.changed(cx);
       else its.leftover?.hears(input.value(), cx);
     });
@@ -268,14 +277,15 @@ export class OwnWords {
       "blur",
       hears((_e, cx) => this.went(cx)),
     );
-    return input;
+    return { input, its };
   }
   // The one step by which words leave the box: whoever keeps the answers has them from here on, and here there's none of them left. The box
   // that's here next is a new one, for no question and with nothing in it to undo back to.
   // `byItself` is where no press closed it.
   close(byItself = false) {
     if (!this.at) return;
-    const { input, its, read } = this,
+    const next = this.made(), // First, since Herdr can stop it. With its question let go of and no new box yet, what you typed next was for nothing.
+      { input, its, read } = this,
       { ask } = this.at;
     heard(input); // Nobody asks it again.
     // After a reload the keyboard can still be in the stand-in, and what comes for that is as good as in this one.
@@ -291,13 +301,11 @@ export class OwnWords {
         redraw: this.redraw,
       });
       joinBoxes(its.leftover);
+      Object.assign(its, { place: this.place(), closedAt: Date.now() });
     }
-    this.at = this.read = null;
-    this.typed = 0;
-    this.words = this.before = this.had = "";
-    this.leave();
+    Object.assign(this, next, { at: null, read: null, typed: 0, words: "", before: "", had: "" });
+    this.leave(input);
     this.keeps.forget(input);
-    this.input = this.made();
   }
   // As Herdr closes (`keepBoxes` in one-box.js). Behind an answer on its way they're only written down, as `rest` has them.
   keepsNow() {
@@ -318,13 +326,19 @@ export class OwnWords {
       ...this.where(),
     };
   }
-  inNet(input) {
+  inNet(input, its) {
     return {
-      place: () => this.at && this.place(),
+      place: () => (this.input === input ? this.at && this.place() : its.place),
+      // A letter you typed just as it closed still comes to it, and Herdr can stop what tells of that.
+      takes: () =>
+        this.input === input
+          ? Boolean(this.at)
+          : its.leftover?.isOver === false && Date.now() - its.closedAt < LONGEST_MS,
       isOpen: () => this.input === input && Boolean(this.at),
       isDone: () => this.input !== input,
       had: () => (this.input === input ? this.words : ""),
       keeps: () => {
+        if (this.input !== input) return its.leftover?.takesIn(input.value());
         this.words = input.value();
         Object.assign(this, typesOn(this));
         this.keep(false);
@@ -339,10 +353,11 @@ export class OwnWords {
     this.keeps.on(
       input,
       () => {
+        if (this.input !== input) return false; // It gave way to the next one, and Herdr was stopped before anyone heard.
         this.keep();
-        return { ...this.place(), words: this.input.value() };
+        return Boolean(this.at) && { ...this.place(), words: this.input.value() }; // With no question it was closed, or never opened.
       },
-      this.inNet(input),
+      this.inNet(input, this.its),
     );
     this.redraw(cx);
   }
@@ -353,11 +368,11 @@ export class OwnWords {
     this.redraw(cx);
   }
   // Lets the keyboard go. Herdr says a box lost it only in the window that's in front, so this doesn't wait to hear of it.
-  leave() {
+  leave(input = this.input) {
     if (!this.focused) return;
-    this.input.blur();
+    input.blur();
     this.focused = false;
-    this.keeps.off(this.input);
+    this.keeps.off(input);
     this.gaveUp();
   }
   enter(cx) {

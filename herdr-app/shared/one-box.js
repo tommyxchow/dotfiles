@@ -48,8 +48,8 @@ function isGone(box) {
   try {
     box.input?.value();
     return false;
-  } catch {
-    return true;
+  } catch (e) {
+    return Boolean(e?.message) && !/memory/i.test(e.message); // With its memory full Herdr can't say, often not even why, and the box is still there.
   }
 }
 // What's typed and isn't kept yet, from every box of every panel, as Herdr closes: whichever panel hears of that first does it for all, since

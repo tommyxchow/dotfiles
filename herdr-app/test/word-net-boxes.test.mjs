@@ -1,6 +1,7 @@
 // The net under our boxes (word-net.js) on an ordinary day, with the real pages over it: a question HQ puts another way, a comment that's removed, two
 // comments that say the same, a page that closes and a save that can't be written. Each was a finding of a review (2027-01-01).
 import assert from "node:assert/strict";
+import { runsOut } from "./runs-out.mjs";
 import { afterEach, beforeEach, test } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -21,7 +22,7 @@ const { Answering } = await get("tc-side/answering.js"),
   { take } = await get("tc-files/drafts.js"),
   { commentsOn } = await get("../shared/doc-comments.js"),
   { nextAt, stillDown, writeDown } = await get("../shared/written-down.js"),
-  { nameOfAsked, keepBoxes } = await get("../shared/one-box.js"),
+  { closeBoxes, nameOfAsked, namesOfAsked, keepBoxes } = await get("../shared/one-box.js"),
   { draftOf, keepDraft } = await get("../shared/request-notes.js"),
   { default: Changes, keeps: codeKeeps } = await loadMod("tc-changes/main.js");
 const { WHOLE } = await get("tc-docs/comment-store.js");
@@ -813,3 +814,120 @@ for (const [had, words, isOwn, isKept] of [
     writeDown({ box: "stand 1", id: nameOfAsked(ask), key: null, words, had, read: null, ask, at: nextAt() });
     assert.equal(keepBoxes(), isKept);
   });
+test("a box in the Inbox keeps its question until the next one is there, wherever closing it is stopped", () => {
+  const asks = ["q1", "q2"].map((key) => ({ key, boardKey: key, title: `Which ${key}?`, board: [], options: [] })),
+    groups = [{ id: "hq", asks }];
+  for (const goesOn of [false, true, "after", "since"])
+    for (let nth = 1; nth < 40; nth++) {
+      starts("tc-side");
+      const answering = new Answering(() => groups),
+        own = new OwnWords(answering, { groups: () => groups, where: () => ({}), send() {}, left() {} });
+      answering.opened = "hq|q1";
+      own.follow(groups);
+      own.input.listeners.focus({}, cx);
+      types(own.input, "Ship it");
+      const { input } = own;
+      answering.opened = "hq|q2";
+      runsOut(nth, goesOn, () => own.follow(groups));
+      if (own.input === input) assert.equal(own.at?.id, "hq|q1", `stopped ${goesOn} ${nth}`);
+      own.follow(groups);
+      assert.equal(own.at.id, "hq|q2");
+      assert.equal(answering.kept(asks[0]).note, "Ship it", `stopped ${goesOn} ${nth}`);
+    }
+});
+test("a letter typed just as the Inbox goes on to the next question counts, though Herdr stopped telling of it", () => {
+  starts("tc-side");
+  const asks = ["q1", "q2"].map((key) => ({ key, boardKey: key, title: `Which ${key}?`, board: [], options: [] })),
+    groups = [{ id: "hq", asks }],
+    answering = new Answering(() => groups),
+    own = new OwnWords(answering, { groups: () => groups, where: () => ({}), send() {}, left() {} });
+  answering.opened = "hq|q1";
+  own.follow(groups);
+  own.input.listeners.focus({}, cx);
+  types(own.input, "Ship it");
+  const { input } = own;
+  answering.opened = "hq|q2";
+  own.follow(groups);
+  assert.equal(keepBoxes(), true);
+  input.text = "Ship it!"; // Its listener never ran.
+  for (let i = 0; i < 3 && keepBoxes() === false; i++);
+  const kept = answering.kept(asks[0]).note,
+    waits = [...stillDown()].map(({ words }) => words);
+  assert.ok(keepBoxes() === false || [kept, ...waits].includes("Ship it!"), `"${kept}" and yes`);
+  clock += 20_000;
+  sideKeeps.looks?.();
+  for (let i = 0; i < 3 && keepBoxes() === false; i++);
+  assert.equal(answering.kept(asks[0]).note, "Ship it!");
+});
+const twoAsked = () => {
+  starts("tc-side");
+  const asks = ["q1", "q2"].map((key) => ({ key, boardKey: key, title: `Which ${key}?`, board: [], options: [] })),
+    groups = [{ id: "hq", asks }],
+    answering = new Answering(() => groups),
+    own = new OwnWords(answering, { groups: () => groups, where: () => ({}), send() {}, left() {} });
+  const opens = (i) => {
+    answering.opened = `hq|${asks[i].key}`;
+    own.follow(groups);
+  };
+  const waits = (ms) => {
+    for (let at = 0; at < ms; at += 500) {
+      clock += 500;
+      sideKeeps.looks();
+      own.rest(groups);
+    }
+  };
+  return { asks, own, answering, opens, waits, note: (i) => answering.kept(asks[i]).note ?? "" };
+};
+test("a box that gave way to the next one never speaks for that one's question, wherever it's stopped", () => {
+  for (const goesOn of [false, true, "after", "since"])
+    for (let nth = 1; nth < 40; nth++) {
+      const { asks, answering, own, opens } = twoAsked();
+      answering.note(asks[0], "Ship it", "", null);
+      opens(1);
+      own.input.focus();
+      own.input.listeners.focus({}, cx);
+      const { input } = own;
+      runsOut(nth, goesOn, () => opens(0));
+      opens(0);
+      const { box } = sideKeeps.now,
+        said = own.input !== input && box?.input === input && box.what();
+      assert.ok(!said, `stopped ${goesOn} ${nth}: "${said.words}" for ${said.id}`);
+    }
+});
+test("a late letter in a box that closed by itself doesn't bring back what you sent from the next one", () => {
+  for (const isHeard of [true, false]) {
+    const { asks, own, answering, opens, waits, note } = twoAsked();
+    opens(0);
+    own.input.focus();
+    own.input.listeners.focus({}, cx);
+    types(own.input, "Ship it");
+    const { input } = own;
+    opens(1);
+    waits(1000);
+    opens(0);
+    waits(1000);
+    closeBoxes(namesOfAsked(asks[0]));
+    answering.note(asks[0], "", "Ship it", null); // It went.
+    if (isHeard) types(input, "Ship it!");
+    else input.text = "Ship it!";
+    waits(20_000);
+    assert.deepEqual([note(0), ...stillDown().map(({ words }) => words)], [""], isHeard ? "told of" : "not told of");
+  }
+});
+test("a press that runs out of memory takes no box off the list, so the next one still closes it", () => {
+  const { asks, own, opens, note } = twoAsked();
+  opens(0);
+  own.input.focus();
+  own.input.listeners.focus({}, cx);
+  types(own.input, "Ship it");
+  const { value } = own.input;
+  own.input.value = () => {
+    throw new Error("out of memory");
+  };
+  assert.throws(() => closeBoxes(namesOfAsked(asks[0])), /out of memory/);
+  assert.equal(keepBoxes(), false);
+  own.input.value = value;
+  closeBoxes(namesOfAsked(asks[0]));
+  assert.equal(own.at, null);
+  assert.equal(note(0), "Ship it");
+});
