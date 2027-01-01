@@ -1,4 +1,4 @@
-// The Analytics page: how the setup did this week or this month, as five questions, each with its answer in a line and its chart under it.
+// The Analytics page: how the setup did this week or this month, as six questions, each with its answer in a line and its chart under it.
 //
 // bin/analytics.mjs works all of it out, in a program of its own (`token-spend analytics`), and leaves a finished file for the week and one for
 // the month. So the page opens with what's there already and reads nothing large itself. The program runs again once a minute while the page is in
@@ -14,8 +14,10 @@ import {
   beganOn,
   fasterOn,
   fasterSays,
+  WORK,
   fullName,
   hourNames,
+  isOld,
   lineOf,
   longestSays,
   middles,
@@ -23,6 +25,7 @@ import {
   mostWeeks,
   namesUnder,
   normalSays,
+  percent,
   periodOf,
   readSays,
   slowSays,
@@ -36,6 +39,10 @@ import {
   waitsOn,
   waitsSay,
   whenSays,
+  workNext,
+  workNote,
+  workSays,
+  workWhen,
 } from "./analytics-says.js";
 import { effortDrawn, effortIn, effortSays } from "./analytics-effort.js";
 import { modelsDrawn } from "./analytics-models.js";
@@ -62,6 +69,7 @@ import { figures } from "./shared/figures.js";
 import { clock, count, thousands } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { textPx, wordLines } from "./shared/lines.js";
+import { FACT_GAP } from "./shared/spaced.js";
 import { pressPage } from "./shared/open-page.js";
 import { called } from "./shared/session-name.js";
 import {
@@ -94,13 +102,15 @@ const LEAD = typeSize.lead, // A question, a step over the words under it.
   ABREAST = 1960, // From here on there are two of them.
   STACKED = 812, // Under this a list goes under its chart: beside it, who used the most would have no room for a name, its chats and a bar.
   WHO = 164, // A name with how many chats it's of.
+  KIND = 216, // A kind of work with what it was the week before, as long as "Other helpers up from under 1%".
+  MOST_LINES = 5, // Of an answer in the narrowest pane.
+  KINDS = 5, // How many of those there are, for the room they take before they're counted.
   DOLLARS = 52,
   CHATS = 260; // The card with one's chats.
 const EVERY_MS = 60_000,
   NEXT_MS = 1000, // Between two pieces, so the disk has room for others.
   PIECE_MS = 4000,
-  LIMIT = 120_000, // Reading three months of the log the first time takes some seconds too.
-  STALE_MS = 10 * 60_000;
+  LIMIT = 120_000; // Reading three months of the log the first time takes some seconds too.
 // How long a thing took goes from 5 minutes to a day, each doubling as far as the last.
 const FROM = 5,
   TO = 1440;
@@ -141,6 +151,7 @@ export class AnalyticsPage {
     this.left = 0; // How much is still to be read, by the program's last word.
     this.ranAt = 0;
     this.failed = null; // Why it couldn't, in the program's own words.
+    this.isOld = false; // Whether what's on screen was counted a while ago, which it then says.
     this.isSlow = false; // Whether it's been long enough to show that it waits.
     this.views = new RowViews();
     this.cards = new HoverCards(); // One's chats.
@@ -285,7 +296,9 @@ export class AnalyticsPage {
     this.failed = why;
     // On a lock, keep the last split and its matching Overview until we can refresh both.
     if (response || why || !this.spans.size) await this.read(cx, response);
-    if (turned) cx.notify();
+    const old = Boolean(this.span) && isOld(this.span.at, Date.now());
+    if (turned || old !== this.isOld) cx.notify(); // The same numbers counted anew no longer say when they're from.
+    this.isOld = old;
   }
   get span() {
     return this.spans.get(this.period) ?? null;
@@ -320,7 +333,7 @@ export class AnalyticsPage {
   title(t, room, tight, span) {
     const px = switchPx(["Week", "Month"]),
       tabWidth = switchPx(["Overview", "Models"]) + distance.blocks;
-    const old = this.failed && span && Date.now() - span.at > STALE_MS;
+    const old = this.failed && span && isOld(span.at, Date.now());
     const note = old
       ? `From ${clock(span.at)}, since it can't be worked out now`
       : span?.reading
@@ -395,7 +408,9 @@ export class AnalyticsPage {
     const stacked = room < STACKED,
       wide = stacked ? room : Math.round(room * 0.62) - 16,
       size = { room, wide, stacked, tall: abreast },
-      look = [span.v, span.at, this.period, room, wide, abreast].join(" ");
+      when = workWhen(span.at, Date.now()),
+      look = [span.v, span.at, this.period, room, wide, abreast, when].join(" ");
+    this.isOld = Boolean(when);
     const one = (id, has, draw) =>
       has
         ? [
@@ -404,7 +419,8 @@ export class AnalyticsPage {
             }),
           ]
         : [];
-    const normal = one("normal", span.normal.length, (...on) => this.normal(...on)),
+    const work = one("work", span.usage && span.work, (...on) => this.work(...on)),
+      normal = one("normal", span.normal.length, (...on) => this.normal(...on)),
       usage = one("usage", span.usage, (...on) => this.usage(...on)),
       faster = one("faster", span.ships, (...on) => this.faster(...on)),
       longest = one("longest", span.steps !== undefined, (...on) => this.longest(...on)),
@@ -413,7 +429,7 @@ export class AnalyticsPage {
     const thin = span.normal.filter(({ value, usual }) => value !== null && usual).length * 2 < span.normal.length,
       [first, last] = thin ? [[], normal] : [normal, []];
     const column = (...parts) => v_flex().w(room).flex_none().gap(distance.sections).children(parts.flat());
-    if (![normal, usage, faster, longest, waits].some((part) => part.length))
+    if (![work, normal, usage, faster, longest, waits].some((part) => part.length))
       return this.words(
         t,
         "Nothing to show yet",
@@ -423,9 +439,9 @@ export class AnalyticsPage {
       ? h_flex()
           .items_start()
           .gap(COLUMNS)
-          .child(column(first, usage, longest, last))
+          .child(column(work, first, usage, longest, last))
           .child(column(faster, waits))
-      : column(first, usage, faster, longest, waits, last);
+      : column(work, first, usage, faster, longest, waits, last);
   }
   words(t, says, under) {
     return v_flex()
@@ -470,10 +486,12 @@ export class AnalyticsPage {
         // Broken as they're drawn, since a guess from their whole length kept an empty line under words that just fit.
         const on = read ? span.days.map((day, i) => [textPx(fullName(day, span), TEXT) + distance.next, read(i)]) : [],
           linesIn = (wide) =>
-            Math.max(...[[0, answer], ...on].map(([day, words]) => wordLines(words, TEXT, wide - day, 4).length)),
+            Math.max(
+              ...[[0, answer], ...on].map(([day, words]) => wordLines(words, TEXT, wide - day, MOST_LINES).length),
+            ),
           isBeside = textPx(question, LEAD) * 1.06 <= beside && (!end || linesIn(Math.min(beside, within)) <= 2),
           wide = Math.min(isBeside ? beside : room, within);
-        return { isBeside, wide, lines: Math.min(3, linesIn(wide)) };
+        return { isBeside, wide, lines: linesIn(wide) };
       }),
       i = read ? this.pointed.at : null;
     const words = div()
@@ -560,6 +578,62 @@ export class AnalyticsPage {
       slots: slotsIn(span.days.length, plot, span.days.length > 7 ? 3 : 14),
       list: stacked ? room : room - wide - LIST_GAP,
     };
+  }
+
+  // What they used by the kind of work, and the one thing to change where there is one. Its words and room are the same before it's counted.
+  work(t, span, { room }) {
+    const { rows = null } = span.work,
+      TALL = 26,
+      isNarrow = room < 400,
+      notes = (rows ?? []).map((one) => workNote(one, span, isNarrow)),
+      // In a narrow pane the names take only what they need, and the bars have the rest.
+      label = isNarrow
+        ? Math.max(
+            0,
+            ...notes.map((note, i) => textPx(WORK[rows[i].id].name, TEXT) + (note ? FACT_GAP + textPx(note, TEXT) : 0)),
+          ) + 4
+        : KIND,
+      next = once(span, "work next", () => workNext(span)),
+      when = workWhen(span.at, Date.now()),
+      heading = [`Share of this ${periodOf(span)}’s usage`, when].filter(Boolean).join(", ");
+    return this.ask(
+      t,
+      span,
+      { room, question: "What did your agents use?", answer: workSays(span, Date.now()) },
+      v_flex()
+        .gap(distance.near)
+        .child(this.label(t, heading))
+        .child(
+          rows
+            ? barRows(t, "work", {
+                room,
+                label,
+                value: DOLLARS,
+                most: 1, // Each is a part of all of it.
+                tall: TALL,
+                rows: rows.map((one, i) => ({
+                  name: WORK[one.id].name,
+                  note: notes[i],
+                  says: percent(one.share),
+                  parts: [{ value: one.share, color: hue(t, "usage", 1) }],
+                })),
+              })
+            : emptyChart(t, { room, tall: KINDS * TALL, words: "Not counted yet" }),
+        )
+        .children(
+          next
+            ? [
+                div()
+                  .pt(distance.next)
+                  .text_size(TEXT)
+                  .line_height(`${LINE}px`)
+                  .map(textStyle.label)
+                  .text_color(t.foreground)
+                  .child(pretty(next)),
+              ]
+            : [],
+        ),
+    );
   }
 
   normal(t, span, { room }) {

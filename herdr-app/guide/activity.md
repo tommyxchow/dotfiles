@@ -65,10 +65,14 @@ The day, the week and the month, what an entry says, and the charts. A page of [
 
 ## Analytics
 
-- **Analytics is five questions about the week or the month**, each with its answer in a line and its chart under it. `token-spend analytics` (`bin/analytics.mjs`) works all of it out
+- **Analytics is six questions about the week or the month**, each with its answer in a line and its chart under it. `token-spend analytics` (`bin/analytics.mjs`) works all of it out
   in a program of its own, below normal priority, and leaves `week.json` and `month.json` in `~/.local/state/analytics`, so `analytics-page.js` only reads those two and opens at once. It runs again once a minute while the
   page is in sight. A press on a dot or on one of the slowest reads `week-things.json` or `month-things.json` beside them, with each thing's times, and draws that one from asked to live in place of the list of the slowest. Claude Code's files are read the newest first in pieces of four seconds (`bin/usage-days.mjs`), each piece kept, also behind another page while there's more to read.
   `analytics-says.js` has every word, worked out from the numbers, and `shared/charts.js` the charts. A source this computer doesn't have leaves its question out, and one with too little to go by yet says from which day it will.
+  The first is what your agents used, by the kind of work: how much of the plan, with the same number as the ring at the sidebar's foot and the day its week began, up to five kinds
+  with what each was the week before, and a line with what to change next only where the numbers ask for one (`workNext`: under it are at least three days, and reviews, other
+  helpers or HQ used more than workers and your chats together, or went up by 7 points). `bin/agent-work.mjs` counts it, and reads only the reviewers' files for it, since the saved count
+  has the rest. A worker is known by how its first message ends (`isWorker` in `bin/usage-days.mjs`), and a chat renamed `ended-` counts as what it was. A count over 10 minutes old says when it's from.
   What used the most is listed by who did it (`whoIs`): all of HQ's chats are one row, and so are a worker's of one name in one project, with a card that lists them. One with no name never joins another.
   What's usual is the middle half of the up to eight weeks before, each cut off at the same time of its last day, and a month's numbers are held against it as a week on average.
   Hours from 2am to 8am aren't in the chart of when agents wait.

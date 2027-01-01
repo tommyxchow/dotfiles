@@ -75,6 +75,7 @@ function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300,
   };
 }
 const QUESTIONS = [
+  "What did your agents use?",
   "Is this week normal?",
   "Where did the usage go?",
   "Is it getting faster to ship?",
@@ -506,7 +507,8 @@ test("what this computer has no source for is left out, and with none of them it
   await it.tick();
   const says = it.says();
   assert.ok(says.includes("Nothing was used this week."));
-  for (const question of QUESTIONS.slice(2)) assert.ok(!says.includes(question), question);
+  const has = QUESTIONS.filter((question) => says.includes(question));
+  assert.deepEqual(has, ["Is this week normal?", "Where did the usage go?"]);
   const none = open({ make: (now) => ({ ...empty(now), usage: null, normal: [] }) });
   await none.tick();
   assert.ok(none.says().includes("Nothing to show yet"));
@@ -863,4 +865,54 @@ test("in a narrow pane the switch goes under the page's name, which never breaks
     places.push(style(named, "items_start") === true);
   }
   assert.deepEqual(places, [true, false]);
+});
+
+test("what the agents used is one sentence over at most five kinds, and the line to change next only where there is one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const it = open();
+  await it.tick();
+  assert.match(
+    it.says(),
+    /What did your agents use\?Since Monday your agents used 41% of the plan\. Workers used the most this week\./,
+  );
+  assert.match(it.says(), /Workersdown from 57%54%.*HQ16%.*Reviewsup from 12%15%.*Other helpers.*Your chats/);
+  assert.doesNotMatch(it.says(), /To change next/);
+  const heavyOne = open({ make: heavy });
+  await heavyOne.tick();
+  assert.match(heavyOne.says(), /To change next: have small fixes reviewed together/);
+  assert.match(heavyOne.says(), /Your chatsdown from 40%under 1%/);
+});
+
+test("before it's counted its rows keep their room, and a file from before there was one leaves it out", async () => {
+  const waits = open({ make: first });
+  await waits.tick();
+  assert.match(waits.says(), /still being counted.*Not counted yet/);
+  const before = open({ make: (now, many) => ({ ...numbers(now, many), work: undefined }) });
+  await before.tick();
+  assert.doesNotMatch(before.says(), /What did your agents use/);
+  assert.match(before.says(), /Where did the usage go/);
+});
+
+test("an old count says when it's from until a new one is there, also when that has the same numbers", async () => {
+  const old = Date.now() - 3 * 3_600_000,
+    it = open({ make: null, run: () => new Promise(() => {}) });
+  it.put(numbers, old);
+  await it.tick(Date.now());
+  assert.match(it.says(), /Share of this week’s usage, counted (yesterday )?at \d/);
+  const next = open({ make: null });
+  next.put(numbers, old);
+  await next.tick(Date.now());
+  assert.match(next.says(), /counted (yesterday )?at/);
+  const drew = next.drawn();
+  for (const [name, many] of [
+    ["week", 7],
+    ["month", 28],
+  ])
+    next.files.set(
+      `${HOME}/.local/state/analytics/${name}.json`,
+      JSON.stringify({ ...numbers(old, many), at: Date.now() }),
+    );
+  await next.tick(next.page.ranAt + 60_000);
+  assert.ok(next.drawn() > drew);
+  assert.doesNotMatch(next.says(), /counted/);
 });

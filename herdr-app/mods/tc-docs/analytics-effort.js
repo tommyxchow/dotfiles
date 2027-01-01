@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { periodOf, usd } from "./analytics-says.js";
+import { percent, periodOf, usd } from "./analytics-says.js";
 import { SMALL, hue } from "./shared/charts.js";
 import { figures } from "./shared/figures.js";
 import { thousands } from "./shared/format.js";
@@ -22,8 +22,7 @@ const TALL = 36,
   CELL = 72,
   DOT = 8,
   SAME = 0.05; // Within this much of last week's part it's as much as then.
-const sum = (list) => list.reduce((all, n) => all + n, 0),
-  percent = (n) => (n > 0 && n < 0.005 ? "under 1%" : `${Math.round(n * 100)}%`);
+const sum = (list) => list.reduce((all, n) => all + n, 0);
 
 // { all, lanes, isCompared }: each lane with something this week or the last as { name, dollars, share, was, shipped, inside }, `was` its part of
 // last week's, and `inside` its projects, the most used first. Null where one alone has everything, which the days say better.

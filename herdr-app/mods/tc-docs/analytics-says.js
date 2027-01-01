@@ -10,6 +10,7 @@ const MIN = 60_000,
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 export const mins = (n) => (n > 0 && n < 1 ? "1m" : duration(Math.round(n) * MIN));
 export const usd = (n) => (n > 0 && n < 0.5 ? "under $1" : "$" + thousands(Math.round(n)));
+export const percent = (n) => (n > 0 && n < 0.005 ? "under 1%" : `${Math.round(n * 100)}%`);
 const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
 
 // "week" or "month", as the page's switch has it.
@@ -105,6 +106,67 @@ export function mostWeeks({ id, usual, waits }) {
   }
   if (waits === "reading") return "Still being read";
   return typeof waits === "number" ? `Ready on ${date(waits)}` : "Too few to say";
+}
+
+// ---- what your agents used
+
+// Each kind of work (bin/agent-work.mjs), and what would make one smaller where it's beside the work itself. The helpers in the chart of the usage are
+// reviews and the other helpers together.
+export const WORK = {
+  workers: { name: "Workers" },
+  reviews: { name: "Reviews", next: "have small fixes reviewed together" },
+  helpers: { name: "Other helpers", next: "have sessions look small things up themselves, with no helper" },
+  // Its usage goes by how many answers it gives. One in a long chat costs no more than one in a fresh chat.
+  hq: { name: "HQ", next: "have HQ wake up less often" },
+  own: { name: "Your chats" },
+};
+// `now` is when it's looked at, which can be days after an old count.
+export function workSays(span, now) {
+  const { rows, plan, waits } = span.work,
+    period = periodOf(span);
+  if (waits) return "What each kind of work used is still being counted, the newest first.";
+  const { name } = WORK[rows[0].id],
+    most =
+      rows.length < 2
+        ? `Only ${name === "HQ" ? name : name.toLowerCase()} used any this ${period}.`
+        : `${name} used the most this ${period}.`;
+  if (!plan || now >= plan.from + WEEK * 24 * 60 * MIN) return most;
+  // The plan's own week, as the ring at the sidebar's foot has it, which began on another day than these seven.
+  const ago = daysAgo(plan.from, now),
+    since = ago === 0 ? "Today" : `Since ${ago < WEEK ? "" : "last "}${DAYS[new Date(plan.from).getDay()]}`;
+  return `${since} your agents used ${plan.used}% of the plan. ${most}`;
+}
+// What stands quietly after a kind's name, and in a narrow pane only the number, so the name stays whole. One that moved by a point at most has
+// nothing, so the ones that changed stand out.
+export function workNote({ share, was }, span, isShort = false) {
+  if (was === null || Math.abs(Math.round(share * 100) - Math.round(was * 100)) <= 1) return null;
+  if (isShort) return `was ${percent(was)}`;
+  if (!was) return `none last ${periodOf(span)}`;
+  return `${share > was ? "up" : "down"} from ${percent(was)}`;
+}
+// From here on a kind grew by enough to say so: in two weeks of real use most moved by up to 6 points, and the jumps worth a look by 8 to 13.
+// Under so many days with any usage it's chance.
+const GREW = 0.07,
+  DAYS_LEAST = 3;
+// The one thing to change next, or null where the numbers don't ask for any: one that's beside the work itself and used more than it, or grew a lot.
+export function workNext({ work }) {
+  const { rows, days, waits } = work;
+  if (waits || days < DAYS_LEAST) return null;
+  const itself = sum(rows.filter(({ id }) => !WORK[id].next).map(({ share }) => share)),
+    it = rows.find(({ id, share, was }) => WORK[id].next && (share > itself || (was !== null && share - was >= GREW)));
+  if (!it) return null;
+  const { name, next } = WORK[it.id],
+    who = it.id === "hq" ? "it" : name.toLowerCase(),
+    why = it.share > itself ? "used more than the work itself" : `went from ${percent(it.was)} to ${percent(it.share)}`;
+  return `To change next: ${next}, since ${who} ${why}.`;
+}
+// When a count is from, once it's too old to go without saying.
+export const isOld = (at, now) => now - at > 10 * MIN;
+export function workWhen(at, now) {
+  if (!isOld(at, now)) return null;
+  const ago = daysAgo(at, now),
+    day = ago <= 0 ? "" : ago === 1 ? "yesterday " : `on ${date(at)} `;
+  return `counted ${day}at ${clock(at)}`;
 }
 
 // ---- the usage

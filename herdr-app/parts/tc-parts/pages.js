@@ -9,7 +9,7 @@ import Files from "./files/main.js";
 import { keepDraft } from "./files/drafts.js";
 import { LONG } from "./made-up.js";
 import { BRANCH, FILE, LINK, NAMES, statements } from "./worst-day.js";
-import { empty, first, heavy, modelReply, numbers, things } from "./made-up-numbers.js";
+import { empty, first, heavy, modelReply, numbers, oneDay, things } from "./made-up-numbers.js";
 import {
   CHANGED,
   CHANGED_A_LOT,
@@ -755,6 +755,7 @@ const ANALYTICS = {
       analytics("One of them open", [900, 1560], { later: { day: 3, nth: 4 } }),
     ]),
     part("Less to go by", [analytics("The first days, with the usage still being read", [900, 1300], { make: first })]),
+    part("An old count", [analytics("One day of usage, counted yesterday", [900, 700], { make: oneDay })]),
     part("Nothing to go by", [
       analytics("Nothing done, and no HQ", [900, 520], { make: empty }),
       analytics("Still reading, for the first time", [900, 520], { make: null }),
