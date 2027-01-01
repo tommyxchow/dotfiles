@@ -36,13 +36,30 @@ trap leave EXIT
 git push -q --no-follow-tags origin "$sha:refs/heads/$branch" || die "GitHub didn't get the commit"
 git update-ref -d "refs/remotes/origin/$branch" 2>/dev/null
 
-got="$(mktemp -d)"
-# GitHub can take a moment to know the branch everywhere. With no word back a Mac may have started, so it isn't asked again.
+got="$(mktemp -d)" || die "couldn't prepare a folder for the pictures"
+# A lost dispatch reply can still mean a Mac is on its way. Only repeat a
+# definite missing-ref rejection. Otherwise look up this one dispatch.
 for tries in 1 2 3 4; do
-  run="$(gh api -X POST 'repos/{owner}/{repo}/actions/workflows/mac-window.yml/dispatches' -f ref="$branch" -f "inputs[screens]=$*" \
-    -F return_run_details=true --jq .workflow_run_id 2>"$got/said")" && break
+  if run="$(gh api -X POST 'repos/{owner}/{repo}/actions/workflows/mac-window.yml/dispatches' -f ref="$branch" -f "inputs[screens]=$*" \
+    -F return_run_details=true --jq .workflow_run_id 2>"$got/said")"; then
+    run="${run%$'\r'}"
+    [[ "$run" =~ ^[1-9][0-9]*$ ]] && break
+  fi
   run="" said="$(cat "$got/said")"
-  case "$said" in *"HTTP 422"* | *"HTTP 5"*) sleep "$poll" ;; *) break ;; esac
+  case "$said" in
+    *"No ref found"*"HTTP 422"*) [ "$tries" -lt 4 ] || break; sleep "$poll"; continue ;;
+    *"HTTP 4"*) break ;;
+  esac
+  for look in 1 2 3 4; do
+    if runs=$(gh run list --workflow mac-window.yml --branch "$branch" --commit "$sha" --event workflow_dispatch --json databaseId 2>/dev/null); then
+      run=$(printf '%s' "$runs" | jq -r 'if length == 1 then .[0].databaseId else empty end' 2>/dev/null | tr -d '\r')
+      [[ "$run" =~ ^[1-9][0-9]*$ ]] && break
+      run=""
+    fi
+    [ "$look" = 4 ] || sleep "$poll"
+  done
+  [ -n "$run" ] || die "A Mac may have started. Check gh run list --workflow mac-window.yml --branch $branch before trying again."
+  break
 done
 rm -f "$got/said"
 [ -n "$run" ] || die "GitHub didn't start it: $said"
