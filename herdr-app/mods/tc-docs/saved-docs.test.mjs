@@ -184,6 +184,183 @@ test("indexing a saved doc finds its headings without expanding all the blocks o
   assert.equal(doc.blocks.filter(({ kind }) => kind === "image").length, 72);
 });
 
+test("closed pages keep the source once, then restore the same blocks for every reader", async () => {
+  const paragraph = "This paragraph is in the source, including the emoji 🥐 and quotes “here”.",
+    files = {
+      "one.md": {
+        text: `# Bakery\n\n${paragraph}\n\n${paragraph}\n\nA<!-- note -->B\n\n![Tray](tray.png)\n\n## Tomorrow\n`,
+        at: OLD,
+      },
+    },
+    pc = machine(files),
+    { parseDoc } = await import("./docs.js"),
+    expected = parseDoc("one.md", files["one.md"].text).blocks;
+  for (let i = 0; i < 2; i++) {
+    const { store, docs } = await pc.start();
+    await store.readyWords(docs, settle);
+    await pc.save(store);
+    const page = docs[0];
+    assert.deepEqual(page.pictureSources, ["tray.png"]);
+    assert.ok(Object.getOwnPropertyDescriptor(page, "blocks").get, "the closed page still fits in its saved form");
+    assert.deepEqual(page.blocks, expected);
+    assert.equal(page.blocks, page.blocks, "marks and selections use the same blocks");
+    const part = readdirSync(pc.saved).find((name) => /^\d+\.txt$/.test(name));
+    assert.doesNotMatch(readFileSync(join(pc.saved, part), "utf8").split("\0")[4], /This paragraph/);
+  }
+});
+
+for (const newline of ["\r\n", "\n"])
+  test(`packing wrapped paragraphs doesn't scan the rest of the file for each miss (${JSON.stringify(newline)})`, async () => {
+    const { closedDoc } = await import("./saved-docs.js"),
+      { parseDoc } = await import("./docs.js"),
+      parts = Array.from({ length: 100 }, (_, i) =>
+        [
+          `A long paragraph with a line break ${i}`,
+          `and a second line ${newline === "\n" ? "<!-- hidden -->" : ""}ending here.`,
+        ].join(newline),
+      ),
+      text = ["# Wrapped", ...parts].join(newline + newline),
+      doc = { ...parseDoc("wrapped.md", text), path: `${PLANS}/wrapped.md`, key: "wrapped.md" },
+      expected = doc.blocks;
+    let misses = 0;
+    class Counted extends String {
+      indexOf(words, from) {
+        const at = super.indexOf(words, from);
+        if (at < 0) misses++;
+        return at;
+      }
+    }
+    const page = closedDoc(doc, new Counted(text));
+    assert.deepEqual(page.blocks, expected);
+    assert.ok(misses <= (newline === "\r\n" ? 0 : 2), `${misses} searches through the rest of the file`);
+  });
+
+test("checking for changed lines leaves closed pages packed on both starts", async (t) => {
+  const pc = machine({ "garden.md": { text: "# Garden\n\nThe pear tree.\n", at: OLD } });
+  const parse = t.mock.method(JSON, "parse");
+  for (let i = 0; i < 2; i++) {
+    const {
+      store,
+      docs: [page],
+    } = await pc.start();
+    parse.mock.resetCalls();
+    assert.match(page.body, /The pear tree/);
+    assert.equal(parse.mock.calls.length, 0, "reading the body didn't unpack the blocks");
+    await pc.save(store);
+    assert.equal(page.blocks[0].text, "The pear tree.");
+  }
+});
+
+test("reading ahead from the old list and saving unchanged text leave closed pages packed", async (t) => {
+  const files = { "page.md": { at: OLD, text: "# Garden\n\n![Gate](gate.jpg)\n\nPast the gate.\n" } },
+    pc = machine(files);
+  await pc.start();
+  const {
+    docs: [first],
+    store,
+  } = await pc.start();
+  assert.deepEqual(first.pictureSources, ["gate.jpg"]);
+  const parse = t.mock.method(JSON, "parse");
+  files["page.md"].at += 10000;
+  const [next] = await store.loadDocs(settle);
+  await store.readyWords([next], settle);
+  await pc.save(store);
+  assert.equal(next.at, OLD + 10000);
+  assert.equal(first.at, OLD);
+  assert.equal(parse.mock.calls.filter(({ arguments: [text] }) => /^\{"blocks"/.test(text)).length, 0);
+  assert.equal(first.blocks, next.blocks);
+});
+
+test("showing the last good page during a failed read leaves its blocks closed", async (t) => {
+  const files = { "orchard.md": { at: OLD, text: "# Orchard\n\nFirst pear.\n" } },
+    pc = machine(files),
+    {
+      store,
+      docs: [first],
+    } = await pc.start(),
+    read = host.state.readTextFile;
+  files["orchard.md"].at += 10000;
+  t.mock.method(host.state, "readTextFile", async (path) => {
+    if (path === first.path) throw new Error("File in use");
+    return read(path);
+  });
+  const [stale] = await store.loadDocs(settle);
+  assert.equal(stale.stale, true);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(stale, "blocks").get, "function");
+  assert.equal(stale.blocks, first.blocks);
+});
+
+test("a file that's left the list releases its cached page while an open reader keeps its words", async () => {
+  const files = { "gone.md": { at: OLD, text: "# Gone\n\nStill reading.\n" } },
+    pc = machine(files),
+    {
+      docs: [first],
+      store,
+    } = await pc.start();
+  const old = files["gone.md"];
+  delete files["gone.md"];
+  assert.deepEqual(await store.loadDocs(settle), []);
+  files["gone.md"] = old;
+  assert.equal(await store.stillAsRead(first), null);
+  assert.match(first.body, /Still reading/);
+});
+
+test("a newer listing can still read a returning file after the older one releases its copy", async (t) => {
+  const returning = { text: "# Returning\n\nStill here.", at: OLD },
+    files = { "first.md": { text: "# First", at: OLD }, "back.md": returning },
+    { store } = await machine(files).start(),
+    read = host.state.readTextFile,
+    waiting = [Promise.withResolvers(), Promise.withResolvers()],
+    started = [Promise.withResolvers(), Promise.withResolvers()];
+  let n = 0;
+  t.mock.method(host.state, "readTextFile", async (path) => {
+    if (path.endsWith("/first.md")) {
+      started[n].resolve();
+      await waiting[n++].promise;
+    }
+    return read(path);
+  });
+  files["first.md"].at += 10000;
+  delete files["back.md"];
+  const earlier = store.loadDocs(settle);
+  await started[0].promise;
+  files["back.md"] = returning;
+  const later = store.loadDocs(settle);
+  await started[1].promise;
+  waiting[0].resolve();
+  assert.deepEqual(titles(await earlier), ["First"]);
+  waiting[1].resolve();
+  assert.deepEqual(titles(await later), ["First", "Returning"]);
+  assert.deepEqual(titles(store.lastDocs()), ["First", "Returning"]);
+});
+
+test("a page read before a removal cannot put the file back after the new list lands", async () => {
+  const files = { "gone.md": { at: OLD, text: "# Gone\n\nStill reading.\n" } },
+    pc = machine(files),
+    {
+      docs: [first],
+      store,
+    } = await pc.start(),
+    pending = Promise.withResolvers(),
+    started = Promise.withResolvers(),
+    original = host.state.readTextFile;
+  host.state.readTextFile = async (path) => {
+    if (path !== first.path) return original(path);
+    started.resolve();
+    return pending.promise;
+  };
+  const read = store.readFresh(first.key, settle);
+  await started.promise;
+  const old = files["gone.md"];
+  delete files["gone.md"];
+  assert.deepEqual(await store.loadDocs(settle), []);
+  pending.resolve(old.text);
+  assert.equal((await read).title, "Gone");
+  files["gone.md"] = old;
+  host.state.readTextFile = original;
+  assert.equal(await store.stillAsRead(first), null);
+});
+
 test("an indexed doc keeps one copy of its text and still gives the reader the exact body", async () => {
   const words = "A choice: 日本 “quoted” 🎉.\n".repeat(500),
     files = {
@@ -208,8 +385,8 @@ test("an indexed doc keeps one copy of its text and still gives the reader the e
     );
     assert.equal(
       long.join("").split("A choice:").length - 1,
-      500,
-      "the unopened body borrows the source, only blocks have the words",
+      0,
+      "both the body and the block borrow their exact words from the source",
     );
     if (!i) continue;
     files["plan.md"].text += "A later change.\n";
@@ -316,7 +493,7 @@ test("a doc that's saved again leaves the others in its file as the text they ar
     apart = t.mock.method(JSON, "parse", (text, ...more) => parse(text, ...more));
   await pc.save(store);
   assert.deepEqual(
-    apart.mock.calls.map(({ arguments: [text] }) => text).filter((text) => text.startsWith('{"body"')),
+    apart.mock.calls.map(({ arguments: [text] }) => text).filter((text) => /^\{"blocks"/.test(text)),
     [],
   );
   const { docs } = await pc.start(),

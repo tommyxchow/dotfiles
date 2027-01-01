@@ -236,6 +236,21 @@ test("a doc of 72 pictures shows every one, reads none of them itself, and has t
   }
 });
 
+test("choosing a tab photo doesn't open the page", async () => {
+  const { photoOf } = await loadMod("tc-docs/doc-photo.js");
+  const page = {
+    path: "/fake/docs/page.md",
+    pictureSources: ["one.png", "two.jpg"],
+    get blocks() {
+      return assert.fail("looking for a tab photo opened a closed page");
+    },
+  };
+  assert.equal(
+    photoOf(page, () => null),
+    null,
+  );
+});
+
 test("how large each picture is stays known for a doc nobody opened, with no copy made and no second look", async () => {
   const { at } = folderOf(),
     sizes = [
@@ -247,7 +262,16 @@ test("how large each picture is stays known for a doc nobody opened, with no cop
   const asked = realProgram(),
     was = globalThis.tcDocPictures,
     rest = (ms = 1) => new Promise((done) => setTimeout(done, ms)),
-    docs = [{ key: "a", path: at("a.md"), blocks: [0, 1, 2].map((i) => ({ kind: "image", src: `p-${i}.png` })) }];
+    docs = [
+      {
+        key: "a",
+        path: at("a.md"),
+        pictureSources: [0, 1, 2].map((i) => `p-${i}.png`),
+        get blocks() {
+          return assert.fail("learning picture sizes opened a closed page");
+        },
+      },
+    ];
   globalThis.tcDocPictures = undefined;
   try {
     const { learnSizes, recallPictures } = await loadMod("tc-docs/doc-pictures.js");

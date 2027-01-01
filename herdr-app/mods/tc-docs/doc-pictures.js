@@ -6,6 +6,7 @@
 
 import { appHome, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
+import { pictureSourcesOf } from "./docs.js";
 import { STRANDED, pictureKind } from "./shared/doc-images.js";
 import { isVideo, resolvePath } from "./shared/markdown.js";
 import { unlessCut } from "./shared/unless-cut.js";
@@ -218,9 +219,7 @@ export async function preparePictures(docs, room, rest) {
     if (ahead.did.get(doc.key) === doc.hash) continue;
     ahead.at = Date.now();
     await rest();
-    const paths = [
-      ...new Set(doc.blocks.filter(({ kind }) => kind === "image").map(({ src }) => resolvePath(src, doc.path))),
-    ].filter(canReady);
+    const paths = [...new Set(pictureSourcesOf(doc).map((src) => resolvePath(src, doc.path)))].filter(canReady);
     // After a start those that are known were made for this version already, or its page looks again.
     const asks = ahead.did.has(doc.key) ? paths : paths.filter((path) => !all.known.get(path)?.name);
     ahead.did.set(doc.key, doc.hash);
@@ -252,8 +251,7 @@ export async function learnSizes(docs, rest) {
   const paths = new Set();
   for (const [i, doc] of docs.entries()) {
     if (i % 25 === 24) await rest();
-    for (const { kind, src } of doc.blocks) {
-      if (kind !== "image") continue;
+    for (const src of pictureSourcesOf(doc)) {
       const path = resolvePath(src, doc.path);
       if (canReady(path) && !all.known.has(path) && !all.sized.has(path)) paths.add(path);
     }

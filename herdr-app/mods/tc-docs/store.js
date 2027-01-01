@@ -30,7 +30,7 @@ import { idsOf, isDue, isKept, keepOld, loadOld, newId, oldPieces, tidyOld } fro
 import { askOf, questionsIn } from "./questions.js";
 import { PLACES } from "./places.js";
 import { recallQuestions } from "./shared/questions.js";
-import { copyLong, forgetSaved, savedDocs, saveOne, shareBody, stampOf } from "./saved-docs.js";
+import { closedDoc, copyLong, docWith, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
 import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
@@ -51,7 +51,7 @@ import { wordsIn } from "./search-docs.js";
 import { changeSteps, LOST } from "./was.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
-// what was saved since. `turn` is the load that read it, and `whole` is whether its questions were read too.
+// what was saved since. `turn` is the load that read it.
 // The next copy of the same code has all of it from the first draw. It counts its loads on from there, as `turn` does, or what it reads would
 // be older than what it was handed.
 const holds = () => ({ parsed: new Map(), latest: null, asked: 0, landed: 0 });
@@ -138,10 +138,9 @@ async function readInSteps(path, text, rest) {
     mine.work = null; // One that's cut off can't go on, so the next to wake starts again.
     const step = work.next();
     if (step.done) mine.read = step.value;
-    else {
-      mine.work = work;
-      await rest();
-    }
+    else mine.work = work;
+    // The last step used to pause before the summary. Packing now computes it too.
+    await rest();
   }
   if (reading.get(path) === mine) reading.delete(path);
   return mine.read;
@@ -155,17 +154,6 @@ export function saveRead(now) {
       now,
     );
   return unsaved;
-}
-
-// Its questions and summary, kept from here on, since the sidebar asks for every doc's at once, which would be too long a step.
-async function whole(one, rest) {
-  if (!one.whole) await rest();
-  if (!one.whole) {
-    questionsIn(one.doc);
-    aboutOf(one.doc);
-    one.whole = true;
-  }
-  return one.doc;
 }
 
 // The window can't draw while docs are read, so they're read one after another, and once this much time has gone into it
@@ -248,8 +236,9 @@ async function readKnown({ path, at }, rest, coming = readTextFile(path)) {
   if (same()) return same();
   const read = await readInSteps(path, text, rest);
   if (same()) return same(); // Read by another meanwhile, and two copies would be two docs to the page.
-  const doc = { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size: null };
-  if (!parsed.has(path)) parsed.set(path, { doc, text, turn: 0, from: 0, whole: false }); // A load's own is newer.
+  const doc = closedDoc({ ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size: null }, text);
+  // Only the first listing can use this head start. A later one may have already removed the path.
+  if (!held.latest && !parsed.has(path)) parsed.set(path, { doc, text, turn: 0, from: 0 });
   return doc;
 }
 // The doc a page comes up on, before the others.
@@ -363,11 +352,13 @@ async function readDocs(wait, busy) {
     const last = parsed.get(path),
       known = last?.doc;
     try {
-      if (!coming) {
+      if (!coming && last) {
         last.turn = Math.max(last.turn, turn);
-        return await whole(last, rest);
+        return last.doc;
       }
-      const text = await coming;
+      // An overlapping listing released the copy we planned to reuse. Only a newer list can rule this file out.
+      if (!coming && turn < held.landed) return null;
+      const text = await (coming ?? each(() => readTextFile(path)));
       rest.ended();
       if (text == null) {
         missing = true; // Deleted since the listing, or listed under a name that isn't quite its own.
@@ -381,21 +372,23 @@ async function readDocs(wait, busy) {
       };
       const had = saved?.get(path)?.text === text && !same() ? saved.get(path) : null,
         where = { path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
+      const previous = same();
       const doc = had
         ? had.docAt(where, text)
-        : shareBody({ ...(same() ?? (await readInSteps(path, text, rest))), ...where }, text);
+        : previous
+          ? docWith(previous, where)
+          : closedDoc({ ...(await readInSteps(path, text, rest)), ...where }, text);
       const now = parsed.get(path);
       if (now?.text === text && now.doc.at === at && now.doc.size === size) {
         now.from = Math.max(now.from, from);
-        return await whole(now, rest);
+        return now.doc;
       } // Another page's, from the same save.
-      const fresh = { doc, text, turn, from, whole: Boolean(had) };
-      if (!(now?.turn > turn)) parsed.set(path, fresh); // A newer load can have ended first, with what it says now.
-      return await whole(fresh, rest);
+      if (turn >= held.landed && !(now?.turn > turn)) parsed.set(path, { doc, text, turn, from });
+      return doc;
     } catch (e) {
       if (e === LET_GO) throw e;
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
-      return known ? { ...known, stale: true } : null; // Often a save still going on, and the next one reads it again.
+      return known ? docWith(known, { stale: true }) : null; // Often a save still going on, and the next one reads it again.
     }
   };
   for (const [i, file] of files.entries()) {
@@ -433,6 +426,7 @@ async function readDocs(wait, busy) {
       job("which docs are worth a read", publishReads);
     });
     listed = new Set(files.map(({ path }) => keyOf(path)));
+    for (const [path, one] of parsed) if (one.turn <= turn && !listed.has(one.doc.key)) parsed.delete(path);
     tidying(tidy);
     readyOld(held.latest, aside(wait)).catch(() => {}); // It ends as this copy lets its docs go.
   }

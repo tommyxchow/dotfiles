@@ -141,6 +141,8 @@ const STANDS = /^##\s+where it stands\b/i;
 // Saved alongside a doc's title so a search needn't unpack every page to find its headings.
 export const headsOf = (doc) =>
   doc.searchHeads ?? doc.blocks.flatMap((block) => (/^h[1-6]$/.test(block.kind) ? [block.text] : [])).join("\n");
+export const pictureSourcesOf = (doc) =>
+  doc.pictureSources ?? doc.blocks.filter(({ kind }) => kind === "image").map(({ src }) => src);
 export function parseDoc(...args) {
   const work = readingDoc(...args);
   for (;;) {

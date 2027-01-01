@@ -1,6 +1,7 @@
 // Which pictures of a doc are photos, and the one that stands for it on its tab (shared/pin-tile.js).
 
 import { picturesAt, readyPicture, smallReady } from "./doc-pictures.js";
+import { pictureSourcesOf } from "./docs.js";
 import { resolvePath } from "./shared/markdown.js";
 
 const JPEG = /\.jpe?g$/i;
@@ -15,10 +16,11 @@ export const isPhoto = (doc, src) => JPEG.test(src) || JPEG.test(readyIn(doc, sr
 const firsts = new WeakMap();
 function firstPhoto(doc) {
   const at = picturesAt(),
-    had = firsts.get(doc.blocks);
+    key = doc.pictureSources ?? doc.blocks,
+    had = firsts.get(key);
   if (had?.at === at) return had.src;
-  const src = doc.blocks.find((block) => block.kind === "image" && isPhoto(doc, block.src))?.src;
-  firsts.set(doc.blocks, { at, src });
+  const src = pictureSourcesOf(doc).find((src) => isPhoto(doc, src));
+  firsts.set(key, { at, src });
   return src;
 }
 

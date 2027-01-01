@@ -5,7 +5,7 @@
 import { appHome, readTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { aboutToSave, recallAbout } from "./about.js";
-import { headsOf } from "./docs.js";
+import { headsOf, pictureSourcesOf } from "./docs.js";
 import { questionsToSave, recallQuestions } from "./questions.js";
 import { READERS } from "./own-code.js";
 import { together } from "./shared/carry-on.js";
@@ -104,50 +104,78 @@ export function copyLong(ms = 5) {
 export function forgetSaved() {
   folder = nothing();
 }
-// Most bodies are the file with its title and verdict lines blanked. Keep those line numbers, but take the words
-// from the same immutable text the searches already hold. A comment or a rewrite within the body keeps its own copy.
-function sourceRange(body, text) {
+// Most bodies are just the file with the title and verdict blanked. For the others
+// keep only changed lines. The sidebar compares bodies without asking for blocks.
+function bodyOf(body, text) {
   const blank = /^\n*/.exec(body)[0].length,
     from = text.length - (body.length - blank);
-  return text.endsWith(body.slice(blank)) ? [blank, from] : null;
-}
-export function shareBody(doc, text) {
-  const range = sourceRange(doc.body, text);
-  if (range) borrowBody(doc, text, ...range);
-  return doc;
-}
-function borrowBody(doc, text, blank, from) {
-  Object.defineProperty(doc, "body", { enumerable: true, get: () => "\n".repeat(blank) + text.slice(from) });
+  if (text.endsWith(body.slice(blank))) return { blank, from };
+  const source = text.split("\n"),
+    lines = body.split("\n");
+  return { count: lines.length, edits: lines.flatMap((line, i) => (line === source[i] ? [] : [[i, line]])) };
 }
 // The doc, with its long parts taken from `rest` the first time anything asks for one, and the same ones from then on.
-function wholeOnceAsked(doc, rest, source) {
-  let whole = null;
-  folder.uncopied.push(() => (rest &&= copied(rest)));
-  const ask = (name) => () => {
-    if (!whole) {
-      whole = JSON.parse(rest);
-      if (whole.borrow) borrowBody(whole, source, ...whole.borrow);
-      else shareBody(whole, source);
+function wholeOnceAsked(doc, rest, source, fromFile = true) {
+  let blocks = null;
+  if (fromFile) folder.uncopied.push(() => (rest &&= copied(rest)));
+  const ask = () => {
+    if (!blocks) {
+      blocks = JSON.parse(rest).blocks;
+      for (const block of blocks) if (Array.isArray(block.text)) block.text = source.slice(...block.text);
+      rest = null;
     }
-    rest = null;
-    return whole[name];
+    return blocks;
   };
-  for (const name of LONG) Object.defineProperty(doc, name, { enumerable: true, get: ask(name) });
+  Object.defineProperty(doc, "blocks", { enumerable: true, get: ask });
+  Object.defineProperty(doc, "body", {
+    enumerable: true,
+    get() {
+      const { blank, from, count, edits } = this.bodySource;
+      if (!edits) return "\n".repeat(blank) + source.slice(from);
+      const lines = source.split("\n");
+      lines.length = count;
+      for (const [i, line] of edits) lines[i] = line;
+      return lines.join("\n");
+    },
+  });
   folder.asText.set(doc, () => rest);
+  return doc;
+}
+
+// A first read has no saved copy. Keep the list's answers now so the index and the sidebar
+// don't have to open the page again. Do this only before anyone has seen its blocks.
+export function closedDoc(doc, text) {
+  const extra = extraOf(doc, text);
+  return recall(wholeOnceAsked(doc, longOf(doc, text), text, false), extra);
+}
+
+// A listing, a new date or a failed read changes only what the list says.
+// A spread would open every page read ahead. Share even the first request for its blocks.
+export function docWith(previous, fields) {
+  const doc = Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(previous)), fields);
+  const kept = folder.asText.get(previous);
+  if (kept) folder.asText.set(doc, kept);
+  recallAbout(doc, aboutToSave(previous));
+  recallQuestions(doc, questionsToSave(previous));
+  recallWorth(doc, worthToSave(previous));
   return doc;
 }
 
 const LONG = ["body", "blocks"],
   END = "end";
 // What's worked out of a doc and kept for each version of it, which is saved with it.
-const extraOf = (doc) => ({
+const extraOf = (doc, text) => ({
+  body: doc.bodySource ?? bodyOf(doc.body, text),
   heads: headsOf(doc),
+  pictures: pictureSourcesOf(doc),
   about: aboutToSave(doc),
   questions: questionsToSave(doc),
   worth: worthToSave(doc),
 });
-function recall(doc, { heads, about, questions, worth }) {
+function recall(doc, { body, heads, pictures, about, questions, worth }) {
+  Object.defineProperty(doc, "bodySource", { value: body });
   Object.defineProperty(doc, "searchHeads", { value: heads });
+  Object.defineProperty(doc, "pictureSources", { value: pictures });
   recallAbout(doc, about);
   recallQuestions(doc, questions);
   recallWorth(doc, worth);
@@ -164,12 +192,25 @@ const WIDE = /[^\x00-\x7f]/g;
 const longOf = (doc, text) => {
   const kept = folder.asText.get(doc)?.();
   if (kept) return kept;
-  const { body, blocks } = doc,
-    borrow = sourceRange(body, text);
-  return JSON.stringify(borrow ? { borrow, blocks } : { body, blocks }).replace(
-    WIDE,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  // Most paragraphs are already in the source. Only borrow an exact match, going forward
+  // so that a long doc with many paragraphs doesn't scan from the top each time.
+  // A wrapped paragraph has normalized line endings, so it can't match CRLF.
+  // Other edits (like hidden comments) can miss too. Each miss scans the whole
+  // remaining file, so allow two before keeping the rest as written.
+  const crlf = text.includes("\r\n");
+  let from = 0,
+    misses = 0;
+  const blocks = doc.blocks.map((block) => {
+    if (block.text.length < 24 || misses >= 2 || (crlf && block.text.includes("\n"))) return block;
+    const at = text.indexOf(block.text, from);
+    if (at < 0) {
+      misses++;
+      return block;
+    }
+    from = at + block.text.length;
+    return { ...block, text: [at, from] };
+  });
+  return JSON.stringify({ blocks }).replace(WIDE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 };
 // What's left out of the short part: the long ones, and what says where and when it is.
 const APART = new Set([...LONG, "path", "key", "task", "at", "size", "repeats"]);
@@ -181,7 +222,7 @@ function toSave({ doc, text }) {
         .filter((name) => !APART.has(name))
         .map((name) => [name, doc[name]]),
     ),
-    extra = extraOf(doc),
+    extra = extraOf(doc, text),
     rest = longOf(doc, text);
   return [JSON.stringify({ path, stamp: stampOf({ at, size }), long: rest.length, doc: short, extra }), text, rest];
 }
