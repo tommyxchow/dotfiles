@@ -1275,6 +1275,7 @@ export class AgentList {
       cx: t.motion.cx,
     });
     if (!form) return null;
+    let who = null; // The crew and the fliers come from the same, so one draw works it out once.
     return {
       high: placeOf(form),
       foot: strip.shown?.its.foot ?? null,
@@ -1282,7 +1283,8 @@ export class AgentList {
       falls: (t, tall) => strip.falls(t, wide, tall),
       lives: (where, tall) => strip.lives(where, wide, tall),
       points: (over, cx) => strip.points(over, cx),
-      look: (layer) => strip.look(layer, wide),
+      look: (layer) =>
+        layer === "crew" || layer === "fliers" ? (who ??= strip.look(layer, wide)) : strip.look(layer, wide),
       back: (t) => strip.back(t, wide),
       fog: (t) => strip.fog(t, wide),
       front: (t) => strip.front(t, wide, (cx) => this.openShipped(cx)),

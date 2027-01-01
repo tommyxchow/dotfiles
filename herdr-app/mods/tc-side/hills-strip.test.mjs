@@ -142,6 +142,38 @@ test("no car shows on an animal that walks in front of the road, from its first 
   assert.ok(walks > 20 && near > 5, `${walks} walks, and ${near} steps before the road`);
 });
 
+test("where the cars and the like are is worked out once while nobody moves, and is right as they walk", (t) => {
+  let now = new Date(2026, 11, 22, 12).getTime(),
+    worked = 0;
+  t.mock.method(Date, "now", () => now);
+  const WIDE = 440,
+    { strip, draw, fire } = standing(Array.from({ length: 8 }, (_, i) => ({ ...pet(`a${i}`), animal: LOOKS[i] })));
+  draw("hills", WIDE);
+  for (let i = 0; i < 400; i++) fire();
+  const { its } = strip.shown,
+    same = { ...its };
+  Object.defineProperty(its, "slots", { get: () => (worked++, same.slots) });
+  const where = () =>
+    kids(strip.lives("land", WIDE).at(-1)).map((el) => ["left", "bottom", "w"].map((side) => style(el, side)));
+  for (let i = 0; i < 5; i++) where();
+  assert.equal(worked, 1, "five draws of the sidebar");
+  const moved = new Set();
+  for (let i = 0; i < 300 && moved.size < 5; i++) {
+    now += 110_000;
+    if (strip.roam.lives(now, { asleep: () => false, stays: [], plain: false }))
+      while (strip.roam.goes) strip.roam.step(strip.roam.ms);
+    const afresh = clearOf(placed(same, WIDE), strip.liesOver(WIDE)),
+      shows = where();
+    assert.deepEqual(
+      shows,
+      afresh.map(({ left, bottom, wide }) => [left, bottom, wide]),
+    );
+    moved.add(JSON.stringify(shows));
+  }
+  assert.ok(moved.size >= 5, "they gave way in different places");
+  assert.equal(worked, 1, "only what's under somebody changes as they walk");
+});
+
 test("a walk has the sidebar drawn as it starts only where it crosses what turns there", (t) => {
   let now = new Date(2026, 11, 22, 12).getTime();
   t.mock.method(Date, "now", () => now);

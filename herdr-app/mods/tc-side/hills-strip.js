@@ -144,13 +144,20 @@ const onDark = (t) => ({
   wrong: mix(t.wrong, "#ffffff", 0.25),
 });
 
-// Where all that turns there is, as text to compare.
-const laidOut = (its, wide, over) =>
-  its
-    ? clearOf(placed(its, wide), over)
-        .map(({ left, bottom, wide }) => `${left},${bottom},${wide}`)
-        .join()
-    : "";
+// All that turns there, clear of what's `over` it, as { slots, text }, with where it is as text to compare. Kept for each scene while nothing that it
+// comes from changes: each draw of the sidebar asked twice, which took 4 of its 36 ms on a full computer (2026-12-31).
+const turning = new WeakMap();
+function turnsIn(its, wide, over) {
+  const was = turning.get(its),
+    by = JSON.stringify(over);
+  if (was?.wide === wide && was.by === by) return was;
+  const all = was?.wide === wide ? was.all : placed(its, wide),
+    slots = clearOf(all, over),
+    now = { wide, by, all, slots, text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join() };
+  turning.set(its, now);
+  return now;
+}
+const laidOut = (its, wide, over) => (its ? turnsIn(its, wide, over).text : "");
 const redraw = (cx) => asksFor("the hills' pictures", cx); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
   RESTS_MS = 4 * 60_000, // Between two that can wait,
@@ -844,7 +851,7 @@ export class HillsStrip {
                   turns,
                 )
               : []
-            : clearOf(placed(its, wide), over).map(one),
+            : turnsIn(its, wide, over).slots.map(one),
         ),
     );
   }
