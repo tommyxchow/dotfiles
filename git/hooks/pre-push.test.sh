@@ -142,5 +142,23 @@ fresh github.com/tommyxchow/dotfiles.git
 rm bin/leak-check.mjs; git commit -q -am "chore: drop the checker"
 expect stopped "with the checker gone, the push fails closed"
 
+# On 2027-01-01 a session pushed "$sha":main with nothing in $sha, which asks for main to be deleted.
+for remote in github.com/tommyxchow/dotfiles.git git.qfcorp.net/tommyxchow/dotfiles.git; do
+  fresh "$remote"
+  git push -q origin HEAD:refs/heads/trunk HEAD:refs/heads/task HEAD:refs/heads/before-push/1-a HEAD:refs/heads/other/main 2>/dev/null || exit 1
+  git -C "$tmp/remotes/$remote" symbolic-ref HEAD refs/heads/elsewhere # Git itself refuses only the one this names.
+  git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  sha=
+  for branch in main trunk; do
+    out=$(git push origin "$sha":$branch 2>&1) && { echo "FAIL  an empty hash deleted $branch on $remote"; failed=1; }
+    case "$out" in *"the hash before :$branch was empty"*) ;; *) echo "FAIL  it says why $branch stays, got: $out"; failed=1 ;; esac
+  done
+  out=$(git push origin :task HEAD:refs/heads/more :main 2>&1) && { echo "FAIL  main went along with others on $remote"; failed=1; }
+  git ls-remote --exit-code origin refs/heads/main refs/heads/task >/dev/null || { echo "FAIL  main is gone on $remote"; failed=1; }
+  for branch in task before-push/1-a other/main; do
+    git push -q origin ":$branch" 2>/dev/null || { echo "FAIL  an ordinary delete of $branch on $remote is stopped"; failed=1; }
+  done
+done
+
 [ "$failed" = 0 ] && echo "pre-push tests passed"
 exit "$failed"

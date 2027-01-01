@@ -2,11 +2,26 @@
 # Stops a push to the public dotfiles repo when its commits hold something that
 # could identify an employer, in who made them, the message, a file's path or an
 # added line: bin/leak-check.mjs decides, and prints each hit. A push to any
-# other remote, like a work fork's own, passes untouched. It fails closed:
+# other remote, like a work fork's own, isn't checked for that. It fails closed:
 # without node, nothing is pushed.
+# It also stops a push to any remote that would delete main or the remote's
+# default branch, which an empty variable in `git push origin "$sha":main` asks for.
 # The installer links this file into the repo's hooks folder; its test is
 # pre-push.test.sh.
 url="$2"
+pushed=$(cat) || exit 1
+default=$(git symbolic-ref -q "refs/remotes/$1/HEAD" 2>/dev/null)
+default=${default#"refs/remotes/$1/"}
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+  [ -n "$remote_ref" ] && [ -z "${local_sha//0/}" ] || continue
+  branch=${remote_ref#refs/heads/}
+  case "$remote_ref" in
+    refs/heads/main | "refs/heads/${default:-main}")
+      echo "pre-push: this push would delete $branch, so it's stopped. If you meant to push a commit, the hash before :$branch was empty." >&2
+      exit 1 ;;
+  esac
+done <<<"$pushed" || exit 1
+
 # Only the public repo on github.com, in any case and with or without a port,
 # like ssh.github.com:443, or through an SSH host alias with no dot, like
 # github-personal:, or one like github.com-personal:, which a machine with two
@@ -47,7 +62,7 @@ check() {
 }
 status=0
 while read -r _local_ref local_sha remote_ref remote_sha; do
-  # A deleted ref sends no commits.
+  # A deleted ref sends no commits, and with nothing to push the line is empty.
   [ -z "${local_sha//0/}" ] && continue
   # The branch or tag's own name, and who made a tag and what it says, go along too.
   case "$remote_ref" in refs/tags/*) what="tag name or annotation" ;; *) what="branch name" ;; esac
@@ -67,5 +82,5 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
     set -- commits "$remote_sha..$local_sha"
   fi
   check "commit content" "$@" </dev/null || status=1
-done
+done <<<"$pushed" || exit 1 # Bash 3.2 puts the words in a file first, and with no room for one nothing would be read.
 exit "$status"
