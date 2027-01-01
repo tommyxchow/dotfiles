@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # More tests for hq-wait.sh, beside hq-wait.test.sh, with untouched.sh and inbox-check.sh: a wait that is stopped, its deadlines,
 # and what happens between two waits.
-parts="stops deadlines between"
+parts="stops deadlines quiet between"
 . "$(dirname "$0")/hq-wait.fixture.sh" || exit 1
 
 if [ "$1" = stops ]; then
@@ -209,6 +209,9 @@ echo '{"children":[],"ended":true,"reason":"message"}' >"$stub/news"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and the two-hour deadline still ends a wait with one in it" 0 '^\{.*"reason":"timeout"' "$code" "$out"
 
+fi
+
+if [ "$1" = quiet ]; then
 # A newer hc returns at once, empty, while no child works and nothing is
 # unseen, which is how HQ's workers sit between tasks.
 reset

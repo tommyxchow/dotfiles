@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # More tests for hq-wait.sh, beside hq-wait-next-run.test.sh: the last news, the answers, and a quiet wait.
-parts="last answers calm"
+parts="last answers looks calm"
 . "$(dirname "$0")/hq-wait-next-run.fixture.sh" || exit 1
 
 if [ "$1" = last ]; then
@@ -91,6 +91,9 @@ within 30 gone "$wrapper" || { echo "FAIL  the answers never came"; failed=1; ki
 wait "$wrapper" 2>/dev/null
 for title in "For the new one?" "For the known one?"; do grep -qF "$title" "$stub/quiet.out" || { echo "FAIL  an answer was left out: $title"; failed=1; }; done
 
+fi
+
+if [ "$1" = looks ]; then
 # Nothing works, a turn went by in the start's moment, and hc fails at the last look: once, or for good.
 for case in once always; do
   reset
