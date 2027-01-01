@@ -498,12 +498,14 @@ export const PETS = {
         ddbbbbddd..`,
       faces: `
         .bb....bb.
-        .bbbbbbbb.
-        .bbkbbkbb.
-        .bbbnnbbb.
+        bndb..bdnb
+        bbbbbbbbbb
+        .bkbbbbkb.
         .bbnkknbb.
-        .bbbnnbbb.
-        .bbbbbbbb.
+        .bbnnnnbb.
+        bbbbnnbbbb
+        bdbbbbbbdb
+        bdbbbbbbdb
         .ddd..ddd.`,
       works: `
         TT.........
