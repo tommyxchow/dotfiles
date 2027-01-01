@@ -173,6 +173,32 @@ test("a card has the picture of the part of the doc its link goes to", () => {
   );
 });
 
+test("of a picture saved once dark and once light a card has both, whichever is linked first", () => {
+  const home = homeWith(
+      {
+        15: ["light", "dark"].map((theme, n) =>
+          live(n + 1, n ? "The label printer works again." : "Two coupons can be used on one order.", {
+            by: theme,
+            links: [`HOME/docs/${theme}/cart-${theme}.png`],
+          }),
+        ),
+      },
+      Object.fromEntries(
+        ["light", "dark"].flatMap((folder) =>
+          ["light", "dark"].map((theme) => [`docs/${folder}/cart-${theme}.png`, PNG]),
+        ),
+      ),
+    ),
+    log = join(logIn(home), "2026-12-15.jsonl");
+  writeFileSync(log, readFileSync(log, "utf8").replaceAll("HOME", home.replaceAll("\\", "/")));
+  const { better } = frontIn(readFileSync(cli(["recap", "week", "--page"], { home }).stdout.trim(), "utf8"));
+  assert.equal(better.length, 2);
+  for (const { picture } of better) {
+    assert.match(picture.src, /cart-dark\.png$/);
+    assert.match(picture.light, /cart-light\.png$/);
+  }
+});
+
 test("what only a day's own page knows is in it, and a page of a week ago goes with the next", () => {
   const pull = {
       id: "p7",

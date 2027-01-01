@@ -79,17 +79,19 @@ function noteOf(head) {
 }
 // A picture that's there, as { src, size }, and `size` null for a video or where the file doesn't say. A sheet of several photos has the `view` that's
 // shown by itself (recap.js).
-function shown(docs, file) {
-  const src = (DRAWS.test(file) || isVideo(file)) && onPage(docs, file),
+function shown(docs, named) {
+  const dark = named.replace(/-light(?=\.png$)/i, "-dark"),
+    file = dark !== named && onPage(docs, dark) && fs.existsSync(dark) ? dark : named,
+    src = (DRAWS.test(file) || isVideo(file)) && onPage(docs, file),
     head = src && bytesOf(file, 65_536);
   if (!head?.length) return null;
   const size = isVideo(file) ? null : imageSize(head),
     view = size && viewIn(noteOf(head));
   return { src, ...(size && { size: [size.width, size.height], ...view, ...lightOf(docs, file, view) }) };
 }
-// Its light copy, `<name>-light.png` beside it, with the part of that to show. A sheet with a photo of each theme has its own.
+// Its light copy, `<name>-light.png` beside it or beside `<name>-dark.png`, with the part of that to show. A sheet with a photo of each theme has its own.
 function lightOf(docs, file, view) {
-  const light = file.replace(/\.png$/i, "-light$&"),
+  const light = file.replace(/(?:-dark)?(\.png)$/i, "-light$1"),
     head = light !== file && !view.viewLight && bytesOf(light, 65_536),
     size = head?.length && imageSize(head);
   if (!size) return null;
