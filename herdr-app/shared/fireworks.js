@@ -93,12 +93,13 @@ const SHAPES = {
     fall: [],
   },
 };
-// On either side of the strait, the big one right over the bridge, and one more over the city. `far` is how large, in cells, `at` how long after its show starts.
+// On either side of the strait, one over the city, and at the end of the bigger show the large one right over the bridge, with a small one beside it while it still hangs. `far` is how large, in cells, `at` how long after its show starts.
 const BURSTS = [
   { x: 15, up: 27, at: 0, when: "all", far: 9 },
-  { x: 57, up: 28, at: 2.2, when: "all", far: 10 },
-  { x: 80, up: 26, at: 5, when: "last", far: 8, shape: "ring" },
-  { x: 35, up: 26, at: 7.4, when: "last", far: 14, shape: "willow" },
+  { x: 57, up: 28, at: 1.8, when: "all", far: 10 },
+  { x: 80, up: 26, at: 3.6, when: "last", far: 8, shape: "ring" },
+  { x: 35, up: 28, at: 4.8, when: "last", far: 13, shape: "willow" },
+  { x: 62, up: 31, at: 5.9, when: "last", far: 7, shape: "ring" },
 ];
 const RISES_FROM = 14, // Over the city and the bridge.
   RISE = 1.2, // How long a spark is on its way up, in seconds,
@@ -152,7 +153,8 @@ export function fireworks({ colors, nth = 0, isNewYear = false }) {
         taken.add(`${on} ${over}`);
         put(on, over, glow, opens + late, pair[which]);
         if (share === 1)
-          for (const [i, by] of fall.entries())
+          for (const [i, by] of fall.entries()) {
+            if (up + over - Math.round(by * size) <= RISES_FROM) continue; // Or it would look stuck to the bridge.
             put(
               on,
               over - Math.round(by * size),
@@ -160,6 +162,7 @@ export function fireworks({ colors, nth = 0, isNewYear = false }) {
               opens + late + 1 + 0.4 * i,
               `${pair[1]}${["b0", "88", "60"][i]}`,
             );
+          }
       }
     // And its light on the water, in lines that are wider and fainter the nearer they come.
     for (const [n, down] of [2, 5, 9].entries())

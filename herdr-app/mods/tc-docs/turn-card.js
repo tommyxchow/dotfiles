@@ -6,7 +6,7 @@ import { gist } from "./docs.js";
 import { selectable } from "./shared/select.js";
 import { EVERYDAY } from "./shared/lanes.js";
 import { THUMB, THUMB_GAP } from "./shared/thumbs.js";
-import { lookOf, textStyle } from "./shared/look.js";
+import { distance, lookOf, textStyle } from "./shared/look.js";
 import { within } from "./shared/page.js";
 
 export function turnCard(t, id, { doc, part }, project, picture) {
@@ -15,11 +15,11 @@ export function turnCard(t, id, { doc, part }, project, picture) {
   const words = v_flex()
     .flex_1()
     .min_w(0)
-    .gap(2)
+    .gap(distance.set)
     .child(
       h_flex()
         .items_center()
-        .gap(8)
+        .gap(distance.next)
         .text_color(t.muted)
         .child(
           div()

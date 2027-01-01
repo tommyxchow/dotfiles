@@ -91,7 +91,7 @@ import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-ro
 import { namedIn, reportedIn } from "./shared/picked.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
-import { BETWEEN, CELL, GLYPH, PEEK_MS } from "./shared/folded.js";
+import { BETWEEN, CELL, GLYPH, PEEK_MS, UNDER_INBOX } from "./shared/folded.js";
 import { slash } from "./shared/doc-paths.js";
 import { openList, openTour } from "./shared/open-page.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
@@ -200,6 +200,7 @@ import { ownerOf } from "./shared/owner.js";
 import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
 import {
+  distance,
   TEXT,
   ROW,
   RAIL_W,
@@ -1769,11 +1770,15 @@ export class Inbox {
       this.reads.tall()
     );
   }
+  // Folded, what its cell has under it. Spaces' letters bring a group's gap of their own (`overSpaces` in main.js).
+  underCell() {
+    return this.split.spaces ? BETWEEN : UNDER_INBOX;
+  }
   // How tall it ends up, which Spaces makes way for.
   need() {
     return this.narrow
       ? this.railed
-        ? CELL + BETWEEN
+        ? CELL + this.underCell()
         : 0
       : Math.ceil(
           HEAD_PX +
@@ -2121,7 +2126,7 @@ export class Inbox {
       this.split.light = 0;
       this.railed = Boolean(cell);
       this.needs(cx);
-      return part.when(this.railed, (el) => el.items_center().pb(BETWEEN).child(cell));
+      return part.when(this.railed, (el) => el.items_center().pb(this.underCell()).child(cell));
     }
     motionOf(t)?.forget(CARD_LIST);
     // First, since what's under the last row goes by whether it's there. It goes by the sessions and lays rows of its own.
@@ -2179,7 +2184,7 @@ export class Inbox {
                     .id("inbox-list")
                     .w_full()
                     .min_h(0)
-                    .px(8)
+                    .px(distance.side)
                     .pb(past || reads ? 0 : END_PX - 1)
                     .overflow_y_scroll()
                     .track_scroll(this.scroll)
@@ -2234,7 +2239,7 @@ export class Inbox {
             .when(!this.split.own, (e) => e.flex_none())
             .min_h(this.pastLeast())
             .overflow_hidden()
-            .child(this.pastHeading(t, width).mx(8).mb(HEADING_BOTTOM))
+            .child(this.pastHeading(t, width).mx(distance.side).mb(HEADING_BOTTOM))
             .child(
               v_flex()
                 .relative()
@@ -2245,7 +2250,7 @@ export class Inbox {
                     .id("decided-list")
                     .w_full()
                     .min_h(0)
-                    .px(8)
+                    .px(distance.side)
                     .pb(reads ? 0 : END_PX - 1)
                     .overflow_y_scroll()
                     .track_scroll(this.past.scroll)
@@ -3076,7 +3081,7 @@ export class Inbox {
     this.inSight.delete(key); // So Send for all doesn't take it along.
     return div()
       .id(`cant-show-${ask?.id ?? key}`)
-      .px(8)
+      .px(distance.side)
       .py(ROW_PAD)
       .text_color(t.muted)
       .child(`${ask?.id ? `Question ${ask.id}` : "Something"} couldn't be shown here. It still waits for you.`);
@@ -3106,13 +3111,13 @@ export class Inbox {
     return h_flex()
       .id("inbox-elsewhere")
       .h(ROW)
-      .px(8)
+      .px(distance.side)
       .flex_none()
       .items_center()
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .text_color(t.muted)
-      .gap(6)
+      .gap(distance.icon)
       .map(lights(t, "inbox-elsewhere"))
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => {
@@ -3459,7 +3464,7 @@ export class Inbox {
     if (inCard) return el;
     return el
       .children([onHeading(t, "inbox")].filter(Boolean))
-      .mx(8)
+      .mx(distance.side)
       .mt(FIRST_TOP)
       .mb(HEADING_BOTTOM)
       .map(tipOn(t, "section-answer", clear ? CLEAR : null));
@@ -3475,7 +3480,7 @@ export class Inbox {
       h_flex()
         .id("inbox-quiet")
         .min_w(0)
-        .gap(4)
+        .gap(distance.near)
         .items_center()
         .map(textStyle.detail)
         .when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
@@ -3506,7 +3511,7 @@ export class Inbox {
       { first, last } = titleLines(title, room, ends && ends + GAP);
     const row = v_flex()
       .id(`decided-${key}`)
-      .px(8)
+      .px(distance.side)
       .py(ROW_PAD)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
@@ -3526,7 +3531,7 @@ export class Inbox {
       .child(
         h_flex()
           .mb(LINES_GAP)
-          .gap(6)
+          .gap(distance.icon)
           .items_start()
           .child(
             div()
@@ -3542,7 +3547,7 @@ export class Inbox {
               .text_color(t.muted)
               .child(
                 h_flex()
-                  .gap(8)
+                  .gap(distance.next)
                   .child(nameWeight(line(first)).flex_1().min_w(0))
                   .children(
                     doc
@@ -3809,9 +3814,9 @@ export class Inbox {
       opening = cloud && this.cloudClicks.says(address);
     const row = h_flex()
       .id(`stopped-${address}`)
-      .px(8)
+      .px(distance.side)
       .py(ROW_PAD)
-      .gap(6)
+      .gap(distance.icon)
       .flex_none()
       .items_start()
       .rounded(lookOf(t).corner)
@@ -4119,10 +4124,10 @@ export class Inbox {
       else this.onScreen.set(id, seen);
       const row = h_flex()
         .id(`question-row-${name}`)
-        .px(8)
+        .px(distance.side)
         .pt(ROW_PAD)
         .pb(open ? 4 : ROW_PAD)
-        .gap(6)
+        .gap(distance.icon)
         .items_start()
         .rounded(lookOf(t).corner)
         .cursor_pointer()
@@ -4226,8 +4231,8 @@ export class Inbox {
             div()
               .id(`warns-${name}`)
               .pl(8 + this.lead + 6)
-              .pr(8)
-              .pb(6)
+              .pr(distance.side)
+              .pb(distance.ends)
               .line_height(`${LINE_PX}px`)
               .text_color(t.muted)
               .child(warns),
@@ -4264,8 +4269,8 @@ export class Inbox {
           : this.whyNot(t, group, ask, name).map((el) =>
               el
                 .pl(8 + this.lead + 6)
-                .pr(8)
-                .pb(8),
+                .pr(distance.side)
+                .pb(distance.next),
             ),
       );
   }
@@ -4290,7 +4295,7 @@ export class Inbox {
         .mx(-CARD_REACH)
         .mt(-ROWS_OVER)
         .mb(footed ? 0 : -ROWS_UNDER) // Send has no room of its own, as words do.
-        .gap(2)
+        .gap(distance.set)
         .children(
           ask.options.map((option) =>
             this.choice(ink, group, ask, option, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, {
@@ -4329,7 +4334,7 @@ export class Inbox {
         ...about,
         answer,
         choices: choices(footed),
-        foot: ends.length > 0 && v_flex().gap(8).children(ends),
+        foot: ends.length > 0 && v_flex().gap(distance.next).children(ends),
       });
     };
     return this.cards.card(id, t, row, card, {
@@ -4519,10 +4524,10 @@ export class Inbox {
     return v_flex()
       .id(`choices-${name}`)
       .pl(this.lead + 6)
-      .pb(6)
-      .gap(2)
-      .children(this.docAsks(t, ask, name).map((el) => el.px(8).pb(2)))
-      .children(this.picture(t, group, ask, name, room - 16).map((el) => el.ml(8)))
+      .pb(distance.ends)
+      .gap(distance.set)
+      .children(this.docAsks(t, ask, name).map((el) => el.px(distance.side).pb(distance.set)))
+      .children(this.picture(t, group, ask, name, room - 16).map((el) => el.ml(distance.side)))
       .children(
         ask.options.map((option) =>
           this.choice(
@@ -4540,10 +4545,20 @@ export class Inbox {
       )
       .when(Boolean(last), (box) =>
         box.child(
-          div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(last)),
+          div()
+            .id(`told-${name}`)
+            .px(distance.side)
+            .pt(distance.set)
+            .line_height(`${LINE_PX}px`)
+            .text_color(t.muted)
+            .child(pretty(last)),
         ),
       )
-      .children(this.saysHigh(group, ask, answer) ? this.whyNot(t, group, ask, name).map((el) => el.px(8).py(4)) : [])
+      .children(
+        this.saysHigh(group, ask, answer)
+          ? this.whyNot(t, group, ask, name).map((el) => el.px(distance.side).py(distance.near))
+          : [],
+      )
       .child(this.words(t, group, ask, name, answer, gone))
       .children(this.keepsIt(t, group, ask, name, gone));
   }
@@ -4566,11 +4581,11 @@ export class Inbox {
         },
         null,
         true,
-      ).px(8); // Its words start where the choices' do.
+      ).px(distance.side); // Its words start where the choices' do.
     const words = answering.canUnshelve(ask);
     return [
       h_flex()
-        .pt(4)
+        .pt(distance.near)
         .flex_wrap()
         .child(
           button(`keep-${name}`, KEEP, (cx) => this.keepAsItIs(group, ask, cx)).map(
@@ -4627,7 +4642,7 @@ export class Inbox {
             .when(!gone && (answer.sent ? closing : answering.waiting(group).includes(ask)), (end) =>
               end.child(this.sendButton(t, `send-${name}`, id, { sending: sending || closing, arrow: true })),
             ),
-    }).mt(2);
+    }).mt(distance.set);
   }
 
   // The way to its doc, on every row that has one, whatever a click on the row itself does.
@@ -4636,9 +4651,9 @@ export class Inbox {
     return h_flex()
       .id(id)
       .h(LINE_PX + 4)
-      .my(-2)
-      .px(4)
-      .mx(-4)
+      .my(-distance.set)
+      .px(distance.near)
+      .mx(-distance.near)
       .flex_none()
       .items_center()
       .rounded(radius)
@@ -5043,15 +5058,15 @@ export class Inbox {
         this.lay(
           `tool-${i}`,
           div()
-            .px(8)
-            .py(6)
+            .px(distance.side)
+            .py(distance.ends)
             .text_color(t.foreground)
             .line_height(`${LINE_PX}px`)
             .child(withSign(t, line, LINE_PX)),
         ),
       ),
       ...this.missedOnes(t),
-      ...this.unsentBy(t, null, "all").map((el) => this.lay("unheeded-all", el.px(8).py(6))),
+      ...this.unsentBy(t, null, "all").map((el) => this.lay("unheeded-all", el.px(distance.side).py(distance.ends))),
     ];
   }
   missedOnes(t) {
@@ -5060,8 +5075,8 @@ export class Inbox {
         `missed-${i}`,
         h_flex()
           .id(`send-missed-${i}`)
-          .pl(8)
-          .py(6)
+          .pl(distance.side)
+          .py(distance.ends)
           .gap(GAP)
           .flex_none()
           .items_start()
@@ -5147,9 +5162,9 @@ export class Inbox {
       h_flex()
         .id(`left-over-${i}`)
         .map(copiesPlainly)
-        .px(8)
-        .py(6)
-        .gap(6)
+        .px(distance.side)
+        .py(distance.ends)
+        .gap(distance.icon)
         .flex_none()
         .items_start()
         .line_height(`${LINE_PX}px`)
@@ -5180,7 +5195,9 @@ export class Inbox {
                 ),
             )
             .child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground, true))
-            .when(actions.length > 0, (el) => el.child(h_flex().mt(6).gap(6).children(actions))),
+            .when(actions.length > 0, (el) =>
+              el.child(h_flex().mt(distance.ends).gap(distance.icon).children(actions)),
+            ),
         )
         .child(
           h_flex()
@@ -5316,9 +5333,9 @@ export class Inbox {
     const draw = (t) => {
       const row = h_flex()
         .id(`needs-${doc.path}`)
-        .px(8)
-        .py(6)
-        .gap(6)
+        .px(distance.side)
+        .py(distance.ends)
+        .gap(distance.icon)
         .flex_none()
         .items_start()
         .rounded(lookOf(t).corner)
@@ -5390,10 +5407,10 @@ export class Inbox {
     const draw = (t) =>
       h_flex()
         .id(name)
-        .px(8)
-        .pt(6)
+        .px(distance.side)
+        .pt(distance.ends)
         .pb(ROW_PAD)
-        .gap(6)
+        .gap(distance.icon)
         .flex_none()
         .items_start()
         .rounded(lookOf(t).corner)
@@ -5455,9 +5472,9 @@ export class Inbox {
       both = bothButton(t, `${id}-both`, to.address, since);
     return h_flex()
       .id(id)
-      .px(8)
-      .py(6)
-      .gap(6)
+      .px(distance.side)
+      .py(distance.ends)
+      .gap(distance.icon)
       .flex_none()
       .items_start()
       .rounded(lookOf(t).corner)
@@ -5618,8 +5635,8 @@ export class Inbox {
       .id(id)
       .h(ROW)
       .when(Boolean(arrow), (el) => el.mb(HEADING_BOTTOM)) // One that folds is a heading, like the lines of picks it stands under.
-      .px(8)
-      .gap(6)
+      .px(distance.side)
+      .gap(distance.icon)
       .flex_none()
       .items_center()
       .rounded(lookOf(t).corner)

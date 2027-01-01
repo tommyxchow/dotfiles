@@ -113,7 +113,7 @@ const NOT_ALONE = {
   dragBar: "unseen, under a scroll bar",
   dragCursor: "unseen, over the whole window while something is dragged",
   pinTile: "in the two rows of tabs, for a pinned one and for Today",
-  turning: "a small window onto a wheel, which the hills, Home's ponds and the fireworks are made of",
+  "turning, allTurning": "small windows onto a wheel, which the hills, Home's ponds and the fireworks are made of",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
@@ -243,6 +243,12 @@ test("each color of a theme is in the kitchen sink with its job", () => {
 
 const LOOSE = "draw these through `pretty` or, as Markdown, `heldWords` (shared/pretty.js), or keep them on one line";
 // Herdr itself is what draws them for real; this is so a part that stopped taking what it's given is known in CI.
+test("every named distance is drawn in the kitchen sink, with what it's for", async () => {
+  const { DISTANCE_JOBS } = await loadMod("../parts/tc-parts/sections.js"),
+    { distance } = await loadMod("../shared/look.js");
+  assert.deepEqual(Object.keys(DISTANCE_JOBS), Object.keys(distance));
+});
+
 test("each part in the kitchen sink draws, in each state its code has", async () => {
   const { SECTIONS } = await loadMod("../parts/tc-parts/sections.js"),
     { Motion } = await import("../shared/motion.js"),

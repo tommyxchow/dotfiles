@@ -5,10 +5,10 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 - **The Bay's hills** are at the sidebar's bottom (`tc-side/hills-strip.js`).
   `hills-scene.js` paints them, as shapes: no picture and no other program. What makes it the Bay is all in `hills-bay.js`: `HOURS` and
   `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, and the fog and the first oaks. San Francisco and the Golden Gate Bridge across the water are in
-  `hills-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `oaksFor` adds an oak for each thing that shipped, 60 at most. From the first of December to the sixth of
+  `hills-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `treesFor` adds a tree for each thing that shipped, 60 at most, and `kindOf` says which are oaks, cypresses and redwoods. From the first of December to the sixth of
   January one fir is lit. To take the city out, have `cityOf` give no shapes.
   The land lies further to the left in a narrow sidebar (`asideIn`), so the bridge, the pyramid, the rounded tower and the mast are in sight at any width, and the house comes in from its edge (`homeIn`).
-- **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
+- **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). With none to show until then they're slices of 25. The last eight are kept.
   A change to what it goes by belongs in that function's key.
 - **Each hour has a light of its own**, all of it in `HOURS` in `hills-bay.js`: what the sun or the moon lights and what's in the shade, which side that's on, how
   long shadows are, the thin edge along a hilltop and how much the lamps show. Morning light comes from the left, the evening's and the moon's from the
@@ -57,13 +57,17 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   agent works and when the processor is full too. They stand in the sidebar's own view, since a turn is cheap there alone, and Herdr paints whatever turns over all else in that
   view, so `clearOf` leaves out each that a session, its words or the fold button lies over, and fades a cloud, a bird or a wisp there. `draw-sky.mjs` draws the wheels. To have fewer, lower the numbers
   in `livesIn`, and for none at all have `lives` in `hills-strip.js` say `[]`.
-- **The cars, the ferry and the lights on the bridge** (`hills-road.js`) are on the rims of wheels far larger than the road is long, and only what's under
+- **The cars, the boats and the lights on the bridge** (`hills-road.js`) are on the rims of wheels far larger than the road is long, and only what's under
   the road's own cells shows of one. So they glide at rest at 12px a second, with their lights on the road and the grass by it, and no draw of ours. One lane is at the top of
-  its wheel and the other at the foot, so they go opposite ways. `TRAFFIC` is how many there are by the hour, `PACES` how fast, and `PARTS` what a car looks like by day and its lights
-  at night. Nearly half of downtown's windows go on and off too (`isLive`), one about every other second.
+  its wheel and the other at the foot, so they go opposite ways. `TRAFFIC` is how many there are by the hour, `PACES` how fast, `BODIES` what each vehicle looks like by day, `PAINTS` the colors, others each day, `PARTS` its lights
+  at night, and `BOATS` what sails by. Run `draw-sky.mjs` after a change to one of those. A wheel is one color, so a fainter stretch is how one has glass or a second color. Nearly half of downtown's windows go on and off too (`isLive`), one about every other second.
+- **A holiday has something small of its own in the land**: lit pumpkins and bats on Halloween, lanterns over the bay for the Lantern Festival, a duck on April 1, a menorah with one more candle
+  each night. `land` in `shared/holidays.js` is which day has what, with where each date comes from, and two on one day have both. `THINGS` in `hills-feasts.js` is what each looks like, as rows of letters. A day can also have
+  another moon (`moon`, `isYoungMoon`), the city lit in its colors (`lights`), a sleigh at night (`hasSleigh`), more falling stars (`hasShower`) or a new moon (`isMoonless`). All of it is in the picture and holds still, but for flames, which are
+  slots like the fir's lights. Home's land has only the fireworks. To add a day, give it a line in `LAND_DAYS`.
 - **Some nights have fireworks over the bay** (`shared/fireworks.js`): New Year's, Lunar New Year and the Fourth of July, from dark to dawn, two small shows and a big one in every
   five minutes, and the sky is dark in between. `land` in `shared/holidays.js` says which day has them and in which colors. Each block is a slot over a wheel like the stars, lit in
-  the moment its wheel has its bright piece there, so nothing draws them and no panel can say when the next show is. They're on Home too, over the bay at the land's right end
+  the moment its wheel has its bright piece there, so nothing draws them. All wheels go by a clock that began with Herdr's first spinner, which no panel can read, so none can say when the next show is or have them there only then (tried 2027-01-01). Each of the 300 to 360 blocks costs every draw of the sidebar a little, so count them before adding a burst: `allTurning` in `shared/turning.js` draws them in as few calls as it can. They're on Home too, over the bay at the land's right end
   (`tc-docs/home-fires.js`), where the page's own view draws them. The moon stays away, they go off in front of the dragon, and with less motion asked for there are none. After a change to
   `SHOWS` or `GLOWS` run `node herdr-app/draw-sky.mjs`. To look at a show, give a copy of the repo a shorter `TURN` and a made-up clock, and film it. To be rid of them, take `fireworks` out of `holidays.js`.
 - **The fog's edge and the dragon's wave go on by a clock**, a step every two seconds, since each step has Herdr lay the window out again. That goes on with the processor full too.

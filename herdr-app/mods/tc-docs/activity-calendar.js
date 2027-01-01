@@ -28,6 +28,7 @@ import { shownStatus } from "./shared/waiting.js";
 import { capital } from "./shared/decision.js";
 import { MONTH_MOST, Month } from "./activity-month.js";
 import { Dates, datesPx, daysWithFile } from "./activity-dates.js";
+import { RECAP, RecapMenu, recapPx } from "./activity-recap.js";
 import { monthStart } from "./month-days.js";
 import {
   BAR,
@@ -127,6 +128,11 @@ export class Calendar {
     this.id = "activity"; // For the control that says when (activity-dates.js), as is `days`.
     this.days = daysOf(this);
     this.dates = new Dates(this, cx);
+    this.recap = new RecapMenu(
+      { days: this.days, shown: () => this.daysShown(), failed: (cx) => this.recapFailed(cx) },
+      cx,
+    );
+    this.recapFailed = (_cx) => {}; // The page's own, which says so (main.js).
     this.view = "day";
     this.end = null; // Midnight the last day of the week starts at, or null for today.
     this.month = new Month(this);
@@ -510,14 +516,32 @@ export class Calendar {
     });
   }
 
-  // What's shown and the way to what's before and after it, at one spot in every view, and what the month's green means.
+  // What's shown and the way to what's before and after it, at one spot in every view, what the month's green means, and the way to a recap.
   bar(t, { column }, cx) {
+    const keyed = this.view === "month" && column >= datesPx(column) + KEY_ROOM + recapPx();
     return h_flex()
       .w(column)
       .justify_between()
       .items_center()
       .child(this.dates.draw(t, column, cx))
-      .when(this.view === "month" && column >= datesPx(column) + KEY_ROOM, (el) => el.children(this.month.key(t)));
+      .child(
+        h_flex()
+          .flex_none()
+          .gap(16)
+          .mr(-8) // Its arrow ends where the page does.
+          .items_center()
+          .children(keyed ? [this.month.key(t)].flat().filter(Boolean) : [])
+          .child(this.recap.control(t, RECAP, "right", cx)),
+      );
+  }
+  // The days on screen, for a recap of them.
+  daysShown() {
+    const at = this.shownAt(),
+      today = dayOf(Date.now());
+    if (this.isAll || (this.view === "day" && dayOf(at) === today)) return null; // Today has its own page.
+    const of = (says, from, to) => ({ says, from: dayOf(from), to: dayOf(to) > today ? today : dayOf(to) });
+    if (this.view === "month") return of("The month shown", at, later(monthStart(at, 1), -1));
+    return this.view === "week" ? of("The week shown", later(at, 1 - DAYS), at) : of("The day shown", at, at);
   }
   // The day shown, or the last one of the week, or the first of the month.
   shownAt() {

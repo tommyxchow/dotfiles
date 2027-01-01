@@ -59,7 +59,7 @@ import {
 } from "./shared/comments.js";
 import { hung, lowButton, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
-import { ICON, TEXT, lookOf, LINE_TALL } from "./shared/look.js";
+import { distance, ICON, TEXT, lookOf, LINE_TALL } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
 import { keeps } from "./keeps.js";
@@ -125,6 +125,7 @@ export class Comments {
     this.box = null;
     this.room = null; // The page can still make room for this opening, until they scroll or leave the box.
     this.stray = null; // The one that closed with no press here, as another page sent or added it, till the keyboard leaves its text box.
+    this.lacks = null; // The box whose Add was pressed with nothing in it, by its comment.
     this.left = null; // An empty one that's closing, as { box, key, place }, drawn until its room has closed.
     this.roots = new Map(); // Whose thread each comment was drawn in, by their ids, as of the last look.
     this.places = new Map(); // What moves as one under a part (`placeFor`), by a comment's id, where it isn't its thread's.
@@ -1019,7 +1020,7 @@ export class Comments {
     const draws = (entry) => {
       const el = (entry.box || entry.leaves) && !entry.more.length;
       const drawn = el ? this.writer(t, doc, entry, room, tint) : this.card(t, doc, entry, room);
-      return group ? v_flex().gap(4).child(group.label(entry)).child(drawn) : drawn;
+      return group ? v_flex().gap(distance.near).child(group.label(entry)).child(drawn) : drawn;
     };
     const shown = under
       .map((entry, i) =>
@@ -1051,8 +1052,8 @@ export class Comments {
     return v_flex()
       .id(`whole-${doc.key}`)
       .w(room)
-      .gap(8)
-      .when(starts || under.length > 0, (e) => e.pt(28))
+      .gap(distance.next)
+      .when(starts || under.length > 0, (e) => e.pt(distance.sections))
       .children(
         under
           .map((entry) => this.placed(t, doc, entry, (entry) => this.card(t, doc, entry, room), room))
@@ -1061,7 +1062,7 @@ export class Comments {
       .when(starts && !doc.visits, (e) =>
         e.child(
           h_flex()
-            .gap(2)
+            .gap(distance.set)
             .child(
               textButton("comment-end", "Comment", t, () => this.open(doc, WHOLE), BUBBLE).map(
                 tipOn(t, "comment-end", ON_ALL),
@@ -1191,9 +1192,10 @@ export class Comments {
           },
         });
       }
-      if (one.removed) return this.gone(t, doc, one.c).mt(8); // Where its words were.
+      if (one.removed) return this.gone(t, doc, one.c).mt(distance.next); // Where its words were.
       // One you go on with starts another round, so it's further from what it's under.
-      if (!one.box && !one.leaves) return this.words(t, doc, one, width).when(one !== entry, (e) => e.mt(8));
+      if (!one.box && !one.leaves)
+        return this.words(t, doc, one, width).when(one !== entry, (e) => e.mt(distance.next));
       return div()
         .p(IN_THREAD)
         .child(this.writer(t, doc, { ...one, edge: IN_THREAD + 1 }, width - 2 * IN_THREAD, true));
@@ -1236,7 +1238,7 @@ export class Comments {
             )
           : how; // Else it could be on the last part, right over it.
     const inside = width - WORDS_AT - SIDE,
-      ends = textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 2;
+      ends = textPx(status, TEXT) + (sent ? ICON + distance.icon : 0) + 2 * BUTTON + 2;
     // How it stands shares a line with words that fit there. More of them run the full width, with that on a line of its
     // own under them, since a column beside them would be empty but for its first line.
     const stacked = width < STACKED || changed || !fitsBeside(c.text, inside - ends - 16),
@@ -1276,13 +1278,13 @@ export class Comments {
           : e.h(LINE),
       )
       .flex_none()
-      .gap(8)
+      .gap(distance.next)
       .items_center()
       .text_size(TEXT)
       .text_color(t.muted)
       .child(
         h_flex()
-          .gap(5)
+          .gap(distance.icon)
           .items_center()
           .when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished)))
           .child(status),
@@ -1337,7 +1339,7 @@ export class Comments {
           .min_w(0)
           .child(
             h_flex()
-              .gap(16)
+              .gap(distance.groups)
               .items_start()
               .child(
                 div()
@@ -1378,7 +1380,7 @@ export class Comments {
           .flex_1()
           .min_w(0)
           .when(!floats, (e) => e.pr(BUTTON))
-          .gap(6)
+          .gap(distance.icon)
           .items_center()
           .child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
           .child(
@@ -1467,7 +1469,12 @@ export class Comments {
             this.done?.();
             cx.notify();
           },
-          !saysOf(box),
+          !saysOf(box) &&
+            ((cx) => {
+              this.lacks = box.id;
+              input.focus();
+              cx.notify();
+            }),
           false,
           tuckCorner(t),
         ),
@@ -1488,6 +1495,7 @@ export class Comments {
       1,
     )
       .when(edge > 0, (e) => e.pl(SIDE - edge))
+      .when(this.lacks === box.id && !saysOf(box), (e) => e.border_color(t.wrong)) // As an answer's field has it.
       .on_click(() => input.focus())
       .on_size_change((_size, cx) => leaves || box !== this.box || this.grew?.(cx))
       .child(
@@ -1498,14 +1506,35 @@ export class Comments {
           // A text box keeps this much at its right for the caret, so without it the words would wrap sooner here than once saved.
           .child(
             div()
+              .relative()
               .mr(stacked ? -INPUT_END : 0)
-              .child(Textarea.new(input).w_full().text_size(WORDS).text_color(t.foreground)),
+              .child(Textarea.new(input).w_full().text_size(WORDS).text_color(t.foreground))
+              // Over the whole of the box's own hint, which Herdr can't change, and the caret, which is back with the first key.
+              .when(this.lacks === box.id && !saysOf(box), (e) =>
+                e.child(
+                  div()
+                    .id("comment-lacks")
+                    .absolute()
+                    .inset_0()
+                    .pl(distance.set)
+                    .text_size(WORDS)
+                    .truncate()
+                    .bg(floats ? t.popover : t.background)
+                    .text_color(t.foreground)
+                    .child(
+                      div()
+                        .size_full()
+                        .when(!filled && !floats, (e) => e.bg(lookOf(t).field)) // As the box itself has it.
+                        .child("Write your comment first"),
+                    ),
+                ),
+              ),
           )
           .when(changed, (e) => e.child(this.was(t, box)))
           .when(stacked, (e) =>
             e.child(
               h_flex()
-                .pt(8)
+                .pt(distance.next)
                 .ml(TUCK - WORDS_AT + edge)
                 .mr(TUCK - SIDE)
                 .mb(TUCK - PAD)
@@ -1518,7 +1547,7 @@ export class Comments {
         e.child(
           h_flex()
             .flex_none()
-            .gap(2)
+            .gap(distance.set)
             .self_end()
             .my(TUCK - PAD)
             .mr(TUCK - SIDE)

@@ -91,6 +91,7 @@ import {
   textButton,
   tickBox,
   toggleButton,
+  BUSY,
 } from "./shared/buttons.js";
 import { CHANGED, changeCard, changedDot, onHeading, railChange } from "./shared/changed.js";
 import { cornerDot, quietDot, ringedDot, unreadDot } from "./shared/news-dot.js";
@@ -128,6 +129,7 @@ import {
   raised,
   shortCorner,
   onGround,
+  distance,
 } from "./shared/look.js";
 import { cloudCard, cloudMark } from "./shared/cloud-row.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
@@ -295,10 +297,34 @@ const swatch = (t, [name, job]) =>
         )
         .child(div().text_size(12).text_color(t.muted).child(job)),
     );
+// What each is for, in a few words. look.js says the rest, and parts.test.mjs fails for a name with none.
+export const DISTANCE_JOBS = {
+  set: "buttons that are one set, a name and its line",
+  near: "a word and its number, a heading and its rows",
+  icon: "an icon and its words",
+  ends: "over and under a row of two lines",
+  next: "facts on a line, parts of a card",
+  side: "a row's side",
+  blocks: "blocks with lines of their own",
+  box: "the side of a box in a page",
+  groups: "groups",
+  sections: "over a section of a page",
+  page: "the edge of a page",
+};
 const TOKENS = {
   id: "colors",
   name: "Colors, type and room",
   parts: [
+    part("Distances, by the job each does", (t) =>
+      Object.entries(distance).map(([name, px]) => [
+        `${name}, ${px}: ${DISTANCE_JOBS[name]}`,
+        h_flex()
+          .h(28)
+          .child(div().w(40).h_full().bg(lookOf(t).key))
+          .child(div().w(px).h_full().bg(t.unread))
+          .child(div().w(40).h_full().bg(lookOf(t).key)),
+      ]),
+    ),
     ...JOBS.map(([group, colors]) => part(group, (t) => colors.map((color) => ["", swatch(t, color)]))),
     part("The look's own", (t) => {
       const look = lookOf(t);
@@ -400,6 +426,41 @@ const BUTTONS = {
   id: "buttons",
   name: "Buttons and links",
   parts: [
+    part("Main button", (t, v) => [
+      ...v.held((end) => solidButton(`solid${end}`, "Answer", t, none), { key: "solid" }),
+      ["Missing", solidButton("solid-missing", "Send", t, none, () => {})],
+      ["Sending", solidButton("solid-sending", "Sending…", t, none, BUSY)],
+      ["Off, all done", solidButton("solid-off", "Sent", t, none, true)],
+    ]),
+    part(
+      "Main button that sends",
+      (t) => [
+        ["To a session", solidButton("send", sendWords(t, "nav-flicker", true, CLAUDE), t, none)],
+        ["One-color icon", solidButton("send-codex", sendWords(t, "tax", true, OPENCODE), t, none)],
+        ["The longest name", solidButton("send-long", sendWords(t, LONG, true, CLAUDE), t, none)],
+        ["No icon known", solidButton("send-none", sendWords(t, "nav-flicker"), t, none)],
+        ["Off", solidButton("send-off", sendWords(t, "nav-flicker", false, CLAUDE), t, none, true)],
+      ],
+      { not: { chosen: "it's pressed once" } },
+    ),
+    part("Main button that ends work", (t, v) => [
+      ...v.held((end) => solidButton(`ends${end}`, "Close", t, none, false, true), { key: "ends" }),
+      ["Under way", solidButton("ends-off", "Closing…", t, none, BUSY, true)],
+    ]),
+    part("Plain button", (t, v) => [
+      ...v.held((end) => textButton(`text${end}`, "Try again", t, none)),
+      ["With an icon", textButton("text-icon", "Reload", t, none, "mods/tc-files/refresh-cw.svg")],
+      [
+        "Long",
+        textButton("text-long", div().max_w(200).truncate().child(LONG), t, none).map(
+          tipOn(t, "text-long", LONG, { cut: TEXT }),
+        ),
+      ],
+    ]),
+    part("Icon button", (t, v) => [
+      ...v.held((end) => iconButton(`icon${end}`, own("copy"), true, t, none, "Copy")),
+      ["Off", iconButton("icon-off", own("copy"), false, t, none, "Copy")],
+    ]),
     part("HQ's advice", (t) => {
       const line = (id, leave) => {
         const can = leaveWords(leave);
@@ -416,10 +477,6 @@ const BUTTONS = {
         ["Failed", leaveCard(t, "pilot-failed", true, { error: "Couldn't send to HQ: the session closed." }, none)],
       ];
     }),
-    part("Icon button", (t, v) => [
-      ...v.held((end) => iconButton(`icon${end}`, own("copy"), true, t, none, "Copy")),
-      ["Off", iconButton("icon-off", own("copy"), false, t, none, "Copy")],
-    ]),
     part("Icon that stays lit", (t, v) => [
       ...v.held((end) => toggleButton(`toggle${end}`, own("wrap-text"), false, "Wrap", t, none)),
       ["On", toggleButton("toggle-on", own("wrap-text"), true, "Wrap", t, none)],
@@ -429,16 +486,6 @@ const BUTTONS = {
     part("Arrow that sends", (t, v) => [
       ...v.held((end) => sendArrow(t, `arrow${end}`, none, { tip: "Send to HQ" })),
       ["Off", sendArrow(t, "arrow-off", none, { off: true, tip: "Nothing to send yet" })],
-    ]),
-    part("Button with words", (t, v) => [
-      ...v.held((end) => textButton(`text${end}`, "Try again", t, none)),
-      ["With an icon", textButton("text-icon", "Reload", t, none, "mods/tc-files/refresh-cw.svg")],
-      [
-        "Long",
-        textButton("text-long", div().max_w(200).truncate().child(LONG), t, none).map(
-          tipOn(t, "text-long", LONG, { cut: TEXT }),
-        ),
-      ],
     ]),
     part("Button with words in a row, 24 tall", (t, v) => [
       ...v.held((end) => lowButton(`low${end}`, "Fix it", t, none)),
@@ -467,26 +514,6 @@ const BUTTONS = {
     part("Only button of a box", (t, v) =>
       v.held((end) => textButton(`filled${end}`, "Copy", t, none, null, false, true)),
     ),
-    part("Solid button", (t, v) => [
-      ...v.held((end) => solidButton(`solid${end}`, "Answer", t, none), { key: "solid" }),
-      ["Off", solidButton("solid-off", "Send", t, none, true)],
-      ["Sending", solidButton("solid-sending", "Sending…", t, none, true)],
-    ]),
-    part(
-      "Solid button that sends",
-      (t) => [
-        ["To a session", solidButton("send", sendWords(t, "nav-flicker", true, CLAUDE), t, none)],
-        ["One-color icon", solidButton("send-codex", sendWords(t, "tax", true, OPENCODE), t, none)],
-        ["The longest name", solidButton("send-long", sendWords(t, LONG, true, CLAUDE), t, none)],
-        ["No icon known", solidButton("send-none", sendWords(t, "nav-flicker"), t, none)],
-        ["Off", solidButton("send-off", sendWords(t, "nav-flicker", false, CLAUDE), t, none, true)],
-      ],
-      { not: { chosen: "it's pressed once" } },
-    ),
-    part("Solid button that ends work", (t, v) => [
-      ...v.held((end) => solidButton(`ends${end}`, "Close", t, none, false, true), { key: "ends" }),
-      ["Under way", solidButton("ends-off", "Closing…", t, none, true)],
-    ]),
     part("Main button of a card", (t, v) => [
       ...v.held((end) => actionButton(t, `act${end}`, "answer", none), { key: "act", w: actionWidth() }),
       ...Object.keys(ACTIONS).map((kind) => [FOR[kind], actionButton(t, `act-${kind}`, kind, none)]),
@@ -687,6 +714,7 @@ const FLOATS = {
           ["Pointed at", "own2@over", {}],
           ["Under what's picked", "own3", { answer: { pick: "a", note: "" } }],
           ["With no choices", "own4", { hasChoices: false }],
+          ["Send pressed with nothing picked, so it couldn't go", "own9", { lacks: true }],
           ["Under a request's buttons", "own7", { hint: "Add a note" }],
           [
             "Its words, with the box in another",
@@ -725,6 +753,7 @@ const FLOATS = {
             own3: box(),
             own4: box(),
             own7: box(),
+            own9: box(),
             typing: box("But only for new ones"),
             long: box(`${LONG} ${LONG}`),
           };

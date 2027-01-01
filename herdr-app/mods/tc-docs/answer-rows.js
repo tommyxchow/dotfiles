@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { SOLID_MIN, sendWords, solidButton } from "./shared/buttons.js";
+import { BUSY, SOLID_MIN, sendWords, solidButton } from "./shared/buttons.js";
 import { pressedOn } from "./shared/meant.js";
 import { fieldSend, wordsBox } from "./shared/own-words.js";
 import { LETTER, SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
@@ -14,7 +14,7 @@ import { chatAt } from "./shared/deliver.js";
 import { HOME_ANSWERS, PRESS_SHOWS, SEND_SHOWS, cardOf, homeCards, homePicks } from "./shared/home-data.js";
 import { REASON_LINES } from "./shared/decision.js";
 import { linesOf, textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf, nested, typeSize, textStyle } from "./shared/look.js";
+import { distance, TEXT, lookOf, nested, typeSize, textStyle } from "./shared/look.js";
 import { withSign } from "./shared/notice.js";
 import { NO_FILL } from "./shared/motion.js";
 import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
@@ -138,7 +138,7 @@ export class Pressed {
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
 // `done` is once the answer went, when nothing in the card is red any more, and `shows(letter, room)` the picture under an answer, or null.
-// `onward` gives the question's id, its bar's Send and where it leads on a question's own page.
+// `onward` gives the question's id, its bar's Send and where it leads on a question's own page, and whether that was pressed with no answer (`lacks`).
 // `box` is where your own words go, or null where they're only shown, and `redraw` draws what this is in.
 export function answerRows(
   t,
@@ -205,7 +205,7 @@ export function answerRows(
             h_flex()
               .px(pad)
               .py(onward ? 12 : (ROW - LINE) / 2)
-              .gap(10)
+              .gap(distance.next)
               .items_start()
               .child(letterAt(high, letterBox(t, id, letter, on, mark)))
               .child(v_flex().flex_1().min_w(0).text_size(size).line_height(`${high}px`).children(lines))
@@ -213,7 +213,7 @@ export function answerRows(
                 el.child(
                   h_flex()
                     .w(button)
-                    .mr(-4)
+                    .mr(-4) // Send is 4 from the box at all its sides.
                     .flex_none()
                     .h(high)
                     .items_center()
@@ -222,10 +222,10 @@ export function answerRows(
                       e.child(
                         solidButton(
                           `${name}-send`,
-                          names ? sendWords(t, to, !(busy || sending), app) : "Send",
+                          names ? sendWords(t, to, true, app) : "Send",
                           t,
                           (cx) => press?.(letter, true, cx),
-                          busy || sending || !press,
+                          busy || sending ? BUSY : !press,
                           false,
                           nested(corner, 4),
                         ).map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
@@ -241,6 +241,7 @@ export function answerRows(
       wordsBox(t, name, press ? box : null, {
         answer: { pick: picked, note: typed ?? note },
         hasChoices: options.length > 0,
+        lacks: Boolean(onward?.lacks),
         padX: pad - 1,
         padY: (ROW - 2 - LINE) / 2,
         gap: 10,

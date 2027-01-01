@@ -132,6 +132,7 @@ import {
   FOOT_UNDER,
   GLYPH,
   GROUP,
+  UNDER_INBOX,
   PEEK_MS,
 } from "./shared/folded.js";
 import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
@@ -146,6 +147,7 @@ import { CLOSED, keepBoxes } from "./shared/one-box.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE, leaveChanged } from "./shared/leave.js";
 import {
+  distance,
   LINE_TALL,
   TEXT,
   ROW,
@@ -225,10 +227,10 @@ const pickRing = (t, { y }) =>
 // What stands for the agents with none to list.
 const noAgents = (t) =>
   div()
-    .mt(4)
-    .py(5)
+    .mt(distance.near)
+    .py(distance.near)
     .pl(8 + INDENT_PX)
-    .pr(8)
+    .pr(distance.side)
     .line_height(WORDS_TALL)
     .text_color(t.dim)
     .map(
@@ -593,7 +595,7 @@ export default class SheetSide extends View {
   }
   agentsTitle(t, { total, needs } = this.agentsSays()) {
     return h_flex()
-      .gap(6)
+      .gap(distance.icon)
       .items_center()
       .child(div().map(textStyle.section).text_color(t.foreground).child("Agents"))
       .when(total > 0, (el) => el.child(div().text_color(t.dim).child(figures(total, TEXT))))
@@ -627,10 +629,10 @@ export default class SheetSide extends View {
       h_flex()
         .id(`section-${this.part}`)
         .h(ROW)
-        .mb(2)
+        .mb(distance.set)
         .flex_none()
-        .px(8)
-        .gap(6)
+        .px(distance.side)
+        .gap(distance.icon)
         .items_center()
         .rounded(lookOf(t).corner)
         .line_height(WORDS_TALL)
@@ -825,14 +827,14 @@ export default class SheetSide extends View {
     const first = (name, rows, height = 0, tall = ROW) =>
       v_flex()
         .id(`${name.toLowerCase()}-opening`)
-        .px(8)
+        .px(distance.side)
         .when(height >= HEADING, (el) => el.h(height).overflow_hidden())
         .child(
           h_flex()
             .h(HEADING)
             .flex_none()
             .pt(TOP_UNDER)
-            .pl(8)
+            .pl(distance.side)
             .gap(GAP)
             .items_center()
             .text_size(TEXT)
@@ -843,6 +845,7 @@ export default class SheetSide extends View {
         )
         .child(rowBars(t, { pad: 0, gap: GAP, rows, tall }));
     const { split, drew } = this;
+    this.ground(null, cx);
     // RowViews normally creates the rows after a complete draw. Prepare any it reached before a cut, too.
     const reached = this.motion.finished ? [] : [...(this.views.now?.keys() ?? [])];
     cx.timer.after(0, (cx) => {
@@ -860,7 +863,8 @@ export default class SheetSide extends View {
       }
       cx.notify();
     });
-    const inbox = split.inbox >= HEADING ? split.inbox : (this.inside[0]?.inbox?.openingHeight() ?? 0);
+    // Folded, what it has is its cell's, which says nothing about its rows.
+    const inbox = split.inbox > CELL + UNDER_INBOX ? split.inbox : (this.inside[0]?.inbox?.openingHeight() ?? 0);
     const over = this.wasRail
       ? [
           first("Inbox", Math.min(ROWS, Math.floor(inbox / TWO_LINES)), Math.min(inbox, split.below() / 2), TWO_LINES),
@@ -1077,7 +1081,7 @@ export default class SheetSide extends View {
             this.heading(
               t,
               h_flex()
-                .gap(6)
+                .gap(distance.icon)
                 .child(div().map(textStyle.section).text_color(t.foreground).child("Spaces"))
                 .when(folded, (el) => el.child(figures(allSpaces.length, TEXT))),
               this.headingButton(
@@ -1098,7 +1102,7 @@ export default class SheetSide extends View {
               },
             )
               .mt(HEADING_TOP)
-              .mx(8),
+              .mx(distance.side),
           ),
         )
         .child(
@@ -1339,10 +1343,12 @@ export default class SheetSide extends View {
       )
       .children(hills.lives("sky", tall));
   }
-  // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody.
+  // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody, and one that was cut off by then
+  // has shown no hills: on a full computer the foot was a dark bar under the gray ones of `opening` (2027-01-01).
   ground(color, cx) {
     if (color !== (told(GROUND) ?? null) && this.persist)
       cx.timer.after(0, () => {
+        if (!this.motion.whole) return;
         tell(GROUND, color, { quiet: true });
         wake(GROUND);
       });
@@ -1546,7 +1552,7 @@ export default class SheetSide extends View {
                     .id("sheet-agents")
                     .w_full()
                     .h_full()
-                    .px(8)
+                    .px(distance.side)
                     .overflow_y_scroll()
                     .track_scroll(this.scroll)
                     .on_scroll_wheel((_e, cx) => {

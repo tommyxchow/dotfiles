@@ -1,42 +1,10 @@
+// A send that failed or was stopped part way: exclusions, damage and locks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { computer, sent } from "./docs-backup.fixture.mjs";
-import { interrupt } from "./docs-backup-retry.fixture.mjs";
+import { computer, sent, unreadable } from "./docs-backup.fixture.mjs";
 
-test("a copy stays local if its newly excluded original or parent is busy, or the list changes during staging", (t) => {
-  const c = computer(t);
-  sent(c);
-  const last = fs.readFileSync(c.state("last.json"), "utf8"),
-    heads = c.git("show-ref");
-  c.doc("hidden/original.md", "only here");
-  c.doc("twin.md", "only here");
-  for (const fault of ["readFileSync", "readdirSync", "change"]) {
-    fs.writeFileSync(c.state("left-out"), "docs/hidden\n");
-    const result = interrupt(
-      c,
-      `
-      const fs = require("node:fs"), path = require("node:path");
-      const op = "${fault}" === "change" ? "writeFileSync" : "${fault}", original = fs[op];
-      fs[op] = (file, ...rest) => {
-        const name = typeof file === "string" && path.basename(file);
-        if ((op === "readFileSync" && name === "original.md") || (op === "readdirSync" && name === "hidden"))
-          throw Object.assign(new Error("held"), {code:"EBUSY"});
-        if (op === "writeFileSync" && name === "attributes")
-          original(${JSON.stringify(c.state("left-out"))}, "docs/nav\\n");
-        return original(file, ...rest);
-      };`,
-    );
-    assert.equal(result.code, 1, `${fault}: ${result.out}`);
-    assert.equal(c.git("show-ref"), heads);
-    assert.equal(fs.readFileSync(c.state("last.json"), "utf8"), last);
-  }
-  fs.writeFileSync(c.state("left-out"), "docs/hidden\n");
-  sent(c);
-  assert.doesNotMatch(c.everything(), /only here/);
-});
 test("an exclusion added during the last GitHub check still stops the push", (t) => {
   const c = computer(t);
   c.doc("late.md", "private at push time");
@@ -55,109 +23,100 @@ test("an exclusion added during the last GitHub check still stops the push", (t)
   sent(c);
   assert.doesNotMatch(c.everything(), /private at push time/);
 });
-test("status warns when the sender stopped without recording a failure", (t) => {
+
+test("status names each picture waiting for packing and each unused picture", (t) => {
   const c = computer(t);
+  c.doc("nav/unused.png", "unused");
+  c.doc("nav/plan.md", "![picture](new.png)");
+  c.doc("nav/new.png", Buffer.alloc(1024 * 1024));
   sent(c);
-  c.doc("nav/plan.md", "unsaved");
-  const result = interrupt(
-    c,
-    `
-    const fs = require("node:fs"), write = fs.writeFileSync;
-    fs.writeFileSync = (file, ...rest) => {
-      if (String(file).endsWith("attributes")) process.exit(99);
-      return write(file,...rest);
-    };`,
-  );
-  assert.equal(result.code, 99);
-  assert.match(c.run("status").out, /The latest send hasn't confirmed which changes reached GitHub/);
-  sent(c);
-  assert.doesNotMatch(c.run("status").out, /hasn't confirmed/);
+  const status = c.run("status").out;
+  assert.match(status, /docs\/nav\/unused.png \(no doc or log names it, or it can be drawn again\)/);
+  assert.match(status, /docs\/nav\/new.png \(not packed yet\)/);
 });
-test("a skipped link is never opened and a junction cannot redirect a backup root", (t) => {
+
+test("a moved note edited in place still belongs to the exclusion that knew it", (t) => {
   const c = computer(t);
-  const link = path.join(c.docs, "link");
-  fs.symlinkSync(c.state("."), link, "junction");
-  fs.writeFileSync(c.state("left-out"), "docs/link\n");
-  const result = interrupt(
-    c,
-    `
-    const fs = require("node:fs"), read = fs.readFileSync;
-    fs.readFileSync = (file, ...args) => {
-      if (file === ${JSON.stringify(link)}) process.exit(88);
-      return read(file, ...args);
-    };`,
-  );
-  assert.equal(result.code, 0, result.out);
-  const outside = path.join(c.docs, "..", "outside");
-  fs.mkdirSync(path.join(outside, "notes"), { recursive: true });
-  fs.writeFileSync(path.join(outside, "notes", "private.md"), "outside the tree");
-  fs.symlinkSync(outside, c.state("../hq"), "junction");
-  sent(c);
-  assert.doesNotMatch(c.everything(), /outside the tree/);
-  fs.renameSync(c.docs, `${c.docs}-moved`);
-  fs.symlinkSync(`${c.docs}-moved`, c.docs, "junction");
-  assert.equal(c.run("send").code, 1);
-});
-test("the phone folder is never opened and doesn't suppress an ordinary picture", (t) => {
-  const c = computer(t);
-  c.doc("Phone/render.pdf", "private");
-  c.doc("Phone/images/tile.jpeg", "tiles");
-  c.doc("kitchen/tile.jpeg", "tiles");
-  const result = interrupt(
-    c,
-    `
-    const fs = require("node:fs"), list = fs.readdirSync;
-    fs.readdirSync = (file, ...args) => {
-      if (file === ${JSON.stringify(path.join(c.docs, "Phone"))}) process.exit(88);
-      return list(file, ...args);
-    };`,
-  );
-  assert.equal(result.code, 0, result.out);
-  assert.deepEqual(c.files("docs"), ["kitchen/tile.jpeg", "nav/plan.md"]);
-  assert.match(c.run("status").out, /docs\/Phone /);
-});
-test("a failed push never becomes history after a private doc is listed", (t) => {
-  const c = computer(t);
-  sent(c);
-  c.doc("private.markdown", "never to leave");
-  const result = interrupt(
-    c,
-    `
-    const cp = require("node:child_process"), run = cp.execFileSync;
-    cp.execFileSync = (cmd, args, ...rest) => {
-      if (args.includes("push")) throw new Error("offline");
-      return run(cmd, args, ...rest);
-    };`,
-  );
-  assert.equal(result.code, 1);
+  c.doc("private.markdown", "# P\nwords");
   fs.writeFileSync(c.state("left-out"), "docs/private.markdown\n");
   sent(c);
-  assert.doesNotMatch(c.everything(), /never to leave/);
+  fs.renameSync(path.join(c.docs, "private.markdown"), path.join(c.docs, "gone.md"));
+  c.doc("gone.md", "# P\nwords changed");
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+  assert.match(c.run("status").out, /docs\/gone.md/);
 });
-test("repeated offline sends don't pile up local recovery branches", (t) => {
+
+test("an unreadable note keeps its last version and lets unrelated files through", (t) => {
+  const c = computer(t);
+  c.doc("local.md", "private");
+  fs.writeFileSync(c.state("left-out"), "docs/local.md\n");
+  sent(c);
+  c.doc("nav/plan.md", "two");
+  c.doc("public.txt", "ordinary");
+  const held = path.join(c.docs, "nav/plan.md");
+  unreadable(held);
+  sent(c);
+  assert.equal(c.git("show", "docs:nav/plan.md"), "one");
+  assert.equal(c.git("show", "docs:public.txt"), "ordinary");
+  assert.match(c.run("status").out, /docs\/nav\/plan.md \(can't be read/);
+  unreadable(held, false);
+  sent(c);
+  assert.equal(c.git("show", "docs:nav/plan.md"), "two");
+});
+
+test("a deliberate empty list takes the exact line in the error", (t) => {
+  const c = computer(t);
+  c.doc("x.md", "private");
+  fs.writeFileSync(c.state("left-out"), "docs/x.md\n");
+  sent(c);
+  fs.writeFileSync(c.state("left-out"), "# empty\n");
+  const failed = c.run("send");
+  assert.equal(failed.code, 1);
+  assert.match(failed.out, /\/\/ intentionally empty/);
+  fs.writeFileSync(c.state("left-out"), "// intentionally empty\n");
+  assert.match(sent(c), /held until the next send/);
+  assert.ok(!c.files("docs").includes("x.md"));
+  sent(c);
+  assert.equal(c.git("show", "docs:x.md"), "private");
+});
+
+test("a zero-filled branch recovers only from a verified remote, and other damage stays untouched", (t) => {
   const c = computer(t);
   sent(c);
-  for (const version of ["two", "three", "four"]) {
-    c.doc("nav/plan.md", version);
-    const failed = interrupt(
-      c,
-      `
-      const cp = require("node:child_process"), run = cp.execFileSync;
-      cp.execFileSync = (cmd,args,...rest) => {
-        if (args.includes("push")) throw new Error("offline");
-        return run(cmd,args,...rest);
-      };`,
-    );
-    assert.equal(failed.code, 1);
-  }
+  const tip = c.state("docs.git/refs/heads/main"),
+    head = c.git("rev-parse", "docs");
+  c.doc("nav/plan.md", "two");
+  const damaged = Buffer.alloc(41);
+  damaged[40] = 1;
+  fs.writeFileSync(tip, damaged);
+  assert.equal(c.run("send").code, 1);
+  assert.deepEqual(fs.readFileSync(tip), damaged);
+  fs.writeFileSync(tip, Buffer.alloc(41));
+  c.github("false");
+  assert.equal(c.run("send").code, 1);
+  assert.deepEqual(fs.readFileSync(tip), Buffer.alloc(41));
+  c.github("true");
   sent(c);
-  assert.equal(c.git("show", "docs:nav/plan.md"), "four");
-  assert.equal(c.git("rev-list", "--count", "docs"), "2");
-  assert.equal(
-    execFileSync("git", ["--git-dir", c.state("docs.git"), "for-each-ref", "refs/recovery"], {
-      env: c.env,
-      encoding: "utf8",
-    }),
-    "",
-  );
+  assert.equal(c.git("rev-parse", "docs~1"), head);
+});
+
+test("a broken turn file reports the failure once and announces recovery", (t) => {
+  const c = computer(t);
+  fs.rmSync(c.state("backup.turn"), { force: true });
+  fs.mkdirSync(c.state("backup.turn"));
+  for (let i = 0; i < 2; i++) assert.equal(c.run("send").code, 1);
+  assert.equal(c.log().length, 1);
+  assert.match(c.run("status").out, /Failing since /);
+  fs.rmdirSync(c.state("backup.turn"));
+  sent(c);
+  assert.match(c.log().at(-1).title, /reached GitHub again/);
+});
+
+test("an expired legacy lock lets the next sender through", (t) => {
+  const c = computer(t);
+  fs.writeFileSync(c.state("lock"), "old sender");
+  fs.utimesSync(c.state("lock"), 1, 1);
+  sent(c);
+  assert.ok(!fs.existsSync(c.state("lock")));
 });

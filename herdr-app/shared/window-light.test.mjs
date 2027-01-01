@@ -9,7 +9,7 @@ import { COVERS, LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
   { LOOKS, contrast, dress, lookOf, mix, seenOver } = await import("./look.js"),
-  { LIGHT, onLight, sayLight, windowLight } = await import("./window-light.js"),
+  { LIGHT, onLight, onPixel, sayLight, windowLight } = await import("./window-light.js"),
   { ROUND, sidePanel } = await import("./frame.js"),
   { div } = await import("gpui-kit"),
   { hear } = await import("./tell.js");
@@ -151,7 +151,13 @@ test("the pieces of the light meet on whole pixels however large the screen or t
     const panel = sidePanel(t, { y: 54, width: 480 }, div());
     for (const scale of [1, 1.2, 1.25, 1.5, 1.75, 2, 2.25])
       for (const slice of findAll(panel, (n) => style(n, "overflow_hidden") !== undefined && style(n, "top") > 0))
-        whole(style(slice, "top") + 54, scale * zoom);
+        whole(style(slice, "top") + onPixel(54), scale * zoom); // Herdr puts the block itself on a whole pixel (seen in the window, 1/1).
+    // And each starts and ends on one by itself, as it rounds the two apart: they had a row between them at 1.1.
+    for (const slice of findAll(
+      panel,
+      (n) => style(n, "overflow_hidden") !== undefined && style(n, "h") > 0 && style(n, "h") !== TALL - 2,
+    ))
+      for (const side of ["top", "h"]) whole(style(slice, side), zoom);
   }
   host.reset();
 });

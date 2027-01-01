@@ -74,7 +74,7 @@ const CARD = "front-card"; // What the pointer is on, where that's a card.
 const READS = 760; // As wide as a line is read at.
 
 const set = (words) => pretty(curly(words));
-const text = (t, words, px, color = t.foreground) =>
+export const text = (t, words, px, color = t.foreground) =>
   div().text_size(px).line_height(tallAt(px)).text_color(color).child(set(words));
 // The day's own sentence, in lines about as long as each other, so its last is never a word or two. It and the line under it are the only words here in
 // the font picked for docs (guide/look.md).
@@ -100,7 +100,7 @@ export const readable = (part, wide) => {
 // As much of some words as fits `most` lines of a column `room` wide, so one long title doesn't push the rest of the page away.
 const within = (words, px, room, most) => wordLines(words, px, room, most).join(" ");
 // One heading for each part, always the same, with the way to the rest of it at its end.
-const heading = (words, t, more = null) =>
+export const heading = (words, t, more = null) =>
   h_flex()
     .items_baseline()
     .justify_between()
@@ -116,13 +116,14 @@ const heading = (words, t, more = null) =>
     )
     // A link is taller than the heading, and would start the rows under it lower than those of the part beside it.
     .children(more ? [more.my(-6)] : []);
-const beyond = (id, words, t, press) => hung(textButton(id, words, t, press, null, true)).flex_none();
-const row = (t, first) =>
-  h_flex()
-    .items_start()
-    .gap(GAP)
-    .py(9)
-    .when(!first, (el) => el.border_t_1().border_color(lookOf(t).over));
+export const beyond = (id, words, t, press) => hung(textButton(id, words, t, press, null, true)).flex_none();
+const ROW_PAD = 9, // Above and below each.
+  row = (t, first) =>
+    h_flex()
+      .items_start()
+      .gap(GAP)
+      .py(ROW_PAD)
+      .when(!first, (el) => el.border_t_1().border_color(lookOf(t).over));
 
 // ---- what's true right now
 
@@ -429,7 +430,9 @@ export class TodayFront {
     if (held?.key === doc.key && held.hash === doc.hash && held.phase === phase && held.away === away) return held;
     // Another day's page is never held back, since the one that's held is over.
     this.waits = 0;
-    if (held?.key === doc.key && held.title === doc.title && doc.front && !this.at && now - this.touched < REST_MS) {
+    // Nor is a recap of any days, which is only another one because you asked for it again.
+    const waits = doc.front && !doc.front.range && !this.at && now - this.touched < REST_MS;
+    if (held?.key === doc.key && held.title === doc.title && waits) {
       this.waits = newIn(doc.front.day, held.front.day);
       return held;
     }
@@ -535,7 +538,8 @@ export class TodayFront {
   }
 
   // `on` is the page's own: { width, height, y, zoom, goes, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
-  // checked, again, decided, cx }, with what's true right now (`liveOn`).
+  // checked, again, decided, cx }, with what's true right now (`liveOn`). A recap of any days has `parts(this, on)`, more of them for after its cards
+  // (range-front.js), and `corner`, what stands at the end of its first line.
   draw(t, doc, held, on) {
     const pad = on.width < 700 ? 24 : 40,
       { front, phase } = held,
@@ -620,6 +624,7 @@ export class TodayFront {
       },
       !away.length && decidedForYou,
       decided.length > 0 && { id: "decided", guess: 60 + 44 * decided.length, el: () => this.decided(its, decided) },
+      ...(on.parts?.(this, its) ?? []),
       lists.length > 0 && { id: "lists", guess: 130, el: () => this.lists(its, lists) },
       !welcome &&
         !isPast &&
@@ -696,7 +701,7 @@ export class TodayFront {
         .items_center()
         .gap(16)
         .child(dates)
-        .children(phase === "past" ? [] : [this.fresh(on)]),
+        .children(on.corner ? [on.corner] : phase === "past" ? [] : [this.fresh(on)]),
     );
     if (welcome)
       return column
@@ -1083,7 +1088,8 @@ export class TodayFront {
     if (!to) return line;
     return line
       .map(lightsWords(t, id, { x: 8, y: 0 }))
-      .map(tipOn(t, id, to.isDoc ? "Open where it was decided" : "Open it in Activity"))
+      .py(ROW_PAD) // Which that took away.
+      .map(tipOn(t, id, to.tip ?? (to.isDoc ? "Open where it was decided" : "Open it in Activity")))
       .on_click((_e, cx) => to.go(cx))
       .child(
         h_flex()

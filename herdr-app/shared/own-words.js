@@ -20,7 +20,7 @@ import { caretInSight, setWords } from "./caret-in-sight.js";
 import { eachOver, typedOver } from "./doc-answers.js";
 import { focusRing } from "./field.js";
 import { sendArrow } from "./buttons.js";
-import { NOTE, OWN } from "./choice-row.js";
+import { NOTE, OWN, PICK_FIRST, WRITE_FIRST } from "./choice-row.js";
 import { ICON, ROW, TEXT, lookOf, nested } from "./look.js";
 import { alive } from "./keep-typing.js";
 import { joinBoxes, standAside } from "./one-box.js";
@@ -660,7 +660,7 @@ export const pencil = (t, mark, line, on) =>
 // where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
 // line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null. `hint` is what the empty one says
 // where it isn't a question's, and `opens(cx)` has one that's only its words become one you can type in,
-// and `escapes(cx)` is what Escape does where it's more than to keep the words and leave the box.
+// and `escapes(cx)` is what Escape does where it's more than to keep the words and leave the box. `lacks` is once Send was pressed with no answer.
 export function wordsBox(
   t,
   name,
@@ -668,6 +668,7 @@ export function wordsBox(
   {
     answer,
     hasChoices = false,
+    lacks = false,
     hint: says = null,
     opens = null,
     padX,
@@ -683,7 +684,8 @@ export function wordsBox(
   const { corner, faint, field, fieldLine, fieldLineOver, fieldOver } = lookOf(t),
     on = Boolean(own?.focused),
     words = own ? own.input.value() : (answer.note ?? ""),
-    hint = says ?? (answer.pick ? NOTE : hasChoices ? OWN : ANSWER);
+    asks = lacks && !answer.pick && !words.trim(),
+    hint = asks ? (hasChoices ? PICK_FIRST : WRITE_FIRST) : (says ?? (answer.pick ? NOTE : hasChoices ? OWN : ANSWER));
   return h_flex()
     .id(`own-${name}`)
     .px(padX)
@@ -692,7 +694,7 @@ export function wordsBox(
     .items_start()
     .rounded(corner)
     .border_1()
-    .border_color(on ? t.focus : fieldLine)
+    .border_color(asks ? t.wrong : on ? t.focus : fieldLine)
     .bg(field)
     .when(!own && Boolean(opens), (el) =>
       el
@@ -742,7 +744,7 @@ export function wordsBox(
               .right(0)
               .truncate()
               .line_height(`${line}px`)
-              .text_color(faint)
+              .text_color(asks ? t.foreground : faint)
               .child(hint),
           ),
         )

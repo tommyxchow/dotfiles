@@ -14,7 +14,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { CARD_ROOM } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
-import { ROW, TEXT } from "./shared/look.js";
+import { buttonSide, distance, ROW, TEXT } from "./shared/look.js";
 import { Wait } from "./shared/skeleton.js";
 
 const LOOK_MS = 30_000;
@@ -147,14 +147,14 @@ export class LeftoverRows {
       .child(
         h_flex()
           .h(20)
-          .mb(3)
+          .mb(distance.near)
           .justify_between()
           .child(div().text_color(t.dim).child("Leftover programs"))
           .children(left.length > 1 ? [this.endAll(t, left)] : []),
       )
       .child(
         v_flex()
-          .mx(-8)
+          .mx(-distance.side)
           .child(
             this.wait.around(
               "leftovers",
@@ -166,7 +166,7 @@ export class LeftoverRows {
                     : [
                         h_flex()
                           .h(ROW)
-                          .px(8)
+                          .px(distance.side)
                           .items_center()
                           .text_color(t.dim)
                           .child(!this.found ? "" : this.found.all ? "None" : "Couldn't look for any"),
@@ -177,7 +177,7 @@ export class LeftoverRows {
                     ? [
                         h_flex()
                           .h(ROW)
-                          .px(8)
+                          .px(distance.side)
                           .items_center()
                           .child(
                             hung(
@@ -230,7 +230,7 @@ export class LeftoverRows {
     return [
       v_flex()
         .id("leftovers-ended")
-        .mt(6)
+        .mt(distance.ends)
         .text_color(t.dim)
         .child(line(`${total} ended by ${total === 1 ? "itself" : "themselves"} today`).text_color(t.muted))
         .child(line(says(n)).min_w(0)),
@@ -241,7 +241,7 @@ export class LeftoverRows {
     const id = "leftover-all",
       armed = this.twice.on(ALL);
     return shortButton(t, id, 20, { pad: 6, ...(armed && { color: t.error_words, over: t.error_words }) })
-      .mr(-6)
+      .mr(-buttonSide.short)
       .on_click((_e, cx) => this.press(ALL, left, cx))
       .child(armed ? `Press again to end ${left.length}` : `End all ${left.length}`);
   }
@@ -255,16 +255,16 @@ export class LeftoverRows {
     return h_flex()
       .id(id)
       .h(ROW)
-      .pl(8)
-      .pr(2)
-      .gap(8)
+      .pl(distance.side)
+      .pr(distance.set)
+      .gap(distance.next)
       .items_center()
       .when(Boolean(went), (el) => el.text_color(t.dim))
       .child(
         h_flex()
           .flex_1()
           .min_w(0)
-          .gap(6)
+          .gap(distance.icon)
           .child(line(one.what).min_w(0))
           // Only what the name leaves.
           .child(line(one.folder).flex_1().min_w(0).text_color(t.dim)),

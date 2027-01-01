@@ -134,11 +134,12 @@ import { isDue, typesOn } from "./shared/typing-rest.js";
 import { GOES_MS, NEXT, NO_FILL, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly, neat } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
-import { NOTE, OWN, RECOMMENDED, choiceLines } from "./shared/choice-row.js";
+import { NOTE, OWN, PICK_FIRST, RECOMMENDED, WRITE_FIRST, choiceLines } from "./shared/choice-row.js";
 import { fieldSend, joins, lastKept, pencil } from "./shared/own-words.js";
 import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import {
+  distance,
   ICON,
   ROW,
   TEXT,
@@ -153,7 +154,7 @@ import {
   stepsBack,
 } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
-import { sendWords, solidButton, textButton } from "./shared/buttons.js";
+import { BUSY, sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { saysEarly, turnedDown } from "./shared/meant.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { sendKeys } from "./shared/shortcut.js";
@@ -943,6 +944,7 @@ export class Answers {
     this.comments = comments;
     this.dead = null; // The page's, for the links in a choice (dead-links.js).
     this.made = Date.now();
+    this.lacks = null; // The question whose field says that it waits for an answer, since Send was pressed with none.
     this.sends = `answers-send ${++made}`; // Its Send's name for meant.js, since two Docs panes each have one.
     this.barSaid = null; // What the bar's last draw had of each answer, as { key, said }, for its Send to be held against.
     // One is its own wherever it's kept: a doc that moved has it in both places for a while.
@@ -1041,6 +1043,13 @@ export class Answers {
   }
   holdsOpen(doc, q) {
     return Boolean(this.pressing.get(doc.key)?.includes(q.key)) || this.closing.has(this.noteKey(doc, q));
+  }
+  // The open question Send goes to while there's nothing it could send, or null. `may` is as `send`'s `just`.
+  openWith(doc, may = null) {
+    if (this.blocked(doc) || !this.asking(doc) || this.comments.waiting(doc).length) return null;
+    if (this.waiting(doc).some(({ key }) => !may || may.includes(key))) return null;
+    const said = this.seen(doc);
+    return askedIn(doc, said).find((q) => !isAnswered(said[q.key]) && (!may || may.includes(q.key))) ?? null;
   }
   // Whether the doc still asks for something, as it shows, and what's kept of all the docs with that in it.
   asking(doc) {
@@ -1420,6 +1429,7 @@ export class Answers {
         if (this.writing?.key === note.key && filled === note.filled && !this.failures.has(note.doc.key)) return;
         note.filled = filled;
         this.failures.delete(note.doc.key);
+        if (this.lacks === note.key) this.lacks = null;
         if (this.writing?.key !== note.key) this.writing = { key: note.key, question: note.q.key };
         cx.notify();
       });
@@ -1634,6 +1644,7 @@ export class Answers {
     )
       return;
     this.failures.delete(doc.key);
+    this.lacks = null;
     if (this.barSaid?.key === doc.key) this.barSaid.said[q.key] = { ...this.barSaid.said[q.key], pick }; // You just saw yourself do it.
     if (adds(doc, q.key, { pick, read: readInDoc(asSidebar(q)) }, knownBy(asSidebar(q)))) return;
     say(doc, q, {
@@ -2155,8 +2166,8 @@ export class Answers {
           inside(h_flex())
             .flex_1()
             .min_w(0)
-            .px(14)
-            .py(12)
+            .px(distance.box)
+            .py(distance.blocks)
             .gap(LETTER_GAP)
             .items_start()
             .when(below, (e) =>
@@ -2178,7 +2189,7 @@ export class Answers {
                 v_flex()
                   .flex_1()
                   .min_w(0)
-                  .gap(2)
+                  .gap(distance.set)
                   .child(div().text_color(t.foreground).when(named, textStyle.emphasis).child(pretty(says)))
                   .child(this.foot(t, doc, q, option, answer)),
               ),
@@ -2189,10 +2200,10 @@ export class Answers {
   // What's under the name of what was picked: when it went, the way to change it, and your own words with it.
   foot(t, doc, q, option, answer) {
     return v_flex()
-      .gap(2)
+      .gap(distance.set)
       .child(
         h_flex()
-          .gap(12)
+          .gap(distance.blocks)
           .items_center()
           .child(
             div()
@@ -2217,9 +2228,9 @@ export class Answers {
             .cursor_pointer()
             .flex_none()
             .h(28)
-            .px(8)
-            .my(-4)
-            .mr(-6)
+            .px(distance.side)
+            .my(-4) // 28 tall in a line of 20.
+            .mr(-6) // Its words end near the box's own.
             .items_center()
             .text_size(typeSize.ui)
             .line_height(LINE_TALL)
@@ -2261,7 +2272,7 @@ export class Answers {
   went(t, answer, lead) {
     const late = Boolean(answer.going) && isLate(answer.sent); // Then the bar says so.
     return h_flex()
-      .gap(6)
+      .gap(distance.icon)
       .items_center()
       .text_size(typeSize.ui)
       .line_height(LINE_TALL)
@@ -2406,12 +2417,12 @@ export class Answers {
     const tag = () =>
       div()
         .flex_none()
-        .mt(2)
+        .mt(2) // Down onto the choice's line of letters.
         .rounded(4)
         .when(Boolean(given), (e) =>
           e
-            .px(5)
-            .mx(-5)
+            .px(distance.near)
+            .mx(-distance.near)
             .bg(given.wet ? given.strong : given.fill),
         )
         .when(Boolean(hit), (e) => e.bg(hit[2]))
@@ -2423,7 +2434,7 @@ export class Answers {
     const untag = () =>
       oldLabel(t, `${id}-was-tag`, RECOMMENDED)
         .flex_none()
-        .mt(2)
+        .mt(2) // Down onto the choice's line of letters.
         .text_size(typeSize.ui)
         .line_height(LINE_TALL)
         .text_color(t.muted);
@@ -2438,7 +2449,7 @@ export class Answers {
           2 * 14 -
           LETTER.box -
           LETTER_GAP -
-          tags.reduce((sum, words) => sum + 10 + textPx(words, typeSize.ui), 0);
+          tags.reduce((sum, words) => sum + distance.next + textPx(words, typeSize.ui), 0);
     // A blue card alone among gray ones could pass for the picked one, so it says what the blue means.
     const withTags = (el) =>
       el
@@ -2446,7 +2457,7 @@ export class Answers {
           e.child(
             div()
               .flex_none()
-              .mt(2)
+              .mt(2) // Down onto the choice's line of letters.
               .text_size(typeSize.ui)
               .line_height(LINE_TALL)
               .map(textStyle.label)
@@ -2456,7 +2467,7 @@ export class Answers {
         )
         .when(tagged, (e) => e.child(tag()))
         .when(untagged, (e) => e.child(untag()));
-    const tagRow = () => withTags(h_flex().flex_none().gap(10));
+    const tagRow = () => withTags(h_flex().flex_none().gap(distance.next));
     const spot = `choice-${q.key}-${option.letter}`;
     const card = optionRow(t, spot, { on, open, part, face: on && answer.sent ? NO_FILL : face, fill })
       .when(open, (e) =>
@@ -2471,8 +2482,8 @@ export class Answers {
           .inside(h_flex())
           .flex_1()
           .min_w(0)
-          .px(14)
-          .py(12)
+          .px(distance.box)
+          .py(distance.blocks)
           .gap(LETTER_GAP)
           .items_start()
           .child(this.letter(t, q, option, on))
@@ -2480,7 +2491,7 @@ export class Answers {
             v_flex()
               .flex_1()
               .min_w(0)
-              .gap(2)
+              .gap(distance.set)
               .line_height(BODY_TALL)
               .children(
                 choiceLines(
@@ -2521,14 +2532,14 @@ export class Answers {
                         ),
                     ],
                   },
-                  (name, tag) => h_flex().gap(10).items_start().child(name.min_w(0)).child(tag),
+                  (name, tag) => h_flex().gap(distance.next).items_start().child(name.min_w(0)).child(tag),
                 ),
               )
               .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))
               .when(on && Boolean(answer.sent) && !leaves && Boolean(answer.note?.trim()), (e) =>
                 e.child(
                   div()
-                    .mt(6)
+                    .mt(distance.ends)
                     .text_color(t.foreground)
                     .child(pretty(`Your note: ${answer.note.trim()}`)),
                 ),
@@ -2547,14 +2558,14 @@ export class Answers {
       left.length > 0 &&
         v_flex()
           .id(`left-${q.key}`)
-          .px(13)
-          .pt(4)
-          .gap(10)
+          .px(distance.box - 1)
+          .pt(distance.near)
+          .gap(distance.next)
           .line_height(BODY_TALL)
           .children(
             left.map((one) =>
               v_flex()
-                .gap(2)
+                .gap(distance.set)
                 .child(
                   div()
                     .text_size(typeSize.ui)
@@ -2570,8 +2581,8 @@ export class Answers {
                 )
                 .child(
                   h_flex()
-                    .pt(4)
-                    .gap(8)
+                    .pt(distance.near)
+                    .gap(distance.next)
                     .when(one.own && Boolean(one.answer.note?.trim()), (e) =>
                       e.child(
                         textButton(`use-${one.key}`, "Use", t, () => this.use(doc, q, one)).map(
@@ -2586,9 +2597,9 @@ export class Answers {
       ...dropped.map((one) =>
         h_flex()
           .id(`dropped-${one.key}`)
-          .px(13)
-          .pt(4)
-          .gap(6)
+          .px(distance.box - 1)
+          .pt(distance.near)
+          .gap(distance.icon)
           .items_center()
           .line_height(WORDS_TALL)
           .text_size(typeSize.ui)
@@ -2624,7 +2635,8 @@ export class Answers {
     const note = this.notes.get(this.noteKey(doc, q)),
       drawn = this.asDrawn(doc)[q.key];
     const { corner, field, fieldLine, fieldLineOver } = lookOf(t);
-    const hint = drawn?.pick ? NOTE : OWN,
+    const lacks = this.lacks === this.noteKey(doc, q) && !isAnswered(this.seen(doc)[q.key]);
+    const hint = lacks ? (q.options.length ? PICK_FIRST : WRITE_FIRST) : drawn?.pick ? NOTE : OWN,
       filled = !drawn?.going && !drawn?.pick && note?.input.value().trim(),
       to = filled && here() && this.fieldTarget(doc, q),
       next = to && onward(),
@@ -2633,29 +2645,29 @@ export class Answers {
       .id(`note-${q.key}`)
       .w_full()
       .min_h(38)
-      .px(13)
-      .py(8)
+      .px(distance.box - 1)
+      .py(distance.next)
       .items_start()
       .gap(LETTER_GAP)
       .rounded(corner)
       .border_1()
-      .border_color(note?.focused ? t.focus : fieldLine)
+      .border_color(lacks ? t.wrong : note?.focused ? t.focus : fieldLine)
       .bg(field)
       .when(!drawn?.going, (e) => e.cursor_text())
-      .when(!note?.focused && !drawn?.going, (e) => e.hover((s) => s.border_color(fieldLineOver)))
+      .when(!note?.focused && !drawn?.going && !lacks, (e) => e.hover((s) => s.border_color(fieldLineOver)))
       .child(pencil(t, LETTER.box, 20, note?.focused));
     const last = drawn?.out ? drawn.told : lastSaidOf(answersTo(doc).said, q.key, q.id);
     // To say why the button that takes the others' recommended choices leaves this one.
     const leaves = leavesOut(questionsIn(doc)).includes(q) && !drawn?.going && !drawn?.sent;
     // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
     return v_flex()
-      .gap(8)
+      .gap(distance.next)
       .when(leaves, (e) =>
         e.child(
           div()
             .id(`own-${q.key}`)
-            .px(13)
-            .pt(4)
+            .px(distance.box - 1)
+            .pt(distance.near)
             .text_size(typeSize.ui)
             .line_height(LINE_TALL)
             .text_color(t.muted)
@@ -2667,14 +2679,14 @@ export class Answers {
         e.child(
           v_flex()
             .id(`told-${q.key}`)
-            .px(13)
-            .pt(4)
-            .gap(2)
+            .px(distance.box - 1)
+            .pt(distance.near)
+            .gap(distance.set)
             .line_height(BODY_TALL)
             .child(
               drawn?.out && !drawn.copied
                 ? h_flex()
-                    .gap(6)
+                    .gap(distance.icon)
                     .text_size(typeSize.ui)
                     .line_height(LINE_TALL)
                     .map(textStyle.label)
@@ -2704,7 +2716,15 @@ export class Answers {
               .text_size(typeSize.lead)
               .line_height(LINE_TALL)
               .when(drawn?.going || !note?.input.value(), (el) =>
-                el.child(div().absolute().inset_0().truncate().text_color(t.muted).child(hint)),
+                el.child(
+                  div()
+                    .id(`hint-${q.key}`)
+                    .absolute()
+                    .inset_0()
+                    .truncate()
+                    .text_color(lacks ? t.foreground : t.muted)
+                    .child(hint),
+                ),
               )
               .when(Boolean(note) && !drawn?.going, (el) =>
                 el.child(
@@ -2736,12 +2756,12 @@ export class Answers {
       );
   }
 
-  // The same Send in an enlarged picture's bar, for the comments written there. It goes with what's picked in the doc, as the doc's
-  // own does, and its tooltip says so. It's there from the start, dim, so nothing in that bar moves as a comment is written.
-  // `just` gives the keys of the only answers that may go along, as `send` has it, and is asked again at the press.
   copyOf(src, doc, cx) {
     return copyImage(src, doc.path, (ms) => cx.sleep(ms));
   }
+  // The same Send in an enlarged picture's bar, for the comments written there. It goes with what's picked in the doc, as the doc's
+  // own does, and its tooltip says so. `just` gives the keys of the only answers that may go along, as `send` has it, and is asked again at the press.
+  // Null while there's nothing to send, since most pictures are only looked at: the bar gets it with the first comment.
   // `writes` is while a box over the picture is open, whose own button is the loud one then.
   sendOver(t, doc, writes = false, just = () => null) {
     const to = sendsTo(doc),
@@ -2760,6 +2780,7 @@ export class Answers {
       done = this.told?.key === doc.key && !comments,
       late = done && waitsThere(this.told),
       slow = done && isSlow(this.told);
+    if (!ready && !sending && !done) return null;
     const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label,
       press = (cx) =>
         cx.spawn((cx) => {
@@ -2771,7 +2792,7 @@ export class Answers {
     return (
       ready && writes
         ? textButton("zoomed-send", says, t, press, null, false, false, floatCorner(t)).px(0).justify_center()
-        : solidButton("zoomed-send", says, t, press, !ready, false, floatCorner(t))
+        : solidButton("zoomed-send", says, t, press, sending ? BUSY : done, false, floatCorner(t))
     )
       .w(to.address ? SEND_OVER : COPY_OVER)
       .map(
@@ -2784,9 +2805,7 @@ export class Answers {
               ? { title: waitsIn(who), under: heldTip() }
               : slow
                 ? onItsWay(who)
-                : done || sending
-                  ? null
-                  : "No comments to send yet",
+                : null,
           tipNaming(t, [{ name: who, app: programAt(to.address) }]),
         ),
       );
@@ -2843,6 +2862,7 @@ export class Answers {
       short,
       tools = null,
       arrows = null,
+      missing = null, // What Send does while nothing is picked: goes to the question and says so there.
       next = /** @returns {{ el?: import("gpui-kit").NativeElement, wide?: number, last?: boolean }} */ (_room) => ({}),
       leave = (_answered) => null,
       onward = () => null,
@@ -2912,7 +2932,7 @@ export class Answers {
                   .id("answer-told")
                   .h(ROW)
                   .max_w(most)
-                  .gap(6)
+                  .gap(distance.icon)
                   .items_center()
                   .child(
                     late || slow
@@ -3086,14 +3106,16 @@ export class Answers {
         ),
       ),
       takesAll = useWays(skips ? left : asked.length, skips);
+    // The one a press goes to while there's nothing to send: on the walk the one you're at, and else the first that's open.
+    const open = tour ? tour.ask : asked.find((q) => !isAnswered(said[q.key]));
     const face = sending
       ? "Sending…"
-      : !tour && told && !ready && named && sent && sent === answered
+      : !tour && told && !ready && named && sent && !open
         ? "Sent"
         : label === named
-          ? sendWords(t, who, ready, app)
+          ? sendWords(t, who, ready || sending || Boolean(open && missing), app)
           : goesOn
-            ? h_flex().gap(6).items_center().child(label).child(onwardArrow())
+            ? h_flex().gap(distance.icon).items_center().child(label).child(onwardArrow())
             : label;
     // What it stands for: on the walk the next question's Send comes right where this one's was, and an answer can change under it.
     const about = JSON.stringify([
@@ -3103,7 +3125,18 @@ export class Answers {
       comments,
       asked.map(({ key }) => [key, said[key]?.pick, said[key]?.sent]),
     ]);
-    const go = solidButton("answers-send", face, t, send, !ready, false, undefined, false, about, this.sends)
+    const go = solidButton(
+      "answers-send",
+      face,
+      t,
+      send,
+      sending ? BUSY : !ready && (open && missing ? (cx) => missing(open, cx) : true),
+      false,
+      undefined,
+      false,
+      about,
+      this.sends,
+    )
       .min_w(sendPx(label))
       .map(
         tipOn(
@@ -3178,8 +3211,8 @@ export class Answers {
                 .id("answer-aside")
                 .max_w(Math.min(room, Math.max(wide, ASIDE)))
                 .pl(FLOAT_WORDS)
-                .pt(4)
-                .pb(6)
+                .pt(distance.near)
+                .pb(distance.ends)
                 .gap(FLOAT_GAP)
                 .items_start()
                 .map(textStyle.button)

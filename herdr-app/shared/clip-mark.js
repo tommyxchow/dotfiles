@@ -1,5 +1,5 @@
 // How long a video is, on the small picture of its first frame, which says that it's one. With no ffmpeg nobody knows, and it's a play sign then.
-// It's light on a shade of its own in both themes, as what's under it can be any color.
+// It's light on a shade of its own in both themes, as what's under it can be any color. A large one in a doc has the same (clip.js).
 
 import { svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -7,6 +7,7 @@ import { lengthOf } from "./clip-length.js";
 import { figures, figuresPx } from "./figures.js";
 import { inCorner, typeSize } from "./look.js";
 
+export const ON_PICTURE = /** @type {const} */ ({ shade: "#000000b3", words: "#ffffff" });
 const TALL = 16,
   SIDE = 4;
 // The same as what goes in one's box: nothing for a picture.
@@ -27,8 +28,8 @@ export function clipLength(clip, wide, round, line = 1) {
     .px(SIDE)
     .items_center()
     .rounded(corner)
-    .bg("#000000b3")
+    .bg(ON_PICTURE.shade)
     .text_size(typeSize.small)
-    .text_color("#ffffff")
-    .child(fits ? figures(says, typeSize.small) : svg("mods/tc-docs/play.svg").size(10).text_color("#ffffff"));
+    .text_color(ON_PICTURE.words)
+    .child(fits ? figures(says, typeSize.small) : svg("mods/tc-docs/play.svg").size(10).text_color(ON_PICTURE.words));
 }

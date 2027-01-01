@@ -20,6 +20,9 @@ import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
+import { FIRE, fireFile } from "./shared/fireworks.js";
+import { landOn } from "./shared/holidays.js";
+import { allTurning, gathered } from "./shared/turning.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { told } from "./shared/tell.js";
@@ -36,7 +39,20 @@ import { clearOf, placed, slot, starSlots } from "./hills-alive.js";
 import { waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/hills-pets.js";
 import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./hills-roam.js";
-import { CELL, HIGH, asideIn, cellsIn, fogOf, homeIn, keptMore, layer, mix, moreOf, scene } from "./hills-scene.js";
+import {
+  CELL,
+  HIGH,
+  LOST_MS,
+  asideIn,
+  cellsIn,
+  fogOf,
+  homeIn,
+  keptMore,
+  layer,
+  mix,
+  moreOf,
+  scene,
+} from "./hills-scene.js";
 import { PONDS, landsOf, skiesOf } from "./shared/sky.js";
 import { STAR } from "./hills-sky.js";
 import { chance, isNear } from "./hills-day.js";
@@ -144,7 +160,7 @@ const onDark = (t) => ({
   wrong: mix(t.wrong, "#ffffff", 0.25),
 });
 
-// All that turns there, clear of what's `over` it, as { slots, text }, with where it is as text to compare. Kept for each scene while nothing that it
+// All that turns there, clear of what's `over` it, as { slots, text }, with where it is as text to compare, and its `fires` and `others` as they're drawn. Kept for each scene while nothing that it
 // comes from changes: each draw of the sidebar asked twice, which took 4 of its 36 ms on a full computer (2026-12-31).
 const turning = new WeakMap();
 function turnsIn(its, wide, over) {
@@ -153,7 +169,17 @@ function turnsIn(its, wide, over) {
   if (was?.wide === wide && was.by === by) return was;
   const all = was?.wide === wide ? was.all : placed(its, wide),
     slots = clearOf(all, over),
-    now = { wide, by, all, slots, text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join() };
+    isFire = ({ wheel }) => wheel.startsWith("fire-"),
+    fires = gathered(slots.filter(isFire).map((one) => ({ ...one, ...FIRE, file: fireFile(one.wheel) }))),
+    now = {
+      wide,
+      by,
+      all,
+      slots,
+      fires,
+      others: slots.filter((one) => !isFire(one)),
+      text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join(),
+    };
   turning.set(its, now);
   return now;
 }
@@ -277,6 +303,7 @@ const PATS_MS = 1200,
 // the sidebar again on each frame, so none falls on a full processor, during a scroll or a slide, or while a box of ours has
 // words you haven't sent. Keys that go to a terminal are nothing a panel hears of.
 const FALLS = { least: 6 * 60_000, more: 9 * 60_000, late: 60_000 },
+  SHOWER = { least: 40_000, more: 80_000 }, // On the nights with a shower of them (`hasShower` in shared/holidays.js).
   FALLS_BY = { x: 92, y: 46 }, // In px, over that second.
   TAIL = 7; // Its blocks, each fainter than the one before.
 /** @type {Transition} */
@@ -336,6 +363,7 @@ export class HillsStrip {
     this.under = null;
     this.nth = 0; // Which ones they are.
     this.isIn = true;
+    this.cameInAt = 0; // When that last changed.
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
     this.bubble = null; // { key, who, says, isBrief, at, up, isRead }, the last while the pointer is on it
@@ -520,7 +548,8 @@ export class HillsStrip {
       !isStill() &&
       window()?.visible !== false;
     if (!isNight || !this.fallsAt || now - this.fallsAt > FALLS.late) {
-      this.fallsAt = isNight ? now + FALLS.least + chance(Math.floor(now / 1000), 95) * FALLS.more : null;
+      const { least, more } = isNight && landOn(now).hasShower ? SHOWER : FALLS;
+      this.fallsAt = isNight ? now + least + chance(Math.floor(now / 1000), 95) * more : null;
       return;
     }
     if (now < this.fallsAt || this.star || told(FULL)) return;
@@ -729,10 +758,15 @@ export class HillsStrip {
     this.how = { wide: cellsIn(wide), dark: isDark(t), shipped, still: isStill() };
     this.litAt ??= Date.now();
     const was = this.shown,
-      its = scene(this.scenes, { ...this.how, now: this.litAt }, cx, redraw);
+      its = scene(this.scenes, { ...this.how, now: this.litAt, isBare: !was }, cx, redraw);
     if (ended.length || (was && was.shipped !== null && shipped > was.shipped))
       cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
     if (was) was.shipped = shipped;
+    // The timers that bring them in go with the view they came from, and the hills would stay unseen. So a later draw does what each would have.
+    if (was && Date.now() - this.cameInAt > LOST_MS) {
+      if (this.isIn) this.under = null;
+      else this.comesIn();
+    }
     if (!its || was?.its === its) return;
     // One step of the light is too little to see, so it's there at once, with one draw. One more oak comes in over what was there, and so does
     // the light after a while away.
@@ -746,10 +780,11 @@ export class HillsStrip {
     this.shown = { its, shipped };
     this.nth++;
     this.isIn = false;
+    this.cameInAt = Date.now();
     const isMine = () => this.shown?.its === its;
     cx.timer.after(NEXT, (cx) => {
       if (!isMine()) return;
-      this.isIn = true;
+      if (!this.isIn) this.comesIn();
       asksFor("the hills coming in", cx);
       cx.timer.after(COMES.duration + NEXT, (cx) => {
         if (!isMine()) return;
@@ -757,6 +792,11 @@ export class HillsStrip {
         asksFor("the hills coming in", cx);
       });
     });
+  }
+
+  comesIn() {
+    this.isIn = true;
+    this.cameInAt = Date.now();
   }
 
   // With more of the sea out there than it has room for, the others are at the front in their own patch of water, for one of the land that can be anywhere.
@@ -851,7 +891,7 @@ export class HillsStrip {
                   turns,
                 )
               : []
-            : turnsIn(its, wide, over).slots.map(one),
+            : [...turnsIn(its, wide, over).others.map(one), ...allTurning(turnsIn(its, wide, over).fires)],
         ),
     );
   }

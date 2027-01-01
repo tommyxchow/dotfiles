@@ -6,7 +6,7 @@ import { chartNumber, seriesColor } from "./shared/chart-math.js";
 import { AXIS, Pointed, seriesPlot } from "./shared/charts.js";
 import { figures, figureWidth } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { ROW, TEXT, chartSize, mix, textStyle } from "./shared/look.js";
+import { distance, ROW, TEXT, chartSize, mix, textStyle } from "./shared/look.js";
 import { panelKeys, NO_FILL } from "./shared/motion.js";
 import { thousands } from "./shared/format.js";
 import { tipOn } from "./shared/tip.js";
@@ -87,7 +87,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
     .h(ROW)
     .flex_none()
     .items_center()
-    .gap(8)
+    .gap(distance.next)
     .child(
       div()
         .flex_1()
@@ -105,7 +105,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
         .accessibility_label(table ? "Show chart" : "Show table")
         .border(2)
         .border_color(NO_FILL)
-        .mr(-2)
+        .mr(-2) // Its own line, which shows with the keyboard on it, is outside.
         .rounded(5)
         .focus((s) => s.border_color(t.focus))
         .map(
@@ -137,7 +137,7 @@ export function docChart(t, id, chart, room, table = false, pick = (_next, _cx) 
           };
         return shortButton(t, `series-${id}-${k}`, LEGEND, { pad: PAD, color: off ? t.dim : t.muted })
           .w(sizes[k])
-          .gap(6)
+          .gap(distance.icon)
           .tab_index(0)
           .role("button")
           .accessibility_label(name)
@@ -284,7 +284,7 @@ function pageButtons(t, id, chart, range, resize) {
   return h_flex()
     .items_center()
     .flex_none()
-    .gap(4)
+    .gap(distance.near)
     .child(button(-1, first > 0))
     .child(figures(`${thousands(first + 1)}–${thousands(last)} / ${thousands(count)}`, TEXT).text_color(t.muted))
     .child(button(1, last < count));
@@ -296,7 +296,7 @@ export function chartPiece(t, id, chart, room, page, hash, table, draw, resize, 
     stateOf(chart).table = next;
     resize();
   };
-  const body = v_flex().w(room).flex_none().pt(12);
+  const body = v_flex().w(room).flex_none().pt(distance.blocks);
   if (table)
     return body
       .child(
@@ -317,6 +317,6 @@ export function chartPiece(t, id, chart, room, page, hash, table, draw, resize, 
   const row = (t) => docChart(t, id, chart, room, false, (next) => page.onPage(() => choose(next)));
   const look = `${room}:${hash}`;
   return body
-    .pb(12)
+    .pb(distance.blocks)
     .child(page.views.part(t, `chart-${id}`, row, div().w(room).h(layout(chart, room).tall), { alone: true, look }));
 }

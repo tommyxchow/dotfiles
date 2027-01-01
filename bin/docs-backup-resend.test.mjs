@@ -1,3 +1,4 @@
+// Sending again after a failed or killed send.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -56,6 +57,7 @@ test("failed branch and ancestry reads leave the tip and last success alone", (t
     assert.equal(fs.readFileSync(c.state("last.json"), "utf8"), last);
   }
 });
+
 test("a push that landed before the reply was lost isn't sent a second time", (t) => {
   const c = computer(t);
   sent(c);
@@ -75,6 +77,7 @@ test("a push that landed before the reply was lost isn't sent a second time", (t
   assert.equal(again.code, 0, again.out);
   assert.equal(c.git("rev-list", "--count", "docs"), "2");
 });
+
 test("recovery won't replace a branch that changed since the lookup", (t) => {
   const c = computer(t);
   sent(c);
@@ -98,6 +101,7 @@ test("recovery won't replace a branch that changed since the lookup", (t) => {
   assert.equal(fs.readFileSync(tip, "utf8").trim(), remote);
   assert.equal(c.git("rev-parse", "docs"), remote);
 });
+
 test("starting over keeps the version GitHub had of a file that holds a key now", (t) => {
   const c = computer(t, { docs: { "nav/plan.md": "one\n", "keys/a.md": "clean\n", "work.md": "theirs\n" } });
   sent(c);
@@ -109,6 +113,7 @@ test("starting over keeps the version GitHub had of a file that holds a key now"
     ["clean", ["keys/a.md", "nav/plan.md"], "1"],
   );
 });
+
 test("a failed send is told once, and says when one goes through again", (t) => {
   const c = computer(t),
     away = `${c.remote}.away`;
@@ -127,6 +132,7 @@ test("a failed send is told once, and says when one goes through again", (t) => 
     [2, 1, "The daily copy of your docs reached GitHub again"],
   );
 });
+
 test("a send that was killed at any point is made up for by the next, but another computer's branch is left alone", (t) => {
   const c = computer(t);
   sent(c);
@@ -160,6 +166,7 @@ test("a send that was killed at any point is made up for by the next, but anothe
   assert.match(c.run("send").out, /isn't from this computer/);
   assert.equal(c.git("rev-parse", "docs"), theirs);
 });
+
 test("a copy that lost its own branch goes on from GitHub's, and one without the older days never writes over them", (t) => {
   const c = computer(t),
     here = (...args) =>

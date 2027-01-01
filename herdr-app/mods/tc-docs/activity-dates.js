@@ -40,7 +40,7 @@ export const datesPx = (column) => 2 * ROW + dateRoom(column) + BESIDE + todayPx
 const CELL = 30,
   WEEKS = 6,
   EDGE = FLOAT_PAD + 1;
-const SMALL_TALL = ROW + CELL * (WEEKS + 1) + 2 * FLOAT_ENDS;
+export const SMALL_TALL = ROW + CELL * (WEEKS + 1) + 2 * FLOAT_ENDS;
 const cornerIn = (t) => nested(lookOf(t).box, EDGE); // What a menu's rows have.
 
 // The days that have a file of the log.
@@ -63,6 +63,7 @@ export async function daysWithFile() {
 //   days                  what the small month goes by: `from()`, a list that's another one once more is known, `known()`, { days, since }, the days with
 //                         something and how far back that's sure, `files()`, a promise of those with a file, `has(day)` whether one of those has
 //                         any, `shades(weeks)` how strong each one's color is, and `says(day)`, its tooltip
+//   holds                 whether the small month stays open after a day is pressed, for a second one (activity-recap.js)
 //   now(), words(at, isShort)   where a day doesn't begin at midnight what time it is by its own, and the date in other words, if it has either
 export class Dates extends Menu {
   constructor(over, cx) {
@@ -321,7 +322,7 @@ export class Dates extends Menu {
       .map(lights(t, id, { radius: cornerIn(t), color: t.hover, press: t.selected }))
       .map(tipOn(t, id, over.days.says?.(day) ?? null))
       .on_click((_e, cx) => {
-        this.setOpen(false, cx);
+        if (!over.holds) this.setOpen(false, cx);
         over.pick(at, cx);
       })
       .child(number);

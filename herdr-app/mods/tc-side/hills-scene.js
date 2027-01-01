@@ -1,6 +1,6 @@
 // Draws the hills at the sidebar's bottom (hills-strip.js), and nothing else does. From
 // the back to the front there's the sky, the sea with a far city on it and the coast's hills running down to it, a dark ridge with firs, the fog
-// that spills over it, bare hills with oaks and a highway along the far one, and the ground whoever is at work stands on. What makes it the Bay is
+// that spills over it, bare hills with trees and a highway along the far one, and the ground whoever is at work stands on. What makes it the Bay is
 // all in hills-bay.js: the colors by the hour and the season, and how everything lies. Each thing that shipped today is an oak on the hills.
 //
 // Each shape is a list of runs of cells of 2px, so its edges are steps, and all of one color is one path. They're worked out once for a
@@ -39,11 +39,14 @@ import {
   cityOf,
   cityTop,
   lightsOnWater,
+  tintAt,
 } from "./hills-city.js";
 import { STARS, isLive, livelierAt, livesIn } from "./hills-alive.js";
-import { drives, sails, trafficAt } from "./hills-road.js";
+import { drives, paintsAt, sails, trafficAt } from "./hills-road.js";
 import { STEP } from "./hills-moves.js";
 import { fireworks, fireworksAt } from "./shared/fireworks.js";
+import { landOn } from "./shared/holidays.js";
+import { piecesOf } from "./hills-feasts.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
 import { CALMER, INK, STAR } from "./hills-sky.js";
 import { chance, isTree, seasonOf } from "./hills-day.js";
@@ -51,7 +54,7 @@ import { chance, isTree, seasonOf } from "./hills-day.js";
 export const CELL = 2; // In px.
 export const HIGH = 84;
 const LIGHTS = ["#ffd36b", "#ff7a5c", "#8fd0ff"]; // On the fir.
-const MOST_OAKS = 60; // More than that would hide the hills, and the card has the count in words.
+const MOST_TREES = 60; // More than that would hide the hills, and the card has the count in words.
 
 const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
 /** @type {(all: number[]) => Color} */
@@ -157,10 +160,37 @@ const rounded = (from, to, foot, round) => [
   [to, foot],
 ];
 
-function oaks(list, body, light, trunk) {
-  for (const [x, y, size, seed] of list) {
+// Most are oaks. Now and then one is a cypress, flat and blown toward the land by the wind off the sea, and one a tall redwood, on the side by the sea
+// with nothing beside it (`isClear`): where the fog drifts one that tall would stand in its way, and in a clump its top looks like a chimney.
+const kindOf = (seed, isClear) =>
+  isClear && chance(seed, 76) < 0.5 ? "redwood" : chance(seed, 77) < 0.7 ? "oak" : "cypress";
+function grow(list, body, light, trunk, isClear) {
+  for (const [i, [x, y, size, seed]] of list.entries()) {
     const wide = Math.round(3 * size + 2 * size * chance(seed, 1)),
-      high = Math.max(3, Math.round(wide * 0.62));
+      high = Math.max(3, Math.round(wide * 0.62)),
+      kind = kindOf(seed, isClear(x, i));
+    if (kind === "redwood") {
+      const tall = Math.round(4 * size + 2 + 2 * chance(seed, 79));
+      trunk.put(x, y - 1, 1, 2);
+      for (let row = 0; row < tall; row++) {
+        const half = Math.round((1 - row / tall) * size * 1.05 - (row % 3 === 2 ? 0.7 : 0));
+        body.put(x - Math.max(0, half), y + 1 + row, 2 * Math.max(0, half) + 1);
+        if (half > 0 && row % 3 === 1) light.put(x, y + 1 + row, half + 1);
+      }
+      continue;
+    }
+    if (kind === "cypress") {
+      const stem = Math.max(2, Math.round(size));
+      for (let row = -1; row < stem; row++) trunk.put(x + Math.round(row / 2), y + row, 1);
+      // As three flat layers, the middle one the widest.
+      for (const [row, share] of [0.72, 1.1, 0.66].entries()) {
+        const across = Math.max(2, Math.round(share * wide)),
+          at = x + Math.round(stem / 2) - Math.round(across * (0.36 + 0.06 * row));
+        body.put(at, y + stem + row, across);
+        if (row) light.put(at + 1, y + stem + row, Math.max(1, Math.round(across * 0.55)));
+      }
+      continue;
+    }
     trunk.put(x, y - 1, Math.max(1, Math.round(size / 2)), 2);
     for (let row = 0; row < high; row++) {
       const up = (row + 0.5) / high,
@@ -171,14 +201,14 @@ function oaks(list, body, light, trunk) {
     }
   }
 }
-// The oaks there are: those that are always there (OAKS), and one more for each thing that shipped, each day's in the same places, so one more
+// The trees there are: those that are always there (OAKS), and one more for each thing that shipped, each day's in the same places, so one more
 // moves none of the others.
-export const oaksFor = (shipped, wide) => {
+export const treesFor = (shipped, wide) => {
   const half = wide / 2 - 4,
     home = homeIn(wide) + (HOUSE + TREE) / 2;
   return [
     ...OAKS,
-    ...Array.from({ length: Math.min(MOST_OAKS, shipped) }, (_, i) => {
+    ...Array.from({ length: Math.min(MOST_TREES, shipped) }, (_, i) => {
       const land = i % 3 === 1 ? "domes" : "front",
         // Where the sea begins, and on the near hill none stands by the house and its fir.
         to = Math.min(half, SHORE[land] - asideIn(wide)),
@@ -210,7 +240,9 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     own = part ? Math.abs(2 * part - 1) : 1,
     { lamps } = light,
     season = SEASONS[seasonOf(now)],
-    party = fireworksAt(now),
+    party = round || still ? null : fireworksAt(now), // Where nothing moves there are none, and the moon stays.
+    day = landOn(now),
+    isMoonless = Boolean(party || day.isMoonless),
     from = -Math.ceil(wide / 2),
     to = -from,
     aside = asideIn(wide),
@@ -240,6 +272,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     back = [],
     front = [],
     stars = [],
+    lights = [], // What goes on and off by itself: the fir's, and a holiday's flames.
     cells = () => new Cells(from, to),
     one = (into, fill, fills) => {
       const its = cells();
@@ -261,7 +294,51 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     back.push({ fill: [middle, end], line: band(from, to, bends, SEA) });
   }
   yield;
-  const moon = ORBS.night && { x: ORBS.night[0] - aside, y: ORBS.night[1], size: ORBS.night[2] };
+  const orbs = { ...ORBS, night: day.moon ?? ORBS.night },
+    moon = { x: orbs.night[0] - aside, y: orbs.night[1], size: orbs.night[2] };
+  // What a holiday has in the land (hills-feasts.js), one of its places at a time.
+  const pieces = day.things
+    ? [
+        ...piecesOf(day.things, {
+          house,
+          tree,
+          at: Math.round(hills(house)) - 3,
+          hills,
+          ground,
+          aside,
+          sea: SEA,
+          moon,
+          nth: day.nth ?? 0,
+        }),
+      ]
+    : [];
+  const feast = function* (where, into, away) {
+    for (const { part, glow: its, letters, isNight, isDay, where: place } of pieces) {
+      if (place !== where) continue;
+      const shows = part * (isNight ? (hour === "night" ? own : 0) : isDay ? 1 - lamps : 1);
+      if (shows < 0.02) continue;
+      if (its && lamps) {
+        const [wide, high, color] = its.rings;
+        glow(into, its.x, its.y, color, [
+          [wide, high, 0.07],
+          [Math.round(wide * 0.65), Math.round(high * 0.65), 0.1],
+        ]);
+      }
+      for (const { cells, day, night, isFlame } of letters) {
+        const color = night ? mix(seen(day.slice(0, 7), away), night, lamps) : seen(day, away);
+        if (day.length > 7 && !lamps) continue; // Not lit yet.
+        if (isFlame && lamps) lights.push(...cells.map((cell) => ({ ...cell, color: night })));
+        one(
+          into,
+          shows < 1 ? clear(color, shows) : isFlame && lamps && isAlive ? mix(color, INK, 0.3 * lamps) : color,
+          (its) => {
+            for (const { x, y } of cells) its.put(x, y);
+          },
+        );
+      }
+      yield;
+    }
+  };
   if (hour === "night")
     one(back, clear(STAR, 0.55 * own), (its) => {
       for (let i = 0; i < 26; i++) {
@@ -274,8 +351,8 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       }
     });
   yield;
-  if (ORBS[hour] && !(hour === "night" && party)) {
-    const [x, y, size, color] = ORBS[hour];
+  if (orbs[hour] && !(hour === "night" && isMoonless)) {
+    const [x, y, size, color] = orbs[hour];
     for (const [big, fill] of /** @type {[number, string][]} */ ([
       [size + 6, clear(hour === "night" ? light.rim : color, 0.04 * own)],
       [size + 3, clear(hour === "night" ? light.rim : color, 0.07 * own)],
@@ -283,11 +360,21 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     ]))
       one(back, fill, (its) => {
         for (let row = 0; row < 2 * big; row++) {
-          const half = Math.round(Math.sqrt(big ** 2 - (row - big + 0.5) ** 2));
-          its.put(x - (ORBS[hour][4] ? aside : 0) - half, y - big + row, 2 * half);
+          const half = Math.round(Math.sqrt(big ** 2 - (row - big + 0.5) ** 2)),
+            left = x - (orbs[hour][4] ? aside : 0);
+          // A young moon is only its edge toward where the sun went down.
+          const dark =
+            hour === "night" && day.isYoungMoon && big === size
+              ? Math.sqrt(Math.max(0, (size - 0.6) ** 2 - (row - big - 0.9) ** 2))
+              : 0;
+          if (dark) {
+            const from = Math.round(left - 2.6 + dark);
+            if (from < left + half) its.put(from, y - big + row, left + half - from);
+          } else its.put(left - half, y - big + row, 2 * half);
         }
       });
   }
+  yield* feast("sky", back, 0.05);
   yield;
   back.push({ fill: light.sea.map(calm), line: outline(Math.max(from, SEA_FROM - aside), to, () => SEA) });
   yield;
@@ -311,6 +398,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     lamps,
     side: light.shades[0] > light.shades[1] ? -1 : 1,
     fog: calm(light.fog),
+    tints: day.lights,
   })) {
     one(back, fill, (its) => {
       for (const { x, up, wide = 1 } of cells) its.put(x - aside, SEA + up, wide);
@@ -319,7 +407,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   }
   const masts = BEACONS.map(({ x, up, turned }) => ({ x: x - aside, y: SEA + up, turned }));
   if (lamps > 0.05)
-    for (const { fill, cells } of lightsOnWater(lamps)) {
+    for (const { fill, cells } of lightsOnWater(lamps, day.lights)) {
       one(back, fill, (its) => {
         for (const { x, down, wide } of cells) its.put(x - aside, SEA - down, wide);
       });
@@ -331,14 +419,14 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     });
   if (lamps > 0.05)
     one(back, clear(CITY_LIGHTS.white, lamps), (its) => its.put(ISLAND[0].x - aside, SEA - ISLAND[0].down));
-  if (hour === "night" && !party)
+  if (hour === "night" && !isMoonless)
     // The moon's own way over it.
     for (const [part, first, last] of [
       [0.34, 3, 9],
       [0.24, 9, 18],
       [0.15, 18, 28],
     ])
-      one(back, clear(ORBS.night[3], part * own), (its) => {
+      one(back, clear(orbs.night[3], part * own), (its) => {
         for (let down = first; down < last; down++) {
           const half = 1.5 + down / 6;
           if (chance(down, 51) > 0.3)
@@ -360,6 +448,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         });
   };
   const landAt = back.length;
+  yield* feast("bay", back, 0.14);
   yield;
   land(back, far, seen("#4a6a5c", 0.62, false), FAR_FOOT);
   yield;
@@ -461,7 +550,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
           }
       });
   };
-  const grown = oaksFor(shipped, wide),
+  const grown = treesFor(shipped, wide),
     // Where the highway lies until it goes over the far hill, as [x, y, high] for each lane. Every edge is rounded by itself, so it narrows evenly.
     lanes = [
       { goes: 1, at: [] }, // The near one leads away.
@@ -477,11 +566,10 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       if (y < Math.round(domes(on - aside))) lanes[i].at.push([on - aside, y, high]);
     }
   }
-  // Its far edge, since the oaks of the far hill stand behind it.
+  // Its far edge, since the trees of the far hill stand behind it.
   const behind = new Map(lanes.flatMap(({ at }) => at.map(([x, y, high]) => [x, y + high])));
   const leaves = [],
-    grass = [],
-    lights = [];
+    grass = [];
   const byRoad = (x) => x > ROAD.from && x < ROAD.low;
   let roadAt = 0;
   yield;
@@ -508,7 +596,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     yield;
     turf(top, away, name === "front" ? 7 : 3, name === "front" ? 20 : 12, name === "front" ? ground : () => 0);
     yield;
-    shore(top); // Before its oaks, which stand on it.
+    shore(top); // Before its trees, which stand on it.
     yield;
     const [body, bright, trunk] = [cells(), cells(), cells()],
       theirs = grown
@@ -533,7 +621,13 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       away,
     );
     yield;
-    oaks(theirs, body, bright, trunk);
+    grow(
+      theirs,
+      body,
+      bright,
+      trunk,
+      (x, i) => x > FOG_TO - aside && theirs.slice(0, i).every(([at]) => Math.abs(at - x) > 7), // Only those before it, so none changes as another is planted.
+    );
     for (const [its, fill] of [
       [trunk, seen("#5a4636", away, false)],
       [body, seen(season.oak, away, false)],
@@ -634,6 +728,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       one(front, clear("#ffb870", 0.4 * lamps), (its) => lights.forEach(({ x, y }) => its.put(x, y)));
   }
 
+  yield* feast("hill", front, 0.03);
   yield* hill(ground, 0, 4);
   yield;
   turf(ground, 0, 11, 13);
@@ -703,11 +798,19 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   if (hour === "night")
     for (const { x, up, seed, tone } of WINDOWS) {
       const [at, y] = [x - aside, SEA + up];
-      if (at >= from && at < to && isOut(at, y)) windows.push({ x: at, y, seed, tone });
+      if (at >= from && at < to && isOut(at, y))
+        windows.push({
+          x: at,
+          y,
+          seed,
+          tone,
+          color: `${tintAt(day.lights, x, seed, "warm")}cc`,
+        });
     }
-  one(back, clear(CITY_LIGHTS.warm, 0.9 * own), (its) => {
-    for (const { x, y, seed } of windows) if (!(isAlive && isLive({ seed })) && chance(seed, 17) > 0.42) its.put(x, y);
-  });
+  for (const [color, all] of Map.groupBy(windows, ({ color }) => color.slice(0, 7)))
+    one(back, clear(color, 0.9 * own), (its) => {
+      for (const { x, y, seed } of all) if (!(isAlive && isLive({ seed })) && chance(seed, 17) > 0.42) its.put(x, y);
+    });
   yield;
   // What's alive has to be in sight: over all the land, and behind nothing that stands on it.
   const open = (spots) => {
@@ -756,15 +859,16 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
           near,
           sky,
           fog: (x) => (x < FOG_TO - aside ? thinnest(x) : 0),
-          orb: ORBS[hour] && {
-            x: ORBS[hour][0] - (ORBS[hour][4] ? aside : 0),
-            y: ORBS[hour][1],
-            size: ORBS[hour][2],
+          orb: orbs[hour] && {
+            x: orbs[hour][0] - (orbs[hour][4] ? aside : 0),
+            y: orbs[hour][1],
+            size: orbs[hour][2],
           },
         },
         grass,
         leaves,
         lights,
+        hasSleigh: Boolean(day.hasSleigh),
         colors: {
           window: `${CITY_LIGHTS.warm}cc`,
           lamp: CITY_LIGHTS.red,
@@ -782,7 +886,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     moving = round
       ? []
       : [
-          ...drives({ lanes: road, many: trafficAt(now), lamps, faint: clear }),
+          ...drives({ lanes: road, many: trafficAt(now), nth: paintsAt(now), lamps, faint: clear }),
           ...(isAlive
             ? sails({
                 from,
@@ -802,7 +906,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         ];
   yield;
   const fires =
-    isAlive && party && hour === "night"
+    party && hour === "night"
       ? fireworks(party)
           .map(({ x, up, down, color, ...one }) => ({
             ...one,
@@ -899,13 +1003,14 @@ export function moreOf(its, { lived = 0, pace = 0, kept = keptMore() } = {}) {
 // A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
 // hour's light, a season, a width and a count, and until then a place shows the one it had.
 const SLICE_MS = 5,
-  LOST_MS = 2000, // With no slice for this long its timer went with the view it came from.
+  BARE_MS = 25, // With none to show till then, since the room is empty and a busy computer gives each next slice late. Under 50, where a press is felt to wait.
   KEPT = 8;
-// The hills for `how` (`madeOf`), or null while they're being made. `ready(cx)` is called once they are.
+export const LOST_MS = 2000; // With no slice for this long its timer went with the view it came from.
+// The hills for `how` (`madeOf`), or null while they're being made, sooner where it `isBare` till then. `ready(cx)` is called once they are.
 export function scene(kept, how, cx, ready) {
-  const { wide, now, dark, shipped = 0, round = 0, still = false } = how,
-    lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round, still]),
-    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${JSON.stringify(fireworksAt(now))}`,
+  const { wide, now, dark, shipped = 0, round = 0, still = false, isBare = false } = how,
+    lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_TREES, shipped), round, still]),
+    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${paintsAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now)])}`,
     has = kept.get(key);
   if (has?.its) return has.its;
   if (checking()) return null; // Herdr's check warns of any timer it leaves behind.
@@ -920,7 +1025,7 @@ export function scene(kept, how, cx, ready) {
   if (kept.size > KEPT) kept.delete(kept.keys().next().value);
   const goOn = (cx) => {
     const began = (mine.at = Date.now());
-    while (Date.now() - began < SLICE_MS) {
+    while (Date.now() - began < (isBare ? BARE_MS : SLICE_MS)) {
       const { done, value } = making.next();
       if (!done) continue;
       mine.its = value;

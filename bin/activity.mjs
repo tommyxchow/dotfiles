@@ -79,6 +79,11 @@
 //   activity today --day 2026-12-19
 //                                 that day as it was last, in a file it says the path of
 //
+//   activity recap [week | last-week | month | last-month | 2026-11 | 2026-12-22 [2026-12-28]]
+//                                 any days as plain text to paste: what changed most, then what went live, was decided and is still open, by
+//                                 project. A week is the seven days up to today. --all has every line of a long list, --page writes
+//                                 the page Docs shows of it and says where, and --open shows that in Herdr
+//
 // `find` takes the words in any order, in another form or with a slip, and prints the best match first, one line each: what it
 // is with its number or id, the day, its title, how it ended and its link. It reads only. Like grep, it exits 1 with nothing
 // found and 2 when it couldn't look. activity-find.mjs has what it goes through and how it ranks it.
@@ -118,6 +123,7 @@ import {
   ASK_LINKS_MOST,
   ASK_OPEN,
   ASK_STANDS,
+  KEEP_DAYS,
   KINDS,
   LEAVE_OUT,
   REPORTS,
@@ -183,6 +189,9 @@ import {
   rewordWith,
   staysHere,
 } from "../herdr-app/shared/day-told.js";
+import { RANGES, rangeAsked } from "../herdr-app/shared/range-days.js";
+import { rangeText } from "../herdr-app/shared/range-text.js";
+import { MOST as RECAP_MOST } from "../herdr-app/shared/recap.js";
 import { hoursTold } from "../herdr-app/shared/day-hours.js";
 import { tookIn } from "../herdr-app/shared/plan-order.js";
 import { jobRows } from "./model-jobs.mjs";
@@ -222,6 +231,7 @@ import {
   writeDay,
   wroteIn,
 } from "./today.mjs";
+import { rangeOf, writeRange } from "./range.mjs";
 import { FRESH_MS, pullsToday } from "./pulls-today.mjs";
 import { awayOf, beforeFrom, betterOf, frontOf, linkOf, pictureOf } from "./today-front.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
@@ -361,6 +371,7 @@ const USES = {
   summary: `activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
        activity summary --theme "<what the day was about>" [--happened "<two or three sentences>"] [--highlight "<a few words> => <link>"]... [--day YYYY-MM-DD]`,
   today: `activity today [- | --pulls | --behind | --days | --day YYYY-MM-DD]`,
+  recap: `activity recap [${RANGES.map(({ id }) => id).join(" | ")} | YYYY-MM | YYYY-MM-DD [YYYY-MM-DD]] [--all | --page | --open]`,
 };
 const USAGE = `usage: ${Object.values(USES).join("\n       ")}`;
 // Those that programs run, which only their own --help names.
@@ -392,6 +403,11 @@ The list's first sentence is the page's headline, or while it's unread the first
 away. A headline is a statement of 84 letters at most. The first thing worth trying gets an Open button where it has a
 link, and a line of "While you were away" shows its own picture, or the first in the doc it links to. What's written
 of those last two at night is there the next morning too. --days lists the days before, and --day writes one to be read and says where.`,
+  recap: `Tells any days the log still has (it keeps ${KEEP_DAYS}) as plain text that can go into a report as it is: what changed most, then what went
+live, what was decided and what's still open, by project. With no days it's the last seven. A list of more than ${RECAP_MOST} says how
+many more there are, and --all has every line.
+--page writes the same as a page with pictures and says where it is. --open shows that page in Herdr, which moves what they
+look at, so only when they ask to see it.`,
 };
 const helpOn = (part) => [`usage: ${USES[part] ?? PROGRAMS[part]}`, HELP[part]].filter(Boolean).join("\n");
 // Whether the words ask how it's used. Past a "--" they're only words.
@@ -2227,6 +2243,45 @@ function today(args, now = Date.now()) {
   isNew = false; // It's written already.
   console.log(slashed(todayFile()));
 }
+// Any days told as one.
+function recap(args, now = Date.now()) {
+  const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { all: { type: "boolean" }, page: { type: "boolean" }, open: { type: "boolean" } },
+    }),
+    days = rangeAsked(positionals, now);
+  if (!days) throw new Misuse(`"${positionals.join(" ")}" isn't a week, a month or days up to today`);
+  const lines = linesIn(dayTexts(logDir())),
+    told = rangeOf(days, {
+      lines,
+      asks: heardIn(
+        asksOf(lines, true).filter(({ stands }) => stands !== "dropped"),
+        answersOf(lines),
+        needingDocs(),
+      ),
+      reportOf,
+      docs: docsDir(),
+      page: todayFile(),
+      history: HISTORY(),
+      copies: COPIES(),
+      now,
+    });
+  if (days.from < firstDay(now))
+    console.error(`The log goes back to ${firstDay(now)}, so nothing before that is here.`);
+  if (!values.page && !values.open)
+    return console.log(rangeText(told, { ...(values.all && { most: Infinity }) }).trimEnd());
+  const file = slashed(writeRange(told, stateDir("today"), now));
+  console.log(file);
+  if (values.open) showInHerdr(`read=${file}`);
+}
+// Moves what the person looks at.
+const showInHerdr = (what) =>
+  execFileSync("herdr-app", ["do", `tc-docs.${what}`], {
+    timeout: 10_000,
+    windowsHide: true,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
 // What was on Today as HQ last summed it up, so it's asked for new words by what happened since.
 const TOLD_AT = () => stateDir("today", "told.json");
 // A look can come well before a save. Only the commands printed that day count, even across several saves.
@@ -2339,12 +2394,7 @@ function search(args) {
       );
     else console.log(values.full ? wholeOf(one) : lineOf(one));
   }
-  if (values.open)
-    execFileSync("herdr-app", ["do", `tc-docs.${shown[0].opens}`], {
-      timeout: 10_000,
-      windowsHide: true,
-      stdio: ["ignore", "ignore", "pipe"],
-    });
+  if (values.open) showInHerdr(shown[0].opens);
   else if (found.length > shown.length)
     console.error(`${found.length - shown.length} more: add a word, --kind or --since, or say --most.`);
   return 0;
@@ -2414,7 +2464,8 @@ function run(argv) {
             .then(() => run(["today"]));
     } else if (argv[0] === "today") {
       if (today(argv.slice(1)) === NOTHING) return 1;
-    } else if (argv[0] === "ended") ended(argv.slice(1));
+    } else if (part === "recap") recap(argv.slice(1));
+    else if (argv[0] === "ended") ended(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "pushed") pushed(argv.slice(1));

@@ -50,8 +50,10 @@ test("an entry and its report stay together, whichever of the two is about work 
   fs.appendFileSync(c.state(`../activity/${LAST_DAY}.jsonl`), day({ id: "x", title: "more for quill feather" }));
   sent(c);
   assert.equal(c.git("log", "-p", "state").includes("more for quill"), false);
-  // A word taken off the list lets it all go.
+  // A word taken off the list still protects one complete send.
   c.words("another word");
+  sent(c);
+  assert.doesNotMatch(lastOf(c, `activity/${LAST_DAY}.jsonl`), /carried on/);
   sent(c);
   assert.match(lastOf(c, `activity/${LAST_DAY}.jsonl`), /carried on/);
 });

@@ -14,7 +14,7 @@ import { called } from "./shared/session-name.js";
 import { cardIcon, questionCard } from "./shared/inbox-cards.js";
 import { linkTip } from "./shared/link-says.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, TEXT, lookOf } from "./shared/look.js";
+import { buttonSide, distance, ICON, TEXT, lookOf } from "./shared/look.js";
 import { pressOf, stands } from "./shared/meant.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { nameWeight } from "./shared/names.js";
@@ -157,16 +157,16 @@ function body(inbox, t, ask, presses, open) {
         .map(tipOn(t, `${name}-${as}`, tip))
         .when(
           apart && !i,
-          (el) => el.ml(-10), // It has no fill, so its words are what lines up.
+          (el) => el.ml(-buttonSide.words), // It has no fill, so its words are what lines up.
         ),
     );
   return (
     v_flex()
       .id(`${name}-inside`)
       .pl(8 + inbox.lead + 6)
-      .pr(8)
+      .pr(distance.side)
       .pt(ROW_PAD)
-      .pb(16) // Or the list's end fades the box's bottom edge.
+      .pb(distance.groups) // Or the list's end fades the box's bottom edge.
       .children(ask.missed ? [div().line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(MISSED))] : [])
       .children(
         sentences(ask.more).map((one, i) =>
@@ -182,13 +182,13 @@ function body(inbox, t, ask, presses, open) {
           .map((some, i) =>
             h_flex()
               .flex_wrap()
-              .gap(6)
+              .gap(distance.icon)
               .pt(i ? 4 : 8)
               .children(some),
           ),
       )
       // It's there at the end, since what you type goes with any of the three.
-      .child(inbox.noteBox(t, name, ask).mt(6))
+      .child(inbox.noteBox(t, name, ask).mt(distance.ends))
   );
 }
 
@@ -310,10 +310,10 @@ export function requestRow(
             : null;
     const row = h_flex()
       .id(`${name}-row`)
-      .px(8)
+      .px(distance.side)
       .pt(ROW_PAD)
       .pb(open ? 4 : ROW_PAD)
-      .gap(6)
+      .gap(distance.icon)
       .items_start()
       .rounded(lookOf(t).corner)
       .when(!off, (el) =>

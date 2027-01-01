@@ -16,9 +16,10 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { lengthOf } from "./shared/clip-length.js";
+import { ON_PICTURE } from "./shared/clip-mark.js";
 import { FLOAT_TALL, floatCorner } from "./shared/float-bar.js";
 import { figures } from "./shared/figures.js";
-import { FLOAT_PAD, TEXT, dress, inCorner, lookOf, mix, raised } from "./shared/look.js";
+import { distance, FLOAT_PAD, TEXT, dress, inCorner, lookOf, mix, raised } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
 import { ringedDot } from "./shared/ringed.js";
 import { openOrSay } from "./shared/open-file.js";
@@ -269,7 +270,7 @@ export class Clips {
                   .map(raised.tip)
                   .items_center()
                   .justify_center()
-                  .child(svg("mods/tc-docs/play.svg").size(24).ml(3).text_color(t.foreground)),
+                  .child(svg("mods/tc-docs/play.svg").size(24).ml(3).text_color(t.foreground)), // By eye: a triangle in a circle looks too far left in the middle.
               )
               .child(chip(t, saysOf(clip))),
       );
@@ -289,12 +290,12 @@ const chip = (t, words) => {
     .left(gap - 1) // It's placed inside the picture's line.
     .bottom(gap - 1)
     .h(CHIP)
-    .px(8)
+    .px(distance.side)
     .items_center()
     .rounded(corner)
-    .bg(t.popover)
+    .bg(ON_PICTURE.shade)
     .text_size(TEXT)
-    .text_color(t.foreground)
+    .text_color(ON_PICTURE.words)
     .child(figures(words, TEXT));
 };
 
@@ -601,7 +602,7 @@ function controls(
     .w_full()
     .h(FLOAT_TALL)
     .px(FLOAT_PAD)
-    .gap(8)
+    .gap(distance.next)
     .items_center()
     .rounded(lookOf(t).box)
     .border_1()

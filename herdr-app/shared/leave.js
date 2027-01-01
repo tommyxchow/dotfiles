@@ -10,7 +10,7 @@ import { LINE_HIGH, LINE_TALL, TEXT, lookOf, raised, textStyle, typeSize } from 
 import { div } from "gpui-kit";
 import { Popover, v_flex } from "gpui-base";
 import { window } from "herdr";
-import { solidButton } from "./buttons.js";
+import { BUSY, solidButton } from "./buttons.js";
 import { chatAt, deliver, hasArrived, outlives } from "./deliver.js";
 import { duration, momentTip } from "./format.js";
 import { homeData, WORK } from "./home-data.js";
@@ -464,7 +464,7 @@ export function leaveCard(t, id, away, request, send) {
         .child(pretty(detail)),
     )
     .child(
-      solidButton(`${id}-send`, away ? "I'm back" : "Work without me", t, send, Boolean(busy)).when(!busy, (el) =>
+      solidButton(`${id}-send`, away ? "I'm back" : "Work without me", t, send, busy ? BUSY : false).when(!busy, (el) =>
         el
           .role("button")
           .tab_index(0)

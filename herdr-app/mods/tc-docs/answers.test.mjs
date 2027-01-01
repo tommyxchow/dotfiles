@@ -167,6 +167,82 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
   assert.equal(docs.scrolls.get(KEY).scrolledTo.length, before, "one that has gone leaves the doc where it was");
 });
 
+test("Send looks the same with nothing picked, and then sends nothing, goes to the first open question and says so in its field", async () => {
+  const page = await open(),
+    { docs, q } = page,
+    hint = (nth) => text(page.at(`hint-${q[nth]}`)),
+    shiny = () => Boolean(find(page.at("answers-send"), "answers-send-words")),
+    before = hint(0),
+    gone = [];
+  docs.goToChange = (_doc, stop) => gone.push(stop.head);
+  assert.ok(shiny(), "from the start");
+  await page.click("answers-send");
+  assert.match(hint(0), /^Pick one of these, or write your own/);
+  docs.answers.lacks = null;
+  docs.answers.turnedAt = 0;
+  docs.sendOn(docs.doc(), page.cx); // Its keys do the same.
+  assert.deepEqual([page.sent, page.copied], [[], []]);
+  assert.match(hint(0), /^Pick one of these, or write your own/);
+  assert.equal(hint(1), before, "only the one it went to");
+  assert.equal(gone.length, 2);
+  await page.click(page.choice(0, "b"));
+  assert.doesNotMatch(hint(0), /^Pick one/, "a pick is the answer");
+  assert.ok(shiny());
+  await page.click("answers-send");
+  assert.ok(page.sent.length + page.copied.length > 0);
+});
+
+test("what Send waits for is said once: a pick taken back, or coming back to the doc, doesn't bring it up again", async () => {
+  const page = await open(),
+    { docs, q, cx } = page,
+    said = () => /^Pick one of these/.test(text(page.at(`hint-${q[0]}`)));
+  docs.goToChange = () => {};
+  await page.click("answers-send");
+  assert.ok(said());
+  await page.click(page.choice(0, "b"));
+  await page.click(page.choice(0, "b"));
+  assert.ok(!said());
+  await page.click("answers-send");
+  assert.ok(said());
+  docs.show(null, cx);
+  docs.show(KEY, cx);
+  assert.ok(!said());
+});
+
+test("more typed under a question that went, and sent at once, goes though another is still open", async () => {
+  const page = await open(),
+    { docs, cx } = page;
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  await settle();
+  const count = () => page.sent.length + page.copied.length,
+    before = count();
+  assert.ok(before > 0);
+  page.type(0, "but smaller");
+  docs.answers.turnedAt = 0;
+  docs.sendOn(docs.doc(), cx);
+  await settle();
+  assert.equal(docs.answers.lacks, null);
+  assert.equal(count(), before + 1);
+});
+
+test("with one answer sent and another open, Send is no dim Sent: it goes to the open one", async () => {
+  const page = await open();
+  page.docs.goToChange = () => {};
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  await settle();
+  assert.match(text(page.at("answers-send")), /^Send to/);
+  await page.click("answers-send");
+  assert.match(text(page.at(`hint-${page.q[1]}`)), /^(Pick one|Write your answer)/);
+});
+
+test("a question taller than the page lands with its field over the bar, and any other where a step puts it", async () => {
+  const { landing: step, landingEnd } = await loadMod("tc-docs/changes.js");
+  assert.equal(landingEnd({ from: 100, bottom: 800 }, 500) + 700, 500 - 24);
+  assert.equal(landingEnd({ from: 100, bottom: 300 }, 600), step({ from: 100, bottom: 300 }, 600));
+});
+
 function captureDecisions(answers, logged = []) {
   const list = host.state.exec;
   host.state.exec = async (command, args, ...more) => {
@@ -899,7 +975,7 @@ test("a Send looks sent at once, and the next question can be answered and sent 
     kept = () => page.q.map((key) => Boolean(host.state.shared["tc.docs.answers"][KEY].said[key]?.sent));
   await page.click(page.choice(0, "b"));
   await page.click("answers-send");
-  assert.match(bar(page), /^1 of 2 sent.*Sent$/);
+  assert.match(bar(page), /^1 of 2 sent.*Send to HQ$/);
   assert.ok(page.at(`answered-${page.q[0]}`));
   assert.deepEqual(kept(), [false, false], "it's kept as sent only once it has arrived");
   await page.click(page.choice(1, "a"));

@@ -190,8 +190,9 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
 import { InOrder, listParts } from "./in-order.js";
 import { SendBar, typeInto } from "./typing.js";
-import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isToday } from "./shared/docs-page.js";
+import { DOC_LIST, PLANS, ROADMAP, TODAY, asksNow, isEarlierDay, isRange, isToday } from "./shared/docs-page.js";
 import { WIDE as FRONT_WIDE, TodayFront, lineOf, liveOn } from "./today-front.js";
+import { copyRange, rangeParts } from "./range-front.js";
 import { TodayPage } from "./today-page.js";
 import { TodayDays } from "./today-dates.js";
 import { Dates } from "./activity-dates.js";
@@ -217,7 +218,7 @@ import {
 } from "./shared/tour.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
-import { askPage } from "./ask-page.js";
+import { ASK_END, askPage } from "./ask-page.js";
 import { SHOW, madeOn } from "./shared/made-for-you.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { decisionFrom, pieceWith } from "./shared/decided-place.js";
@@ -518,7 +519,7 @@ import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
 import { newSections, outlineOf, readingAt, standsFor } from "./outline.js";
-import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
+import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, landingEnd, placed } from "./changes.js";
 import {
   Seen,
   cameFrom,
@@ -555,6 +556,8 @@ import {
   heldBar,
 } from "./shared/float-bar.js";
 import {
+  buttonSide,
+  distance,
   TEXT as TEXT_PX,
   ROW,
   FLOAT_PAD,
@@ -866,7 +869,7 @@ const standingMark = (t, id, state, letter) =>
         .id(id)
         .flex_none()
         .items_center()
-        .when(state === "open", (e) => e.child(div().size(8).mr(2).flex_none().rounded_full().bg(t.needs)))
+        .when(state === "open", (e) => e.child(div().size(8).mr(distance.set).flex_none().rounded_full().bg(t.needs)))
         .when(state === "sent", (e) => e.child(svg(`${ICON}/check.svg`).size(12).flex_none().text_color(t.dim)));
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
@@ -1017,6 +1020,8 @@ export default class Docs extends View {
       this.activity.handBack = () => this.handle.focus();
       this.activity.toDecided = (one) => this.toDecided(one, true);
       this.activity.toMade = (one) => this.toMade(one);
+      this.activity.calendar.recapFailed = (cx) =>
+        this.said.say("Couldn't make the recap. Try again in a moment.", this.pointer(), false, cx);
       this.analytics = new AnalyticsPage();
       this.todayPage = new TodayPage();
       this.todayFront = new TodayFront();
@@ -1490,7 +1495,8 @@ export default class Docs extends View {
     this.seePlace();
     this.seePins(cx);
     this.seeClosed(cx);
-    for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
+    for (const menu of [...this.menus(), this.activity.calendar.dates, this.activity.calendar.recap, this.home.dates])
+      menu?.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
     this.sayAsking();
@@ -2369,8 +2375,10 @@ export default class Docs extends View {
     }
     if (!this.scrolls.get(doc.key).viewport_size().height) return;
     if (doc.front) this.todayFront.linkTo(doc); // Where its parts are is known only as text.
-    // A long one takes its time on a busy computer, and giving up would leave you at its top without a word.
-    if (!this.measured(doc)) {
+    // A long one takes its time on a busy computer, and giving up would leave you at its top without a word. A section only needs what's over it.
+    const at = section ? sectionOf(doc, section) : null,
+      isReady = at !== null && !this.frontOn(doc) && this.standing(doc).unknown > at + 1;
+    if (!isReady && !this.measured(doc)) {
       this.arriving.until = Date.now() + HANDOFF_MS;
       return;
     }
@@ -2714,7 +2722,10 @@ export default class Docs extends View {
       if (this.asking) this.leftAsk = { places: this.past, nth, id: this.asking };
       else if (this.leftAsk?.nth === nth) this.leftAsk = null;
     }
-    if (this.here() !== to) this.keptUnread = false;
+    if (this.here() !== to) {
+      this.keptUnread = false;
+      this.answers.lacks = this.comments.lacks = this.lacksAlone = null;
+    }
     if (this.asking) {
       this.writing.leave();
       this.asking = null;
@@ -3289,15 +3300,15 @@ export default class Docs extends View {
     return [
       h_flex()
         .w(column)
-        .pt(40)
+        .pt(distance.page)
         .child(
           lit(t, "next-doc", h_flex(), more(t))
             .min_w(0)
             .max_w(column + 16)
-            .mx(-8)
-            .px(8)
-            .py(6)
-            .gap(8)
+            .mx(-distance.side)
+            .px(distance.side)
+            .py(distance.ends)
+            .gap(distance.next)
             .items_center()
             .cursor_pointer()
             .text_size(TEXT_PX)
@@ -3330,7 +3341,7 @@ export default class Docs extends View {
       "next-after",
       h_flex()
         .min_w(0)
-        .gap(6)
+        .gap(distance.icon)
         .items_center()
         .child(div().min_w(0).truncate().child(label))
         .child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()),
@@ -3426,6 +3437,9 @@ export default class Docs extends View {
   // it was drawn sends nothing and says so too.
   sendOn(doc, cx, keeps = false, field = null) {
     if (!this.answers.meant()) return false;
+    this.answers.keepNotes(doc); // What's typed and not kept yet is something to send too.
+    const open = this.answers.openWith(doc, this.mayGo(doc));
+    if (open) return this.goToOpen(doc, open, cx);
     if (!this.answers.isAsShown(doc, this.mayGo(doc))) return this.answers.turnDown(doc, cx);
     cx.spawn((cx) =>
       this.answers.send(doc, cx, {
@@ -3647,11 +3661,18 @@ export default class Docs extends View {
   // Sends what's picked on a question's own page, and goes on.
   sendAlone(cx) {
     const { item, answer } = this.askedAlone();
-    if (!(answer?.picked || answer?.note) || answer.busy || answer.sending) return;
+    if (!answer || answer.busy || answer.sending) return;
+    if (!(answer.picked || answer.note)) return this.lacksHere(item, cx);
     if (!this.writing.sendShown(item, answer, cx)) return;
     const ask = this.walkAsks().find(({ id }) => id === item.id);
     this.wentAlone.set(item.id, { ...ask, number: item.number, taken: null });
     this.goTour(cx);
+  }
+  // Its page can be longer than the pane, and its field is the last thing on it.
+  lacksHere(item, cx) {
+    this.lacksAlone = item.key;
+    this.askScroll.scroll_to_item(ASK_END);
+    cx.notify();
   }
   askPage(t, cx) {
     const tour = this.touring(),
@@ -3694,6 +3715,10 @@ export default class Docs extends View {
           if (!drawn || item.id !== this.asking || this.writing.shown.get(item.key) !== drawn) return false;
           return send(cx);
         },
+        missing: (cx) => {
+          if (this.answers.meant()) this.lacksHere(item, cx);
+        },
+        lacks: this.lacksAlone === item?.key,
         skip: turns((cx) => this.goTour(cx, { skip: true })),
         aside: turns((cx) => this.goTour(cx, { aside: true })),
         open: item && (item.path || !answer) && open, // With a box here, the Inbox has nothing more to offer.
@@ -3848,9 +3873,17 @@ export default class Docs extends View {
     const now = this.asksAt(doc);
     if (now) this.askSteps.step(now.stops, on ? now.next : now.back, (stop) => this.goToChange(doc, stop, cx));
   }
+  // Send with nothing picked sends nothing: it goes to the question, whose own field then says what it waits for.
+  goToOpen(doc, q, cx) {
+    this.answers.lacks = this.answers.noteKey(doc, q);
+    const i = questionsIn(doc).findIndex(({ key }) => key === q.key),
+      now = this.asksAt(doc);
+    if (now?.stops[i]) this.askSteps.step(now.stops, i, (stop) => this.goToChange(doc, stop, cx, landingEnd));
+    cx.notify();
+  }
   // Or to a question, whose heading (`head`) is what the list of sections marks.
-  goToChange(doc, stop, cx) {
-    const down = landing(stop, this.overBar(doc));
+  goToChange(doc, stop, cx, lands = landing) {
+    const down = lands(stop, this.overBar(doc));
     if (stop.head === undefined) this.seen.light(this.tinted, stop); // So it's plain which one this is. A question's step has a `head`.
     this.jump(doc, stop.head ?? stop.at, cx, this.inCard(doc, stop.at) ? -1 : stop.lead, down); // In the card, it's part of the header.
   }
@@ -5333,7 +5366,7 @@ export default class Docs extends View {
       .w(Math.min(380, this.width - 16))
       .h(FLOAT_TALL)
       .px(FLOAT_PAD)
-      .gap(4)
+      .gap(distance.near)
       .items_center()
       .line_height(WORDS_TALL)
       .rounded(lookOf(t).box)
@@ -6123,7 +6156,7 @@ export default class Docs extends View {
   mark(t, doc, status, id = doc.key, asks = this.answers.asking(doc)) {
     // The colors mean the same down the list: red needs you, blue is unread, gray is read.
     // It's never news, so it has no mark, and its words keep the same edge.
-    if (isToday(doc) && !asks) return div().size(24).m(-8).flex_none();
+    if (isToday(doc) && !asks) return div().size(24).m(-8).flex_none(); // 24 around a dot of 8, so a press near it counts.
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (
       asks
@@ -6131,7 +6164,7 @@ export default class Docs extends View {
         : lit(t, `mark-${id}`, div(), { radius: shortCorner(t, 24), color: t.selected, press: t.selected })
     )
       .size(24)
-      .m(-8)
+      .m(-8) // The same.
       .flex_none()
       .flex()
       .items_center()
@@ -6248,7 +6281,7 @@ export default class Docs extends View {
                 done,
                 `${ICON}/check.svg`,
               )
-                .mx(-3)
+                .mx(-3) // The check is 14, in the place of a dot of 8.
                 .id(`mark-${doc.key}`),
             ),
         )
@@ -6262,7 +6295,7 @@ export default class Docs extends View {
                 ? div().h(20).line_height(LINE_TALL).text_size(typeSize.ui).text_color(t.muted).truncate().child(recap)
                 : h_flex()
                     .h(20)
-                    .gap(10)
+                    .gap(distance.next)
                     .items_center()
                     .child(
                       div()
@@ -6281,7 +6314,7 @@ export default class Docs extends View {
                           .id(`pinned-${doc.key}`)
                           .size(12)
                           .flex_none()
-                          .ml(-4)
+                          .ml(-4) // Nearer the mark before it, as they say one thing.
                           .text_color(t.dim),
                       ),
                     )
@@ -6308,7 +6341,7 @@ export default class Docs extends View {
                       ),
                     ),
             )
-            .when(under, (e) => e.child(acts(h_flex()).pt(8).child(go))),
+            .when(under, (e) => e.child(acts(h_flex()).pt(distance.next).child(go))),
         )
         .when(!under, (e) => e.child(besideAsk(acts(h_flex()).flex_none()).child(go))),
       open,
@@ -6746,10 +6779,10 @@ export default class Docs extends View {
     return (
       this.wordsRoom() -
       less -
-      14 -
+      distance.blocks -
       Math.max(TOOLS, textPx(facts, typeSize.ui)) -
-      (says ? textPx(says, typeSize.ui) + 14 : 0) -
-      (many ? figuresPx(many, typeSize.ui) + 10 : 0)
+      (says ? textPx(says, typeSize.ui) + distance.blocks : 0) -
+      (many ? figuresPx(many, typeSize.ui) + distance.next : 0)
     );
   }
   // A row's title with what's beside it: its word, how many docs, the time. A tight pane cuts most titles
@@ -6766,15 +6799,15 @@ export default class Docs extends View {
     return [
       h_flex()
         .h(22)
-        .gap(14)
+        .gap(distance.blocks)
         .items_center()
         .child(
           h_flex()
             .flex_1()
             .min_w(0)
-            .gap(10)
+            .gap(distance.next)
             .items_center()
-            .child(words(first, room - taken - (tag ? tag.px + 14 : 0)))
+            .child(words(first, room - taken - (tag ? tag.px + distance.blocks : 0)))
             .children(many ? [many] : []),
         )
         .children(tag && !tight ? [this.facts(t).child(tag.el)] : [])
@@ -6927,8 +6960,8 @@ export default class Docs extends View {
     return {
       ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", typeSize.body),
       line: line.reduce(
-        (sum, px) => sum + px + 10,
-        does ? drawnPx(does, typeSize.ui) + (who?.length ? ICON_PX + 6 : 0) : -10,
+        (sum, px) => sum + px + distance.next,
+        does ? drawnPx(does, typeSize.ui) + (who?.length ? ICON_PX + distance.icon : 0) : -distance.next,
       ),
       button: { wide: labelWidth({ label }), least: ASK },
     };
@@ -7086,7 +7119,7 @@ export default class Docs extends View {
         top:
           cutTitle || who
             ? v_flex()
-                .gap(4)
+                .gap(distance.near)
                 .when(cutTitle, (e) =>
                   e.child(
                     div()
@@ -7126,8 +7159,8 @@ export default class Docs extends View {
           ...words.map((point, i) =>
             h_flex()
               .items_start()
-              .gap(10)
-              .when(Boolean(dotted), (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim)))
+              .gap(distance.next)
+              .when(Boolean(dotted), (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim))) // In the middle of a line of 20.
               .child(
                 div()
                   .flex_1()
@@ -7228,8 +7261,8 @@ export default class Docs extends View {
           () => [
             v_flex()
               .pl(text - pad)
-              .pb(10)
-              .gap(2)
+              .pb(distance.next)
+              .gap(distance.set)
               .children(docs.map((d) => this.line(t, d, { inside: true, day }))),
           ],
           2,
@@ -7389,7 +7422,7 @@ export default class Docs extends View {
 
   // The small words at the end of a row's title, down onto its baseline.
   facts(t) {
-    return div().flex_none().pt(4).text_size(typeSize.ui).text_color(t.dim);
+    return div().flex_none().pt(1).text_size(typeSize.ui).text_color(t.dim); // Measured in the window: at 4 it stood 2px under.
   }
 
   // The arrow of a row that opens in place, in the column the marks hang in.
@@ -7435,7 +7468,7 @@ export default class Docs extends View {
       check = svg(`${ICON}/check.svg`).size(ICON_PX).flex_none().text_color(t.finished);
     return h_flex()
       .id("waiting-cleared")
-      .py(6)
+      .py(distance.ends)
       .gap(gap)
       .px(pad)
       .items_center()
@@ -7443,7 +7476,7 @@ export default class Docs extends View {
       .child(
         h_flex()
           .h(20)
-          .gap(4)
+          .gap(distance.near)
           .items_center()
           .text_size(typeSize.lead)
           .map(textStyle.label)
@@ -7479,7 +7512,7 @@ export default class Docs extends View {
       v_flex()
         .child(
           lit(t, `more-${key}`, h_flex())
-            .py(6)
+            .py(distance.ends)
             .gap(gap)
             .px(pad)
             .items_center()
@@ -7493,7 +7526,7 @@ export default class Docs extends View {
             .child(
               h_flex()
                 .h(20)
-                .gap(8)
+                .gap(distance.next)
                 .items_center()
                 .text_size(size)
                 .when(strong, textStyle.section)
@@ -7503,7 +7536,7 @@ export default class Docs extends View {
                 .children(dot && !open ? [div().size(8).flex_none().rounded_full().bg(t.needs)] : [])
                 .children(many ? [div().text_color(count).child(figures(many, size))] : []),
             )
-            .children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []),
+            .children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []), // 28 in a line of 20, a pixel up by eye, with its icon ending on the line.
         )
         .children(this.motion.folded(key, open, rows, 2)),
     ];
@@ -7542,8 +7575,8 @@ export default class Docs extends View {
   dayHead(t, name, many) {
     return h_flex()
       .pl(this.rowEdge().text)
-      .pb(4)
-      .gap(8)
+      .pb(distance.near)
+      .gap(distance.next)
       .text_size(typeSize.ui)
       .map(textStyle.label)
       .text_color(t.dim)
@@ -7580,7 +7613,7 @@ export default class Docs extends View {
               ...this.rest(t, `older:${kind.id}`, "Older", rest.length, () =>
                 byDay(rest).flatMap(([name, some]) => [
                   v_flex()
-                    .pt(10)
+                    .pt(distance.next)
                     .child(this.dayHead(t, name, some.length)),
                   ...some.map(line),
                 ]),
@@ -7598,7 +7631,7 @@ export default class Docs extends View {
     return h_flex()
       .id(name)
       .flex_wrap()
-      .gap(6)
+      .gap(distance.icon)
       .children(
         all.map(({ id, label, many, kind }) => {
           const on = picked === id,
@@ -7606,8 +7639,8 @@ export default class Docs extends View {
             hue = kind && hueOf(t, kind.color);
           return lit(t, `${name}-${id}`, h_flex(), on ? { color: NO_FILL } : kind ? { color: `${hue}24` } : more(t))
             .h(ROW)
-            .px(10)
-            .gap(6)
+            .px(buttonSide.words)
+            .gap(distance.icon)
             .flex_none()
             .items_center()
             .cursor_pointer()
@@ -7815,7 +7848,7 @@ export default class Docs extends View {
     });
     return v_flex()
       .id("day")
-      .pt(5)
+      .pt(5) // UNDER_COUNTS counts it.
       .child(
         div()
           .relative()
@@ -7839,7 +7872,7 @@ export default class Docs extends View {
       )
       .child(
         h_flex()
-          .gap(4)
+          .gap(distance.near)
           .text_size(typeSize.small)
           .line_height(SMALL_TALL)
           .text_color(t.muted)
@@ -8041,7 +8074,7 @@ export default class Docs extends View {
       const shown = new Set(docs);
       return [
         v_flex()
-          .mt(-2)
+          .mt(-2) // Each row has the 2 over it, so the first does too.
           .children(
             rows
               .filter(({ item }) => shown.has(item))
@@ -8077,7 +8110,7 @@ export default class Docs extends View {
       titled = (name) =>
         h_flex()
           .h(ROW)
-          .gap(8)
+          .gap(distance.next)
           .items_center()
           .text_size(typeSize.lead)
           .map(textStyle.section)
@@ -8092,8 +8125,8 @@ export default class Docs extends View {
             body: under(
               v_flex()
                 .pt(OVER_APART)
-                .pb(6)
-                .gap(8)
+                .pb(distance.ends)
+                .gap(distance.next)
                 .child(titled(named))
                 .when(sections.length > 2, (e) =>
                   e.child(
@@ -8124,8 +8157,8 @@ export default class Docs extends View {
               .child(
                 under(
                   v_flex()
-                    .pb(14)
-                    .gap(10)
+                    .pb(distance.blocks)
+                    .gap(distance.next)
                     .child(
                       kinds.length > 1
                         ? this.chips(
@@ -8150,7 +8183,7 @@ export default class Docs extends View {
               )
               .child(
                 v_flex()
-                  .gap(2)
+                  .gap(distance.set)
                   .children(
                     hits.map((hit) =>
                       this.line(t, hit.doc, {
@@ -8165,7 +8198,7 @@ export default class Docs extends View {
                 e.child(
                   h_flex()
                     .pl(pad)
-                    .pt(10)
+                    .pt(distance.next)
                     .child(
                       hung(
                         this.button(
@@ -8204,7 +8237,7 @@ export default class Docs extends View {
                   pinned.length,
                   () => [
                     v_flex()
-                      .mt(-2)
+                      .mt(-2) // The same.
                       .children(
                         pins.flatMap(({ item, open }) =>
                           this.motion.folded(`pinned-${item.key}`, open, () => [this.line(t, item, howOf(item))], 2),
@@ -8333,7 +8366,7 @@ export default class Docs extends View {
                       .when(known, (e) =>
                         e.child(
                           div()
-                            .ml(10)
+                            .ml(distance.blocks)
                             .flex_none()
                             .child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)),
                         ),
@@ -8353,7 +8386,7 @@ export default class Docs extends View {
                   e.child(
                     h_flex()
                       .pl(pad)
-                      .pt(16)
+                      .pt(distance.groups)
                       .child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx)))),
                   ),
                 )
@@ -8375,14 +8408,16 @@ export default class Docs extends View {
                           ),
                         ),
                       )
-                      .when(Boolean(recap), (row) => row.child(this.needsCard(t, page, false, recap).mt(8))),
+                      .when(Boolean(recap), (row) =>
+                        row.child(this.needsCard(t, page, false, recap).mt(distance.next)),
+                      ),
                   ),
                 )
                 .when(!searching && (folds !== null || Boolean(away)), (e) =>
                   e.child(
                     h_flex()
                       .ml(pad - 10)
-                      .pt(8)
+                      .pt(distance.next)
                       .when(folds !== null, (row) =>
                         row.child(
                           div()
@@ -8410,7 +8445,7 @@ export default class Docs extends View {
                   e.child(
                     div()
                       .pl(pad)
-                      .pt(36)
+                      .pt(distance.sections)
                       .child(
                         div()
                           .text_size(typeSize.body)
@@ -8421,7 +8456,7 @@ export default class Docs extends View {
                       )
                       .child(
                         h_flex()
-                          .pt(12)
+                          .pt(distance.blocks)
                           .child(this.button(t, "none-found", "Clear", () => this.clearSearch())),
                       ),
                   ),
@@ -8679,7 +8714,7 @@ export default class Docs extends View {
     // One size for the label and its sentence, so they read as one line. Color and weight tell them apart.
     const label = () =>
       h_flex()
-        .gap(8)
+        .gap(distance.next)
         .flex_none()
         .items_center()
         .text_size(typeSize.body)
@@ -8726,7 +8761,7 @@ export default class Docs extends View {
       does = done ? "Undo" : null;
     const act = () =>
       this.button(t, "undo-done", does, () => setDone(doc, false), null, true)
-        .mr(-10)
+        .mr(-buttonSide.words)
         .my(-2); // No taller than the words, so nothing under them moves as it comes.
     const gone = next?.closed // Why there's a step to copy, or nobody to clear it.
       ? `${next.closed} has closed.`
@@ -8747,15 +8782,15 @@ export default class Docs extends View {
             .gap(narrow ? 6 : 8)
             .child(
               narrow
-                ? v_flex().gap(2).child(label()).child(text())
-                : h_flex().gap(10).items_start().child(label()).child(text().flex_1()),
+                ? v_flex().gap(distance.set).child(label()).child(text())
+                : h_flex().gap(distance.next).items_start().child(label()).child(text().flex_1()),
             )
             .child(
               h_flex()
                 .flex_wrap()
-                .pt(4)
-                .gap_x(6)
-                .gap_y(6)
+                .pt(distance.near)
+                .gap_x(distance.icon)
+                .gap_y(distance.icon)
                 .items_center()
                 .child(this.mainButton(t, doc, this.actionOf(doc)))
                 .when(next.kind === "type" && doc.step.at === undefined, (e) => {
@@ -8766,7 +8801,7 @@ export default class Docs extends View {
                 })
                 .when(does !== null, (e) => e.child(act().mr(0).my(0)))
                 .when(Boolean(gone), (e) =>
-                  e.child(div().px(4).text_size(typeSize.ui).text_color(t.muted).child(gone)),
+                  e.child(div().px(distance.near).text_size(typeSize.ui).text_color(t.muted).child(gone)),
                 ),
             ),
         );
@@ -8775,7 +8810,7 @@ export default class Docs extends View {
       const whole = (el, inset = 0) =>
         own.child(
           v_flex()
-            .gap(4)
+            .gap(distance.near)
             .child(el)
             .when(Boolean(gone), (e) =>
               e.child(div().pl(inset).text_size(typeSize.ui).line_height(LINE_TALL).text_color(t.muted).child(gone)),
@@ -8784,14 +8819,14 @@ export default class Docs extends View {
       if (does && (narrow || textPx(picked && !hits.length ? picked.text : plain(read.text), typeSize.body) > beside))
         return whole(
           v_flex()
-            .gap(8)
-            .child(h_flex().items_center().justify_between().gap(10).child(label()).child(act()))
+            .gap(distance.next)
+            .child(h_flex().items_center().justify_between().gap(distance.next).child(label()).child(act()))
             .child(text()),
         );
-      if (narrow) return whole(v_flex().gap(2).child(label()).child(text()));
+      if (narrow) return whole(v_flex().gap(distance.set).child(label()).child(text()));
       return whole(
         h_flex()
-          .gap(10)
+          .gap(distance.next)
           .items_start()
           .child(label())
           .child(text().flex_1())
@@ -8834,7 +8869,7 @@ export default class Docs extends View {
         doc,
         VERDICT,
         h_flex()
-          .gap(8)
+          .gap(distance.next)
           .items_start()
           .text_size(look.size)
           .line_height(look.line)
@@ -9201,15 +9236,15 @@ export default class Docs extends View {
                   foldArrow(t, "all-updates-arrow", open),
                   true,
                 )
-                  .mr(-10)
-                  .my(-4),
+                  .mr(-buttonSide.words)
+                  .my(-4), // 28 tall in a line of 20.
               ),
             ),
         )
         .child(
           v_flex()
-            .pt(8)
-            .gap(6)
+            .pt(distance.next)
+            .gap(distance.ends)
             .children(shows.map((one, i) => row(one, i, times[i], open))),
         )
         // The others come under those, which stay where they are.
@@ -9217,8 +9252,8 @@ export default class Docs extends View {
           this.motion.folded("updates-rest", open, () => [
             ...updatesByDay(rest.slice(0, most)).map(({ name, rows }, i) =>
               v_flex()
-                .pt(goesOn && !i ? 6 : PART)
-                .gap(6)
+                .pt(goesOn && !i ? distance.ends : PART)
+                .gap(distance.ends)
                 .when(!goesOn || i > 0, (e) =>
                   e.child(div().text_size(typeSize.ui).line_height(LINE_TALL).map(textStyle.label).child(name)),
                 )
@@ -9227,7 +9262,7 @@ export default class Docs extends View {
             ...(rest.length > most
               ? [
                   h_flex()
-                    .pt(8)
+                    .pt(distance.next)
                     .child(
                       this.button(
                         t,
@@ -9236,7 +9271,7 @@ export default class Docs extends View {
                         () => (this.updatesMost = most + PER),
                         null,
                         true,
-                      ).ml(-10),
+                      ).ml(-buttonSide.words),
                     ),
                 ]
               : []),
@@ -9401,7 +9436,7 @@ export default class Docs extends View {
                 .map(font)
                 .text_size(style.size)
                 .line_height(style.line)
-                .py(3)
+                .py(distance.near)
                 .child(
                   softly(
                     t,
@@ -9476,7 +9511,9 @@ export default class Docs extends View {
         .text_color(t.dim)
         .truncate()
         .text_ellipsis_middle()
-        .child(isEarlierDay(doc) ? "As Today was at the end of that day" : doc.key);
+        .child(
+          isRange(doc) ? "A recap from Activity" : isEarlierDay(doc) ? "As Today was at the end of that day" : doc.key,
+        );
     const own = this.sessionOf(doc),
       px = factPx,
       length = `${doc.minutes} min read`,
@@ -9495,7 +9532,7 @@ export default class Docs extends View {
       .flex_wrap()
       .items_center()
       .gap_x(APART / 2)
-      .gap_y(10)
+      .gap_y(distance.next)
       .text_size(typeSize.ui)
       .map(textStyle.label)
       .text_color(t.dim)
@@ -9532,7 +9569,7 @@ export default class Docs extends View {
       app = this.harnesses.of(doc, own),
       row = (address ? lit(t, "session", h_flex()) : h_flex().id("session"))
         .flex_none()
-        .gap(6)
+        .gap(distance.icon)
         .items_center()
         .line_height(LINE_TALL)
         .text_color(address ? t.foreground : t.dim);
@@ -9548,10 +9585,10 @@ export default class Docs extends View {
       .map(tipOn(t, "session", (cut || quiet !== beside) && inLine(name, quiet)));
     if (!address) return named;
     return named
-      .px(8)
-      .py(3)
-      .mx(-8)
-      .my(-3)
+      .px(distance.side)
+      .py(distance.near)
+      .mx(-distance.side)
+      .my(-distance.near)
       .cursor_pointer()
       .on_click(() => goToSession(address));
   }
@@ -9586,7 +9623,7 @@ export default class Docs extends View {
     // What it was and what it is, where a few words say it, and else what kind of change it is.
     const gist = (stop) => {
       const said = gistOf(stop, doc.blocks, was),
-        row = h_flex().flex_none().gap(6).text_color(t.dim);
+        row = h_flex().flex_none().gap(distance.icon).text_color(t.dim);
       return said
         ? row
             .children(said.of ? [div().child(said.of)] : [])
@@ -9601,16 +9638,16 @@ export default class Docs extends View {
       body: [
         sections.length > 0 &&
           v_flex()
-            .mx(-8)
-            .my(-3) // The room its rows have of their own.
+            .mx(-distance.side)
+            .my(-distance.near) // The room its rows have of their own.
             .children(
               fewOf(sections, TOLD).map(({ stop, i, others }) =>
                 lit(t, `since-${i}`, h_flex())
-                  .px(8)
-                  .py(3)
+                  .px(distance.side)
+                  .py(distance.near)
                   .cursor_pointer()
                   .on_click(go(i))
-                  .gap(12)
+                  .gap(distance.blocks)
                   .child(
                     div()
                       .flex_1()
@@ -9625,8 +9662,8 @@ export default class Docs extends View {
             .when(sections.length > TOLD + 1, (e) =>
               e.child(
                 div()
-                  .px(8)
-                  .py(3)
+                  .px(distance.side)
+                  .py(distance.near)
                   .text_color(t.dim)
                   .child(`and ${sections.length - TOLD} more`),
               ),
@@ -10060,13 +10097,15 @@ export default class Docs extends View {
             .id(`own-${all}`)
             .child(
               div()
-                .pt(8)
+                .pt(distance.next)
                 .child(answers.line(t, doc, q, width)),
             ),
         ),
       )
       .when(line && !own, (e) =>
-        e.pt(8).child((bar ? bar.fades(div()) : div()).id(`line-${all}`).child(answers.line(t, doc, q, width, bar))),
+        e
+          .pt(distance.next)
+          .child((bar ? bar.fades(div()) : div()).id(`line-${all}`).child(answers.line(t, doc, q, width, bar))),
       )
       .when(!part && last, (e) => e.child(div().h(bottom)))
       .when(Boolean(part), (e) =>
@@ -10103,7 +10142,7 @@ export default class Docs extends View {
                 note.fades(note.box(div().id(`note-in-${all}`).w_full())).child(
                   note
                     .inside(div().w_full().flex_none())
-                    .pt(8)
+                    .pt(distance.next)
                     .child(
                       answers.note(
                         t,
@@ -10245,7 +10284,7 @@ export default class Docs extends View {
         .child(
           put(h_flex())
             .id("quote-in")
-            .gap(2)
+            .gap(distance.set)
             .p(FLOAT_PAD)
             .rounded(lookOf(t).box)
             .border_1()
@@ -10453,7 +10492,7 @@ export default class Docs extends View {
         rows
           .filter(({ sub }) => !sub)
           .flatMap((head, i) => [
-            row(head).when(i > 0, (e) => e.mt(2)),
+            row(head).when(i > 0, (e) => e.mt(distance.set)),
             ...(under.has(head.at)
               ? t.motion.folded(name(head.at), head.at === open, () => under.get(head.at).map(row), 2)
               : []),
@@ -10490,7 +10529,7 @@ export default class Docs extends View {
         v_flex()
           .id("outline")
           .min_h(0)
-          .pr(8)
+          .pr(distance.side)
           .track_scroll(this.outlineScroll)
           .overflow_y_scroll()
           // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
@@ -10499,10 +10538,16 @@ export default class Docs extends View {
               .id(`outline-in-${doc.key}`)
               .flex_none()
               .pt(this.top() + 4)
-              .pb(24)
-              .gap(2)
+              .pb(distance.sections)
+              .gap(distance.set)
               .child(
-                div().pb(6).px(16).text_size(typeSize.ui).map(textStyle.group).text_color(t.dim).child("On this page"),
+                div()
+                  .pb(distance.ends)
+                  .px(distance.groups)
+                  .text_size(typeSize.ui)
+                  .map(textStyle.group)
+                  .text_color(t.dim)
+                  .child("On this page"),
               )
               .children(this.sectionLinks(t, doc, shows ? goes : null, at)),
           ),
@@ -10565,7 +10610,7 @@ export default class Docs extends View {
                   .min_h(0)
                   .p(FLOAT_PAD)
                   .pr(FLOAT_PAD + 8)
-                  .gap(2)
+                  .gap(distance.set)
                   .overflow_y_scroll()
                   .track_scroll(this.contentsScroll)
                   .children(
@@ -10924,8 +10969,10 @@ export default class Docs extends View {
         ? el
         : v_flex()
             .when(Boolean(inset), (e) => e.pt(inset))
-            .child(under.has(i) ? div().mt(-20).child(el) : el)
-            .when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border)));
+            .child(under.has(i) ? div().mt(-20).child(el) : el) // A question under its own picture comes this much nearer to it (`isClose`).
+            .when(breaks.has(i + 1), (e) =>
+              e.child(div().w(column).pt(distance.page).border_b(1).border_color(t.border)),
+            );
     };
     const header = (unseen) =>
       child(
@@ -11009,10 +11056,14 @@ export default class Docs extends View {
     if (!doc.front || !(isToday(doc) || isEarlierDay(doc))) return [];
     return [!this.frontOn(doc) && this.todayFront.back(t, doc, (cx) => this.toTop(doc, cx, true))]
       .filter(Boolean)
-      .map((el) => v_flex().items_start().pt(28).child(el));
+      .map((el) => v_flex().items_start().pt(distance.sections).child(el));
   }
-  // The date over those, which goes from day to day.
+  // The date over those, which goes from day to day. Over a recap of any days it's their name, to pick others.
   dayControl(t, doc, room, cx) {
+    if (isRange(doc))
+      return h_flex()
+        .ml(-distance.side)
+        .child(this.activity.calendar.recap.control(t, doc.title, "left", cx));
     this.todayDays.shown = isEarlierDay(doc) ? /([^/]+)\.md$/.exec(doc.key)[1] : null;
     this.todayDays.title = doc.title;
     return this.todayDates.draw(t, room, cx);
@@ -11121,6 +11172,12 @@ export default class Docs extends View {
       checked: isToday(doc) ? this.todayPage.checked : null,
       again: (cx) => this.todayPage.again(cx),
       dates: this.dayControl(t, doc, room, cx),
+      ...(held.front.range && {
+        parts: rangeParts,
+        ...(held.front.range.of + held.front.range.many > 0 && {
+          corner: copyRange(t, this.copies.at(`range-${doc.key}`, held.front.range.copy)),
+        }),
+      }),
       picture: (src, doc, cx, shows) =>
         this.imageOf(
           { src, ...(shows && { scale: copyWidth(shows.wide * (settings().zoom ?? 1)) / shows.of }) },
@@ -11130,7 +11187,14 @@ export default class Docs extends View {
       arrived: (src) => this.motion.arrived(`picture-${doc.key}|${src}`),
       copy: (path, size, wide, high, cx) =>
         size ? this.groups.smallOf(path, size, cx, { wide, high, name: `front-${wide}` }) : path,
-      follow: (link, doc) => this.openLink(link, doc),
+      // One to a part of it is in its text, which has the whole lists (`arrive`).
+      follow: (link, doc) =>
+        link.startsWith("#")
+          ? (cx) => {
+              this.arriving = { section: link, until: Date.now() + HANDOFF_MS };
+              cx.notify();
+            }
+          : this.openLink(link, doc),
       story: (id, cx) => {
         const its = this.activity
           .told()
@@ -11214,7 +11278,9 @@ export default class Docs extends View {
   floats(t, doc, now, across, margin = null) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
-    const takes = commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD,
+    const takes = doc.visits
+        ? ROW + 2 * FLOAT_PAD
+        : commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD,
       fits = Boolean(margin) && !writes && margin.column >= takes + 2 * FLOAT_UP,
       { left, column } = fits ? margin : this.foot(across, doc),
       room = column - 2 * FLOAT_PAD - 2,
@@ -11244,7 +11310,7 @@ export default class Docs extends View {
             cx.notify();
           }
         },
-      }),
+      }).when(this.covered(), (el) => el.invisible()), // A picture that's large over it has a bar of its own in the same place.
     ];
     if (writes) {
       const wide = Math.min(WIDEST, column),
@@ -11282,7 +11348,8 @@ export default class Docs extends View {
         "Back to the top",
         corner,
       );
-    if (doc.visits) return bar([floatRow().child(top())]);
+    // On a page that's only here to be read it's alone, and there only once there's a way back.
+    if (doc.visits) return this.isDown() ? bar([floatRow().child(top())]) : [];
     const hidden = !now && !this.tooFlat(doc) && !this.highlighted(doc) ? this.stopsIn(doc) : NOTHING,
       told = now ?? (hidden.length ? { stops: hidden, at: -1, next: -1, back: -1 } : null); // What the switch in it is about, showing or not.
     const news = (this.toldNew = this.newAway(doc)), // With the way to it.
@@ -11301,7 +11368,7 @@ export default class Docs extends View {
         ).text_color(t.unread);
     const tools = (el, ownRow = false) =>
         h_flex()
-          .gap(2)
+          .gap(distance.set)
           .flex_none()
           .when(ownRow, (e) => e.w_full())
           .items_center()
@@ -11343,6 +11410,7 @@ export default class Docs extends View {
         short,
         tools: told || keepRow ? null : both,
         arrows: tour ? null : arrows,
+        missing: (q, cx) => this.answers.meant() && this.goToOpen(doc, q, cx),
         tour: tour && {
           ...tour,
           skip: this.answers.turns((cx) => this.goTour(cx, { skip: true })),
@@ -11542,7 +11610,8 @@ export default class Docs extends View {
       return;
     } // This mod was started over with it up.
     if (!this.onlyPicture.doc) {
-      for (const menu of [...this.menus(), this.activity.calendar.dates, this.home.dates]) menu?.closeIfLeft(cx);
+      for (const menu of [...this.menus(), this.activity.calendar.dates, this.activity.calendar.recap, this.home.dates])
+        menu?.closeIfLeft(cx);
       if (strayed()) this.shutAlone();
       return;
     }
@@ -11931,7 +12000,7 @@ export default class Docs extends View {
     ).when(Boolean(wide), (e) =>
       e
         .w(wide)
-        .gap(6)
+        .gap(distance.icon)
         .map(textStyle.button)
         .accessibility_label(on ? tip.title : label)
         .child(
@@ -12111,8 +12180,8 @@ export default class Docs extends View {
         : failed
           ? div()
               .id("zoomed-failed")
-              .px(12)
-              .py(8)
+              .px(distance.box)
+              .py(distance.next)
               .text_size(TEXT_PX)
               .text_color(t.foreground)
               .child(withSign(t, div().child(failed)))
@@ -12182,14 +12251,14 @@ export default class Docs extends View {
             .id(`still-thread-${id}`)
             .on_size_change(({ height }) => view.threadHeights.set(id, height / (settings().zoom ?? 1)))
             .flex_none()
-            .px(12)
-            .py(8)
-            .gap(6)
+            .px(distance.box)
+            .py(distance.next)
+            .gap(distance.ends)
             .child(div().child(text))
             .children(
               replies.map(({ by, text }) =>
                 v_flex()
-                  .gap(2)
+                  .gap(distance.set)
                   .child(div().text_color(t.muted).child(signedBy(by)))
                   .child(div().child(text)),
               ),
@@ -13111,8 +13180,8 @@ export default class Docs extends View {
                 .max_w(Math.max(0, this.width - 24))
                 .rounded(lookOf(t).box)
                 .bg(t.popover)
-                .px(12)
-                .py(8)
+                .px(distance.box)
+                .py(distance.next)
                 .text_size(typeSize.ui)
                 .text_color(t.foreground)
                 .child("Couldn't read the activity log. Showing the last list while we retry."),

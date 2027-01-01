@@ -251,12 +251,12 @@ test("Activity has one day whole, with the day before a press away under it", as
   page.docs.showPage("activity", page.cx);
   const says = () => text(kids(page.at("activity-list"))[1]);
   assert.deepEqual(lines(page), ["Nothing yet today."], "no other day's work stands in for it");
-  assert.equal(says(), "ActivityDayWeekMonthTodayAllShippedDecidedWent wrong");
+  assert.equal(says(), "ActivityDayWeekMonthTodayRecapAllShippedDecidedWent wrong");
   page.ended();
   assert.equal(text(page.at("activity-earlier")), "YesterdayWork c", "and what yesterday was about");
   await page.click("activity-earlier");
   assert.deepEqual(lines(page), ["Work c12:02pmin app", "Work b12:01pm"], "all of it, and nothing of the day before");
-  assert.equal(says(), "ActivityDayWeekMonthYesterdayTodayAll2Shipped1Decided1Went wrong");
+  assert.equal(says(), "ActivityDayWeekMonthYesterdayTodayRecapAll2Shipped1Decided1Went wrong");
   await page.click("activity-kind-decided");
   assert.deepEqual(lines(page), ["Work b12:01pm"]);
   await page.click("activity-kind-decided");
@@ -3860,4 +3860,97 @@ test("each older day of the month is kept as soon as it's worked out, and a long
     kept.toSorted((a, b) => a - b),
   );
   assert.equal(kept.length, Object.keys(month.older.days).length);
+});
+
+// What a press on a recap's menu asked of `activity`, and its answer.
+function recapsOf(page, answer = async () => ({ code: 1, stdout: "", stderr: "No log" })) {
+  const asked = [],
+    { exec } = host.state;
+  host.state.exec = async (program, args, ...rest) => {
+    if (args?.[1] !== "recap") return exec(program, args, ...rest);
+    asked.push(args.slice(2));
+    return answer();
+  };
+  return asked;
+}
+test("Recap has the week, the month and those before them, and any days you're looking at", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 15).getTime() });
+  const page = await open([{ id: "old", days: 70 }, { id: "a", days: 9 }, { id: "b" }], { today: true });
+  page.docs.showPage("activity", page.cx);
+  const { calendar } = page.docs.activity,
+    asked = recapsOf(page),
+    rows = () => {
+      calendar.recap.setOpen(true, page.cx);
+      return calendar.recap.rows().map(({ label, note }) => `${label} ${note}`.trim());
+    },
+    named = [
+      "This week Dec 10 to 16",
+      "Last week Dec 3 to 9",
+      "This month Dec 1 to 16",
+      "Last month Nov 2026",
+      "Pick two dates",
+    ];
+  assert.deepEqual(rows(), named, "today is no recap of its own");
+  await page.click("recap-dates-last-week");
+  assert.deepEqual(asked, [["2026-12-03", "2026-12-09", "--page"]]);
+  assert.equal(calendar.recap.open, false);
+  // A month further back.
+  await page.click("activity-view-month");
+  await page.click("activity-before");
+  await page.click("activity-before");
+  assert.deepEqual(rows(), ["The month shown Oct 2026", ...named]);
+  const onPage = calendar.recap.rows("December 3 to 9");
+  assert.ok(!onPage.some(({ label }) => label === "The month shown"), "not away from Activity");
+  assert.deepEqual(
+    onPage.filter(({ checked }) => checked).map(({ label }) => label),
+    ["Last week"],
+    "the recap you're on",
+  );
+  await page.click("recap-dates-shown");
+  assert.deepEqual(asked.at(-1), ["2026-10-01", "2026-10-31", "--page"]);
+});
+test("two dates are two presses on a small month, in either order, and it stays open between them", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 16, 15).getTime() });
+  const page = await open([{ id: "b" }], { today: true });
+  page.docs.showPage("activity", page.cx);
+  const { recap } = page.docs.activity.calendar,
+    asked = recapsOf(page);
+  recap.setOpen(true, page.cx);
+  await page.click("recap-dates-two");
+  assert.ok(recap.open && seen(recap.two(theme())).includes("Press the first day"));
+  assert.ok(!page.at("recap-dates-pick-2026-12-17").handlers.on_click, "still to come");
+  await page.click("recap-dates-pick-2026-12-14");
+  assert.ok(recap.open && seen(recap.two(theme())).includes("Press the last day"));
+  await page.click("recap-dates-pick-2026-12-02");
+  assert.deepEqual([recap.open, asked], [false, [["2026-12-02", "2026-12-14", "--page"]]]);
+  // Left halfway, the next one begins anew.
+  recap.setOpen(true, page.cx);
+  await page.click("recap-dates-two");
+  await page.click("recap-dates-pick-2026-12-14");
+  recap.setOpen(false, page.cx);
+  recap.setOpen(true, page.cx);
+  assert.ok(page.at("recap-dates-week") && recap.first === null);
+});
+test("a recap that couldn't be made says so, and only the last one asked for counts", async () => {
+  const page = await open([{ id: "b" }], { today: true });
+  page.docs.showPage("activity", page.cx);
+  const { calendar } = page.docs.activity,
+    answers = [];
+  recapsOf(page, () => new Promise((done) => answers.push(done)));
+  let failed = 0;
+  calendar.recap.failed = () => failed++;
+  const press = (id) =>
+    calendar.recap
+      .rows()
+      .find((row) => row.id === id)
+      .action(page.cx);
+  press("recap-dates-week");
+  press("recap-dates-month");
+  await turn();
+  answers[0]({ code: 1, stdout: "", stderr: "No log" });
+  await turn();
+  assert.deepEqual([failed, calendar.recap.making !== null], [0, true], "the one before it says nothing");
+  answers[1]({ code: 1, stdout: "", stderr: "No log" });
+  await settle();
+  assert.deepEqual([failed, calendar.recap.making], [1, null]);
 });

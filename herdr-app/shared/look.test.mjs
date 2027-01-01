@@ -5,7 +5,9 @@ import {
   LOOKS,
   ROLES,
   SPACES,
+  buttonSide,
   codeColors,
+  distance,
   dress,
   inkOn,
   lookOf,
@@ -179,8 +181,46 @@ test("a theme that names some of our colors keeps those, and another theme never
   assert.equal(dress(dress(dark)).dim, dress(dark).dim);
 });
 
+// The names of what's moved over, so a plain number there is a slip. One that's measured or set by eye keeps its number, with why beside it on the same
+// line. Every other panel's files come in here as they're moved.
+const NAMED =
+  /^mods\/(tc-side\/[^/]+|tc-docs\/(answers|answer-rows|ask-page|changes|clip|comments|doc-chart|docs-skeleton|image-view|main|replies|turn-card|was-view))\.js$/;
+const AROUND = { set: "gap", near: "gap", icon: "gap", next: "gap", blocks: "gap", groups: "gap" };
+test("a distance in the sidebar and in Docs has the name of its job, or says beside it why it's a number", () => {
+  const at = (path) => new URL(path, import.meta.url),
+    typed = /\.(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|gap_x|gap_y)\(-?(\d+)\)/g,
+    nearest = (way, px) =>
+      Object.entries(distance)
+        .filter(([name]) => !way.startsWith("gap") || name in AROUND)
+        .map(([name, its]) => [Math.abs(its - px), name])
+        .sort(([a], [b]) => a - b)
+        .slice(0, 2)
+        .map(([, name]) => `distance.${name}`)
+        .join(" or "),
+    files = readdirSync(at("../"), { recursive: true })
+      .map((file) => file.replaceAll("\\", "/"))
+      .filter((file) => NAMED.test(file)),
+    plain = files.flatMap((file) =>
+      readFileSync(at(`../${file}`), "utf8")
+        .split("\n")
+        .flatMap((line, i) =>
+          line.includes(" // ")
+            ? []
+            : [...line.matchAll(typed)]
+                .filter(([, , px]) => Number(px) > 1)
+                .map(([says, way, px]) => `${file}:${i + 1} ${says}, which is maybe ${nearest(way, Number(px))}`),
+        ),
+    );
+  assert.ok(files.length > 50, "it reads them all");
+  assert.deepEqual(plain, [], "what each name is for is in look.js, at `distance`");
+});
+test("each named distance is a step of the scale, and around a group is at least twice what's in one", () => {
+  for (const [name, px] of Object.entries({ ...distance, ...buttonSide })) assert.ok(SPACES.includes(px), name);
+  assert.ok(distance.groups >= 2 * distance.next && distance.blocks >= 2 * distance.icon);
+});
+
 // Those from before the scale, mostly a step less the line around a box. Lower it as they go, and never raise it.
-const OFF_SCALE = 117;
+const OFF_SCALE = 77;
 test("a distance typed in a panel is one of the steps in SPACES", () => {
   const at = (path) => new URL(path, import.meta.url),
     files = readdirSync(at("../"), { recursive: true })
@@ -284,6 +324,14 @@ const sources = () =>
         .map((line, i) => [`${file}:${i + 1}`, line]),
     );
 
+test("no screen draws a main button of its own", () => {
+  const BY_HAND = /^(shared\/|mods\/tc-side\/inbox\.js:)/, // The Inbox's is as low as its line, and says in the row that a press came too soon.
+    own = sources().filter(([at, line]) => /\b(metal|faced)\(t,/.test(line) && !BY_HAND.test(at));
+  assert.deepEqual(
+    own.map(([at]) => `${at}: take solidButton, textButton or iconButton (shared/buttons.js)`),
+    [],
+  );
+});
 test("a fade and the height of a line have a name in look.js", () => {
   // The marks between a file's lines, and the bars that stand for words, are lines and boxes, with no words in them.
   const DRAWN = /^(mods\/tc-files\/code-view|shared\/page)\.js:/,

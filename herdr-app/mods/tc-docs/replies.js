@@ -8,7 +8,7 @@ import { appIcon } from "./shared/app-icon.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { drawnBy, signedBy } from "./shared/doc-threads.js";
 import { wide } from "./shared/lines.js";
-import { ICON, TEXT, textStyle } from "./shared/look.js";
+import { distance, ICON, TEXT, textStyle } from "./shared/look.js";
 import { uiFont } from "./shared/interface-font.js";
 import { markdown } from "./shared/page.js";
 import { NEW, unreadDot } from "./shared/news-dot.js";
@@ -45,7 +45,7 @@ export function reply(t, { id, i, by, at, text, isNew, isAnswered }, width, line
         .child(
           h_flex()
             .h(LINE)
-            .gap(8)
+            .gap(distance.next)
             .items_center()
             .text_size(TEXT)
             .child(div().min_w(0).truncate().map(textStyle.name).text_color(t.foreground).child(signedBy(by)))
@@ -97,5 +97,5 @@ export const goOn = (t, { id, i }, onReply) =>
   h_flex()
     .pl(WORDS_AT)
     .pb(PAD - 4)
-    .mt(-4)
+    .mt(-4) // 28 tall in a line of 20.
     .child(hung(textButton(`answer-back-${replyId(id, i)}`, "Reply", t, onReply, null, true)));

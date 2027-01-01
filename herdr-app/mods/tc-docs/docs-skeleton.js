@@ -3,23 +3,24 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, ROW, lookOf, typeSize, titleLine, BODY_TALL } from "./shared/look.js";
+import { buttonSide, distance, ICON, ROW, lookOf, typeSize, titleLine, BODY_TALL } from "./shared/look.js";
 import { bar, block, fainter, ROWS } from "./shared/skeleton.js";
 
-export const rowFrame = (el, { pad, gap }) => el.py(7).gap(gap).px(pad).items_start();
+export const rowFrame = (el, { pad, gap }) => el.py(distance.ends).gap(gap).px(pad).items_start();
 export const headFrame = ({ pad }, words, side) =>
   h_flex()
     .px(pad)
-    .gap(24)
+    .gap(distance.groups)
     .items_start()
     .justify_between()
-    .child(v_flex().flex_1().min_w(0).gap(8).child(words))
+    .child(v_flex().flex_1().min_w(0).gap(distance.next).child(words))
     .children(side ? [side] : []);
 // The cards that need you go as far past the words at the right as at the left, and stop this short of the page's edges, so a narrow
 // page has the same strip on both sides. `cards` is around them all, and `card` is each one's own room, a pixel less for its border.
 const NEAR = 6;
 export function cardsFrame({ left, pad, tight }) {
-  if (tight) return { cards: (el) => el.mr(pad - 14), card: (el) => el.ml(pad - 14).px(13) };
+  if (tight)
+    return { cards: (el) => el.mr(pad - distance.box), card: (el) => el.ml(pad - distance.box).px(distance.box - 1) };
   const less = Math.max(0, NEAR - (left - pad)),
     past = pad - less;
   return {
@@ -35,7 +36,8 @@ export const sideFrame = (big, search, counts) =>
     .pt(big > 24 ? 4 : 0)
     .child(search)
     .children(counts ? [counts] : []);
-export const saysFrame = (el, { pad }) => el.mx(pad).mt(8).min_h(22).text_size(typeSize.body).line_height(BODY_TALL);
+export const saysFrame = (el, { pad }) =>
+  el.mx(pad).mt(distance.next).min_h(22).text_size(typeSize.body).line_height(BODY_TALL);
 export const UNDER_COUNTS = 5 + 16 + 16; // What dayBar takes: its space, its bar and its words.
 
 // Before one was ever shown here.
@@ -108,7 +110,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
       two = ask > column - gap - (under ? 2 : button.wide);
     return next(
       h_flex()
-        .mt(8)
+        .mt(distance.next)
         .py(short ? 6 : 10)
         .gap(gap)
         .items_start()
@@ -127,7 +129,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
             .when(under, (e) =>
               e.child(
                 div()
-                  .pt(8)
+                  .pt(distance.next)
                   .child(block(t, button.wide, 28, corner)),
               ),
             ),
@@ -136,7 +138,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
           e.child(
             h_flex()
               .self_start()
-              .my(7)
+              .my(distance.ends)
               .child(block(t, button.wide, 28, corner)),
           ),
         ),
@@ -154,23 +156,23 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
             .child(
               h_flex()
                 .h(22)
-                .gap(14)
+                .gap(distance.blocks)
                 .items_center()
                 .child(
                   h_flex()
                     .flex_1()
                     .min_w(0)
-                    .gap(10)
+                    .gap(distance.next)
                     .items_center()
                     .child(bar(t, title, typeSize.body, 22)),
                 )
-                .when(tag > 0 && !tight, (e) => e.child(bar(t, tag, typeSize.ui, 22).flex_none().pt(4)))
+                .when(tag > 0 && !tight, (e) => e.child(bar(t, tag, typeSize.ui, 22).flex_none().pt(4))) // As the words' own (facts in main.js).
                 .child(
                   h_flex()
                     .flex_none()
                     .min_w(dateRoom)
                     .justify_end()
-                    .child(bar(t, date, typeSize.ui, 22).flex_none().pt(4)),
+                    .child(bar(t, date, typeSize.ui, 22).flex_none().pt(4)), // The same.
                 ),
             )
             .when(two, (e) => e.child(bar(t, title / 3, typeSize.body, 22)))
@@ -178,7 +180,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
               e.child(
                 h_flex()
                   .h(22)
-                  .gap(6)
+                  .gap(distance.icon)
                   .items_center()
                   .when(tag > 0, (e) => e.child(bar(t, tag, typeSize.ui, 22).flex_none()))
                   .when(tail > 0, (e) => e.child(bar(t, tail, typeSize.ui, 22).flex_none().ml_auto())),
@@ -188,7 +190,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
               e.child(
                 h_flex()
                   .h(20)
-                  .gap(10)
+                  .gap(distance.next)
                   .child(
                     h_flex()
                       .flex_1()
@@ -207,7 +209,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
     v_flex()
       .when(Boolean(over), (e) =>
         e.child(
-          heading(v_flex().px(pad).pt(OVER_APART).pb(6).gap(8))
+          heading(v_flex().px(pad).pt(OVER_APART).pb(distance.ends).gap(distance.next))
             .child(
               h_flex()
                 .h(ROW)
@@ -217,7 +219,7 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
               e.child(
                 h_flex()
                   .flex_wrap()
-                  .gap(6)
+                  .gap(distance.icon)
                   .children(over.chips.map((wide) => block(t, wide, ROW, corner))),
               ),
             ),
@@ -226,19 +228,19 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
       .child(
         heading(h_flex())
           .mt(!top && over ? 8 : GROUPS_APART)
-          .py(6)
+          .py(distance.ends)
           .pl(pad + words)
           .child(bar(t, head, typeSize.lead, 20)),
       )
       .child(
         v_flex()
           .pt(rows.length ? 2 : 0)
-          .gap(2)
+          .gap(distance.set)
           .children(rows.map(row))
           .when(older > 0, (e) =>
             e.child(
               heading(h_flex())
-                .py(6)
+                .py(distance.ends)
                 .pl(pad + words)
                 .child(bar(t, older, typeSize.ui, 20)),
             ),
@@ -265,23 +267,23 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
                 h_flex()
                   .h(UNDER_COUNTS)
                   .items_start()
-                  .pt(10)
+                  .pt(distance.next)
                   .child(block(t, at.search, 6, 3)),
             ),
           ),
         )
         .when(says > 0, (e) => e.child(saysFrame(div(), at).child(bar(t, says, typeSize.body, 24))))
-        .when(cards.length > 0, (e) => e.child(v_flex().pt(12).map(frame.cards).children(cards.map(card))))
+        .when(cards.length > 0, (e) => e.child(v_flex().pt(distance.blocks).map(frame.cards).children(cards.map(card))))
         .when(under.length > 0, (e) =>
           e.child(
             heading(h_flex())
               .pl(pad)
-              .pt(8)
+              .pt(distance.next)
               .children(
                 under.map((wide) =>
                   h_flex()
                     .h(ROW)
-                    .pr(20)
+                    .pr(2 * buttonSide.words)
                     .child(bar(t, wide, typeSize.ui, ROW)),
                 ),
               ),

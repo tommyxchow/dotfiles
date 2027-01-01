@@ -128,6 +128,32 @@ test("a quick press on Add is never lost without a word", async () => {
   assert.equal(kept().list.length, 1);
 });
 
+test("Add looks the same in an empty box, and a press there keeps nothing and says what's missing in the box", async () => {
+  const page = await open(),
+    i = page.part("Second"),
+    shiny = () => Boolean(find(page.at("comment-add"), "comment-add-words"));
+  page.hover(i);
+  await page.click(`comment-${i}`);
+  assert.ok(shiny());
+  assert.equal(page.at("comment-lacks"), null);
+  await page.click("comment-add");
+  assert.equal(kept().list.length, 0);
+  assert.equal(text(page.at("comment-lacks")), "Write your comment first");
+  const [field] = findAll(page.draw(), (el) => kids(el).some((one) => one.elementId === "comment-lacks"));
+  assert.equal(
+    kids(field).at(-1).elementId,
+    "comment-lacks",
+    "over the field's own hint, which shows through under it",
+  );
+  const edge = () => style(page.at("comment-box"), "border_color");
+  const said = edge();
+  page.type("why?");
+  assert.equal(page.at("comment-lacks"), null);
+  assert.notEqual(edge(), said, "its edge says so too, as an answer's does");
+  await page.click("comment-add");
+  assert.equal(kept().list.length, 1);
+});
+
 test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all take one", async () => {
   const page = await open({ body: PLAN.replace(/^Verdict: .*$/m, "Verdict: good, one thing is left") }),
     all = [page.part("Second"), page.part("One"), page.part("| a"), page.part("Short"), -1];
@@ -160,12 +186,14 @@ test("a comment on a verdict that nothing needs you keeps that on the page, with
 test("a box under what a doc asks of you has no fill behind its line, which would be a box in a box, and one in the text has", async () => {
   const page = await open({ body: PLAN.replace(/^Verdict: .*$/m, "Verdict: needs you: pick one") }),
     inside = { asked: "top-card", Short: "top-card", Second: `piece-${KEY}|${page.part("Second") + 1}` },
-    // What lies behind its words, as large as the part.
-    filled = (words) =>
-      findAll(
-        page.at(inside[words]),
-        (el) => style(el, "absolute") && style(el, "bottom") !== undefined && style(el, "bg"),
-      ).length;
+    // What lies behind its words, as large as the part. Add has a face of its own.
+    lies = (part) =>
+      findAll(part, (el) => style(el, "absolute") && style(el, "bottom") !== undefined && style(el, "bg")).length,
+    filled = (words) => {
+      const part = page.at(inside[words]),
+        add = find(part, "comment-add");
+      return lies(part) - (add ? lies(add) : 0);
+    };
   for (const [words, more] of [
     ["asked", 0],
     ["Short", 1],
@@ -4010,13 +4038,20 @@ test("the bar has looking on its left and saying something on its right, with on
   const page = await enlarged();
   page.docs.width = 1400;
   const flat = (el) => kids(el).flatMap((one) => (one.elementId || !kids(one).length ? [one] : flat(one))),
-    names = flat(page.at("zoomed-bar")).map((el) => el.elementId ?? "|");
-  assert.deepEqual(
-    names.filter((name) => !/-tips$/.test(name)).map((name) => (name.startsWith("copy-") ? "zoomed-copy" : name)),
-    "prev at next out real in fit copy | comment love not why draw send"
-      .split(" ")
-      .map((one) => (one === "|" ? one : `zoomed-${one}`)),
-  );
+    names = () =>
+      flat(page.at("zoomed-bar"))
+        .map((el) => el.elementId ?? "|")
+        .filter((name) => !/-tips$/.test(name))
+        .map((name) => (name.startsWith("copy-") ? "copy" : name.replace("zoomed-", "")))
+        .join(" "),
+    looking = "prev at next out real in fit copy | comment love not why draw";
+  assert.equal(names(), looking, "no Send while there's nothing to send");
+  const own = findAll(page.draw(), (el) => el.elementId === `float-${KEY}`);
+  assert.ok(own.length && own.every((el) => style(el, "invisible") !== undefined), "the doc's own bar isn't under it");
+  await page.click("zoomed-comment");
+  page.type("Too dark");
+  await page.click("comment-add");
+  assert.equal(names(), `${looking} send`);
 });
 
 test("a picture whose size can't be read has no layer for ink, which would have no height", async () => {
@@ -4048,6 +4083,8 @@ test("in a very narrow pane the bar lets go of the arrows too, before it goes ov
       page.docs.width = width;
       return Boolean(page.at("zoomed-prev"));
     };
+  page.type("Too dark");
+  await page.click("comment-add");
   assert.equal(steps(360), true, "there's room beside Send");
   host.state.terminals = [];
   delete host.state.shared["tc.docs.answers"][KEY].from;

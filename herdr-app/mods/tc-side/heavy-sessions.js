@@ -16,7 +16,7 @@ import { CloseAsk } from "./shared/close-check.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { drawnPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, FADE } from "./shared/look.js";
+import { buttonSide, distance, ICON, ROW, TEXT, lookOf, FADE } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
 import { Wait, bar, block, fainter } from "./shared/skeleton.js";
@@ -60,15 +60,15 @@ export const barRows = (t, n, icon = true, real = []) =>
     Array.from({ length: n }, (_, i) =>
       fainter(h_flex(), i)
         .h(ROW)
-        .pl(8)
+        .pl(distance.side)
         .pr(2 + ROW + 8)
-        .gap(8)
+        .gap(distance.next)
         .items_center()
         .child(
           h_flex()
             .flex_1()
             .min_w(0)
-            .gap(4)
+            .gap(distance.near)
             .children(icon ? [block(t, ICON, ICON, 4)] : [])
             .child(bar(t, real[i] ? drawnPx(real[i].name, TEXT) : NAMES[i % NAMES.length], TEXT, LINE_PX)),
         )
@@ -241,14 +241,14 @@ export class HeavySessions {
       .child(
         h_flex()
           .h(20)
-          .mb(3)
+          .mb(distance.near)
           .justify_between()
           .child(div().text_color(t.dim).child("Sessions using the most RAM"))
           .children(this.closeAll(t, all)),
       )
       .child(
         v_flex()
-          .mx(-8)
+          .mx(-distance.side)
           .child(
             this.wait.around(
               "heavy",
@@ -257,7 +257,7 @@ export class HeavySessions {
                 .children(
                   rows.length
                     ? rows.map((one) => this.row(t, one, live.get(one.address), all, now))
-                    : [h_flex().h(ROW).px(8).items_center().text_color(t.dim).child(none)],
+                    : [h_flex().h(ROW).px(distance.side).items_center().text_color(t.dim).child(none)],
                 ),
               (come) =>
                 barRows(
@@ -308,7 +308,7 @@ export class HeavySessions {
     const id = "heavy-close-all";
     return [
       shortButton(t, id, 20, { pad: 6 })
-        .mr(-6)
+        .mr(-buttonSide.short)
         .on_mouse_down("left", (e) => {
           this.under = e.bounds;
         }) // Kept here, since a draw can come before the click.
@@ -351,7 +351,14 @@ export class HeavySessions {
             : isShell(k)
               ? "Nothing running"
               : `Finished${k.status_ms ? ` ${duration(now - k.status_ms)} ago` : ""}`;
-    const row = h_flex().id(id).h(ROW).pl(8).pr(2).gap(8).items_center().rounded(lookOf(t).corner);
+    const row = h_flex()
+      .id(id)
+      .h(ROW)
+      .pl(distance.side)
+      .pr(distance.set)
+      .gap(distance.next)
+      .items_center()
+      .rounded(lookOf(t).corner);
     return (
       k
         ? row
@@ -367,7 +374,7 @@ export class HeavySessions {
         h_flex()
           .flex_1()
           .min_w(0)
-          .gap(4)
+          .gap(distance.near)
           .children(
             [appIcon(withAnimal(program, address), ICON, t)].filter(Boolean).map((icon) =>
               div()
@@ -384,7 +391,7 @@ export class HeavySessions {
           .flex_none()
           .h(LINE_PX)
           .line_height(`${LINE_PX}px`)
-          .gap(4)
+          .gap(distance.near)
           .items_center()
           .text_color(done ? t.finished_words : t.dim)
           .when(done, (el) => el.child(svg(CHECK).size(12).flex_none().text_color(t.finished)))

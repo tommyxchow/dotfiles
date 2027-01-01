@@ -207,13 +207,13 @@ test("asked again after a freeze, before its late step has come, it still has on
 });
 
 // The strip with a picture all the way in.
-function hills(t, { pets = [], shipped = 1, hour = 13, wide = 480 } = {}) {
+function hills(t, { pets = [], shipped = 1, hour = 13, wide = 480, now = day(11, hour) } = {}) {
   host.reset({ window: { visible: true } });
   let active = true;
   globalThis.window = { ...globalThis.window, is_window_active: () => active };
   setStill(false);
   hush(0);
-  const clock = clocked(t, day(11, hour)),
+  const clock = clocked(t, now),
     { cx } = clock,
     told = { shipped },
     strip = new HillsStrip(),
@@ -644,6 +644,12 @@ test("at night a star falls once in a long while, draws nothing but its own bit 
   assert.ok(all >= 8 && all <= 20, `${all} in two hours`);
   assert.equal(drawn.filter((view) => view === "sky").length, 3 * all);
   assert.ok(seen <= all, "none is still there a second later");
+});
+
+test("on the nights of a real shower one falls every minute or two", (t) => {
+  const one = hills(t, { now: new Date(2027, 7, 12, 22).getTime() }),
+    all = fell(one, HOUR);
+  assert.ok(all >= 28 && all <= 90, `${all} in an hour`);
 });
 
 test("no star falls by day, with less motion, in the middle of a scroll, on a full processor, or for the time nobody could see it", (t) => {

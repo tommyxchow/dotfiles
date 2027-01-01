@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { FIRE, fireFile, fireworks, fireworksAt } from "./shared/fireworks.js";
 import { isDark } from "./shared/look.js";
 import { LAND_PICTURES, skyAt } from "./shared/sky.js";
-import { turning } from "./shared/turning.js";
+import { allTurning, gathered } from "./shared/turning.js";
 
 const CELL = 2,
   SEA = 20, // As in land-pictures.mjs: how far over the land's foot the water ends.
@@ -29,15 +29,9 @@ export function firesOn(t, { room, up, over, short = false, now = Date.now() }) 
     high: CELL * (SEA + most),
     looks,
     draw: () => {
-      if (last.looks !== looks) last = { looks, blocks: blocksOf(party, { room, over, ...(short ? SHORT : OPEN) }) };
-      return div().children(
-        last.blocks.map(({ wheel, x, y, w, h, color, ms, turned }) =>
-          turning({ file: fireFile(wheel), ...FIRE, wide: w, tall: h, color, ms, turned })
-            .absolute()
-            .left(x)
-            .bottom(y),
-        ),
-      );
+      if (last.looks !== looks)
+        last = { looks, blocks: gathered(blocksOf(party, { room, over, ...(short ? SHORT : OPEN) })) };
+      return div().children(allTurning(last.blocks));
     },
   };
 }
@@ -60,5 +54,16 @@ function blocksOf(party, { room, over, most, lower }) {
         x + w <= room &&
         (rises === null || (rises >= LEAST && rises + h / CELL <= most)) &&
         !over.some((box) => x < box.x + box.w && box.x < x + w && y < box.y + box.h && box.y < y + h),
-    );
+    )
+    .map(({ wheel, x, y, w, h, color, ms, turned }) => ({
+      ...FIRE,
+      file: fireFile(wheel),
+      left: x,
+      bottom: y,
+      wide: w,
+      tall: h,
+      color,
+      ms,
+      turned,
+    }));
 }
