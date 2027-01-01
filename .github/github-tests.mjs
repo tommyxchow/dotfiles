@@ -220,10 +220,12 @@ async function oneRun(
       covered = counted
         ? `${counted.reduce((n, [suites]) => n + suites, 0)} shell suites and ${counted.reduce((n, [, files]) => n + files, 0)} Node test files cover what changed, and `
         : "";
-    if (failed.length) say(`github-tests: ${covered}some failed on ${short}, see above, ${took}. ${started.html_url}`);
-    else say(`github-tests: ${covered}all passed on ${short}, ${took}.`);
+    // The verdict is always the last line, since that's the one that gets read. With a remark after it, a failed run was taken for a
+    // pass (2027-01-01).
     if ((await git("rev-parse", "HEAD")).trim() !== sha || (await git("status", "--porcelain")).trim())
       say(`github-tests: this checkout has changed since, and only ${short} was tested.`);
+    if (failed.length) say(`github-tests: ${covered}some failed on ${short}, see above, ${took}. ${started.html_url}`);
+    else say(`github-tests: ${covered}all passed on ${short}, ${took}.`);
     return failed.length ? 1 : 0;
   } catch (error) {
     const why = error instanceof NotOnGitHub ? error.message : `it broke (${error.message})`,

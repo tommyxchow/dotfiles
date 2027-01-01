@@ -147,10 +147,16 @@ rm "$tmp/where"
 out=$(cd "$tmp" && bash repo/.github/linux-tests.sh here changed 2>&1); [ "$out" = "run-tests here: changed" ] && [ "$(cat "$tmp/where")" = "$PWD" ] ||
   fail "started from another folder it tests the checkout it's in: $(cat "$tmp/where")"
 echo 0 >"$tmp/github"; echo 0 >"$tmp/presses"
-out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = $'github: changed\npresses: --push' ] || fail "the random presses run beside GitHub's tests"
+out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = $'github: changed\npresses: --push\nlinux-tests: '"$(git rev-parse --short HEAD) passed" ] ||
+  fail "the random presses run beside GitHub's tests, and the verdict is still the last line: $out"
 out=$(bash .github/linux-tests.sh node 2>&1); [ "$out" = "github: node" ] || fail "and only for what changed"
+was=$(git rev-parse --short HEAD) before=$(cat .github/github-tests.mjs)
+echo 'import { execSync } from "node:child_process"; execSync("git commit -q --allow-empty -m meanwhile");' >>.github/github-tests.mjs
+out=$(bash .github/linux-tests.sh changed 2>&1); [ "$(tail -n 1 <<<"$out")" = "linux-tests: $was passed" ] || fail "it names the commit that was tested, not one made meanwhile: $out"
+printf '%s\n' "$before" >.github/github-tests.mjs; git reset -q --soft HEAD~1
 echo 1 >"$tmp/presses"
 out=$(bash .github/linux-tests.sh changed 2>&1) && fail "an error they find fails it"
+[[ "$(tail -n 1 <<<"$out")" = *" FAILED, see above" ]] || fail "and the last line says so: $out"
 echo 75 >"$tmp/github"
 out=$(bash .github/linux-tests.sh changed 2>&1) && fail "also with no answer from GitHub"
 rm "$tmp/github" "$tmp/presses"

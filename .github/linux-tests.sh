@@ -118,7 +118,7 @@ case "$1" in
         exit 127
       fi
       # Random presses in a private window, for a committed change to a panel, while GitHub has the tests. It says nothing for any other.
-      pressed=
+      pressed= more= tested=$(git rev-parse --short HEAD 2>/dev/null)
       if [ "$1" = changed ] && pressed=$(mktemp); then
         trap 'rm -f "$pressed" "$pressed".{stop,tested,code}' EXIT
         PRESSES_BESIDE=$(cygpath -m "$pressed" 2>/dev/null || echo "$pressed") node "$here/../herdr-app/presses.mjs" --push >"$pressed" 2>&1 &
@@ -142,10 +142,16 @@ case "$1" in
         fi
         trap - INT TERM
         cat "$pressed"
+        [ ! -s "$pressed" ] || more=1
         [ "$presses" != 1 ] || code=1
       fi
       [ "$1$code" != changed0 ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"
-      case "$code" in 0 | 1) types_fit "$1" || code=1 ;; esac
+      case "$code" in 0 | 1)
+        types=$(types_fit "$1") || code=1
+        [ -z "$types" ] || { printf '%s\n' "$types"; more=1; }
+        # The last line is always the verdict, and GitHub's stands above all this.
+        [ -z "$more" ] || echo "linux-tests: $tested $([ "$code" = 0 ] && echo passed || echo "FAILED, see above")" ;;
+      esac
       case "$code" in
         126 | 127) echo "linux-tests: Node couldn't start. To run locally: .github/linux-tests.sh here $1" >&2 ;;
       esac

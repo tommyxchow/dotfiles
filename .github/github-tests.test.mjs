@@ -521,6 +521,20 @@ test("offline, the runner stops", async (t) => {
   assert.deepEqual(seen.runs, []);
 });
 
+test("the last line is the verdict, also when the folder changed while a test failed", async (t) => {
+  for (const [parts, code, verdict] of [
+    [[red, passed], 1, "some failed on"],
+    [[passed, passed], 0, "all passed on"],
+  ]) {
+    const { sha, go } = await setUp(t, { parts, during: ({ mine }) => commit(mine, "newer") }),
+      ran = await go(),
+      last = ran.out.trimEnd().split("\n");
+    assert.equal(ran.code, code);
+    assert.match(last.at(-1), new RegExp(`${verdict} ${sha.slice(0, 7)}`));
+    assert.match(last.at(-2), /has changed since/);
+  }
+});
+
 test("two at once each test their own, and a newer commit is told of", async (t) => {
   let sent = 0;
   const { mine, sha, seen, go, left } = await setUp(t, {
