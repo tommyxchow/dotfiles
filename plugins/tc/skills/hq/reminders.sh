@@ -72,11 +72,18 @@ still_working() {
   has "$children" "$1" && return 1
   [ -n "$(hc ls --label "tc.agent=$1" --json 2>/dev/null | jq -r "$working_filter | .address" 2>/dev/null)" ]
 }
-unread=$(for close in "$state/closes"/*.md; do
+unread=$(now=""; for close in "$state/closes"/*.md; do
   [ -f "$close" ] || continue
   name=${close##*/} name=${name%.md}
+  # As in hq-wait.sh, give the hook ten seconds. After a kill look up
+  # the worker by name, but tell HQ the file it can actually read.
+  if [[ $name =~ ^(.+)-pending-([0-9]{10})[0-9]{3}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; then
+    now=${now:-${EPOCHSECONDS:-$(date +%s)}}
+    (( now - 10#${BASH_REMATCH[2]} < 10 )) && continue
+    name=${BASH_REMATCH[1]}
+  fi
   tracked "$name" || continue
-  still_working "$name" || echo "$name.md"
+  still_working "$name" || echo "${close##*/}"
 done | join)
 if [ -n "$unread" ]; then
   echo "Unread close file(s) in ~/.local/state/hq/closes/: $unread. Read each and move it to closes/seen/ as waits.md says; a worker that finished while no wait ran, like one the user typed into, reaches you only this way."

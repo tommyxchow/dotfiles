@@ -37,9 +37,64 @@ name=${name%$'\r'} event=${event%$'\r'}
 # its last message is nobody's close.
 case "$name" in test-*) exit 0 ;; esac
 
+# The OpenCode writer and finished-workers share the same lock and pending names.
+set -o pipefail
+mkdir -p "$dir/closes" || exit 1
+file="$dir/closes/$name.md"
+lock="$dir/closes/.$name.lock"
+native=$$
+[ ! -f "/proc/$$/winpid" ] || native=$(<"/proc/$$/winpid")
+here=$(cd "$(dirname "$0")" && pwd -P)
+owner=""
+trap 'if [ -n "$owner" ]; then rm "$lock/$owner" && rmdir "$lock"; fi' EXIT
+prepare() {
+  local id seconds prior
+  seconds=$(date +%s) || exit 1
+  printf -v id '%s000-%04x%04x-%04x-4%03x-%04x-%04x%04x%04x' "$seconds" \
+    "$RANDOM" "$RANDOM" "$RANDOM" "$((RANDOM & 4095))" "$((32768 | (RANDOM & 16383)))" "$RANDOM" "$RANDOM" "$RANDOM"
+  pending="$dir/closes/$name-pending-$id.md"
+  # The first complete write must already be visible. A kill between a
+  # hidden write and its rename would leave HQ looking at the old reply.
+  original=$1
+  (umask 077; set -C; printf '%s' "$original" >"$pending") || exit 1
+  owner=$(node "$here/../../../../herdr-app/mods/tc-side/owner-lock.mjs" take "$lock" "$native" 1200 --stop-hook) || exit 0
+  [ -n "$owner" ] && own_pending && mkdir -p "$dir/closes/seen" || exit 0
+  for prior in "$file" "$dir/closes/seen/$name.md"; do
+    [ ! -L "$prior" ] && { [ ! -e "$prior" ] || { [ -f "$prior" ] && [ -r "$prior" ]; }; } || exit 0
+  done
+}
+
+own_pending() {
+  [ -f "$pending" ] && [ ! -L "$pending" ] && printf '%s' "$original" | cmp -s - "$pending"
+}
+
+# Only the process doing the rename owns a staging file. If the hook dies
+# between saves there is no open scratch copy and the pending reply stays.
+publish() (
+  stage=$(mktemp "${1%/*}/.$name.XXXXXX") || exit 1
+  trap 'rm -f "$stage"' EXIT
+  printf '%s' "$2" >"$stage" && mv -f "$stage" "$1"
+)
+
+finish() {
+  if [ "$1" = "$original" ]; then
+    # With no text to join, one rename leaves no second copy on a kill.
+    own_pending && mv -f "$pending" "$file"
+  elif publish "$file" "$1"; then
+    # HQ may already have moved the pending reply into seen/.
+    own_pending && rm -f "$pending"
+  fi
+  exit 0
+}
+
 # keep_read: hq moves a close it has read into seen/, over the one before, so that
 # one is copied to the archive right before the next one is saved. It keeps its time, which the retro finds its day by.
-keep() { mkdir -p "$dir/closes-archive" && cp -p "$1" "$dir/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S)_earlier.md"; }
+keep() {
+  local dest suffix=${pending##*-}
+  mkdir -p "$dir/closes-archive" || return 1
+  dest="$dir/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S)-${suffix%.md}_earlier.md"
+  (set -C; : >"$dest") && cp -p "$1" "$dest" && cmp -s "$1" "$dest"
+}
 keep_read() { [ -s "$dir/closes/$name.md" ] || [ ! -s "$dir/closes/seen/$name.md" ] || keep "$dir/closes/seen/$name.md"; }
 
 # A turn that ends on an API error, like a usage limit, runs StopFailure
@@ -73,48 +128,38 @@ if [ "$event" = StopFailure ] || [ "$event" = Interrupt ]; then
       notice="$notice A permission denial, a hook, or a service stopped it, so it may be blocked: read its screen."
     fi
   fi
-  file="$dir/closes/$name.md"
+  prepare "$notice"$'\n'
   # A close hq hasn't read yet stays below the notice, so the notice never
   # costs hq a real close. An earlier notice is replaced by the new one.
   earlier=""
   if [ -s "$file" ]; then
     if head -n 1 "$file" | grep -qE "$notice_line"; then
-      earlier=$(sed -n '/^The close before it, still unread:$/,$p' "$file" | sed 1d)
+      earlier=$(sed -n '/^The close before it, still unread:$/,$p' "$file" | sed 1d) || exit 0
     else
-      earlier=$(cat "$file")
+      earlier=$(cat "$file") || exit 0
     fi
   fi
-  mkdir -p "$dir/closes/seen" || exit 1 # hq moves a read close into seen/
-  tmp=$(mktemp "$dir/closes/.$name.XXXXXX") || exit 1
-  trap 'rm -f "$tmp"' EXIT
-  {
-    printf '%s\n' "$notice"
-    if [ -n "$earlier" ]; then printf '\nThe close before it, still unread:\n%s\n' "$earlier"; fi
-  } >"$tmp" || exit 1
-  keep_read
-  mv -f "$tmp" "$file" || exit 1
-  exit 0
+  keep_read || exit 0
+  [ -z "$earlier" ] || notice="$notice"$'\n\nThe close before it, still unread:\n'"$earlier"
+  finish "$notice"$'\n'
 fi
 
-# A Stop hook that exits 2 keeps Claude working, and jq can exit 2, so every
-# failure from here exits 1, which Claude Code shows as a hook error.
-set -o pipefail
-mkdir -p "$dir/closes/seen" || exit 1 # hq moves a read close into seen/
-# The temp file sits in the same folder so the rename below is atomic.
-tmp=$(mktemp "$dir/closes/.$name.XXXXXX") || exit 1
-trap 'rm -f "$tmp"' EXIT
-printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' >"$tmp" || exit 1
-[ -s "$tmp" ] || exit 0 # an empty message would overwrite a real close with nothing
+# Exit 1 for a failed first save. Exit 2 would keep Claude working. Once
+# the reply is visible, a failed join just leaves the pending copy for HQ.
+# Buffer the whole reply before creating its pending file. Keep trailing newlines.
+message=$(printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' && printf .) || exit 1
+message=${message%.}
+[ -n "$message" ] || exit 0
+prepare "$message"
 
-file="$dir/closes/$name.md"
 # finished-workers.sh reads this one beside a later note, and files it as the
 # report of a ticket with no doc. The address keeps a
 # later worker of the same name from getting it. Losing the copy loses no close.
 # The first or next version of a quick change is news like a full close, or HQ would hear of it only once CI ends.
-full="" note=""
-if grep -qiE '^[*_ ]*checks:' "$tmp" || head -n 1 "$tmp" | grep -qE '^[*_ ]*(First|Next) version is live'; then
+full="" note="" unread=""
+if grep -qiE '^[*_ ]*checks:' "$pending" || head -n 1 "$pending" | grep -qE '^[*_ ]*(First|Next) version is live'; then
   full=1
-  mkdir -p "$dir/closes/reports" && cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"
+  mkdir -p "$dir/closes/reports" && publish "$dir/closes/reports/$name-$HC_TERMINAL_ID.md" "$message" || exit 0
 fi
 # A note while its own background work runs isn't news: the worker comes back once that work ends. The first line
 # is in the shape finished-workers.sh reads as no close.
@@ -125,22 +170,20 @@ waiting="Turn waits on background work, with no close. It said:"
 # on. The heading is the one finished-workers.sh puts over a note in a report,
 # and its close_asks reads what is above and below it.
 if [ -s "$file" ]; then
-  message=$(cat "$tmp")
   if head -n 1 "$file" | grep -qE "$notice_line"; then
-    unread=$(sed -n '/^The close before it, still unread:$/,$p' "$file" | sed 1d)
+    unread=$(sed -n '/^The close before it, still unread:$/,$p' "$file" | sed 1d) || exit 0
   else
-    unread=$(cat "$file")
+    unread=$(cat "$file") || exit 0
   fi
   # Below its mark, a note goes once the full close is in, which says all of it again. A copy stays, for a question only it has.
   if [ "${unread%%$'\n'*}" = "$waiting" ]; then
     unread=${unread#"$waiting"$'\n\n'}
-    [ -z "$full" ] || { keep "$file"; unread=""; }
+    [ -z "$full" ] || { keep "$file" || exit 0; unread=""; }
   else
     [ -z "$unread" ] || note=""
   fi
-  [ -z "$unread" ] || printf '%s\n\n## After that\n\n%s' "$unread" "$message" >"$tmp" || exit 1
 fi
-[ -z "$note" ] || { message=$(cat "$tmp") && printf '%s\n\n%s' "$waiting" "$message" >"$tmp"; } || exit 1
-
-keep_read
-mv -f "$tmp" "$file" || exit 1
+keep_read || exit 0
+[ -z "$unread" ] || message="$unread"$'\n\n## After that\n\n'"$message"
+[ -z "$note" ] || message="$waiting"$'\n\n'"$message"
+finish "$message"

@@ -248,8 +248,22 @@ cat >"$state/board.md" <<'EOF'
 
 - tile-icons: app, review queued for tomorrow.
 EOF
+reports="$state/closes/reports"
+mkdir -p "$reports/nested" "$reports/.folder.Abc123"
+old="$reports/.worker-two_3.aB01cD"
+keep=("$reports/.worker.aB01c" "$reports/.worker.aB01cDe" "$reports/.worker.aB01c-" "$reports/.bad.name.aB01cD"
+  "$reports/worker.aB01cD" "$reports/nested/.worker.aB01cD" "$state/closes/.worker.aB01cD" "$reports/worker-t2.md")
+touch "$old" "${keep[@]}" "$reports/.fresh.aB01cD"
+MSYS=winsymlinks:nativestrict ln -s "${keep[0]}" "$reports/.link.aB01cD" || exit 1
+node -e 'const then = new Date(Date.now() - 25 * 3600000); for (const path of process.argv.slice(1)) require("node:fs").utimesSync(path, then, then)' \
+  "$old" "${keep[@]}" "$reports/.folder.Abc123" || exit 1
 listing
 apply
+[ ! -e "$old" ] || { echo "FAIL  the interrupted report copy stayed past a day"; failed=1; }
+[ -L "$reports/.link.aB01cD" ] || { echo "FAIL  a link to an old file was removed"; failed=1; }
+for file in "${keep[@]}" "$reports/.fresh.aB01cD" "$reports/.folder.Abc123"; do
+  [ -e "$file" ] || { echo "FAIL  the sweep took $file"; failed=1; }
+done
 [[ "$out" == *"Atlas: 1 close"* ]] || { echo "FAIL  a tool skipped in Checks reaches HQ"; failed=1; }
 
 expect keep  choice     "options with one marked recommended ask, with no number or Next header"
@@ -299,7 +313,9 @@ unasked t23 t26 t945
 grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
 # What's live already waits on nobody, so its line keeps no worker.
 sed 's/^- \*\*4\.\*\* waiting:/- **4.** waiting, 12\/26 (live now):/' "$state/board.md" >"$tmp/board.live" && cp "$state/board.md" "$tmp/board.asks" && mv "$tmp/board.live" "$state/board.md"
+cp -p "${keep[0]}" "$old"
 bash "$script" | grep "waiting (t19" | grep -q "Needs you" && { echo "FAIL  a (live now) line under Needs you doesn't keep a worker"; failed=1; }
+[ -f "$old" ] || { echo "FAIL  a preview removed a report copy"; failed=1; }
 mv "$tmp/board.asks" "$state/board.md"
 grep -q "^t19${tab}3${tab}1${tab}until${tab}" "$state/kept" || { echo "FAIL  --apply writes that Needs you named a worker, as a quiet reason"; failed=1; }
 

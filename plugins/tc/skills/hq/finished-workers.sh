@@ -1218,8 +1218,24 @@ if [ -n "$apply" ]; then
     case "$nl$workers" in *"$nl${l%%$tab*}$tab"*) ;; *) printf '%s\n' "$l" >>"$kept.$$" || exit 1 ;; esac
   done
 fi
-# Full closes that weren't filed in a ticket's folder.
-[ -n "$apply" ] && find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
+if [ -n "$apply" ] && [ -d "$closes/reports" ] && [ ! -L "$closes" ] && [ ! -L "$closes/reports" ]; then
+  # Full closes that weren't filed in a ticket's folder.
+  find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
+  # save-close.sh stages a second copy here. A kill can leave it behind.
+  # A hidden file in closes itself could be the only copy of an older reply.
+  time_now
+  now=$REPLY
+  for copy in "$closes/reports"/.*.??????; do
+    [[ ${copy##*/} =~ ^\.[A-Za-z0-9][A-Za-z0-9_-]*\.[A-Za-z0-9]{6}$ ]] || continue
+    [ -f "$copy" ] && [ ! -L "$copy" ] || continue
+    if ! saved_at "$copy" || ! [[ $REPLY =~ ^[0-9]+$ && $now =~ ^[0-9]+$ ]]; then
+      echo "Couldn't verify the age of $copy, so it stays."
+      continue
+    fi
+    (( now - REPLY > 86400 )) || continue
+    rm "$copy" || echo "Couldn't remove the interrupted report copy $copy."
+  done
+fi
 
 # OpenCode saves a separate reply if the normal name is busy. A longer worker name can start the same way.
 pending_suffix='^-pending-[0-9]{13}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.md$'

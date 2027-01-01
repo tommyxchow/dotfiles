@@ -58,6 +58,170 @@ reset() { rm -rf "$closes"; }
 close_plain=$'Built the settings page.\n\nChecks: local check ran, pass ran.'
 no_checks=$'Here is the research summary.\n\nThree sources agree on the limit.'
 
+reset; started missing
+mkdir "$stub/offline"
+printf '#!/bin/bash\nexit 1\n' >"$stub/offline/node"
+chmod +x "$stub/offline/node"
+PATH="$stub/offline:$PATH" stop "No Node."
+pending_name='^missing-pending-[0-9]{13}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.md$'
+for saved in "$closes"/missing-pending-*.md; do
+  [ "$code" = 0 ] && [[ ${saved##*/} =~ $pending_name ]] && grep -qx 'No Node.' "$saved" ||
+    fail "without Node the reply must be visible to HQ"
+done
+
+# The publication cases need to reach the rename even on a cold Windows
+# runner. The slow and concurrent cases below use the real owner lookup.
+mkdir "$stub/cuts"
+cat >"$stub/cuts/node" <<'EOF'
+#!/bin/bash
+[ "$2" = take ] && mkdir "$3" && : >"$3/test" && printf test
+EOF
+chmod +x "$stub/cuts/node"
+
+# A reader can move the pending copy away while the combined close is
+# published. Even another file at exactly the old path must survive.
+reset; started replaced
+mkdir -p "$closes" "$stub/replace"
+echo "Earlier." >"$closes/replaced.md"
+cat >"$stub/replace/mv" <<'EOF'
+#!/bin/bash
+dir="$HOME/.local/state/hq/closes"
+command -p mv "$@" || exit 1
+for file in "$dir"/replaced-pending-*.md; do
+  [ -f "$file" ] || exit 1
+  command -p mv "$file" "$dir/seen/" && echo "Other words." >"$file" || exit 1
+done
+EOF
+chmod +x "$stub/replace/mv"
+PATH="$stub/replace:$stub/cuts:$PATH" stop "New words."
+grep -qx 'New words.' "$closes"/seen/replaced-pending-*.md ||
+  fail "the reader never moved the pending reply during publication: $(cat "$tmp/err")"
+grep -qx 'New words.' "$closes/replaced.md" && grep -qx 'Other words.' "$closes"/replaced-pending-*.md ||
+  fail "publishing a close must not remove a replacement pending file"
+if [ "$1" = replaced ]; then exit "$failed"; fi
+
+# Stop this hook only, before each command after the first complete write.
+# Look directly at the unread files before anything can retry or recover.
+started cut
+payload='{"hook_event_name":"Stop","last_assistant_message":"Last words.\n\nChecks: done."}'
+cuts=0
+left=0
+for point in {1..100}; do
+  reset
+  mkdir -p "$closes"
+  echo "Earlier words." >"$closes/cut.md"
+  PATH="$stub/cuts:$PATH" CUT=$point bash -c '
+    set -T
+    step() {
+      [ "$BASH_SUBSHELL" = 0 ] || return
+      if [ -z "$written" ]; then
+        for path in "$HOME"/.local/state/hq/closes/{.cut.*,cut-pending-*.md,cut.md}; do
+          [ -f "$path" ] && [ -s "$path" ] || continue
+          IFS= read -r line <"$path"
+          if [ "$line" = "Last words." ]; then written=1; break; fi
+        done
+      fi
+      if [ -n "$written" ]; then
+        count=$((count+1))
+        if [ "$count" = "$CUT" ]; then kill -KILL "$$"; fi
+      fi
+    }
+    trap step DEBUG
+    source "$0"
+  ' "$here/save-close.sh" <<<"$payload" >"$stub/hook-out" 2>"$stub/hook-err"
+  code=$?
+  grep -qx 'Earlier words.' "$closes"/*.md && grep -qx 'Last words.' "$closes"/*.md &&
+    grep -qx 'Checks: done.' "$closes"/*.md || fail "missing visible words at step $point"
+  for path in "$closes"/.cut.* "$closes"/reports/.cut.*; do
+    [ ! -f "$path" ] || left=$((left+1))
+  done
+  if [ "$code" = 0 ]; then break; fi
+  [ "$code" = 137 ] || { fail "unexpected interruption status $code"; break; }
+  cuts=$((cuts+1))
+done 2>"$stub/interrupts"
+[ "$cuts" -gt 0 ] && [ "$code" = 0 ] && grep -qx 'Last words.' "$closes/cut.md" ||
+  fail "the interrupted writes never reached a normal close"
+echo "Interrupted the hook at $cuts steps."
+[ "$left" = 0 ] || fail "$left hidden files left by interruptions"
+if [ "$1" = cuts ]; then exit "$failed"; fi
+reset
+
+# This shell holds the lock. On a busy PC each start time takes 4.7 seconds.
+# Check the disk at the first lookup as well as after the ten-second Stop hook.
+started slow
+holder=$$
+[ ! -f "/proc/$$/winpid" ] || holder=$(<"/proc/$$/winpid")
+marker="$closes/.slow.lock/$holder-1000-01234567-89ab-4cde-8123-456789abcdef"
+mkdir -p "$closes/.slow.lock"
+touch "$marker"
+cat >"$stub/slow.cjs" <<'EOF'
+const child = require("node:child_process"), fs = require("node:fs"), path = require("node:path");
+const run = child.execFileSync;
+child.execFileSync = (command, args, options) => {
+  const dir = path.dirname(process.argv[3]);
+  const saved = fs.readdirSync(dir).some(name => {
+    const file = path.join(dir, name);
+    return /^slow-pending-\d{13}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.md$/.test(name) &&
+      fs.lstatSync(file).isFile() && fs.readFileSync(file, "utf8") === "Slow reply.";
+  });
+  fs.appendFileSync("lookups", `${saved} ${options.timeout}\n`);
+  const answer = process.platform === "win32" ? "1000" : new Date(1000).toUTCString();
+  return run(process.execPath, ["-e", `setTimeout(() => console.log(${JSON.stringify(answer)}), 4700)`],
+    {...options, env: {...options.env, NODE_OPTIONS: ""}});
+};
+require("node:module").syncBuiltinESMExports();
+EOF
+(
+  cd "$stub" || exit 1
+  export NODE_OPTIONS=--require=./slow.cjs
+  # macOS ships Perl but not GNU timeout.
+  if ! command -v timeout >/dev/null; then timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; }; fi
+  timeout 10 bash "$here/save-close.sh" <<<'{"hook_event_name":"Stop","last_assistant_message":"Slow reply."}'
+) 2>"$tmp/slow-err"
+code=$?
+[ "$code" = 0 ] && [ -f "$marker" ] && grep -qx 'Slow reply.' "$closes"/slow-pending-*.md &&
+  [ "$(head -1 "$stub/lookups")" = 'true 2000' ] ||
+  fail "slow live lock: hook exit $code, reply on disk and timeout at lookup: $(cat "$stub/lookups" 2>/dev/null)"
+if [ "$1" = slow ]; then exit "$failed"; fi
+
+reset; started recovered
+mkdir -p "$closes/.recovered.lock"
+touch "$closes/.recovered.lock/2147483646-1-01234567-89ab-4cde-8123-456789abcdef"
+stop "After a crash."
+expect "a dead writer cannot block the next report" recovered "After a crash."
+mkdir -p "$closes/.recovered.lock"
+touch "$closes/.recovered.lock/unknown"
+SECONDS=0
+stop "While busy."
+[ "$code" = 0 ] && [ "$SECONDS" -lt 8 ] && grep -qx 'While busy.' "$closes"/recovered-pending-*.md &&
+  grep -qx 'After a crash.' "$closes/recovered.md" && [ -e "$closes/.recovered.lock/unknown" ] ||
+  fail "an unknown owner keeps its lock and the reply arrives under a pending name before the hook timeout"
+reset; started together
+stop "First words."
+stop "Second words." & writer=$!
+stop "Third words."
+wait "$writer"
+for words in First Second Third; do
+  grep -q "^$words words\.$" "$closes/together.md" || fail "simultaneous closes keep $words"
+done
+mkdir -p "$closes/seen"
+mv "$closes/together.md" "$closes/seen/"
+mkdir "$closes/together.md"
+stop "Fourth words."
+[ "$code" = 0 ] && [ -z "$(ls -A "$closes/together.md")" ] && grep -qx 'Fourth words.' "$closes"/together-pending-*.md || fail "an unreadable close stays untouched and the next one is saved"
+rmdir "$closes/together.md"
+mkdir "$stub/failed"
+printf '#!/bin/bash\nexit 1\n' >"$stub/failed/cp"
+chmod +x "$stub/failed/cp"
+PATH="$stub/failed:$PATH" stop "Fifth words."
+[ "$code" = 0 ] && [ ! -e "$closes/together.md" ] && grep -q 'First words' "$closes/seen/together.md" && grep -qx 'Fifth words.' "$closes"/together-pending-*.md ||
+  fail "a failed archive copy leaves the seen close intact"
+echo 'Unread.' >"$closes/together.md"
+cp "$stub/failed/cp" "$stub/failed/mv"
+PATH="$stub/failed:$PATH" stop "Sixth words."
+[ "$code" = 0 ] && grep -qx 'Unread.' "$closes/together.md" && grep -qx 'Sixth words.' "$closes"/together-pending-*.md ||
+  fail "a busy destination preserves both replies"
+
 reset; started nav-flicker; stop "$close_plain"
 expect "a started worker's last message is saved whole" nav-flicker "$close_plain"
 [ -d "$closes/seen" ] && pass "seen/ is there for hq to move the close into" || fail "no closes/seen/ beside the saved close"
@@ -108,6 +272,16 @@ ended() {
 rate_limit='{"hook_event_name": "StopFailure", "error": "rate_limit", "error_details": "429 Too Many Requests", "last_assistant_message": "API Error: Rate limit reached"}'
 no_model='{"hook_event_name": "StopFailure", "error": "model_not_found", "last_assistant_message": "There'"'"'s an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it."}'
 esc='{"hook_event_name": "Interrupt", "source": "user", "reason": "stop", "via": "terminal"}'
+
+reset; started together
+stop "One." & one=$!
+ended "$esc" & notice=$!
+stop "Two."
+wait "$one"
+wait "$notice"
+for words in One Two; do
+  grep -q "^$words\\.$" "$closes/together.md" || fail "an interrupt keeps $words"
+done
 
 reset; started nav-flicker; ended "$rate_limit"
 expect "a usage limit saves a notice with the error type and text" nav-flicker \

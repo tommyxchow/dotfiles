@@ -258,6 +258,16 @@ procs "$claude_exe"
 # A close file left directly in closes/ is one HQ hasn't read, like a worker
 # the user typed into while no wait ran.
 children done
+id=01234567-89ab-4cde-8123-456789abcdef
+now=$(date +%s)
+pending=w2-pending-${now}000-$id
+echo "Saving." >"$closes/$pending.md"
+echo "- w2: reading $pending.md" >"$board"
+guard false "a pending file mentioned on the board stays quiet during the save" quiet
+mv "$closes/$pending.md" "$closes/w2-pending-$((now-20))000-$id.md"
+guard false "a done child's interrupted save is named by its pending file" 'closes/: w2-pending-.*\.md\.'
+mv "$closes"/w2-pending-*.md "$closes/seen/"
+rm -f "$board"
 echo "close" >"$closes/w2.md"
 guard false "an unread close with nothing working" '"additionalContext": *"Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\. '
 children done working

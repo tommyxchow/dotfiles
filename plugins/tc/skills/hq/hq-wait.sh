@@ -235,16 +235,22 @@ gone_quiet() {
 # new_closes: each close HQ hasn't read and wasn't told of, as "<name>: <file>". A worker that closed while something it started
 # still runs, like a CI watch, reads as working until that ends, so hc has no news of it (2026-12-31). save-close.sh writes them, and
 # HQ moves one it has read to seen/. $closes_told names those there when HQ was last told, and its time is from before that look, so
-# one written since is new, also under the same name. It starts no program, so it can look as often as it likes.
+# one written since is new, also under the same name.
 closes="$HOME/.local/state/hq/closes"
 closes_told="$HOME/.local/state/hq/closes-told"
 new_closes() {
-  local file name first told=""
+  local file name first told="" now=""
   { IFS= read -r -d '' told <"$closes_told"; } 2>/dev/null
   for file in "$closes"/*.md; do
     [ -s "$file" ] || continue
     name=${file##*/}
     name=${name%.md}
+    # Give save-close.sh its ten seconds to mark a waiting note or join the
+    # reply under the worker's name. A copy left by a kill is news after that.
+    if [[ $name =~ -pending-([0-9]{10})[0-9]{3}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]; then
+      now=${now:-${EPOCHSECONDS:-$(date +%s)}}
+      (( now - 10#${BASH_REMATCH[1]} < 10 )) && continue
+    fi
     if [ ! "$file" -nt "$closes_told" ]; then case $'\n'"$told" in *$'\n'"$name"$'\n'*) continue ;; esac; fi
     first=""
     { IFS= read -r first <"$file"; } 2>/dev/null

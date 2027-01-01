@@ -495,6 +495,20 @@ closes="$state/closes"
 mkdir -p "$closes/seen"
 close() { printf '%s\n' "$2" >"$closes/.$1.new" && mv "$closes/.$1.new" "$closes/$1.md"; }
 reset
+# Before the hook marks a waiting note or removes the copy it has just
+# joined, both look like unread replies. A killed hook leaves only its copy.
+id=01234567-89ab-4cde-8123-456789abcdef
+now=$(date +%s)
+close "waiting-pending-${now}000-$id" "The review still runs."
+close "ready-pending-${now}000-$id" "All done."
+close ready "All done."
+close "cut-pending-$((now-20))000-$id" "Last words."
+out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
+check "a close is told by its real name" 0 "^ready: .*/closes/ready.md$" "$code" "$out"
+check "a pending reply left by a kill 20 seconds ago is told" 0 "^cut-pending-.*: .*/closes/cut-pending-.*\\.md$" "$code" "$out"
+[[ $out != *waiting-pending-* ]] || { echo "FAIL  a waiting note woke HQ mid-save"; failed=1; }
+[[ $out != *ready-pending-* ]] || { echo "FAIL  the same close was told twice during publication"; failed=1; }
+mv "$closes"/*.md "$closes/seen/"
 (within 30 started; close busy "It is live. Checks: all ran.") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a close from a worker that still reads as working ends the wait" 0 "^busy: .*/closes/busy.md$" "$code" "$out"
