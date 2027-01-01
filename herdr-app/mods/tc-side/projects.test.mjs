@@ -367,7 +367,7 @@ test("a request is in the project it says, else in its session's, else where its
 test("one that has pushed nothing is in the project of what it was asked for, and so is the doc written for that", () => {
   const link = (folder) => `C:/Users/me/docs/${folder}/plan.md`,
     asks = [
-      { project: "shop", by: "Cart", links: [link("cart-look")], stands: "working" },
+      { project: "shop", by: "Cart", links: [`${link("cart-look")}#colors`], stands: "working" },
       { project: "billing", by: "hq", links: [link("nav")], stands: "working" },
       { project: "Projects", by: "idea", links: [link("idea")], stands: "working" },
     ];

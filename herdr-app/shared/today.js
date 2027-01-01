@@ -1,7 +1,7 @@
 // What today came to, for every place that counts it: Home's headings and the line under its headline, Activity, and the sidebar.
 // One count for all of them, so no two can disagree. shipped.js has the same for what shipped. No Herdr imports, so Node can test it.
 
-import { ASK_OPEN, waitsFor } from "./activity.js";
+import { ASK_OPEN, waitsFor, wholeDoc } from "./activity.js";
 import { shippedOn } from "./shipped.js";
 
 // By when the day starts and ends, since writing out each one's date is slow in Herdr with a long log.
@@ -32,7 +32,7 @@ export function askGroup(ask, now = Date.now(), from = dayStart(now)) {
 export function docsOn(entries, now = Date.now()) {
   const docs = new Map();
   for (const entry of entries.filter(({ kind }) => kind === "read").filter(isOn(now))) {
-    const doc = entry.links?.find((link) => /\.md$/i.test(link)) ?? entry.id;
+    const doc = entry.links?.map(wholeDoc).find((link) => /\.md$/i.test(link)) ?? entry.id;
     if (!docs.has(doc)) docs.set(doc, entry);
   }
   return [...docs.values()];

@@ -2,7 +2,7 @@
 // told in two ways. What changed most comes first, and then what was decided and what's still open, by project. It reads nothing and calls
 // nothing of Herdr's. `activity recap` prints it and writes the page Docs draws (bin/range.mjs, tc-docs/range-front.js).
 
-import { ASK_OPEN, dayOf } from "./activity.js";
+import { ASK_OPEN, dayOf, wholeDoc } from "./activity.js";
 import { dayTold, shipSays } from "./day-told.js";
 import { capital, isHq } from "./decision.js";
 import { count } from "./format.js";
@@ -41,12 +41,12 @@ function projectsIn(stories, asks, closes) {
   // Nearly every question has no repo of its own: that's where the session that asked it worked, or what the requests about its doc are for. HQ works in
   // all of them.
   const docs = new Map(
-      asks.flatMap(({ links = [], project }) => (project ? links.map((link) => [link, project]) : [])),
+      asks.flatMap(({ links = [], project }) => (project ? links.map((link) => [wholeDoc(link), project]) : [])),
     ),
     ofDoc = ({ entries }) =>
       entries
         .flatMap(({ answers = [], links = [] }) => [...answers.map(({ doc }) => doc), ...links])
-        .map((doc) => docs.get(doc))
+        .map((doc) => doc && docs.get(wholeDoc(doc)))
         .find(Boolean);
   for (const { id, repo, decisions } of stories)
     for (const one of decisions)

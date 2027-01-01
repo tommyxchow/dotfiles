@@ -5,7 +5,7 @@ import { createHash } from "crypto";
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
-import { ACTIVITY_DIR, Heard, REPORTS, dayFile, dayIn, dayOf, kindOf, linesIn } from "./activity.js";
+import { ACTIVITY_DIR, Heard, REPORTS, dayFile, dayIn, dayOf, kindOf, linesIn, wholeDoc } from "./activity.js";
 import { inSlices } from "./stories.js";
 import { forChat } from "./for-chat.js";
 import { clock, day, dayAt, daysAgo } from "./format.js";
@@ -569,9 +569,10 @@ export function linkName(link) {
   if (/\/actions\/runs\//.test(link)) return "CI run";
   if (/^https?:/i.test(link)) return link.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "");
   // "plan" could be anyone's, so a doc of one word has its folder's name too.
-  const [folder, file] = link.split("/").slice(-2),
+  const whole = wholeDoc(link),
+    [folder, file] = whole.split("/").slice(-2),
     name = (file ?? folder).replace(/\.md$/i, "");
-  return /\.md$/i.test(link) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
+  return /\.md$/i.test(whole) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
 }
 // The file a link is to, without the heading it's to in a doc.
 export const fileOf = (link) => pathIn(link).replace(/(\.md)#.*$/i, "$1");

@@ -1,6 +1,6 @@
 // Works out the projects for shared/projects.js, from what the pipeline knows of each session's folder and the activity log.
 
-import { ASK_OPEN } from "./shared/activity.js";
+import { ASK_OPEN, wholeDoc } from "./shared/activity.js";
 import { daysAgo } from "./shared/format.js";
 import { EVERYDAY, LANES, isLane, linkedIn } from "./shared/lanes.js";
 
@@ -53,7 +53,7 @@ export function projectsIn(
   // or a folder used again goes by the newest of them.
   for (const { project, by, links = [] } of asks.toReversed()) {
     if (!project || isLane(project)) continue;
-    const folders = (links ?? []).map((link) => /\/docs\/([^/]+)\/[^/]+\.md$/i.exec(slashed(link))?.[1]);
+    const folders = (links ?? []).map((link) => /\/docs\/([^/]+)\/[^/]+\.md$/i.exec(slashed(wholeDoc(link)))?.[1]);
     for (const name of [by?.toLowerCase() === "hq" ? null : by, ...folders].filter(Boolean))
       names[name.toLowerCase()] ??= asLive(project);
   }

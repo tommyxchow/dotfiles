@@ -1045,3 +1045,9 @@ test("what HQ did has its dragon, and nobody else's does, nor one's that's only 
   }
   assert.equal(appOf({ entries: new Map(), names: new Map() }, { id: "b", by: "hq" }, new Map()), null);
 });
+
+test("a link to a part of a doc has the doc's own name", async () => {
+  const { linkName } = await logs([]);
+  assert.equal(linkName("/home/me/docs/shop/plan.md#invoices"), "shop/plan");
+  assert.equal(linkName("/home/me/docs/shop/plan.md"), "shop/plan");
+});

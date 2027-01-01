@@ -146,6 +146,33 @@ test("a card has a picture of its doc only where that's about the same thing", (
   );
 });
 
+test("a card has the picture of the part of the doc its link goes to", () => {
+  const home = homeWith(
+      {
+        15: [
+          live(1, "Discounts add up.", { by: "a", links: ["HOME/docs/shop/plan.md#coupons"] }),
+          live(2, "Labels come out again.", { by: "b", links: ["HOME/docs/shop/plan.md#labels"] }),
+        ],
+      },
+      {
+        "docs/shop/plan.md":
+          "# The shop\n\n![The front](front.png)\n\n## Labels\n\nThey print.\n\n## Coupons\n\n![Two on an order](two.png)\n",
+        "docs/shop/front.png": PNG,
+        "docs/shop/two.png": PNG,
+      },
+    ),
+    log = join(logIn(home), "2026-12-15.jsonl");
+  writeFileSync(log, readFileSync(log, "utf8").replaceAll("HOME", home.replaceAll("\\", "/")));
+  const { better } = frontIn(readFileSync(cli(["recap", "week", "--page"], { home }).stdout.trim(), "utf8"));
+  assert.deepEqual(
+    better.map(({ title, picture }) => [title, picture?.src.split("/").at(-1)]),
+    [
+      ["Discounts add up", "two.png"],
+      ["Labels come out again", undefined],
+    ],
+  );
+});
+
 test("what only a day's own page knows is in it, and a page of a week ago goes with the next", () => {
   const pull = {
       id: "p7",

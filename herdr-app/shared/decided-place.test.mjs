@@ -22,6 +22,7 @@ test("a decision leads to the doc its question was in, also as one of several in
   });
   assert.deepEqual(decisionFrom(entry, "Something else"), { entry: "e", path: "/docs/house/plan.md" });
   assert.equal(decisionFrom({ id: "own words", links: ["https://example.com"] }).path, null);
+  assert.equal(decisionFrom({ id: "a part of it", links: ["/docs/house/plan.md#roof"] }).path, "/docs/house/plan.md");
 });
 
 test("a doc rewritten since the answer still leads to the line that says what was picked", () => {
