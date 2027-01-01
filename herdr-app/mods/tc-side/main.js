@@ -845,6 +845,7 @@ export default class SheetSide extends View {
         )
         .child(rowBars(t, { pad: 0, gap: GAP, rows, tall }));
     const { split, drew } = this;
+    this.ground(null, cx);
     // RowViews normally creates the rows after a complete draw. Prepare any it reached before a cut, too.
     const reached = this.motion.finished ? [] : [...(this.views.now?.keys() ?? [])];
     cx.timer.after(0, (cx) => {
@@ -1342,10 +1343,12 @@ export default class SheetSide extends View {
       )
       .children(hills.lives("sky", tall));
   }
-  // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody.
+  // Tells the foot, which goes on with the hills' ground (`groundUnder`). By a timer, since a draw tells nobody, and one that was cut off by then
+  // has shown no hills: on a full computer the foot was a dark bar under the gray ones of `opening` (2027-01-01).
   ground(color, cx) {
     if (color !== (told(GROUND) ?? null) && this.persist)
       cx.timer.after(0, () => {
+        if (!this.motion.whole) return;
         tell(GROUND, color, { quiet: true });
         wake(GROUND);
       });

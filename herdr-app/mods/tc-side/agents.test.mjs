@@ -2807,3 +2807,55 @@ test("a group where everyone waits says so on its heading and its card, with the
   draw();
   assert.equal(sized, 0);
 });
+
+test("the ground under the hills goes on into the foot only while hills are in sight", async () => {
+  reset({ agents: [], terminals: [] });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, true);
+  list.strip.set = () => {}; // The hills as each step has them.
+  const foot = (has) => {
+    Object.assign(list.strip, { shown: null, under: null, isIn: true, ...has });
+    return list.hillsAt({ ...theme(), motion: { cx: null } }, "hills", 300).foot;
+  };
+  const shown = { its: { foot: "#445566" } };
+  assert.equal(foot({}), null, "not made");
+  assert.equal(foot({ shown, isIn: false }), null, "made, and not in sight yet");
+  assert.equal(foot({ shown }), "#445566");
+  assert.equal(
+    foot({ shown, under: shown, isIn: false }),
+    "#445566",
+    "another hour's come in over those that are there",
+  );
+});
+
+test("the foot hears of the hills' ground only from a draw that finished, and the bars that stand in for the list have none", async (t) => {
+  const { side, cx, draw } = await agentsPart([agent("t1", "working")], {
+      props: { part: "lists" },
+      sidebarWidth: 430,
+    }),
+    { GROUND } = await loadMod("tc-side/hills-strip.js"),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    timers = [],
+    after = () => {
+      for (const [ms, fn] of timers.splice(0)) if (!ms) fn(cx);
+      return told(GROUND) ?? null;
+    };
+  t.after(() => tell(GROUND, null));
+  cx.timer.after = (ms, fn) => timers.push([ms, fn]);
+  let foot = "#445566";
+  const hillsAt = side.agents.hillsAt.bind(side.agents);
+  t.mock.method(side.agents, "hillsAt", (...how) => ({ ...hillsAt(...how), foot }));
+  side.split.total = 1900;
+  draw();
+  assert.equal(after(), "#445566");
+  foot = "#665544";
+  const column = t.mock.method(side, "column", () => {
+    throw new Error("interrupted");
+  });
+  assert.throws(draw, /interrupted/);
+  column.mock.restore();
+  assert.equal(after(), "#445566", "nobody saw those hills");
+  side.motion.missed = 2;
+  assert.ok(find(draw(), "agents-opening"));
+  assert.equal(after(), null, "a dark bar under no hills");
+});
