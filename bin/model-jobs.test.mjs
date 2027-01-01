@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { foundIn, main } from "./model-jobs.mjs";
+import { foundIn, jobRows, main } from "./model-jobs.mjs";
 import { hold } from "./replace-file.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -42,6 +42,7 @@ function computer() {
     log,
     chat,
     run: (...args) => main(args, { home, now: NOW }),
+    sweep: (now) => main(["since", "2026-12-30"], { home, now }),
     lines: () => readFileSync(log, "utf8").trim().split("\n"),
     worker(id, ...more) {
       chat(id, [
@@ -96,15 +97,20 @@ test("an ended worker's line says what it ran on, cost, what its reviews found a
   });
 });
 
-test("a worker that went on has its line replaced, and only workers get one", async () => {
+test("a worker that went on gets one correction beside its original line, and only workers get one", async () => {
   const { chat, worker, run, lines } = computer();
   worker("a1");
   chat("mine", [asked(at(9), "Fix the cart."), answered(at(10), "Fixed.")]);
   assert.equal(await run("add", "a1", "mine"), 0);
+  const [original] = lines();
   worker("a1", answered(at(12), "More."));
   assert.equal(await run("add", "a1"), 0);
+  assert.equal(await run("add", "a1"), 0);
+  assert.equal(lines()[0], original);
+  assert.equal(lines().length, 2);
+  assert.equal(JSON.parse(lines()[1]).correction.min, 180);
   assert.deepEqual(
-    lines().map((line) => JSON.parse(line).min),
+    jobRows(lines().join("\n")).map((job) => job.min),
     [180],
   );
 });
@@ -143,6 +149,10 @@ test("each report a reviewer hands back counts, and what it says after one doesn
     ],
     { agentType: "reviewer-deep" },
   );
+  const working = answered(at(10, 2), "Still reading.");
+  working.message.stop_reason = "tool_use";
+  chat("a1/subagents/busy", [working], { agentType: "reviewer-quick" });
+  chat("a1/subagents/empty", [asked(at(10), "Review the cart.")], { agentType: "reviewer-quick" });
   assert.equal(await run("add", "a1"), 0);
   assert.deepEqual(
     JSON.parse(lines()[0]).reviews.map(({ found }) => found),
@@ -167,19 +177,29 @@ test("what it was told after its close is others' words, without its own helpers
   assert.deepEqual(JSON.parse(lines()[0]).after, ["The total is wrong."]);
 });
 
-test("filling in a day leaves out those before it, and catches up a line written while its worker still ran", async () => {
-  const { worker, run, lines, log } = computer();
-  worker("a1");
+test("a backfill during a tool call waits for the final answer and includes late reviews", async () => {
+  const { chat, worker, run, sweep, lines, log } = computer();
+  const busy = answered(at(9, 31), "Still working.");
+  busy.message.stop_reason = "tool_use";
+  worker("a1", busy);
   writeFileSync(log, '{"job":"by hand"}\n');
   assert.equal(await run("since", "2026-12-31"), 0);
   assert.equal(lines().length, 1);
-  assert.equal(await run("since", "2026-12-30"), 0);
-  worker("a1", answered(at(12), "More."));
+  assert.equal(await sweep(Date.parse(at(9, 32))), 0);
+  assert.equal(lines().length, 1);
+  const partial = answered(at(10), "Checks: still running.");
+  partial.message.stop_reason = null;
+  worker("a1", partial);
+  await sweep(Date.parse(at(10, 1)));
+  assert.equal(lines().length, 1);
+  worker("a1", busy, answered(at(12), "Done.\nChecks: passed."));
+  chat("a1/subagents/check", [answered(at(11), "❌ 2 issues")], { agentType: "reviewer-deep" });
   assert.equal(await run("since", "2026-12-30"), 0);
   assert.deepEqual(
     lines().map((line) => JSON.parse(line).min),
     [undefined, 180],
   );
+  assert.equal(JSON.parse(lines()[1]).reviews.length, 1);
 });
 
 test("it waits for another one that has the log, and keeps the line that one writes", async () => {
@@ -201,4 +221,104 @@ test("a review that opens another way counts as unknown, never as clean", () => 
   assert.equal(foundIn("✅ No blockers."), 0);
   assert.equal(foundIn("❌ Do not ship."), null);
   assert.equal(foundIn("I stopped early."), null);
+});
+
+test("an explicit review or rules comparison by a general helper counts, ordinary research does not", async () => {
+  const { worker, chat, run, lines } = computer();
+  worker("a1");
+  for (const [id, brief, result] of [
+    ["one", "Final task review, depth deep.", "❌ 3 issues."],
+    [
+      "two",
+      "Read-only comparison of instruction changes. Check for missing conditions.",
+      "Several conditions changed.",
+    ],
+    ["three", "Find the review workflow.", "Here it is."],
+  ]) {
+    chat(`a1/subagents/${id}`, [asked(at(9), brief), answered(at(10), result)], { agentType: "general-purpose" });
+  }
+  await run("add", "a1");
+  assert.deepEqual(
+    JSON.parse(lines()[0]).reviews.map((r) => r.found),
+    [3, null],
+  );
+});
+
+test("a completed follow-up counts through its last answer, including an unpriced helper", async () => {
+  const { worker, chat, run, lines } = computer();
+  const end = answered(at(11), "CI passed.");
+  end.message.stop_reason = "end_turn";
+  worker("a1", answered(at(10), "Checks: waiting."), asked(at(10, 30), "How did CI go?"), end);
+  chat("a1/subagents/check", [answered(at(10), "Done.", "other")], { agentType: "lookup" });
+  await run("since", "2026-12-30");
+  const job = JSON.parse(lines()[0]);
+  assert.equal(job.min, 120);
+  assert.equal(job.dollars, null);
+});
+
+test("a backfill sets aside an earlier snapshot while its job is still working, until HQ confirms the end", async () => {
+  const { worker, run, sweep, lines } = computer();
+  worker("a1", answered(at(10), "Checks: sent."));
+  await run("add", "a1");
+  const [original] = lines();
+  const tool = answered(at(11), "Working again.");
+  tool.message.stop_reason = "tool_use";
+  worker("a1", answered(at(10), "Checks: sent."), asked(at(10, 10), "One more fix."), tool);
+  await sweep(Date.parse(at(11, 1)));
+  assert.deepEqual(jobRows(lines().join("\n")), []);
+  worker("a1", answered(at(12), "Done."));
+  await run("add", "a1");
+  assert.equal(lines()[0], original);
+  assert.deepEqual(
+    jobRows(lines().join("\n")).map((j) => j.min),
+    [180],
+  );
+});
+
+test("stopped mid-tool, swept later: recover both a pending correction and a worker with no close", async () => {
+  const { worker, run, sweep, lines } = computer();
+  worker("a1", answered(at(10), "Checks: sent."));
+  await run("add", "a1");
+  const [original] = lines();
+  for (const id of ["a1", "b2"]) {
+    const tool = answered(at(11), "Working.");
+    tool.message.stop_reason = "tool_use";
+    worker(id, tool);
+  }
+  const boundary = Date.parse(at(13));
+  for (const now of [boundary - 1, boundary]) {
+    await sweep(now);
+    assert.deepEqual(jobRows(lines()), []);
+  }
+  await sweep(boundary + 1);
+  assert.deepEqual(
+    jobRows(lines())
+      .map((job) => [job.session, job.min])
+      .sort(),
+    [
+      ["a1", 120],
+      ["b2", 120],
+    ],
+  );
+  assert.equal(lines()[0], original);
+});
+
+test("a resumed worker keeps its known price across sweeps, but a missing price can be filled", async () => {
+  const { worker, run, lines } = computer();
+  const done = answered(at(11), "Checks: done.");
+  worker("a1", done);
+  await run("add", "a1");
+  done.message.usage.output_tokens *= 2;
+  worker("a1", done);
+  await run("since", "2026-12-30");
+  assert.equal(lines().length, 1);
+  assert.equal(jobRows(lines())[0].dollars, 2);
+  worker("b2", answered(at(10), "Checks: done.", "claude-unpriced"));
+  await run("add", "b2");
+  assert.equal(jobRows(lines())[1].dollars, null);
+  const priced = answered(at(10), "Checks: done.", "claude-unpriced");
+  priced.message.usage.output_tokens = 0;
+  worker("b2", priced);
+  await run("add", "b2");
+  assert.equal(jobRows(lines())[1].dollars, 1);
 });

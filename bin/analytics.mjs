@@ -36,6 +36,7 @@ import { lengthOf, middle } from "../herdr-app/shared/ship-times.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
 import { NEARLY, SAME_MS, isModelName } from "../herdr-app/shared/usage.js";
 import { needingDocs } from "./activity.mjs";
+import { jobRows } from "./model-jobs.mjs";
 import { locked } from "./live-spend.mjs";
 import { UNITS_PER_DOLLAR, sessionLabel } from "./token-spend.mjs";
 import { readUsage, saveWhole } from "./usage-days.mjs";
@@ -648,18 +649,9 @@ function modelTotals(state, dates) {
 
 function readJobs(home) {
   try {
-    return fs
-      .readFileSync(path.join(home, ".local/state/hq/model-jobs.jsonl"), "utf8")
-      .split("\n")
-      .flatMap((line) => {
-        try {
-          const { date, built, effort, project, sentBack } = JSON.parse(line);
-          if (!isModelName(built)) return [];
-          return [{ date, built, effort, project, sentBack }];
-        } catch {
-          return [];
-        }
-      });
+    return jobRows(fs.readFileSync(path.join(home, ".local/state/hq/model-jobs.jsonl"), "utf8")).filter(({ built }) =>
+      isModelName(built),
+    );
   } catch {
     return [];
   }

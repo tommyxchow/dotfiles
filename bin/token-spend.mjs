@@ -11,6 +11,7 @@
 //   token-spend analytics  works out what the Analytics page shows, for that page (analytics.mjs)
 //   token-spend runs [days] [YYYY-MM-DD]  repeated steps and reviews, ending that local day (default: 7 through now)
 //   token-spend jobs …   writes down what HQ's finished workers were, cost and came to (model-jobs.mjs)
+//   token-spend trial [days] [--jobs] [--text]   read the job comparison and setup share (agent-counts.mjs)
 //   token-spend pauses [days]  what HQ's workers read again after a pause and what their check-ins cost (default: 7)
 //
 // Each API response is counted once by its message id, even when a resumed
@@ -88,7 +89,7 @@ export function tokensOf(usage) {
 // Cost in exact integer units of 1e-10 dollars, so every breakdown adds up to
 // the total exactly: tokens x price in thousandths x 10 (11 with US-only
 // inference) x 2 for fast mode. Null when the model has no price.
-export function costUnits(model, tokens, usage = {}) {
+export function costUnits(model, tokens, usage = {}, part = tokens) {
   const key = priceKey(model);
   if (!key || !PRICES[key]) return null;
   let prices = PRICES[key];
@@ -98,7 +99,7 @@ export function costUnits(model, tokens, usage = {}) {
   const fast = usage.speed === "fast" && FAST.has(key) ? 2 : 1;
   let units = 0;
   TYPES.forEach((type, i) => {
-    units += tokens[type] * Math.round(prices[i] * 1000);
+    units += part[type] * Math.round(prices[i] * 1000);
   });
   return units * geo * fast;
 }
@@ -455,6 +456,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   if (what === "live") import("./live-spend.mjs").then((it) => it.main(rest));
   else if (what === "analytics") import("./analytics.mjs").then((it) => it.main(rest));
   else if (what === "jobs") import("./model-jobs.mjs").then(async (it) => (process.exitCode = await it.main(rest)));
+  else if (what === "trial") import("./agent-counts.mjs").then((it) => (process.exitCode = it.main(rest)));
   else if (what === "pauses") process.exitCode = pauses(rest);
   else if (what === "runs") import("./tool-runs.mjs").then((it) => (process.exitCode = it.main(rest)));
   else process.exitCode = main(process.argv.slice(2));
