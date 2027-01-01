@@ -127,6 +127,16 @@ small="$(log_code 12)" large="$(log_code 16)"
 printf 'export const title = () => "updated";\n' > "$fork/shared/gist.js"
 [ "$(log_code 16)" != "$large" ] || fail "a new headline reader needs a new log"
 
+# Widths live in the drawing panel. The words a story keeps still count.
+printf 'import { fit } from "./short-title.js";\nimport { shippedAs } from "./shipped.js";\nexport const title = () => fit(shippedAs());\n' > "$fork/shared/gist.js"
+printf 'export const shippedAs = () => "one";\n' > "$fork/shared/shipped.js"
+printf 'export const fit = word => word.slice(0, 7);\n' > "$fork/shared/short-title.js"
+first="$(log_code 16)"
+printf 'export const fit = word => word.slice(0, 8);\n' > "$fork/shared/short-title.js"
+[ -n "$first" ] && [ "$(log_code 16)" = "$first" ] || fail "a new headline width made Activity read the log again"
+printf 'export const shippedAs = () => "two";\n' > "$fork/shared/shipped.js"
+[ "$(log_code 16)" != "$first" ] || fail "a change to the words kept in a story needs a new log"
+
 # A size change shouldn't make the engine keep another copy of a large reader.
 printf 'import { size } from "./look.js";\nexport const title = () => [size, "%s"];\n' "$(head -c 70000 /dev/zero | tr '\0' x)" > "$fork/shared/gist.js"
 printf 'import { title } from "./shared/gist.js";\nexport default [title(), "%s"];\n' "$(head -c 70000 /dev/zero | tr '\0' y)" > "$fork/mods/tc-docs/main.js"

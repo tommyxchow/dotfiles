@@ -24,10 +24,22 @@ const UNSEEN = 0.001;
 export const levelWith = (over = 0, under = 0) => [over - IN, under - IN];
 const both = (ends) => (Array.isArray(ends) ? ends : [ends, ends]);
 
+// Herdr can still ask the virtual list for its last frame after the doc has closed.
+function viewport(scroll) {
+  try {
+    return scroll.viewport_size();
+  } catch (e) {
+    if (!String(e).includes("scroll handle has been released")) throw e;
+    return null;
+  }
+}
+
 // Where the bar is, from the top of what it runs in, which is `ends` shorter than the list at both, or at each of two. Null for a list that fits.
 export function thumbAt(scroll, ends = /** @type {number | number[]} */ (0), sideways = false) {
+  const size = viewport(scroll);
+  if (!size) return null;
   const length = sideways ? "width" : "height",
-    room = scroll.viewport_size()[length],
+    room = size[length],
     all = scroll.content_size()[length],
     most = all - room;
   if (most < 1) return null;
@@ -146,7 +158,9 @@ const fade = (id, scroll, color, round, lit, filled, line, goesOn, whole) =>
         1,
         () => "more",
         () => {
-          const { width, height } = scroll.viewport_size(),
+          const size = viewport(scroll);
+          if (!size) return [div().h(1)];
+          const { width, height } = size,
             // Nothing in a list shorter than it, which would show the end of it alone, cut off. A closed one is: Herdr counts the
             // room under its rows twice where it has none, so it said there was more.
             { over, under } = (height >= FADE && moreAt(scroll)) || {},

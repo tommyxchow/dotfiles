@@ -106,12 +106,12 @@ export class Words {
     this.names = []; // And back.
     this.where = []; // By a word's number: the things that have it, each as its number * FIELDS + the fields.
     this.called = new Map(); // The same, of only what's in a title or a name, by the number of each word that's in one.
-    this.shapes = [];
-    this.letters = [];
+    this.marks = new Uint8Array(1024);
+    this.shapes = new Int32Array(this.marks.length);
+    this.letters = new Int32Array(this.marks.length);
     this.begins = new Map(); // The first three letters -> the words' numbers.
     this.titled = new Set(); // The words of titles and names.
     this.finds = new Map(); // What the last words typed found, for this version.
-    this.marks = new Uint8Array(1024);
   }
   get size() {
     return this.things.size;
@@ -144,15 +144,21 @@ export class Words {
     id = this.names.push(name) - 1;
     this.numbers.set(name, id);
     this.where.push("");
-    this.shapes.push(shapeOf(name));
-    this.letters.push(lettersOf(name));
+    if (id >= this.marks.length) {
+      const size = this.marks.length * 2;
+      // Marks are scratch space used only after all words have numbers.
+      this.marks = new Uint8Array(size);
+      const shapes = new Int32Array(size),
+        letters = new Int32Array(size);
+      shapes.set(this.shapes);
+      letters.set(this.letters);
+      this.shapes = shapes;
+      this.letters = letters;
+    }
+    this.shapes[id] = shapeOf(name);
+    this.letters[id] = lettersOf(name);
     if (this.begins.has(start)) this.begins.get(start).push(id);
     else this.begins.set(start, [id]);
-    if (id >= this.marks.length) {
-      const more = new Uint8Array(this.marks.length * 2);
-      more.set(this.marks);
-      this.marks = more;
-    }
     return id;
   }
 

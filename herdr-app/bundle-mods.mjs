@@ -23,7 +23,8 @@ const timing = import.meta.main && process.argv[2] === "--here";
 const SAME = {
   TC_LOG_CODE: () => ({
     files: ["shared/activity.js", "shared/gist.js", "shared/stories.js", "shared/worked-out.js"],
-    apart: ["shared/look.js"], // Only the widths of visible titles depend on the look. Each panel measures its own.
+    // Each panel fits titles to its own rows. The words stories keep come from shipped.js.
+    apart: ["shared/look.js", "shared/short-title.js"],
   }),
   TC_WORDS_CODE: () => ({ files: ["shared/words.js"] }),
   TC_DOCS_CODE: readersOf,

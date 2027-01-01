@@ -5,6 +5,9 @@ import { dayOf } from "./activity.js";
 import { capital } from "./decision.js";
 import { writtenAs } from "./titles.js";
 
+// Without how many more changes came along, which its card and its story list.
+export const shippedAs = ({ title }) => title.replace(/, and \d+ more changes?$/, "");
+
 // "feat(inbox): show what you decided" is about the Inbox. A commit's subject says what changed in plain words, where what a
 // session closed with is often only "CI passed for 8331a6ef".
 const SUBJECT = /^[a-z]+(?:\(([^)]+)\))?!?: (.+)$/s;

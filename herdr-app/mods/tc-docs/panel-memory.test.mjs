@@ -67,6 +67,8 @@ test("a normal start indexes the library and its pictures with every page still 
   assert.equal(packed.length, 588);
   assert.equal(docs.flatMap((doc) => doc.pictureSources).length, 1919);
   assert.ok(index.names.length >= 21000 && postings >= 265000);
+  // Both lookups have one 32-bit number per word, with room to double.
+  assert.ok(index.shapes.byteLength + index.letters.byteLength < index.names.length * 16);
   assert.ok(pairs >= 750000 && pairs < 900000);
   assert.ok(lists < 650000);
   assert.ok(blocks < 1650000);

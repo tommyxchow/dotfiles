@@ -96,6 +96,7 @@ export function clearBetween(types = isTyping) {
       return;
     }
     all.left = held();
+    all.clearedAt = Date.now();
     all.mark = rubbish();
   });
   if (!all.over) counts(`memory in use, about ${Math.round(all.left / 10) * 10}MB`);

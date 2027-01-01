@@ -13,7 +13,14 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 const HOME = "/home/me";
 
 // A page over made-up files, with a program that answers as `run` says.
-function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300, kept = {}, visible = true } = {}) {
+function open({
+  make = numbers,
+  run = () => ({ left: 0, all: 0 }),
+  width = 1300,
+  kept = {},
+  visible = true,
+  ahead = false,
+} = {}) {
   const files = new Map(),
     reads = [],
     ran = [],
@@ -50,11 +57,10 @@ function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300,
     stop_propagation() {},
     new: (View, props) => nested(View, props, cx),
     sleep: () => Promise.resolve(),
-    theme: () => ({}),
     spawn: (task) => void task(cx),
     timer: { every() {}, after: (ms, then) => (ms ? late : soon).push(then) },
   };
-  const page = new AnalyticsPage(),
+  const page = new AnalyticsPage(ahead ? cx : null),
     draw = () => page.render(theme(), { width, top: 40, tight: false }, cx);
   return {
     page,
@@ -634,6 +640,21 @@ test("nothing is wider than the page, however narrow, and the switch goes under 
   await it.tick();
   const words = findAll(it.draw(), (el) => / at API prices\./.test(text(el))).at(-1);
   assert.ok(style(words, "w") < 740, `${style(words, "w")} wide`);
+});
+
+test("a crowded first draw gives every chart its own deadline, even after leaving and returning", async () => {
+  const it = open({ make: heavy, ahead: true });
+  await it.tick();
+  for (const visit of [1, 2]) {
+    if (visit === 2) {
+      it.page.leave(it.cx);
+      it.after();
+      await it.tick();
+    }
+    const page = it.draw();
+    assert.equal(it.page.views.views.size, 6);
+    assert.match(plainly(text(page)), /Which days used the most/);
+  }
 });
 
 test("an answer never runs on over the list beside its chart", async () => {

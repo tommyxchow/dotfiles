@@ -405,21 +405,21 @@ export function dayDots(
     zoom = settings().zoom ?? 1,
     // Each starts on a whole pixel of the screen, or at some zooms one row's are round and the next one's narrow.
     snap = (px) => Math.round(px * zoom) / zoom,
-    { all, path } = once(days, { slots, tall, more: String(zoom) }, () => {
-      const all = days.map(({ shares }, i) =>
-        dotsIn(shares, { w: slots[i].w, tall, dot: DOT }).map(({ x, y, nth }) => ({
-          x: snap(slots[i].x + x) - slots[i].x,
-          y: snap(y),
-          nth,
-        })),
-      );
-      return {
-        all,
-        path: pathOf(
-          all.flatMap((dots, i) => dots.map(({ x, y }) => ({ x: slots[i].x + x, y, w: DOT, h: DOT, r: DOT / 2 }))),
-        ),
-      };
-    }),
+    made = once(days, { slots, tall, more: String(zoom) }, () => []);
+  // On a crowded week even this chart alone can take the whole draw. Keep each finished day
+  // with its hit targets, so the retry starts at the day Herdr interrupted.
+  while (made.length < days.length) {
+    const i = made.length,
+      { w, x: left } = slots[i],
+      dots = dotsIn(days[i].shares, { w, tall, dot: DOT }).map(({ x, y, nth }) => ({
+        x: snap(left + x) - left,
+        y: snap(y),
+        nth,
+      })),
+      path = dots.length && pathOf(dots.map(({ x, y }) => ({ x: left + x, y, w: DOT, h: DOT, r: DOT / 2 })));
+    made.push({ dots, path });
+  }
+  const all = made.map(({ dots }) => dots),
     found = (at) => at && all[at.day]?.find(({ nth }) => nth === at.nth),
     spot = (at) => {
       const dot = dotAt(all[at.i], at.x, at.y, DOT);
@@ -440,7 +440,7 @@ export function dayDots(
           over: onNear && ((i, x, y, cx) => onNear(spot({ i, x, y }), cx)),
         }),
       )
-      .child(paint(path, color))
+      .children(made.flatMap(({ path }) => (path ? [paint(path, color)] : [])))
       .children(
         days.flatMap(({ middle }, i) =>
           middle === null

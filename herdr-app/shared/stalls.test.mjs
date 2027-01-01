@@ -359,6 +359,43 @@ test("each minute says which panels and rows drew, how often and how long, by ki
   assert.equal(lines().length, 120);
 });
 
+test("a quiet minute keeps just memory counts, even after a failed write and a reload", async (t) => {
+  const { tcClearing, tcEngine, tcPieces } = globalThis;
+  t.after(() => Object.assign(globalThis, { tcClearing, tcEngine, tcPieces }));
+  let file = null;
+  await watched({
+    readTextFile: async () => file,
+    writeTextFile: async (_path, text) => {
+      if (file === null) {
+        file = "";
+        throw new Error("disk busy");
+      }
+      file = text;
+    },
+  });
+  Object.assign(globalThis.tcStood, { tally: new Map(), talliedAt: START, shorts: [] });
+  globalThis.tcClearing = { left: 138, clearedAt: START + 105_000, pointer: "private" };
+  globalThis.tcEngine = { started: START, loads: 11, urgent: true, held: ["private"] };
+  globalThis.tcPieces = { made: new Map([["private", {}]]) };
+  const { saveDraws } = await loadMod("../shared/stalls.js");
+  await saveDraws(START + 60_000);
+  assert.equal(file, "");
+  globalThis.tcEngine.loads++;
+  await saveDraws(START + 120_000);
+  assert.deepEqual(JSON.parse(file).memory, {
+    keptMB: 138,
+    secondsSinceClear: 15,
+    engineSeconds: 120,
+    loads: 12,
+    pieces: 1,
+    urgent: true,
+    failedClear: false,
+  });
+  assert.doesNotMatch(file, /private/);
+  for (let n = 3; n <= 125; n++) await saveDraws(START + n * 60_000);
+  assert.equal(file.trim().split("\n").length, 120);
+});
+
 // Past that Herdr reads the file no more, and from then on not a minute more was kept (2026-12-25).
 test("busy minutes never make the file larger than Herdr reads, and the newest stay", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: START });

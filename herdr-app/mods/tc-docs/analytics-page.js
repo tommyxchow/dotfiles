@@ -140,7 +140,7 @@ const once = (span, key, make) => {
 };
 
 export class AnalyticsPage {
-  constructor() {
+  constructor(cx) {
     // Keep the charts up through a reload, but read both files again, including ones written during the reload.
     const last = earlier("analytics", this).findLast((page) => page.spans.size);
     this.spans = new Map([...(last?.spans ?? [])].filter(([, span]) => span.v === VERSION));
@@ -155,7 +155,9 @@ export class AnalyticsPage {
     this.failed = null; // Why it couldn't, in the program's own words.
     this.isOld = false; // Whether what's on screen was counted a while ago, which it then says.
     this.isSlow = false; // Whether it's been long enough to show that it waits.
-    this.views = new RowViews();
+    // A cut first draw never reaches settle(), so retrying it inline would draw all six charts together again.
+    this.views = new RowViews(["work", "normal", "usage", "faster", "longest", "waits"]);
+    if (cx) this.views.ahead(cx);
     this.cards = new HoverCards(); // One's chats.
     this.pointed = new Pointed((cx) => {
       for (const id of ["usage", "faster", "waits"]) {
@@ -264,6 +266,7 @@ export class AnalyticsPage {
   // Herdr never says the pointer left a page that went, so what it had lit or open goes with it.
   leave(cx) {
     this.cards.reset();
+    this.views.away(cx);
     this.views.leave(cx);
   }
   redraw(id, cx) {

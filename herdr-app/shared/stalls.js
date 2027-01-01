@@ -104,17 +104,39 @@ export const asksFor = (why, cx) => {
   cx.notify();
 };
 export const drawsFile = () => errorFile().replace("herdr-errors", "herdr-draws");
+// Reuse the sidebar's last measurement. A fresh allocation probe here could itself trigger a clearing.
+function memoryAt(now) {
+  const engine = globalThis.tcEngine,
+    clearing = globalThis.tcClearing;
+  if (!engine || !clearing) return;
+  const age = (at) => (Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / 1000)) : null);
+  return {
+    keptMB: clearing.left || null,
+    secondsSinceClear: age(clearing.clearedAt),
+    engineSeconds: age(engine.started),
+    loads: engine.loads,
+    pieces: globalThis.tcPieces?.made.size,
+    urgent: Boolean(engine.urgent),
+    failedClear: Boolean(clearing.over),
+  };
+}
 export async function saveDraws(now = Date.now()) {
   if (now - all.talliedAt < TALLY_MS) return;
   const { tally, shorts } = all;
   Object.assign(all, { tally: new Map(), shorts: [], talliedAt: now });
   await saveFreezes(now);
-  if (!tally.size) return;
+  const memory = memoryAt(now);
+  if (!tally.size && !memory) return;
   try {
     const path = drawsFile(),
       was = await readTextFile(path), // Null when there's none.
       lines = (was ?? "").split("\n").filter(Boolean),
-      line = JSON.stringify({ at: new Date(now).toISOString(), draws: Object.fromEntries(tally), stood: shorts }),
+      line = JSON.stringify({
+        at: new Date(now).toISOString(),
+        draws: Object.fromEntries(tally),
+        stood: shorts,
+        memory,
+      }),
       kept = [...lines, line].slice(-TALLIES);
     let long = kept.reduce((sum, one) => sum + one.length + 1, 0);
     while (long > TALLIES_LONG && kept.length > 1) long -= kept.shift().length + 1;

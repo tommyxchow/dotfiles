@@ -150,6 +150,29 @@ test("a minute of quiet from startup counts before an ordinary installer request
   assert.deepEqual(starts, [now + 62_000]);
 });
 
+test("HQ knows when pressure is waiting for input to stop", async (t) => {
+  const state = windowWith(t, 32);
+  globalThis.tcClearing = { left: 140 };
+  host.state.window.active = true;
+  state.exec = async (program) => (program === "powershell" ? { code: 0, stdout: "0" } : quiet(program));
+  await tendEngine(cx, 1_000_000);
+  await tendEngine(cx, 1_004_000);
+  assert.match([...state.errors.values()][0].says, /^Panel memory .*waiting for input to stop\. Hold installs/);
+  assert.deepEqual(state.starts, []);
+  assert.equal(state.notices.length, 0);
+});
+
+test("HQ knows when an empty focused box is holding a restart", async (t) => {
+  const state = windowWith(t, 32),
+    typing = globalThis[Symbol.for("tc.typing")];
+  t.after(() => delete typing.search);
+  typing.search = { box: { input: { value: () => "" }, pane: null } };
+  await tendEngine(cx, 1_000_000);
+  await tendEngine(cx, 1_004_000);
+  assert.match([...state.errors.values()][0].says, /waiting for a text box to lose focus\. Hold installs/);
+  assert.deepEqual(state.starts, []);
+});
+
 test("a pressure warning cannot silence the restart limit, including after two requested swaps", async (t) => {
   const { starts, disk, errors } = windowWith(t);
   const now = 1_000_000;

@@ -8,8 +8,7 @@ import { sameQuestion } from "./answer-text.js";
 import { SENTENCE_END, askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
 import { count } from "./format.js";
 import { isStatus } from "./gist.js";
-import { areaName } from "./shipped.js";
-import { shippedAs } from "./short-title.js";
+import { areaName, shippedAs } from "./shipped.js";
 
 // Where a change belongs, in the order they show: by the scopes its commits have, "fix(inbox): ...", and for one with no commit by
 // the words in what was asked. A scope that isn't here is a place of its own, so another repo's work sorts itself.

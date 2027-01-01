@@ -180,6 +180,7 @@ test("an engine too full to clear is left to the guard, with nothing of ours kep
 });
 
 test("the minute's line says how often it cleared, and not how often it looked", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 123456 });
   const own = engine(t, 92),
     { tally } = globalThis.tcStood;
   tally.clear();
@@ -188,4 +189,8 @@ test("the minute's line says how often it cleared, and not how often it looked",
   assert.ok(ours > 1 && ours < 30, `${ours}`);
   assert.equal(tally.get("clearing memory")[0], ours);
   assert.equal(tally.get("memory in use, about 90MB")[0], ours);
+  assert.equal(globalThis.tcClearing.clearedAt, 123456);
+  t.mock.timers.tick(500);
+  own.look();
+  assert.equal(globalThis.tcClearing.clearedAt, 123456);
 });

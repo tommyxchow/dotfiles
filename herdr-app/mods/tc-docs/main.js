@@ -1069,7 +1069,7 @@ export default class Docs extends View {
       this.activity.toMade = (one) => this.toMade(one);
       this.activity.calendar.recapFailed = (cx) =>
         this.said.say("Couldn't make the recap. Try again in a moment.", this.pointer(), false, cx);
-      this.analytics = new AnalyticsPage();
+      this.analytics = new AnalyticsPage(this.onlyPicture ? null : cx);
       this.todayPage = new TodayPage();
       this.todayFront = new TodayFront();
       this.todayDays = new TodayDays(this.todayPage, (cx) => {

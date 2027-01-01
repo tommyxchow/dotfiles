@@ -262,9 +262,15 @@ async function marker(path) {
 function warn(now, why) {
   const limit = why === "restart limit";
   if (limit ? all.limited : all.reported) return;
+  const pressure =
+    why === "input"
+      ? "Panel memory warning. A restart is waiting for input to stop."
+      : why === "text box"
+        ? "Panel memory warning. A restart is waiting for a text box to lose focus."
+        : "Panel memory is nearly full.";
   const says = limit
     ? "Panel restart limit reached. Hold installs and protect unsaved drafts. Do not force a refresh."
-    : "Panel memory is nearly full. Hold installs, keep the window open and protect unsaved drafts. Do not force a refresh.";
+    : `${pressure} Hold installs, keep the window open and protect unsaved drafts. Do not force a refresh.`;
   noted({ panel: "tc-side", says, trace: [`Engine ${all.id}: ${why}`] }, now);
   all.reported = true;
   if (limit) all.limited = true;

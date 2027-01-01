@@ -5,9 +5,8 @@
 import { capital } from "./decision.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
+import { shippedAs } from "./shipped.js";
 
-// Without how many more changes came along, which its card and its story list.
-export const shippedAs = ({ title }) => title.replace(/, and \d+ more changes?$/, "");
 const ellipsisPx = () => textPx("…", TEXT);
 
 // A piece shorter than this says too little to stand for all of it, in letters and as a share of the room. One with dots fills nearly all of its row,

@@ -254,6 +254,28 @@ test("one with nothing in it is as tall as one with something, and says why", as
   assert.equal(style(waitingColumns(t, { room: 400, tall: 120, slots }), "h"), 120);
 });
 
+test("the shipping chart picks up after the last whole day if a draw runs out of time", async () => {
+  const { Pointed, dayDots } = await charts();
+  let interrupted = true,
+    first = 0;
+  const days = slots.map((_, i) => ({
+    get shares() {
+      if (!i) first++;
+      if (i === 4 && interrupted) throw Error("interrupted");
+      return [0.5];
+    },
+    middle: null,
+  }));
+  const draw = (tall) =>
+    dayDots(t, "dots", { room: 400, tall, slots, days, ticks: [], color: "#808080", pointed: new Pointed(() => {}) });
+  assert.throws(() => draw(100), /interrupted/);
+  interrupted = false;
+  assert.ok(find(draw(100), "dots-day-6"));
+  assert.equal(first, 1);
+  draw(120);
+  assert.equal(first, 2, "a new size starts over");
+});
+
 test("a chart is worked out again when its room or its numbers are others, and not for a move of the pointer", async () => {
   const { Pointed, dayCells, dayColumns, dayDots } = await charts();
   let reads = 0;

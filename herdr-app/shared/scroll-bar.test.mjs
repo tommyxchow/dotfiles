@@ -10,6 +10,19 @@ const listOf = (room, all, y) => ({
   offset: () => ({ y }),
 });
 
+test("the last frame after closing a doc has no thumb on its released scroll", () => {
+  const scroll = listOf(300, 900, 120);
+  assert.ok(thumbAt(scroll));
+  scroll.viewport_size = () => {
+    throw new TypeError("this scroll handle has been released");
+  };
+  assert.equal(thumbAt(scroll), null);
+  scroll.viewport_size = () => {
+    throw new Error("unrelated error");
+  };
+  assert.throws(() => thumbAt(scroll), /unrelated error/);
+});
+
 test("a sideways thumb follows the native area all the way across and goes away when the table fits", () => {
   const scroll = {
       viewport_size: () => ({ width: 300, height: 90 }),
