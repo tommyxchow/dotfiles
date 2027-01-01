@@ -1,1 +1,1 @@
-{"at":1798799061587,"step":"review","since":1798799061587,"done":["plan"],"waits":false,"says":"reading what landed on the main branch for defects"}
+{"at":1798799596058,"step":"shipped","since":1798799596058,"done":["plan","review"],"waits":false,"says":"finished reading what landed, the report is in the last message"}
