@@ -12,12 +12,40 @@ test("a wait gives back what came, also with the test's clock and timers standin
 });
 
 const root = join(import.meta.dirname, "../..");
-const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trimEnd();
+// Keep Git's expected diagnostic for a non-commit out of a passing test's log.
+const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trimEnd();
+
+// A shallow checkout can lack the previous tip or even a common ancestor.
+function ifPresent(args) {
+  try {
+    return git(args);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+  }
+}
+
+function baseFor(before) {
+  const tip = before && ifPresent(["rev-parse", "-q", "--verify", "--end-of-options", `${before}^{commit}`]);
+  if (tip) return tip;
+  const main = git(["branch", "-r", "--list", "origin/main"]);
+  return (main && ifPresent(["merge-base", "origin/main", "HEAD"])) || "HEAD";
+}
+
+test("an unavailable push base falls back to the same comparison as a local run", () => {
+  const local = baseFor();
+  assert.equal(baseFor("0".repeat(40)), local);
+  assert.equal(baseFor("1".repeat(40)), local);
+  assert.equal(baseFor(git(["rev-parse", "HEAD^{tree}"])), local);
+  assert.equal(baseFor("HEAD"), git(["rev-parse", "HEAD"]));
+});
+
+const intentional = /\/\/\s*intentional wait(?:\s*:.*)?\s*$/;
 
 // Some existing tests freeze a panel on purpose as it closes. Check additions
 // against the same base as run-tests.sh, including new files before git add.
 function newWaits(text, diff) {
-  const found = [];
+  const found = [],
+    lines = text.split("\n");
   let ranges;
   for (const [pattern, help] of [
     [
@@ -29,6 +57,7 @@ function newWaits(text, diff) {
     for (const hit of text.matchAll(pattern)) {
       const start = text.slice(0, hit.index).split("\n").length,
         end = start + hit[0].split("\n").length - 1;
+      if (intentional.test(lines[end - 1])) continue;
       if (diff) {
         ranges ??= [...diff().matchAll(/^@@ .*? \+(\d+)(?:,(\d+))? @@/gm)];
         if (
@@ -54,29 +83,46 @@ test("a new sleep must be able to finish, even if only its second line changed",
   assert.deepEqual(newWaits("sleep: () => new Promise(setImmediate), timeout: PATIENCE"), []);
 });
 
+test("a panel that closed can stop time on purpose without hiding the next stuck reader", () => {
+  const sleep = "page.cx.sleep" + " = () => new Promise(() => {});";
+  const found = newWaits(`${sleep} // intentional wait: the panel closed\n${sleep}`);
+  assert.equal(found.length, 1);
+  assert.match(found[0], /^2:/);
+  assert.deepEqual(newWaits(sleep.replace("new Promise", "\n  new Promise") + " // intentional wait"), []);
+});
+
+test("the timeout being tested can stay a number on the marked line only", () => {
+  const limit = "{ timeout" + ": 300 }";
+  const found = newWaits(`${limit} // intentional wait\n${limit}`);
+  assert.equal(found.length, 1);
+  assert.match(found[0], /^2:/);
+});
+
 // A number of its own fits the computer it was written on, and a slower one then fails the test.
 test("no test says for itself how long it waits for something to come", () => {
   const files = git(["ls-files", "-co", "--exclude-standard", "*.test.mjs", "*.fixture.mjs", "herdr-app/test/*.mjs"]),
-    base =
-      process.env.BEFORE ||
-      (git(["branch", "-r", "--list", "origin/main"]) ? git(["merge-base", "origin/main", "HEAD"]) : "HEAD"),
+    base = baseFor(process.env.BEFORE),
     untracked = new Set(git(["ls-files", "-o", "--exclude-standard"]).split("\n")),
     changed = new Set(git(["diff", "--name-only", "--no-renames", "--end-of-options", base, "--"]).split("\n"));
   const own = [
     /\bfor \(const \w+ = (?:performance|Date)\.now\(\) \+ [\d_]+/, // A loop with an end.
     /\b(?:end|deadline) = (?:performance|Date)\.now\(\) \+ [\d_]+/,
-    /\btimeout: \d[\d_]{3,}(?! ?\*)\b/, // A program's, or a test's.
     /AbortSignal\.timeout\([\d_]+\)/,
   ];
   const found = new Set();
   for (const file of files.split("\n").filter(Boolean)) {
     const text = readFileSync(join(root, file), "utf8");
     text.split("\n").forEach((line, i) => {
-      if (own.some((one) => one.test(line))) found.add(`${file}:${i + 1}: use until, patience or PATIENCE`);
+      const timeout = /\btimeout: \d[\d_]{3,}(?! ?\*)\b/.test(line) && !intentional.test(line);
+      if (timeout || own.some((one) => one.test(line))) found.add(`${file}:${i + 1}: use until, patience or PATIENCE`);
     });
     if (!changed.has(file) && !untracked.has(file)) continue;
     const diff = () => git(["diff", "--no-color", "--no-renames", "-U0", "--end-of-options", base, "--", file]);
     for (const hit of newWaits(text, untracked.has(file) ? null : diff)) found.add(`${file}:${hit}`);
   }
-  assert.deepEqual([...found], [], "unsafe waits in tests (herdr-app/test/patience.mjs)");
+  assert.deepEqual(
+    [...found],
+    [],
+    "Unsafe waits in tests (herdr-app/test/patience.mjs). For a closed panel or a timeout under test, add // intentional wait on that line.",
+  );
 });
