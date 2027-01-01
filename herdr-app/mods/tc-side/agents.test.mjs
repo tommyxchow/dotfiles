@@ -2859,3 +2859,19 @@ test("the foot hears of the hills' ground only from a draw that finished, and th
   assert.ok(find(draw(), "agents-opening"));
   assert.equal(after(), null, "a dark bar under no hills");
 });
+
+test("only words of its own keep a row's second line: one that said where it is till its name was known has none after", async () => {
+  const one = [{ address: "t1", state: "live", status: "working", program: "opencode" }];
+  reset({
+    agents: [agent("t1", "working", { program: "opencode", space_name: "billing", tab_name: "Terminal" })],
+    terminals: one,
+    spaces: [...space(["tab-t1"]), OTHER],
+    shared: { "agents.sort": "priority" },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    list = new AgentList(context().cx, true),
+    lines = () => kids(find({ children: list.rows(theme()) }, "agent-t1")).length;
+  assert.equal(lines(), 2);
+  list.status = () => null; // As with its name there, which is all it has.
+  assert.equal(lines(), 1);
+});

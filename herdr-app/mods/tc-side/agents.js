@@ -546,7 +546,7 @@ export class AgentList {
     if (persist && !told(NODS)) tell(NODS, new Map(), { quiet: true });
     this.nods = new Nods(persist ? told(NODS) : undefined);
     this.wakesAt = null; // When the list is drawn next for a row that moves or falls asleep then.
-    this.lined = new Set(); // Rows that have had a line under their name.
+    this.lined = new Set(); // Rows that have said something under their name.
     this.cards = new HoverCards();
     this.cards.covered = () => Boolean(this.leaveOpen);
     this.finished = new Finished();
@@ -1490,7 +1490,7 @@ export class AgentList {
     });
     // By space rows are as tall as what they say.
     const lined = byPriority && !["idle", "blocked"].includes(a.status) && this.lined.has(a.address);
-    if (status) this.lined.add(a.address);
+    if (this.rowSays(k, a.status)) this.lined.add(a.address); // Where it is, till its name is known, isn't words it comes back to.
     const under = lead ? this.holding(t, room) : null;
     // Whether it's pinned shows at rest, and pinning it comes under the pointer in the same spot.
     const pin = () =>
