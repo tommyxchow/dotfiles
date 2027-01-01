@@ -194,6 +194,7 @@ const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and 
   LONGEST = 30, // Letters one says at most.
   GAP_MS = 5000, // With no tick for this long, Herdr was minimized or the computer asleep.
   LOOKS_MS = 20_000,
+  LOST_TICKS = 9, // Two seconds and a bit, past LOST_MS.
   LATE_MS = 10 * 60_000,
   SETTLES_MS = 2500; // After the window is back, or after the last one.
 // A few of an agent's own words: all of its line in the list where that's short, or else its first sentence, or as many whole words as fit.
@@ -365,7 +366,8 @@ export class HillsStrip {
     this.under = null;
     this.nth = 0; // Which ones they are.
     this.isIn = true;
-    this.cameInAt = 0; // When that last changed.
+    this.cameInAt = 0; // When that last changed,
+    this.missed = 0; // and how many ticks in a row found them not there yet.
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
     this.bubble = null; // { key, who, says, isBrief, at, up, isRead }, the last while the pointer is on it
@@ -479,6 +481,10 @@ export class HillsStrip {
   // With nobody at work nothing draws the sidebar for hours, so while an hour turns the hills for the next step of its light are made here, and the
   // sidebar is drawn once they are: every minute or so, never in between, and not while you type or scroll.
   lights(cx, now) {
+    if (this.how && this.isLost()) {
+      if (this.shown || scene(this.scenes, { ...this.how, now: this.litAt, isBare: true }, cx, redraw)) redraw(cx);
+      return;
+    }
     if (!this.how || now - this.lookedAt < LOOKS_MS || now - this.scrolled < SETTLES_MS) return;
     if (isTyping() && now - this.litAt < LATE_MS) return; // Words can lie in a box all day.
     this.lookedAt = now;
@@ -489,6 +495,16 @@ export class HillsStrip {
         asksFor("the light on the hills", cx);
     };
     if (scene(this.scenes, { ...this.how, now }, cx, goesOn)) goesOn(cx);
+  }
+  // Whether the hills should have been there, or all the way in, by now. Their timers go with the view they came from, as at a start, and with nothing else
+  // going on no draw came either: at night the room stood black for 20 seconds and more. A draw does the rest (`set`).
+  isLost() {
+    if (this.shown && this.isIn && !this.under) this.missed = 0;
+    else if (++this.missed > LOST_TICKS) {
+      this.missed = 0;
+      return true;
+    }
+    return false;
   }
   // Has one of them walk or do its trick when it's time, and whoever is on the way go on. A step draws them and nothing else, but for what can be pointed at
   // while the pointer is there, and the sidebar once as a walk ends.

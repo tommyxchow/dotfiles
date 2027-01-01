@@ -1285,3 +1285,25 @@ test("with no hills to show till they're made they take few turns, and with some
   const bare = turns(500);
   assert.ok(bare > 0 && bare * 3 <= later, `${bare} and ${later}`);
 });
+
+test("the hills are there soon after a start with nothing else going on, whichever of their timers went with its view", (t) => {
+  let now = NOON;
+  t.mock.method(Date, "now", () => now);
+  for (const lost of [0, 1, 2, 3, 4]) {
+    const one = standing([]);
+    one.strip.leave();
+    one.strip.scenes.clear();
+    // From here on it's drawn only when something asks for it, as a sidebar in which nothing happens is.
+    let wants = false;
+    one.cx.notify = () => (wants = true);
+    one.draw();
+    for (let i = 0; i < 24; i++) {
+      if (i === lost) one.lose();
+      one.strip.tick(one.cx, { log: [], scrolled: 0 }, (now += 250));
+      one.fire();
+      if (wants) one.draw();
+      wants = false;
+    }
+    assert.ok(one.strip.shown && one.strip.isIn && !one.strip.under, `lost after ${lost}`);
+  }
+});
