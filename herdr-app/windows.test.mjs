@@ -1,7 +1,8 @@
 // Tests for windows.mjs and fresh-home.mjs, with no window. Run: node --test herdr-app/windows.test.mjs
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -246,6 +247,43 @@ test("a file that can't be read just then isn't taken for an empty one", () => {
   assert.equal(lent.turns().length, 1);
   assert.equal(existsSync(join(at, "lock")), false);
 });
+
+for (const trouble of ["write", "rename", "takeover"])
+  test(`a failed queue save leaves the last queue and removes only its scratch file: ${trouble}`, (t) => {
+    const { at, comes } = pc();
+    comes("a")();
+    const file = join(at, "lent.json"),
+      lock = join(at, "lock"),
+      saved = readFileSync(file);
+    writeFileSync(`${file}.other`, "someone else's");
+    const write = fs.writeFileSync;
+    if (trouble === "takeover") {
+      const mkdir = fs.mkdirSync;
+      t.mock.method(fs, "mkdirSync", (...args) => {
+        if (args[0] === lock && existsSync(lock)) throw Error("lost the lock");
+        return mkdir(...args);
+      });
+    }
+    t.mock.method(fs, trouble === "write" ? "writeFileSync" : "renameSync", (...args) => {
+      if (trouble === "write") write(args[0], "partial");
+      if (trouble === "takeover") utimesSync(lock, 1, 1);
+      throw Object.assign(Error("save failed"), { code: trouble === "write" ? "ENOSPC" : "EBUSY" });
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.throws(comes("b"), /save failed|lost the lock/);
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual(readFileSync(file), saved);
+    assert.equal(existsSync(lock), trouble === "takeover");
+    assert.equal(readFileSync(`${file}.other`, "utf8"), "someone else's");
+    assert.deepEqual(
+      readdirSync(at).filter((name) => name.startsWith("lent.json.")),
+      ["lent.json.other"],
+    );
+  });
 
 test("a call that's done leaves its session the window that's open, and gives back one that isn't", () => {
   const lent = lending({ at: tempFolder("windows") }),

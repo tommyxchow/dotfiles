@@ -9,7 +9,18 @@
 // Whoever came first goes first. One that nobody used for two minutes closes by itself (try-safe/idle.mjs). TRY_WHY says why a check needs
 // a third. TRY_HOLDER is the process id of a program that opens and closes its window more than once, which keeps its turn while it runs.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  appendFileSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, uptime } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,11 +150,24 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
           }
         });
         const said = act(all),
-          made = `${file}.${process.pid}`;
-        writeFileSync(made, JSON.stringify(all));
-        if (!still()) continue; // Stopped in here for so long that another took over.
-        patiently(() => renameSync(made, file));
-        return said;
+          made = `${file}.${randomUUID()}`,
+          fd = openSync(made, "wx");
+        let saved = false;
+        try {
+          try {
+            writeFileSync(fd, JSON.stringify(all));
+          } finally {
+            closeSync(fd);
+          }
+          saved = patiently(() => {
+            if (!still()) return false;
+            renameSync(made, file);
+            return true;
+          });
+          if (saved) return said;
+        } finally {
+          if (!saved) patiently(() => rmSync(made, { force: true }));
+        }
       } finally {
         if (still()) rmSync(lock, { recursive: true, force: true });
       }
