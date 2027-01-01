@@ -25,6 +25,7 @@ split() {
   local part all=
   for part in 1/3 2/3 3/3; do
     out=$(bash "$run" "$1" "$part") || fail "$2: part $part passes"
+    part_output[${part%/*}]=$out
     all="$all$(ran)"$'\n'
   done
   [ "$(grep . <<<"$all" | sort)" = "$(tr ' ' '\n' <<<"${3:-$every}")" ] || { out=$all; fail "$2: every suite runs in exactly one part"; }
@@ -164,8 +165,8 @@ out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part n
 # One slow suite, and one half as slow, have a part each, and the rest share the third.
 printf '60 0 six.test.sh\n30 70 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
 split shell "with the seconds each takes known"
-out=$(bash "$run" shell 1/3); [ "$(ran)" = six.test.sh ] || fail "the slowest suite is alone in the first part"
-out=$(bash "$run" shell 2/3); [ "$(ran)" = a/two.test.sh ] || fail "and the next slowest in the second"
+out=${part_output[1]}; [ "$(ran)" = six.test.sh ] || fail "the slowest suite is alone in the first part"
+out=${part_output[2]}; [ "$(ran)" = a/two.test.sh ] || fail "and the next slowest in the second"
 out=$(RUNNER_OS=Linux bash "$run" shell 1/3); [ "$(ran)" = a/two.test.sh ] || fail "on Linux by what they take there"
 unset TEST_SECONDS
 
