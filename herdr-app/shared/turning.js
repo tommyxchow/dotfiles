@@ -23,3 +23,34 @@ export function turning({ file, size, far = 0, wide, tall, color, ms, turned = 0
         .when(turns, (el) => el.spin(ms)),
     );
 }
+
+// Hundreds of them at once, as fireworks are, where each call at each draw counts: `gathered` works out all it can once, for whoever keeps that, and `allTurning`
+// draws them, with each color said once, by the box around those that have it, so
+// where two colors overlap, either can be on top. Each is as above, with its own `left` and `bottom`.
+export function gathered(all) {
+  const colors = new Map();
+  for (const { file, size, far = 0, wide, tall, color, ms, turned = 0, left, bottom } of all) {
+    const around = turned * 2 * Math.PI,
+      x = (wide - size) / 2 - far * Math.sin(around),
+      y = (tall - size) / 2 + far * Math.cos(around);
+    if (!colors.has(color)) colors.set(color, []);
+    colors.get(color).push({ path: `mods/tc-side/${file}`, size, wide, tall, ms, left, bottom, x, y });
+  }
+  return [...colors];
+}
+export const allTurning = (colors) =>
+  colors.map(([color, its]) => {
+    const box = div().absolute().inset_0().text_color(color);
+    for (const { path, size, wide, tall, ms, left, bottom, x, y } of its)
+      box.child(
+        div()
+          .absolute()
+          .left(left)
+          .bottom(bottom)
+          .w(wide)
+          .h(tall)
+          .overflow_hidden()
+          .child(svg(path).absolute().left(x).top(y).size(size).spin(ms)),
+      );
+    return box;
+  });

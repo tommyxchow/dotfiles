@@ -6,7 +6,8 @@ import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
 const { FIRE, fireWheels, fireworks, fireworksAt, onShow } = await import("./fireworks.js"),
   { landOn } = await import("./holidays.js"),
   { sceneOf } = await loadMod("tc-side/hills-scene.js"),
-  { firesOn } = await loadMod("tc-docs/home-fires.js");
+  { firesOn } = await loadMod("tc-docs/home-fires.js"),
+  { allTurning, gathered, turning } = await loadMod("../shared/turning.js");
 const at = (...date) => new Date(...date).getTime(),
   DARK = { ...theme, background: "#100f0f", foreground: "#e6e4d9" },
   LIGHT = { ...theme, background: "#ffffff", foreground: "#111111" };
@@ -80,4 +81,25 @@ test("each block is on a wheel there is", () => {
     assert.ok(all.every(({ turned }) => turned >= 0 && turned < 1));
     assert.ok(all.every(({ wheel }) => fireWheels.includes(wheel)));
   }
+});
+
+test("drawn all at once, each block is where it would be by itself, as large, as fast and in its color", () => {
+  const blocks = hills(at(2026, 11, 31, 22)).map((one) => ({ ...one, ...FIRE, file: `turns-${one.wheel}.svg` })),
+    isBlock = (n) => style(n, "overflow_hidden") !== undefined,
+    said = (block, color) => {
+      const [wheel] = findAll(block, (n) => n !== block && style(n, "left") !== undefined);
+      const of = (n, names) => names.map((name) => style(n, name));
+      return JSON.stringify([
+        color,
+        of(block, ["left", "bottom", "w", "h"]),
+        wheel.arg,
+        of(wheel, ["left", "top", "size", "spin"]),
+      ]);
+    },
+    alone = blocks.map((one) => said(turning(one).left(one.left).bottom(one.bottom), one.color)),
+    together = allTurning(gathered(blocks)).flatMap((box) =>
+      findAll(box, isBlock).map((n) => said(n, style(box, "text_color"))),
+    );
+  assert.ok(alone.length > 100);
+  assert.deepEqual(together.sort(), alone.sort());
 });

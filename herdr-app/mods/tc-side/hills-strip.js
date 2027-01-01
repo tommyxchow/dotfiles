@@ -20,7 +20,9 @@ import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
+import { FIRE, fireFile } from "./shared/fireworks.js";
 import { landOn } from "./shared/holidays.js";
+import { allTurning, gathered } from "./shared/turning.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { told } from "./shared/tell.js";
@@ -145,7 +147,7 @@ const onDark = (t) => ({
   wrong: mix(t.wrong, "#ffffff", 0.25),
 });
 
-// All that turns there, clear of what's `over` it, as { slots, text }, with where it is as text to compare. Kept for each scene while nothing that it
+// All that turns there, clear of what's `over` it, as { slots, text }, with where it is as text to compare, and its `fires` and `others` as they're drawn. Kept for each scene while nothing that it
 // comes from changes: each draw of the sidebar asked twice, which took 4 of its 36 ms on a full computer (2026-12-31).
 const turning = new WeakMap();
 function turnsIn(its, wide, over) {
@@ -154,7 +156,17 @@ function turnsIn(its, wide, over) {
   if (was?.wide === wide && was.by === by) return was;
   const all = was?.wide === wide ? was.all : placed(its, wide),
     slots = clearOf(all, over),
-    now = { wide, by, all, slots, text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join() };
+    isFire = ({ wheel }) => wheel.startsWith("fire-"),
+    fires = gathered(slots.filter(isFire).map((one) => ({ ...one, ...FIRE, file: fireFile(one.wheel) }))),
+    now = {
+      wide,
+      by,
+      all,
+      slots,
+      fires,
+      others: slots.filter((one) => !isFire(one)),
+      text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join(),
+    };
   turning.set(its, now);
   return now;
 }
@@ -854,7 +866,7 @@ export class HillsStrip {
                   turns,
                 )
               : []
-            : turnsIn(its, wide, over).slots.map(one),
+            : [...turnsIn(its, wide, over).others.map(one), ...allTurning(turnsIn(its, wide, over).fires)],
         ),
     );
   }
