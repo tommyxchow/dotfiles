@@ -116,7 +116,7 @@ test("faster or slower is said against the stretch before, and only with enough 
   const span = week({ ships: ships(only(2, [30, 40, 90]), { shipped: [0, 1, 3, 0, 0, 0, 0] }) });
   assert.equal(fasterOn(span, 0), "Nothing shipped.");
   assert.equal(fasterOn(span, 1), "1 shipped, with no known start.");
-  assert.equal(fasterOn(span, 2), "3 shipped, half of them within 40m. The slowest took 1h 30m.");
+  assert.equal(fasterOn(span, 2), "3 shipped, half of them within 40m, where the line is. The slowest took 1h 30m.");
 });
 
 test("the longest step is named with what it takes, and the one that changed the most", () => {

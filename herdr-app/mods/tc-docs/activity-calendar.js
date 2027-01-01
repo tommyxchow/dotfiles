@@ -23,6 +23,7 @@ import { job } from "./shared/stalls.js";
 import { boxes } from "./shared/shapes.js";
 import { fitting, lengthsOf } from "./shared/short-title.js";
 import { tipOn } from "./shared/tip.js";
+import { docsOn } from "./shared/today.js";
 import { Waits } from "./shared/waits.js";
 import { shownStatus } from "./shared/waiting.js";
 import { capital } from "./shared/decision.js";
@@ -252,6 +253,7 @@ export class Calendar {
       ours = (list) => this.page.ours(list),
       { told, at, end, crew, from } = now,
       came = this.month.days(), // So a day says the same in both.
+      read = ours(log.entries.filter(({ kind }) => kind === "read")),
       began = dayOf(log.entries.reduce((first, { at }) => Math.min(first, at), at)),
       { days } = weekOf({
         closes: ours(log.closes),
@@ -272,6 +274,7 @@ export class Calendar {
         ...came.get(day.day),
         ...day,
         made: madeOn(day.start)?.made.length ?? 0,
+        docs: docsOn(read, day.start).length,
       })),
     });
   }

@@ -1,7 +1,7 @@
 // What Activity's week says, worked out from the log and drawn by activity-calendar.js. No Herdr imports of its own, so Node can test it.
 
 import { dayOf } from "./shared/activity.js";
-import { longDay } from "./shared/format.js";
+import { count, longDay } from "./shared/format.js";
 import { hoursIn, inDay, linesOf, spansOf } from "./shared/spans.js";
 import { liveAt, pickedOf, shippedAs } from "./shared/stories.js";
 
@@ -129,12 +129,13 @@ export function stripOf({ start, busy }, now) {
   return pieces;
 }
 // What a day came to, in a few quiet words.
-export const countsOf = ({ shipped, wrong, decided = undefined, made = 0 }) =>
+export const countsOf = ({ shipped, wrong, decided = undefined, made = 0, docs = 0 }) =>
   [
     shipped && `${shipped} shipped`,
     wrong && `${wrong} went wrong`,
     decided && `you decided ${decided}`,
     made && `${made} decided for you`,
+    docs && count(docs, "new doc"),
   ]
     .filter(Boolean)
     .join(", ");

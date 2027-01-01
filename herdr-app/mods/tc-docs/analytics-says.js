@@ -194,7 +194,7 @@ export function fasterOn({ ships }, i) {
   if (many === 1) return `${has}, in ${mins(list[0])}.`;
   if (list.length === 1) return `${has}, one of them with a known start, in ${mins(list[0])}.`;
   const half = list.length < many ? `half of the ${thousands(list.length)} with a known start` : "half of them";
-  return `${has}, ${half} within ${mins(middleOf(list))}. The slowest took ${mins(Math.max(...list))}.`;
+  return `${has}, ${half} within ${mins(middleOf(list))}, where the line is. The slowest took ${mins(Math.max(...list))}.`;
 }
 
 // ---- what takes the longest
