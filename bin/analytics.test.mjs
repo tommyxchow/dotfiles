@@ -750,3 +750,38 @@ test("waits are counted from the day the notes began, also once there is one", (
     one = { address: "t", name: "t", from: on(1, 9), to: on(1, 10) };
   assert.equal(spanOf(7, { now: NOW, notes: { machine, stood: [one] } }).waits.since, on(40));
 });
+
+test("the kinds of work are held against the week before, and wait while either usage or reviews are still being read", () => {
+  const days = { 1: { w: [6, 4] }, 8: { w: [8, 2] }, 20: { w: [1, 0] } },
+    sessions = { w: { name: "w", worker: true } },
+    workWith = ({ unread = [], from = {}, notes = {}, many = 7 } = {}) =>
+      spanOf(many, {
+        now: NOW,
+        usage: {
+          ...usageOf(days, { sessions, ...from }),
+          reviews: { days: { [dayOf(on(1))]: { w: 3 * UNITS_PER_DOLLAR } }, left: 0, unread },
+        },
+        notes,
+      }).work;
+  const limits = [{ id: "7d", window: "7d", used: 59, resets: on(-3), at: on(0, 14) }];
+  assert.deepEqual(workWith({ notes: { limits } }), {
+    rows: [
+      { id: "workers", share: 0.6, was: 0.8 },
+      { id: "reviews", share: 0.3, was: 0 },
+      { id: "helpers", share: 0.1, was: 0.2 },
+    ],
+    days: 1,
+    plan: { used: 59, from: on(4) },
+  });
+  assert.equal(workWith({ notes: { limits }, many: 28 }).plan, null, "the plan has a week and no month");
+  const unread = [{ at: on(1), left: 10, isNew: true }];
+  assert.deepEqual(workWith({ unread }), { waits: "reading" }, "one small file can be most of the reviews");
+  assert.ok(workWith({ unread: [{ at: on(1), left: 10, isNew: false }] }).rows, "one that only grew is counted so far");
+  assert.deepEqual(workWith({ from: { whole: on(2) } }), { waits: "reading" });
+  const older = workWith({ unread: [{ at: on(9), left: 10, isNew: true }] });
+  assert.deepEqual(
+    older.rows.map(({ was }) => was),
+    [null, null, null],
+    "with the week before not read yet there's only this one",
+  );
+});
