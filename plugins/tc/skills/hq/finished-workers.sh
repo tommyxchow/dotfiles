@@ -24,6 +24,7 @@
 #          noted in ~/.local/state/hq/joined that it took its last commit
 #   keep   its close is unread, a PR of its is open, Needs you names it, its
 #          close asks something or leaves a still-running server up to try,
+#          it last showed a version of a quick change, its full close still to come,
 #          or its board line says a message is queued, or that it is a
 #          repo's standing edit worker
 #   pause  would be end but for an open PR: its close is read, its board
@@ -297,6 +298,18 @@ close_leaves_running() {
     for t in $server_list; do names_it "$text" "$t" && return 0; done
     said=$(node "$here/still-running.mjs" <"$file" 2>/dev/null)
     [ "${said%$cr}" = nothing ] || return 0
+  done
+  return 1
+}
+# Whether the last thing this worker closed with is a version to look at, which
+# it stays up for: its full close takes that file's place.
+shows_version() {
+  local file text
+  for file in "$closes/reports/$name-$address.md" "$close"; do
+    [ -f "$file" ] || continue
+    slurp "$file"
+    [[ $text =~ ^[*_\ ]*(First|Next)\ version\ is\ live ]]
+    return
   done
   return 1
 }
@@ -1255,6 +1268,8 @@ EOF
     quiet=until hint=keep why="Needs you on the board still names it"
   elif close_still_asks; then
     quiet=0 hint=keep why="its close asks you something"
+  elif shows_version; then
+    hint=keep why="it showed a version and waits for your next words"
   elif [ "${servers:-0}" != 0 ] && leaves_running; then
     quiet=0 hint=keep why="its close leaves a server up for you to try"
   elif [ "${sharers:-0}" != 0 ] && waits_on_me; then

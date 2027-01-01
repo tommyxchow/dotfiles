@@ -102,10 +102,19 @@ close told "CI passed."
 server t914 t913 "$tmp/wt/told"
 mkdir -p "$state/closes/reports"
 printf 'The new page is up in t914.\n\nChecks: all ran.\n' >"$state/closes/reports/told-t913.md"
+# One that showed a version waits for Tommy's next words, also after a later note, and its full close ends that.
+worktree version;   worker t961 version  "$tmp/wt/version"   claude-code done
+close version "First version is live: the cards are closer."
+worktree tuned;     worker t962 tuned    "$tmp/wt/tuned"     claude-code done
+close tuned "CI passed."
+printf '**Next version is live**, with your gap.\n' >"$state/closes/reports/tuned-t962.md"
+worktree settled;   worker t963 settled  "$tmp/wt/settled"   claude-code done
+close settled "CI passed."
+printf 'The cards are closer. First version is live since 3pm.\n\nChecks: all ran.\n' >"$state/closes/reports/settled-t963.md"
 # Another upload, straight from its agent (pid 1929) and in another folder.
 worktree upload-own; worker t929 upload-own "$tmp/wt/upload-own" claude-code done
 close upload-own "The upload is still running, and takes about an hour."
-kept="$kept t929"
+kept="$kept t929 t961 t962" gone="$gone t963"
 # And one that says only that CI does, with a server nobody mentions.
 worktree ci-words;  worker t915 ci-words "$tmp/wt/ci-words"  claude-code done
 close ci-words "Pushed, and CI is still running. Nothing else is left running."
@@ -259,6 +268,9 @@ expect keep  upload     "a close that says something is still running keeps it"
 expect keep  upload-own "whatever program it is, and wherever"
 expect keep  lan        "so does one that gives an address on the network"
 expect keep  told       "so does the full close before a note, naming the terminal"
+expect keep  version    "a first version stays up for Tommy's next words"
+expect keep  tuned      "so does one whose CI note came after it"
+expect end   settled    "and its full close ends that"
 expect end   ci-words   "one that says only CI still runs doesn't"
 expect end   cmd-words  "nor does a command or a hyphenated word that holds one of the words"
 expect end   review-words "nor one that says a review still runs"

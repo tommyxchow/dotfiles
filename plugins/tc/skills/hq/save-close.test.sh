@@ -213,6 +213,12 @@ expect "and the full close takes their place, whatever still runs" nav-flicker "
 [ "$(cat "$HOME/.local/state/hq/closes-archive"/nav-flicker-*_earlier.md 2>/dev/null)" = "$top"$'\n\nThe review still runs.\n\n## After that\n\nSo does CI.' ] && pass "with a copy of them in the archive" || fail "the replaced notes weren't kept"
 reset; waits 2; stop "The review still runs."; waits 0; stop "$no_checks"
 expect "a message with no Checks: line after it leaves both, with no mark" nav-flicker $'The review still runs.\n\n## After that\n\n'"$no_checks"
+# A quick change is shown while its CI still runs, so that message is news at once.
+for version in "First version is live: the cards are closer." "**Next version is live**, with your gap."; do
+  reset; waits 1; stop "$version"
+  expect "a version to look at is never held back for background work" nav-flicker "$version"
+  [ "$(cat "$closes/reports/nav-flicker-t2.md" 2>/dev/null)" = "$version" ] && pass "and is kept beside a later note" || fail "no copy of the version was kept"
+done
 reset; waits 1; stop "The review still runs."; ended "$rate_limit"; stop "$close_plain"
 expect "a stop in between doesn't bring the note back" nav-flicker "$close_plain"
 reset; waits 1; stop "$close_plain"; stop "CI still runs."

@@ -110,8 +110,9 @@ file="$dir/closes/$name.md"
 # finished-workers.sh reads this one beside a later note, and files it as the
 # report of a ticket with no doc. The address keeps a
 # later worker of the same name from getting it. Losing the copy loses no close.
+# The first or next version of a quick change is news like a full close, or HQ would hear of it only once CI ends.
 full="" note=""
-if grep -qiE '^[*_ ]*checks:' "$tmp"; then
+if grep -qiE '^[*_ ]*checks:' "$tmp" || head -n 1 "$tmp" | grep -qE '^[*_ ]*(First|Next) version is live'; then
   full=1
   mkdir -p "$dir/closes/reports" && cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"
 fi

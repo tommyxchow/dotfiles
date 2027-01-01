@@ -58,7 +58,7 @@ A Stop hook for Claude and the plugins in `opencode.md` for OpenCode save each w
 2. **Move it and end the worker** in one command: `mv ~/.local/state/hq/closes/<name>.md ~/.local/state/hq/closes/seen/ && sed -n '1p;<that number plus one>,$p' ~/.local/state/hq/closes/seen/<name>.md && bash <this skill's folder>/finished-workers.sh --apply`. The `sed` shows its first line, which when changed means to read it all again, and what the worker added since, like a red CI run, so relay that too. `--apply` ends each worker whose job is over and prints why it kept any other; `finishing.md` covers those. Leave the move out when you can't relay the close in this same turn.
 3. **Edit the board once**, for the result and for each worker that ended.
 
-**A close that opens with `First version is live` or `Next version is live` isn't the end.** Send me its line and picture at once, and put `standing` on its board line before `--apply`, which keeps it up for my next words. Once I'm done tuning, take the word off and tell it so.
+**A close that opens with `First version is live` or `Next version is live` isn't the end.** Send me its line and picture at once, and `--apply` keeps it up for my next words. Once I'm done tuning, tell it so, and its full close ends it.
 
 Then tell me what happened, laid out as Messages to me in `SKILL.md` says.
 
