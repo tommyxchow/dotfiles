@@ -219,6 +219,8 @@ import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { askPage } from "./ask-page.js";
 import { SHOW, madeOn } from "./shared/made-for-you.js";
+import { sameQuestion } from "./shared/answer-text.js";
+import { decisionFrom, pieceWith } from "./shared/decided-place.js";
 import { STAGES, stageSays } from "./shared/stages.js";
 import { hear, holdStill, news, saveKept, tell, told, toldKept } from "./shared/tell.js";
 import {
@@ -1012,6 +1014,8 @@ export default class Docs extends View {
       this.activity = new ActivityPage(cx);
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
       this.activity.handBack = () => this.handle.focus();
+      this.activity.toDecided = (one) => this.toDecided(one, true);
+      this.activity.toMade = (one) => this.toMade(one);
       this.analytics = new AnalyticsPage();
       this.todayPage = new TodayPage();
       this.todayFront = new TodayFront();
@@ -2277,8 +2281,15 @@ export default class Docs extends View {
     // A page that moved goes on from the line it was at, once the doc is drawn.
     if (want.place && want.place.hash === this.doc()?.hash)
       this.held = { ...want.place, down: null, moved: false, anchor: null, until: Date.now() + HOLD };
-    if (want.question || want.line)
-      this.arriving = { question: want.question, line: want.line, until: Date.now() + HANDOFF_MS };
+    // One of the lists of what was decided can ask for a question its doc no longer has.
+    const isGone =
+        Boolean(doc && want.question) &&
+        !questionsIn(doc).some((q) => q.id === want.question || q.key === want.question),
+      told = isGone ? this.answeredIn(doc.path, want.question) : null,
+      at = isGone ? this.decidedAt(doc, told ?? { id: want.question }) : null;
+    if (told && !at) this.toDecided(told)?.go(cx);
+    else if (want.question || want.line)
+      this.arriving = { ...(at ?? { question: want.question, line: want.line }), until: Date.now() + HANDOFF_MS };
     this.glance = null; // One that couldn't tell its tab took this too, on screen or not.
     cx.notify();
   }
@@ -2379,6 +2390,58 @@ export default class Docs extends View {
     // Picked from the list under its tab, each has its own place, as with the arrows. From outside, a picture it shares comes first.
     if (asked) this.jump(doc, asked.at, cx, own ? startsIn(doc)[all.indexOf(asked)] : startOf(doc, asked));
     else this.toSection(doc, `#${question}`, cx);
+  }
+
+  // The way to where something decided is told whole, as { isDoc, go }: its doc at that question, or its entry in Activity where the doc no longer says it.
+  // Null with neither. `one` is as decisionFrom gives it. With `isThere` you're at that entry already, so its doc opens either way.
+  toDecided(one, isThere = false) {
+    const doc = one.path && this.docs?.find(({ path }) => path === slash(one.path));
+    if (!doc && !one.entry) return null;
+    return {
+      isDoc: Boolean(doc),
+      go: (cx) => {
+        const at = doc ? this.decidedAt(doc, one) : null;
+        if (doc && (at || isThere || !one.entry)) {
+          this.turn(1, doc.key, cx);
+          this.arriving = at && { ...at, until: Date.now() + HANDOFF_MS };
+        } else {
+          this.show(ACTIVITY, cx);
+          this.activity.ask(`decided/${one.entry}`, null, cx);
+        }
+        cx.notify();
+      },
+    };
+  }
+  // The same for what was decided for you (made-for-you.js), which has no entry yet. With no doc it's in the Inbox, with its choices.
+  toMade({ board, gone, inDoc, title, path, id }) {
+    return (
+      this.toDecided({ path, id, title: inDoc ?? title }) ??
+      (board && !gone ? { isDoc: false, go: () => tell(SHOW, { question: board, at: Date.now() }) } : null)
+    );
+  }
+  // What takes you to it in its doc, as `arriving` has it, or null where the doc doesn't say it any more.
+  decidedAt(doc, { id, key = "", title = "", pick = "" }) {
+    const asked = questionsIn(doc).find(
+      (q) => (key && q.key === key) || (q.id === id && (!title || sameQuestion(q.title, title))),
+    );
+    if (asked) return { question: asked.key };
+    const at = pieceWith(doc.blocks, { id, title, pick });
+    return at === -1 ? null : { line: pieceLines({ blocks: doc.blocks, body: doc.body, above: linesAbove(doc) })[at] };
+  }
+  decidedIn(id, asked) {
+    const entry = this.activity.log.entries.find((one) => one.id === id);
+    return entry ? decisionFrom(entry, asked) : { entry: id };
+  }
+  // The newest answer in the log to a question of a doc, for one the doc itself doesn't have any more.
+  answeredIn(path, question) {
+    for (const entry of this.activity.log.entries) {
+      const one =
+          entry.kind === "decided" &&
+          entry.answers?.find(({ id, key }) => question && (id === question || key === question)),
+        told = one && decisionFrom(entry, one.title);
+      if (told?.path && slash(told.path) === path) return told;
+    }
+    return null;
   }
 
   // The doc at a path, written whole or from any folder down. A short one that fits several, like `plan.md`, is none
@@ -11089,10 +11152,11 @@ export default class Docs extends View {
         this.activity.showKind("decided", cx);
       },
       // In the Inbox, with its choices open, or in its doc where HQ's list doesn't have it.
-      change: ({ board, gone, path, id }, cx) => {
-        if (board && !gone) tell(SHOW, { question: board, at: Date.now() });
-        else if (path) this.openLink(`${path}#${id}`, doc)(cx);
+      change: (one, cx) => {
+        if (one.board && !one.gone) tell(SHOW, { question: one.board, at: Date.now() });
+        else this.toMade(one)?.go(cx);
       },
+      whole: (one) => (one.entry ? this.toDecided(this.decidedIn(one.entry, one.asks)) : this.toMade(one)),
       roadmap: isToday(doc) && this.doc(ROADMAP) ? "../roadmap/plan.md" : null,
     });
     return v_flex()

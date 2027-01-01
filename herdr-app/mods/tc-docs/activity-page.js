@@ -74,6 +74,7 @@ import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
 import { Waits } from "./shared/waits.js";
 import { saysIn } from "./shared/link-says.js";
 import { madeOn } from "./shared/made-for-you.js";
+import { decisionFrom } from "./shared/decided-place.js";
 import { foldedSmall, isSmall, smallSays } from "./shared/small.js";
 import { divided, isNews, lineDay, look, newestOf, since } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
@@ -328,6 +329,8 @@ export class ActivityPage {
     this.turn = 0;
     this.finding = false;
     this.handBack = undefined; // The page's own, for the keyboard to go to.
+    // And the way from a decision to where it's told whole, and from one made for you (main.js).
+    this.toDecided = this.toMade = (_one) => null;
     // Only the rows near the view are drawn. How tall each came out, and as what; the place the page was sent to; and
     // where each row stood in the last draw.
     this.pieces = Object.assign(new Pieces(), { ahead: AHEAD, most: MEASURED });
@@ -1078,15 +1081,15 @@ export class ActivityPage {
     // blocks, counted from its end so a new entry leaves the full ones as they are.
     const isNone = !searching && !rows.length && this.log.entries.length > 0 && !this.coming(),
       // Those have no entry of their own until you change one.
-      forYou = kind === "decided" && !searching && !this.isMissing() ? (madeOn(starts)?.made.length ?? 0) : 0,
+      forYou = kind === "decided" && !searching && !this.isMissing() ? (madeOn(starts)?.made ?? []) : [],
       made =
-        forYou > 0 &&
-        `${isNone ? count(forYou, "was", "were") : count(forYou, "more was", "more were")} decided for you. The Inbox has them under Decided.`,
+        forYou.length > 0 &&
+        `${isNone ? count(forYou.length, "was", "were") : count(forYou.length, "more was", "more were")} decided for you`,
       none = isNone && !made && this.noneSays(kind);
     const parts = [
       { key: "head" },
       ...(none ? [{ key: `none-${none}`, none }] : []),
-      ...(made ? [{ key: `made-${made}`, made }] : []),
+      ...(made ? [{ key: `made-${made}-${forYou.map(({ key }) => key).join()}`, made, forYou }] : []),
       ...rows.map((part, i) => (part.row ? { ...part, last: !part.lined || !rows[i + 1]?.lined } : part)),
       { key: "foot" },
     ];
@@ -1384,7 +1387,7 @@ export class ActivityPage {
               : part.day
                 ? this.day(t, part, column)
                 : part.made
-                  ? this.none(t, part.made, cx).pb(12)
+                  ? this.forYou(t, part, layout, cx)
                   : part.none
                     ? this.none(t, part.none, cx)
                     : part.since
@@ -1692,6 +1695,57 @@ export class ActivityPage {
         el.child(textButton("activity-again", "Try again", t, () => this.onPage((cx) => this.again(cx)))),
       );
   }
+  // What was decided for you, each with the way to where you can read it or pick another.
+  forYou(t, { made, forYou }, { column }, cx) {
+    return v_flex()
+      .pb(12)
+      .child(this.none(t, made, cx).pb(ROW_PAD))
+      .children(
+        forYou.map((one, i) => {
+          const id = `made-${i}`,
+            to = this.toMade(one),
+            line = to
+              ? lit(t, id, h_flex(), { color: t.hover, press: t.selected })
+                  .cursor_pointer()
+                  .map(tipOn(t, id, to.isDoc ? "Open its doc at this question" : "Open it in the Inbox"))
+                  .on_click(() => this.onPage(to.go))
+              : h_flex().id(id);
+          return line
+            .w(column + 2 * PAD)
+            .ml(-PAD)
+            .px(PAD)
+            .py(ROW_PAD)
+            .gap(GAP)
+            .items_start()
+            .line_height(`${LINE}px`)
+            .child(h_flex().h(LINE).flex_none().items_center().child(kindIcon(t, "decided")))
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(div().text_size(ROW_TEXT).text_color(t.foreground).child(pretty(one.title)))
+                .child(
+                  div()
+                    .text_size(TEXT)
+                    .text_color(t.muted)
+                    .child(pretty(one.says || "Done")),
+                ),
+            )
+            .children(
+              to
+                ? [
+                    h_flex()
+                      .h(LINE)
+                      .flex_none()
+                      .items_center()
+                      .text_color(t.dim)
+                      .child(svg(`mods/tc-docs/${to.isDoc ? "file-text" : "chevron-right"}.svg`).size(ICON)),
+                  ]
+                : [],
+            );
+        }),
+      );
+  }
   // The way on at the end of a day: the one before it, and what that was about or how much of the picked kind it has. Its arrow stands in the
   // icons' column and is the one over the page that goes the same way.
   way(t, { at, says }, { column, tight }, cx) {
@@ -1907,7 +1961,10 @@ export class ActivityPage {
       marks = searched ? markFound(t, searched.spotsOf) : undefined;
     // What the title has, past the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
-    const titlePx = column - text - (tight ? 0 : timePx() + GAP);
+    const toDoc = this.docAt(
+      tale ? (tale.decisions.length === 1 && !tale.entries.length ? tale.decisions[0] : null) : entry,
+    );
+    const titlePx = column - text - (tight ? 0 : timePx() + GAP) - (toDoc ? ICON + GAP : 0);
     // Herdr lays out every box of every row on each frame, so a row has no box that only holds another.
     const title = () =>
       div()
@@ -1977,6 +2034,7 @@ export class ActivityPage {
           ),
       )
       .child(title().flex_1().min_w(0))
+      .children(toDoc ? [this.docOf(t, `${id}-doc`, toDoc)] : [])
       .when(!tight, (el) => el.child(time().w(timePx()).justify_end())); // At the end, so every row starts at the page's edge.
     // An open one's own lines come after these.
     const who = name ? { el: by(), px: whoPx + Math.min(textPx(name, TEXT), nameMax) } : null,
@@ -2071,6 +2129,30 @@ export class ActivityPage {
     return box.bg(t.hover).child(this.motion.eased(details, inside.length ? below(inside) : div().h(0)));
   }
 
+  // The way from something decided to its doc, or null for anything else. `one` is an entry of the log, or a story's decision, which has those it's from.
+  docAt(one) {
+    const entry = one?.entries ? one.entries.find(({ answers, links }) => answers?.length || links?.length) : one;
+    if (entry?.kind !== "decided") return null;
+    const to = this.toDecided(decisionFrom(entry, one.entries ? one.title : null));
+    return to?.isDoc ? to : null;
+  }
+  docOf(t, id, { go }) {
+    return lit(t, id, h_flex(), { press: t.selected })
+      .h(LINE)
+      .px(4)
+      .mx(-4)
+      .flex_none()
+      .items_center()
+      .cursor_pointer()
+      .text_color(t.dim)
+      .hover((s) => s.text_color(t.foreground))
+      .map(tipOn(t, id, "Open its doc"))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.onPage(go);
+      })
+      .child(svg("mods/tc-docs/file-text.svg").size(ICON));
+  }
   // What an open story has under its row.
   tale(t, id, tale, { width, main, gist, first, picture }, layout, docs) {
     const asked = tale.asks.flatMap(({ links }) => links).find(isPicture),

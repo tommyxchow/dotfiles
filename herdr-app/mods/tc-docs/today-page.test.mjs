@@ -1029,6 +1029,43 @@ test("what you decided has those made for you first, each with its Change, and s
   assert.equal(told("tc.side.show")?.question, "b941", "the Inbox opens it");
 });
 
+test("a decided row opens its doc where that says it, else its entry in Activity, and nothing where neither is there", async () => {
+  const at = Date.now(),
+    line = (id, asked) => ({ id, at, kind: "decided", asked, title: "The left" }),
+    answer = (id, title, doc) => ({ id, key: `k${id}`, title, pick: "a", says: "The left", doc }),
+    p = await openFront({
+      ...FRONT,
+      day: { groups: [{ name: "", lines: [line("told", "Which side?"), line("lost", "Which end?")] }], counts: {} },
+    }),
+    { docs } = p,
+    was = docs.docs.find(({ path }) => path.endsWith("nav/plan.md")),
+    said = "**45a, on December 31:** the left side.",
+    doc = {
+      path: was.path,
+      key: was.key,
+      body: `The menu.\n\n${said}`,
+      blocks: ["The menu.", said].map((text) => ({ kind: "text", text })),
+    };
+  docs.docs = docs.docs.map((one) => (one === was ? doc : one));
+  docs.activity.log.entries = [
+    { id: "told", kind: "decided", at, links: [], answers: [answer("45", "Which side?", doc.path)] },
+    { id: "lost", kind: "decided", at, links: [], answers: [answer("46", "Which end?", doc.path)] },
+  ];
+  const went = [],
+    lost = docs.activity.log.entries[1];
+  docs.turn = (_by, key) => went.push(key);
+  docs.activity.ask = (id) => went.push(id);
+  await p.click("front-decided-0");
+  assert.deepEqual([went, docs.arriving?.line > 1], [[doc.key], true], "at its line");
+  docs.arriving = null;
+  await p.click("front-decided-1");
+  assert.deepEqual(went, [doc.key, "decided/lost"]);
+  docs.activity.docAt(lost).go(p.cx);
+  assert.deepEqual(went.at(-1), doc.key, "from that entry in Activity itself the doc opens, at its top");
+  docs.docs = docs.docs.filter((one) => one !== doc);
+  assert.equal(docs.toDecided({ path: doc.path, id: "45" }), null);
+});
+
 test("what was decided while you were away is near the top when you're back, from the evening before too, and low down otherwise", async () => {
   const hour = 3_600_000,
     now = Date.now(),

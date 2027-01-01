@@ -2854,7 +2854,9 @@ test("a day's decisions say how many more were decided for you", async () => {
     { activity } = page.docs,
     now = Date.now();
   host.state.shared["tc.side.made"] = {
-    all: Object.fromEntries([1, 2].map((id) => [id, { id: String(id), title: "Which?", says: "A: this", at: now }])),
+    all: Object.fromEntries(
+      [1, 2].map((id) => [id, { id: String(id), title: "Which?", says: "A: this", board: `b${id}`, at: now }]),
+    ),
     yours: 1,
     day: new Date(now).setHours(0, 0, 0, 0),
   };
@@ -2862,7 +2864,10 @@ test("a day's decisions say how many more were decided for you", async () => {
   const says = () => lines(page).join("\n");
   assert.doesNotMatch(says(), /decided for you/, "not among the day's stories");
   activity.pick("decided");
-  assert.match(says(), /^2 more were decided for you\. The Inbox has them under Decided\.\nWhich menu\?/);
+  assert.match(says(), /^2 more were decided for you\n?.*Which\?A: this.*Which\?A: this.*\nWhich menu\?/s);
+  await page.click("made-1");
+  const { told } = await loadMod("../shared/tell.js");
+  assert.match(told("tc.side.show")?.question, /^b/, "one with no doc opens in the Inbox");
 });
 
 test("a list of one kind opened from elsewhere is on the last day that has any", async () => {

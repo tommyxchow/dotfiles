@@ -6,7 +6,7 @@
 // part of it, and "Read as plain text" in the ⋯ menu bring the parts back (`frontOn` in main.js).
 
 import { h_flex, v_flex } from "gpui-base";
-import { div, image } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { CHART, chartSays, chartTall, dayChart, pin, pinId } from "./day-chart.js";
 import { startButton } from "./home-parts.js";
 import { drawAnimal } from "./shared/animals.js";
@@ -19,6 +19,7 @@ import { capital } from "./shared/decision.js";
 import { clock, count, duration } from "./shared/format.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import {
+  ICON,
   LINE_TALL,
   TEXT,
   isDark,
@@ -257,14 +258,14 @@ export function cardsOf(front) {
   const own = small.filter((one) => all === its && all.includes(one));
   return { cards, small: small.slice(0, Math.max(SMALL, own.length)), own };
 }
-// What you decided, as { asks, says }, without what was decided for you (`made`), which has a part of its own.
+// What you decided, as { asks, says, entry }, without what was decided for you (`made`), which has a part of its own.
 export function decidedOf({ day }, made = []) {
   const known = new Set(made.flatMap(({ title, says }) => [title, says]));
   return (day?.groups ?? [])
     .flatMap(({ lines }) => lines)
     .filter(({ kind, asked, title }) => kind === "decided" && asked && !known.has(asked) && !known.has(title))
     .toSorted((a, b) => b.at - a.at)
-    .map(({ asked, title }) => ({ asks: asked, says: title }));
+    .map(({ asked, title, id }) => ({ asks: asked, says: title, entry: id }));
 }
 // What you'd get instead of a pick that was made for you, as "Or B: one year, or C: for ever".
 const insteadOf = (over = []) => capital(over.map((says) => `or ${says}`).join(", "));
@@ -1114,12 +1115,30 @@ export class TodayFront {
   // ---- what was decided
 
   // One line of it: what was asked at the left, and at the right what it came to, as wide as the second of two cards, which stand over it.
-  settled({ t, room, stacks }, id, first, asks, says) {
-    const wide = Math.floor(stacks ? room * 0.4 : (room - PART) / 2);
-    return row(t, first)
-      .id(id)
-      .child(text(t, asks, typeSize.lead, t.muted).flex_1().min_w(0))
-      .child(h_flex().w(wide).flex_none().items_start().justify_between().gap(8).children(says));
+  // A press opens where it's told whole, which the icon at its end names.
+  settled({ t, room, stacks }, id, first, asks, says, to) {
+    const wide = Math.floor(stacks ? room * 0.4 : (room - PART) / 2),
+      line = row(t, first)
+        .id(id)
+        .child(text(t, asks, typeSize.lead, t.muted).flex_1().min_w(0))
+        .child(h_flex().w(wide).flex_none().items_start().justify_between().gap(8).children(says));
+    if (!to) return line;
+    return line
+      .map(lightsWords(t, id, { x: 8, y: 0 }))
+      .map(tipOn(t, id, to.isDoc ? "Open where it was decided" : "Open it in Activity"))
+      .on_click((_e, cx) => to.go(cx))
+      .child(
+        h_flex()
+          .h(tallAt(typeSize.lead))
+          .flex_none()
+          .items_center()
+          .child(
+            svg(`mods/tc-docs/${to.isDoc ? "file-text" : "chevron-right"}.svg`)
+              .size(ICON)
+              .flex_none()
+              .text_color(t.dim),
+          ),
+      );
   }
   decided(on, all) {
     const { t, front, decisions, activity, room } = on,
@@ -1140,12 +1159,19 @@ export class TodayFront {
       )
       .child(
         v_flex().children(
-          shown.map(({ asks, says }, i) =>
-            this.settled(on, `front-decided-${i}`, !i, asks, [
-              text(t, says || "Done", typeSize.lead)
-                .flex_1()
-                .min_w(0),
-            ]),
+          shown.map((one, i) =>
+            this.settled(
+              on,
+              `front-decided-${i}`,
+              !i,
+              one.asks,
+              [
+                text(t, one.says || "Done", typeSize.lead)
+                  .flex_1()
+                  .min_w(0),
+              ],
+              on.whole(one),
+            ),
           ),
         ),
       );
@@ -1163,29 +1189,30 @@ export class TodayFront {
         v_flex().children(
           all.map((one, i) => {
             const instead = insteadOf(one.over);
-            return this.settled(on, `front-made-${i}`, !i, one.title, [
-              v_flex()
-                .flex_1()
-                .min_w(0)
-                .child(text(t, one.says || "Done", typeSize.lead))
-                .children(instead ? [text(t, instead, typeSize.small, t.muted)] : []),
-              // Off HQ's list since, so only its doc has it.
-              ...(one.gone && !one.path
-                ? []
-                : [
-                    textButton(
-                      `front-change-${i}`,
-                      one.gone ? "Open" : "Change",
-                      t,
-                      (cx) => change(one, cx),
-                      null,
-                      true,
-                    )
-                      .flex_none()
-                      .my(-5)
-                      .mr(-10),
-                  ]),
-            ]);
+            const to = on.whole(one);
+            return this.settled(
+              on,
+              `front-made-${i}`,
+              !i,
+              one.title,
+              [
+                v_flex()
+                  .flex_1()
+                  .min_w(0)
+                  .child(text(t, one.says || "Done", typeSize.lead))
+                  .children(instead ? [text(t, instead, typeSize.small, t.muted)] : []),
+                // Off HQ's list since, only its doc has it.
+                ...(one.gone
+                  ? []
+                  : [
+                      textButton(`front-change-${i}`, "Change", t, (cx) => change(one, cx), null, true)
+                        .flex_none()
+                        .my(-5)
+                        .mr(to ? 0 : -10),
+                    ]),
+              ],
+              to,
+            );
           }),
         ),
       );
