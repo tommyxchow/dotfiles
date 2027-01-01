@@ -95,6 +95,22 @@ test("what broke is on it, and a push that failed its checks, a limit and the ba
   assert.deepEqual(its.wrong, [{ at: 257, says: "Memory ran out and closed the window", id: "w" }]);
 });
 
+test("what broke says so once something of the same story went live after it, and only then", () => {
+  const wrong = (id, hour, title) => ({ id, at: stamp(hour), kind: "wrong", title, by: "printer" }),
+    its = told([
+      wrong("a", 4, "The label printer lost its connection"),
+      { ...ship("s", stamp(5), "Labels print again after a restart", "orders"), by: "printer" },
+      wrong("b", 12, "Labels came out blank"),
+    ]);
+  assert.deepEqual(
+    its.wrong.map(({ id, isOver }) => [id, isOver ?? false]),
+    [
+      ["a", true],
+      ["b", false],
+    ],
+  );
+});
+
 test("you were around from one thing you did to the next, until three quarters of an hour with none", () => {
   const spans = (acts, now) =>
     aroundIn(

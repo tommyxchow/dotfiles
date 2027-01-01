@@ -162,7 +162,7 @@ export function dayChart(
             many.some((counts) => counts[begun]) ? name + Math.ceil(begun * step + (step + wide) / 2) + 2 : 0,
           );
   const marks = [
-      ...wrong.map((one) => ({ ...one, color: t.wrong })),
+      ...wrong.map((one) => ({ ...one, color: one.isOver ? t.muted : t.wrong })),
       ...ahead.map((one) => ({ ...one, color: t.muted, least: nowX === null ? 0 : nowX + 4 })), // What's to come is on its other side.
     ]
       .toSorted((a, b) => a.at - b.at)

@@ -7,7 +7,7 @@
 import { clock, count } from "./format.js";
 import { AWAY_LEAST, STARTS } from "./today-front.js";
 import { isBroken, placesOf, shipSays } from "./day-told.js";
-import { ELSE } from "./stories.js";
+import { ELSE, stillStands } from "./stories.js";
 
 const HOUR = 60,
   DAY = 24 * HOUR;
@@ -23,7 +23,7 @@ export function minutesFrom(midnight, at) {
 
 // `stories` are the log's (stories.js) and `main` the repo most were in, `shipped` the entries Home counts (shipped.js), `acts` when you did something,
 // and `began` midnight. It's { began, lanes, here, wrong }: a lane is { name, its: [[minute, title, id, story]] }, the title "" where nobody wrote words that make sense
-// alone and `story` the one it's part of, which a card can be about, `here` is [[from, to]], and `wrong` is { at, says, id }.
+// alone and `story` the one it's part of, which a card can be about, `here` is [[from, to]], and `wrong` is { at, says, id }, with `isOver` once it's fixed.
 export function hoursTold({ stories, main, shipped, acts, began, now }) {
   const minute = (at) => minutesFrom(began, at),
     isIn = ({ at }) => at >= began && at <= now,
@@ -51,10 +51,15 @@ export function hoursTold({ stories, main, shipped, acts, began, now }) {
       now,
     ).map((span) => span.map(minute)),
     wrong: stories
-      .flatMap(({ entries }) => entries)
-      .filter((one) => isIn(one) && isBroken(one))
-      .sort((a, b) => a.at - b.at)
-      .map(({ at, title, id }) => ({ at: minute(at), says: title.replace(/\.$/, ""), id })),
+      .flatMap(({ entries }) => entries.map((one) => ({ one, isOver: !stillStands(one, entries) })))
+      .filter(({ one }) => isIn(one) && isBroken(one))
+      .sort((a, b) => a.one.at - b.one.at)
+      .map(({ one: { at, title, id }, isOver }) => ({
+        at: minute(at),
+        says: title.replace(/\.$/, ""),
+        id,
+        ...(isOver && { isOver }),
+      })),
   };
 }
 // The fullest first, and everything that fits no other lane last.

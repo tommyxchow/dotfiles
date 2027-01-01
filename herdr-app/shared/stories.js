@@ -398,10 +398,9 @@ const mostOf = (all) => {
 };
 // What went wrong in a story and still stands: nothing of it shipped after, or for a push CI failed (`newest`), which knows what fixes it, no newer
 // one has passed. What shipped after that can be an older push whose CI took longer.
-export function troubleIn({ entries }) {
-  const ship = Math.max(0, ...entries.filter(({ kind }) => kind === "shipped").map(({ at }) => at));
-  return entries.find(({ kind, fixed, newest, at }) => kind === "wrong" && !fixed && (newest || at > ship)) ?? null;
-}
+export const stillStands = ({ kind, fixed, newest, at }, entries) =>
+  kind === "wrong" && !fixed && (newest || !entries.some((one) => one.kind === "shipped" && one.at >= at));
+export const troubleIn = ({ entries }) => entries.find((one) => stillStands(one, entries)) ?? null;
 // Its title says what's true now: what came of what you asked, or what shipped. Your own words for it are in the opened story, and are the title
 // only of a question that was answered, and where the result says nothing without them.
 function told(story) {
