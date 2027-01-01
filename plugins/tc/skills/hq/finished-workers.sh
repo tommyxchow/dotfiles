@@ -1468,7 +1468,7 @@ EOF
   elif [ -z "$finished" ] && board_says_waiting; then
     hint=keep why="its board line says a message waits for its next run"
   elif [ -n "$unseen" ] && [ -n "$unread" ]; then
-    quiet=until hint=keep why="its close is unread: read it, then move it to closes/seen/"
+    quiet=until hint=keep why="its close is unread: run news.mjs"
   elif [ -n "$unseen" ]; then
     hint=check why="no close file, so its result can't be judged"
   elif [ "$stale" = notice ]; then
@@ -1484,7 +1484,7 @@ EOF
   elif [ ! -f "$close" ]; then
     hint=check why="no close file, so its result can't be judged"
   elif [ -n "$unread" ]; then
-    quiet=until hint=keep why="its close is unread: read it, then move it to closes/seen/"
+    quiet=until hint=keep why="its close is unread: run news.mjs"
   elif [ -n "$open" ] && can_pause; then
     hint=pause why="done and waiting on $who with PR $open open, and nothing is uncommitted or unpushed"
   elif [ -n "$open" ]; then
