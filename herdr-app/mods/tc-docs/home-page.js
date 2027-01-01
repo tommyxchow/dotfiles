@@ -1084,7 +1084,7 @@ export class HomePage {
       .find(([one]) => one === now)[1];
     return isStill() ? (el) => el : put;
   }
-  home(t, view, cx) {
+  home(t, view, cx, anchor) {
     const { at } = view,
       comes = this.comes(t, at),
       isBoard = view.askedAs.shown === BOARD || view.askedAs.shown === OTHER,
@@ -1108,6 +1108,19 @@ export class HomePage {
         .flex_none()
         .gap(at.short ? SECTION_SHORT : SECTION)
         .children(parts);
+    // A shorter first draw would clamp either scroll. Bring a saved position back all at once.
+    if (this.headFirst) {
+      this.headFirst = false;
+      if (
+        SECTIONS.main[0] === needs &&
+        !anchor &&
+        !this.scrolls.get(HOME).offset().y &&
+        !this.summaryScroll.offset().y
+      ) {
+        cx.timer.after(0, (cx) => cx.notify());
+        return { main: column(draw([needs]), at.main) };
+      }
+    }
     const main = draw(SECTIONS.main);
     // A session can add or remove a whole section above the reader. Lay that part out from its bottom
     // while it's off screen. Its new height and the corresponding scroll take effect together.
@@ -1633,7 +1646,7 @@ export class HomePage {
         this.fold = null;
       else fold.y = y;
     }
-    const { main, summary, split } = id === HOME ? this.home(t, view, cx) : { main: this.agents(t, view, cx) };
+    const { main, summary, split } = id === HOME ? this.home(t, view, cx, anchor) : { main: this.agents(t, view, cx) };
     const el = div()
       .relative()
       .size_full()

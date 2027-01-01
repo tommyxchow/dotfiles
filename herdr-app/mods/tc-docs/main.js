@@ -2667,6 +2667,7 @@ export default class Docs extends View {
     }
     if (to !== this.active) {
       this.home.leave(this.motion, cx);
+      this.home.headFirst = this.turning && to === HOME;
       if (!this.active) {
         this.rowViews.putOut(true);
         this.rowViews.away(cx);

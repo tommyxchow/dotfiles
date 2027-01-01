@@ -76,6 +76,32 @@ const line = (page) =>
 
 const at = (now, state = "working") => ({ state, steps: stepsOf({ now, done: [] }) });
 
+test("Home shows its heading first, with the same edge as the rows that follow", async () => {
+  const page = await home([agent("nav")]);
+  const press = (id) => {
+    page.docs.turning = true;
+    page.docs.takes({ page: id }, page.cx);
+    page.docs.turning = false;
+    return page.draw();
+  };
+  page.draw();
+  assert.ok(find(press("agents"), "work-nav"));
+  const first = press("home");
+  assert.match(text(first), /Nothing needs you/);
+  assert.equal(find(first, "crew-nav-face"), null);
+  const full = page.draw();
+  assert.ok(find(full, "crew-nav-face"));
+  for (const side of ["pl", "pt"])
+    assert.equal(style(find(first, "page-rows"), side), style(find(full, "page-rows"), side));
+  press("agents");
+  page.it.scrolls.get("home").y = 160;
+  assert.ok(find(press("home"), "crew-nav-face"), "a short first frame would lose the scroll position");
+  press("agents");
+  page.it.scrolls.get("home").y = 0;
+  page.it.summaryScroll.y = 80;
+  assert.ok(find(press("home"), "crew-nav-face"), "the other column has a scroll position too");
+});
+
 async function workingHome() {
   const page = await home([agent("nav", "working", { animal: "dog" })], { now: Date.now() + 30_000 });
   assert.ok(page.at("crew-nav-face"));
