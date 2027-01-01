@@ -159,6 +159,31 @@ test("a start takes each doc as it was read last time, whole", async () => {
   assert.deepEqual(titles((await pc.start()).docs), ["Notes", "Pick a font (saved)"]);
 });
 
+test("indexing a saved doc finds its headings without expanding all the blocks of every closed page", async () => {
+  const pc = machine({
+    "house.md": { text: "# House\n\n## Skylight\n\n" + "![Photo](a.png)\n\n".repeat(72), at: OLD },
+  });
+  await pc.save((await pc.start()).store);
+  const { store, docs } = await pc.start();
+  const [doc] = docs;
+  let opened = 0;
+  await store.readyWords(
+    [
+      new Proxy(doc, {
+        get(target, key) {
+          if (key === "blocks") opened++;
+          return target[key];
+        },
+      }),
+    ],
+    settle,
+  );
+  assert.equal(opened, 0);
+  const { wordsIn } = await import("./search-docs.js");
+  assert.equal(wordsIn(doc, "").heads, "Skylight");
+  assert.equal(doc.blocks.filter(({ kind }) => kind === "image").length, 72);
+});
+
 test("an indexed doc keeps one copy of its text and still gives the reader the exact body", async () => {
   const words = "A choice: 日本 “quoted” 🎉.\n".repeat(500),
     files = {
@@ -175,6 +200,17 @@ test("an indexed doc keeps one copy of its text and still gives the reader the e
     assert.equal(other.body, "\nFirst line\nSecond\n");
     assert.ok(Object.getOwnPropertyDescriptor(plan, "body").get, "no second full text on the doc");
     await pc.save(store);
+    const long = readdirSync(pc.saved).flatMap((file) =>
+      readFileSync(join(pc.saved, file), "utf8")
+        .split("\0")
+        .slice(2, -1)
+        .filter((_, i) => i % 3 === 2),
+    );
+    assert.equal(
+      long.join("").split("A choice:").length - 1,
+      500,
+      "the unopened body borrows the source, only blocks have the words",
+    );
     if (!i) continue;
     files["plan.md"].text += "A later change.\n";
     const next = await store.loadDocs(settle);

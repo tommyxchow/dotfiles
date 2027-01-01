@@ -138,6 +138,9 @@ function outOfQuote(top, lines, split) {
   return tldr && { body: [...lines.slice(0, from), ...own, ...lines.slice(to)].join("\n"), blocks, tldr };
 }
 const STANDS = /^##\s+where it stands\b/i;
+// Saved alongside a doc's title so a search needn't unpack every page to find its headings.
+export const headsOf = (doc) =>
+  doc.searchHeads ?? doc.blocks.flatMap((block) => (/^h[1-6]$/.test(block.kind) ? [block.text] : [])).join("\n");
 export function parseDoc(...args) {
   const work = readingDoc(...args);
   for (;;) {

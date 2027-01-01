@@ -5,6 +5,7 @@
 import { appHome, readTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { aboutToSave, recallAbout } from "./about.js";
+import { headsOf } from "./docs.js";
 import { questionsToSave, recallQuestions } from "./questions.js";
 import { READERS } from "./own-code.js";
 import { together } from "./shared/carry-on.js";
@@ -105,19 +106,29 @@ export function forgetSaved() {
 }
 // Most bodies are the file with its title and verdict lines blanked. Keep those line numbers, but take the words
 // from the same immutable text the searches already hold. A comment or a rewrite within the body keeps its own copy.
+function sourceRange(body, text) {
+  const blank = /^\n*/.exec(body)[0].length,
+    from = text.length - (body.length - blank);
+  return text.endsWith(body.slice(blank)) ? [blank, from] : null;
+}
 export function shareBody(doc, text) {
-  const blank = /^\n*/.exec(doc.body)[0].length,
-    from = text.length - (doc.body.length - blank);
-  if (text.endsWith(doc.body.slice(blank)))
-    Object.defineProperty(doc, "body", { get: () => "\n".repeat(blank) + text.slice(from) });
+  const range = sourceRange(doc.body, text);
+  if (range) borrowBody(doc, text, ...range);
   return doc;
+}
+function borrowBody(doc, text, blank, from) {
+  Object.defineProperty(doc, "body", { enumerable: true, get: () => "\n".repeat(blank) + text.slice(from) });
 }
 // The doc, with its long parts taken from `rest` the first time anything asks for one, and the same ones from then on.
 function wholeOnceAsked(doc, rest, source) {
   let whole = null;
   folder.uncopied.push(() => (rest &&= copied(rest)));
   const ask = (name) => () => {
-    whole ??= shareBody(JSON.parse(rest), source);
+    if (!whole) {
+      whole = JSON.parse(rest);
+      if (whole.borrow) borrowBody(whole, source, ...whole.borrow);
+      else shareBody(whole, source);
+    }
     rest = null;
     return whole[name];
   };
@@ -129,8 +140,14 @@ function wholeOnceAsked(doc, rest, source) {
 const LONG = ["body", "blocks"],
   END = "end";
 // What's worked out of a doc and kept for each version of it, which is saved with it.
-const extraOf = (doc) => ({ about: aboutToSave(doc), questions: questionsToSave(doc), worth: worthToSave(doc) });
-function recall(doc, { about, questions, worth }) {
+const extraOf = (doc) => ({
+  heads: headsOf(doc),
+  about: aboutToSave(doc),
+  questions: questionsToSave(doc),
+  worth: worthToSave(doc),
+});
+function recall(doc, { heads, about, questions, worth }) {
+  Object.defineProperty(doc, "searchHeads", { value: heads });
   recallAbout(doc, about);
   recallQuestions(doc, questions);
   recallWorth(doc, worth);
@@ -144,12 +161,16 @@ const signOf = (docs) => hash(docs.map(({ doc }) => `${stampOf(doc)} ${doc.path}
 const WIDE = /[^\x00-\x7f]/g;
 // Its long parts as text, which takes 3 to 14 ms for a long doc. The nine or so docs in a file are written together, and one nobody has asked
 // for the long parts of still has them as they were saved.
-const longOf = (doc) =>
-  folder.asText.get(doc)?.() ??
-  JSON.stringify({ body: doc.body, blocks: doc.blocks }).replace(
+const longOf = (doc, text) => {
+  const kept = folder.asText.get(doc)?.();
+  if (kept) return kept;
+  const { body, blocks } = doc,
+    borrow = sourceRange(body, text);
+  return JSON.stringify(borrow ? { borrow, blocks } : { body, blocks }).replace(
     WIDE,
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
+};
 // What's left out of the short part: the long ones, and what says where and when it is.
 const APART = new Set([...LONG, "path", "key", "task", "at", "size", "repeats"]);
 // The text a doc was read from and all that's in it, but for what says where and when it is.
@@ -161,7 +182,7 @@ function toSave({ doc, text }) {
         .map((name) => [name, doc[name]]),
     ),
     extra = extraOf(doc),
-    rest = longOf(doc);
+    rest = longOf(doc, text);
   return [JSON.stringify({ path, stamp: stampOf({ at, size }), long: rest.length, doc: short, extra }), text, rest];
 }
 

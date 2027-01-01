@@ -1,7 +1,7 @@
 // The search of the Docs page, over the words of every doc that store.js has ready (shared/words.js), and what a doc's are.
 
 import { aboutOf, KINDS } from "./about.js";
-import { MONTHS, needsYou, startOf, statusOf } from "./docs.js";
+import { headsOf, MONTHS, needsYou, startOf, statusOf } from "./docs.js";
 import { lineOf, lineSoon } from "./shared/found-line.js";
 import { DAYS, daysAgo } from "./shared/format.js";
 import { formsOf } from "./shared/word-forms.js";
@@ -27,13 +27,14 @@ function indexOfWord(text, word, from = 0) {
 const has = (text, word) => indexOfWord(text, word) >= 0;
 
 // A doc as the searches know it (shared/words.js). Nearly every file is a `plan.md`, so that name says nothing. `text` is its file's.
-export function wordsIn({ path, title, task, at, blocks }, text) {
+export function wordsIn(doc, text) {
+  const { path, title, task, at } = doc;
   const file = path.slice(path.lastIndexOf("/") + 1);
   return {
     key: path,
     title,
     named: [task, file.toLowerCase() !== "plan.md" && file].filter(Boolean).join(" "),
-    heads: blocks.flatMap((block) => (/^h[1-6]$/.test(block.kind) ? [block.text] : [])).join("\n"),
+    heads: headsOf(doc),
     text,
     at,
   };
