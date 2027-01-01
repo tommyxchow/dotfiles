@@ -105,6 +105,22 @@ test("what can't start later is refused as it's typed, and changes nothing", () 
   assert.equal(readFileSync(FILE, "utf8"), '{"lines":[');
 });
 
+test("a line says by itself that it runs alone, and HQ hears when that keeps the rest waiting", () => {
+  assert.equal(cli("add", "pages", "The panel gets its name", "--alone").status, 0);
+  assert.equal(kept().lines[0].alone, true);
+  put(...kept().lines, work("menu", { start: { ...start, options: ["--screen", "--repo", "/x"] } }));
+  const now = new Date(2026, 11, 31, 15, 20).getTime(),
+    told = () => listing(kept(), { now, running: { live: new Set() }, away: false });
+  assert.match(
+    told(),
+    /1\. pages: The panel gets its name \(by hand; alone\)[\s\S]*Start pages by hand: it runs alone.*\nNothing can start by itself now\./,
+  );
+  assert.equal(cli("change", "pages", "--not-alone").status, 0);
+  assert.equal("alone" in kept().lines[0], false);
+  assert.match(told(), /Starts next: menu/);
+  assert.equal(cli("add", "rent", "The rent is due", "--at", "5pm", "--alone").status, 2);
+});
+
 test("commands at the same time all count", async () => {
   put(...["a", "b", "c", "d"].map((name) => work(name, { started: 1 })));
   const all = ["a", "b", "c", "d"].map((name) =>

@@ -8,6 +8,7 @@
 //   schedule.mjs change <name> [--says "<words>"] [where] [waits] [--at <time>] [--cron <id>] [--why "<a few words>"] [--start …]
 //                                            and --again, for one that has begun and has to start once more
 //   both take                                [--note "<words only HQ sees, like what a reminder has it do>"]
+//                                            [--alone | --not-alone]: nothing else on its repo's screens runs beside it, and `run` keeps its turn
 //   schedule.mjs started|done|drop <name>    start-worker.sh and finished-workers.sh say the first two by themselves
 //   schedule.mjs run                         starts today's work in its order as the computer has room, and tonight's from 6pm on or on autopilot,
 //                                            and none while ~/.local/state/hq/holding is there. It reads the list again before each start.
@@ -177,6 +178,8 @@ export function asked(args, now) {
     else if (flag === "--daily") fields.every = "day";
     else if (flag === "--own") fields.own = true;
     else if (flag === "--free") fields.waits = null;
+    else if (flag === "--alone") fields.alone = true;
+    else if (flag === "--not-alone") fields.alone = null;
     else if (flag === "--again") fields.started = null;
     else if (flag === "--waits-for") fields.waits = { on: "else", says: word(flag) };
     else if (flag === "--waits-you") {
@@ -208,7 +211,7 @@ function checkName(name, start) {
 function checked(line, where) {
   const isTimed = list.isTimed(line);
   if (!line.says.trim()) throw new Usage("say in one line what they get");
-  if (isTimed && (line.part || line.waits || line.start || where.first || where.before))
+  if (isTimed && (line.part || line.waits || line.start || line.alone || where.first || where.before))
     throw new Usage("what has a time has no place in the order, and nothing starts it");
   if (!isTimed && (line.every || line.own || line.cron)) throw new Usage("--daily, --own and --cron go with --at");
   checkName(line.name, line.start);
@@ -237,7 +240,13 @@ export function listing(its, { now, running, away }) {
       lines
         .filter((line) => line.part === one && !line.started)
         .map((line, i) => {
-          const more = [list.waitSays(line, lines), line.why, line.start ? "" : "by hand", line.note].filter(Boolean);
+          const more = [
+            list.waitSays(line, lines),
+            line.why,
+            line.start ? "" : "by hand",
+            line.alone ? "alone" : "",
+            line.note,
+          ].filter(Boolean);
           return `${i + 1}. ${line.name}: ${line.says}${more.length ? ` (${more.join("; ")})` : ""}`;
         }),
     );
@@ -256,7 +265,8 @@ export function listing(its, { now, running, away }) {
       }),
   );
   if (!out.length) return "Nothing is planned.";
-  const { line } = list.nextUp(its, { night: away || list.isNight(now), live: running?.live ?? null });
+  const { line, hand } = list.nextUp(its, { night: away || list.isNight(now), live: running?.live ?? null });
+  if (hand) out.push(`Start ${hand} by hand: it runs alone, and other work on those screens waits for it.`);
   out.push(line ? `Starts next: ${line.name}` : "Nothing can start by itself now.");
   return out.join("\n");
 }

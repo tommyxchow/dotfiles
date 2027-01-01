@@ -6,7 +6,7 @@
 
 import { STARTS } from "./today-front.js";
 import { clock } from "./format.js";
-import { AT_ONCE, isNight, kindOf } from "./schedule.js";
+import { AT_ONCE, firstOf, isNight, kindOf } from "./schedule.js";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE,
@@ -54,13 +54,15 @@ export function tookIn(text) {
 }
 // How far off a guess usually was, in minutes: each of the last jobs as it would have been guessed from those before it.
 export function missOf(jobs) {
-  const off = jobs.flatMap(({ kind, min }, i) => {
-    const before = jobs.slice(0, i),
+  const from = Math.max(0, jobs.length - 2 * KEPT); // Or a year's log is read through for each job in it.
+  const off = jobs.slice(from).flatMap(({ kind, min }, n) => {
+    const i = from + n,
+      before = jobs.slice(0, i),
       same = before.filter((one) => one.kind === kind),
       some = (same.length >= LEAST ? same : before).slice(-KEPT);
     return some.length >= LEAST ? [Math.abs(min - at(inOrder(some.map((one) => one.min)), 0.5))] : [];
   });
-  return off.length ? Math.round(at(inOrder(off.slice(-2 * KEPT)), 0.5)) : ROUGH + 1;
+  return off.length ? Math.round(at(inOrder(off), 0.5)) : ROUGH + 1;
 }
 // What's left of a job that has run for `spent` minutes: { low, mid, high }, where half of those like it ended between low and high.
 export function leftOf(took, kind, spent = 0) {
@@ -71,55 +73,86 @@ export function leftOf(took, kind, spent = 0) {
 
 // ---- the order, by the clock
 
-// What's planned, a row each in the order it comes: { id, says, kind, from, to, low, high, under, why, yours, since }. `kind` is "now" for what runs, "next"
+// Whether a worker that runs `since` then is the one its `line` started: that says so, or the page it's from was `written` before.
+export const isBegun = (line, since, written) =>
+  Boolean(line && (line.started || (since && written && since > written)));
+
+// What's planned, a row each in the order it comes: { id, says, kind, from, to, low, high, under, why, yours, since, who }, with `who` the session at work. `kind` is "now" for what runs, "next"
 // for what starts later and "none" for what has no time. `from` and `to` are its likely start and end, and it likely ends between `low` and `high`.
 //
-// `work` is the page's (`workOf` in schedule.js), and `running` who is at work: { id, says, since }, with `since` when it started or null.
-export function planned({ lines, took, away = false, held = false }, running, now) {
+// `work` is the page's (`workOf` in schedule.js) with `at`, when that was written, and `running` who is at work: { id, says, since, isApart }, with `since` when
+// it started or null, and `isApart` for a session that isn't HQ's, so it takes none of HQ's places. `there` has the names of all sessions that are up.
+export function planned({ lines, took, at: written, away = false, held = false }, running, now, there = new Set()) {
   const own = new Map(lines.map((line) => [line.id, line])),
-    ends = new Map(), // When each job is over, by its name.
-    isLive = new Set(running.map(({ id }) => id));
-  const goesOn = (id, since) => {
+    isNamed = new Set(lines.map(({ id }) => id)),
+    ends = new Map(), // When each line's work is over, by its id,
+    sessions = new Map(), // and each session, by its name.
+    begun = new Set(lines.filter(({ started }) => started).map(({ id }) => id));
+  const goesOn = (kind, since) => {
     if (!took) return {};
-    const left = leftOf(took, own.get(id)?.kind, Math.max(0, now - (since ?? now)) / MINUTE);
-    ends.set(id, now + left.mid * MINUTE);
-    return { from: now, to: ends.get(id), low: now + left.low * MINUTE, high: now + left.high * MINUTE };
+    const left = leftOf(took, kind, Math.max(0, now - (since ?? now)) / MINUTE);
+    return { from: now, to: now + left.mid * MINUTE, low: now + left.low * MINUTE, high: now + left.high * MINUTE };
   };
-  const live = running.map(({ id, says, since }) => {
-    const began = own.get(id)?.started ?? since ?? null;
-    return { id, says: own.get(id)?.says ?? says, kind: "now", since: began, ...goesOn(id, began) };
+  const live = running.map(({ id, says, since, isApart = false }) => {
+    // A line of its name that hasn't begun is a follow-up, for when this one is over.
+    const line = isBegun(own.get(id), since, written) ? own.get(id) : null,
+      began = line?.started ?? since ?? null,
+      its = goesOn(line?.kind, began);
+    sessions.set(id, its.to ?? Infinity);
+    if (line) {
+      begun.add(id);
+      ends.set(id, its.to);
+    }
+    return {
+      id: isNamed.has(id) && !line ? `${id}:now` : id,
+      who: id,
+      says: line?.says ?? says,
+      kind: "now",
+      since: began,
+      isApart,
+      ...its,
+    };
   });
   // One that has begun and isn't at work this minute, like while its checks run, takes no place, and what comes after it still waits.
-  for (const { id, started } of lines) if (started && !isLive.has(id)) goesOn(id, started);
+  for (const { id, kind, started } of lines) if (begun.has(id) && !ends.has(id)) ends.set(id, goesOn(kind, started).to);
+  // Any other that's up and not at work may go on, and nobody can say until when.
+  for (const name of there) if (!sessions.has(name) && !begun.has(name)) sessions.set(name, Infinity);
 
-  const queued = lines.filter(({ id, started }) => !started && !isLive.has(id)),
+  const queued = lines.filter(({ id }) => !begun.has(id)),
     left = new Set(queued),
     most = away ? AT_ONCE.away : AT_ONCE.here,
-    busy = live.map(({ to }) => to),
+    busy = live.filter(({ isApart }) => !isApart).map(({ to }) => to),
+    // HQ starts one by hand when it's told that a worker ended.
+    byHand = busy.length ? Math.min(...busy) : now,
     starts = new Map();
-  const isNamed = new Set(queued.map(({ id }) => id));
-  const canStart = ({ part, waits }, t) =>
-    (part === "today" || away || isNight(t)) &&
-    (!waits ||
-      (waits.on === "job" &&
-        !waits.never &&
-        (ends.has(waits.job) ? ends.get(waits.job) <= t : !isNamed.has(waits.job))));
+  const isGone = (name, t) => (sessions.get(name) ?? now) <= t,
+    isOver = (name, t) => isGone(name, t) && (!isNamed.has(name) || ends.get(name) <= t),
+    canStart = ({ id, part, waits, hand }, t) =>
+      (part === "today" || away || isNight(t)) &&
+      isGone(id, t) &&
+      (!hand || t >= byHand) &&
+      (!waits || (waits.on === "job" && !waits.never && isOver(waits.job, t)));
   for (let t = now; took && !held && left.size;) {
     const some = [...left],
-      next = ["today", "tonight"]
-        .flatMap((part) => some.filter((line) => line.part === part))
-        .find((line) => canStart(line, t));
+      // By the clock HQ's own are started like the rest.
+      { line: next } = firstOf(
+        ["today", "tonight"]
+          .flatMap((part) => some.filter((line) => line.part === part))
+          .filter((line) => canStart(line, t))
+          .map((line) => ({ ...line, hand: false })),
+        lines.filter(({ id }) => ends.get(id) > t),
+      );
     if (next && busy.filter((end) => end > t).length < most) {
       const takes = leftOf(took, next.kind),
         to = t + takes.mid * MINUTE;
       starts.set(next.id, { from: t, to, low: t + takes.low * MINUTE, high: t + takes.high * MINUTE });
       ends.set(next.id, to);
       busy.push(to);
-      left.delete(next);
+      left.delete(own.get(next.id));
       continue;
     }
     // The next moment something can change: a job ends, or the evening begins.
-    const later = [...ends.values(), ...busy, eveningAfter(t)].filter((one) => one > t);
+    const later = [...ends.values(), ...sessions.values(), ...busy, eveningAfter(t)].filter((one) => one > t);
     if (!later.length || Math.min(...later) > now + 24 * HOUR) break;
     t = Math.min(...later);
   }

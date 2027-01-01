@@ -5,9 +5,9 @@
 // the chart on Today (plan-hours.js), from how long such work took, and is never written down here.
 // What has a time, `at`, is an appointment: a reminder, a check, a limit that resets.
 //
-// { name, says, part, waits, why, start, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where `on` is
-// "you", "job" with its `job`, or "else". `why` says why it moved. `start` is what starts its session. `own` is one only HQ has to know of, and `note`
-// what only HQ sees of any line.
+// { name, says, part, waits, why, start, alone, started } is work, and { name, says, at, every, cron, own } an appointment. `waits` is { on, says }, where
+// `on` is "you", "job" with its `job`, or "else". `why` says why it moved. `start` is what starts its session, and HQ starts one without it by hand. Nothing
+// else on the screens of its repo runs beside one that's `alone`. `own` is one only HQ has to know of, and `note` what only HQ sees of any line.
 
 import { STARTS } from "./today-front.js";
 import { minutesFrom } from "./day-hours.js";
@@ -102,17 +102,43 @@ export const dropped = ({ lines, done }, name) => ({ lines: lines.toSpliced(at(l
 const isFree = ({ waits }, lines, live) =>
   !waits ||
   (waits.on === "job" && live !== null && !live.has(waits.job) && !lines.some(({ name }) => name === waits.job));
-// The line to start now, or null. `waiting` says whether one could start later with nobody changing the list.
+// Whose screens a line's work changes: its repo's whole path, null for none, or "any" where that isn't said, as of one HQ starts by hand.
+const screenOf = ({ start }) => {
+  const options = start?.options ?? [];
+  return options.includes("--no-screen") ? null : (options[options.indexOf("--repo") + 1 || options.length] ?? "any");
+};
+const isBeside = (a, b) =>
+  (a.alone || b.alone) && a.screen && b.screen && (a.screen === b.screen || [a.screen, b.screen].includes("any"));
+// The first of `some` that may start beside those `going`, each with its `alone` and `screen`. One that runs alone keeps its turn: nothing after it takes
+// its screen, or it would wait until there's no other work. With `isHands` it says which one of those HQ starts keeps the rest waiting.
+export function firstOf(some, going) {
+  const turns = [];
+  for (const line of some) {
+    const isHeld = [...going, ...turns].some((one) => isBeside(line, one));
+    if (!isHeld && !line.hand) return { line, hand: null };
+    if (line.alone) turns.push({ ...line, isReady: !isHeld });
+  }
+  return { line: null, hand: turns.find(({ hand, isReady }) => hand && isReady) ?? null };
+}
+// The line to start now, or null. `waiting` says whether one could start later with nobody changing the list, and `hand` names one that runs alone and
+// that only HQ can start now, while the rest waits for it.
 export function nextUp({ lines }, { night, live }) {
   const some = PARTS.slice(0, 2)
       .flatMap((part) => lines.filter((line) => line.part === part))
-      .filter((line) => isQueued(line) && line.start),
-    line =
-      some.find(
+      .filter(isQueued),
+    told = (line) => ({ ...line, hand: !line.start, screen: screenOf(line) }),
+    { line, hand } = firstOf(
+      some
         // One whose name a session still has would be refused, and waits for that to end.
-        (one) => (one.part === "today" || night) && !live?.has(one.name) && isFree(one, lines, live),
-      ) ?? null;
-  return { line, waiting: some.some(({ waits }) => !waits || waits.on === "job") };
+        .filter((one) => (one.part === "today" || night) && !live?.has(one.name) && isFree(one, lines, live))
+        .map(told),
+      lines.filter(({ started }) => started).map(told),
+    );
+  return {
+    line: line && lines.find(({ name }) => name === line.name),
+    waiting: some.some(({ start, waits }) => start && (!waits || waits.on === "job")),
+    hand: hand?.name ?? null,
+  };
 }
 
 // ---- how it's told
@@ -158,23 +184,29 @@ export function comingOf(its, { now, away = false }) {
   return today.length || tonight.length || more ? { today, tonight, more, ...(away && { away }) } : null;
 }
 // The same for its chart (plan-hours.js), in HQ's order and with what has begun: { lines, later, away, held, took }, each line { id, says, part, waits, under,
-// why, kind, started }. `later` is how many only the Roadmap has, `held` while no new work starts, and `took` what such work took (`tookIn`).
+// why, kind, hand, alone, screen, started }, with `hand` for one that HQ starts itself. `later` is how many only the Roadmap has, `held` while no new work starts, and `took` what such work took (`tookIn`).
 const ON_CHART = 40; // More than a night's work.
 export function workOf({ lines }, { took, away = false, held = false }) {
   const some = lines.filter((line) => !isTimed(line) && (line.started || line.part !== "later")),
-    isLater = new Set(lines.filter((line) => !some.includes(line)).map(({ name }) => name));
+    shown = some.slice(0, ON_CHART),
+    isLeft = new Set(lines.filter((line) => !shown.includes(line)).map(({ name }) => name)),
+    // Which repo it is stays out of the page.
+    screens = [...new Set(lines.map(screenOf))].filter((one) => one && one !== "any");
   return {
-    lines: some.slice(0, ON_CHART).map((line) => {
-      const { name, says, part, waits, why, start, started } = line,
-        under = started ? "" : waitSays(line, lines);
+    lines: shown.map((line) => {
+      const { name, says, part, waits, why, start, alone, started } = line,
+        under = started ? "" : waitSays(line, lines),
+        screen = screenOf(line);
       return {
         id: name,
         says,
         part,
-        ...(waits && { waits: { on: waits.on, job: waits.job, ...(isLater.has(waits.job) && { never: true }) } }),
+        ...(waits && { waits: { on: waits.on, job: waits.job, ...(isLeft.has(waits.job) && { never: true }) } }),
         ...(under && { under }),
         ...(why && { why }),
-        ...(start && { kind: kindOf(start.model, start.effort) }),
+        ...(start ? { kind: kindOf(start.model, start.effort) } : { hand: true }),
+        ...(alone && { alone }),
+        ...(screen && { screen: screen === "any" ? screen : screens.indexOf(screen) + 1 }),
         ...(started && { started }),
       };
     }),

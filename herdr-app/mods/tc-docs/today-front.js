@@ -33,12 +33,13 @@ import { boxEdge, cornersOver, pictureBlock, sectioned, titled as titleFace } fr
 import { pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
 import { biggestOf, clearOf } from "./shared/recap.js";
-import { planned, whenOf } from "./shared/plan-hours.js";
+import { isBegun, planned, whenOf } from "./shared/plan-hours.js";
 import { terminals } from "./shared/one-read.js";
 import { called, isHq } from "./shared/session-name.js";
 import { nameOf } from "./shared/steps.js";
 import { stepLine } from "./shared/steps-view.js";
 import { headlineOf } from "./shared/stories.js";
+import { nameOf as sessionName } from "./shared/titles.js";
 import {
   AWAY,
   STARTS,
@@ -115,20 +116,20 @@ const row = (t, first) =>
 // What else the page says of now, from what the sidebar shares: `needs` are the first things that wait for you, `way` who is at work this minute and on what.
 // A request nobody works on isn't under way, and a page of another day has neither. Only the words and steps that are on screen are in it, since the
 // sidebar's clocks and drafts change every second. `now` is when it is.
-export function liveOn({ front, phase }, work, items, waiting, now = Date.now()) {
+export function liveOn({ front, phase, at }, work, items, waiting, now = Date.now()) {
   if (phase === "past") return {};
   const agents = work?.agents?.filter(({ state }) => state === "working") ?? [],
     plan = front.plan?.items ?? [],
     requests = front.working ?? [],
     all = items ?? [];
   // What HQ's schedule calls it, where it's from there, so it has one name on the page.
-  const planned = new Map((front.planned?.lines ?? []).map((line) => [line.id, line.says]));
+  const lines = new Map((front.planned?.lines ?? []).map((line) => [line.id, line]));
   const way = agents.map(({ name, task, says, steps, state, born }) => {
     const ask = requests.find(({ by }) => by === name),
       next = ask?.number && plan.find(({ number }) => number === ask.number);
     return {
       id: name,
-      title: planned.get(name) || ask?.title || task || says || called(name),
+      title: (isBegun(lines.get(name), born, at) && lines.get(name).says) || ask?.title || task || says || called(name),
       ...(born && { born }),
       number: ask?.number ?? null,
       ...(ask?.link && { link: ask.link }),
@@ -282,17 +283,38 @@ export function nextOf({ plan, planned }, phase, body, way) {
 const plannedIn = (roadmap) => `${roadmap}#${"The rest of today and tonight".toLowerCase().replaceAll(" ", "-")}`,
   AT_WORK = 6, // Rows of the chart for what runs now,
   AHEAD_ROWS = 12; // and for what comes after it. Past that nobody reads it as a day, and the Roadmap has them all.
+// What the plan goes by of the sessions that are up: whether HQ is one, which of those at work it didn't start and so stand `apart` from its places, and
+// which that the plan names are `there`, at work or not.
+function sessionsOf({ planned: work }, way) {
+  const up = terminals().filter(({ address, state = "live" }) => state === "live" && !address.includes("/")),
+    hq = up.find(isHq),
+    hqs = new Set(up.filter(({ parent }) => hq && parent === hq.address).map(sessionName)),
+    isUp = new Set(up.map(sessionName)),
+    named = (work?.lines ?? []).flatMap(({ id, waits }) => [id, ...(waits?.job ? [waits.job] : [])]);
+  return {
+    hasHq: Boolean(hq),
+    apart: way.map(({ id }) => id).filter((id) => !hqs.has(id)),
+    there: [...new Set(named)].filter((name) => isUp.has(name)),
+  };
+}
 // What's ahead on the chart, as { rows, more, note }, or null on a page with none. A row is one of plan-hours.js, in minutes of the chart, with `when` as its
 // few words and `more` as the line over the chart while the pointer is on it. `more` of it all is how many only the Roadmap has.
-export function planOn({ planned: work, hours }, phase, way, { midnight, now, hasHq = true }) {
-  if (!work || phase === "past") return null;
+export function planOn(
+  { planned: work, hours },
+  phase,
+  way,
+  { midnight, now, at, hasHq = true, apart = [], there = [] },
+) {
+  // The morning after, the page is still the day before's until today's is written, and none of that is ahead any more.
+  if (!work || phase === "past" || (hours?.began ?? midnight) !== midnight) return null;
   const isOff = !hasHq && work.lines.some(({ started }) => !started),
     minute = (at) => minutesFrom(midnight, at),
     miss = work.took?.miss,
     all = planned(
-      { ...work, held: work.held || !hasHq },
-      way.map(({ id, title, born }) => ({ id, says: title, since: born })),
+      { ...work, at, held: work.held || !hasHq },
+      way.map(({ id, title, born }) => ({ id, says: title, since: born, isApart: apart.includes(id) })),
       now,
+      new Set(there),
     )
       // What would only start once this page's day is over is for tomorrow's.
       .filter(({ kind, from }) => kind !== "next" || minute(from) < (24 + STARTS) * 60)
@@ -457,21 +479,20 @@ export class TodayFront {
     this.touched = 0;
     cx.notify();
   }
-  // What's ahead on the chart. It's worked out again each half hour, and when something starts or ends, but then not under your eyes: only once nobody
-  // has pressed or scrolled for a while, or the page was away.
-  planOf(held, way, midnight, hasHq) {
+  // What's ahead on the chart. It's worked out again each half hour, and when something starts or ends, but not under your eyes: only once nobody has
+  // pressed or scrolled for a while, or the page was away. `sessions` is `sessionsOf`.
+  planOf(held, way, midnight, sessions) {
     const now = this.at ? (held.at ?? Date.now()) : Date.now(),
       half = Math.floor(now / 1_800_000),
-      names = JSON.stringify([hasHq, way.map(({ id }) => id).toSorted()]),
+      names = JSON.stringify([sessions, way.map(({ id }) => id).toSorted()]),
       was = held.plan;
-    if (was?.half === half && was.midnight === midnight) {
-      if (was.names === names) return was.its;
-      if (Date.now() - this.touched < REST_MS && was.its) {
-        was.waits = true;
-        return was.its;
-      }
+    if (was?.midnight === midnight) {
+      const isSame = was.half === half && was.names === names;
+      // One that paused and went on is no news any more, and left waiting it would have the page drawn each second.
+      was.waits = !isSame && Boolean(was.its) && Date.now() - this.touched < REST_MS;
+      if (isSame || was.waits) return was.its;
     }
-    const its = planOn(held.front, held.phase, way, { midnight, now, hasHq });
+    const its = planOn(held.front, held.phase, way, { midnight, now, at: held.at, ...sessions });
     held.plan = { half, names, midnight, its, waits: false };
     return its;
   }
@@ -528,12 +549,7 @@ export class TodayFront {
           : told,
       decided = decidedOf(front, isPast ? [] : on.decided?.made),
       next = nextOf(front, phase, held.body, way),
-      plan = this.planOf(
-        held,
-        way,
-        midnight,
-        isPast || terminals().some((one) => isHq(one) && !one.address.includes("/")),
-      ),
+      plan = this.planOf(held, way, midnight, sessionsOf(front, way)),
       reads = isPast ? [] : linesUnder(held.body, "When you have a few minutes"),
       hasChart = liveIn(hours) + hours.wrong.length + hours.ahead.length + (plan?.rows.length ?? 0) > 0,
       isEmpty =
@@ -832,15 +848,15 @@ export class TodayFront {
       over = this.pointed.over === CHART ? this.pointed.at : null,
       isOver = phase === "past" || (hours.began ?? midnight) !== midnight, // Or it's from the day before, and today's isn't written yet.
       its = {
-        hours,
+        hours: isOver ? { ...hours, ahead: [] } : hours, // Nothing of a day that's over is ahead.
         cards,
         room,
         over,
         isCounted: Boolean(head.counts),
         now: isOver ? null : minutesFrom(midnight, this.at ? doc.at : Date.now()),
         plan,
-        goTo: ({ id, kind }, cx) => {
-          const link = kind === "now" ? way.find((one) => one.id === id)?.link : roadmap && plannedIn(roadmap);
+        goTo: ({ who, kind }, cx) => {
+          const link = kind === "now" ? way.find((one) => one.id === who)?.link : roadmap && plannedIn(roadmap);
           if (link) follow(link, doc)(cx);
           else if (kind === "now") home(cx);
         },

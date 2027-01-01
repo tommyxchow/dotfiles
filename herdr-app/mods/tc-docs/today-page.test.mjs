@@ -1160,7 +1160,12 @@ test("a night with more than the chart has rows for says how many more and until
   assert.ok(plain.rows.every(({ from, when }) => from === undefined && when === "today"));
   assert.equal(plain.rows.length + plain.more, 29);
   // One that began since the page was written is at work, and not among what's next as well.
-  const begun = of({ lines: lines.slice(0, 2), later: 0, took }, [{ id: "j0", title: "Do 0", born: now }]);
+  const begun = planOn(
+    { planned: { lines: lines.slice(0, 2), later: 0, took } },
+    "day",
+    [{ id: "j0", title: "Do 0", born: now }],
+    { midnight, now, at: now - 60_000 },
+  );
   assert.deepEqual(
     begun.rows.map(({ id, kind }) => [id, kind]),
     [
@@ -1169,6 +1174,65 @@ test("a night with more than the chart has rows for says how many more and until
     ],
   );
   assert.equal(begun.more, 0);
+});
+
+test("what's planned is worked out again only when it has to be, and never while you read", async () => {
+  const { planOn, TodayFront } = await loadMod("tc-docs/today-front.js"),
+    real = Date.now,
+    midnight = new Date(2026, 11, 22).getTime(),
+    at = (hour, minute) => new Date(2026, 11, 22, hour, minute).getTime(),
+    front = {
+      hours: { began: midnight },
+      planned: {
+        lines: [{ id: "next", says: "Do next", part: "today" }],
+        later: 0,
+        took: { all: Array(20).fill(60), kinds: {}, miss: 30 },
+      },
+    },
+    doc = { key: TODAY, hash: "a", title: "Today", at: at(12, 0), front },
+    page = new TodayFront(),
+    way = [{ id: "nav", title: "Fix the nav" }];
+  let now = at(13, 5);
+  Date.now = () => now;
+  try {
+    const held = page.of(doc, false),
+      plan = (some, on = midnight) => page.planOf(held, some, on, { hasHq: true, apart: [], there: [] }),
+      first = plan(way);
+    assert.ok(first.rows.length);
+    // It pauses while you read, and goes on.
+    page.touch();
+    assert.equal(plan([]), first);
+    assert.equal(plan(way), first);
+    now = at(13, 10);
+    assert.equal(page.isOld(doc, false), false, "or the page is drawn each second until the half hour is over");
+    // A new half hour waits for you as well.
+    now = at(13, 29);
+    page.touch();
+    now = at(13, 31);
+    assert.equal(plan(way), first);
+    assert.equal(page.isOld(doc, false), false);
+    now = at(13, 33);
+    assert.equal(page.isOld(doc, false), true);
+    assert.notEqual(plan(way), first);
+    assert.equal(page.isOld(doc, false), false);
+    // The morning after, until the day has a page of its own, nothing of the old one is ahead.
+    page.touch();
+    assert.equal(plan(way, midnight + 86_400_000), null);
+    assert.equal(planOn(front, "day", way, { midnight: midnight + 86_400_000, now: at(32, 0) }), null);
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a follow-up keeps its own name while the worker it's called after runs", async () => {
+  const { liveOn } = await loadMod("tc-docs/today-front.js"),
+    agents = [{ name: "nav", state: "working", task: "Fix the nav", born: 5 }],
+    titleOf = (line, at) =>
+      liveOn({ front: { planned: { lines: [{ id: "nav", says: "Round two", ...line }] } }, at }, { agents }, [], 0)
+        .way[0].title;
+  assert.equal(titleOf({}, 9), "Fix the nav");
+  assert.equal(titleOf({ started: 5 }, 9), "Round two");
+  assert.equal(titleOf({}, 2), "Round two", "it began since the page was written");
 });
 
 test("what's still wrong is under the headline, also on a day with nothing live yet", async () => {
@@ -1236,15 +1300,26 @@ test("a quiet day is a line and the day before, with no empty part, and a page w
 
 test("yesterday's page, before today's is written, has its hours with no Now", async () => {
   const midnight = new Date().setHours(0, 0, 0, 0),
-    hours = { began: midnight, lanes: [{ name: "Shop", its: [[600, "It went live", "a"]] }], here: [], wrong: [] },
-    p = await openFront({ ...FRONT, waits: 41, hours });
+    hours = {
+      began: midnight,
+      lanes: [{ name: "Shop", its: [[600, "It went live", "a"]] }],
+      here: [],
+      wrong: [],
+      ahead: [{ at: 21 * 60, says: "The checks run", id: "checks" }],
+    },
+    planned = {
+      lines: [{ id: "tax", says: "Do tax", part: "today" }],
+      later: 0,
+      took: { all: Array(20).fill(60), kinds: {}, miss: 30 },
+    },
+    p = await openFront({ ...FRONT, waits: 41, hours, planned });
   p.front.at = null;
   const real = Date.now;
   try {
     Date.now = () => midnight + 12 * 3_600_000;
-    assert.match(p.words(), /The day.*Now/);
+    assert.match(p.words(), /The day.*Now.*The checks run.*Do tax/);
     Date.now = () => midnight + 33 * 3_600_000;
-    assert.doesNotMatch(p.words(), /Now/);
+    assert.doesNotMatch(p.words(), /Now|Do tax|The checks run/);
   } finally {
     Date.now = real;
   }

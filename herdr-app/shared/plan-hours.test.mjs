@@ -6,11 +6,13 @@ import { AT_ONCE, workOf } from "./schedule.js";
 
 const at = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute).getTime(),
   MINUTE = 60_000;
-const line = (name, fields = {}) => ({ name, says: `Do ${name}`, part: "today", ...fields });
+const line = (name, fields = {}) => ({ name, says: `Do ${name}`, part: "today", start: {}, ...fields });
+const onScreen = (fields = {}) => ({ start: { options: ["--repo", "/code/shop", "--screen"] }, ...fields }),
+  offScreen = { start: { options: ["--repo", "/code/shop", "--no-screen"] } };
 // Every job took an hour, so each time below can be read off the clock.
 const HOUR_EACH = { all: Array(20).fill(60), kinds: {}, miss: 30 };
-const rowsOf = (lines, running, now, more = {}) =>
-  planned(workOf({ lines, done: [] }, { took: HOUR_EACH, ...more }), running, now);
+const rowsOf = (lines, running, now, more = {}, there) =>
+  planned(workOf({ lines, done: [] }, { took: HOUR_EACH, ...more }), running, now, there);
 const from = (rows) => Object.fromEntries(rows.map(({ id, kind, from: t }) => [id, kind === "none" ? null : t]));
 const busy = (n, since) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, says: `W${i}`, since }));
 
@@ -76,6 +78,74 @@ test("what waits on you has no time, and neither has what comes after it or afte
   assert.deepEqual(from(rowsOf([line("a")], [], at(13), { held: true })), { a: null }, "nothing new starts");
 });
 
+test("a follow-up with the name of a worker that runs is next, after that one", () => {
+  const now = at(13),
+    running = [{ id: "nav", says: "Fix the nav", since: now - 20 * MINUTE }],
+    rows = rowsOf([line("nav"), line("after", { waits: { on: "job", job: "nav" } })], running, now);
+  assert.deepEqual(
+    rows.map(({ kind, says, from: t }) => [kind, says, t]),
+    [
+      ["now", "Fix the nav", now],
+      ["next", "Do nav", now + 40 * MINUTE],
+      ["next", "Do after", now + 100 * MINUTE],
+    ],
+  );
+  assert.equal(new Set(rows.map(({ id }) => id)).size, 3);
+  // The page can be from just before its line began.
+  const begun = planned(
+    { ...workOf({ lines: [line("nav")] }, { took: HOUR_EACH }), at: now - 30 * MINUTE },
+    running,
+    now,
+  );
+  assert.deepEqual(
+    begun.map(({ kind, says }) => [kind, says]),
+    [["now", "Do nav"]],
+  );
+});
+
+test("the chart's queue is the one that `schedule.mjs run` goes through", () => {
+  const now = at(19),
+    after = (job) => ({ waits: { on: "job", job } });
+  // What waits on a line that isn't told waits all the same.
+  const many = [line("first", after("last")), ...Array.from({ length: 44 }, (_, i) => line(`j${i}`)), line("last")];
+  assert.equal(from(rowsOf(many, [], now)).first, null);
+  // His own sessions take no place from HQ's.
+  const own = busy(AT_ONCE.here, now).map((one) => ({ ...one, isApart: true }));
+  assert.equal(from(rowsOf([line("a")], own, now)).a, now);
+  // A session that's there and isn't at work can still go on, and nobody knows until when.
+  const there = new Set(["idle"]);
+  assert.equal(from(rowsOf([line("a", after("idle"))], [], now, {}, there)).a, null);
+  assert.equal(from(rowsOf([line("idle")], [], now, {}, there)).idle, null, "its name is taken");
+  // HQ starts one by hand once a worker ends.
+  const hand = { start: undefined },
+    running = busy(1, now - 20 * MINUTE),
+    its = from(rowsOf([line("hand", hand), line("auto")], running, now));
+  assert.deepEqual([its.hand, its.auto], [now + 40 * MINUTE, now]);
+  assert.equal(from(rowsOf([line("hand", hand)], [], now)).hand, now);
+});
+
+test("one that runs alone has its screen to itself, in its turn", () => {
+  const now = at(19),
+    its = from(
+      rowsOf(
+        [
+          line("going", { ...onScreen(), started: now - 20 * MINUTE }),
+          line("alone", onScreen({ alone: true })),
+          line("two", onScreen({ alone: true, waits: { on: "job", job: "alone" } })),
+          line("later", onScreen()),
+          line("other", { start: { options: ["--repo", "/code/mail", "--screen"] } }),
+          line("none", offScreen),
+        ],
+        [{ id: "going", says: "", since: now - 20 * MINUTE }],
+        now,
+      ),
+    );
+  assert.equal(its.alone, now + 40 * MINUTE);
+  assert.equal(its.two, now + 100 * MINUTE);
+  assert.equal(its.later, now + 160 * MINUTE, "it doesn't pass one that waits for the screen");
+  assert.deepEqual([its.other, its.none], [now, now]);
+});
+
 test("any plan ends, never has more at once than may run, and starts nothing before what it waits for", () => {
   // A small generator of its own, so a failure can be run again by its seed.
   for (let seed = 1; seed <= 300; seed++) {
@@ -86,6 +156,8 @@ test("any plan ends, never has more at once than may run, and starts nothing bef
         line(name, {
           part: ["today", "tonight", "later"][pick(3)],
           ...(pick(3) === 0 && { waits: { on: "job", job: names[pick(names.length)] } }),
+          ...(pick(3) === 0 ? { start: undefined } : pick(3) === 0 ? offScreen : onScreen()),
+          ...(pick(5) === 0 && { alone: true }),
         }),
       ),
       now = at(pick(24), pick(60)),
@@ -98,7 +170,14 @@ test("any plan ends, never has more at once than may run, and starts nothing bef
       const same = rows.filter((its) => its.to && its.from <= one.from && its.to > one.from).length;
       assert.ok(same <= most, `seed ${seed}: ${same} at once`);
       const job = lines.find(({ name }) => name === one.id).waits?.job,
-        before = rows.find(({ id }) => id === job);
+        before = rows.find(({ id }) => id === job),
+        told = (id) => lines.find(({ name }) => name === id);
+      for (const two of timed)
+        if (two !== one && told(one.id).alone && two.from < one.to && two.to > one.from)
+          assert.ok(
+            [one, two].some(({ id }) => told(id).start === offScreen.start),
+            `seed ${seed}: beside ${one.id}`,
+          );
       if (before) assert.ok(before.to <= one.from, `seed ${seed}: ${one.id} starts before ${job} is over`);
     }
     assert.equal(rows.length, running.length + lines.filter(({ part }) => part !== "later").length, `seed ${seed}`);
@@ -131,6 +210,16 @@ test("a time is as fine as the guesses were good", () => {
   assert.equal(aboutSays(at(1, 10, 23), at(23, 20), 40), "around 1am");
   const steady = Array(20).fill({ kind: "a", min: 60 });
   assert.equal(missOf(steady), 0);
+  // It reads each job a few times however long the log is.
+  let reads = 0;
+  const year = Array.from({ length: 4000 }, () => ({
+    min: 60,
+    get kind() {
+      return (reads++, "a");
+    },
+  }));
+  missOf(year);
+  assert.ok(reads < 100 * year.length, `${reads} reads`);
   assert.ok(missOf(steady.map((one, i) => ({ ...one, min: i % 2 ? 20 : 300 }))) > 75);
   assert.equal(whenOf({ kind: "now" }, now), "now", "with nothing to go by");
 });

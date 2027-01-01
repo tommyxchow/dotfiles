@@ -72,6 +72,23 @@ test("what starts next goes by the order, the hour and what each waits for", () 
   );
 });
 
+test("one that runs alone has its screen to itself, and keeps its turn", () => {
+  const on = (repo, screen = "--screen") => ({ start: { options: ["--repo", repo, screen] } }),
+    next = (...lines) => nextUp(list(...lines), { night: false, live: NOBODY }),
+    going = work("going", { ...on("/shop"), started: 5 }),
+    alone = work("alone", { ...on("/shop"), alone: true });
+  assert.equal(next(going, alone).line, null);
+  assert.equal(next(going, alone).waiting, true);
+  assert.equal(next(going, alone, work("later", on("/shop"))).line, null, "or it would wait for ever");
+  assert.equal(next(going, alone, work("mail", on("/mail"))).line.name, "mail");
+  assert.equal(next(going, alone, work("rules", on("/shop", "--no-screen"))).line.name, "rules");
+  assert.equal(next({ ...alone, started: 5 }, work("later", on("/shop"))).line, null);
+  assert.equal(next(alone, work("later", on("/shop"))).line.name, "alone");
+  // HQ starts this one itself, so nothing takes the screen before it.
+  const hand = next(work("hand", { alone: true }), work("later", on("/shop")));
+  assert.deepEqual([hand.line, hand.hand], [null, "hand"]);
+});
+
 // A made-up few days: sessions start, end and pause, HQ moves lines and adds a follow-up under a name that still runs.
 test("over random days each line starts once, and none is lost", () => {
   for (let seed = 1; seed <= 200; seed++) {
