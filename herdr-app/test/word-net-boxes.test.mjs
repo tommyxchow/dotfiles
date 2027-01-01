@@ -15,7 +15,7 @@ const { Answering } = await get("tc-side/answering.js"),
   { questionsIn } = await get("tc-docs/questions.js"),
   { answersTo, keepAnswers } = await get("../shared/doc-answers.js"),
   { RequestWords } = await get("../shared/request-words.js"),
-  { goesOn, heard, behindOnDisk, lets, savedMark } = await get("../shared/word-net.js"),
+  { goesOn, heard, behindOnDisk, lets, savedMark, WordNet } = await get("../shared/word-net.js"),
   { keeps: docKeeps } = await get("tc-docs/keeps.js"),
   { parseDoc } = await get("tc-docs/docs.js"),
   { Editing } = await get("tc-files/editing.js"),
@@ -1159,6 +1159,30 @@ test("a write nobody heard the end of is done again, less and less often", async
   await lands();
   assert.deepEqual(behindOnDisk(), []);
   net.looks();
+});
+// As Herdr swaps in a fresh engine, the old one still has the keyboard for a moment.
+const startsAnother = () => {
+  host.state.shared["tc.words.net.runs"] = `a fresh engine at ${clock}`;
+};
+test("words you cancel in a panel that was just reloaded are off the disk, though another engine started", async () => {
+  const one = leftBehind();
+  clock += 1000;
+  sideKeeps.net.writes();
+  await lands();
+  startsAnother();
+  const reloaded = new WordNet("tc-side", { has: () => true, kept: () => [], puts() {} }),
+    input = { value: () => "Ship it" };
+  one.input = input;
+  lets(input);
+  for (let i = 0; i < 4; i++) {
+    clock += 500;
+    reloaded.looks();
+    await lands();
+  }
+  const left = localStorage.getItem(reloaded.key);
+  for (const held of net("tc-side")) held.net = sideKeeps.net;
+  globalThis[Symbol.for("tc.words.newest")]["tc-side"] = sideKeeps.net;
+  assert.ok(!left?.includes("Ship it"), left);
 });
 test("a write that always fails is logged once", async () => {
   leftBehind();

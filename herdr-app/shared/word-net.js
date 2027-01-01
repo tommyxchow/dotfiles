@@ -385,7 +385,8 @@ export class WordNet {
   }
   get disk() {
     const name = copy();
-    if (!this.disks.has(name)) this.disks.set(name, { text: null, version: this.version, others: [] });
+    // Not written by this copy yet, so its first look does that. Taken for written, words you dropped right after a reload stayed there for good.
+    if (!this.disks.has(name)) this.disks.set(name, { text: null, version: null, others: [] });
     return this.disks.get(name);
   }
   // `at` is { place(), isOpen(), takes() }: what its words are for, whether it's a box you can see, which one of an older build never is, and for one that's
