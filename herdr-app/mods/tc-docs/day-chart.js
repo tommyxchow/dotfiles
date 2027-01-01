@@ -148,8 +148,10 @@ export function dayChart(
       .map((one) => {
         const whole = `${saysTime(one.at)}: ${one.says}`,
           left = x(one.at),
-          words = wordLines(whole, typeSize.small, Math.min(LABEL_MOST, Math.max(left, room - left) - 8), 1)[0]; // On its wider side.
-        return { ...one, words, x: left, wide: textPx(words, typeSize.small) };
+          most = Math.min(LABEL_MOST, Math.max(left, room - left) - 8), // On its wider side.
+          words = wordLines(whole, typeSize.small, most, 1)[0];
+        // A cut line can measure a few px over what it was cut to, and then no side would have room for it.
+        return { ...one, words, x: left, wide: Math.min(most, textPx(words, typeSize.small)) };
       }),
     places = labelled(marks, { room, rows: LABELS }),
     // Its line stops over the labels where it would go through the words of another, or has none of its own.
@@ -311,7 +313,13 @@ export function dayChart(
     .children(planned)
     .children(
       plan?.size
-        ? [at(name, planEnd + SMALL_ROW - NAME, small(`Each usually takes ${underSays(plan.size)}.`, t.muted))]
+        ? [
+            at(
+              name,
+              planEnd + SMALL_ROW - NAME,
+              small(`Each one to come usually takes ${underSays(plan.size)}.`, t.muted),
+            ),
+          ]
         : [],
     )
     .on_hover((isOver, cx) => {

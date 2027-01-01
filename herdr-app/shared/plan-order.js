@@ -104,7 +104,7 @@ export function planned({ lines, took, at: written, away = false, held = false }
       took ? now + leftOf(took, kind, Math.max(0, now - (since ?? now)) / MINUTE) * MINUTE : undefined,
     // One that has run past it says none.
     sizeOf = (kind, since = null) => {
-      const size = took?.sizes?.[kind] ?? (took?.kinds[kind] ? undefined : took?.sizes?.any);
+      const size = took?.sizes?.[kind] ?? (took?.kinds[kind]?.length >= KNOWN ? undefined : took?.sizes?.any);
       return size && (since === null || now - since < size * MINUTE) ? { size } : {};
     };
   const live = running.map(({ id, says, since, isApart = false }) => {

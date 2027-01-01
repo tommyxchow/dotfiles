@@ -267,4 +267,7 @@ test("one that runs says its size until it has run past it", () => {
   const own = { ...HOUR_EACH, kinds: { "opus high": Array(20).fill(300) } },
     [row] = rowsOf([line("slow", { start: { model: "opus", effort: "high" } })], [], now, { took: own });
   assert.equal(row.size, undefined, "a kind of its own that has no good size doesn't borrow one");
+  const few = { ...HOUR_EACH, kinds: { "opus high": Array(6).fill(50) } },
+    [next] = rowsOf([line("new", { start: { model: "opus", effort: "high" } })], [], now, { took: few });
+  assert.equal(next.size, 60, "one with too few of its own goes by all of them");
 });

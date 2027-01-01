@@ -913,16 +913,17 @@ test("every problem under the hours has its words on a narrow page too, each who
     ],
     hours = {
       lanes: [{ name: "Orders", its: [[500, "An order says when it left", "a"]] }],
-      here: [],
       wrong: at.map((minute, i) => ({ at: minute, says: says[i], id: `w${i}` })),
     };
-  for (const width of [420, 560, 1400]) {
-    const p = await openFront({ ...FRONT, hours });
-    p.docs.width = width;
-    seen(p);
-    const words = p.words();
-    for (const one of says) assert.ok(words.includes(one.slice(0, 9)), `${one} at ${width}`);
-  }
+  // Past midnight the chart has five hours more, and so less room for each.
+  for (const here of [[], [[1450, 1460]]])
+    for (const width of [420, 430, 440, 450, 560, 1400]) {
+      const p = await openFront({ ...FRONT, hours: { ...hours, here } });
+      p.docs.width = width;
+      seen(p);
+      const words = p.words();
+      for (const one of says) assert.ok(words.includes(one.slice(0, 9)), `${one} at ${width}`);
+    }
 });
 
 test("the cards leave no place empty, one without a picture is a small thing, and with no picture at all they're words", async () => {
@@ -1271,7 +1272,7 @@ test("the chart goes on past now with HQ's schedule: what runs, what's next, a s
     const words = p.words();
     assert.match(
       words,
-      /5pm: The carrier.s prices change.*waits.*Do place.*Waits on you: pick one.*now.*Do shop.*next.*Do menu.*tonight.*Do tax.*After “Do menu”.*Each usually takes under an hour\..*9 more on the roadmap/,
+      /5pm: The carrier.s prices change.*waits.*Do place.*Waits on you: pick one.*now.*Do shop.*next.*Do menu.*tonight.*Do tax.*After “Do menu”.*Each one to come usually takes under an hour\..*9 more on the roadmap/,
     );
     assert.doesNotMatch(words, /It was earlier|Up next|HQ is off/);
     assert.doesNotMatch(
