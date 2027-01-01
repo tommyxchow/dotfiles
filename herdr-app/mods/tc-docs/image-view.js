@@ -40,7 +40,7 @@ import {
   typeSize,
   textStyle,
 } from "./shared/look.js";
-import { PICK, fadedIn, isStill, lit, pop } from "./shared/motion.js";
+import { PICK, fadedIn, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
 import { divider, larger, pairName } from "./shared/pairs.js";
@@ -54,21 +54,20 @@ import {
   HANDLES,
   PIN_BOX,
   PIN_OFF,
-  areaFrom,
-  areaMoved,
   areaOn,
-  areaSized,
   besidePin,
   handleAt,
   clearOf,
+  riseOf,
   pinFace,
   pinPlace,
   ringOf,
   spotOn,
   spotTo,
 } from "./pins.js";
-import { Stroke, inkArea, pointsOf, strokeOf } from "./ink.js";
-import { Wet, marksOf } from "./pen.js";
+import { inkArea, pointsOf } from "./ink.js";
+import { marksOf } from "./pen.js";
+import { DRAGGED, PictureHand } from "./picture-hand.js";
 import { pretty } from "./shared/pretty.js";
 import { FACT_SPACE } from "./shared/spaced.js";
 
@@ -96,8 +95,6 @@ const SPARE = 200; // What a comment's box at its tallest covers of the picture 
 const WRITES = 480; // The least a comment's box over the bar is wide. It's as wide as the bar where that's more, so their edges line up.
 const SAID = 480; // About as wide as the bar under it.
 const CORNER = 58; // What the close button takes of the corner it's in.
-const DRAGGED = 4; // A press that moves less than this is a click.
-const TINY = 10; // An area smaller than this on screen, both ways, was a click by a hand that moved, so it's a pin.
 
 const GRIP = 24,
   DOT = 9,
@@ -125,20 +122,12 @@ function waitingIn(t, size, room) {
   return pictureBlock(t, "zoomed", size.width * scale, size.height * scale, true);
 }
 
-/**
- * What a held button is doing: moving the picture, or with a `kind`, drawing an area on it or moving one of those.
- * @typedef {{ x: number, y: number }} Spot
- * @typedef {{
- *   at: Spot, last: Spot, moved: boolean, by: string, from?: object, grasped?: boolean,
- *   kind?: "draw" | "grab", shape?: string, start?: Spot, id?: string,
- *   area?: import("./pins.js").Area, handle?: [number, number] | null,
- * }} Drag
- */
-export class ImageView {
+export class ImageView extends PictureHand {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
   constructor({ path, light = null, size, alt, id = null, from = null, phase = "open", clip = null }, focus) {
+    super();
     this.path = path;
     this.dark = path;
     this.light = light;
@@ -160,15 +149,11 @@ export class ImageView {
     this.waits = null; // How large one is that's taking long, for the block in its place.
     this.view = null;
     this.goal = null;
-    /** @type {Drag | null} */
-    this.drag = null;
     this.hand = null;
     this.boxTall = 84;
     this.entered = false;
     this.moving = false;
     this.closed = false;
-    this.wet = null;
-    this.pen = null;
     this.room = { width: 1, height: 1 };
     // The page's: where it's read from, how large the pane was as it opened, and the comment being written on it.
     this.src = this.opened = this.writes = undefined;
@@ -408,19 +393,8 @@ export class ImageView {
     if (!at) return;
     if (shape && this.pair) this.markSide = this.sideAt(at.x);
     if (e.click_count !== 2) this.entered = false;
-    this.drag = {
-      at,
-      last: at,
-      from: this.size ? this.aim() : null,
-      moved: false,
-      by: "left",
-      ...(shape && this.size && { kind: "draw", shape, start: this.pointAt(at) }),
-    };
-    if (shape !== "ink" || !this.size) return;
-    // The ink is there with the press. What was still settling is done.
-    const { x, y } = this.drag.start;
-    this.wet = new Wet(new Stroke(x, y, Date.now(), 1 / this.shown().scale), () => this.shown());
-    if (this.pen) cx?.notify(this.pen);
+    if (shape && this.size) this.begin(at, shape, cx);
+    else this.drag = { at, last: at, from: this.size ? this.aim() : null, moved: false, by: "left" };
   }
   // On an area, { id, spot }, or on one of its handles, whose own corner is at `left` and `top`: Herdr says where the pointer is
   // from there. What's typed in its box keeps the keyboard.
@@ -431,7 +405,7 @@ export class ImageView {
       /** @type {import("./pins.js").Area} */
       area = [Math.round(x), Math.round(y), Math.round(x + wide), Math.round(y + high)];
     if (at)
-      this.drag = {
+      this.drag = /** @type {import("./picture-hand.js").Drag} */ ({
         at,
         last: at,
         moved: false,
@@ -442,41 +416,7 @@ export class ImageView {
         area,
         handle,
         start: this.pointAt(at),
-      };
-  }
-  // The area being drawn, moved or resized, as the pointer has it now, or null. It's worked out each time, since the wheel can
-  // move the picture under a pointer that holds still.
-  drawing() {
-    const { drag, size } = this;
-    if (!drag?.kind || !drag.moved || !size || drag.shape === "ink") return null;
-    const to = this.pointAt(drag.last),
-      { start, shape, handle } = drag;
-    if (drag.kind === "grab") {
-      if (!handle) return { ...drag, area: areaMoved(drag.area, to.x - start.x, to.y - start.y, size) };
-      // From where on the handle it was taken, so it doesn't jump to the pointer.
-      const [x1, y1, x2, y2] = drag.area,
-        on = handleAt({ x: x1, y: y1, wide: x2 - x1, high: y2 - y1 }, shape, handle);
-      return {
-        ...drag,
-        area: areaSized(drag.area, shape, handle, { x: on.x + to.x - start.x, y: on.y + to.y - start.y }, size),
-      };
-    }
-    // One that only passed beside the picture has none of it.
-    const misses = (one, two, most) => Math.max(one, two) <= 0 || Math.min(one, two) >= most;
-    return misses(start.x, to.x, size.width) || misses(start.y, to.y, size.height)
-      ? null
-      : { ...drag, area: areaFrom(start, to, size) };
-  }
-  // Escape lets go of what's being drawn or moved, and says whether something was. A press that hasn't moved yet puts no pin after it either.
-  letGo(cx = null) {
-    const had = Boolean((this.drag?.kind || this.drag?.grasped) && this.drag.moved);
-    if (this.drag?.kind || this.drag?.grasped) this.drag = null;
-    if (this.wet && !this.wet.dries) this.unwet(cx);
-    return had;
-  }
-  unwet(cx) {
-    this.wet = null;
-    if (this.pen) cx?.notify(this.pen);
+      });
   }
 
   move(e, cx, marks = null) {
@@ -500,15 +440,7 @@ export class ImageView {
     const at = this.at(e),
       dx = at.x - this.drag.at.x,
       dy = at.y - this.drag.at.y;
-    // Only the ink is drawn again, from the first pixel on.
-    if (this.drag.shape === "ink" && this.wet) {
-      const { x, y } = this.pointAt(at);
-      this.wet.stroke.to(x, y, Date.now(), 1 / this.shown().scale);
-      this.drag.last = at;
-      this.drag.moved ||= Math.hypot(dx, dy) >= DRAGGED;
-      if (this.pen) cx.notify(this.pen);
-      return;
-    }
+    if (this.inks(at, cx)) return;
     if (!this.drag.moved && Math.hypot(dx, dy) < DRAGGED) return;
     this.drag.moved = true;
     this.drag.last = at;
@@ -518,79 +450,6 @@ export class ImageView {
     }
     this.jump(panned(this.drag.from, dx, dy, this.size, this.room));
     this.turned(cx);
-  }
-
-  // Where on the picture a point in the pane is, in its own pixels, between them and past its edges too.
-  pointAt({ x, y }) {
-    const { x: left, y: top, scale } = this.shown();
-    return { x: (x - left) / scale, y: (y - top) / scale };
-  }
-  // Which of its pixels that's in, or the nearest one.
-  pixelOf({ x, y }) {
-    const within = (at, most) => Math.max(0, Math.min(most - 1, Math.floor(at)));
-    return { x: within(x, this.size.width), y: within(y, this.size.height) };
-  }
-
-  // The stroke just let go, kept as part of a comment while it settles on screen. One that hardly went anywhere is a pin.
-  inked(cx, marks) {
-    const { wet, drag, size } = this;
-    // The doc was saved without its picture.
-    if (!size) {
-      this.unwet(cx);
-      return;
-    }
-    const { points, px } = wet.stroke,
-      along = [0, 1].map((k) => points.map((at) => at[k])),
-      [wide, high] = along.map((all) => Math.max(...all) - Math.min(...all)),
-      misses = along.some((all, k) => Math.max(...all) <= 0 || Math.min(...all) >= [size.width, size.height][k]);
-    if (misses || !drag.moved || Math.max(wide, high) < TINY * px) {
-      this.unwet(cx);
-      if (drag.moved && !misses) marks?.put(this.pixelOf(drag.start), cx);
-      else if (misses) marks?.none();
-      return;
-    }
-    const stroke = strokeOf(wet.dry(size), px);
-    marks?.ink(stroke, inkArea([stroke], size), px, cx);
-    if (isStill() || !this.pen || !marks) {
-      this.unwet(cx);
-      return;
-    }
-    wet.kept ??= `${stroke}`; // Until then the comment leaves this one to the pen.
-    cx.spawn(async (cx) => {
-      while (this.wet === wet && !wet.isDry() && !this.closed) {
-        cx.notify(this.pen);
-        await cx.sleep(8);
-      }
-      if (this.wet !== wet) return;
-      this.unwet(cx);
-      cx.notify();
-    });
-  }
-
-  // What a drag drew or moved, once it's let go.
-  drawn(cx, marks) {
-    if (this.drag?.shape === "ink" && this.wet) {
-      this.inked(cx, marks);
-      return;
-    }
-    const now = this.drawing(),
-      { drag } = this;
-    if (!marks) return;
-    if (!now) {
-      if (this.drag?.moved) marks.none(); // All of it was beside the picture.
-      return;
-    }
-    if (now.kind === "grab") {
-      marks.reshape(now.id, now.area);
-      return;
-    }
-    // By how far the hand went too: zoomed far in, an area is a whole pixel of the picture at least, which is big on screen.
-    const [x1, y1, x2, y2] = now.area,
-      { scale } = this.shown(),
-      to = this.pointAt(drag.last),
-      went = Math.max(Math.abs(to.x - drag.start.x), Math.abs(to.y - drag.start.y));
-    if (Math.min(went, Math.max(x2 - x1, y2 - y1)) * scale >= TINY) marks.draw(now.area, now.shape, cx);
-    else marks.put(this.pixelOf(drag.start), cx);
   }
 
   // `marks` is what a comment put here does, as for `draw`, or null.
@@ -647,13 +506,6 @@ export class ImageView {
     this.jump(scaledTo(from, from.scale * by, at, this.size, this.room));
     this.redrag();
     this.turned(cx);
-  }
-
-  // The pointer inside the pane, in the sizes the page is laid out in.
-  at(e) {
-    const zoom = settings().zoom ?? 1,
-      at = e.local_position;
-    return at && { x: at.x / zoom, y: at.y / zoom };
   }
 
   // What the caption takes of the pane's width, and its lines.
@@ -1346,7 +1198,11 @@ export class ImageView {
                   open(one.id, cx);
                   cx.notify();
                 }),
-              { left, clear: clearOf(one.spot, this.size, this.size.height * view.scale) },
+              {
+                left,
+                clear: clearOf(one.spot, this.size, this.size.height * view.scale),
+                rise: riseOf(one.spot, this.size, this.size.height * view.scale),
+              },
             ),
           ),
         );

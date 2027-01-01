@@ -79,16 +79,26 @@ export const pinPlace = ({ x, y, left = false }, size = PIN) =>
     .absolute()
     .left(left ? x - size - 1 : x + 1)
     .top(y - size - 1);
+// The same for the small one on a picture in the page, `wide` and `high` there, for a spot in the picture's own pixels.
+export function smallPinAt(spot, size, wide, high) {
+  const at = spotOn(spot, size),
+    off = spot.area ? PIN_OFF / 2 : 0;
+  return {
+    left: at.left,
+    x: (at.x * wide) / size.width + (at.left ? -off : off),
+    y: (at.y * high) / size.height - off,
+  };
+}
 export const pinAt = (t, id, at, size = PIN) => pinPlace(at, size).child(pinFace(t, id, at, size));
 
 // How far an area's pin stands off its line, so it's clear of the handle there.
 export const PIN_OFF = 6;
 // The line around an area, just outside it so nothing in it is covered. The box is { x, y, wide, high } on screen. In the colors of its pin,
 // with the other color on its outer side only: on both, one state was a single line on a dark picture and a double one on a light one.
-export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent = false }, thin = false) {
+export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent = false }) {
   const [light, dark] = isDark(t) ? [t.foreground, t.background] : [t.background, t.foreground],
     went = sent && !open,
-    line = thin ? 1 : 2,
+    line = 2,
     out = line + 2;
   const ring = (el, by, width, color) =>
     el
@@ -272,6 +282,13 @@ export function clearOf(spot, size, high) {
   const by = high / size.height,
     down = ink ? size.width / of[0] : size.height / of[1];
   return Math.max(ROUND_SPOT, (area[3] * down - spotOn(spot, size).y) * by + PIN_OFF);
+}
+// How far over its pin's top an area reaches: ink's pin stands at its side.
+export function riseOf(spot, size, high, pin = PIN) {
+  if (!spot.area) return 0;
+  const by = high / size.height,
+    over = spotOn(spot, size).y - areaOn(spot, size).y;
+  return Math.max(0, over * by - pin + PIN_OFF);
 }
 // Where a spot is on a picture of `size`, which can have been drawn again at another one. An area's is where its pin stands.
 export function spotOn(spot, size) {

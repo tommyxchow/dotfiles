@@ -60,6 +60,7 @@ export function quickMarks(
         // Another page can edit or send it between drawing the button and pressing it.
         const now = commentsOn(doc);
         if (waiting(now)?.id !== found?.id) return;
+        if (index === WHOLE) comments.reacts?.();
         if (found) {
           comments.remove(doc, found.id);
         } else {
@@ -67,8 +68,10 @@ export function quickMarks(
             on = { ...anchorOf(doc, index), ...(words !== null && onWords(words)) };
           // The other two take a reason, so they're a comment you're still writing until their box closes. Added at once, a Send from elsewhere
           // took the mark while you typed, and Cancel took it for an edit.
-          if (name === "love") keepComments(doc, { list: into(now.list, { id, on, text }) });
-          else {
+          if (name === "love") {
+            keepComments(doc, { list: into(now.list, { id, on, text }) });
+            if (index === WHOLE) comments.loves?.(id);
+          } else {
             comments.ownMark = id;
             keepComments(doc, { drafts: [...now.drafts, { id, on, text }] });
             edit(id);

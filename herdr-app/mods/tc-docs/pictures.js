@@ -129,8 +129,11 @@ export class Pictures {
       name = null,
       run = null,
       from = null,
+      marking = false, // While a press on it marks it, its corner's buttons would be in the way.
     },
   ) {
+    const asks = (e, cx) => (ask ? ask(e, cx) : this.ask(picture, e, cx));
+    if (marking) return el.on_mouse_down("right", asks);
     const t = dress(theme),
       { rim } = lookOf(t),
       { corner } = inCorner(lookOf(t).corner),
@@ -146,7 +149,7 @@ export class Pictures {
         if (t.motion instanceof Motion) t.motion.lights(cx);
         else cx.notify();
       })
-      .on_mouse_down("right", (e, cx) => (ask ? ask(e, cx) : this.ask(picture, e, cx)))
+      .on_mouse_down("right", asks)
       .when(big && Boolean(button || opens), (e) =>
         e.child(
           h_flex()

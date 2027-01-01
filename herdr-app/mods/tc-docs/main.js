@@ -334,6 +334,7 @@ import {
   commentsOn,
   forgetReplies,
   fromBefore,
+  isBare,
   isOnSome,
   newReplies,
   openOn,
@@ -361,9 +362,12 @@ import {
   pinFace,
   pinPlace,
   ringOf,
+  riseOf,
+  smallPinAt,
   spotOn,
   spotTo,
 } from "./pins.js";
+import { Frame, PageHand, glass } from "./page-hand.js";
 import { inkArea, isBeside } from "./ink.js";
 import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
@@ -584,6 +588,7 @@ import {
   dress,
   noLouder,
   lookOf,
+  nested,
   mix,
   raised,
   shortCorner,
@@ -1175,6 +1180,17 @@ export default class Docs extends View {
         this.motion.coveredByPicture = () => Boolean(this.zoomed);
       }
       this.marking = { on: false, shape: "box" };
+      // What a hand on a picture does, enlarged or in the page.
+      this.handMarks = {
+        put: (spot, cx) => this.putSpot(spot, cx),
+        none: () => this.writeOn(),
+        draw: (area, shape, cx) => this.putSpot({ area, shape }, cx),
+        ink: (stroke, area, px, cx) => this.putInk(stroke, area, px, cx),
+      };
+      this.pageHand = null; // What marks a picture in the page, from the first press on one until the tool is put away,
+      this.glassAt = null; // where in the window the glass under the pointer is,
+      this.loved = null; // and a “Love it” just put on the whole doc, which the next press can take to a spot.
+      this.frame = cx.new(Frame, { of: () => this.pageHand?.drag && { t: this.pageHand.t, hand: this.pageHand } });
       this.leaving = null;
       this.pane = null;
       this.pressed = null;
@@ -1216,7 +1232,10 @@ export default class Docs extends View {
         const inCard = this.pinCards.writes;
         if (!this.comments.box) this.pinCards.writes = null;
         if (!this.zoomed) {
-          if (inCard !== null) this.handle.focus(); // For Escape to close the card, which stays.
+          // A mark's own box goes with its card, so the next spot is free, and after a reply the card stays.
+          if (inCard !== null && inCard === this.pinCards.of && !this.comments.box) this.pinCards.leave();
+          if (inCard !== null) this.handle.focus(); // For Escape to close the card.
+          else if (this.marking.shape === "box") this.marking.on = false; // That was about all of it.
           return;
         }
         if (cancelled && !cancelled.on.spot && !cancelled.on.re) this.marking.on = false; // It never got to a spot, so that was all of it.
@@ -1296,7 +1315,14 @@ export default class Docs extends View {
         },
         stands: (id) => this.hasPin(id),
         looking: () => (this.onlyPicture ? window()?.active !== false && window()?.visible !== false : this.looking()),
+        // A stroke goes with the one before it, so a press on the glass leaves that one's box open.
+        spares: () => this.onGlass(),
+        keys: () => (this.canUnInk() ? INKED : null),
       });
+      this.comments.reacts = () => this.putAway();
+      this.comments.waits = () => Boolean(this.pageHand?.drag) || this.pinCards.isEarly(); // A slow drag takes the words along too.
+      this.comments.loves = (id) => (this.loved = id);
+      this.comments.hasPictures = (doc) => this.hasPictures(doc);
       this.comments.isUp = (id) => this.pinCards.shows(id);
       this.comments.isAside = (box) => this.pinCards.has(box);
       this.sideWidth = CARD; // What a card beside the list has, until a row says where the list is.
@@ -2813,8 +2839,10 @@ export default class Docs extends View {
       if (to === ANALYTICS) this.analytics.tick(cx, true); // At the next second it would stand empty till then.
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
+    if (cx) this.endOnPage(cx); // What you were drawing as another doc came up is kept.
     this.comments.leave();
     this.pinCards.leave();
+    this.putAway();
     this.wantsReply = null;
     this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;
@@ -5583,7 +5611,8 @@ export default class Docs extends View {
         this.activity.openSearch(cx);
       } else return;
     } else if (e.key === "escape" && this.zoomed) this.backOut(cx);
-    else if ((e.keystroke === "ctrl-z" || e.keystroke === "cmd-z") && this.zoomed && this.unInk(cx)) {
+    else if (e.key === "escape" && this.pageHand?.letGo(cx)) this.writeOn();
+    else if ((e.keystroke === "ctrl-z" || e.keystroke === "cmd-z") && this.markedOn && this.unInk(cx)) {
       /* a stroke went */
     }
     // What's typed in the box over a picture is only words: no key there moves it or goes to the next. Asked of Herdr here,
@@ -5603,6 +5632,7 @@ export default class Docs extends View {
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.comments.onAll(this.doc()) && this.answers.typingAt(this.doc()) < 0)
       this.shutBox();
+    else if (e.key === "escape" && this.pageTool()) this.putAway();
     else if (e.key === "escape" && this.here() === null && this.finder.isOpen(this.finding, this.query))
       this.clearSearch();
     else if (
@@ -6054,9 +6084,12 @@ export default class Docs extends View {
       player: this.pairPlayer(group.all.map((i) => ({ ...this.heldImage(doc, i), file: its(i).file }))),
       came: (i) => this.motion.arrived(`picture-${doc.key}|${blocks[i].src}`),
       away: group.all.some((i) => this.away() === `${doc.key}|${i + 1}`),
-      framed: Object.assign((t, el, i, more) => this.pictures.frame(t, el, its(i), more), {
-        ask: (i, e, cx) => this.pictures.ask({ ...its(i), name: blocks[i].side }, e, cx),
-      }),
+      framed: Object.assign(
+        (t, el, i, more) => this.pictures.frame(t, el, its(i), { ...more, marking: Boolean(this.pageTool(doc)) }),
+        {
+          ask: (i, e, cx) => this.pictures.ask({ ...its(i), name: blocks[i].side }, e, cx),
+        },
+      ),
       pinned: (t, el, i, wide, high, from) =>
         this.pinnedIn(
           t,
@@ -11400,9 +11433,10 @@ export default class Docs extends View {
   floats(t, doc, now, across, margin = null) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
+    const drawWide = this.hasPictures(doc) ? ROW + 2 : 0;
     const takes = doc.visits
         ? TO_TOP
-        : commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + 4 * FLOAT_PAD + 2 * FLOAT_UP,
+        : commentWide() + ROW + (this.marksAtEnd(doc) ? 0 : MARKS_WIDE) + drawWide + 4 * FLOAT_PAD + 2 * FLOAT_UP,
       fits = Boolean(margin) && !writes && margin.column >= takes,
       { left, column } = fits ? margin : this.foot(across, doc),
       room = column - 2 * FLOAT_PAD - 2,
@@ -11454,11 +11488,24 @@ export default class Docs extends View {
       inBar = !this.marksAtEnd(doc),
       rule = 9 + 2 * FLOAT_GAP,
       corner = floatCorner(t),
+      commenting = this.pageTool(doc) === "box" && this.marking.on, // Only once it went to a picture: until then its box is all of the bar.
       comment = (cx) => {
-        this.comments.open(doc, WHOLE);
+        this.putAway();
+        if (!commenting) this.comments.open(doc, WHOLE);
         cx.notify();
       },
-      says = "Comment on the whole doc";
+      says = drawWide
+        ? { title: "Comment on the whole doc", under: "Or press a spot on a picture, or drag a box there" }
+        : "Comment on the whole doc",
+      lit = (wide) =>
+        this.toolButton(t, "comment-whole", BUBBLE, "Comment", {
+          on: true,
+          tint: t.focus,
+          tip: { title: "Stop commenting", keys: ["Esc"] },
+          wide,
+          press: comment,
+          corner,
+        });
     // Gray on a doc that's all in view, so the bar's buttons are on one spot whatever doc is open.
     const top = () =>
       iconButton(
@@ -11489,7 +11536,7 @@ export default class Docs extends View {
           false,
           corner,
         ).text_color(t.unread);
-    const tools = (el, ownRow = false) =>
+    const tools = (el, ownRow = false, named = 0) =>
         h_flex()
           .gap(distance.set)
           .flex_none()
@@ -11497,16 +11544,20 @@ export default class Docs extends View {
           .items_center()
           .child(el)
           .children(inBar ? quickMarks(t, this.comments, doc, "whole", { corner }) : [])
+          // In a pane too narrow for it, it's only on the enlarged picture.
+          .children(drawWide && (!ownRow || both.wide - rule + named <= room) ? [this.drawButton(t, corner)] : [])
           .children(news ? [toNew()] : [])
           .child(top().when(ownRow, (e) => e.ml_auto())),
       named = () =>
-        textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner)
-          .pl((ROW - ICON_PX) / 2) // Its icon as far from the bar's end as the icon at the other end is.
-          .map(tipOn(t, "comment-whole", says)),
-      icon = () => iconButton("comment-whole", BUBBLE, true, t, comment, says, corner),
-      alone = (compact = false) => tools(compact ? icon() : named(), true),
+        commenting
+          ? lit(commentWide())
+          : textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner)
+              .pl((ROW - ICON_PX) / 2) // Its icon as far from the bar's end as the icon at the other end is.
+              .map(tipOn(t, "comment-whole", says)),
+      icon = () => (commenting ? lit(0) : iconButton("comment-whole", BUBBLE, true, t, comment, says, corner)),
+      alone = (compact = false) => (compact ? tools(icon(), true) : tools(named(), true, commentWide() - ROW)),
       el = tools(icon()),
-      both = { el, wide: 2 * ROW + 2 + (inBar ? MARKS_WIDE : 0) + newWide + rule };
+      both = { el, wide: 2 * ROW + 2 + (inBar ? MARKS_WIDE : 0) + drawWide + newWide + rule };
     const steps = (room, end = false) =>
       this.changed.row(t, told, {
         shows: Boolean(now),
@@ -11925,6 +11976,7 @@ export default class Docs extends View {
       if (group && this.isPair(set.doc, group)) return this.openPair(set.doc, group, set.index);
     }
     const flies = Boolean(cx && found.size);
+    if (!this.zoomed) this.putAway();
     this.closeImage();
     this.pictures.over = null; // Herdr doesn't say the pointer left it.
     this.comments.over = this.copies.over = null;
@@ -12009,7 +12061,8 @@ export default class Docs extends View {
         },
       );
     }
-    return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens });
+    const marking = Boolean(this.pageTool(doc));
+    return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens, marking });
   }
   // The same for the enlarged one, whose button is in its bar.
   enlargedOf(view, x = undefined) {
@@ -12107,7 +12160,7 @@ export default class Docs extends View {
   }
   // One of the two in the enlarged picture's bar that turn something on. `label` is beside the icon where the bar has room for it. On, both keep
   // their color under the pointer too, or it would look off right after the press.
-  toolButton(t, id, icon, label, { on, tint, tip, wide, press }) {
+  toolButton(t, id, icon, label, { on, tint, tip, wide, press, corner = 7 }) {
     const ink = inkOn(t, tint, t.selected, t.popover);
     return toggleButton(
       id,
@@ -12121,7 +12174,7 @@ export default class Docs extends View {
         cx.notify();
       },
       false,
-      7,
+      corner,
     ).when(Boolean(wide), (e) =>
       e
         .w(wide)
@@ -12138,7 +12191,7 @@ export default class Docs extends View {
   // What wet ink is drawn by, and its undo, from the first time the marker is picked.
   penOut(cx) {
     cx.bind_keys(["ctrl-z", "cmd-z"].map((keystroke) => ({ keystroke, action: UNINK, context: `${INKED} > Input` })));
-    return cx.new(Pen, { of: () => this.zoomed?.wet ?? null });
+    return cx.new(Pen, { of: () => this.markedOn?.wet ?? null });
   }
   // The two in the bar, each on with one press and off with the next, and never both: Comment, for words on all of the picture or on the spot or box
   // you mark first, and Draw, whose red ink has its words after it. Comment's icon is filled once all of the picture has one, and bright until
@@ -12241,7 +12294,7 @@ export default class Docs extends View {
   }
   holdTool(shape, cx) {
     this.marking = { on: true, shape };
-    this.clips.hold(true);
+    if (this.zoomed) this.clips.hold(true);
     if (shape === "ink") this.pen ??= this.penOut(cx);
   }
   // It stays on after a comment and on the next picture, until its button, Escape, or the picture closing ends it. The words in an open box wait as a draft.
@@ -12288,10 +12341,7 @@ export default class Docs extends View {
       marks: {
         shape: this.marking.on ? this.marking.shape : null,
         pen: this.pen ?? null,
-        put: (spot) => this.putSpot(spot),
-        none: () => this.writeOn(),
-        draw: (area, shape) => this.putSpot({ area, shape }),
-        ink: (stroke, area, px) => this.putInk(stroke, area, px),
+        ...this.handMarks,
         reshape: (id, area) => {
           const pin = pins.find((c) => c.id === id);
           if (!pin) return;
@@ -12438,20 +12488,30 @@ export default class Docs extends View {
     return { ...put, second: was.second ?? 0, file: isThere ? put.file : (was.file ?? put.file) };
   }
   // `spot` is { x, y }, or { area, shape } (pins.js).
-  putSpot(spot, side = this.zoomed?.markSide) {
-    const view = this.zoomed,
-      at = view && this.commentedAt(view, side);
-    if (at) this.clips.hold(true);
+  putSpot(spot, cx = null) {
+    const view = this.markedOn,
+      at = view && this.commentedAt(view, view.markSide),
+      { comments, loved } = this;
+    if (at && this.zoomed) this.clips.hold(true);
     if (at)
-      this.writeOver(view, at, () => {
-        const to = this.seenOn(view, at, spot);
-        if (!this.writesOn(view) || !this.comments.goesTo(at.doc, at.index, to))
-          this.comments.pin(at.doc, at.index, to);
-        view.fresh = this.comments.box.id;
-      });
+      this.writeOver(
+        view,
+        at,
+        () => {
+          const to = this.seenOn(view, at, spot);
+          if (!this.zoomed && this.lovedIn(at.doc)) comments.sets(at.doc, loved, at.index, to);
+          else if (!this.takesAlong(view) || !comments.goesTo(at.doc, at.index, to)) comments.pin(at.doc, at.index, to);
+          view.fresh = comments.box.id;
+        },
+        cx,
+      );
+  }
+  // Whether the open box goes along to a spot that's marked now: the one over the enlarged picture, or the one in the doc's bar.
+  takesAlong(view) {
+    return this.writesOn(view) || (!this.zoomed && this.comments.onAll(this.doc()));
   }
   // The open comment's own ink, while more can be added to it or taken back.
-  inkOpen(view = this.zoomed) {
+  inkOpen(view = this.markedOn) {
     const { box } = this.comments,
       doc = this.doc();
     // One on its way to the session is as good as sent.
@@ -12461,14 +12521,34 @@ export default class Docs extends View {
   }
   // A stroke with the marker. An arrow and its head, or two loops, are one comment: a stroke goes with the open one until you've typed something, and
   // after that only where it's on what's drawn there or right beside it.
-  putInk(stroke, area, px) {
-    const view = this.zoomed,
+  putInk(stroke, area, px, cx = null) {
+    const view = this.markedOn,
       at = view && this.commentedAt(view, view.markSide),
       box = at && this.inkOpen(view),
       { spot } = box?.on ?? {};
     if (!at) return;
     const to = this.seenOn(view, at, { shape: "ink", ink: [stroke], area });
-    if (view.wet) view.wet.kept = `${to.ink[0]}`;
+    const key = `${to.ink[0]}`;
+    if (view.wet) view.wet.kept = key;
+    // Herdr can stop a release halfway, and the next one does it again. Then the stroke can be there by now.
+    const { comments } = this,
+      state = commentsOn(at.doc),
+      had = [comments.box, ...state.drafts, ...state.list].find(
+        (c) =>
+          c && !c.sent && c.on.spot?.ink?.some((one) => `${one}` === key) && placeOf(at.doc, c.on).index === at.index,
+      );
+    if (had) {
+      if (had === comments.box && ![...state.drafts, ...state.list].some((c) => c.id === had.id))
+        comments.keepsBox(at.doc);
+      this.writeOver(
+        view,
+        at,
+        () => (had.id === comments.box?.id ? comments.goOn() : comments.edit(at.doc, had.id)),
+        cx,
+      );
+      if (comments.strokes?.id !== had.id) comments.strokes = { id: had.id, count: 1 };
+      return;
+    }
     const joins =
       spot &&
       spot.ink.length < STROKES &&
@@ -12479,11 +12559,16 @@ export default class Docs extends View {
     const { strokes } = this.comments;
     if (joins) {
       const ink = [...spot.ink, to.ink[0]];
-      this.writeOver(view, at, () => {
-        this.comments.reshape(at.doc, box.id, { ink, area: inkArea(ink, { width: to.of[0], height: to.of[1] }) });
-        this.comments.goOn();
-      });
-    } else this.putSpot({ shape: "ink", ink: [stroke], area });
+      this.writeOver(
+        view,
+        at,
+        () => {
+          this.comments.reshape(at.doc, box.id, { ink, area: inkArea(ink, { width: to.of[0], height: to.of[1] }) });
+          this.comments.goOn();
+        },
+        cx,
+      );
+    } else this.putSpot({ shape: "ink", ink: [stroke], area }, cx);
     const { id } = this.comments.box ?? {};
     this.comments.strokes = { id, count: joins && strokes?.id === id ? strokes.count + 1 : 1 };
   }
@@ -12494,19 +12579,21 @@ export default class Docs extends View {
   }
   // Takes the last stroke back, and with the only one its comment.
   unInk(cx) {
-    const { wet } = this.zoomed ?? {};
+    const view = this.markedOn,
+      { wet } = view ?? {};
     if (wet && !wet.dries) {
-      this.zoomed.letGo(cx);
+      view.letGo(cx);
       return true;
     }
     if (!this.canUnInk()) return false;
     const box = this.inkOpen();
     const ink = box.on.spot.ink.slice(0, -1);
-    this.zoomed.unwet(cx);
+    view.unwet(cx);
     const [width, height] = box.on.spot.of;
     if (ink.length) this.comments.reshape(this.doc(), box.id, { ink, area: inkArea(ink, { width, height }) });
     else {
       this.comments.cancel(this.doc());
+      if (!this.zoomed) this.pinCards.leave();
       this.handle.focus();
     }
     this.comments.strokes.count -= 1;
@@ -12540,6 +12627,119 @@ export default class Docs extends View {
       second = this.secondOf(view, { index, spot });
     return !view.isAway(spot) && (second === null || this.clips.shows(second));
   }
+  // ---- marking a picture in the page
+
+  // The picture that's being marked: the enlarged one, or the one in the page.
+  get markedOn() {
+    return this.zoomed ?? this.pageHand;
+  }
+  // Whether a doc has a picture that can be marked in the page.
+  hasPictures(doc) {
+    return (
+      !doc.visits &&
+      doc.blocks.some((block, i) => block.kind === "image" && !isVideo(block.src) && !this.answers.at(doc, i))
+    );
+  }
+  // What a drag on a picture in the page draws, or null for a page where a press opens it large. Comment is on from its press, when its box is for the
+  // whole doc, and stays on from the first spot. A reaction is for one spot only.
+  pageTool(doc = this.doc()) {
+    if (this.zoomed || this.onlyPicture || !doc || doc.visits) return null;
+    if (this.pageHand?.drag) return this.pageHand.drag.shape;
+    if (this.marking.on) return this.marking.shape;
+    return this.comments.onAll(doc) || this.lovedIn(doc) ? "box" : null;
+  }
+  lovedIn(doc) {
+    return (
+      this.loved !== null &&
+      !this.comments.onAll(doc) && // You're saying something else by now.
+      commentsOn(doc).list.some(
+        (c) => c.id === this.loved && !c.sent && c.on.kind === "doc" && !this.comments.since?.(doc, c),
+      )
+    );
+  }
+  drawButton(t, corner) {
+    const on = this.pageTool() === "ink";
+    return this.toolButton(t, "page-draw", `${ICON}/pencil.svg`, "Draw", {
+      on,
+      tint: RED,
+      tip: on
+        ? { title: "Stop drawing", keys: ["Esc"] }
+        : { title: "Draw on a picture", under: "In red, then say what it means" },
+      wide: 0,
+      press: (cx) => {
+        this.putAway();
+        if (!on) this.holdTool("ink", cx);
+      },
+      corner,
+    });
+  }
+  // The words in an open box wait as a draft.
+  putAway() {
+    if (this.zoomed) return;
+    if (this.pinCards.has(this.comments.box)) this.pinCards.leave();
+    if (this.pageHand) this.pageHand.closed = true;
+    this.marking.on = false;
+    this.pageHand = this.glassAt = this.loved = null;
+  }
+  takeHand(set, picture) {
+    const was = this.pageHand;
+    if (was) was.closed = true;
+    this.pageHand = new PageHand({ ...set }, picture, { pen: this.pen ?? null, frame: this.frame });
+    this.pageHand.writes = this.comments.box?.opened ?? null;
+    return this.pageHand;
+  }
+  // The hand, if it's on this picture, which can be drawn at another size by now.
+  handIn(set, { wide, high }, t) {
+    const hand = this.pageHand;
+    if (!hand || !this.keepsUp(hand) || hand.set.index !== set.index) return null;
+    return Object.assign(hand, { wide, high, t });
+  }
+  // A save can move the picture a hand is on. Says whether it's still there.
+  keepsUp({ set }) {
+    const now = this.doc();
+    if (now?.key !== set.doc.key) return false;
+    if (now !== set.doc) {
+      const { src } = set.blocks[set.index],
+        index = pictureAfter(set.blocks, now.blocks, set.index);
+      if (now.blocks[index]?.src !== src) return false;
+      Object.assign(set, { doc: now, blocks: now.blocks, index });
+    }
+    return true;
+  }
+  onGlass() {
+    const at = globalThis.window?.mouse_position?.(),
+      box = this.glassAt;
+    return Boolean(
+      this.pageTool() &&
+      at &&
+      box &&
+      at.x >= box.x &&
+      at.x < box.x + box.width &&
+      at.y >= box.y &&
+      at.y < box.y + box.height,
+    );
+  }
+  pressOnPage(e, set, picture, shape, cx) {
+    this.endOnPage(cx); // One whose release never came, as it was outside the window.
+    // A reaction is over once it's on its spot.
+    if (!this.marking.on && !this.lovedIn(set.doc) && !this.comments.isMark()) this.marking = { on: true, shape };
+    const { writes = null } = this.pageHand ?? {},
+      hand = this.takeHand(set, picture);
+    hand.writes = writes;
+    hand.press(e, shape, cx);
+    // The second press of a double click comes after the first put a pin there, whose box keeps the keyboard.
+    if (!hand.isSecond) this.handle.focus();
+  }
+  endOnPage(cx) {
+    const hand = this.pageHand;
+    if (!hand?.drag) return;
+    if (this.keepsUp(hand)) hand.ends(this.handMarks, cx);
+    else {
+      hand.letGo(cx);
+      this.writeOn();
+    }
+    cx.notify();
+  }
   // The small ones on the picture in the page. A press on one opens the picture with its comment.
   // Where the page isn't what draws them, `onPage` runs that as if it were. Only those right of `from` are there.
   pinnedIn(t, el, { id, path, wide, high }, set, { onPage = null, from = 0 } = {}) {
@@ -12548,19 +12748,41 @@ export default class Docs extends View {
       // The page has a video's first frame, so what's on a later one is only in the enlarged view, and these are away while it plays.
       pins =
         size && high && (!clip || this.clips.isFirst(clip.file))
-          ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim() && !c.on.spot.second)
+          ? // Ink with no word yet is there too, or what you drew would be gone with its card, and so is the one whose box is in its card.
+            this.comments
+              .pinsOn(set.doc, set.index)
+              .filter((c) => !c.on.spot.second && (c.text.trim() || isBare(c) || this.pinCards.has(c)))
           : [];
     const numbers = pins.length ? this.comments.numbers(set.doc, set.index) : new Map(),
       news = pins.length ? this.comments.unread(set.doc) : new Set(),
-      inPage = (cx, does) => (onPage ? onPage(does) : does(cx));
+      inPage = (cx, does) => (onPage ? onPage(does) : does(cx)),
+      // A reaction on a picture of a question would be one more way to answer it, as its bar says when it's enlarged.
+      takes = !this.answers.at(set.doc, set.index) && (this.marking.on || !asksHere(set.doc, set.index)),
+      tool = size && high && !clip && takes ? this.pageTool(set.doc) : null,
+      picture = { path, size, wide, high },
+      hand = tool && this.handIn(set, picture, t);
     // Only for a picture with ink, whose size is known then. One drawn again at another height can leave ink past its end.
     const inked = pins
         .filter((c) => c.on.spot.ink)
-        .map(({ on: { spot } }) => ({ ink: spot.ink, scale: wide / spot.of[0] })),
-      ink = marksOf("small-ink", inked, { x: 0, y: 0 }, true),
-      inks = inked.length
-        ? [div().absolute().left(0).top(0).w(wide).h(high).overflow_hidden().children([ink.edge, ink.red])]
-        : [];
+        .map(({ on: { spot } }) => ({
+          ink: spot.ink.filter((stroke) => `${stroke}` !== hand?.wet?.kept),
+          scale: wide / spot.of[0],
+        })),
+      ink = marksOf("small-ink", inked, { x: 0, y: 0 }),
+      wet = hand && this.pen && tool === "ink" ? [this.pen] : [],
+      inks =
+        inked.length || wet.length
+          ? [
+              div()
+                .absolute()
+                .left(0)
+                .top(0)
+                .w(wide)
+                .h(high)
+                .overflow_hidden()
+                .children([ink.edge, ...wet, ink.red]),
+            ]
+          : [];
     const areas = pins
       .filter((c) => c.on.spot.area && !c.on.spot.ink)
       .map((c) => {
@@ -12572,19 +12794,42 @@ export default class Docs extends View {
           `small-area-${c.id}`,
           { x: at.x * across, y: at.y * down, wide: at.wide * across, high: at.high * down },
           { shape: c.on.spot.shape, sent: Boolean(c.sent), open: this.comments.isLit(c.id) },
-          true,
         );
       });
-    return el.children([...inks, ...areas]).children(
+    const glasses = tool
+      ? [
+          ...(hand?.drag && tool === "box" ? [this.frame] : []),
+          glass(t, `draw-on-${set.index}`, {
+            wide,
+            high,
+            corner: nested(lookOf(t).corner, 1),
+            tint: tool === "ink" ? RED : t.focus,
+            // At once, since the page hears a pair's own view only a moment later, and a quick hand is up by then.
+            press: (e, cx) => {
+              this.pressOnPage(e, set, picture, tool, cx);
+              inPage(cx, (cx) => cx.notify());
+            },
+            move: hand?.drag
+              ? (e, cx) => (e.pressed_button === "left" ? hand.move(e, cx) : inPage(cx, (cx) => this.endOnPage(cx)))
+              : null,
+            over: (bounds) => (this.glassAt = bounds ?? null),
+          }),
+        ]
+      : [];
+    return el.children([...inks, ...areas, ...glasses]).children(
       pins
         .filter((c) => {
           const { x, left } = spotOn(c.on.spot, size);
-          return !from || (x * wide) / size.width - (left ? SMALL_PIN + PIN_OFF : 0) > from;
+          // One whose box is in its card stays, or the box would be nowhere.
+          return (
+            !from || this.pinCards.shows(c.id) || (x * wide) / size.width - (left ? SMALL_PIN + PIN_OFF : 0) > from
+          );
         })
         .map((c) => {
-          const at = spotOn(c.on.spot, size),
-            pin = `small-pin-${c.id}`,
-            off = c.on.spot.area ? PIN_OFF / 2 : 0;
+          const at = smallPinAt(c.on.spot, size, wide, high),
+            pin = `small-pin-${c.id}`;
+          // With a tool on you're marking this one, so its box opens here.
+          const here = tool && (() => this.takeHand(set, picture));
           const opens = (cx) =>
             inPage(cx, (cx) => {
               const group = onPage && groupAt(set.doc, set.index);
@@ -12614,23 +12859,24 @@ export default class Docs extends View {
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => {
               cx.stop_propagation();
-              if (!isTalk(c)) return opens(cx); // Its box is over the large picture.
+              if (!isTalk(c) && !here) return opens(cx); // Its box is over the large picture.
+              const isShut = this.pinCards.held !== pin;
               this.pinCards.press(pin, c.id, cx);
+              if (!isTalk(c) && isShut) {
+                this.pinCards.opens(() => this.comments.edit(set.doc, c.id), cx);
+                here();
+                inPage(cx, (cx) => cx.notify()); // The bar and the list under it.
+              }
               if (this.pinCards.held) this.clearRow(c.id, cx);
             });
-          return pinPlace(
-            {
-              left: at.left,
-              x: (at.x * wide) / size.width + (at.left ? -off : off),
-              y: (at.y * high) / size.height - off,
-            },
-            SMALL_PIN,
-          ).child(
+          return pinPlace(at, SMALL_PIN).child(
             this.pinCards.on(t, pin, set.doc, c.id, face, {
               edits: opens,
+              here,
               onPage,
               left: at.left,
               clear: clearOf(c.on.spot, size, high),
+              rise: riseOf(c.on.spot, size, high, SMALL_PIN),
             }),
           );
         }),
@@ -12651,8 +12897,15 @@ export default class Docs extends View {
       else comments.edit(at.doc, last.id);
     });
   }
-  // `write` opens a box, which is over the picture from here.
-  writeOver(view, at, write) {
+  // `write` opens a box, which is over the picture from here, or in the card of its pin for one in the page.
+  writeOver(view, at, write, cx = null) {
+    if (view === this.pageHand) {
+      write();
+      const { box } = this.comments;
+      view.writes = box?.opened ?? null;
+      if (box) this.pinCards.writesAt(`small-pin-${box.id}`, box.id, view.pinBox(box.on.spot), cx);
+      return;
+    }
     this.clips.hold(); // What's written is about the frame that shows.
     const { comments } = this,
       { first } = view.set;
@@ -12715,7 +12968,7 @@ export default class Docs extends View {
   }
   // A drag that came to nothing took the keyboard from the box that's open, so it goes back there.
   writeOn() {
-    if (this.writesOn(this.zoomed)) this.comments.input.focus();
+    if (this.takesAlong(this.markedOn)) this.comments.input.focus();
   }
   shutBox() {
     this.comments.shut(true);
@@ -13289,8 +13542,12 @@ export default class Docs extends View {
         .on_action(UNINK, (_e, cx) => this.unInk(cx))
         .on_action(STEPS.left, (_e, cx) => this.arrowOver("left", cx))
         .on_action(STEPS.right, (_e, cx) => this.arrowOver("right", cx))
-        .on_mouse_down("left", (e) => {
+        .on_mouse_down("left", (e, cx) => {
           this.home.releaseRequest();
+          if (this.loved) {
+            this.loved = null; // That press wasn't on a picture, so it's about the whole doc.
+            cx.notify();
+          }
           // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
           if (this.picked) this.picked.over = false;
           forgetChosen();
@@ -13340,10 +13597,12 @@ export default class Docs extends View {
         // At once and not at the next tick, or the edge is missing over words already going under the row. The page has moved a moment later.
         .on_scroll_wheel((_e, cx) => {
           this.todayPage.someone();
+          this.glassAt = null; // The picture goes from under the pointer, and the next move says what came there.
           cx.timer.after(0, (cx) => this.followEdge(cx));
         })
-        .on_mouse_move(() => {
+        .on_mouse_move((e) => {
           this.todayPage.someone();
+          this.pane = e?.bounds ?? this.pane; // A press on a picture or a pin never gets here, and its card goes by where the page is.
           if (this.glance) this.glance.idle = 0;
         })
         // Heard wherever it's let go of, over another pane too.
@@ -13352,8 +13611,9 @@ export default class Docs extends View {
             .id("press")
             .absolute()
             .size(0)
-            .on_window_mouse_up("left", () => {
+            .on_window_mouse_up("left", (_e, cx) => {
               this.sweeping = null;
+              this.endOnPage(cx);
             }),
         )
         .children(

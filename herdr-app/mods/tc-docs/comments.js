@@ -104,8 +104,10 @@ function typedIn(was, now) {
   while (to < Math.min(was.length, now.length) - from && was.at(-1 - to) === now.at(-1 - to)) to++;
   return now.slice(from, now.length - to).trimStart();
 }
+const FEW = 8; // The open one, the one still closing, and some to spare.
 const isOnAll = ({ kind, re }) => kind === "doc" && !re; // One you add to a thread there is written in the thread.
-const ON_ALL = "Comment on the whole doc", // What the box for one says while it's empty.
+const ON_ALL = "Comment on the whole doc",
+  OR_PICTURE = `${ON_ALL}, or pick a spot on a picture`, // What the box for one says while it's empty.
   ON_IMAGE = "Comment on the whole image, or pick a spot"; // Its button's tooltip stops saying so once you know it.
 
 // Which picture of the doc a comment's spot is on, or null when that picture isn't there any more.
@@ -127,10 +129,12 @@ export class Comments {
     this.inputs = {
       part: this.listened("Add a comment"),
       doc: this.listened(ON_ALL),
+      marks: this.listened(OR_PICTURE),
       image: this.listened(ON_IMAGE),
       video: this.listened(ON_IMAGE.replace("image", "video")),
       thread: this.listened("Reply"),
     };
+    this.canMark = new Set(); // The last few on a whole doc that has a picture to mark, by their ids.
     this.box = null;
     this.room = null; // The page can still make room for this opening, until they scroll or leave the box.
     this.stray = null; // The one that closed with no press here, as another page sent or added it, till the keyboard leaves its text box.
@@ -155,7 +159,17 @@ export class Comments {
     this.talls = new Map(); // How tall each row came out, by its first comment.
     this.folds = new Map(); // The lists under a picture that are one line (`foldsUp`), by that picture, as { ids, isOpen }, settled once a visit.
     this.isUp = this.isAside = null; // Whether a comment's card is up at its pin, and whether the open box is in one (pin-cards.js).
-    this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
+    // The page's own, and its answers', once they set them. `waits` is whether an empty box stays for now, `reacts` hears a
+    // press on Comment or a reaction for the whole doc, and `loves` a “Love it” there.
+    this.since =
+      this.stands =
+      this.grew =
+      this.done =
+      this.waits =
+      this.reacts =
+      this.loves =
+      this.hasPictures =
+        undefined;
     joinBoxes(this);
   }
   get input() {
@@ -207,7 +221,7 @@ export class Comments {
   }
   mount(doc, { id, on, quote, added, isReply, by = {} }, draft) {
     closeBoxes([boxOf({ id })], this);
-    const input = this.inputFor({ on }),
+    const input = this.inputFor({ id, on }),
       shows = input.value(); // What it was opened on comes in after this (`fills`), and Herdr can stop it before.
     this.box = {
       key: doc.key,
@@ -243,6 +257,8 @@ export class Comments {
     const { kind, spot, re, text } = box?.on ?? {};
     if (re) return this.inputs.thread;
     if (kind === "image" && !spot) return this.inputs[isVideo(/\]\(([^)\s]+)/.exec(text)?.[1]) ? "video" : "image"];
+    // By what it was opened as, since another page's version of it gives it an id of its own in the middle of a word.
+    if (kind === "doc" && this.canMark.has(box.opened ?? box.id)) return this.inputs.marks;
     return this.inputs[kind === "doc" ? kind : "part"];
   }
   blur() {
@@ -372,7 +388,7 @@ export class Comments {
   // mark with no reason closes then too, and is added. Another window in front takes the keyboard as well, and the box is still there after that.
   drop(cx) {
     if (this.focused || !(this.isMark() || (this.onAll() && !saysOf(this.box)))) return;
-    if (globalThis.window?.is_window_active?.() === false) {
+    if (globalThis.window?.is_window_active?.() === false || this.waits?.()) {
       cx.timer.after(EMPTIED, (cx) => this.drop(cx));
       return;
     }
@@ -475,6 +491,11 @@ export class Comments {
   }
 
   start(doc, box) {
+    // Settled as it opens, since a save that takes the picture away would put the next letter in another text box.
+    if (box.on.kind === "doc" && box.id !== this.box?.id && this.hasPictures?.(doc)) {
+      this.canMark.add(box.id);
+      for (const id of [...this.canMark].slice(0, -FEW)) this.canMark.delete(id);
+    }
     const next = this.inputFor(box);
     if (!this.isStarting) {
       heard(next);
@@ -578,6 +599,7 @@ export class Comments {
   }
   open(doc, index) {
     if (doc.visits) return; // Only here to be read, and no list would say that words wait on it.
+    if (index === WHOLE) this.reacts?.();
     if (
       this.box &&
       this.box.key === doc.key &&
@@ -807,20 +829,28 @@ export class Comments {
   }
   // The picture a comment's pin is on, or null for one without a pin.
   pinnedTo(doc, id) {
-    const c = this.all(doc).find((one) => one.id === id);
+    const { box } = this,
+      c = this.all(doc).find((one) => one.id === id) ?? (box?.key === doc.key && box.id === id ? box : null);
     return c ? spotIndex(doc, c.on) : null;
   }
   // A new comment on one spot or area of the picture at `index`. What's in the open box is kept, and an empty one just goes.
+  // Keeps the open box as it is, for one that Herdr stopped while it was made.
+  keepsBox(doc) {
+    const { id, on, text } = this.box,
+      { drafts } = commentsOn(doc);
+    if (!drafts.some((d) => d.id === id)) keepComments(doc, { drafts: [...drafts, { id, on, text }] });
+    this.source = "draft";
+  }
   pin(doc, index, spot) {
     if (doc.visits) return;
     this.start(doc, { id: commentId(), on: { ...anchorOf(doc, index), spot }, text: "" });
   }
-  // Whether the open box has a comment on a whole picture that can still go to a spot. One that was added is about all of it and stays that, and
+  // Whether the open box has a comment on a whole picture, or on the whole doc, that can still go to a spot. One that was added is about all of it and stays that, and
   // one on its way can't change any more. Asked at each look, since either can happen while the box is open, from another page too.
   isLoose(doc) {
     const { box } = this;
     return (
-      box?.on.kind === "image" &&
+      ["image", "doc"].includes(box?.on.kind) &&
       !box.on.spot &&
       !box.on.re &&
       !this.isAdded(doc, box) &&
@@ -841,6 +871,14 @@ export class Comments {
     this.input.set_selected_range(caret);
     this.input.focus();
     return true;
+  }
+  // A saved one on the whole doc goes to a spot, and its box opens there.
+  sets(doc, id, index, spot) {
+    const on = { ...anchorOf(doc, index), spot },
+      moves = (c) => c.id === id && !c.sent && !this.since?.(doc, c); // What's on its way was about the whole doc.
+    if (!commentsOn(doc).list.some(moves)) return;
+    keepComments(doc, { list: commentsOn(doc).list.map((c) => (moves(c) ? { ...c, on } : c)) });
+    this.edit(doc, id);
   }
   // The area a comment is on was moved or resized, or has another stroke. It can be in the box, among the comments, or both.
   reshape(doc, id, spot) {

@@ -459,6 +459,8 @@ export const PARTS = {
     "end-not": "Comment: Not this at the end",
     "end-why": "Comment: Don't get it at the end",
     "comment-whole": "Comment: on the whole doc",
+    "page-draw": "Comment: draw on a picture in the page",
+    "draw-on-*": "Comment: a spot, an area or ink on a picture in the page",
     "comment-remove": "Comment: remove",
     "comment-*": "Comment: on a part",
     "edit-*": "Comment: edit",

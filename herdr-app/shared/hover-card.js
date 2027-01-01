@@ -182,7 +182,8 @@ export class HoverCards {
     this.opening = { id: null, count: 0 };
     this.had = new Map();
     this.rows = new Map();
-    this.near = null;
+    /** @type {{ id: any, box: any, told?: boolean } | null} */
+    this.near = null; // The row the pointer is on and where that is, or with `told` where one will be that isn't drawn yet.
     this.lost = new Set();
     this.unsure = false;
     this.swept = false; // Whether the list has just moved under a pointer that hasn't (`sweeps`).
@@ -296,6 +297,7 @@ export class HoverCards {
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
   // `tall` is for one that says more than a card should, and is asked for by a press.
   // `clear` is how far under the trigger what it's about reaches, like an area under its pin, so a card that has to go below starts after that.
+  // `rise` is how far over it that reaches, for a card that goes above.
   // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over. `amid` is the box a small trigger is in, as
   // { left, right } in the window: the card stands over the middle of what it's for, slid in only as far as that box has it, as a tooltip does.
   // With `fits` it's as wide as its longest line, up to `width`, for one that opens by itself. Rows read down a list leave that out, so their cards
@@ -316,6 +318,7 @@ export class HoverCards {
       beside = false,
       below = false,
       clear = 0,
+      rise = 0,
       end = false,
       amid = null,
       head = null,
@@ -352,7 +355,11 @@ export class HoverCards {
       gap = (beside ? BESIDE : OVER) + past;
     const headed = head?.high ?? 0;
     const settle = (trigger) => {
-      const box = trigger && clear ? { ...trigger, height: trigger.height + clear } : trigger,
+      const over = beside ? 0 : rise,
+        box =
+          trigger && (clear || over)
+            ? { ...trigger, y: trigger.y - over, height: trigger.height + over + clear }
+            : trigger,
         isAmid = amid && Number.isFinite(box?.x) && box.width > 0,
         x = isAmid && overMiddle(box, width, amid),
         at = this.place.at(
@@ -388,7 +395,7 @@ export class HoverCards {
           )
           .w(width)
           .when(at.side === "right", (el) => el.ml(gap))
-          .when(at.side === "below", (el) => el.mt(gap + clear))
+          .when(at.side === "below", (el) => el.mt(gap))
           .rounded(lookOf(t).box)
           .border_1()
           .border_color(lookOf(t).rim)
@@ -443,7 +450,12 @@ export class HoverCards {
           anchorOf(at.from === undefined ? at : { ...at, end: false }),
           draw,
           outer,
-          at.from === undefined ? undefined : (el) => el.top(0).bottom(0).left(at.from).w(0),
+          // It hangs from what it's about, and not from the trigger with room in between: a popup takes the presses on its see-through parts.
+          (el) =>
+            el
+              .top(at.side === "above" ? -rise : 0)
+              .bottom(at.side === "below" ? -clear : 0)
+              .map((el) => (at.from === undefined ? el.left(0).right(0) : el.left(at.from).w(0))),
         );
   }
   // Where the row is, from the pointer's last move over it. One that scrolled in under a pointer holding still hasn't said, so
@@ -451,7 +463,7 @@ export class HoverCards {
   rowBox(id) {
     const at = globalThis.window?.mouse_position?.(),
       box = this.near?.id === id ? this.near.box : null;
-    if (box && (!at || within(at, box))) return unzoomed(box);
+    if (box && (this.near.told || !at || within(at, box))) return unzoomed(box);
     return at ? { ...unzoomed({ x: 0, y: at.y, width: 0, height: 0 }), x: -Infinity } : null;
   }
 

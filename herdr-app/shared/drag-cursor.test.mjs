@@ -21,6 +21,7 @@ const NOT_HELD = {
   "mods/tc-changes/main.js": "selects lines, and the wheel goes on scrolling under it",
   "mods/tc-files/code-view.js": "selects text, and the wheel goes on scrolling under it",
   "mods/tc-changes/reader-view.js": "hears Herdr's own scroll bar",
+  "mods/tc-docs/page-hand.js": "marks a picture in the page, and the wheel goes on scrolling under it",
   "mods/tc-pane/main.js": "one move after each change tells a pane's strip where it is",
   "mods/tc-search/main.js": "hears Herdr's own scroll bar",
   "mods/tc-side/confetti.js": "the pointer only blows it about",

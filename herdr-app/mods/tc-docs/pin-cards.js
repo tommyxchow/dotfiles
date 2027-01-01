@@ -3,7 +3,7 @@
 // has the same conversations, and its rows the same pins. Reply opens the page's one comment box in the card, so what's typed is kept just as in
 // the list, and there's never a second copy of it.
 
-import { svg } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { BETWEEN, BUBBLE, LINE, PENCIL, WORDS, markCorner } from "./shared/comments.js";
 import { hung, textButton } from "./shared/buttons.js";
@@ -28,15 +28,20 @@ const TOP_LINES = 6; // Your words stay over the answers up to this many lines, 
 // have an answer all the same, when Herdr couldn't tell whether it went.
 export const isTalk = (c) => Boolean(c.sent) || answersOn(c.id).replies.length > 0;
 
+const LATEST = 1000; // How long the keyboard can take to get to a box that asked for it, in ms. It was 150 in a quiet window.
+
 export class PinCards {
   // `focus` gives the page the keyboard, and `view` says how far it's scrolled, how far down a comment's picture is, or null while that isn't
   // known, and what of the window it has, as { y, above, top, bottom }, or null where it doesn't scroll. `stands` is whether comment `id` still has a pin there to hold a card, and `looking` whether you can see the page.
-  constructor(comments, { focus, view, stands, looking }) {
+  // `spares` is whether a press where the pointer is now leaves the card up, and `keys` the name the box's own keys go by, or null.
+  constructor(comments, { focus, view, stands, looking, spares = () => false, keys = () => null }) {
     this.comments = comments;
     this.focus = focus;
     this.view = view;
     this.stands = stands;
     this.looking = looking;
+    this.spares = spares;
+    this.keys = keys;
     this.cards = new HoverCards();
     this.cards.still = true; // You scroll past pictures all day, and nothing opens for a pointer that only crosses one.
     // With the box in it you're typing there, so no other pin's card takes its place.
@@ -45,7 +50,9 @@ export class PinCards {
     this.from = null; // and where the pin of the card that's up stood, as { name, y, high, at }, with how far the page was scrolled.
     this.of = null; // The comment whose card is up or on its way.
     this.looks = null; // What of it has been in view, and for how many looks.
-    this.writes = null; // The box that's in the card and not in the list, by what it was opened as.
+    this.writes = null; // The box that's in the card and not in the list, by what it was opened as,
+    this.early = null; // that one while it has no keyboard yet, as { of, until }, since its card isn't drawn,
+    this.turn = 0; // and how many there were.
   }
   // Whether the open box is in the card. One the card lost for any reason is in the list again at the next look.
   has(box) {
@@ -56,11 +63,14 @@ export class PinCards {
     return this.of === id && this.cards.on !== null && this.cards.shows(this.cards.on);
   }
   // `face`, a pin, with the card for comment `id` on it. `clear` is how far under the pin what it's about reaches, and `left` is for one that
-  // stands left of its spot, so a card at its right would cover that. `edits` opens the comment's box at its pin, and
+  // stands left of its spot, so a card at its right would cover that. `edits` opens the comment's box at its pin, or `here` says that it's to
+  // open in the card, and
   // `onPage` is for a pin that the page itself doesn't draw.
-  on(t, name, doc, id, face, { edits, left = false, clear = 0, onPage = null }) {
-    const thread = this.comments.thread(doc, id),
-      { cards } = this;
+  on(t, name, doc, id, face, { edits, here = null, left = false, clear = 0, rise = 0, onPage = null }) {
+    const { cards } = this,
+      { box } = this.comments,
+      // A mark with no words yet is only its box.
+      thread = this.comments.thread(doc, id) ?? (this.has(box) && box.id === id ? { c: box, more: [] } : null);
     if (!thread) return face;
     const mine = cards.on === name;
     if (mine) {
@@ -76,14 +86,15 @@ export class PinCards {
       const first = thread.more.findIndex((one) => one.by && one.i >= (seen[one.id] ?? 0));
       if (first > 0) cards.starts = first;
     }
-    return cards.card(name, t, face, () => this.says(t, doc, thread, seen, edits, onPage), {
+    return cards.card(name, t, face, () => this.says(t, doc, thread, seen, { edits, here, onPage }), {
       width: WIDE,
       fits: true,
       beside,
       clear,
+      rise,
       // A press on the pin itself is its own to answer.
       outside: (cx) => {
-        if (!cards.onRow(name)) this.hide(cx);
+        if (!cards.onRow(name) && !this.spares()) this.hide(cx);
       },
     });
   }
@@ -92,7 +103,7 @@ export class PinCards {
     const box = this.cards.rowBox(name);
     return !box || !Number.isFinite(box.x) || windowRoom().right - box.x - box.width >= WIDE + ASIDE;
   }
-  says(t, doc, { c, more }, seen, edits, onPage) {
+  says(t, doc, { c, more }, seen, { edits, here, onPage }) {
     const { box } = this.comments,
       writes = this.has(box),
       last = more.findLast((one) => one.by),
@@ -101,9 +112,13 @@ export class PinCards {
         this.opens(write, cx);
         onPage?.((cx) => cx.notify());
       },
-      // The first one's box is at its pin on the large picture, and a reply's is in here.
+      // The first one's box is at its pin on the large picture, unless you're marking the one in the page, and a reply's is in here.
       changes = (one) => (cx) => {
-        if (one.c !== c) return opens(() => this.comments.edit(doc, one.c.id), cx);
+        if (one.c !== c || here) {
+          opens(() => this.comments.edit(doc, one.c.id), cx);
+          here?.();
+          return;
+        }
         this.hide(cx);
         edits(cx);
       },
@@ -132,7 +147,11 @@ export class PinCards {
       long: high > TOP_LINES,
       // It stays in sight while a long conversation scrolls over it.
       foot: writes
-        ? this.comments.writer(t, doc, {}, WIDE - 2 * CARD_SIDE, true)
+        ? div()
+            .when(Boolean(this.keys()), (e) => e.key_context(this.keys()))
+            .id(`card-writer-${this.turn}`) // Herdr tells a size once for each name, and the next box is as tall as the last.
+            .on_size_change(() => this.takesKeys())
+            .child(this.comments.writer(t, doc, {}, WIDE - 2 * CARD_SIDE, true))
         : last && !doc.visits
           ? h_flex()
               .pl(WORDS_IN)
@@ -159,12 +178,13 @@ export class PinCards {
     write();
     const { box } = this.comments; // One of another thread is where it was, when this comment had just gone.
     this.writes = box && (box.id === this.of || box.on.re === this.of) ? box.opened : null;
+    this.comesEarly();
     cx.notify();
   }
   // The box goes with its card. What's in it waits as a draft, which shows in the list, goes with a Send and is what Reply goes on with.
   shuts() {
     const mine = this.has(this.comments.box);
-    this.writes = null;
+    this.writes = this.early = null;
     if (mine) this.comments.shut();
     return mine;
   }
@@ -217,6 +237,36 @@ export class PinCards {
     this.from = this.standsAt(name);
     this.cards.now(name, cx);
     this.focus(); // Or Escape wouldn't reach the page.
+  }
+  // Comment `id` was just marked on the page, and its box, which is open, goes in its card. Its pin isn't drawn yet, and `where` is the box it
+  // will have in the window.
+  writesAt(name, id, where, cx) {
+    const { box } = this.comments;
+    if (this.has(box) && this.held === name) return; // Another stroke of the same.
+    this.of = id;
+    this.held = name;
+    this.writes = box.opened;
+    this.comesEarly();
+    if (where) this.cards.near = { id: name, box: where, told: true };
+    this.from = this.standsAt(name);
+    this.cards.now(name, cx);
+  }
+  // Herdr forgets that a box was given the keyboard while it isn't drawn yet, and a new card is drawn a moment after its box opens.
+  takesKeys() {
+    if (this.early?.of !== this.writes || this.early?.until !== Infinity) return;
+    this.early.until = Date.now() + LATEST;
+    this.comments.input.focus();
+  }
+  comesEarly() {
+    this.early = this.writes === null ? null : { of: this.writes, until: Infinity };
+    this.turn++;
+  }
+  // Whether the box is still on its way to the keyboard. Until then an empty one isn't one you left.
+  isEarly() {
+    if (!this.has(this.comments.box)) this.early = null;
+    if (this.early && (Date.now() > this.early.until || (this.early.until !== Infinity && this.comments.focused)))
+      this.early = null;
+    return this.early !== null;
   }
   standsAt(name) {
     const box = this.cards.rowBox(name),

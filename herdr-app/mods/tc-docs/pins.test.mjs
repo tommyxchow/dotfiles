@@ -7,7 +7,8 @@ import { packPng } from "../../../bin/docs-pictures.mjs";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
-const { areaFrom, areaMoved, areaOn, areaSized, besidePin, lookClose, spotOn } = await loadMod("tc-docs/pins.js"),
+const { areaFrom, areaMoved, areaOn, areaSized, besidePin, lookClose, riseOf, spotOn } =
+    await loadMod("tc-docs/pins.js"),
   { imageCopier } = await loadMod("../shared/doc-images.js");
 const SIZE = { width: 1000, height: 600 };
 
@@ -198,4 +199,19 @@ test("a mark's pin and box stand at the start of an arrow, off what it points at
     area = { x: 400, y: 280, wide: 200, high: 60 },
     { x } = besidePin({ x: 400, y: 300, left: true }, { wide: 320, tall: 84 }, pane, area);
   assert.ok(x + 320 < 400);
+});
+
+test("a card over a ring's pin clears the whole ring, and one over a box or a spot needs nothing", () => {
+  const size = { width: 1000, height: 500 },
+    of = [1000, 500],
+    ring = Array.from({ length: 37 }, (_, i) => {
+      const turn = ((i * 10 - 90) * Math.PI) / 180;
+      return [500 + 200 * Math.cos(turn), 250 + 100 * Math.sin(turn), 4];
+    });
+  const ink = { shape: "ink", of, ink: [ring.flat()], area: [296, 146, 704, 354] },
+    at = spotOn(ink, size);
+  assert.ok(at.y > 170, "its pin stands at its side");
+  assert.equal(riseOf(ink, size, 500, 18), at.y - 146 - 18 + 6);
+  assert.equal(riseOf({ shape: "box", of, area: [296, 146, 704, 354] }, size, 500, 18), 0);
+  assert.equal(riseOf({ x: 5, y: 5, of }, size, 500, 18), 0);
 });

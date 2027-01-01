@@ -10,9 +10,8 @@ import { WET, calmed, curveOf, fewOf, inside, outlineOf, pointsOf } from "./ink.
 
 export const RED = "#f0262e",
   LIGHT = "#ffffff";
-const EDGE = 1.5, // In px on screen, and the least a line is wide on each side of its middle, for a picture shown small, and for the one in the page.
+const EDGE = 1.5, // In px on screen, and the least a line is wide on each side of its middle, for a picture shown small.
   LEAST = 1.5,
-  SMALL = { edge: 1, least: 0.9 },
   OFF = 0.1, // How far, in px, what's drawn may be from the curve itself.
   PIECE = 16; // Points in one kept piece.
 const DRIES = 170; // In ms: how long the ink takes to settle once it's let go.
@@ -47,18 +46,18 @@ const reds = (lines) =>
 // Ink that's done, by its own numbers and how big it's shown, so a draw that changes neither builds nothing.
 const KEPT = 60,
   kept = new Map();
-function lineFor(stroke, scale, thin) {
-  const key = `${scale}|${thin}|${stroke}`;
-  const line = kept.get(key) ?? lineOf(pointsOf(stroke), scale, thin ? SMALL : {});
+function lineFor(stroke, scale) {
+  const key = `${scale}|${stroke}`;
+  const line = kept.get(key) ?? lineOf(pointsOf(stroke), scale);
   kept.delete(key); // Back in as the last one used.
   kept.set(key, line);
   if (kept.size > KEPT) kept.delete(kept.keys().next().value);
   return line;
 }
 // The ink of every mark on a picture whose corner is at x and y, as { edge, red }: what's wet goes between the two, so it runs into the rest
-// while it's drawn. `marks` are { ink, scale }, and `thin` is for the small picture in the page.
-export function marksOf(id, marks, { x, y }, thin = false) {
-  const lines = checking() ? [] : marks.flatMap(({ ink, scale }) => ink.map((stroke) => lineFor(stroke, scale, thin))),
+// while it's drawn. `marks` are { ink, scale }.
+export function marksOf(id, marks, { x, y }) {
+  const lines = checking() ? [] : marks.flatMap(({ ink, scale }) => ink.map((stroke) => lineFor(stroke, scale))),
     layer = (name, children) => div().id(`${id}-${name}`).absolute().left(x).top(y).children(children);
   return { edge: layer("edge", edges(lines)), red: layer("red", reds(lines)) };
 }
