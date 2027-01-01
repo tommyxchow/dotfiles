@@ -179,7 +179,7 @@ Every session in this repo is told to read this section before proposing a chang
 - Moving the handoff and mechanical-loop rules into a reference file: it saved about 1.4KB, and its trigger fires late in a long session, which is when rules are followed worst.
 - Generating `.claude/CLAUDE.web.md` from a shared block: it would squeeze the most-tuned rules into about 3KB for a chat file that rarely changes.
 - A `gh`-based scoreboard script: the audit's PR retro asks the same question in words, and a script here goes stale.
-- A plan-time check of open branches for file overlap: one branch and worktree per ticket, phases stacked on top, so overlap is rare and resolved at merge by hand.
+- A plan-time check of open branches for file overlap: one agent has one branch and worktree, and small related asks join it, so overlap is rare and resolved at merge by hand.
 - The `tc/` branch prefix stays dropped. It was a sidebar grouping trick; `worktrees.md` uses the ticket id in the tracker's own case, or `<github-login>/kebab-phrase` with no ticket.
 - A rule naming a model's early-stop habits, like the list in Anthropic's prompting guides (a summary that announces the next step, an offer to continue, and the rest), globally or under `ship it`, and any rule setting how often to post progress updates: how often a model reports and where it ends a turn is left to each model's default.
 - A watcher like herd-orchestrator-cli on top of `hq`: HQ already collects the decisions that need me, so revisit it only if HQ misses them.
