@@ -49,13 +49,12 @@ const RARELY = 8, // One new agent in so many is a rare guest,
 export const THINGS = CREW.map(({ name }) => name.toLowerCase());
 // A dog and a cat come in a few coats, and each keeps its own for life: it's worked out from the agent's address, so nothing is written down, and one from
 // before there were any has one too. The usual one comes first and about half the time. An agent's `animal` names its drawings, so it's "collie" there, while
-// what's written down and its label say "dog". `says` is for its card, and everywhere else it's Dog or Cat. One that `rests` is drawn and kept, and no agent
-// has it: every dog is the golden, and taking those two words out brings the other two back.
+// what's written down and its label say "dog". `says` is for its card, and everywhere else it's Dog or Cat.
 export const COATS = {
   dog: [
     { look: "dog", says: "Golden retriever" },
-    { look: "eskimo", says: "American Eskimo", rests: true },
-    { look: "collie", says: "Border collie", rests: true },
+    { look: "eskimo", says: "American Eskimo" },
+    { look: "collie", says: "Border collie" },
   ],
   cat: [
     { look: "cat", says: "Orange cat" },
@@ -82,9 +81,8 @@ export const inCoats = (table) => ({
 });
 // The coat the agent at `address` has as `thing`, or that thing itself where it has none.
 export function coatOf(thing, address) {
-  const coats = COATS[thing]?.filter(({ rests }) => !rests);
+  const coats = COATS[thing];
   if (!coats) return thing ?? null;
-  if (coats.length === 1) return coats[0].look;
   const roll = parseInt(hash(`coat ${address}`), 36);
   return (roll % 2 ? coats[0] : coats[1 + (Math.floor(roll / 2) % (coats.length - 1))]).look;
 }

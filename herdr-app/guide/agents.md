@@ -72,8 +72,8 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   reported last (`reporterOf` in `figure.js`). On Home it looks toward them. Beside a name it's its face alone, since a long body is a line at 14.
   One in the cloud is one of them too, another system's as well, by its row's id in place of an address, and no agent here is ever the same one (`elsewhere` in `agents.js`). It has no terminal for the label, so
   `cloud.js` keeps which it is (`cloud.animals`). It doesn't walk the hills, where everyone goes by what a terminal here says.
-- **A cat has a coat**, orange about half the time, or black or white, and **every dog is a golden retriever** (`COATS` in `shared/agent-animals.js`). The
-  American Eskimo and the border collie are drawn and kept there, marked `rests`. It's worked out from the session's address, so it's the same for life and on every page, and nothing is written down. An agent's
+- **A dog and a cat have a coat** (`COATS` in `shared/agent-animals.js`): a golden retriever about half the time, or an American Eskimo or a border collie, and orange
+  about half the time, or black or white. It's worked out from the session's address, so it's the same for life and on every page, and nothing is written down. An agent's
   `animal` is its coat's name, `blackcat`, which is what its drawings are called, while its label and what the sidebar shares say `cat`. It's Cat in every list and
   "Black cat" on the card that opens (`breedAt`). A table by animal has a line for each coat with `inCoats`. The large drawings of all six, and of each animal drawn again since, are rows of letters in
   `herdr-app/animal-rows.mjs`, and `node herdr-app/draw-sky.mjs` makes their files.

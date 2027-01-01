@@ -858,15 +858,15 @@ export const PETS = {
     },
   },
   eskimo: {
-    ink: { w: "#F4F1EA", s: "#D3CDC3", p: "#E3A3AE", k: "#2A2726" },
+    ink: { w: "#F4F1EA", s: "#D3CDC3", p: "#E8929A", d: "#7A3B3B", k: "#2A2726" },
     near: {
       stands: `
         ......w..w.
         .www..wwww.
         wwsww.wwkw.
-        wwwsw.wwwwk
-        .wwwwwswwp.
-        ..wwwwwsww.
+        wwwsw.swwwk
+        .wwwwwsswdd
+        ..wwwwwswp.
         ..wwwwwwww.
         ..ww.ww.ww.
         ..w..w..w..`,
@@ -877,17 +877,17 @@ export const PETS = {
         ......w..w.
         .www..wwww.
         wwsww.wwkw.
-        wwswwwwwwwk
-        wwwwwwswww.
-        wwwwwwwwww.`,
+        wwswwwswwwk
+        wwwwwwsswww
+        wwwwwws.www`,
       faces: `
-        ..w....w..
-        ..ww..ww..
-        ..wwwwww..
+        .w......w.
+        .ww....ww.
+        .wpwwwwpw.
         .wwkwwkww.
-        .wwwwwwww.
-        .swwkkwws.
-        ..wwwwww..
+        swwwkkwwws
+        swwddddwws
+        .swwppwws.
         ..wwwwww..
         ..ww..ww..`,
       works: `
@@ -930,7 +930,7 @@ export const PETS = {
         .wwwwww.
         .wkwwkw.
         .wwkkww.
-        ..wwww..
+        ..wppw..
         ..w..w..`,
       works: `
         .ww.....
@@ -949,15 +949,15 @@ export const PETS = {
     },
   },
   collie: {
-    ink: { b: "#52556A", e: "#616479", l: "#F4F1EA", o: "#E9A94F", k: "#2A2726", p: "#E3A3AE" },
+    ink: { b: "#52556A", e: "#616479", l: "#F4F1EA", o: "#E9A94F", k: "#2A2726", p: "#E8929A", d: "#7A3B3B" },
     near: {
       stands: `
         ......b..b.
         ......bbbl.
         ......bobll
-        ......lblpk
-        .eeeeblll..
-        ebbbbblll..
+        ......bbllk
+        .eeeebbldd.
+        ebbbbbllp..
         b.bbbbbll..
         b.bb..l.l..
         l.l...l.l..`,
@@ -968,17 +968,18 @@ export const PETS = {
         ......b..b.
         ......bbbl.
         ......bobll
-        .eeeeblblkk
+        .eeeebbbllk
         bbbbbbblll.
-        lbbbbblllll`,
+        lbbbbbb.lll`,
       faces: `
-        ..b....b..
-        ..bbllbb..
-        .bbollobb.
+        .ee....ee.
+        .bbbllbbb.
+        .bbbllbbb.
+        .bobllbob.
         .bbllllbb.
-        ..blkklb..
-        ..llllll..
-        ..bllllb..
+        .bblkklbb.
+        ..lddddl..
+        ..llppll..
         ..ll..ll..`,
       works: `
         .l..........
@@ -1019,7 +1020,7 @@ export const PETS = {
         .bbllbb.
         .bollob.
         ..lkkl..
-        ..llll..
+        ..lppl..
         ..l..l..`,
       works: `
         .l......
