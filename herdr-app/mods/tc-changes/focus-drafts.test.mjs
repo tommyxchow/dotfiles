@@ -3,13 +3,13 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { findAll, host, text } from "../../test/fake-host.mjs";
+import { gitAt } from "../../test/git.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import {
   setup,
   URL_OF,
   root,
   shas,
-  run,
   delayed,
   open,
   press,
@@ -189,7 +189,7 @@ test("a session keeps the view it was left in, whatever a whole file was looked 
 
 test("a whole file looked at from Reader ends once you're at another session, whose first press on Reader opens it", async () => {
   const other = tempFolder("focus-view-other-").replaceAll("\\", "/");
-  await run(other, ["init", "-q", "-b", "main"]);
+  await gitAt(other, "init", "-q", "-b", "main");
   writeFileSync(join(other, "a.txt"), "one\n");
   for (const cwd of [other, root]) {
     const it = await open({ isUp: false }),

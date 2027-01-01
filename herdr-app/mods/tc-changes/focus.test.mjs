@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { loadMod } from "../../test/fake-host.mjs";
+import { runGit } from "../../test/git.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { findIn, focusOf, isBig, knownOf, mostlyIn, piecesBeside, restWords, viewOf, warningsOf, wordsOf } =
@@ -13,25 +13,7 @@ const { parseNameStatus, parseNumstat, splitRaw } = await loadMod("tc-changes/di
 // A made checkout whose second commit changes what `after` has: { path: words }, null for one that's gone.
 async function changed(before, after) {
   const root = tempFolder("focus-");
-  const git = (args) =>
-    new Promise((done) =>
-      execFile(
-        "git",
-        [
-          "-c",
-          "user.name=t",
-          "-c",
-          "user.email=t@example.com",
-          "-c",
-          "commit.gpgsign=false",
-          "-c",
-          "core.autocrlf=false",
-          ...args,
-        ],
-        { cwd: root, maxBuffer: 1e8 },
-        (error, stdout, stderr) => done({ code: error ? (error.code ?? 1) : 0, stdout, stderr }),
-      ),
-    );
+  const git = (args) => runGit(root, args);
   const commit = async (files) => {
     for (const [path, words] of Object.entries(files)) {
       if (words === null) await git(["rm", "-q", path]);

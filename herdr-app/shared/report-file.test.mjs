@@ -1,33 +1,15 @@
 // What a report on a pull request has to get right before it shows, against real git.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, test } from "node:test";
+import { runGit } from "../test/git.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 import { asLine, changesIn, checked, isOf, reportIn, reportPath, sinceReport } from "./report-file.js";
 
 const URL_OF = "https://github.com/Ada/Shop/pull/7";
 let root, base, head;
-const git = (args) =>
-  new Promise((done) =>
-    execFile(
-      "git",
-      [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "core.autocrlf=false",
-        ...args,
-      ],
-      { cwd: root, maxBuffer: 1e8 },
-      (error, stdout, stderr) => done({ code: error ? (error.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
+const git = (args) => runGit(root, args);
 const put = (path, words) => {
   mkdirSync(join(root, dirname(path)), { recursive: true });
   writeFileSync(join(root, path), words);

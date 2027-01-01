@@ -1,41 +1,18 @@
 // The report on a pull request in the panel: git and the files are real, Herdr, GitHub and the session that writes one are fakes.
 import "../../test/midday.mjs";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, test } from "node:test";
 import { find, host, loadMod, text } from "../../test/fake-host.mjs";
+import { gitAt, runGit } from "../../test/git.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { patience } from "../../test/patience.mjs";
 
 const URL_OF = "https://github.com/ada/shop/pull/7";
 const REF = "refs/herdr/pull/ada/shop/7/head";
 let root, home, shas;
-const run = (cwd, args) =>
-  new Promise((done) =>
-    execFile(
-      "git",
-      [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "core.autocrlf=false",
-        ...args,
-      ],
-      { cwd, encoding: "utf8", maxBuffer: 1e8 },
-      (error, stdout, stderr) => done({ code: error ? (error.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
-const git = async (...args) => {
-  const said = await run(root, args);
-  assert.equal(said.code, 0, `${args.join(" ")}: ${said.stderr}`);
-  return said.stdout.trim();
-};
+const git = (...args) => gitAt(root, ...args);
 const put = (path, words) => {
   mkdirSync(join(root, dirname(path)), { recursive: true });
   writeFileSync(join(root, path), words);
@@ -116,7 +93,7 @@ async function open({ report = null, to = shas.head, width = 700, on = null, ter
     exec: (cmd, args, { cwd } = {}) =>
       counted(
         cmd === "git"
-          ? run(cwd, args.includes("fetch") ? args.map((arg) => (arg === "origin" ? root : arg)) : args)
+          ? runGit(cwd, args.includes("fetch") ? args.map((arg) => (arg === "origin" ? root : arg)) : args)
           : cmd === "gh" && args.some((arg) => arg.endsWith("/7"))
             ? { code: 0, stdout: JSON.stringify(facts), stderr: "" }
             : { code: 1, stdout: "", stderr: "" },

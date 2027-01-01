@@ -1,41 +1,18 @@
 // Focus in the panel, over a made-up pull request of 61 files that isn't checked out: git and the files are real, Herdr and GitHub are fakes.
 import "./midday.mjs";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before } from "node:test";
 import { find, host, loadMod } from "./fake-host.mjs";
+import { gitAt, runGit } from "./git.mjs";
 import { PULL } from "./pull-of-sixty.mjs";
 import { tempFolder } from "./temp-folder.mjs";
 import { patience } from "./patience.mjs";
 
 const URL_OF = "https://github.com/ada/shop-chat/pull/214";
 let root, home, shas;
-const run = (cwd, args) =>
-  new Promise((done) =>
-    execFile(
-      "git",
-      [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "core.autocrlf=false",
-        ...args,
-      ],
-      { cwd, encoding: "utf8", maxBuffer: 1e8 },
-      (error, stdout, stderr) => done({ code: error ? (error.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
-const git = async (...args) => {
-  const said = await run(root, args);
-  assert.equal(said.code, 0, `${args.join(" ")}: ${said.stderr}`);
-  return said.stdout.trim();
-};
+const git = (...args) => gitAt(root, ...args);
 const put = (files) => {
   for (const [path, words] of Object.entries(files)) {
     if (words === null) continue;
@@ -170,7 +147,7 @@ async function open({
     exec: (cmd, args, { cwd } = {}) =>
       counted(
         cmd === "git"
-          ? run(cwd, args.includes("fetch") ? args.map((arg) => (arg === "origin" ? root : arg)) : args)
+          ? runGit(cwd, args.includes("fetch") ? args.map((arg) => (arg === "origin" ? root : arg)) : args)
           : cmd === "gh"
             ? delayed.held && args.some((arg) => arg.endsWith("/215"))
               ? delayed.held.then(() => gh(args))
@@ -338,7 +315,6 @@ export {
   pushed,
   compared,
   root,
-  run,
   delayed,
   escape,
 };
