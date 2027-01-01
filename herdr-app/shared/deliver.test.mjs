@@ -4,6 +4,8 @@ import { host, loadMod } from "../test/fake-host.mjs";
 import { keyless } from "./send.js";
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import fsp from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeAs } from "../test/node-as.mjs";
@@ -192,7 +194,7 @@ test("a long Send checks the chat and the words again after writing, and removes
     if (differentChat) await assert.rejects(result, { isElse: true });
     else await result;
     assert.deepEqual(sent, differentChat ? [] : ["what's left"]);
-    assert.deepEqual(readdirSync(root), []);
+    await until(() => !readdirSync(root).length); // Deleted beside the send, which doesn't wait for it.
   }
 });
 
@@ -1246,6 +1248,34 @@ test("Send both now switches to a file if the comment grows while the first hc c
   assert.equal(tries[0], "short");
   assert.deepEqual(files, [long]);
 });
+// Deleting the file a long one went in can take a slow disk a while, which has nothing to do with whether it went. Here that's longer than a press on
+// Send both now may take, and then it said "it may have arrived already" of one that had.
+for (const isBoth of [false, true])
+  test(`a long message ${isBoth ? "sent along with a draft " : ""}counts as sent before its file is deleted`, async () => {
+    const { unlink } = fsp,
+      deletes = [];
+    fsp.unlink = async (file) => {
+      deletes.push(file);
+      for (let i = 0; i < 3000; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+    syncBuiltinESMExports();
+    try {
+      const { all } = await changing(async ({ cx, turns, goes, empty }) => {
+        host.state.writeTextFile = async () => {};
+        host.state.exec = async (_cmd, [, verb]) => ({ ...ok, stdout: verb === "send-file" ? "sent" : "unknown" });
+        if (!isBoth) empty();
+        const went = goes("x".repeat(36000));
+        await turns();
+        if (isBoth) void sendBoth("t1", 1, cx);
+        return isBoth ? went : Promise.race([went, turns(1000).then(() => "nothing yet")]);
+      });
+      assert.equal(all, "sent");
+      assert.equal(deletes.length, 1);
+    } finally {
+      fsp.unlink = unlink;
+      syncBuiltinESMExports();
+    }
+  });
 // `edit` is done during the look at who's there after `skips` others.
 const asItLooks = (edit, skips = 0) => {
   host.state.looks = async () => {

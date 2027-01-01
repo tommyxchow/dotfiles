@@ -56,7 +56,8 @@ async function withWords(text, run) {
     }
     return await run(path);
   } finally {
-    await unlink(file).catch(() => {});
+    // Not waited for: a disk that's slow at it held up "sent", and past two minutes Send both now called a message that had gone unsure.
+    void unlink(file).catch(() => {});
   }
 }
 
