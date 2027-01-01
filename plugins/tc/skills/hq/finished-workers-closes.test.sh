@@ -182,6 +182,10 @@ expect keep  waiting    "Needs you naming the worker keeps it"
 expect check noclose    "no close file means it can't be judged"
 expect keep  unread     "an unread close keeps it until hq reads it"
 expect keep  nav        "an unread pending reply keeps an idle OpenCode worker even after a seen close"
+for row in "unread (t26)" "nav (t945)"; do
+  [[ "$out" == *"$row: its close is unread: run news.mjs"* ]] ||
+    { echo "FAIL  $row needs the command that reads the whole reply before filing it"; failed=1; }
+done
 expect keep  bold       "a bold Next header asks"
 expect end   include    "should include isn't a question"
 expect keep  queued     "an OpenCode worker with a queued message stays"
