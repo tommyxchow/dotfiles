@@ -57,6 +57,21 @@ case "$again" in *COPY*mods/*) fail "with nothing new, nothing is copied; got: $
 [ ! -f "$tmp/asked" ] || fail "and nobody waits for an answer on its way; got: $(cat "$tmp/asked")"
 case "$again" in *"PRUNE $to/tc-one/shared/gone.js (no longer imported)"*) ;; *) fail "a file the repo no longer has is named as it goes; got: $again" ;; esac
 
+# Herdr reloads a panel for an icon or manifest change too. A refusal must keep the old file.
+printf 'if (process.argv[2] === process.env.REFUSE) process.exit(3);\n' >> "$from/fresh-engine.mjs"
+for file in icon.svg mod.json; do
+  cp "$to/tc-one/$file" "$tmp/original"
+  printf '\n' >> "$from/mods/tc-one/$file"
+  for flag in --room --sent; do
+    : > "$tmp/asked"
+    REFUSE="$flag" run >/dev/null
+    grep -qx -- "$flag" "$tmp/asked" && cmp -s "$tmp/original" "$to/tc-one/$file" ||
+      fail "$flag must be able to hold a change to $file alone"
+  done
+  run >/dev/null
+  cmp -s "$from/mods/tc-one/$file" "$to/tc-one/$file" || fail "$file goes in once both checks pass"
+done
+
 # What a panel doesn't use doesn't load it again.
 printf '// Says more.\nexport const used = "used by both";\nexport const spare = "changed";\n' > "$from/shared/both.js"
 changed="$(run | awk '/COPY/ && /main\.js/ { print $4 }')"

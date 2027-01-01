@@ -520,8 +520,10 @@ copy_herdr_app_mods() {
     done
     ready="$ready $name"
   done
-  # A window from before a fix could end by it, so then all of it waits until that one was opened again (fresh-engine.mjs).
-  if [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
+  # Herdr reloads on any changed file, even an icon. Ignore the bundler's copy of every panel in .one.
+  local pending
+  pending="$(find "$aside" -mindepth 2 -type f ! -path "$aside/.one/*" -print)"
+  if [ -n "$pending" ] && command -v node >/dev/null 2>&1; then
     node "$DOTFILES/herdr-app/fresh-engine.mjs" --room "$HERDR_APP_DIR" || {
       if [ $? = 3 ]; then
         # Its link counts as made, or the sweep would take it away and load the sidebar again.
@@ -534,7 +536,7 @@ copy_herdr_app_mods() {
   put_herdr_pieces "$aside" $ready || return
   # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so
   # does the word you're typing. If the panels still aren't safe after half a minute, the next install tries again.
-  if [ -n "$ready" ] && [ -n "$(find "$aside" -mindepth 2 -type f -name '*.js' ! -path "$aside/.one/*" 2>/dev/null | head -n 1)" ] && command -v node >/dev/null 2>&1; then
+  if [ -n "$ready" ] && [ -n "$pending" ] && command -v node >/dev/null 2>&1; then
     node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || {
       for name in $ready; do link_herdr_badge "$name"; done
       held="$held$ready" ready=""
