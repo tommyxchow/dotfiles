@@ -9,7 +9,7 @@ Keep a board at `~/.local/state/hq/board.md`, with one line per worker under `##
 
 Key each line by agent name. Use that name with `hc` for workers you start. For a session you pick up, use its address from `hc ls --label tc.agent=nav --json` for `nav`. Plain `hc ls` omits labels. They outlive Claude, so count only terminals whose `status` isn't null.
 
-When a worker's state changes, rewrite its line in the same turn. A push that is ready but held says what it waits for, like `push held for the 2:30pm picks`, or goes on the schedule once no worker owns it. Keep a line under about 250 characters, with no history, test counts, or SHAs unless the next step waits on one. For a task with a plan, point at the plan rather than copying its decisions, but copy its steps for after the merge, which you run once the worker is gone.
+When a worker's state changes, rewrite its line in the same turn with `bash <this skill's folder>/board-line.sh <name> "<the line>"`, or `--swap "<old>" "<new>"` or `--gone`, which also take a question's number. A push that is ready but held says what it waits for, like `push held for the 2:30pm picks`, or goes on the schedule once no worker owns it. Keep a line under about 250 characters, with no history, test counts, or SHAs unless the next step waits on one. For a task with a plan, point at the plan rather than copying its decisions, but copy its steps for after the merge, which you run once the worker is gone.
 
 The other sections:
 
