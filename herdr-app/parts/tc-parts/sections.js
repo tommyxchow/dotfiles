@@ -2331,7 +2331,7 @@ const WORKERS = {
           [71, 88, 40, 44, 69, 92, 51],
           [18, 22, 31, 27, 14, 20, 11],
         ];
-      const parts = ["Workers", "Helpers", "HQ", "Your chats"].map((name, i) => ({
+      const parts = ["Workers", "Helpers and reviews", "HQ", "Your chats"].map((name, i) => ({
           name,
           values: had[i],
           color: hue(t, "usage", i),

@@ -10,9 +10,10 @@ import { TEXT } from "./look.js";
 export const shippedAs = ({ title }) => title.replace(/, and \d+ more changes?$/, "");
 const ellipsisPx = () => textPx("…", TEXT);
 
-// A piece shorter than this says too little to stand for all of it, in letters and as a share of the room.
+// A piece shorter than this says too little to stand for all of it, in letters and as a share of the room. One with dots fills nearly all of its row,
+// or it looks cut with room to spare.
 const LEAST = 18,
-  NEAR = 0.7,
+  NEAR = 0.85,
   SHARE = { clause: 0.35, place: 0.5 };
 
 // Where a headline can stop and still be a whole thought: before a clause, or before the words that say where, when or for what. A comma
@@ -91,8 +92,8 @@ export function lengthsOf(entry, title) {
   // Each word's width is added to those before it, so a long one is measured once.
   let at = 0;
   for (const word of whole.split(" ")) {
+    words.push({ word, px: at + pxOf(word), ends: !DANGLES.test(` ${bare(word)}`) });
     at += pxOf(`${word} `);
-    words.push({ word, px: at, ends: !DANGLES.test(` ${bare(word)}`) });
   }
   return {
     whole: { words: whole, px: pxOf(whole) },
@@ -108,7 +109,9 @@ export function fitting({ whole, stops, words }, room) {
   const fits = stops.filter(({ px, least, isWhole }) => px <= room && px >= room * (isWhole ? least : NEAR)),
     found = fits.find(({ isWhole }) => isWhole) ?? fits[0];
   if (found) return found.words;
-  const last = words.findLastIndex(({ px, ends }) => ends && px + ellipsisPx() <= room);
+  const upTo = (every) => words.findLastIndex(({ px, ends }) => (every || ends) && px + ellipsisPx() <= room),
+    good = upTo(false),
+    last = words[good]?.px >= room * NEAR ? good : upTo(true); // Before one like "the" only where that leaves little of the row empty.
   return `${bare(
     words
       .slice(0, Math.max(1, last + 1))

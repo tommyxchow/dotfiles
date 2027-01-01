@@ -127,7 +127,7 @@ export function moreAt(scroll) {
 const ROUND_IN = 6,
   ROUND = 12;
 // Solid for the first of it, or the feet of a line that's almost gone show there as specks.
-const SOLID = 0.1;
+const SOLID = 0.25;
 const edge = (from, to, at) =>
   Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
 const wordsAt = (scroll, lit, goesOn) =>
@@ -135,7 +135,7 @@ const wordsAt = (scroll, lit, goesOn) =>
   moreAt(scroll)?.under && Math.max(0, lit()) <= scroll.viewport_size().height - FADE - END_LINE
     ? goesOn?.says()
     : null;
-const fade = (id, scroll, color, round, lit, filled, line, goesOn) =>
+const fade = (id, scroll, color, round, lit, filled, line, goesOn, whole) =>
   div()
     .absolute()
     .inset_0()
@@ -154,8 +154,9 @@ const fade = (id, scroll, color, round, lit, filled, line, goesOn) =>
             wide = width - (round ? 2 * ROUND_IN : 0),
             words = wordsAt(scroll, lit, goesOn),
             foot = height - (words ? END_LINE : 0),
-            clear = part(color, 0),
-            at = (end, y, fill) => {
+            none = part(color, 0),
+            from = Math.max(foot - FADE, Math.min(foot, whole(foot))),
+            at = (end, y, fill, high = FADE) => {
               const card = filled?.(scroll.offset().y + (end === "under" ? height : 0));
               if (card && !line) return div();
               const el = div()
@@ -164,15 +165,17 @@ const fade = (id, scroll, color, round, lit, filled, line, goesOn) =>
                 .top(card && end === "under" ? height - 1 : y)
                 .left(round ? ROUND_IN : 0)
                 .w(wide);
-              return card ? el.h(1).bg(line) : el.h(FADE).child(solid(box(0, 0, wide, FADE, round ? ROUND : 0), fill));
+              return card ? el.h(1).bg(line) : el.h(high).child(solid(box(0, 0, wide, high, round ? ROUND : 0), fill));
             };
           return [
             div()
               .relative()
               .h(1)
               .children([
-                ...(over && far <= 0 ? [at("over", 0, edge(color, clear, 0))] : []),
-                ...(under && far <= height - FADE ? [at("under", foot - FADE, edge(clear, color, 1))] : []),
+                ...(over && far <= 0 ? [at("over", 0, edge(color, none, 0))] : []),
+                ...(under && far <= height - FADE && foot > from
+                  ? [at("under", from, edge(none, color, 1), foot - from)]
+                  : []),
                 ...(words
                   ? [div().id(`${id}-goes-on`).absolute().top(foot).left(0).w(width).h(END_LINE).bg(color).child(words)]
                   : []),
@@ -241,6 +244,7 @@ export function dragBar(
 // `stays` has the bar there without the pointer on the list, for one that can end with no other sign that it goes on: a card, and the agents,
 // where the room between two groups is taller than the fade.
 // `lit()` is how far down from its top the window's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
+// `whole` says how far down the last row that's all there over a height ends, so the fade starts under it and dims no button in it.
 // `goesOn` is a line of its own at the list's bottom edge while there's more under it: `says()` gives it, or null, and is asked on each frame, and
 // `press(cx)` is a press on it. What it says takes no handlers, since it's in a list's row, where one would leave the list with no fade either.
 export function scrollBar(
@@ -257,6 +261,7 @@ export function scrollBar(
     table = null,
     lit = /** @returns {number} */ () => 0,
     goesOn = null,
+    whole = /** @type {(foot: number) => number} */ (() => 0),
     drags = true,
   } = {},
 ) {
@@ -322,7 +327,7 @@ export function scrollBar(
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
-    ...(fades ? [fade(id, scroll, fades, first > 0, lit, filled, cut(t), goesOn)] : []),
+    ...(fades ? [fade(id, scroll, fades, first > 0, lit, filled, cut(t), goesOn, whole)] : []),
     ...(fades && goesOn
       ? [
           // Always there, and it lets a press through to the row under it while there's no line.

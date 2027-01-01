@@ -75,7 +75,6 @@ const apart = ({ value, usual, stands }) => {
   const [over, under] = stands === "more" ? [value, usual.high] : [usual.low, value];
   return under > 0 ? over / under : Infinity;
 };
-const SAID = 3; // Any more in one line, and it's the chart again.
 export function normalSays(span) {
   const held = span.normal.filter(({ value, usual }) => value !== null && usual),
     off = held.filter(({ stands }) => stands !== "usual").sort((a, b) => apart(b) - apart(a));
@@ -91,10 +90,8 @@ export function normalSays(span) {
   const without = span.normal.length - held.length,
     partial = without ? ` Not enough history yet for ${without} of the ${span.normal.length}.` : "";
   if (!off.length) return `Yes, like most weeks.${partial}`;
-  const said = off.slice(0, SAID).map(({ id, stands }) => NORMAL[id][stands]),
-    more = off.length - said.length,
-    rest = held.length > off.length ? " The rest is as usual." : "";
-  return `${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(more ? [...said, `${more} more`] : said)}.${rest}${partial}`;
+  const rest = held.length > off.length ? " The rest is as usual." : "";
+  return `${off.length * 2 > held.length ? "No" : "Not all of it"}: ${listed(off.map(({ id, stands }) => NORMAL[id][stands]))}.${rest}${partial}`;
 }
 // What stands at the end of a row: what most weeks had, or when there will be something to go by, `isShort` where there's little room.
 export function mostWeeks({ id, usual, waits }, isShort = false) {
@@ -173,7 +170,7 @@ export function workWhen(at, now) {
 
 const WHO = {
   workers: { name: "Workers", within: "workers" },
-  helpers: { name: "Helpers", within: "helpers" },
+  helpers: { name: "Helpers and reviews", within: "helpers and reviews" },
   hq: { name: "HQ", within: "HQ" },
   own: { name: "Your chats", within: "your chats" },
 };

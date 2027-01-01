@@ -52,6 +52,11 @@ test("whether a week is normal is said of what's furthest from most weeks, and n
     "No: less shipped, it took longer to go live and more usage.",
   );
   assert.equal(
+    says(row("usage", 30, "more"), row("shipped", 30, "more"), row("live", 90, "more"), row("wrong", 30, "more")),
+    "No: it took longer to go live, more usage, more shipped and more went wrong.",
+    "each that's off, since a count of the rest would say nothing",
+  );
+  assert.equal(
     says(row("usage", 0, "less")),
     "No: less usage.",
     "one that has nothing of what most weeks have is off by the most there is",
@@ -111,7 +116,7 @@ test("the usage says which day had the most, or which project, and how much it c
   );
   assert.equal(usageSays(first(NOW), "who"), "Claude Code's files are still being read, the newest first.");
   assert.equal(usageSays(empty(NOW), "who"), "Nothing was used this week.");
-  assert.equal(usageOn(span, "who", 0), "$397: workers $212, helpers $96, HQ $71, your chats $18.");
+  assert.equal(usageOn(span, "who", 0), "$397: workers $212, helpers and reviews $96, HQ $71, your chats $18.");
   assert.equal(usageOn(one([0, 0.2, 0, 0, 0, 0, 3]), "who", 1), "Under $1.");
   assert.equal(usageOn(one([0, 0.2, 0, 0, 0, 0, 3]), "who", 0), "Nothing used.");
 });

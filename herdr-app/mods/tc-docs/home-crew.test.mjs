@@ -98,7 +98,7 @@ async function home(agents, { found = {}, words = {}, open = true, shared, ...st
   };
 }
 
-test("in the table the name of one that waits on you is red, and no other is", async () => {
+test("in the table the name of one that stopped for you is red, and no other is", async () => {
   const theme = new Proxy(
       {},
       { get: (_all, key) => (key === "look" ? undefined : key === "needs_count" ? "#ff0011" : "#808080") },
@@ -106,13 +106,12 @@ test("in the table the name of one that waits on you is red, and no other is", a
     agents = [
       agent("menu", "blocked", { task: "Stop the flicker" }),
       agent("asks", "blocked"),
-      agent("open", "working", { needs: true }),
       agent("calm", "working", { task: "Tidy up" }),
     ],
     page = await home(agents, { theme, height: 2000, page: "agents" });
   assert.deepEqual(
     agents.map(({ address }) => style(page.at(`name-${address}`), "text_color") === "#ff0011"),
-    [true, true, true, false],
+    [true, true, false],
   );
 });
 

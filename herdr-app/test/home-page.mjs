@@ -2178,14 +2178,14 @@ test("a new background job and a finished session wait until the pointer leaves 
   assert.equal(text(page.at("section-finished")), "Finished today1");
 });
 
-test("the line over the Agents page counts each under the heading it stands under", async () => {
+test("the line over the Agents page counts each as its own row says it stands", async () => {
   const { agentsLine } = await loadMod("tc-docs/home-needs.js"),
     all = [
       agent("new", "idle", { group: "idle" }),
       agent("seen", "idle", { group: "done" }),
       agent("old", "shipped", { group: "idle" }),
     ];
-  assert.equal(agentsLine(work(all), true), "1 finished, 2 with nothing new");
+  assert.equal(agentsLine(work(all), true), "1 shipped, 1 finished, 1 with nothing new");
 });
 
 test("those that work with no terminal are counted too, and none is said to run only when there are none of them either", async () => {
@@ -7685,7 +7685,7 @@ test("Where things stand shows the active filter on loud and quiet rows and clea
 test("a lane that's one project is that one, and the others have a line only for what's in none of their projects", async () => {
   const lanes = await mod({ shared: { ...inTwo().shared, ...inLanes(null, { spaces: { dotfiles: "s9" } }) } });
   assert.deepEqual(standingOn(lanes), { shown: ["shop", "billing", "Everyday"], quiet: ["Setup"] });
-  assert.match(text(lanes.at("section-repos")), /Nothing todaySetup$/);
+  assert.match(text(lanes.at("section-repos")), /Quiet today:Setup$/);
   assert.equal(text(lanes.at("project-Everyday")), "Everyday1");
   lanes.click("project-Setup");
   assert.equal(host.state.shared["tc.projects.only"], "Setup");

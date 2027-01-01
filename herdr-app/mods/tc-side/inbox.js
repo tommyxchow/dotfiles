@@ -1867,6 +1867,18 @@ export class Inbox {
     }
     return y <= edge ? { many: 0, to: null } : { many, to };
   }
+  // Where the last row that's all there over `foot` has its last line's end, in the list as it stands.
+  wholeTo(foot) {
+    const from = this.scroll.offset().y;
+    let y = -from,
+      ends = 0;
+    for (const { id, margin } of this.laid) {
+      y += margin + (this.heights.get(id) ?? ROW);
+      if (y - distance.ends > foot) break;
+      ends = y - distance.ends;
+    }
+    return ends;
+  }
   moreLine(t) {
     const { many } = this.hidden();
     return many
@@ -2214,6 +2226,7 @@ export class Inbox {
                 scrollBar(t, "inbox-list", this.scroll, {
                   fades: t.chrome,
                   lit: () => this.split.lit(HEAD_PX, 0),
+                  whole: (foot) => this.wholeTo(foot),
                   goesOn: {
                     says: () => this.moreLine(t),
                     press: (cx) => {

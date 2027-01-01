@@ -120,7 +120,7 @@ test("every name is medium and has one brightness, and only one that needs you o
   }
 });
 
-test("an agent that works on while its question is open in the Inbox has a red name, and only until it's answered", async () => {
+test("an agent's name is red once it stops for your answer, and not while it works on with its question in the Inbox", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { YOURS } = await loadMod("../shared/work-states.js"),
     { dress } = await loadMod("../shared/look.js"),
@@ -128,12 +128,14 @@ test("an agent that works on while its question is open in the Inbox has a red n
     t = dress(TIDY),
     motion = new Motion(),
     { cx } = context();
-  reset({
-    theme: TIDY,
-    agents: [agent("t1", "working", { title: "nav" })],
-    terminals: [{ address: "t1", state: "live", status: "working" }],
-    spaces: space(["tab-t1"]),
-  });
+  const stands = (status) =>
+    reset({
+      theme: TIDY,
+      agents: [agent("t1", status, { title: "nav" })],
+      terminals: [{ address: "t1", state: "live", status }],
+      spaces: space(["tab-t1"]),
+    });
+  stands("working");
   const list = new AgentList(cx, false),
     names = () => {
       const row = list
@@ -145,7 +147,12 @@ test("an agent that works on while its question is open in the Inbox has a red n
     at = () => names().at(-1),
     inks = () => names().map((n) => [style(n, "text_color"), style(n, "opacity") ?? 1]);
   assert.deepEqual(inks(), [[t.foreground, 1]]);
-  host.state.shared[YOURS] = { t1: { says: "Answer 409: Does it go live?", id: "409", path: null, question: "409" } };
+  const asks = { t1: { says: "Answer 409: Does it go live?", id: "409", path: null, question: "409" } };
+  host.state.shared[YOURS] = asks;
+  assert.deepEqual(inks(), [[t.foreground, 1]], "the question is in the Inbox by itself");
+  assert.equal(list.forHome()[0].state, "working");
+  stands("idle");
+  host.state.shared[YOURS] = asks;
   // It comes in over the other, which holds its place.
   assert.deepEqual(inks(), [
     [t.foreground, 1],
@@ -160,17 +167,14 @@ test("an agent that works on while its question is open in the Inbox has a red n
   assert.deepEqual(inks(), [[t.needs_count, 1]]);
   assert.equal(at().elementId, "needs-t1", "it keeps its policy, or it would go at once and not fade");
   assert.ok(style(at(), "transition"));
-  assert.deepEqual(
-    list.forHome().map(({ state, needs }) => [state, needs]),
-    [["working", true]],
-    "Home has it red too",
-  );
+  assert.equal(list.forHome()[0].state, "blocked", "Home has it red too");
   host.state.shared[YOURS] = {};
   assert.deepEqual(inks(), [
     [t.foreground, 1],
     [t.needs_count, 0],
   ]);
   // HQ's list has it as yours, with nothing in the Inbox to press.
+  stands("working");
   motion.asides.clear();
   host.state.shared[YOURS] = { t1: { says: "Try it on your phone", alone: true } };
   assert.deepEqual(inks(), [[t.foreground, 1]]);
@@ -688,13 +692,19 @@ test("a folded group's card has a name in red where that one needs you, and its 
     { nameRed } = await import("../../shared/names.js"),
     list = new AgentList(context().cx, false),
     t = theme(),
-    one = (address, name, place = "") => ({ k: { address }, address, program: claude, status: "working", name, place });
-  list.yours = { a: { alone: false } };
+    one = (address, name, place = "", status = "working") => ({
+      k: { address },
+      address,
+      program: claude,
+      status,
+      name,
+      place,
+    });
   const card = (everyone) => {
       const { content, width } = list.groupCard(t, "Working", everyone);
       return { rows: content().body, width };
     },
-    { rows, width } = card([one("a", "invoice-export"), one("b", "rename-the-total", "in billing")]);
+    { rows, width } = card([one("a", "invoice-export", "", "wrong"), one("b", "rename-the-total", "in billing")]);
   assert.deepEqual(rows.map(text), ["Invoice export", "Rename the totalin billing"]);
   const color = (row, words) =>
     findAll(row, (el) => text(el) === words)

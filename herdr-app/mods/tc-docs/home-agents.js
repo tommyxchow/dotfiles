@@ -28,7 +28,7 @@ import { STEPS, nameOf } from "./shared/steps.js";
 import { whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { figures } from "./shared/figures.js";
-import { NAME_WIDER, taskWords } from "./shared/names.js";
+import { NAME_WIDER, isLoud, taskWords } from "./shared/names.js";
 import { animalAt, namesOf } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 import { holiday } from "./shared/holidays.js";
@@ -330,7 +330,7 @@ const livesAt = (address) => `lives-${address}`;
 // One in its place. Its state is at its shoulder, clear of its tail, and only where that asks something of you. `doing` gives
 // what it's on now, as { words, color }, or null.
 function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
-  const { address, name, state, needs } = agent,
+  const { address, name, state } = agent,
     { lead } = namesOf(name, address),
     room = w - 2 * ASIDE,
     names = nameLines(lead, room - markPx(agent)),
@@ -339,7 +339,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
     { size, under } = walkerOf(agent),
     lines = Math.floor((tall - lineOf().tall) / NAME) + LINES, // What its row has room for.
     id = `crew-${address}`,
-    loud = ["blocked", "wrong"].includes(state);
+    loud = isLoud(agent);
   const face = v_flex()
     .id(`${id}-face`)
     .w(w)
@@ -381,7 +381,7 @@ function one(t, view, { agent, step, x, y, w, tall }, i, pace, top, doing) {
         .mt(GRASS + UNDER_LAND - FEET)
         .children(
           names.map((words, i) => {
-            const line = (el) => taskWords(t, el, { needs: needs ?? loud }).child(words);
+            const line = (el) => taskWords(t, el, { needs: loud }).child(words);
             return agent.row && i === names.length - 1
               ? h_flex()
                   .w(room + 2)

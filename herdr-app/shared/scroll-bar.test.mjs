@@ -76,6 +76,19 @@ test("a card list cuts only the end crossing a card, leaving its gaps soft and i
   assert.equal(at(300, "under"), null);
 });
 
+test("the fade at a list's end starts under the last row that's all there, and is none where that ends at the edge", () => {
+  const t = theme(),
+    under = (ends) => {
+      const [fade] = scrollBar(t, "rows", listOf(150, 450, 0), { fades: t.background, whole: () => ends }),
+        el = find(fade, "rows-under");
+      return el && [style(el, "top"), style(el, "h")];
+    };
+  assert.deepEqual(under(0), [128, 22]);
+  assert.deepEqual(under(100), [128, 22], "one that ends before it changes nothing");
+  assert.deepEqual(under(140), [140, 10]);
+  assert.equal(under(150), null);
+});
+
 test("a list says what's under its end on a line it fades into, and nothing once it's scrolled there or nothing is left to say", () => {
   const t = theme();
   const at = (y, says) => {
