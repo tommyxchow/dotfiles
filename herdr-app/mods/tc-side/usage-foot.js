@@ -27,7 +27,7 @@ import { warn } from "./warn.js";
 import { addNote } from "./shared/add-note.js";
 import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
+import { BETWEEN, CELL, PEEK_MS, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf, mix, plainOf, ringColor, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
@@ -139,6 +139,7 @@ const ABOVE = 8,
 export class Usage {
   constructor(cx, persist) {
     this.cards = new HoverCards();
+    this.openWait = this.cards.open; // Over the open sidebar. Folded it answers as soon as the rest of the strip.
     this.machine = null;
     this.read = 0;
     this.asked = 0;
@@ -413,6 +414,7 @@ export class Usage {
   // `narrow` is the folded sidebar, where they're one under the other, each with its number. In a
   // short window there's a cell for one: the one furthest over where it runs high, else the first. Its card then has both parts.
   draw(t, { narrow }) {
+    this.cards.open = narrow ? PEEK_MS : this.openWait;
     const now = Date.now(),
       plain = plainOf(t), // For the cards, where these stand right on the hills' ground.
       limits = this.limits(now),

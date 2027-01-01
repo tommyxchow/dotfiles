@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout, run } from "herdr";
-import { PAGES_OPEN, PAGES_TOP as TOP, blocksTall } from "./shared/folded.js";
+import { PAGES_OPEN, PAGES_TOP as TOP, PEEK_MS, blocksTall } from "./shared/folded.js";
 import { EDGE, buttonTall, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
 import { sidePanel } from "./shared/frame.js";
 import { apart } from "./shared/gaps.js";
@@ -30,6 +30,7 @@ export function fitPages() {
 // A slice of the sidebar's panel, as each of its parts is (frame.js).
 export function sidebarPages(t) {
   const width = sidebarWidth();
+  if (t.motion) t.motion.tipsAfter = expanded(width) ? undefined : PEEK_MS;
   return sidePanel(t, { y: startOf(findNode(layout(), SIDEBAR.id), ID), width, narrow: !expanded(width) }, pages(t));
 }
 function pages(t) {

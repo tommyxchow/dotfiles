@@ -1720,12 +1720,12 @@ const starts = (row) => {
   );
 };
 
-test("folded, the counts are as far apart as the page icons over them, and the card starts where they do", async () => {
-  const { BETWEEN, CELL } = await import("../../shared/folded.js"),
+test("folded, the counts are all as tall, with room for the number under each, and the card starts where they do", async () => {
+  const { BETWEEN, COUNT_CELL } = await import("../../shared/folded.js"),
     { at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "idle")]),
     counts = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
   assert.ok(counts.length > 1);
-  assert.deepEqual(new Set(counts.map((n) => style(n, "h"))), new Set([CELL]));
+  assert.deepEqual(new Set(counts.map((n) => style(n, "h"))), new Set([COUNT_CELL]));
   assert.equal(style(at("agents-counts"), "gap"), BETWEEN);
   over(true);
   starts(at("row-agents-counts"));
@@ -1867,7 +1867,7 @@ test("a cut in the middle of making rows leaves those rows ready for the retry",
 });
 
 test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async (t) => {
-  const { CELL } = await import("../../shared/folded.js"),
+  const { COUNT_CELL } = await import("../../shared/folded.js"),
     { side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "wrong")], {
       props: { part: "lists" },
       sidebarWidth: 300,
@@ -1876,7 +1876,7 @@ test("the draw that folds has the counts as far apart as they stay, however long
   Object.assign(side.split, { total: 640, inbox: 440, spaces: 120 });
   host.state.sidebarWidth = 48;
   const counts = findAll(draw(), (n) => /^count-/.test(n.elementId ?? ""));
-  assert.deepEqual([counts.length > 1, ...new Set(counts.map((n) => style(n, "h")))], [true, CELL]);
+  assert.deepEqual([counts.length > 1, ...new Set(counts.map((n) => style(n, "h")))], [true, COUNT_CELL]);
   host.state.sidebarWidth = 480;
   draw();
   const render = t.mock.method(side.rail, "render");

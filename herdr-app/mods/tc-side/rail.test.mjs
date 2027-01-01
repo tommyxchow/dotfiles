@@ -6,6 +6,8 @@ import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import "../../test/named-parts.mjs";
 
 const { SECTION_ICONS } = await loadMod("tc-side/section-icons.js"),
+  { PAGES } = await loadMod("../shared/pages.js"),
+  { listOf } = await loadMod("../shared/strip-list.js"),
   { cardWide } = await loadMod("tc-side/parts.js");
 
 const work = (key, state, id = `pr-${key}`) => ({
@@ -41,7 +43,12 @@ async function strip(groups, { storage = {}, part = "agents" } = {}) {
   side.sections.groups = () => groups;
   const at = (id) => find(side.render(cx), id),
     point = (id) => {
-      at(`row-rail-${id}`).handlers.on_hover(true, cx);
+      // Activity's list opens from its page's button, which is another panel's and has that list's own cards.
+      if (id === "activity") {
+        side.render(cx);
+        const { cards, id: list } = listOf(id);
+        cards.row(list, (el) => el).handlers.on_hover(true, cx);
+      } else at(`row-rail-${id}`).handlers.on_hover(true, cx);
       side.rail.cards.warm = true;
       return at(`rail-${id}-beside`);
     };
@@ -85,7 +92,14 @@ test("every sidebar section and work state has a folded form or a reason to leav
     folder,
   ]);
   side.sections.log.entries = [{ id: "a", kind: "shipped", title: "Work", at: Date.now() }];
-  for (const id of cells) assert.equal(icon(at(`rail-${id}`)).arg, SECTION_ICONS[id], id);
+  for (const id of cells) {
+    if (id !== "activity") assert.equal(icon(at(`rail-${id}`)).arg, SECTION_ICONS[id], id);
+    else {
+      assert.equal(at("rail-activity"), null, "its page's button is the only clock");
+      assert.ok(listOf(id));
+      assert.equal(PAGES.find((page) => page.id === id).icon, SECTION_ICONS[id]);
+    }
+  }
   for (const id of states) {
     const rail = side.rail.render(theme(), { counts: { [id]: 2 } });
     if (counts.includes(id)) assert.equal(text(find(rail, `count-${id}`)), "2", id);
@@ -203,7 +217,7 @@ test("in a window too short for every cell they stand right under each other, an
 
 test("the agents' counts and the sections have room between them, the first thing to go in a short window", async () => {
   const { side } = await strip([]),
-    { GROUP, stacked } = await import("../../shared/folded.js"),
+    { CELL, COUNT_CELL, GROUP, stacked } = await import("../../shared/folded.js"),
     draw = (counts, room = null) => {
       const el = side.rail.render(theme(), {
         counts,
@@ -217,7 +231,7 @@ test("the agents' counts and the sections have room between them, the first thin
         findAll(el, (n) => n.calls?.some(([call, px]) => call === "h" && px[0] === GROUP - 1)).length,
       ];
     };
-  assert.deepEqual(draw({ working: 1 }), [stacked(2) + GROUP, 1]);
+  assert.deepEqual(draw({ working: 1 }), [stacked(2) + COUNT_CELL - CELL + GROUP, 1]);
   assert.deepEqual(draw({}), [stacked(1), 0]);
   assert.equal(draw({ working: 1 }, 31)[1], 0);
 });
@@ -250,19 +264,23 @@ test("a list's heading holds still over the rows that scroll", async () => {
   assert.ok(find(at("rail-pushes-list"), "work-pr-c"));
 });
 
-test("a cell with no number keeps to the column of those that have one, and stands in the middle where none does", async () => {
+test("a number is under its icon where the window has the room, and at its corner in the same cell where it hasn't", async () => {
   const { side } = await strip([]),
-    wide = (counts) => {
-      const el = side.rail.render(theme(), {
-        counts: { working: 1 },
-        cells: counts.map((count, i) => ({ id: ["prs", "activity"][i], name: "One", icon: "one.svg", count })),
+    draw = (room) =>
+      side.rail.render(theme(), {
+        counts: { working: 12 },
+        cells: [{ id: "prs", name: "One", icon: "one.svg", count: 0 }],
         list: () => ({ top: div(), rows: [] }),
         unfold() {},
-      });
-      return kids(find(el, "count-activity")).length;
-    };
-  assert.equal(wide([1, 0]), 2, "its number's place is there, and empty");
-  assert.equal(wide([0, 0]), 1);
+        roomFor: () => room,
+      }),
+    tall = (el, id) => style(find(el, `count-${id}`), "h");
+  draw(null);
+  const whole = side.rail.tall;
+  for (const room of [null, whole]) assert.ok(tall(draw(room), "working") > tall(draw(room), "prs"));
+  const close = draw(whole - 1);
+  assert.equal(tall(close, "working"), tall(close, "prs"));
+  assert.match(text(find(close, "count-working")), /12/);
 });
 
 test("an entry from the folded sidebar opens its row and dismisses the list", async () => {
@@ -288,4 +306,39 @@ test("a page opened from Activity's heading takes the list with it", async () =>
   all.handlers.on_click({ stop_propagation() {} }, cx);
   assert.deepEqual(host.ran.at(-1), ["tc-docs.activity=all", undefined]);
   assert.equal(at("rail-activity-beside"), null);
+});
+
+test("a press on Activity's page button takes its list down at once, whichever mouse button it was", async () => {
+  const { pageColumn } = await loadMod("../shared/page-buttons.js");
+  for (const button of ["left", "right"]) {
+    const { side, cx, point } = await strip([]);
+    side.sections.log.entries = [{ id: "a", kind: "shipped", title: "Work", at: Date.now() }];
+    assert.ok(point("activity"));
+    let drawn = 0;
+    side.rail.cards.redraw = () => drawn++;
+    const press = find(div().children(pageColumn(theme(), 40)), "page-activity").handlers[`on_mouse_down ${button}`];
+    press({ position: { x: 20, y: 200 } }, cx);
+    assert.equal(side.rail.cards.warm, false, button);
+    assert.ok(drawn > 0, `${button}: the list is another panel's, so it has to be told`);
+  }
+});
+
+test("everything in the strip answers as soon, the rings too, and still does once a list was open", async () => {
+  const { PEEK_MS } = await loadMod("../shared/folded.js"),
+    { side, cx, at, point } = await strip([prs]);
+  at("rail-prs");
+  assert.equal(side.motion.tipsAfter, PEEK_MS);
+  point("prs");
+  assert.equal(side.motion.tipsAfter, undefined, "in an open list a tooltip waits as it does anywhere");
+  side.rail.cards.warm = false; // It closed by itself, which leaves the last one's name.
+  at("rail-prs");
+  assert.equal(side.motion.tipsAfter, PEEK_MS);
+  const { Usage } = await loadMod("tc-side/usage-foot.js"),
+    usage = new Usage(cx, () => {}),
+    open = usage.cards.open;
+  usage.draw(theme(), { narrow: true });
+  assert.equal(usage.cards.open, PEEK_MS);
+  host.state.sidebarWidth = 480;
+  usage.draw(theme(), { narrow: false });
+  assert.equal(usage.cards.open, open);
 });

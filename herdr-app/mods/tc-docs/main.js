@@ -354,6 +354,7 @@ import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
 import { PAGE_COUNTS, sayUnread } from "./shared/page-buttons.js";
+import { STRIP_LISTS } from "./shared/strip-list.js";
 import { scaledTo } from "./zoom.js";
 import { folders, keyOf, slash } from "./shared/doc-paths.js";
 import {
@@ -1344,7 +1345,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.inSidebar) {
-      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT, SIDEBAR_ROOM], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
+      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT, SIDEBAR_ROOM, STRIP_LISTS], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => {
         keeps.closed();

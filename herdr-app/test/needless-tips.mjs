@@ -79,6 +79,7 @@ export const presses = onceDrawn((one) => {
   else if (
     id === "turn-on" ||
     id === "turn-back" ||
+    (id === "page-activity" && width(one) === 40) || // In the folded strip, where its list has the name at its top.
     (id === "agents-counts" && one.children.some((child) => child.elementId === "agents-face"))
   ) {
     // Hover opens a card instead of a tooltip. Its button still needs a name.

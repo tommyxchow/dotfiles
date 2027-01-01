@@ -387,6 +387,8 @@ export class Motion {
     /** @type {import("./tip.js").Tips | null} */
     this.tips = null; // Made by the first tooltip (tip.js), which keeps inside `tipsWithin`, a width a view can set.
     this.tipsWithin = undefined;
+    /** @type {number | undefined} */
+    this.tipsAfter = undefined; // How long one waits first, where a view wants another wait than everyone's.
     this.scrolling = null; // Says whether a long page moves, from the view that has one.
     this.copied = null; // What Copy was pressed on last, while it says so, and that press (select.js).
     this.copying = null;

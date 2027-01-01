@@ -52,15 +52,25 @@ const comes = (t, el, room) => {
 };
 
 // The button, `width` wide. `on` is the part you're in, and `up` one that shows but isn't that. `round` is its corner. `moves` is how it gets from one width to the next, and
-// `down` hears each press with its button.
+// `down` hears each press with its button. `lit` keeps it lit while something it opened has the pointer.
 export const navButton = (
   t,
   id,
-  { width, tall = buttonTall(), round = navCorner(t), on, up = on, fill = null, moves = (el, _side) => el, down },
+  {
+    width,
+    tall = buttonTall(),
+    round = navCorner(t),
+    on,
+    up = on,
+    fill = null,
+    moves = (el, _side) => el,
+    down,
+    lit: held = null,
+  },
 ) =>
   // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
   // the one before came late, on top of the one under the pointer.
-  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: fill ?? onFill(t) }) })
+  lit(t, id, h_flex(), { radius: round, ...(on ? more(t) : { press: fill ?? onFill(t) }), on: held })
     .relative()
     .h(tall)
     .w(width)

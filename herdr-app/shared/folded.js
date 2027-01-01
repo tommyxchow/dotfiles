@@ -24,6 +24,11 @@ export const LINE = 16,
 // How tall the row over a page is, and the strip over each pane of a split, so all of them are on one line with the sidebar's first heading (parts.js,
 // `FIRST_TOP`).
 export const PANE_STRIP = 32;
+// How tall a cell is with a number under its icon, which stands as the ones under the foot's rings do.
+export const COUNT_CELL = 40;
+// How long the pointer rests on anything in the strip before it says what it is, by a tooltip or by its list. Sooner than elsewhere, since an
+// icon here has no words beside it.
+export const PEEK_MS = 200;
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top

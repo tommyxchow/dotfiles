@@ -8,10 +8,10 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run } from "herdr";
+import { layout, run } from "herdr";
 import { focused } from "./one-read.js";
 import { PLACES, pressPage } from "./open-page.js";
-import { BETWEEN, GLYPH, TOP_IN, pageCell } from "./folded.js";
+import { BETWEEN, GLYPH, PAGES_TOP, TOP_IN, pageCell } from "./folded.js";
 import { count } from "./format.js";
 import { apart } from "./gaps.js";
 import { BESIDE, COUNTED, GAP, TALL, buttonTall, foldNames, navButton, navFace, navStop } from "./nav-button.js";
@@ -22,7 +22,8 @@ import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
 import { searchTip } from "./shortcut.js";
-import { expanded, foldedTall, insideOf, rowStart, sidebarWidth } from "./sidebar.js";
+import { SIDEBAR, expanded, findNode, foldedTall, insideOf, rowStart, sidebarWidth, startOf } from "./sidebar.js";
+import { listOf } from "./strip-list.js";
 import { SLIDES, hush } from "./quiet.js";
 import { tellKept, toldKept } from "./tell.js";
 import { tipOn } from "./tip.js";
@@ -220,6 +221,7 @@ function pageButton(
     fill = null,
     makesRoom = false,
     moves = (el) => el,
+    list = null, // What it opens beside the folded sidebar (strip-list.js), which has its name at the top and so stands in for its tooltip.
     ...look
   } = {},
 ) {
@@ -236,14 +238,18 @@ function pageButton(
     fill,
     up,
     moves,
-    down: (button, e) => button === "right" && openPlaces(page, e.position),
+    down: (button, e, cx) => {
+      list?.cards.hide(cx);
+      if (button === "right") openPlaces(page, e.position);
+    },
+    lit: list ? list.cards.lit(list.id) : null,
     ...look,
   })
     .on_click((_e, cx) => {
       pressPage(page.id);
       cx.notify();
     })
-    .map(tipOn(t, id, !named ? whole : (says ?? null)))
+    .map(tipOn(t, id, list ? null : !named ? whole : (says ?? null)))
     .accessibility_label(whole)
     .child(
       navFace(t, id, {
@@ -286,15 +292,22 @@ const searchCell = (t, cell) =>
 const cellLook = (t) => ({ round: lookOf(t).corner, fill: lookOf(t).page });
 export const pageColumn = (t, cell = pageCell(foldedTall())) => [
   searchCell(t, cell),
-  ...PAGES.map((page) =>
-    div()
+  ...PAGES.map((page) => {
+    const list = listOf(page.id),
+      button = pageButton(t, page, { width: RAIL_W, glyph: GLYPH, cell, list, ...cellLook(t) });
+    return div()
       .relative()
       .mt(BETWEEN)
       .flex_none()
       .child(pageStop(t, page, div().absolute().inset_0(), { round: cellLook(t).round }))
-      .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH, cell, ...cellLook(t) })),
-  ),
+      .child(list ? list.cards.row(list.id, (el) => el.child(button)) : button);
+  }),
 ];
+// How far down the window a page's cell in that column starts, for the list it opens.
+export const pageTop = (id, cell = pageCell(foldedTall())) =>
+  startOf(findNode(layout(), SIDEBAR.id), "pages") +
+  PAGES_TOP +
+  (1 + PAGES.findIndex((page) => page.id === id)) * (cell + BETWEEN);
 export const pageLine = (t, width = insideOf(sidebarWidth())) =>
   pagesAt(t, spots(width - 2 * EDGE - (apart() ? 0 : 1), { mayName: false }).all, { fill: lookOf(t).page });
 
