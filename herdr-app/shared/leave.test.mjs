@@ -214,6 +214,50 @@ for (const result of ["sent", "yes", "no", "unknown"]) {
   });
 }
 
+test("a request that failed or was never confirmed goes after an hour, and a press then still checks the one before", async (t) => {
+  const { leaveControl, leaveFor, leaveChanged, LEAVE } = await loadMod("../shared/leave.js");
+  const { tell } = await loadMod("../shared/tell.js");
+  const { div } = await import("gpui-kit");
+  let now = NOW,
+    checks = 0;
+  t.mock.method(Date, "now", () => now);
+  t.after(() => tell("tc.leave.request", null));
+  const advice = () => ({ [LEAVE]: { fact: fact({ at: now / 1000 - 30 }), clear: true } });
+  host.reset({
+    terminals: team(),
+    shared: advice(),
+    arrived: () => (checks++, "unknown"),
+    hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }),
+  });
+  const jobs = [],
+    cx = { notify() {}, stop_propagation() {}, sleep: async () => {}, spawn: (fn) => jobs.push(fn) },
+    owner = { leaveOpen: "hq" },
+    draw = () => leaveControl(theme(), "late", leaveWords(leaveFor(owner)), div().id("late"), owner),
+    press = () => find(draw(), "late-send").handlers.on_click({}, cx),
+    later = (ms) => {
+      now += ms;
+      host.state.shared[LEAVE] = advice()[LEAVE];
+    };
+  press();
+  await jobs.shift()(cx);
+  assert.equal(leaveWords(leaveFor(owner)).lead, "Not sent.");
+  later(59 * 60_000);
+  assert.equal(leaveWords(leaveFor(owner)).lead, "Not sent.", "still there if you come back to it");
+  now += 60_000;
+  assert.ok(leaveChanged(owner), "and it's drawn again by itself");
+  later(0);
+  assert.ok(leaveFor(owner).go);
+  assert.doesNotMatch(text(draw()), /Couldn't send/);
+  press(); // The panel goes before this one could say how it went.
+  jobs.shift();
+  later(61 * 60_000);
+  assert.ok(leaveFor(owner).go);
+  press();
+  await jobs.shift()(cx);
+  assert.equal(checks, 1, "so HQ never gets it twice");
+  assert.equal(leaveWords(leaveFor(owner)).lead, "Unconfirmed.");
+});
+
 test("the card sends once to local HQ, waits for its file, and reports a failed send", async () => {
   const { leaveControl } = await loadMod("../shared/leave.js");
   const calls = [],

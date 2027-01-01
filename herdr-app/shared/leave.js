@@ -273,6 +273,14 @@ export function leaveWords(leave, room = Infinity, size = typeSize.ui, reviews =
 const REQUEST = "tc.leave.request",
   RETRY_MS = 3 * 60_000;
 const expired = (request) => request?.busy && Date.now() >= request.at + RETRY_MS;
+// One that failed or was never confirmed says so for this long, since you can have left by then, and the advice comes back after. It's kept, so
+// a later press still checks whether HQ got it.
+const SAID_MS = NOTE_MS;
+const settled = (request) => Boolean(request) && (!request.busy || expired(request));
+function shownRequest(address) {
+  const request = pending(address);
+  return settled(request) && Date.now() >= request.at + SAID_MS ? null : request;
+}
 function requestDetail(request) {
   if (request?.check && request.busy && !expired(request)) return "Checking whether HQ got the request…";
   if (!expired(request)) return request?.error;
@@ -284,7 +292,7 @@ function requestDetail(request) {
 // on its own panel's tick, even when the rest of Home and the list didn't change.
 export function leaveFor(owner, showAdvice = true) {
   const said = toldKept(LEAVE);
-  const request = pending(localHq());
+  const request = shownRequest(localHq());
   const leave = showAdvice && !request ? leaveOf(said) : null;
   const next = leave && "next" in leave ? leave.next : null;
   const showsAge = next || (leave && "held" in leave);
@@ -298,7 +306,7 @@ export function leaveFor(owner, showAdvice = true) {
       next ? said.fact.next.at * 1000 + NOTE_MS + 1 : Infinity,
       next?.when ? said.fact.next.until * 1000 : Infinity,
       showsAge ? (Math.floor(Date.now() / 60_000) + 1) * 60_000 : Infinity,
-      request?.busy && !expired(request) ? request.at + RETRY_MS : Infinity,
+      request ? request.at + (settled(request) ? SAID_MS : RETRY_MS) : Infinity,
     ),
   };
   return request ? { request } : leave;
@@ -331,6 +339,7 @@ function askHq(address, mode, go, cx) {
     tell(REQUEST, {
       address,
       mode,
+      at: Date.now(),
       check,
       error: "Couldn't send to HQ: the advice changed. Try again when HQ is ready.",
     });
@@ -374,10 +383,11 @@ function askHq(address, mode, go, cx) {
             ? {
                 address,
                 mode,
+                at: Date.now(),
                 check: request.check ?? request,
                 error: "Couldn't check whether HQ got the request. Try again to check.",
               }
-            : { address, mode, error: `Couldn't send to HQ: ${error.message}.` },
+            : { address, mode, at: Date.now(), error: `Couldn't send to HQ: ${error.message}.` },
         );
     }
     cx.notify();
@@ -413,7 +423,7 @@ export function leaveControl(t, id, can, trigger, owner) {
     .accessibility_label(`${can.lead} ${can.rest} ${action}`);
   const menu = Popover.new(`${id}-menu`).open(open).on_open_change(change).trigger(press);
   if (open) {
-    const request = pending(address),
+    const request = shownRequest(address),
       mode = awayState(),
       go = leaveOf(toldKept(LEAVE))?.go;
     menu.content(leaveCard(t, id, away, request, (cx) => askHq(address, mode, go, cx)));
