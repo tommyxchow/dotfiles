@@ -8,7 +8,7 @@ import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/hills-day.js");
 const { lightAt, skyAt } = await import("../../shared/sky.js");
-const { SEA, fogAt, groundAt } = await loadMod("tc-side/hills-bay.js"),
+const { FAR_ROAD, LAND, SEA, fogAt, groundAt } = await loadMod("tc-side/hills-bay.js"),
   { BRIDGE, LIGHTS, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/hills-city.js");
 const { HIGH, fogTimes, keptMore, moreOf, mix, treesFor, outline, scene, sceneOf } =
   await loadMod("tc-side/hills-scene.js");
@@ -521,6 +521,30 @@ test("each thing that shipped has a tree of its own, up to the most there's room
       assert.ok(Math.abs(all.at(-1).x) < wide / 2, `${n} in ${wide} is at ${all.at(-1).x}`);
     }
   assert.equal(treesFor(61, 240).length, treesFor(60, 240).length);
+});
+
+test("on Home it does too, right up to where the bridge starts", async () => {
+  const { farRoad } = await import("../../land-pictures.mjs"),
+    its = farRoad();
+  assert.deepEqual(
+    its.map(({ x }) => x),
+    Array.from({ length: BRIDGE.from - FAR_ROAD.from }, (_, i) => FAR_ROAD.from + i),
+  );
+  for (const [i, { y }] of its.entries()) if (i) assert.ok([0, 1].includes(its[i - 1].y - y), `a jump at ${its[i].x}`);
+});
+
+test("the highway comes out again on the headland and goes down to the bridge, step by step", () => {
+  const seen = Array.from({ length: FAR_ROAD.to - FAR_ROAD.from }, (_, i) => FAR_ROAD.from + i)
+    .map((x) => ({ x, y: SEA + Math.round(FAR_ROAD.up(x, BRIDGE.deck)) }))
+    .filter(({ x, y }) => y < Math.round(LAND.far(x)));
+  assert.ok(seen.length > 12, `${seen.length} cells of it`);
+  for (const [i, { x, y }] of seen.entries()) {
+    if (!i) continue;
+    assert.equal(x, seen[i - 1].x + 1, `a gap before ${x}`);
+    assert.ok([0, 1].includes(seen[i - 1].y - y), `a jump at ${x}`);
+  }
+  assert.ok(seen.at(-1).x >= BRIDGE.from - 1, "it gets there");
+  assert.equal(seen.at(-1).y, SEA + BRIDGE.deck);
 });
 
 test("on the card and in a wide sidebar each of those trees shows, however many there are", () => {

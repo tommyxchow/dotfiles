@@ -13,8 +13,17 @@
 //
 // All of it is counted in cells from the picture's right end, where the water is, and up from the foot of the first row, which is GRASS under its feet (home-agents.js).
 
-import { HOURS, SEASONS } from "./mods/tc-side/hills-bay.js";
-import { BEACONS, ISLAND, LIGHTS as LIT, WALLS, cityOf, cityTop, lightsOnWater } from "./mods/tc-side/hills-city.js";
+import { FAR_ROAD, HOURS, ROAD, SEASONS } from "./mods/tc-side/hills-bay.js";
+import {
+  BEACONS,
+  BRIDGE,
+  ISLAND,
+  LIGHTS as LIT,
+  WALLS,
+  cityOf,
+  cityTop,
+  lightsOnWater,
+} from "./mods/tc-side/hills-city.js";
 import { chance } from "./mods/tc-side/hills-chance.js";
 import { INK, STAR } from "./mods/tc-side/hills-sky.js";
 import { LAND_PICTURES, PONDS, farIn, pathAt } from "./shared/sky.js";
@@ -76,7 +85,7 @@ function picture({ high, wide, data }, behind = null) {
 const coast = (x, wide = 9) => 1 / (1 + Math.exp((x - 150) / wide));
 // The headland the bridge starts from ends steeply, right where the bridge does.
 const FAR = (x) =>
-    34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x + 25, 3) - 4 * coast(x - 14),
+    34 + wave(x, [4, 210, 0.1], [2.4, 83, 0.6], [1, 31, 0.2]) - 22 * coast(x + 29, 3) - 4 * coast(x - 14),
   RIDGE = (x) => 27 + wave(x, [3.2, 160, 0.55], [2, 57, 0.1], [0.8, 23, 0]) - 20 * coast(x - 22),
   HILLS = (x) => 17 + wave(x, [2.6, 118, 0.2], [1.4, 43, 0.5]) - 6 * coast(x - 30);
 // How much of its own color the grass keeps in a light that has nearly none of it: in a red sun it's brown.
@@ -85,6 +94,13 @@ const SEA = 20,
   // Where the city's `x` of 0 is, so all of it but its last houses is clear of where the picture fades out.
   CITY = WIDE - LAND_PICTURES.city,
   MOON = { x: CITY + 34, y: 59 }; // Clear of the steps' names, in a narrow pane too.
+
+// The highway on the headland, on its way to the bridge as in the sidebar: each cell of it by the city's `x`.
+export const farRoad = () =>
+  Array.from({ length: FAR_ROAD.to - FAR_ROAD.from }, (_, i) => {
+    const x = FAR_ROAD.from + i;
+    return { x, y: SEA + Math.round(FAR_ROAD.up(x, BRIDGE.deck)), isLamp: i % 5 === 2 };
+  }).filter(({ x, y }) => x < BRIDGE.from && y <= Math.round(FAR(WIDE - 1 - CITY - x)));
 
 // The colors one light gives things, as the sidebar's hills have them (`seen` in hills-scene.js).
 function lightOf(name, calms = 1) {
@@ -191,6 +207,10 @@ function viewOf(name, sky = null) {
   }
   fill(FAR, () => seen("#4a6a5c", 0.62, false));
   for (let x = 0; x < WIDE; x++) if (FAR(x) > SEA) put(WIDE - 1 - x, FAR(x) - 1, of(light.rim), 0.16);
+  for (const { x, y, isLamp } of farRoad()) {
+    put(CITY + x, y, between(seen(ROAD.pale, 0.34), seen(ROAD.dark, 0.34, false), 0.5 * light.lamps));
+    if (light.lamps > 0.05 && isLamp) put(CITY + x, y + 1, rgb(LIT.warm), 0.6 * light.lamps);
+  }
   fill(RIDGE, () => seen("#35523f", 0.36, false));
   for (let x = 156; x < WIDE; x += 3 + Math.floor(chance(x, 11) * 2)) {
     if (wave(x, [1, 47, 0.3], [0.6, 19, 0]) > 0.75) continue;

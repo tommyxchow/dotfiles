@@ -12,11 +12,11 @@ const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
 // From the headland, where the far hills end, over to the city.
 export const BRIDGE = {
   from: 11,
-  to: 55,
-  deck: 3,
-  tall: 12, // Its towers.
-  towers: [22, 44], // The left leg of each. The other is two cells on.
-  rows: ["###", "#.#", "###", "#.#", "###", "#.#", "#.#", "###", "#.#", "#.#", "#.#", "###"],
+  to: 59,
+  deck: 4,
+  tall: 15, // Its towers.
+  towers: [23, 46], // The left leg of each. The other is two cells on.
+  rows: ["###", "#.#", "###", "#.#", "#.#", "###", "#.#", "#.#", "#.#", "###", "###", "#.#", "#.#", "#.#", "###"],
 };
 // How high the city's ground is: the wooded end the bridge comes to, the hills full of houses, downtown by the water, and the one with the mast.
 const hillAt = (x) =>
@@ -238,7 +238,10 @@ export function* cityOf({ wall, lamps, side, fog, tints = null }) {
       part,
       range(BRIDGE.from - 4, BRIDGE.to + 3).flatMap((x) => {
         const top =
-          2.2 * Math.sin(((x - BRIDGE.from + 4) / 51) * Math.PI) ** 0.5 + 0.9 * Math.sin(x / 4.1) + over - 0.8;
+          2.2 * Math.sin(((x - BRIDGE.from + 4) / (BRIDGE.to - BRIDGE.from + 7)) * Math.PI) ** 0.5 +
+          0.9 * Math.sin(x / 4.1) +
+          over -
+          0.8;
         return range(0, Math.max(0, Math.round(top))).map((up) => ({ x, up }));
       }),
     );

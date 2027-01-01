@@ -19,6 +19,7 @@ import {
   LAND,
   OAKS,
   ORBS,
+  FAR_ROAD,
   ROAD,
   SEA,
   SEA_FROM,
@@ -455,6 +456,18 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   land(back, far, seen("#4a6a5c", 0.62, false), FAR_FOOT);
   yield;
   if (light.rims[1] !== light.rims[0] || light.rims[1] !== light.rims[2]) edge(back, far, 0.55);
+  // The highway, on its way to the bridge, and its lamps.
+  const farRoad = Array.from({ length: FAR_ROAD.to - FAR_ROAD.from }, (_, i) => {
+    const x = FAR_ROAD.from + i;
+    return { x: x - aside, y: SEA + Math.round(FAR_ROAD.up(x, BRIDGE.deck)), isLamp: i % 5 === 2 };
+  }).filter(({ x, y }) => y < Math.round(far(x)));
+  one(back, mix(seen(ROAD.pale, 0.34), seen(ROAD.dark, 0.34, false), 0.5 * lamps), (its) =>
+    farRoad.forEach(({ x, y }) => its.put(x, y)),
+  );
+  if (lamps > 0.05)
+    one(back, clear(CITY_LIGHTS.warm, 0.6 * lamps), (its) =>
+      farRoad.forEach(({ x, y, isLamp }) => isLamp && its.put(x, y + 1)),
+    );
   yield;
   back.push({ fill: seen("#35523f", 0.36, false), line: outline(from, to, (x) => Math.max(0, ridge(x))) });
   yield;

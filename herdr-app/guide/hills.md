@@ -4,7 +4,7 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
 
 - **The Bay's hills** are at the sidebar's bottom (`tc-side/hills-strip.js`).
   `hills-scene.js` paints them, as shapes: no picture and no other program. What makes it the Bay is all in `hills-bay.js`: `HOURS` and
-  `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway, and the fog and the first oaks. San Francisco and the Golden Gate Bridge across the water are in
+  `SEASONS` are its colors, `LAND` how the hills lie, `ROAD` the highway and `FAR_ROAD` where it's in sight again on its way to the bridge, and the fog and the first oaks. San Francisco and the Golden Gate Bridge across the water are in
   `hills-city.js`, which Home's landscape is painted from too. Another place would be two files like those. `treesFor` adds a tree for each thing that shipped, 60 at most, none with its leaves under a place where an animal rests (`fits`), and `kindOf` says which are oaks, cypresses and redwoods. From the first of December to the sixth of
   January one fir is lit. To take the city out, have `cityOf` give no shapes.
   The land lies further to the left in a narrow sidebar (`asideIn`), so the bridge, the pyramid, the rounded tower and the mast are in sight at any width, and the house comes in from its edge (`homeIn`).

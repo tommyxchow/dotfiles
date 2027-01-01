@@ -137,9 +137,16 @@ export const ROAD = {
   from: -44,
   to: 30,
   low: 52, // Up to here the oaks before it stand further down, or a day with many of them would hide it.
-  at: (x) => 20.6 + 8 / (1 + Math.exp(-(x - 8) / 9)) + bump(x, -34, 22, 4),
+  // At its end it climbs, so it goes over the hill and not into the water.
+  at: (x) => 20.6 + 8 / (1 + Math.exp(-(x - 8) / 9)) + bump(x, -34, 22, 4) + 5 / (1 + Math.exp(-(x - 27) / 1.6)),
   lane: (x) => Math.max(0.6, 2 - (x + 40) * 0.022),
   grass: (x) => Math.max(0, 1.3 - (x + 40) * 0.022),
+};
+// Where it's in sight again, a line by then: along the side of the headland, down to the bridge, whose deck is so far up from the sea.
+export const FAR_ROAD = {
+  from: -14,
+  to: 13,
+  up: (x, deck) => deck + 3.4 * (1 - (x + 14) / 27) ** 1.5,
 };
 
 // How the fog's upper edge lies in each of its three layers, `at` ms on the hills' clock. It fills what's behind the near hills up to a level,
