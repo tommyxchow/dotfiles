@@ -220,9 +220,10 @@ const boxOf = ({ left, right, top, bottom }) => {
 
 // All that's to be seen, each as { kind, left, right, top, bottom, says, scrolls }: a line of words by its letters, an icon, a box, or a line that
 // parts two things. `ends` tells whether what scrolls it has more past its edge.
-// A letter by itself stands on its lowest pixel. Its foot was read as the bar of an A or the bowl of a P, where most of its columns end.
+// A letter by itself, or two as on a doc's small picture, stands on its lowest pixel, unless one has a tail. Its foot was read as the bar of an A or a T
+// or the bowl of a P, where most of its columns end.
 const standing = ({ says }) =>
-  /^[A-PR-Z0-9]$/.test(says) ? (line) => ({ ...line, foot: line.bottom }) : (line) => line;
+  /^[A-PR-Z0-9][A-PR-Za-fhik-or-xz0-9]?$/.test(says) ? (line) => ({ ...line, foot: line.bottom }) : (line) => line;
 function thingsIn(leaves, shapes) {
   const lines = leaves
       .filter(({ kind, lines }) => kind === "words" && lines?.length)

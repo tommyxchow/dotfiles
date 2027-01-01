@@ -137,6 +137,16 @@ test("a letter by itself stands on its lowest pixel, and not on the bar of an A"
   assert.deepEqual(says([letter], box("choice", 10, 11, 18, 23, { corners: [6, 6, 6, 6] })), []);
 });
 
+test("two letters on a doc's small picture stand on their lowest pixel, but for one with a tail", () => {
+  const seen = (two) => {
+    const letters = words(two, 14, 19, { wide: 11, size: 11 }); // The bar of the T.
+    Object.assign(letters.lines[0], { top: 18, bottom: 26 });
+    return says([letters], box("tile", 10, 12, 20, 20, { corners: [4, 4, 4, 4] }));
+  };
+  for (const two of ["Tr", "Tt", "Ta", "T2"]) assert.deepEqual(seen(two), [], two);
+  for (const two of ["Ty", "Qt"]) assert.equal(seen(two).length, 1, two);
+});
+
 test("a hole in a floating bar is found, even on both sides of its words, as beside “28 changes” on 12/28", () => {
   const over = { floats: true },
     bar = box("bar", 10, 10, 330, 36, over),
