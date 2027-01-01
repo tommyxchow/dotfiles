@@ -276,6 +276,8 @@ export const PARTS = {
     "front-before": "Today: the day before",
     "front-text": "Today: as plain text, or back",
     "range-copy": "A recap: copy it as text",
+    "range-asked": "A recap: go to what's still open",
+    "range-wrong-*": "A recap: something still wrong",
     "range-live": "A recap: all that went live",
     "range-all-*": "A recap: all of a list",
     "range-decided-*": "A recap: open what you decided",

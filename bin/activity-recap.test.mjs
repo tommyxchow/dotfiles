@@ -176,3 +176,59 @@ test("what only a day's own page knows is in it, and a page of a week ago goes w
   );
   assert.doesNotMatch(cli(["recap", "2026-12-15", "2026-12-17"], { home }).stdout, /In review/);
 });
+
+test("the page knows how many requests are open and what's still wrong, and the words to copy have both where they were", () => {
+  const home = homeWith({
+      ...DAYS,
+      18: [
+        {
+          id: "pay",
+          kind: "wrong",
+          title: "Paying by card fails on old phones",
+          more: "Nobody can pay there.",
+          repo: "shop",
+          by: "pay",
+        },
+        { id: "ask-3", asked: new Date(at(18, 9)).toISOString(), ask: "working", title: "Refunds", project: "web" },
+      ],
+    }),
+    page = cli(["recap", "week", "--page"], { home }),
+    { range } = frontIn(readFileSync(page.stdout.trim(), "utf8"));
+  assert.equal(range.asked, 2);
+  assert.deepEqual(
+    range.wrong.lines.map(({ title, project }) => [title, project]),
+    [["Paying by card fails on old phones", "Shop"]],
+  );
+  assert.equal(range.wrong.many, 1);
+  const rows = range.projects.flatMap(({ open }) => open);
+  assert.ok(rows.length === 2 && rows.every(({ kind }) => kind === "asked"), "what's wrong has its own place");
+  assert.equal(
+    range.projects.reduce((sum, { counts }) => sum + counts.open, 0),
+    2,
+  );
+  assert.match(range.copy, /Still open\n- Paying by card fails on old phones \(Still wrong\)\n- Gift cards/);
+});
+
+test("more that's still wrong than the page shows leads to the project that has the rest", () => {
+  const wrong = (n, repo) => ({
+      id: `w${n}`,
+      kind: "wrong",
+      title: `The ${["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "last"][n]} printer is slow`,
+      repo,
+      by: "print",
+    }),
+    home = homeWith({
+      18: [
+        live(9, "The till prints in color", { repo: "shop" }),
+        wrong(0, "shop"),
+        ...[1, 2, 3, 4, 5, 6, 7].map((n) => wrong(n, "web")),
+      ],
+    }),
+    file = cli(["recap", "week", "--page"], { home }).stdout.trim(),
+    { range } = frontIn(readFileSync(file, "utf8"));
+  assert.deepEqual([range.wrong.lines.length, range.wrong.many], [6, 8]);
+  const names = [...readFileSync(file, "utf8").matchAll(/^## (.+)$/gm)].map(([, name]) => name),
+    last = range.wrong.lines.at(-1).project;
+  assert.equal(last, names[1], "the rest is in the second of them");
+  assert.equal(range.wrong.place, "still-open-1");
+});

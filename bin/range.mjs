@@ -49,6 +49,8 @@ const slashed = (file) => file.replaceAll("\\", "/");
 export function writeRange(told, into, now = Date.now()) {
   const { from, to, name, says, top, projects } = told,
     places = placesIn(told),
+    isWrong = ({ kind }) => kind === "wrong",
+    wrongs = projects.flatMap(({ open }, i) => open.filter(isWrong).map((line) => ({ line, place: places[i][OPEN] }))),
     front = {
       stories: [],
       went: [],
@@ -63,8 +65,22 @@ export function writeRange(told, into, now = Date.now()) {
         first: firstIn(told),
         of: projects.length,
         many: projects.reduce((sum, { changed }) => sum + changed.length, told.unsaid),
+        // How many requests are open, which is without the pull requests in the same lists.
+        asked: projects.flatMap(({ open }) => open).filter(({ kind }) => kind === "asked").length,
+        // The page has what's still wrong in one place, over all projects. Its text has it first under "Still open" of each.
+        ...(wrongs.length && {
+          wrong: {
+            lines: wrongs.slice(0, SHOWN).map(({ line }) => line),
+            many: wrongs.length,
+            place: (wrongs[SHOWN] ?? wrongs[0]).place, // Where the first of those it doesn't show is.
+          },
+        }),
         projects: projects
-          .map((one, i) => ({ ...one, places: { decided: places[i][DECIDED], open: places[i][OPEN] } }))
+          .map((one, i) => ({
+            ...one,
+            open: one.open.filter((line) => !isWrong(line)),
+            places: { decided: places[i][DECIDED], open: places[i][OPEN] },
+          }))
           .filter(({ decided, open }) => decided.length + open.length)
           .map(({ name, decided, open, places }) => ({
             name,

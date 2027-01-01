@@ -1,5 +1,5 @@
 // A made-up month of the made-up shop, its website and its till, for the photos of a recap of any days: `node photos-demo.mjs range <folder>` puts it in
-// the log of a folder that's there already. Two to seven things went live a day, one or two were decided, and a few are still open.
+// the log of a folder that's there already. Two to seven things went live a day, one or two were decided, a few are still open and two are still wrong.
 
 import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -107,6 +107,11 @@ const OPEN = [
   ["website", "A page for each shop, with who works there", "next"],
   ["website", "Show a plant in your own room", "needs-you", "Pick one of the three drawings."],
 ];
+// What nobody has put right yet.
+const WRONG = [
+  ["till", "The till in the second shop prints every receipt twice", "Throw the second one away until it's fixed."],
+  ["website", "The map shows the old opening hours", "They're right in the footer."],
+];
 const THEMES = {
   3: ["Nobody has to ask where a parcel is", "An order says when it left, and a late one writes by itself."],
   11: [
@@ -163,6 +168,10 @@ export function addRange(home) {
     if (ago % 5 === 2 && OPEN.length > (ago - 2) / 5) {
       const [project, title, ask, more] = OPEN[(ago - 2) / 5];
       lines.push({ id: `ask-${900 + ago}`, asked: at(30), at: at(30), ask, title, project, ...(more && { more }) });
+    }
+    if (ago % 9 === 4 && WRONG.length > (ago - 4) / 9) {
+      const [repo, title, more] = WRONG[(ago - 4) / 9];
+      lines.push({ id: `range-wrong-${ago}`, at: at(260), kind: "wrong", title, more, repo, by: `wrong-${ago}` });
     }
     const [theme, happened] = THEMES[day.getDate()] ?? [];
     if (theme) lines.push({ id: `range-sum-${ago}`, at: at(700), day: dayOf(day), summary: { theme, happened } });

@@ -494,7 +494,11 @@ export class TodayFront {
     const { at } = this.pointed;
     return cards.find(({ number }) => number && (number === this.found || pinId(number) === at))?.number ?? null;
   }
-  // From a number over the chart to its card, with some of what's over it still in view.
+  // To one of its parts, with some of what's over it still in view.
+  toPart(id, goes, cx) {
+    goes(this.tops()[this.order.findIndex((one) => one.id === id)] - GAP, cx);
+  }
+  // From a number over the chart to its card, the same way.
   toCard(number, cards, goes, cx) {
     const i = this.order.findIndex(({ id }) => id === "cards"),
       rows = Math.ceil(cards.length / this.cols),
@@ -539,7 +543,7 @@ export class TodayFront {
 
   // `on` is the page's own: { width, height, y, zoom, goes, top, dates, picture, copy, arrived, follow, story, inbox, home, activity, decisions, change, openDay, roadmap,
   // checked, again, decided, cx }, with what's true right now (`liveOn`). A recap of any days has `parts(this, on)`, more of them for after its cards
-  // (range-front.js), and `corner`, what stands at the end of its first line.
+  // (range-front.js), `corner`, what stands at the end of its first line, and `ends(this, on)`, what ends the words under its headline.
   draw(t, doc, held, on) {
     const pad = on.width < 700 ? 24 : 40,
       { front, phase } = held,
@@ -694,7 +698,9 @@ export class TodayFront {
       { before } = front,
       px = room >= 640 ? typeSize.frontNarrow : typeSize.title,
       under = [...head.under, ...(then && !head.under.length ? [then.says] : [])],
-      goes = { id: head.of, link: head.link };
+      goes = { id: head.of, link: head.link },
+      said = under.slice(0, 2),
+      end = on.ends?.(this, on);
     const column = v_flex().child(
       h_flex()
         .justify_between()
@@ -737,7 +743,31 @@ export class TodayFront {
             .children(on.isBack ? [text(t, this.awayName(front), typeSize.lead, t.muted).pb(4)] : [])
             .child(this.words(on, "front-headline", goes, div().self_start()).child(big(t, title, px, room))),
         )
-        .children(under.slice(0, 2).map((one) => text(t, one, typeSize.subheading, t.muted).map(reading).pt(4)))
+        .children(
+          (end ? said.slice(0, -1) : said).map((one) => text(t, one, typeSize.subheading, t.muted).map(reading).pt(4)),
+        )
+        // Nothing can stand inside words that wrap, so each word is a piece (as in session-line.js).
+        .children(
+          end
+            ? [
+                h_flex()
+                  .pt(4)
+                  .flex_wrap()
+                  .text_size(typeSize.subheading)
+                  .line_height(tallAt(typeSize.subheading))
+                  .text_color(t.muted)
+                  .map(reading)
+                  .children([
+                    ...said.slice(-1).flatMap((one) =>
+                      curly(one)
+                        .split(" ")
+                        .map((word) => div().child(`${word}\u00a0`)),
+                    ),
+                    end,
+                  ]),
+              ]
+            : [],
+        )
         // A page with nothing in it yet says where you left off.
         .children(
           isEmpty && phase !== "past" && before?.title
@@ -760,20 +790,25 @@ export class TodayFront {
                   .pt(12)
                   .children(
                     wrong.map((one, i) =>
-                      this.words(
-                        on,
-                        `front-wrong-${i}`,
-                        { id: one.id, link: one.web ?? one.link },
-                        v_flex()
-                          .max_w(READS)
-                          .child(text(t, `Still wrong: ${one.title}`, typeSize.summary, t.wrong))
-                          .children(one.says ? [text(t, one.says, typeSize.lead, t.muted)] : []),
-                      ),
+                      this.wrong(on, `front-wrong-${i}`, { ...one, title: `Still wrong: ${one.title}` }),
                     ),
                   ),
               ]
             : [],
         )
+    );
+  }
+  // Something that's still wrong, and what of it somebody would notice.
+  wrong(on, id, { title, says, ...one }) {
+    const { t } = on;
+    return this.words(
+      on,
+      id,
+      { id: one.id, link: one.web ?? one.link },
+      v_flex()
+        .max_w(READS)
+        .child(text(t, title, typeSize.summary, t.wrong))
+        .children(says ? [text(t, says, typeSize.lead, t.muted)] : []),
     );
   }
   // Only when there's something to say of how fresh it is. What came in while you read waits behind a press, so nothing moves under you.

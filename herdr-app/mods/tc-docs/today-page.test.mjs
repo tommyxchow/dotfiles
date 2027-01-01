@@ -1693,6 +1693,59 @@ test("one project goes without its name, with six of each list", async () => {
   await p.click("range-live");
   assert.equal(p.docs.arriving.section.slice(1), "went-live");
 });
+// The parts of a recap from its top, by their names.
+const partsIn = (p) => {
+  const all = findAll(p.draw(), (el) => /^front-row-/.test(el.elementId ?? ""));
+  return [...new Set(all.map((el) => el.elementId.slice("front-row-".length)))];
+};
+test("how many requests are open stands under the headline, and a press is at them", async () => {
+  const asked = { ...RANGED, range: { ...RANGED.range, asked: 2 } },
+    p = await ranged(asked),
+    gone = [];
+  assert.match(text(p.draw()), /9\s*things\s*went\s*live\.\s*2 requests are still open/);
+  p.docs.glide.to = async (_scroll, place) => gone.push(place().tops[0]);
+  p.cx.spawn = (does) => does(p.cx);
+  await p.click("range-asked");
+  const front = p.docs.todayFront,
+    i = front.order.findIndex(({ id }) => id === "range-0-open");
+  assert.ok(i > 0, "what's open of a project is a part of its own");
+  assert.deepEqual(gone, [p.docs.top() + front.tops()[i] - 24], "with some of what's over it in view");
+  // Where the first project has only a pull request open, it's at the next.
+  const [shop, web] = RANGED.range.projects,
+    next = await ranged({ ...asked, range: { ...asked.range, projects: [web, shop] } });
+  next.docs.glide.to = async (_scroll, place) => gone.push(place().tops[0]);
+  next.cx.spawn = (does) => does(next.cx);
+  await next.click("range-asked");
+  assert.equal(
+    gone[1],
+    next.docs.top() +
+      next.docs.todayFront.tops()[next.docs.todayFront.order.findIndex(({ id }) => id === "range-1-open")] -
+      24,
+  );
+  const one = await ranged({
+    ...asked,
+    says: { title: "Nothing went live", rest: "" },
+    range: { ...asked.range, asked: 1 },
+  });
+  assert.match(text(one.draw()), /Nothing went live.*One request is still open/);
+  assert.ok(!find((await ranged()).draw(), "range-asked"), "none open, no such words");
+});
+test("what's still wrong comes right after the cards, with its project where there are several", async () => {
+  const wrong = {
+      many: 8,
+      place: "still-open",
+      lines: [line("pay", { kind: "wrong", title: "Paying fails", says: "Nobody can pay.", project: "Shop" })],
+    },
+    p = await ranged({ ...RANGED, range: { ...RANGED.range, wrong } }),
+    words = text(p.draw());
+  assert.deepEqual(partsIn(p).slice(0, 5), ["head", "cards", "range-more", "range-wrong", "range-0-decided"]);
+  assert.match(words, /Still wrong.*Paying fails.*Shop.*Nobody can pay/);
+  assert.equal(words.split("Still wrong").length, 2, "said once");
+  await p.click("range-all-wrong");
+  assert.equal(p.docs.arriving.section.slice(1), "still-open");
+  const none = await ranged();
+  assert.ok(!partsIn(none).includes("range-wrong"));
+});
 test("Copy as text has the words of the command, and nothing to copy has no button", async () => {
   const p = await ranged(),
     copied = [];
