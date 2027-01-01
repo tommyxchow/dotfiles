@@ -1,5 +1,5 @@
-// A doc's verdict, the line under its title that says whether it needs you. Docs reads it (tc-docs/docs.js), and so does the
-// script that takes an answered question out of a doc (plugins/tc/skills/hq/record.mjs). No host calls, so Node tests it directly.
+// A doc's verdict, the line under its title that says whether it needs you. Docs reads it (tc-docs/docs.js),
+// and tc-side/finish.mjs checks it before ending a session. No host calls, so Node tests it directly.
 
 import { capital } from "./decision.js";
 

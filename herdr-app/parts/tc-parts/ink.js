@@ -155,7 +155,7 @@ export function unlights(element) {
   for (const [it, was] of kept) Object.assign(it, was);
   delete globalThis.partsProbe;
   ink.color = element.text_color;
-  // A drawing this wide is a picture and no icon, or else the light behind the top of a page, which is `loose` (shared/lamp.js). A picture is lit
+  // A drawing this wide is a picture or the light behind the top of a page (shared/window-light.js), marked `loose` by `absolute` above. A picture is lit
   // as the whole box it's in, since a pale one would light too little.
   const { bg, w } = element;
   element.w = function (px) {

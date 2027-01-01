@@ -238,7 +238,7 @@ export const bareOn = (board) =>
     .filter(({ line, ask }) => PICKED.test(line) && !ask?.options.some((one) => one.recommended))
     .map(({ number }) => number);
 
-// Each numbered line there as { line, number, ask, docs }, for whoever changes the board (plugins/tc/skills/hq/record.mjs): the line as it's written, the question
+// Each numbered line there as { line, number, ask, docs }, for the board check (plugins/tc/skills/hq/turn-check.mjs): the line as it's written, the question
 // the Inbox has of it, or null, and every doc it names, as "~/docs/…". A path can hold spaces, so one that began before another file is cut back to the last.
 export const linesAsking = (board) =>
   needsYou(board).flatMap((line) => {

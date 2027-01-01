@@ -1,4 +1,4 @@
-// What moves in our UI, a line for each, for film.mjs to press and look at. A new thing that moves is a line here: moves.test.mjs fails for a call
+// What moves in our UI, a line for each, for film.mjs to press and look at. A new thing that moves is a line here: film.test.mjs fails for a call
 // to our motion that no line has in its `moves`, unless `STILL` says why it isn't filmed.
 //
 // { name, scene, open, close, half, moves } where `open`, `close` and `half` (pressed again halfway, as `close` unless it says, or null) are lists of
