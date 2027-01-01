@@ -51,7 +51,7 @@ import { landOn } from "./shared/holidays.js";
 import { piecesOf } from "./hills-feasts.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
 import { CALMER, INK, STAR } from "./hills-sky.js";
-import { chance, isTree, seasonOf } from "./hills-day.js";
+import { chance, isTree, seasonOf, turnOf } from "./hills-day.js";
 
 export const CELL = 2; // In px.
 export const HIGH = 84;
@@ -228,6 +228,18 @@ export const treesFor = (shipped, wide) => {
 };
 const SHORE = { front: 58, domes: 46 };
 
+// The land's colors, on its way from one season to the next too.
+const colorsIn = (now) => {
+  const { from, to, part } = turnOf(now),
+    color = (name) => mix(SEASONS[from][name], SEASONS[to][name], part);
+  return {
+    grass: color("grass"),
+    dry: color("dry"),
+    oak: color("oak"),
+    steep: color("steep"),
+    blooms: SEASONS[seasonOf(now)].blooms, // As the ground under it has them.
+  };
+};
 const lightIn = (now) => {
   const { was, next, part } = lightAt(now);
   return part ? between(HOURS[was], HOURS[next], part) : HOURS[was];
@@ -242,7 +254,9 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     // What only one hour has, like its stars, fades out until halfway into the next, and what that one has comes in from there.
     own = part ? Math.abs(2 * part - 1) : 1,
     { lamps } = light,
-    season = SEASONS[seasonOf(now)],
+    turn = turnOf(now),
+    season = colorsIn(now),
+    summer = (turn.to === "summer" ? turn.part : 0) + (turn.from === "summer" ? 1 - turn.part : 0),
     party = round || still ? null : fireworksAt(now), // Where nothing moves there are none, and the moon stays.
     day = landOn(now),
     isMoonless = Boolean(party || day.isMoonless),
@@ -899,7 +913,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
             for (let on = x; on < x + wide; on++) if (y >= (at.get(on) ?? 0)) at.set(on, y + 1);
       return (x) => Math.max(...tops.map((top) => Math.round(top(x))), at.get(x) ?? 0);
     },
-    thinnest = fogAt(0, aside, ridge).at(-1).top;
+    thinnest = fogAt(0, aside, ridge, summer).at(-1).top;
   yield;
   const near = isAlive && highest([domes, hills], front),
     boat = seen("#f4f1e8", 0.2),
@@ -1001,6 +1015,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     front,
     crowns,
     trees,
+    summer,
     fog: calm(light.fog),
     foot: foots, // The ground's last color, which goes on under it.
     tint: (color) => (hour === "day" ? color : mix(color, light.sky[1], hour === "night" ? 0.2 : 0.1)),
@@ -1040,10 +1055,10 @@ export const painted = (paths) =>
 const FOG_STEP = 3 * STEP;
 export const fogTimes = (at) => [0, 1, 2].map((i) => FOG_STEP * Math.floor((at + i * STEP) / FOG_STEP) - i * STEP);
 // The fog as the hills' clock has it, over the back and behind the front.
-export const fogOf = ({ from, aside, ridge, fog }, at) =>
+export const fogOf = ({ from, aside, ridge, fog, summer }, at) =>
   pathsOf(
     fogTimes(at).map((at, i) => {
-      const { top, part } = fogAt(at, aside, ridge)[i];
+      const { top, part } = fogAt(at, aside, ridge, summer)[i];
       return { fill: clear(fog, part), line: outline(from, FOG_TO - aside, top, FOG_FOOT) };
     }),
     { from },
@@ -1075,7 +1090,16 @@ export const LOST_MS = 2000; // With no slice for this long its timer went with 
 // The hills for `how` (`madeOf`), or null while they're being made, sooner where it `isBare` till then. `ready(cx)` is called once they are.
 export function scene(kept, how, cx, ready) {
   const { wide, now, dark, shipped = 0, round = 0, still = false, isBare = false } = how,
-    lies = JSON.stringify([wide, seasonOf(now), isTree(now), dark, Math.min(MOST_TREES, shipped), round, still]),
+    lies = JSON.stringify([
+      wide,
+      Object.values(turnOf(now)),
+      seasonOf(now),
+      isTree(now),
+      dark,
+      Math.min(MOST_TREES, shipped),
+      round,
+      still,
+    ]),
     key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${paintsAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now)])}`,
     has = kept.get(key);
   if (has?.its) return has.its;

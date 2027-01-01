@@ -6,7 +6,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { findAll, loadMod, theme } from "../../test/fake-host.mjs";
 
-const { dayIn, happens, isTree, saysOf, seasonOf } = await loadMod("tc-side/hills-day.js");
+const { dayIn, happens, isTree, saysOf, seasonOf, turnOf } = await loadMod("tc-side/hills-day.js");
 const { lightAt, skyAt } = await import("../../shared/sky.js");
 const { FAR_ROAD, LAND, SEA, fogAt, groundAt } = await loadMod("tc-side/hills-bay.js"),
   { BRIDGE, LIGHTS, MAST, TOWERS, cityTop, lightsOn } = await loadMod("tc-side/hills-city.js");
@@ -531,6 +531,24 @@ test("on Home it does too, right up to where the bridge starts", async () => {
     Array.from({ length: BRIDGE.from - FAR_ROAD.from }, (_, i) => FAR_ROAD.from + i),
   );
   for (const [i, { y }] of its.entries()) if (i) assert.ok([0, 1].includes(its[i - 1].y - y), `a jump at ${its[i].x}`);
+});
+
+test("the land goes from one season to the next over four weeks, and never turns overnight", () => {
+  const noon = (day) => new Date(2027, 0, day, 12).getTime(),
+    foots = Array.from({ length: 366 }, (_, i) => sceneOf({ wide: 60, now: noon(i + 1), dark: true, still: true })).map(
+      ({ foot, summer }) => ({ rgb: [1, 3, 5].map((i) => Number.parseInt(foot.slice(i, i + 2), 16)), summer }),
+    );
+  let turns = 0;
+  for (const [i, { rgb, summer }] of foots.entries()) {
+    if (!i) continue;
+    const by = Math.max(...rgb.map((part, n) => Math.abs(part - foots[i - 1].rgb[n])));
+    assert.ok(by <= 9, `${by} on day ${i + 1}`);
+    assert.ok(Math.abs(summer - foots[i - 1].summer) < 0.1, `the fog on day ${i + 1}`);
+    if (by) turns++;
+  }
+  assert.ok(turns > 30 && turns < 60, `${turns} days with another color`);
+  assert.deepEqual([foots[14].summer, foots[195].summer], [0, 1], "January and July");
+  assert.deepEqual(turnOf(noon(196)), { from: "summer", to: "summer", part: 0 });
 });
 
 test("the highway comes out again on the headland and goes down to the bridge, step by step", () => {

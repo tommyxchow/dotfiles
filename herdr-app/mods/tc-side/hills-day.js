@@ -15,6 +15,22 @@ export function isNear(...lights) {
 // By the month alone, as the weather services count them.
 export const seasonOf = (at) =>
   ["winter", "spring", "summer", "fall"][Math.floor(((new Date(at).getMonth() + 1) % 12) / 3)];
+// How the land looks on its way from one season to the next, over two weeks before the month that has it and two after, a step every other day, so nothing
+// turns overnight: { from, to, part }.
+const DAY = 86_400_000,
+  TURNS = 14;
+export function turnOf(at) {
+  const d = new Date(at),
+    season = seasonOf(at);
+  for (const later of [0, 1]) {
+    const first = new Date(d.getFullYear(), d.getMonth() + later, 1).getTime(),
+      days = Math.floor((at - first) / DAY),
+      [from, to] = [seasonOf(first - DAY), seasonOf(first)];
+    if (from !== to && days >= -TURNS && days < TURNS)
+      return { from, to, part: (2 * Math.floor(days / 2) + TURNS) / (2 * TURNS) };
+  }
+  return { from: season, to: season, part: 0 };
+}
 export function isTree(at) {
   const d = new Date(at);
   return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);

@@ -150,7 +150,7 @@ export const FAR_ROAD = {
 };
 
 // How the fog's upper edge lies in each of its three layers, `at` ms on the hills' clock. It fills what's behind the near hills up to a level,
-// so the ridge stands out of it, and pours over where that dips. It drifts and never comes or goes.
+// so the ridge stands out of it, and pours over where that dips. It drifts and never comes or goes. In `summer`, 0 to 1, it lies higher and thicker.
 const FOG = [
   { over: 0, part: 0.34, pace: 1.1 },
   { over: -2, part: 0.4, pace: 1.6 },
@@ -159,15 +159,15 @@ const FOG = [
 const FOG_LEVEL = 46;
 export const FOG_FOOT = 14, // Behind the front hill everywhere.
   FOG_TO = 12; // By then it's under the hills that run down to the sea.
-export const fogAt = (at, aside = 0, ridge = (x) => LAND.ridge(x + aside)) =>
+export const fogAt = (at, aside = 0, ridge = (x) => LAND.ridge(x + aside), summer = 0) =>
   FOG.map(({ over, part, pace }, i) => {
     const moved = (at / 1000) * pace;
     const top = (x) =>
-      Math.min(FOG_LEVEL - Math.max(0, (x + aside - 14) / 2.4), ridge(x) + 3) +
+      Math.min(FOG_LEVEL + 4 * summer - Math.max(0, (x + aside - 14) / 2.4), ridge(x) + 3) +
       over +
       waves(x + moved, [1.6, 97, 0.7 + i * 0.13], [0.9, 37, 1.6]) +
       waves(x - moved / 2, [0.7, 15, 1.2]);
-    return { top, part };
+    return { top, part: part + 0.14 * summer };
   });
 
 // The oaks that are always there, as { land, x, size, seed }.
