@@ -68,6 +68,8 @@ import {
   seenOver,
   BODY_TALL,
   LEAD_TALL,
+  buttonSide,
+  distance,
 } from "./shared/look.js";
 import { at as alpha, box as rect, down as gradient, solid } from "./shared/shapes.js";
 import { ROWS, bar, block, fainter } from "./shared/skeleton.js";
@@ -118,7 +120,7 @@ import {
   storyUnder,
 } from "./story-rows.js";
 import { keeps } from "./keeps.js";
-import { Calendar, viewsPx, titleFits, isView } from "./activity-calendar.js";
+import { headGap, Calendar, viewsPx, titleFits, isView } from "./activity-calendar.js";
 import { dateWords } from "./activity-dates.js";
 import { later, midnight } from "./activity-week.js";
 import { chooses, pretty } from "./shared/pretty.js";
@@ -154,7 +156,7 @@ const ROW_TEXT = typeSize.lead,
   LINE = 20;
 const TITLE = 35, // How tall the line with the page's name is.
   TITLE_TIGHT = 28;
-const HEAD_UNDER = 20, // From what stands over a day to the day.
+const HEAD_UNDER = distance.groups, // From what stands over a day to the day.
   FADED = 0.5; // A kind the day has nothing of, which can still be picked.
 const PAD = 12,
   ROW_PAD = 6,
@@ -1173,7 +1175,7 @@ export class ActivityPage {
       gap = tight ? 8 : 16,
       under = any && tight && !titleFits(column),
       row = h_flex()
-        .gap(tight ? 12 : 24)
+        .gap(headGap(tight))
         .items_center()
         .justify_between()
         .child(
@@ -1204,7 +1206,7 @@ export class ActivityPage {
               .when(!under, (el) => el.child(this.calendar.switch(t))),
           ),
         );
-    return under ? v_flex().gap(10).items_start().child(row.w(column)).child(this.calendar.switch(t)) : row;
+    return under ? v_flex().gap(distance.next).items_start().child(row.w(column)).child(this.calendar.switch(t)) : row;
   }
   // Whether the log is still being read for the first time.
   waiting() {
@@ -1215,13 +1217,13 @@ export class ActivityPage {
   bars(t, { left, column, tight, top }) {
     const under = tight && !titleFits(column),
       small = Math.min(1, column / 700),
-      gap = tight ? 12 : 18;
+      gap = headGap(tight);
     if (this.waiting() || this.coming()) this.startsUp = this.waiting();
     return div()
       .absolute()
       .top(
         this.startsUp
-          ? top + (under ? TITLE_TIGHT + 10 + ROW : tight ? ROW : TITLE) + 2 * gap + ROW
+          ? top + (under ? TITLE_TIGHT + distance.next + ROW : tight ? ROW : TITLE) + 2 * gap + ROW
           : (this.heights.get("head") ?? 0),
       )
       .left(left)
@@ -1234,7 +1236,7 @@ export class ActivityPage {
               el.child(
                 h_flex()
                   .flex_wrap()
-                  .gap(6)
+                  .gap(distance.next)
                   .pb(HEAD_UNDER)
                   .children([44, 104, 92, 114].map((wide) => block(t, wide, ROW, lookOf(t).corner))),
               ),
@@ -1290,14 +1292,14 @@ export class ActivityPage {
       v_flex()
         .w(column)
         .pt(top)
-        .gap(tight ? 12 : 18)
+        .gap(headGap(tight))
         .when(!searching, (el) => el.pb(HEAD_UNDER))
         .child(this.title(t, layout))
         .when(this.hasDays(), (el) => el.child(this.calendar.bar(t, layout, cx)))
         .when(this.log.failed && !this.log.ready, (el) =>
           el.child(
             v_flex()
-              .gap(12)
+              .gap(distance.blocks)
               .items_start()
               .child(
                 div()
@@ -1326,7 +1328,7 @@ export class ActivityPage {
           el.child(
             h_flex()
               .flex_wrap()
-              .gap(6)
+              .gap(distance.next)
               .child(this.chip(t, null, "All", many, !kind))
               .children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind))),
           ),
@@ -1334,7 +1336,7 @@ export class ActivityPage {
         .when(searching && !all.length, (el) =>
           el.child(
             div()
-              .pt(tight ? 4 : 12)
+              .pt(tight ? distance.near : distance.blocks)
               .child(
                 div()
                   .text_size(ROW_TEXT)
@@ -1343,7 +1345,7 @@ export class ActivityPage {
               )
               .child(
                 h_flex()
-                  .pt(12)
+                  .pt(distance.blocks)
                   .child(textButton("activity-none", "Clear", t, (cx) => this.clear(cx))),
               ),
           ),
@@ -1363,9 +1365,9 @@ export class ActivityPage {
     const foot = () =>
       v_flex()
         .w(column)
-        .pt(20)
-        .pb(64)
-        .gap(12)
+        .pt(distance.groups)
+        .pb(distance.page)
+        .gap(distance.blocks)
         .items_start()
         .when(more && !way && !this.coming(), (el) =>
           el.child(
@@ -1687,7 +1689,7 @@ export class ActivityPage {
   // Where a day with nothing on it would have its rows.
   none(t, says, cx) {
     return v_flex()
-      .gap(12)
+      .gap(distance.blocks)
       .items_start()
       .pt(ROW_PAD)
       .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.muted).child(pretty(says)))
@@ -1698,7 +1700,7 @@ export class ActivityPage {
   // What was decided for you, each with the way to where you can read it or pick another.
   forYou(t, { made, forYou }, { column }, cx) {
     return v_flex()
-      .pb(12)
+      .pb(distance.blocks)
       .child(this.none(t, made, cx).pb(ROW_PAD))
       .children(
         forYou.map((one, i) => {
@@ -1771,8 +1773,8 @@ export class ActivityPage {
   chip(t, kind, label, count, on) {
     return lit(t, `activity-kind-${kind ?? "all"}`, h_flex(), on ? { color: NO_FILL } : more(t))
       .h(ROW)
-      .px(10)
-      .gap(6)
+      .px(buttonSide.words)
+      .gap(distance.icon)
       .flex_none()
       .items_center()
       .cursor_pointer()
@@ -1804,9 +1806,9 @@ export class ActivityPage {
       [name, date] = near ? [near, longDay(at)] : longDay(at).split(", ");
     return h_flex()
       .w(column)
-      .pt(28)
-      .pb(10)
-      .gap(8)
+      .pt(distance.sections)
+      .pb(distance.next)
+      .gap(distance.next)
       .items_baseline()
       .text_size(typeSize.subheading)
       .child(div().map(textStyle.section).text_color(t.foreground).child(name))
@@ -2082,8 +2084,8 @@ export class ActivityPage {
       v_flex()
         .pl(PAD + text)
         .pr(PAD)
-        .pb(10)
-        .gap(8)
+        .pb(distance.next)
+        .gap(distance.next)
         .text_size(ROW_TEXT)
         .line_height(LEAD_TALL)
         .children(inside);
@@ -2139,8 +2141,8 @@ export class ActivityPage {
   docOf(t, id, { go }) {
     return lit(t, id, h_flex(), { press: t.selected })
       .h(LINE)
-      .px(4)
-      .mx(-4)
+      .px(distance.near)
+      .mx(-distance.near)
       .flex_none()
       .items_center()
       .cursor_pointer()
@@ -2165,7 +2167,7 @@ export class ActivityPage {
       if (failure)
         return [
           v_flex()
-            .gap(8)
+            .gap(distance.next)
             .children([
               ...failureStory(t, own, failure, entry),
               failureFoot(t, own, failure, { reads: entry !== main }),

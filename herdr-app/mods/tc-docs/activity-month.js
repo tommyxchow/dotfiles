@@ -17,7 +17,18 @@ import { CardParts } from "./shared/hover-card.js";
 import { figures } from "./shared/figures.js";
 import { count, longDay } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL, stepsBack } from "./shared/look.js";
+import {
+  TEXT,
+  lookOf,
+  mix,
+  typeSize,
+  textStyle,
+  SMALL_TALL,
+  WORDS_TALL,
+  stepsBack,
+  buttonSide,
+  distance,
+} from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { EVERYDAY } from "./shared/lanes.js";
@@ -31,6 +42,7 @@ import { byDay, digestOf, monthStart, togetherOf, weeksIn } from "./month-days.j
 
 const SMALL = typeSize.small;
 export const MONTH_MOST = 1720; // Past this a day's few words are one long line.
+const IN = distance.next; // From a day's line to its words, at its side as at its top.
 const CELL_LEAST = 92,
   CELL_MOST = 176,
   WORDS_AT = 96; // From how wide a day has words, and not only a number.
@@ -257,11 +269,11 @@ export class Month {
     if (!this.commits().size) return [];
     return [
       h_flex()
-        .gap(4)
+        .gap(distance.near)
         .items_center()
         .text_size(SMALL)
         .text_color(t.dim)
-        .child(div().mr(4).child("Fewer commits"))
+        .child(div().mr(distance.near).child("Fewer commits"))
         .children(
           TINTS.map((tint) =>
             div()
@@ -270,7 +282,7 @@ export class Month {
               .bg(mix(t.background, t.finished, tint || 0.03)),
           ),
         )
-        .child(div().ml(4).child("More")),
+        .child(div().ml(distance.near).child("More")),
     ];
   }
   draw(t, { narrow, room, height, top }, cx) {
@@ -289,7 +301,7 @@ export class Month {
     const over = weeks[0].map(({ at }, i) =>
       div()
         .absolute()
-        .left(starts[i] + 10)
+        .left(starts[i] + IN)
         .top(4)
         .text_size(SMALL)
         .line_height(SMALL_TALL)
@@ -340,7 +352,7 @@ export class Month {
           .when(foot && first, (e) => e.rounded_bl(box))
           .when(foot && last, (e) => e.rounded_br(box)),
       words = wide >= WORDS_AT,
-      room = wide - 20,
+      room = wide - 2 * IN,
       went = [`${wrong} went wrong`, `${wrong} wrong`].find((one) => textPx(one, SMALL) <= room),
       // A color on the green needs more of the text's own to be read.
       on = (color) => (strong > 0 ? mix(color, t.foreground, 0.3) : color),
@@ -372,9 +384,9 @@ export class Month {
     const cell = el.child(
       v_flex()
         .size_full()
-        .px(10)
-        .py(8)
-        .gap(5)
+        .px(IN)
+        .py(distance.next)
+        .gap(distance.near)
         .child(
           h_flex()
             .h(20)
@@ -388,8 +400,8 @@ export class Month {
                 .map((el) =>
                   is === "today"
                     ? el
-                        .px(7)
-                        .ml(-7)
+                        .px(buttonSide.short)
+                        .ml(-buttonSide.short)
                         .items_center()
                         .rounded_full()
                         .bg(t.foreground)
@@ -405,7 +417,7 @@ export class Month {
             .when(many > 0 && wide >= 60, (el) =>
               el.child(
                 h_flex()
-                  .gap(4)
+                  .gap(distance.near)
                   .text_size(SMALL)
                   .text_color(on(shipped ? t.finished_words : t.dim))
                   .child(figures(many, SMALL))

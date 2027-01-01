@@ -7,7 +7,7 @@ import { dayOf, kindOf } from "./shared/activity.js";
 import { kindIcon } from "./shared/activity-view.js";
 import { clock, dayFrom, longDay, momentTip } from "./shared/format.js";
 import { evenLines, textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, lookOf, mix, typeSize, textStyle } from "./shared/look.js";
+import { ICON, TEXT, lookOf, mix, typeSize, textStyle, distance } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { OUT_GAP, isOut, outArrow } from "./shared/outward.js";
 import { TEXT_WIDTH, sectioned } from "./shared/page.js";
@@ -127,12 +127,12 @@ export function dayRecap(t, { at, theme, happened = "", highlights = [] }, { col
   return v_flex()
     .id(id)
     .w(column)
-    .pb(24)
-    .gap(10)
+    .pb(distance.sections)
+    .gap(distance.next)
     .child(
       time
-        ? h_flex().items_start().justify_between().gap(BY_TIME).child(says).child(wrote.pt(7))
-        : v_flex().items_start().gap(4).child(says).child(wrote),
+        ? h_flex().items_start().justify_between().gap(BY_TIME).child(says).child(wrote.pt(7)) // Set by eye, so both stand on one line.
+        : v_flex().items_start().gap(distance.near).child(says).child(wrote),
     )
     .children(
       beside

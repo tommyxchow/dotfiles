@@ -8,7 +8,7 @@ import { exec, home } from "herdr";
 import { slash } from "./shared/doc-paths.js";
 import { dayOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
-import { LINE_HIGH, TEXT, lookOf } from "./shared/look.js";
+import { LINE_HIGH, TEXT, lookOf, distance } from "./shared/look.js";
 import { openDoc } from "./shared/open-page.js";
 import { RANGES, rangeAsked, rangeName } from "./shared/range-days.js";
 import { Dates, SMALL_TALL } from "./activity-dates.js";
@@ -127,8 +127,8 @@ export class RecapMenu extends Dates {
     return v_flex()
       .child(
         div()
-          .px(8)
-          .pt(8)
+          .px(distance.side)
+          .pt(distance.next)
           .h(SAYS_TALL)
           .text_color(lookOf(t).faint)
           .child(this.first === null ? "Press the first day" : "Press the last day"),

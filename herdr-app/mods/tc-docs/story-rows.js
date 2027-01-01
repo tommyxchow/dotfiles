@@ -7,7 +7,17 @@ import { kindOf } from "./shared/activity.js";
 import { checkMark, choiceRows } from "./shared/decided-view.js";
 import { figures } from "./shared/figures.js";
 import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
-import { TEXT, lookOf, mix, typeSize, textStyle, subheadingLine, SUMMARY_TALL, LINE_TALL } from "./shared/look.js";
+import {
+  TEXT,
+  lookOf,
+  mix,
+  typeSize,
+  textStyle,
+  subheadingLine,
+  SUMMARY_TALL,
+  LINE_TALL,
+  distance,
+} from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
 import { textPx, twoLines, wide, wordLines } from "./shared/lines.js";
@@ -40,12 +50,12 @@ const settled = (words, size, room) => wordLines(words, size, room, 20);
 export function dayHeadline(t, { at, now, ...said }, column) {
   const { title, rest } = headlineOf(now),
     ahead = Object.keys(AHEAD).filter((name) => said[name]),
-    lead = Math.ceil(Math.max(0, ...ahead.map((name) => textPx(AHEAD[name], TEXT)))) + 12;
+    lead = Math.ceil(Math.max(0, ...ahead.map((name) => textPx(AHEAD[name], TEXT)))) + distance.blocks;
   return v_flex()
     .id(`headline-${at}`)
     .w(column)
-    .pb(8)
-    .gap(4)
+    .pb(distance.next)
+    .gap(distance.near)
     .child(
       v_flex()
         .text_size(HEADLINE)
@@ -66,7 +76,7 @@ export function dayHeadline(t, { at, now, ...said }, column) {
     .children(
       ahead.map((name, i) =>
         h_flex()
-          .when(i === 0, (el) => el.pt(6))
+          .when(i === 0, (el) => el.pt(distance.ends))
           .items_start()
           .text_size(TEXT)
           .line_height(LINE_TALL)
@@ -85,9 +95,9 @@ export function dayHeadline(t, { at, now, ...said }, column) {
 export const placeHead = (t, { name, many }, column) =>
   h_flex()
     .w(column)
-    .pt(20)
-    .pb(4)
-    .gap(8)
+    .pt(distance.groups)
+    .pb(distance.near)
+    .gap(distance.next)
     .items_baseline()
     .text_size(typeSize.lead)
     .child(div().map(textStyle.section).text_color(t.foreground).child(name))
@@ -291,7 +301,7 @@ export function storyEvents(t, id, story, main, under, onEntry) {
   // A day or a time stands beside the first it's true of.
   const whenOf = ({ at }) => (daysAgo(at, story.at) > 0 ? shortDay(at, story.at) : clock(at));
   return v_flex()
-    .gap(12)
+    .gap(distance.blocks)
     .children(
       events.map(({ at, what, words, ask, left, decision, entry }, i) => {
         const key = `${id}-event-${i}`,
@@ -300,10 +310,10 @@ export function storyEvents(t, id, story, main, under, onEntry) {
         const row = (
           other
             ? lit(t, key, h_flex(), { ...more(t) })
-                .mx(-8) // Its light reaches past its words, which stay in line with the others.
-                .px(8)
-                .my(-4)
-                .py(4)
+                .mx(-distance.side) // Its light reaches past its words, which stay in line with the others.
+                .px(distance.side)
+                .my(-distance.near)
+                .py(distance.near)
                 .cursor_pointer()
                 .on_click(() => onEntry(entry))
             : h_flex().id(key)
@@ -334,11 +344,11 @@ export function storyEvents(t, id, story, main, under, onEntry) {
           v_flex()
             .flex_1()
             .min_w(0)
-            .gap(2)
+            .gap(distance.set)
             .line_height(`${LINE}px`)
             .child(
               h_flex()
-                .gap(6)
+                .gap(distance.icon)
                 .items_start()
                 .child(
                   div()

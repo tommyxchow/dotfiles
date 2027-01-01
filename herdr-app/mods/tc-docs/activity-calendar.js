@@ -14,7 +14,7 @@ import { clock, count, duration, longDay } from "./shared/format.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import { called, isHq } from "./shared/session-name.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL } from "./shared/look.js";
+import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL, distance } from "./shared/look.js";
 import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
 import { isHere, only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -46,6 +46,9 @@ import {
   weekOf,
 } from "./activity-week.js";
 import { pretty } from "./shared/pretty.js";
+
+// From the page's name to the date under it, in Day, Week and Month alike, so nothing at the top moves from one to the next.
+export const headGap = (tight) => (tight ? distance.blocks : distance.groups);
 
 // How Activity shows what happened. It opens on the days, and what you picked stays until Docs is loaded again.
 const VIEWS = [
@@ -285,7 +288,7 @@ export class Calendar {
   say(day, at) {
     const was = this.said.get(day.day),
       wide = this.wordsOf(at),
-      first = at.beside ? 12 : OVER;
+      first = at.beside ? distance.blocks : OVER;
     if (this.isDone(was, day, at)) return was;
     const any = day.bars.length > 0 || day.loose.length > 0 || Boolean(day.says),
       lead = wordLines(
@@ -471,7 +474,7 @@ export class Calendar {
           .child(
             v_flex()
               .w(column)
-              .gap(tight ? 12 : 18)
+              .gap(headGap(tight))
               .child(this.page.title(t, layout))
               .child(this.bar(t, layout, cx)),
           ),
@@ -481,7 +484,7 @@ export class Calendar {
           .relative()
           .flex_none()
           .h(HEAD)
-          .mt(tight ? 10 : 18)
+          .mt(tight ? distance.next : distance.groups)
           .ml(at.side)
           .w(room)
           .children(over),
@@ -531,8 +534,8 @@ export class Calendar {
       .child(
         h_flex()
           .flex_none()
-          .gap(16)
-          .mr(-8) // Its arrow ends where the page does.
+          .gap(distance.groups)
+          .mr(-distance.side) // Its arrow ends where the page does.
           .items_center()
           .children(keyed ? [this.month.key(t)].flat().filter(Boolean) : [])
           .child(this.recap.control(t, RECAP, "right", cx)),
@@ -794,13 +797,13 @@ export class Calendar {
     const words = v_flex()
       .absolute()
       .left(side - REACH)
-      .top(over - 6)
+      .top(over - distance.ends)
       // Only what a press on it goes by: the hours beside it do something else.
       .w(wide + 2 * REACH - (beside ? HOURS_WIDE + BESIDE : 0))
       .px(REACH)
       .when(keyed, (el) => el.bg(t.hover))
       .rounded(lookOf(t).corner)
-      .py(6);
+      .py(distance.ends);
     return div()
       .relative()
       .w(room)
@@ -831,14 +834,14 @@ export class Calendar {
               .when(things.length > 0, (el) =>
                 el.child(
                   v_flex()
-                    .pt(3)
+                    .pt(distance.set)
                     .children(things.map((words) => line(words, TEXT, THING_LINE, t.muted))),
                 ),
               )
               .when(Boolean(counts), (el) =>
                 el.child(
                   div()
-                    .pt(3)
+                    .pt(distance.set)
                     .child(line(counts, SMALL, COUNT_LINE, t.dim)),
                 ),
               )
@@ -872,12 +875,12 @@ export class Calendar {
   }
   name(t, { day, start, name }, narrow, over) {
     const [month, number] = longDay(start).split(", ")[1].split(" ");
-    return lit(t, `activity-on-${day}`, narrow ? h_flex().gap(8).items_baseline() : v_flex())
+    return lit(t, `activity-on-${day}`, narrow ? h_flex().gap(distance.next).items_baseline() : v_flex())
       .absolute()
-      .left(-8)
-      .top(narrow ? over - LEAD_LINE - 7 : over - 6)
-      .px(8)
-      .py(narrow ? 1 : 6)
+      .left(-distance.side)
+      .top(narrow ? over - LEAD_LINE - 7 : over - distance.ends)
+      .px(distance.side)
+      .py(narrow ? 1 : distance.ends)
       .cursor_pointer()
       .on_click(() => this.page.onPage((cx) => this.open(start, cx)))
       .child(
@@ -934,7 +937,7 @@ export class Calendar {
               ),
             ),
         )
-        .when(!side, (el) => el.child(legend(t, h_flex().gap(16).pt(8)))),
+        .when(!side, (el) => el.child(legend(t, h_flex().gap(distance.groups).pt(distance.next)))),
     ];
   }
 
@@ -988,7 +991,7 @@ export class Calendar {
                   .top(top)
                   .h(BAR - 1)
                   .w(Math.max(named.room, inside ? right - named.left - 4 : 0))
-                  .gap(8)
+                  .gap(distance.next)
                   .items_center()
                   .text_size(SMALL)
                   .line_height(SMALL_TALL)
@@ -1075,7 +1078,7 @@ const weekBars = (t, { side, narrow, beside, room }) =>
       LEADS.map((lead, i) =>
         fainter(h_flex(), i)
           .w(room)
-          .pt(beside ? 12 : OVER)
+          .pt(beside ? distance.blocks : OVER)
           .pb(UNDER)
           .items_start()
           .children(
@@ -1114,7 +1117,7 @@ const legend = (t, el) =>
         ["decided", "You decided"],
       ].map(([kind, says]) =>
         h_flex()
-          .gap(6)
+          .gap(distance.icon)
           .items_center()
           .child(div().size(6).rounded_full().bg(kindColor(t, kind)))
           .child(says),
@@ -1133,12 +1136,12 @@ const when = ({ from, to, known, live }) =>
         : `${clock(from)} to ${clock(to)}`;
 const head = (t, title, says) =>
   v_flex()
-    .gap(2)
+    .gap(distance.set)
     .child(div().map(textStyle.title).text_color(t.foreground).child(pretty(title)))
     .child(div().text_color(t.muted).child(pretty(says)));
 const happened = (t, { kind, says, at, back }) =>
   h_flex()
-    .gap(8)
+    .gap(distance.next)
     .items_start()
     .child(
       h_flex()
@@ -1158,12 +1161,12 @@ function things(t, marks) {
     more = shown.length > LINES_MOST ? shown.length - LINES_MOST + 1 : 0,
     lines = more ? shown.slice(0, LINES_MOST - 1) : shown;
   return v_flex()
-    .gap(4)
+    .gap(distance.near)
     .children(lines.map((mark) => happened(t, mark)))
     .when(more > 0, (el) =>
       el.child(
         div()
-          .pl(22)
+          .pl(ICON + distance.next)
           .text_color(t.dim)
           .child(`${count(more, "thing")} before`),
       ),
