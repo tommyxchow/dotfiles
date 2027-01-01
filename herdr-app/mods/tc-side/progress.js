@@ -23,7 +23,7 @@ export class Progress {
     this.known = known;
     this.said = "";
   }
-  // One look at them all. Says whether another one is quiet now, or one no longer. Its minutes go along with the draw each half minute (agents.js).
+  // One look at them all. Says whether another one is quiet now, or one no longer. Its row checks the minutes it last drew (agents.js).
   look(terminals, now = Date.now()) {
     const { known } = this,
       here = new Set();

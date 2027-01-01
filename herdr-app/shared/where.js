@@ -109,10 +109,24 @@ export const onIts = (address) => address.slice(address.indexOf("/") + 1);
 const WATCH_MS = 3 * 60_000, // Longer than the program itself goes on for.
   CLOCKS_MS = 1000; // A Linux's clock can be this much off Windows'.
 let watches = 0;
+
+// These readers all start together. The board and the log took up to 305 ms to finish between draws.
+// Give each a half-second of its own on the first round, then keep its usual interval.
+export function everyApart(cx, ms, place, run) {
+  if (!cx.timer?.every) return;
+  if (!place) return cx.timer.every(ms, run);
+  let timer;
+  timer = cx.timer.after(ms - place * 500, (cx) => {
+    timer = cx.timer.every(ms, run);
+    return run(cx);
+  });
+  return { cancel: () => timer?.cancel?.() };
+}
+
 // A watch can stay pending through a save. Keep it in place and check separately while the window shows.
-export function checkFolder(cx, check) {
+export function checkFolder(cx, check, place = 0) {
   let reading = false;
-  return cx.timer?.every?.(30_000, (cx) => {
+  return everyApart(cx, 30_000, place, (cx) => {
     if (reading || window()?.visible === false) return;
     return cx.spawn(async (cx) => {
       reading = true;

@@ -41,13 +41,49 @@ function held(cx, at = 1) {
   return { cx: { ...cx, sleep }, paused: paused.promise, go };
 }
 
+test("the board, recent answers, requests and both Activity lists check at different times and a restart replaces its timer", async () => {
+  const { LogReader, ActivityLog } = await logs(["a"]),
+    { checkFolder } = await loadMod("../shared/where.js"),
+    timers = new Set(),
+    add = (ms, fn) => {
+      const timer = { ms, fn, cancel: () => timers.delete(timer) };
+      timers.add(timer);
+      return timer;
+    },
+    cx = {
+      timer: { every: add, after: add },
+      spawn: (fn) => fn(cx),
+      sleep: () => new Promise(() => {}), // intentional wait: none of them reads here
+    };
+  host.state.window.visible = false;
+  checkFolder(cx, () => assert.fail("hidden"));
+  const readers = [
+    new LogReader(1),
+    new LogReader(7),
+    new ActivityLog(7, undefined, null, "the sidebar"),
+    new ActivityLog(7, undefined, null, "the page"),
+  ];
+  for (const log of [...readers, readers[0]]) LogReader.prototype.watch.call(log, cx, () => new Promise(() => {}));
+  const checks = [...timers].filter(({ ms }) => ms <= 30_000);
+  assert.equal(checks.length, 5);
+  assert.equal(new Set(checks.map(({ ms }) => ms)).size, 5, "no two checks start together");
+  for (const timer of checks) {
+    if (timer.ms === 30_000) continue;
+    timers.delete(timer);
+    timer.fn(cx);
+  }
+  assert.equal([...timers].filter(({ ms }) => ms === 30_000).length, 5);
+  readers[0].check.cancel();
+  assert.equal([...timers].filter(({ ms }) => ms === 30_000).length, 4);
+});
+
 test("Activity catches a missed entry without waking the reader for the same days", async () => {
   const { LogReader, add } = await logs(["a"]),
     log = new LogReader(1),
     loads = [],
     timers = [],
     cx = {
-      timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} },
+      timer: { every: (ms, fn) => timers.push([ms, fn]), after: (ms, fn) => timers.push([ms, fn]) },
       spawn: (fn) => fn(cx),
       sleep: async () => {},
     };
@@ -59,7 +95,7 @@ test("Activity catches a missed entry without waking the reader for the same day
   await loaded.promise;
   await soon();
   const tick = async () => {
-    for (const [ms, fn] of timers) if (ms === 30000) await fn(cx);
+    await timers.findLast(([ms]) => ms <= 30_000)[1](cx);
   };
   await tick();
   add("b");
@@ -79,7 +115,7 @@ test("a quiet Activity page keeps its rows across ticks and draws only the new e
     ready = Promise.withResolvers();
   let draws = 0;
   const cx = {
-    timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} },
+    timer: { every: (ms, fn) => timers.push([ms, fn]), after: (ms, fn) => timers.push([ms, fn]) },
     spawn: (fn) => fn(cx),
     sleep: async () => {},
     notify() {
@@ -90,7 +126,7 @@ test("a quiet Activity page keeps its rows across ticks and draws only the new e
   log.watch(cx);
   await ready.promise;
   await soon();
-  const tick = timers.find(([ms]) => ms === 30000)[1],
+  const tick = () => timers.findLast(([ms]) => ms >= 25_000 && ms <= 30_000)[1](cx),
     first = log.entries;
   draws = 0;
   await tick(cx);

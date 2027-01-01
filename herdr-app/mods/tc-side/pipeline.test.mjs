@@ -439,7 +439,7 @@ async function sidebar(exec, { width = 362, ...state } = {}) {
   const cx = {
     new: (View, props) => nested(View, props, cx),
     focus_handle,
-    timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} },
+    timer: { every: (ms, fn) => timers.push([ms, fn]), after: (ms, fn) => timers.push([ms, fn]) },
     notify() {},
     stop_propagation() {},
     opened: [],
@@ -461,7 +461,7 @@ async function sidebar(exec, { width = 362, ...state } = {}) {
     settle,
     draw: () => side.render(cx),
     row: (id) => find(side.render(cx), id),
-    minute: () => timers.filter(([ms]) => ms === 60_000).forEach(([, fn]) => fn(cx)),
+    minute: () => timers.findLast(([ms]) => ms === 59_500 || ms === 60_000)[1](cx),
   };
 }
 

@@ -775,6 +775,7 @@ export class Sections {
       place = this.cloudIn(row),
       beside = fits(place) ? place : "",
       end = cloudEnd(t, row, stepsPx(width), inList);
+    if (t.motion.own) this.times.set(t.motion.own, { cloud: row, lead, says, state: standsNow(row) });
     const el = v_flex()
       .id(id)
       .role("link")
@@ -1105,16 +1106,25 @@ export class Sections {
     return rows;
   }
 
-  // The visible window already checks for a visit every quarter second. Once a minute, wake just the rows whose time changed.
+  // The visible window already checks for a visit every quarter second. Wake just the rows whose time changed.
   refreshTimes(cx, now) {
-    const minute = Math.floor(now / 60_000);
-    if (this.minute !== minute && this.views) {
-      this.minute = minute;
+    const half = Math.floor(now / 30_000);
+    if (this.half !== half && this.views) {
+      this.half = half;
       this.dueTimes = [];
       for (const own of this.views.views.values()) {
         const was = this.times.get(own);
-        if (was && was.time !== (was.pull ? pullAge : activityTime)(was.at, now)) this.dueTimes.push(own);
+        if (!was || own.old || own.gone) continue;
+        if (was.cloud) {
+          // The turning ring is in the list, above the row.
+          if (was.state !== standsNow(was.cloud, now)) return asksFor("a cloud session's state", cx);
+          const { lead, says } = underSays(was.cloud, now);
+          if (lead !== was.lead || says !== was.says) this.dueTimes.push(own);
+        } else if (was.time !== (was.pull ? pullAge : activityTime)(was.at, now)) this.dueTimes.push(own);
       }
+      if (this.cards.on && this.cards.live(this.cards.on) && !this.dueTimes.includes(this.cards.homeOf(this.cards.on)))
+        this.cards.tell(cx);
+      if (this.within?.on && this.within.live(this.within.on)) this.within.tell(cx);
     }
     if (!this.dueTimes.length) return;
     for (const own of this.dueTimes.splice(0, TIMES_TOGETHER)) drawRow(cx, own);

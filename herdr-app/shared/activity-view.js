@@ -300,20 +300,26 @@ export class LogReader {
     const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
       old = () => this.watching !== watching;
     this.check?.cancel?.();
-    this.check = checkFolder(cx, async (cx) => {
-      const last = this.lastDays;
-      if (old() || !last) return;
-      // Activity checks the lane file too, and already compares everything it would publish.
-      if (this instanceof ActivityLog) {
-        if (!this.began) await this.loads(cx, load);
-        return;
-      }
-      const { days, before } = await this.byDay(cx, this.days, true);
-      if (old() || this.lastDays !== last) return;
-      const same =
-        before === last.before && days.length === last.days.length && days.every((day, i) => day === last.days[i]);
-      if (!same) await this.loads(cx, load);
-    });
+    // The board goes at 0, the pipeline at 1. The Inbox reads both the last day and the week.
+    const place = this instanceof ActivityLog ? (this.name === "the page" ? 5 : 4) : this.days === 1 ? 2 : 3;
+    this.check = checkFolder(
+      cx,
+      async (cx) => {
+        const last = this.lastDays;
+        if (old() || !last) return;
+        // Activity checks the lane file too, and already compares everything it would publish.
+        if (this instanceof ActivityLog) {
+          if (!this.began) await this.loads(cx, load);
+          return;
+        }
+        const { days, before } = await this.byDay(cx, this.days, true);
+        if (old() || this.lastDays !== last) return;
+        const same =
+          before === last.before && days.length === last.days.length && days.every((day, i) => day === last.days[i]);
+        if (!same) await this.loads(cx, load);
+      },
+      place,
+    );
     this.agains = 0; // Never on and on: an old day's file can be broken for good.
     while (!old()) {
       try {

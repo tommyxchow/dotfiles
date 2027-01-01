@@ -19,7 +19,7 @@ import { waitingOnly } from "./shared/waiting.js";
 import { dismissals, isDismissed } from "./shared/failures.js";
 import { isIn, pullOf, samePull } from "./shared/pull-address.js";
 import { isHidden, isUnsaved, readHidden, saveHidden } from "./shared/hidden-repos.js";
-import { helper } from "./shared/where.js";
+import { everyApart, helper } from "./shared/where.js";
 import { asksFor } from "./shared/stalls.js";
 import { projectNamed } from "./projects.js";
 
@@ -694,7 +694,7 @@ export class Pipeline {
       this.worked = {};
     }
     if (!persist) return;
-    cx.timer.every(EVERY_MS, (cx) => {
+    everyApart(cx, EVERY_MS, 1, (cx) => {
       if (window()?.visible) this.refresh(cx);
     });
     soon(cx, (cx) => this.refresh(cx));

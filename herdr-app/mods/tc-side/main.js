@@ -396,7 +396,6 @@ export default class SheetSide extends View {
       hear(this, cx, [SPENT], (cx) => {
         for (const { cards } of [this.agents, this.sections]) if (cards.on) cards.tell(cx);
       });
-      this.agents.hasTimes = () => this.sections.cloud.rows.length + this.sections.reviews.rows.length > 0;
       this.agents.strip.turned = (cx) => {
         const button = this.views.views.get("hills-fold")?.entity;
         if (button) cx.notify(button);
@@ -484,8 +483,9 @@ export default class SheetSide extends View {
         cx.timer.every(EVERY_MS, (cx) => {
           this.agents.watch(cx);
           const moved = this.sections.work.time();
-          if (inDraw(() => this.agents.progress.look(terminals()))) asksFor("how long one has been quiet", cx);
-          else if (moved) asksFor("a time on a piece of work", cx);
+          inDraw(() => this.agents.progress.look(terminals()));
+          if (moved) asksFor("a time on a piece of work", cx);
+          else this.agents.refreshTimes(cx);
         });
       if (persist)
         cx.timer.every(250, (cx) => {

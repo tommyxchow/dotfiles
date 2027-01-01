@@ -124,7 +124,17 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { panelKeys, NO_FILL, foldArrow, isStill, lights, lightsWords, picked, windowTall } from "./shared/motion.js";
+import {
+  panelKeys,
+  NO_FILL,
+  drawRow,
+  foldArrow,
+  isStill,
+  lights,
+  lightsWords,
+  picked,
+  windowTall,
+} from "./shared/motion.js";
 import {
   agentsNow,
   cutOff,
@@ -586,13 +596,28 @@ export class AgentList {
     this.elsewhere = null; // the sessions in the cloud (cloud.js), each an animal too, set by the view
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
-    this.hasTimes = () => false; // whether other rows of the list say how long something has been, set by the view: they go along with the agents' own
+    this.times = new WeakMap(); // Only rows showing a quiet time or resting long enough to fall asleep.
+    this.helpersShown = new Map();
     this.within = null; // the card it's drawn in (rail.js), with a `hide` for a click that goes to an agent
+  }
 
-    if (persist)
-      cx.timer.every(30000, (cx) => {
-        if (window()?.visible && (listedAgents().length || this.hasTimes())) asksFor("each half minute", cx);
-      });
+  // The same look that measures progress moves its minutes on. A helper is drawn in the list itself.
+  refreshTimes(cx, now = Date.now()) {
+    if (!window()?.visible || !this.views) return;
+    for (const [address, quiet] of this.helpersShown)
+      if (quiet !== this.progress.says(address, now)) return asksFor("a helper's quiet time", cx);
+    const minute = Math.floor(now / 60_000);
+    const card = this.cards.on && this.cards.live(this.cards.on) && this.minute !== minute;
+    this.minute = minute;
+    const showing = card && this.cards.homeOf(this.cards.on);
+    for (const [id, own] of this.views.views) {
+      if (!id.startsWith("agent-") || !own.drawn || own.old || own.gone || own === showing) continue;
+      const was = this.times.get(own);
+      if (was?.looks) {
+        if (asleep(was.looks, now) !== asleep(was.looks, was.at)) drawRow(cx, own);
+      } else if ((was?.quiet ?? "") !== this.progress.says(id.slice("agent-".length), now)) drawRow(cx, own);
+    }
+    if (card) this.cards.tell(cx);
   }
 
   togglePin(agent, cx) {
@@ -913,7 +938,7 @@ export class AgentList {
   // `machine` is the one it's on, where the name's line has no room for it.
   // `task` is what it's called, where its character has the line over this (shared/who.js).
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
-  status(t, k, status, { room, machine = null, where = null, task = null, end = null, leave = null }) {
+  status(t, k, status, { room, machine = null, where = null, task = null, end = null, leave = null, quiet = "" }) {
     const g = (k?.parent && this.git[k.cwd]) || {},
       id = k?.address ?? "none";
     if (g.added || g.removed)
@@ -936,7 +961,6 @@ export class AgentList {
     where = spaced(machine, where);
     const can = leave && leaveWords(leave, room - endPx, TEXT),
       left = status === "idle" ? this.unfinished(k) : null, // Why it's still here.
-      quiet = this.quiet(k, status), // One that gets nowhere says that first, brighter than what it's doing.
       news = [left, this.rowSays(k, status)].filter(Boolean),
       own = news.length ? news : [goalOf(k)].filter(Boolean),
       isWrong = status === "wrong", // Then the machine's name is what's cut.
@@ -1048,7 +1072,7 @@ export class AgentList {
   // A row with the card that resting on it opens.
   // `id` is for one that isn't the agent's row, with `how` its card is placed. `cut` is for a name its row can't say whole: any other
   // card that would only say the name and state again doesn't open.
-  carded(t, k, row, { name, status, cut = true, id = `agent-${k?.address}`, how = {} }) {
+  carded(t, k, row, { name, status, quiet, cut = true, id = `agent-${k?.address}`, how = {} }) {
     if (!k || !this.work) return row;
     const facts = () =>
       this.work.facts(
@@ -1061,7 +1085,7 @@ export class AgentList {
           asks: this.waitsOnYou(k, status)?.says,
           since: this.began(k.address),
           worked: this.changed[k.address]?.worked ?? null,
-          quiet: status === "working" ? this.progress.says(k.address) : "",
+          quiet,
           icon: agentIcon(t, withAnimal(k.program, k.address), this.looksOf(k, status), this.cards.moving(id)),
           opened: this.cards.openingOf(id),
         },
@@ -1474,14 +1498,21 @@ export class AgentList {
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
-    const its = withAnimal(a.program, a.address),
-      looks = this.looksOf(this.byAddr.get(a.address), a.status),
+    const k = this.byAddr.get(a.address),
+      its = withAnimal(a.program, a.address),
+      looks = this.looksOf(k, a.status),
       pic = rowAnimal(t, its, looks, this.cards, `agent-${a.address}`, isLive);
     const full = byPriority || a.pinned || lead;
-    const k = this.byAddr.get(a.address);
+    const quiet = this.quiet(k, a.status),
+      own = t.motion.own;
+    if (own) {
+      if (quiet) this.times.set(own, { quiet });
+      else if (looks.state === "idle" || looks.state === "shipped") this.times.set(own, { looks, at: Date.now() });
+      else this.times.delete(own);
+    }
     const {
       lead: title,
-      quiet,
+      quiet: otherName,
       isTurned,
     } = detail ? namesOf(name, a.address) : { lead: name, quiet: whoIs(a.address) };
     // Without a space header above (priority, pinned), the space goes on the second
@@ -1507,7 +1538,8 @@ export class AgentList {
       room,
       machine: far ? null : machine,
       where,
-      task: isTurned ? quiet : null,
+      task: isTurned ? otherName : null,
+      quiet,
       end: lead ? this.shippedToday(t, room, a.address) : null,
       leave,
     });
@@ -1646,7 +1678,7 @@ export class AgentList {
       .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
       .children(this.finishOver(t, a));
     const cut = this.isCut(title, room, end);
-    return this.carded(t, k, row, { name, status: a.status, cut });
+    return this.carded(t, k, row, { name, status: a.status, quiet, cut });
   }
 
   // A helper row: its icon sits under its parent's name, one step in per level. Past two
@@ -1659,7 +1691,9 @@ export class AgentList {
       indent = pic ? INDENT_PX : 0;
     // 24: the row's 8 on the right, and the list's 8 on each side.
     const room = this.width - 24 - left - indent;
-    const says = plain ? null : this.status(t, k, status, { room });
+    const quiet = plain ? "" : this.quiet(k, status);
+    const says = plain ? null : this.status(t, k, status, { room, quiet });
+    if (!plain && status === "working") this.helpersShown.set(k.address, quiet);
     const end = plain ? null : this.endOf(k, status);
     const row = v_flex()
       .id(`helper-${parent}-${k.address}`)
@@ -1703,6 +1737,7 @@ export class AgentList {
       : this.carded(t, k, row, {
           name: helperName(k),
           status,
+          quiet,
           cut: this.isCut(called(helperName(k), k.address), room, end),
         });
   }
@@ -2146,6 +2181,7 @@ export class AgentList {
   }
 
   rows(t, { helpers, listed, now, byPriority, leads, rest, ordered } = this.arrange()) {
+    this.helpersShown.clear();
     const titles = labelsFor(
       ordered.map(({ agent }) => agent),
       (a) => this.ownName(a),

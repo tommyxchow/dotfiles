@@ -2286,11 +2286,14 @@ test("a working agent's message wakes its row alone and the hills say its latest
     [...side.motion.used].filter((key) => key.startsWith("report.msg ")),
     [],
   );
+  const quiet = t.mock.method(side.agents, "quiet");
   for (const { address } of agents) {
     const row = views.views.get(`agent-${address}`).entity.view;
     assert.match(text(row.render(cx)), /Reading/);
     assert.ok(row.motion.used.has(`report.msg ${address}`));
   }
+  assert.equal(quiet.mock.callCount(), agents.length, "one quiet label per working row");
+  assert.equal(agents.filter(({ address }) => side.agents.times.has(views.views.get(`agent-${address}`))).length, 0);
   host.state.terminals = host.state.terminals.map((k) => ({ ...k, report: { ...k.report, msg: "Writing tests" } }));
   assert.match(text(views.views.get("agent-t1").entity.view.render(cx)), /Writing tests/);
   assert.ok(strip.pets.length);
@@ -2601,27 +2604,82 @@ test("helpers stand where they belong in the draw that has the news, and a shell
   );
 });
 
-test("the times move on each half minute, a review's or a cloud session's too with no agent there", async () => {
-  const { AgentList } = await loadMod("tc-side/agents.js"),
+test("a row that falls asleep before the first progress check wakes just once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T21:27:00") });
+  const idle = agent("t1", "idle"),
+    { side, cx, draw } = await agentsPart([idle], {
+      terminals: [{ ...idle, state: "live", name: "t1" }],
+      window: { visible: true, active: true },
+      sidebarWidth: 420,
+    }),
+    waits = [],
+    told = [];
+  cx.timer.after = (_ms, run) => waits.push(run);
+  for (let i = 0; i < 4; i++) {
+    draw();
+    for (const run of waits.splice(0)) run(cx);
+  }
+  side.agents.changed.t1 = { s: "idle", at: Date.now() - 5 * 60_000 + 1 };
+  const row = side.views.views.get("agent-t1").entity;
+  row.view.render(cx);
+  cx.notify = (entity) => told.push(entity);
+  t.mock.timers.tick(5000);
+  side.agents.refreshTimes(cx);
+  assert.deepEqual(told.splice(0), [row]);
+  row.view.render(cx);
+  t.mock.timers.tick(5000);
+  side.agents.refreshTimes(cx);
+  assert.deepEqual(told, []);
+});
+
+test("a half minute with the same words leaves the list still, then only the quiet agent's row changes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T21:27:00") });
+  const agents = ["t1", "t2"].map((address) => agent(address, "working"));
+  reset({
+    agents,
+    terminals: agents.map((a) => ({ ...a, state: "live", name: a.address, labels: { ctx: "40%" } })),
+    spaces: space(agents.map(({ tab }) => tab)),
+    window: { visible: true, active: true },
+    sidebarWidth: 420,
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    { cx, over } = context(),
+    side = new SheetSide(),
     every = [],
-    draws = [],
-    cx = {
-      ...context().cx,
-      notify: () => draws.push(1),
-      timer: { every: (ms, fn) => every.push([ms, fn]), after() {} },
-    };
-  reset({ agents: [], spaces: space([]), terminals: [], window: { visible: true } });
-  const list = new AgentList(cx, true),
-    half = () => {
-      draws.length = 0;
-      for (const [ms, fn] of every) if (ms === 30_000) fn(cx);
-      return draws.length;
-    };
-  assert.equal(half(), 0, "nothing there says how long");
-  list.hasTimes = () => true;
-  assert.equal(half(), 1);
-  host.state.window = { visible: false };
-  assert.equal(half(), 0, "hidden");
+    draws = [];
+  cx.timer.every = (ms, fn) => every.push([ms, fn]);
+  side.init({}, cx);
+  side.agents.progress.known = new Map();
+  side.agents.progress.look([host.state.terminals[0]], Date.now() - 20 * 60_000);
+  side.agents.progress.look(host.state.terminals);
+  for (let i = 0; i < 4; i++) {
+    side.render(cx);
+    over();
+  }
+  const first = side.views.views.get("agent-t1").entity;
+  assert.match(text(first.view.render(cx)), /Quiet 20m/);
+  side.views.views.get("agent-t2").entity.view.render(cx);
+  cx.notify = (row) => draws.push(row);
+  const half = () => {
+    t.mock.timers.tick(30_000);
+    for (const [ms, fn] of every) if (ms === 30_000 || ms === 5000) fn(cx);
+    return draws.splice(0);
+  };
+  assert.deepEqual(half(), [], "still 20m");
+  const changed = half();
+  assert.equal(changed.length, 1);
+  assert.equal(changed[0], first);
+  assert.match(text(first.view.render(cx)), /Quiet 21m/);
+  host.state.terminals[0].labels.ctx = "41%";
+  assert.deepEqual(half(), [first], "progress clears the quiet label");
+  assert.doesNotMatch(text(first.view.render(cx)), /Quiet/);
+  t.mock.timers.tick(18 * 60_000);
+  const second = side.views.views.get("agent-t2").entity;
+  assert.deepEqual(half(), [second], "a row with no quiet label yet reaches its first quiet minute");
+  assert.match(text(second.view.render(cx)), /Quiet 20m/);
+  host.state.window.visible = false;
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(half(), []);
 });
 
 test("a stop that came to nothing draws nothing, even with a later one on its way", async (t) => {

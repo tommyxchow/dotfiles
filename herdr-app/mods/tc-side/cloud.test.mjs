@@ -113,6 +113,28 @@ async function sidebar({
   };
 }
 
+test("without a local agent only the cloud row whose age changed wakes up", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: push.at + 12 * MIN + 1000 });
+  const { side, cx, whole, waits } = await sidebar({
+    kept: [session("lists", 42, { push }), session("types", 7)],
+  });
+  whole();
+  waits();
+  whole();
+  const row = side.views.views.get("work-cloud-session_lists").entity,
+    told = [];
+  assert.match(text(row), /12m ago/);
+  cx.notify = (entity) => told.push(entity);
+  t.mock.timers.tick(30_000);
+  side.sections.refreshTimes(cx, Date.now());
+  assert.equal(told.length, 0);
+  t.mock.timers.tick(30_000);
+  side.sections.refreshTimes(cx, Date.now());
+  assert.equal(told.length, 1);
+  assert.equal(told[0], row);
+  assert.match(text(row), /13m ago/);
+});
+
 test("a row says what it is and what it pushed last or is for, and a press opens it in the browser", async () => {
   const { row, opened, card, cx } = await sidebar({
     kept: [session("lists", 42, { push, branch: "me/list-order" }), session("types", 7)],

@@ -30,7 +30,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, window, checking, settings } from "herdr";
 import { newSpace } from "./shared/new-terminal.js";
 import { setShared, shared } from "./shared/one-read.js";
-import { helper, watchFolder } from "./shared/where.js";
+import { everyApart, helper, watchFolder } from "./shared/where.js";
 import { BADGE, badgeColor, badgeTip } from "./badge-words.js";
 import { warn } from "./warn.js";
 import { centered } from "./shared/centered.js";
@@ -312,7 +312,7 @@ export class SpaceList {
     }
     if (checking()) return;
     this.refreshMachines(cx);
-    cx.timer.every(15000, (cx) => {
+    everyApart(cx, 15000, 6, (cx) => {
       if (window()?.visible) this.refreshMachines(cx);
     });
     // Refresh only when the refs could have changed (see `due`).
