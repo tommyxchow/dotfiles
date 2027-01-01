@@ -107,6 +107,7 @@ const LEAD = typeSize.lead, // A question, a step over the words under it.
   MOST_LINES = 5, // Of an answer in the narrowest pane.
   KINDS = 5, // How many of those there are, for the room they take before they're counted.
   DOLLARS = 52,
+  CLOSE = 14, // A month's days that are closer than this stand a pixel apart, or a third of a narrow pane's chart was gaps.
   CHATS = 260; // The card with one's chats.
 const EVERY_MS = 60_000,
   NEXT_MS = 1000, // Between two pieces, so the disk has room for others.
@@ -576,7 +577,7 @@ export class AnalyticsPage {
     const plot = wide - NAMES;
     return {
       plot,
-      slots: slotsIn(span.days.length, plot, span.days.length > 7 ? 3 : 14),
+      slots: slotsIn(span.days.length, plot, span.days.length <= 7 ? 14 : plot / span.days.length < CLOSE ? 1 : 3),
       list: stacked ? room : room - wide - LIST_GAP,
     };
   }
@@ -600,7 +601,7 @@ export class AnalyticsPage {
     return this.ask(
       t,
       span,
-      { room, question: "What did your agents use?", answer: workSays(span, Date.now()) },
+      { room, question: "What kind of work used the most?", answer: workSays(span, Date.now()) },
       v_flex()
         .gap(distance.near)
         .child(this.label(t, heading))
@@ -671,7 +672,16 @@ export class AnalyticsPage {
             .child(figures(it.value === null ? "" : says(it.value), TEXT)),
         )
         .child(spacer())
-        .child(usualLine(t, { room: line, value: it.value, usual: it.usual, stands: it.stands }))
+        .child(
+          isNarrow && !it.usual // An empty line would only say that there's nothing, and not why.
+            ? h_flex()
+                .flex_1()
+                .justify_end()
+                .whitespace_nowrap()
+                .text_color(t.dim)
+                .child(textPx(than, TEXT) > line ? mostWeeks(it, true) : than)
+            : usualLine(t, { room: line, value: it.value, usual: it.usual, stands: it.stands }),
+        )
         .children(SAYS ? [spacer(), div().w(SAYS).flex_none().whitespace_nowrap().text_color(t.dim).child(than)] : []);
     };
     return this.ask(
@@ -703,7 +713,7 @@ export class AnalyticsPage {
       hasSplit = Boolean(its) || (usage.projects?.filter(({ name }) => name).length ?? 0) > 1,
       split = hasSplit ? this.split : "who",
       answer = once(span, `usage ${split}`, () => usageSays(span, split)),
-      question = "Where did the usage go?";
+      question = split === "project" ? "Which projects used the most?" : "Which days used the most?";
     if (usage.waits)
       return this.ask(
         t,

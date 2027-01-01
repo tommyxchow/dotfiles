@@ -57,7 +57,15 @@ test("whether a week is normal is said of what's furthest from most weeks, and n
     "one that has nothing of what most weeks have is off by the most there is",
   );
   const later = { usual: null, stands: null };
-  assert.match(says(row("usage", 12, "usual"), { ...later, waits: "reading" }), /1 of 2/);
+  assert.equal(
+    says(row("usage", 12, "usual"), { ...later, waits: "reading" }),
+    "Yes, like most weeks. Not enough history yet for 1 of the 2.",
+    "the answer first, and then what it's of",
+  );
+  assert.equal(
+    says(row("usage", 20, "more"), row("shipped", 11, "usual"), { ...later, waits: "few" }, { ...later, waits: "few" }),
+    "Not all of it: more usage. The rest is as usual. Not enough history yet for 2 of the 4.",
+  );
   assert.equal(
     says({ id: "shipped", value: 3, ...later, waits: new Date(2027, 0, 19).getTime() }),
     "That takes four weeks before this week to hold it against. There will be on Tuesday, January 19.",
@@ -76,18 +84,26 @@ test("a row ends with what most weeks had, or when there will be something", () 
   assert.equal(mostWeeks(row("usage", 9, "less")), "$10 to $14");
   assert.equal(mostWeeks({ id: "wrong", usual: { low: 2, mid: 2, high: 2 } }), "2");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }), "Ready on January 19");
+  assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }, true), "Ready 1/19");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: "few" }), "Too few to say");
 });
 
-test("the usage says how much, by whom or where, and on which day", () => {
+test("the usage says which day had the most, or which project, and how much it came to", () => {
   const span = week();
+  assert.match(usageSays(span, "who"), /^Thursday, with \$5\d\d\. The week came to \$2,839 at API prices\.$/);
   assert.match(
-    usageSays(span, "who"),
-    /^\$2,839 at API prices, more than half of it by workers\. The biggest day was Thursday\.$/,
+    usageSays(span, "project"),
+    /^shop, with \$[\d,]+ of \$2,839 at API prices\. The most shipped in billing, \d+ of 612\.$/,
   );
-  assert.match(usageSays(span, "project"), /the biggest part in shop\. The most shipped in billing, \d+ of 612\.$/);
+  const inNone = week({ usage: { parts: [], projects: [{ name: "", values: [9, 0, 0, 0, 0, 0, 3] }] } });
+  assert.match(usageSays(inNone, "project"), /^None that's known\. It came to \$12 at API prices\./);
+  const mostInNone = {
+    ...inNone.usage,
+    projects: [...inNone.usage.projects, { name: "shop", values: [1, 0, 0, 0, 0, 0, 0] }],
+  };
+  assert.match(usageSays({ ...inNone, usage: mostInNone }, "project"), /^shop, with \$1 of \$13 at API prices\./);
   const one = (values, more) => week({ usage: { parts: [{ id: "own", values }], projects: [], ...more } });
-  assert.equal(usageSays(one([0, 0, 0, 0, 0, 0, 3]), "who"), "$3 at API prices. All of it was today.");
+  assert.equal(usageSays(one([0, 0, 0, 0, 0, 0, 3]), "who"), "Today, which had all of it: $3 at API prices.");
   assert.equal(usageSays(one([0, 0, 0, 0, 0, 0, 0]), "who"), "Nothing was used this week.");
   assert.match(
     usageSays(one([1, 2, 0, 0, 0, 0, 3], { unpriced: true }), "who"),
@@ -159,7 +175,7 @@ test("a month names its days by the date, and its line says month", () => {
   assert.equal(namesUnder(week())[0], "Sat");
   assert.equal(fullName(week().days[0], week()), "Saturday, December 19");
   assert.equal(fullName(week().days[6], week()), "Today, December 25");
-  assert.match(usageSays(month, "who"), /The biggest day was December \d+\.$/);
+  assert.match(usageSays(month, "who"), /^December \d+, with \$\d+\. The month came to/);
 });
 
 test("what's read so far never says all of it before it is", () => {
@@ -250,16 +266,16 @@ test("one sentence says how much of the plan went, since when, and what used the
       ["workers", 0.35],
     ],
     since = (from, now = NOW) => workSays(work(rows, { plan: { used: 59, from } }), now);
-  assert.equal(since(at(3)), "Since Tuesday your agents used 59% of the plan. Reviews used the most this week.");
-  assert.equal(since(at(0)), "Today your agents used 59% of the plan. Reviews used the most this week.");
-  assert.match(since(at(7, 20)), /^Since last Friday /);
-  assert.match(since(at(0), at(-1)), /^Since Friday /, "looked at a day after it was counted");
-  assert.match(since(at(3), at(-5)), /^Reviews used/, "that week of the plan is over");
+  assert.equal(since(at(3)), "Reviews used the most this week. Since Tuesday your agents used 59% of the plan.");
+  assert.equal(since(at(0)), "Reviews used the most this week. Today your agents used 59% of the plan.");
+  assert.match(since(at(7, 20)), / Since last Friday your/);
+  assert.match(since(at(0), at(-1)), / Since Friday your/, "looked at a day after it was counted");
+  assert.equal(since(at(3), at(-5)), "Reviews used the most this week.", "that week of the plan is over");
   assert.equal(workSays(work(rows), NOW), "Reviews used the most this week.");
   assert.equal(workSays(work([["hq", 1]]), NOW), "Only HQ used any this week.");
   assert.equal(
     workSays(work([["own", 1]], { plan: { used: 4, from: at(1) } }), NOW),
-    "Since Thursday your agents used 4% of the plan. Only your chats used any this week.",
+    "Only your chats used any this week. Since Thursday your agents used 4% of the plan.",
   );
   const month = { ...numbers(NOW, 28), work: work(rows).work };
   assert.equal(workSays(month, NOW), "Reviews used the most this month.");

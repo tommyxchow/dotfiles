@@ -75,9 +75,9 @@ function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300,
   };
 }
 const QUESTIONS = [
-  "What did your agents use?",
+  "What kind of work used the most?",
   "Is this week normal?",
-  "Where did the usage go?",
+  "Which days used the most?",
   "Is it getting faster to ship?",
   "What takes the longest?",
   "When do agents wait for you?",
@@ -98,7 +98,7 @@ test("it opens with what's kept, before the program has said anything", async ()
   await it.tick();
   const says = it.says();
   for (const question of QUESTIONS) assert.ok(says.includes(question), question);
-  assert.ok(says.includes("$2,839 at API prices"));
+  assert.ok(says.includes("The week came to $2,839 at API prices"));
   it.press("analytics-view-models");
   assert.match(it.says(), /Model counts are still loading/);
   assert.doesNotMatch(it.says(), /before model tracking|Unattributed/);
@@ -518,7 +518,7 @@ test("what this computer has no source for is left out, and with none of them it
   const says = it.says();
   assert.ok(says.includes("Nothing was used this week."));
   const has = QUESTIONS.filter((question) => says.includes(question));
-  assert.deepEqual(has, ["Is this week normal?", "Where did the usage go?"]);
+  assert.deepEqual(has, ["Is this week normal?", "Which days used the most?"]);
   const none = open({ make: (now) => ({ ...empty(now), usage: null, normal: [] }) });
   await none.tick();
   assert.ok(none.says().includes("Nothing to show yet"));
@@ -534,6 +534,25 @@ test("in the first days a part keeps its place and says when there will be somet
   assert.ok(says.includes("Ready on January 19"));
 });
 
+test("in a narrow pane a row with nothing to go by yet says so in the place of its line", async () => {
+  for (const [width, words] of [
+    [500, "Ready on January 19"],
+    [320, "Ready 1/19"],
+  ]) {
+    const it = open({ width });
+    await it.tick();
+    assert.equal(text(find(it.draw(), "normal-full")), `Computer full42m${words}`, `at ${width}`);
+    assert.match(text(find(it.draw(), "normal-usage")), /^Usage\$2,839$/);
+  }
+});
+
+test("a month's days are mostly columns in a narrow pane too, and not the gaps between them", async () => {
+  const it = open({ width: 424, kept: { "analytics.period": "month" } });
+  await it.tick();
+  const [one, two] = it.page.sizes(it.page.span, { room: 360, wide: 360, stacked: true }).slots;
+  assert.ok(one.w >= 8 && two.x - one.x - one.w <= 2, JSON.stringify([one, two]));
+});
+
 test("the day under the pointer is lit in all three charts, and what it had is said in place of the answer", async () => {
   const it = open();
   await it.tick();
@@ -541,11 +560,11 @@ test("the day under the pointer is lit in all three charts, and what it had is s
   hover("usage-days", 4, true);
   const says = it.says();
   assert.equal(says.split("Wednesday, December 23").length - 1, 3);
-  assert.ok(!says.includes("The biggest day was"));
+  assert.ok(!says.includes("The week came to"));
   for (const chart of ["usage-days", "faster-days", "waits-days"])
     assert.ok(style(find(it.draw(), `${chart}-day-4`), "bg"), chart);
   hover("usage-days", 4, false);
-  assert.ok(it.says().includes("The biggest day was Thursday"));
+  assert.ok(it.says().includes("Thursday, with $"));
 });
 
 test("by project it says where the usage went and what shipped there, and with one project there's no such pick", async () => {
@@ -602,15 +621,18 @@ test("nothing is wider than the page, however narrow, and the switch goes under 
     }
   const row = (width, it = open({ width })) =>
     it.tick().then(() => {
-      const heads = findAll(it.draw(), (el) => style(el, "h") === 20 && text(el).startsWith("Where did the usage go?"));
+      const heads = findAll(
+        it.draw(),
+        (el) => style(el, "h") === 20 && text(el).startsWith("Which days used the most?"),
+      );
       return text(heads[0]);
     });
-  assert.equal(await row(320), "Where did the usage go?");
-  assert.equal(await row(900), "Where did the usage go?WhoProject");
+  assert.equal(await row(320), "Which days used the most?");
+  assert.equal(await row(900), "Which days used the most?WhoProject");
   // Its words end before the switch, or a line that's full would run on right under it.
   const it = open({ width: 900, make: heavy });
   await it.tick();
-  const words = findAll(it.draw(), (el) => /^\$[\d,]+ at API prices/.test(text(el))).at(-1);
+  const words = findAll(it.draw(), (el) => / at API prices\./.test(text(el))).at(-1);
   assert.ok(style(words, "w") < 740, `${style(words, "w")} wide`);
 });
 
@@ -620,7 +642,7 @@ test("an answer never runs on over the list beside its chart", async () => {
       const it = open({ width, make });
       await it.tick();
       for (const question of [
-        "Where did the usage go?",
+        "Which days used the most?",
         "Is it getting faster to ship?",
         "When do agents wait for you?",
       ]) {
@@ -883,7 +905,7 @@ test("what the agents used is one sentence over at most five kinds, and the line
   await it.tick();
   assert.match(
     it.says(),
-    /What did your agents use\?Since Monday your agents used 41% of the plan\. Workers used the most this week\./,
+    /What kind of work used the most\?Workers used the most this week\. Since Monday your agents used 41% of the plan\./,
   );
   assert.match(it.says(), /Workersdown from 57%54%.*HQ16%.*Reviewsup from 12%15%.*Other helpers.*Your chats/);
   assert.doesNotMatch(it.says(), /To change next/);
@@ -899,8 +921,8 @@ test("before it's counted its rows keep their room, and a file from before there
   assert.match(waits.says(), /still being counted.*Not counted yet/);
   const before = open({ make: (now, many) => ({ ...numbers(now, many), work: undefined }) });
   await before.tick();
-  assert.doesNotMatch(before.says(), /What did your agents use/);
-  assert.match(before.says(), /Where did the usage go/);
+  assert.doesNotMatch(before.says(), /What kind of work used the most/);
+  assert.match(before.says(), /Which days used the most/);
 });
 
 test("an old count says when it's from until a new one is there, also when that has the same numbers", async () => {
