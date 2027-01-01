@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 import { git, repos, run, sayThat, withGh } from "./badge.fixture.mjs";
 import { patience } from "./test/patience.mjs";
 
+function pushesOf(repos) {
+  const [repo] = Object.values(repos);
+  assert.ok(repo, "the badge reported the repo");
+  assert.ok(!repo.error, repo.error);
+  assert.ok(repo.pushes?.length, "expected a push for the repo");
+  return repo.pushes;
+}
+
 // Started before the other tests, since it takes the ten seconds badge.mjs gives a gh, and awaited in its own.
 const slow = (() => {
   const { mine } = repos("slow"),
@@ -39,16 +47,16 @@ test("a push GitHub lists for a fork's checkout as well is only its own repo's, 
   });
   const shas = async (...folders) =>
     Object.fromEntries(
-      Object.entries((await look(...folders)).repos).map(([repo, { pushes }]) => [
-        repo,
-        pushes.map((push) => push.sha),
-      ]),
+      Object.entries((await look(...folders)).repos).map(([repo, answer]) => {
+        assert.ok(!answer.error, answer.error);
+        return [repo, answer.pushes.map((push) => push.sha)];
+      }),
     );
   await Promise.all([
     sayThat(shas(source, fork), { "example.com/me/source": ["a"], "example.com/me/forked": [] }),
     sayThat(shas(fork), { "example.com/me/forked": ["a"] }, "with nobody else to list it, it's still shown"),
     look(fork).then(({ repos }) =>
-      assert.equal(Object.values(repos)[0].pushes[0].from, "example.com/me/source", "and says whose it is"),
+      assert.equal(pushesOf(repos)[0].from, "example.com/me/source", "and says whose it is"),
     ),
   ]);
   // An SSH alias hides the server's name, and its own pushes are still its own.
@@ -86,7 +94,7 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
     const { repos } = await gh.look(mine),
       badge = await gh.badge(mine);
     return [
-      Object.values(repos)[0].pushes.map((push) => (push.where ? `${push.state} ${push.where}` : push.state)),
+      pushesOf(repos).map((push) => (push.where ? `${push.state} ${push.where}` : push.state)),
       badge,
       gh.asked().filter((line) => line.startsWith("api graphql")),
     ];
@@ -191,7 +199,7 @@ test("a nightly run that failed counts against the push it tested, and one that 
         },
       });
   const said = async (name, conclusion, graphql, ...since) =>
-    Object.values(
+    pushesOf(
       (
         await withGh(`nights-${name}`, {
           "config get": "someone",
@@ -207,7 +215,7 @@ test("a nightly run that failed counts against the push it tested, and one that 
           ]),
         }).look(mine)
       ).repos,
-    )[0].pushes.map(({ state, title, where = [], nightly }) =>
+    ).map(({ state, title, where = [], nightly }) =>
       [state, title, ...where, ...(nightly ? ["nightly"] : [])].join(" "),
     );
   const last = async (...given) => (await said(...given)).at(-1);
@@ -250,7 +258,7 @@ test("a manual pass clears a scheduled failure, a capacity cancellation doesn't,
         data: { r0: { checkSuite: { conclusion: "CANCELLED", checkRuns: { totalCount: jobs.length, nodes: jobs } } } },
       }),
     });
-    return Object.values((await gh.look(mine)).repos)[0].pushes[0].state;
+    return pushesOf((await gh.look(mine)).repos)[0].state;
   };
   const failed = night("failure", 1),
     cancelled = night("cancelled", 2),
