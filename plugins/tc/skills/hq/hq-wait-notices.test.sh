@@ -498,16 +498,29 @@ reset
 # Before the hook marks a waiting note or removes the copy it has just
 # joined, both look like unread replies. A killed hook leaves only its copy.
 id=01234567-89ab-4cde-8123-456789abcdef
-now=$(date +%s)
+locks="$tmp/repo/herdr-app/mods/tc-side"
+mkdir -p "$locks"
+cp "$here/../../../../herdr-app/mods/tc-side/owner-lock.mjs" "$locks/" || exit 1
+# A slow writer is still joining when the grace period ends. Hold its
+# lock until the reader has looked, independent of how long startup takes.
+native=$$
+[ ! -f "/proc/$$/winpid" ] || native=$(<"/proc/$$/winpid")
+for name in waiting ready; do
+  PATH="$real_path" node "$locks/owner-lock.mjs" take "$closes/.$name.lock" "$native" >/dev/null || exit 1
+done
+mkdir "$closes/.cut.lock"
+: >"$closes/.cut.lock/2147483646-1-$id"
+now=$(($(date +%s) - 20))
 close "waiting-pending-${now}000-$id" "The review still runs."
 close "ready-pending-${now}000-$id" "All done."
 close ready "All done."
-close "cut-pending-$((now-20))000-$id" "Last words."
+close "cut-pending-${now}000-$id" "Last words."
 out=$(HQ_WAIT_TOTAL=15 bash "$hq/hq-wait.sh"); code=$?
 check "a close is told by its real name" 0 "^ready: .*/closes/ready.md$" "$code" "$out"
 check "a pending reply left by a kill 20 seconds ago is told" 0 "^cut-pending-.*: .*/closes/cut-pending-.*\\.md$" "$code" "$out"
 [[ $out != *waiting-pending-* ]] || { echo "FAIL  a waiting note woke HQ mid-save"; failed=1; }
 [[ $out != *ready-pending-* ]] || { echo "FAIL  the same close was told twice during publication"; failed=1; }
+rm -rf "$closes/.waiting.lock" "$closes/.ready.lock"
 mv "$closes"/*.md "$closes/seen/"
 (within 30 started; close busy "It is live. Checks: all ran.") &
 out=$(bash "$hq/hq-wait.sh"); code=$?

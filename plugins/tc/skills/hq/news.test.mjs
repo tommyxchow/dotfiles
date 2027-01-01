@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
+import { releaseLock, takeLock } from "../../../../herdr-app/mods/tc-side/owner-lock.mjs";
 import { fileRead, mainSays, readCloses, readWaits, waitSaid, whoRests } from "./news.mjs";
 
 const NOW = 1_798_000_000_000,
@@ -104,6 +105,19 @@ test("a worker's note while it still works stays, and so does a reply that's bei
   assert.match(c.said(), /== old\nLeft by a stop\./);
   assert.equal(c.unread().length, 2);
   assert.equal(c.seen(`old-pending-${NOW - 20_000}-${ID}.md`), "Left by a stop.");
+});
+
+test("a slow writer keeps its pending reply until the lock goes", async () => {
+  const pending = `nav-pending-${NOW - 20_000}-${ID}.md`;
+  const c = closes({ [pending]: "Still joining." });
+  const lock = path.join(c.folder, ".nav.lock");
+  const owner = takeLock(lock);
+  await readCloses(c.folder, c.print, NOW);
+  assert.equal(c.said(), "");
+  assert.deepEqual(c.unread(), ["Still joining."]);
+  releaseLock(lock, owner);
+  await readCloses(c.folder, c.print, NOW);
+  assert.equal(c.seen(pending), "Still joining.");
 });
 
 test("a wait's JSON becomes who and how, and its other lines stay", () => {
