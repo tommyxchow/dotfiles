@@ -270,10 +270,6 @@ export const icons = (node) =>
     : raw(node).kind === "svg"
       ? [raw(node).arg.split("/").at(-1)]
       : kids(node).flatMap(icons);
-export const layOut = (node, cx, lines = () => 1) =>
-  findAll(node, (el) => style(el, "opacity") === 0 && el.handlers.on_size_change).forEach((el) =>
-    el.handlers.on_size_change({ width: 300, height: 20 * lines(text(el)) }, cx),
-  );
 
 // A context's keyboard, for a view that has a menu or a card to open.
 export const focus_handle = () => ({ focus() {}, is_focused: () => false });

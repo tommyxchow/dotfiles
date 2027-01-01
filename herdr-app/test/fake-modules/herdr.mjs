@@ -225,7 +225,6 @@ host.commandAll = (words, copy) => {
   return hear.length;
 };
 export const notify = (note) => host.state.notify?.(note);
-export const terminalRows = () => [];
 export const commands = () => host.state.commands ?? [];
 export const fonts = () => host.state.fonts ?? ["Allo TT", "Allo TT Tabular", "Nordwand Mono", "JetBrains Mono"];
 export const knownAgents = async () => host.state.knownAgents ?? [];
