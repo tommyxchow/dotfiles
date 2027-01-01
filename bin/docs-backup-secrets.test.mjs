@@ -77,10 +77,7 @@ test("a left-out list that can't be understood or read sends nothing", (t) => {
     assert.match(c.run("send").out, /left-out list has a line that isn't the name of/, line);
   }
   fs.writeFileSync(c.state("left-out"), `docs/nav/plan.md\nmemory/${PROJECT}/memory/MEMROY.md\n`);
-  assert.match(
-    c.run("send").out,
-    /the left-out list names memory\/.+MEMROY\.md, which isn't here, so nothing was sent/,
-  );
+  assert.match(c.run("send").out, /left-out line 2 needs a new path, so nothing was sent/);
   assert.deepEqual(c.heads(), []);
   fs.rmSync(c.state("left-out"));
   fs.mkdirSync(c.state("left-out"));

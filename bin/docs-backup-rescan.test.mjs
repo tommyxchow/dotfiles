@@ -24,6 +24,8 @@ test("an entry that went while its file was off the list is known to be in the o
   for (const branch of ["docs", "state"])
     assert.equal(fs.readFileSync(c.state(`${branch}.git/refs/heads/main`), "utf8").trim(), c.git("rev-parse", branch));
   fs.rmdirSync(c.state("seen-state.json"));
+  assert.match(sent(c), /held until the next send/);
+  assert.ok(!c.files("docs").includes("client/plan.md"));
   // A failed scan can't publish even a local commit now. Fail just the
   // memory push so the doc and its activity really reach the other side.
   const hook = path.join(c.remote, "hooks", "update");

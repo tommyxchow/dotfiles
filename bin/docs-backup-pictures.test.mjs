@@ -28,6 +28,8 @@ test("a picture that must stay here is known once it's packed, and one taken off
   assert.deepEqual(pictures(), []);
   c.doc("held/plan.md", "a plan\n");
   c.put("docs-backup/left-out", "docs/held/plan.md\n");
+  assert.match(sent(c), /held until the next send/);
+  assert.deepEqual(pictures(), []);
   sent(c);
   assert.deepEqual(pictures(), ["held/c.png"]);
 });

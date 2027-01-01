@@ -1,13 +1,13 @@
 // Replay with BACKUP_SEED=<number> BACKUP_STEPS=<number> node --test bin/docs-backup-random.test.mjs
+// Exercise all operations in shuffled order: BACKUP_LONG=1 node --test bin/docs-backup-random.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { computer } from "./docs-backup.fixture.mjs";
+import { computer, KEY, PROJECT } from "./docs-backup.fixture.mjs";
 
-const seed = Number(process.env.BACKUP_SEED ?? 72);
-const steps = Number(process.env.BACKUP_STEPS ?? 6);
+const seed = Number(process.env.BACKUP_SEED ?? 17);
 const blob = (text) =>
   createHash("sha1")
     .update(`blob ${Buffer.byteLength(text)}\0${text}`)
@@ -27,10 +27,23 @@ const operations = [
   "kill",
   "clock",
   "send",
+  "refused",
+  "late",
+  "word",
+  "secret",
+  "case",
+  "link",
+  "memory",
+  "state",
+  "second",
+  "off",
+  "gone",
+  "twin",
 ];
+const steps = Number(process.env.BACKUP_STEPS ?? (process.env.BACKUP_LONG ? operations.length : 4));
 
 test(`backup seed ${seed}, ${steps} steps`, (t) => {
-  let state = seed;
+  let state = createHash("sha256").update(String(seed)).digest().readUInt32LE();
   const pick = (items) => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return items[Math.floor((state / 2 ** 32) * items.length)];
@@ -38,14 +51,23 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
   const c = computer(t, { docs: {}, notes: {} });
   const files = new Map(),
     listed = new Map(),
+    protectedIds = new Set(),
+    other = new Map(),
+    spellings = new Map(),
     moved = new Map(),
     trace = [];
   const put = (file, text) => {
     files.set(file, text);
     c.doc(file, text);
   };
-  const saveList = () =>
-    fs.writeFileSync(c.state("left-out"), [...listed.keys()].map((file) => `docs/${file}\n`).join(""));
+  const saveList = (omit) =>
+    fs.writeFileSync(
+      c.state("left-out"),
+      [...listed.keys()]
+        .filter((file) => file !== omit)
+        .map((file) => `docs/${spellings.get(file) ?? file}\n`)
+        .join(""),
+    );
   const objects = () => new Set(c.git("rev-list", "--objects", "--all", "--no-object-names").split("\n"));
   put("local.md", `# Draft ${seed}\nlocal ${seed}\n`);
   listed.set("local.md", new Set());
@@ -53,16 +75,17 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
   put("photo.jpeg", `ordinary picture ${seed}`);
   saveList();
   let sends = 0;
-  function send(fault = "", target = "") {
+  function send(fault = "", target = "", retry = true) {
     trace.push(`send ${fault} ${target}`);
     if (fault) put("pending.txt", `ordinary ${seed} change ${sends}\n`);
     for (const [file, ids] of listed) if (files.has(file)) ids.add(blob(files.get(file)));
     for (const [file, original] of moved) if (listed.has(original)) listed.get(original).add(blob(files.get(file)));
-    const denied = new Set([...listed.values()].flatMap((ids) => [...ids]));
+    const denied = new Set([...protectedIds, ...[...listed.values()].flatMap((ids) => [...ids])]);
     for (const [file, text] of files)
       if (file.startsWith("phone/") && text !== files.get("photo.jpeg")) denied.add(blob(text));
     const before = objects();
-    const previous = c.git("for-each-ref", "--format=%(objectname)", "refs/heads/docs");
+    const previous = c.git("for-each-ref", "--format=%(objectname)").split("\n").filter(Boolean);
+    const options = c.env.NODE_OPTIONS ?? "";
     if (fault) {
       const hook = c.state("fault.cjs");
       fs.writeFileSync(
@@ -90,18 +113,28 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
               return write(...args);
             };
           }
+          let once = false;
           cp.execFileSync = (cmd,args,...rest) => {
+            if (!once && args.includes("write-tree")) {
+              once = true;
+              if (fault === "late") fs.appendFileSync(${JSON.stringify(c.state("left-out"))},${JSON.stringify(`docs/${target}\n`)});
+              if (fault === "word") fs.appendFileSync(${JSON.stringify(c.state("work-words"))},${JSON.stringify(`${target}\n`)});
+              if (fault === "second" || fault === "off") {
+                const child=cp.spawnSync(process.execPath,[process.argv[1],fault==="off"?"off":"send"],{env:{...process.env,NODE_OPTIONS:""},encoding:"utf8",timeout:30000});
+                if (fault==="off" ? child.status!==0 : child.status!==1 || !child.stderr.includes("busy")) process.exit(87);
+              }
+            }
             if (fault === "push" && args.includes("push")) throw new Error("offline");
             return run(cmd,args,...rest);
           };
           require("node:module").syncBuiltinESMExports();
         }`,
       );
-      c.env.NODE_OPTIONS = `--require "${hook.replaceAll("\\", "/")}"`;
+      c.env.NODE_OPTIONS = `${options} --require "${hook.replaceAll("\\", "/")}"`;
     }
     const result = c.run("send");
     sends++;
-    delete c.env.NODE_OPTIONS;
+    c.env.NODE_OPTIONS = options;
     const report = c.run("status");
     assert.equal(report.code, 0, report.out);
     const status = report.out;
@@ -111,22 +144,33 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
           !denied.has(id),
           `private blob reached the remote: ${[...files].find(([, text]) => blob(text) === id)?.[0] ?? id}`,
         );
-    const docs = c.heads().includes("docs");
-    if (docs) {
-      const commits = c
-        .git("rev-list", "docs", ...(previous ? [`^${previous}`] : []))
+    const heads = c.heads(),
+      docs = heads.includes("docs");
+    for (const branch of heads) {
+      for (const commit of c
+        .git("rev-list", branch, "--not", ...previous)
         .split("\n")
-        .filter(Boolean);
-      for (const commit of commits) {
+        .filter(Boolean)) {
         const tree = c.git("ls-tree", "-r", commit);
         for (const [, id, file] of tree.matchAll(/blob ([0-9a-f]+)\t(.+)/g)) {
           assert.ok(
-            !listed.has(file) && !file.startsWith("phone/") && !denied.has(id),
-            `private file in history: ${file}`,
+            (branch !== "docs" || (!listed.has(file) && !file.startsWith("phone/"))) && !denied.has(id),
+            `private file in history: ${branch}/${file}`,
           );
         }
       }
     }
+    if (["gone", "link", "late", "word", "off"].includes(fault)) {
+      if (fault === "gone") assert.ok(!docs, "replaced missing history");
+      assert.equal(result.code, 1, result.out);
+      if (fault === "off") {
+        assert.match(status, /^Off/);
+        assert.equal(c.run("on", "me/copy").code, 0);
+      }
+      if (retry) send();
+      return;
+    }
+    if (!fault) for (const [file, text] of other) assert.equal(c.git("show", file), text);
     const tree = docs ? c.git("ls-tree", "-r", "docs") : "";
     const remote = new Map([...tree.matchAll(/blob ([0-9a-f]+)\t(.+)/g)].map(([, id, file]) => [file, id]));
     for (const [file, text] of files) {
@@ -151,14 +195,17 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
         if (!fault) assert.fail(`${file} did not recover: ${status}`);
       }
     }
-    if (!fault || fault === "unreadable") assert.equal(result.code, 0, result.out);
+    if (!fault || fault === "unreadable" || fault === "second") assert.equal(result.code, 0, result.out);
     if (fault === "push") assert.equal(result.code, 1, result.out);
     if (fault === "unreadable") assert.ok(status.includes(`  docs/${target} (can't be read)`), status);
-    if (fault) send();
+    if (fault && retry) send();
   }
   try {
+    const remaining = [];
     for (let step = 1; step <= steps; step++) {
-      const op = pick(operations);
+      if (!remaining.length) remaining.push(...operations);
+      const op = pick(remaining);
+      remaining.splice(remaining.indexOf(op), 1);
       const docs = [...files.keys()].filter((file) => /\.m(?:d|arkdown)$/.test(file));
       const file = pick(docs),
         text = files.get(file),
@@ -200,8 +247,13 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
           saveList();
           break;
         case "unlist":
-          if (listed.size > 1) listed.delete(pick([...listed.keys()]));
-          saveList();
+          if (listed.size > 1) {
+            const out = pick([...listed.keys()]);
+            send();
+            saveList(out);
+            send();
+            listed.delete(out);
+          }
           break;
         case "unreadable":
           send(op, "pending.txt");
@@ -222,10 +274,101 @@ test(`backup seed ${seed}, ${steps} steps`, (t) => {
         case "send":
           send();
           break;
+        case "refused": {
+          send();
+          put(name, `unpublished ${seed} ${step}`);
+          send("push", "", false);
+          listed.set(name, new Set());
+          saveList();
+          send();
+          break;
+        }
+        case "late":
+          put(name, `became private ${step}`);
+          listed.set(name, new Set());
+          send("late", name);
+          break;
+        case "word":
+        case "secret": {
+          const word = `quillmark${seed}x${step}`,
+            body = `example ${op === "word" ? word : KEY}\n`;
+          protectedIds.add(blob(body));
+          c.doc(`held-${step}.txt`, body);
+          if (op === "word") send("word", word);
+          break;
+        }
+        case "case": {
+          const lower = `private-${step}.txt`;
+          const upper = lower.toUpperCase();
+          put(upper, `initial case ${seed}`);
+          listed.set(upper, new Set());
+          saveList();
+          send();
+          fs.unlinkSync(path.join(c.docs, upper));
+          files.delete(upper);
+          put(lower, `case ${seed}`);
+          spellings.set(lower, upper);
+          listed.set(lower, listed.get(upper));
+          listed.delete(upper);
+          saveList();
+          break;
+        }
+        case "link": {
+          const dest = path.join(c.docs, `folder-${step}`),
+            alias = path.join(c.docs, `alias-${step}`),
+            text = `junction ${seed} ${step}`;
+          fs.mkdirSync(dest);
+          fs.symlinkSync(dest, alias, "junction");
+          fs.writeFileSync(path.join(dest, "new.txt"), text);
+          protectedIds.add(blob(text));
+          fs.appendFileSync(c.state("left-out"), `docs/alias-${step}\n`);
+          send("link", "", false);
+          fs.unlinkSync(alias);
+          saveList();
+          fs.unlinkSync(path.join(dest, "new.txt"));
+          break;
+        }
+        case "memory":
+        case "state": {
+          const text = `ordinary ${op} ${step}`,
+            secret = `private ${op} ${step}`;
+          put(name, secret);
+          listed.set(name, new Set());
+          saveList();
+          if (op === "memory") {
+            c.note("saved.md", text);
+            c.note("copy.md", secret);
+            other.set(`memory:${PROJECT}/memory/saved.md`, text);
+          } else {
+            c.put("hq/notes/saved.md", text);
+            c.put("hq/notes/copy.md", secret);
+            other.set("state:hq/notes/saved.md", text);
+          }
+          send();
+          break;
+        }
+        case "second":
+        case "off":
+          send(op);
+          break;
+        case "gone": {
+          send();
+          const old = c.git("rev-parse", "docs");
+          c.git("update-ref", "-d", "refs/heads/docs", old);
+          send("gone", "", false);
+          c.git("update-ref", "refs/heads/docs", old);
+          break;
+        }
+        case "twin":
+          put(name, `private twin ${seed} ${step}`);
+          put(`copy-${step}.txt`, files.get(name));
+          listed.set(name, new Set());
+          saveList();
+          break;
       }
     }
     send();
-    t.diagnostic(`seed ${seed}: ${steps} steps, ${sends} sends`);
+    t.diagnostic(`seed ${seed}: ${steps} steps, ${sends} sends; ${trace.join("; ")}`);
   } catch (error) {
     t.diagnostic(`seed ${seed}: ${trace.join("; ")}`);
     throw error;

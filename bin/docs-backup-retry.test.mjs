@@ -313,6 +313,8 @@ test("a deliberate empty list takes the exact line in the error", (t) => {
   assert.equal(failed.code, 1);
   assert.match(failed.out, /\/\/ intentionally empty/);
   fs.writeFileSync(c.state("left-out"), "// intentionally empty\n");
+  assert.match(sent(c), /held until the next send/);
+  assert.ok(!c.files("docs").includes("x.md"));
   sent(c);
   assert.equal(c.git("show", "docs:x.md"), "private");
 });
@@ -409,14 +411,17 @@ test("a failed lock lookup is reported, while another owner and a fresh legacy l
   const release = hold(c.state("backup.turn"));
   try {
     assert.equal(c.run("send").code, 1);
-    assert.equal(c.run("off").code, 1);
+    assert.equal(c.run("off").code, 0);
   } finally {
     release();
   }
+  assert.equal(c.run("on", "me/copy").code, 0);
   fs.writeFileSync(c.state("lock"), "old sender");
   assert.equal(c.run("send").code, 1);
+  assert.equal(c.run("off").code, 0);
   assert.equal(fs.readFileSync(c.state("lock"), "utf8"), "old sender");
   fs.unlinkSync(c.state("lock"));
+  assert.equal(c.run("on", "me/copy").code, 0);
   assert.deepEqual(c.heads(), []);
   sent(c);
   hold(c.state("backup.turn"))();
@@ -573,11 +578,14 @@ test("a send that was killed at any point is made up for by the next, but anothe
   for (const name of ["index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock"])
     fs.unlinkSync(path.join(c.state("docs.git"), name));
   sent(c);
+  const confirmed = c.git("rev-parse", "docs");
   c.git("update-ref", "refs/heads/docs", "docs~1");
   c.doc("nav/plan.md", "three\n");
+  assert.match(c.run("send").out, /start-over docs/);
+  c.git("update-ref", "refs/heads/docs", confirmed);
   sent(c);
-  assert.deepEqual([c.git("show", "docs:nav/plan.md"), c.git("rev-list", "--count", "docs")], ["three", "2"]);
-  assert.equal(c.git("show", "docs~1:nav/plan.md"), "one");
+  assert.deepEqual([c.git("show", "docs:nav/plan.md"), c.git("rev-list", "--count", "docs")], ["three", "3"]);
+  assert.equal(c.git("show", "docs~1:nav/plan.md"), "two");
   const theirs = c.git(
     "-c",
     "user.name=x",

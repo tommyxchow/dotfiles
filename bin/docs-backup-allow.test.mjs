@@ -104,6 +104,7 @@ test("a file left out goes from GitHub with every copy of it, whatever it was ca
   assert.equal(c.run("preview").code, 0);
   c.doc("other.md", "unrelated\n");
   fs.writeFileSync(c.state("left-out"), "docs/other.md\n");
+  assert.match(sent(c), /held until the next send/);
   sent(c);
   assert.ok(
     ["hq/board.md", "hq/notes/twin.md", "activity/reports/r.md"].every((file) => c.files("state").includes(file)),

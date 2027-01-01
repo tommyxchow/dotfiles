@@ -56,6 +56,8 @@ test("a list written another way still knows what moved and which days are gone"
   assert.equal(/later line/.test(c.everything()), false);
   // Narrowed again, the file that was only in the folder goes, and the one that moved doesn't.
   fs.writeFileSync(c.state("left-out"), "docs/client a/logo.md\n");
+  assert.match(sent(c), /held until the next send/);
+  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
   sent(c);
   assert.deepEqual(c.files("docs"), ["client a/b.md", "nav/plan.md"]);
 });

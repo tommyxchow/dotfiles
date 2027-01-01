@@ -32,7 +32,7 @@
 //   left-out    a file or a folder a line: `docs/nav/plan.md`, `memory/<project>/memory/<note>.md` or
 //               `state/hq/notes/<note>.md`. The same file under another name stays too, since HQ files its closes away.
 //               Once in use, a missing or empty list stops the send. Write `// intentionally empty` alone to clear it.
-//               Before moving a private note, add its new path and keep the old line too, even if you plan to edit it.
+//               A removed line still protects one successful send. Add a private note's new path before moving it.
 //   ~/docs/phone stays here. The phone tools can make those files again.
 //   work-words  a word or phrase a line, in any case and however its words are joined, or a /pattern/. A file with one in
 //               it or in its name stays here. The log holds many entries in a file, so there only the entry stays, with
@@ -124,6 +124,7 @@ const SETTINGS = Object.entries({
   "core.autocrlf": "false",
   "core.excludesFile": "",
   "core.fsmonitor": "false",
+  "core.fsync": "committed,reference",
   "core.longpaths": "true",
   "core.quotePath": "false",
   "user.name": "docs-backup",
@@ -159,7 +160,7 @@ const json = (file) => {
 };
 // Whole or not at all, so one that was killed leaves the old one.
 const save = (file, value) => {
-  fs.writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 2)}\n`);
+  fs.writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 2)}\n`, { flush: true });
   replaceFile(`${file}.new`, file);
 };
 // One that only this computer has and that says what must stay here, so a broken one can't pass for an empty one.
@@ -263,7 +264,8 @@ function headsOn(repo) {
   for (const part of PARTS.filter(({ branch }) => heads[branch]))
     try {
       git(part, ["cat-file", "-e", heads[part.branch]]);
-    } catch {
+    } catch (error) {
+      if (damagedObject(error)) throw error;
       throw new Error(
         `the ${part.branch} branch on GitHub isn't from this computer, so it was left alone; each computer needs a repo of its own`,
       );
@@ -273,7 +275,7 @@ function headsOn(repo) {
 
 // The left-out list. A line that can't be understood stops the send, since passing over it would send that very file.
 const emptyList = "// intentionally empty";
-function leftOut(used = false) {
+function leftOut(used = false, numbers = new Map()) {
   let text = "";
   try {
     text = fs.readFileSync(LEFT_OUT, "utf8");
@@ -281,18 +283,17 @@ function leftOut(used = false) {
     if (err.code !== "ENOENT") throw err;
   }
   if (text.trim() === emptyList) return [];
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"))
-    .map((line) => {
-      const file = line.replaceAll("\\", "/").replace(/\/+$/, "");
-      if (!/^(?:docs|memory|state)(?:\/(?!\.{0,2}(?:\/|$))[^/*?]+)+$/.test(file))
-        throw new Error(
-          `the left-out list has a line that isn't the name of a file or folder in docs/, memory/ or state/, so nothing was sent: ${line}`,
-        );
-      return file;
-    });
+  const lines = text.split(/\r?\n/).flatMap((raw, index) => {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) return [];
+    const file = line.replaceAll("\\", "/").replace(/\/+$/, "");
+    if (!/^(?:docs|memory|state)(?:\/(?!\.{0,2}(?:\/|$))[^/*?]+)+$/.test(file))
+      throw new Error(
+        `the left-out list has a line that isn't the name of a file or folder in docs/, memory/ or state/ (line ${index + 1}), so nothing was sent`,
+      );
+    numbers.set(file, index + 1);
+    return [file];
+  });
   if (used && !lines.length)
     throw new Error(
       `the left-out list is missing or empty; restore it or write \`${emptyList}\` on a line by itself to clear it`,
@@ -318,26 +319,83 @@ function decision({ name, id, why, work, spare, waiting }, { lines, copies }) {
   return { action: "send", why: "ready to send" };
 }
 
-// Stops a send over a line that names no file and never has, since a typo would send the very file it's about. One that
-// did name a file is about one that is gone now. Gives back the ids git has for what the files on the list hold, and for
-// what they held before, since one that moved is gone from the name it was listed by.
+function listedFiles(lines) {
+  const files = (lines.length ? PARTS_HERE() : []).flatMap((part) => {
+    const { files, kept } = filesOf(part);
+    return [...files.map((file) => ({ file })), ...kept].map(({ file, why }) => ({
+      name: `${part.branch}/${file}`,
+      at: path.join(part.tree, file),
+      why,
+    }));
+  });
+  // Never walk the generated folder. Only an explicit file there needs
+  // an identity, to keep its copies elsewhere out too.
+  for (const name of lines.filter((line) => phone(line) && line.split("/").length > 2)) {
+    let at = PARTS[0].tree;
+    if (!entry(at)?.isDirectory()) continue;
+    for (const segment of name.split("/").slice(1)) {
+      at = path.join(at, segment);
+      const stat = entry(at);
+      if (!stat) break;
+      if (stat.isSymbolicLink()) {
+        files.push({ name, at, why: "a link" });
+        break;
+      }
+      if (stat.isFile() && at === path.join(PARTS[0].tree, name.slice(5))) files.push({ name, at });
+    }
+  }
+  return files;
+}
+
+function linkTarget(at) {
+  try {
+    return fs.realpathSync.native(at);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return path.resolve(path.dirname(at), fs.readlinkSync(at));
+  }
+}
+function backupName(target) {
+  for (const { tree, branch } of PARTS) {
+    const file = path.relative(tree, target).split(path.sep).join("/");
+    if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) continue;
+    if (branch !== "state" || !file || STATE.some((root) => touches(root, file)))
+      return file ? `${branch}/${file}` : branch;
+  }
+}
+
+// Keep removed lines until a whole send has succeeded with them absent.
+// A preview, a crash or a rejected push cannot spend that extra send.
 function checkLeftOut({ preview = false } = {}) {
   const before = mustRead(MATCHED) ?? [],
     known = mustRead(LEFT_OUT_IDS) ?? {},
-    lines = leftOut(before.length || Object.keys(known).length),
-    files = (lines.length ? PARTS_HERE() : []).flatMap((part) => {
-      const { files, kept } = filesOf(part);
-      return [...files.map((file) => ({ file })), ...kept].map(({ file, why }) => ({
-        name: `${part.branch}/${file}`,
-        at: path.join(part.tree, file),
-        why,
-      }));
-    }),
-    matched = lines.filter(
+    numbers = new Map(),
+    requested = leftOut(before.length || Object.keys(known).length || mustRead(CHECKED)?.hadList, numbers),
+    delayed = mustRead(LAST)?.removed ?? [],
+    removed = Object.keys(known).filter((line) => !requested.includes(line) && !delayed.includes(line)),
+    lines = [...requested, ...removed],
+    rules = rulesNow(),
+    files = listedFiles(lines),
+    links = [];
+  for (const { name, at, why } of files) {
+    if (why !== "a link" || !lines.some((line) => touches(line, name))) continue;
+    const target = linkTarget(at),
+      real = backupName(target);
+    // The old line still protects copies during the send that replaces it
+    // with the real path. The link itself can stay on disk.
+    for (const line of lines) {
+      if (!real || !touches(line, name)) continue;
+      const resolved = real + (covers(name, line) ? line.slice(name.length) : "");
+      if (removed.includes(line) && requested.some((current) => covers(current, resolved))) continue;
+      throw new Error("a left-out path links into a backup folder; list the real path instead");
+    }
+    links.push([name, target]);
+  }
+  const matched = lines.filter(
       (line) => before.includes(line) || Object.hasOwn(known, line) || files.some(({ name }) => covers(line, name)),
     ),
     wrong = lines.find((line) => !matched.includes(line));
-  if (wrong) throw new Error(`the left-out list names ${wrong}, which isn't here, so nothing was sent`);
+  if (wrong) throw new Error(`left-out line ${numbers.get(wrong)} needs a new path, so nothing was sent`);
   // By the line that says so, so taking it off the list lets the file go.
   const alike = idsOfPictures(),
     ids = Object.fromEntries(lines.map((line) => [line, new Set(known[line])]));
@@ -386,7 +444,19 @@ function checkLeftOut({ preview = false } = {}) {
     save(MATCHED, matched);
     if (Object.keys(known).some((line) => !(line in next))) save(LEFT_OUT_IDS, next);
   }
-  return { copies: copiesOf(ids, alike), lines, snapshot: JSON.stringify([lines, sources.sort()]) };
+  const copies = copiesOf(ids, alike),
+    snapshot = hash(
+      JSON.stringify([
+        requested,
+        removed,
+        sources.sort(),
+        lines.map((line) => [...ids[line]].sort()),
+        rules.id,
+        mustRead(ALLOWED),
+        links.sort(),
+      ]),
+    );
+  return { copies, lines, snapshot, rules, removed };
 }
 function copiesOf(ids, alike) {
   return new Map(
@@ -430,11 +500,11 @@ function filesOf(part) {
     }
     for (const one of inside) {
       const file = folder ? `${folder}/${one.name}` : one.name;
-      if (file === ".git") continue; // The docs' own history, which docs-history keeps.
+      if (file === ".git" || one.name === ".DS_Store") continue;
       // GitHub runs what's in a .github folder, beside these private notes.
       const never = one.name === "node_modules" || one.name === ".git" || file === ".github";
-      if (phone(`${part.branch}/${file}`)) kept.push({ file, why: "generated phone files", quiet: true });
-      else if (one.isSymbolicLink()) kept.push({ file, why: "a link" });
+      if (one.isSymbolicLink()) kept.push({ file, why: "a link" });
+      else if (phone(`${part.branch}/${file}`)) kept.push({ file, why: "generated phone files", quiet: true });
       else if (never || (part.branch === "state" && NOT_STATE.test(file))) {
         kept.push({
           file,
@@ -472,6 +542,10 @@ function filesOf(part) {
     }
   else
     for (const project of fs.readdirSync(part.tree, { withFileTypes: true })) {
+      if (project.isSymbolicLink()) {
+        kept.push({ file: project.name, why: "a link", quiet: true });
+        continue;
+      }
       const file = `${project.name}/memory`,
         stat = project.isDirectory() && fs.lstatSync(path.join(part.tree, file), { throwIfNoEntry: false });
       if (stat && stat.isSymbolicLink()) kept.push({ file, why: "a link" });
@@ -545,7 +619,7 @@ async function commit(part, policy, { preview = false, startOver = false } = {})
   const { copies, lines } = policy,
     decide = (file, facts) => decision({ name: `${part.branch}/${file}`, ...facts }, policy),
     isOut = (file) => decide(file).action === "hold";
-  const rules = { ...rulesNow(), exclusions: lines },
+  const rules = { ...policy.rules, exclusions: lines },
     main = mainOf(part),
     { files, kept } = filesOf(part),
     here = [...files, ...kept.map(({ file }) => file)],
@@ -595,14 +669,19 @@ async function commit(part, policy, { preview = false, startOver = false } = {})
     choice(file).action === "hold" || !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
   const goes = inIndex.filter(gone);
   if (goes.length) git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: goes.join("\0") });
-  kept.push(...log.kept, ...(await holdBack(part, main, { judge, log, decide })));
+  kept.push(...log.kept, ...(await holdBack(part, main, { judge, log, decide, wanted })));
   for (const file of spares) kept.push({ file, spare: true, quiet: true });
   for (const file of waiting) kept.push({ file, waiting: true, quiet: true });
   const stays = kept
     .filter(({ file }) => !isOut(file) || phone(`${part.branch}/${file}`))
-    .map((one) => ({ ...one, name: `${part.branch}/${one.file}`, ...decide(one.file, one) }));
+    .map((one) => ({
+      ...one,
+      quiet: one.quiet || copies.has(one.id),
+      name: `${part.branch}/${one.file}`,
+      ...decide(one.file, one),
+    }));
   // What must stay here and was sent before is in the older commits too, until somebody has the copy start over from this one.
-  const again = startOver && Boolean(main),
+  const again = startOver,
     old = main && !again ? sentBefore(part, main, { rules, copies, isOut, log }) : [],
     changed = staged(part);
   const done = {
@@ -661,11 +740,12 @@ function addTexts(part, texts) {
   if (lines.length) git(part, ["update-index", "--add", "--replace", "-z", "--index-info"], { input: lines.join("") });
 }
 const ref = "refs/heads/main";
-const mainOf = (part) => {
+const sentRef = "refs/sent/main";
+const mainOf = (part, name = ref) => {
   // Older Git has no show-ref --exists. A broken loose ref can be
   // omitted by for-each-ref, so verify it even when the listing is empty.
-  if (!entry(path.join(part.dir, ref)) && !git(part, ["for-each-ref", "--format=%(refname)", ref]).trim()) return "";
-  const id = git(part, ["rev-parse", "--verify", `${ref}^{commit}`]).trim();
+  if (!entry(path.join(part.dir, name)) && !git(part, ["for-each-ref", "--format=%(refname)", name]).trim()) return "";
+  const id = git(part, ["rev-parse", "--verify", `${name}^{commit}`]).trim();
   if (!/^[0-9a-f]{40}$/.test(id)) throw new Error(`couldn't check the ${part.branch} branch`);
   return id;
 };
@@ -1043,6 +1123,43 @@ const saveHeld = ({ held: { ids, reports } }) => {
 const STAGED = /^(?<mode>\S+) (?<id>\S+) \S+\t(?<file>[^]+)$/,
   IN_TREE = /^(?<mode>\S+) \S+ (?<id>\S+)\t(?<file>[^]+)$/;
 const blobsIn = (part, args, line) => list(git(part, [...args, "-z"])).map((one) => line.exec(one).groups);
+function damagedObject(error) {
+  const match = /[/\\](docs|memory|state)\.git[/\\]objects[/\\]([a-f0-9]{2})[/\\]([a-f0-9]{38})\b/.exec(
+    String(error.stderr),
+  );
+  if (match) return damaged(match[1], match[2] + match[3]);
+}
+function damaged(branch, id) {
+  return new Error(
+    `${branch}.git can't read object ${id}. With the backup off, move any damaged loose file objects/${id.slice(0, 2)}/${id.slice(2)} aside in that Git folder. There, run git fetch --refetch --no-tags https://github.com/OWNER/REPO.git refs/heads/${branch} using the original private repo, then git fsck --full before retrying`,
+  );
+}
+// Git can reuse a damaged loose object by name after a power cut. Only
+// replace zeros, and only with bytes that reproduce its exact object ID.
+function repairStaged(part, staged, wanted) {
+  if (!staged.length) return;
+  const checked = git(part, ["cat-file", "--batch-check"], { input: staged.map(({ id }) => id).join("\n") }).split(
+    "\n",
+  );
+  const repaired = new Set();
+  for (const [i, { file, id }] of staged.entries()) {
+    if (checked[i]?.startsWith(`${id} blob `) || repaired.has(id)) continue;
+    const object = path.join(part.dir, "objects", id.slice(0, 2), id.slice(2)),
+      source = path.join(part.tree, file),
+      loose = entry(object);
+    if (
+      !wanted.includes(file) ||
+      !entry(source)?.isFile() ||
+      (loose && (!loose.isFile() || !fs.readFileSync(object).every((byte) => byte === 0)))
+    )
+      throw damaged(part.branch, id);
+    const bytes = fs.readFileSync(source);
+    if (blobId(bytes) !== id) throw damaged(part.branch, id);
+    if (loose) fs.renameSync(object, path.join(part.dir, "empty-object"));
+    git(part, ["hash-object", "-w", "--stdin"], { input: bytes });
+    repaired.add(id);
+  }
+}
 // The bytes of each of these, in their order.
 function* bytesOf(part, blobs) {
   if (!blobs.length) return;
@@ -1050,7 +1167,10 @@ function* bytesOf(part, blobs) {
   let from = 0;
   for (const { id, file } of blobs) {
     const end = all.indexOf(10, from),
-      size = Number(all.toString("latin1", from, end).split(" ")[2]);
+      [actual, type, length] = all.toString("latin1", from, end).split(" "),
+      size = Number(length);
+    if (actual !== id || type !== "blob" || !Number.isSafeInteger(size) || end + size + 1 >= all.length)
+      throw damaged(part.branch, id);
     from = end + 1 + size + 1;
     yield { id, file, bytes: all.subarray(end + 1, from - 1) };
   }
@@ -1107,10 +1227,11 @@ function sentBefore(part, main, { rules, copies, isOut, log }) {
 // Takes what must stay here back out of the next commit. What's about work goes from it whether it changed or not. Of
 // anything else GitHub keeps the version it had, and the file is looked at again next time, so it goes once what kept it
 // here is out of it.
-async function holdBack(part, main, { judge, log, decide }) {
+async function holdBack(part, main, { judge, log, decide, wanted }) {
   const next = blobsIn(part, ["ls-files", "--stage"], STAGED).filter(({ file }) => !log.texts.has(file)), // Those were gone through.
     had = new Map((main ? blobsIn(part, ["ls-tree", "-r", main], IN_TREE) : []).map((blob) => [blob.file, blob])),
     found = [];
+  repairStaged(part, next, wanted);
   await judge.look(next);
   await judge.look([...had.values()]);
   const isReport = (file) => part.strict && file.startsWith(REPORTS),
@@ -1183,7 +1304,7 @@ function report(part, kept, old) {
       secret &&
         `If ${secret.name} holds a real secret, change it and take it out of the file. If it doesn't, \`docs-backup allow ${secret.name}\` sends the file.`,
       oldNews.length &&
-        `The older days on GitHub still have what now stays here: ${named(oldNews.map((file) => `${part.branch}/${file}`))}. ${takesOut(part.branch)}`,
+        `The older days on GitHub still have files that stay here now. See \`docs-backup status\` for their names. ${takesOut(part.branch)}`,
     ].filter(Boolean);
   if (more.length)
     tell(
@@ -1216,21 +1337,23 @@ function push(part, repo, main, there = "", startOver = false, snapshot) {
         `the copy of ${part.branch} here doesn't have its older days on GitHub, so they were left alone; \`docs-backup start-over ${part.branch}\` drops them`,
       );
     }
+  const tree = blobsIn(part, ["ls-tree", "-r", main], IN_TREE);
   if (there !== main) {
     // A network request or a previous branch's upload can take minutes.
     // Check the actual commit against the list as it stands after that wait.
     const checked = checkLeftOut({ preview: true });
-    if (checked.snapshot !== snapshot) throw new Error("the left-out list or its files changed during the send");
-    for (const { file, id } of blobsIn(part, ["ls-tree", "-r", main], IN_TREE))
+    if (checked.snapshot !== snapshot) throw new Error("the backup rules changed during the send");
+    for (const { file, id } of tree)
       if (decision({ name: `${part.branch}/${file}`, id }, checked).action === "hold")
         throw new Error(`a file that is left out is still in the copy of ${part.branch}, so that branch wasn't sent`);
+    if (mustRead(ON)?.repo !== repo) throw elsewhere("the backup was switched off during the send");
     git(
       part,
       [...SIGN_IN, "push", "--quiet", "--no-verify", `--force-with-lease=${branch}:${there}`, url, `${main}:${branch}`],
       { timeout: PUSH_MS },
     );
   }
-  return list(git(part, ["ls-tree", "-r", "-z", "--name-only", main])).length;
+  return tree.length;
 }
 
 // One line in the Activity log. Given an id it changes that entry.
@@ -1310,7 +1433,7 @@ function mustHaveDocs() {
 function writableParts() {
   const parts = PARTS_HERE();
   for (const part of parts)
-    for (const name of ["index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock"])
+    for (const name of ["index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock", `${sentRef}.lock`])
       clearExpired(path.join(part.dir, name), `check ${part.branch}.git/${name} before sending again`);
   return parts;
 }
@@ -1385,6 +1508,37 @@ function goOnFrom(part, there = "") {
   else git(part, ["update-ref", "-d", ref, main]);
   return main;
 }
+// Keep a durable root for every confirmed history. A local main can
+// instead be an unsent commit, so it cannot tell us what reached GitHub.
+function confirmedParts(parts, heads, startOver) {
+  const last = mustRead(LAST),
+    missing = [];
+  for (const part of parts) {
+    const there = heads[part.branch],
+      previous = entry(path.join(part.dir, "HEAD")) ? mainOf(part, sentRef) : "";
+    part.confirmed = previous;
+    if (there === previous) continue;
+    if (there && previous) {
+      try {
+        git(part, ["merge-base", "--is-ancestor", previous, there]);
+      } catch (error) {
+        if (error.status !== 1) throw error;
+        missing.push(part);
+        continue;
+      }
+    }
+    if (there) {
+      git(part, ["update-ref", sentRef, there, previous || "0".repeat(40)]);
+      part.confirmed = there;
+    } else if (previous || Object.hasOwn(last ?? {}, part.branch)) missing.push(part);
+  }
+  if (!missing.length) return parts;
+  if (missing.some(({ branch }) => branch === startOver)) return parts.filter(({ branch }) => branch === startOver);
+  const { branch } = missing[0];
+  throw new Error(
+    `GitHub no longer has the confirmed history of ${branch}. It's kept here. Only \`docs-backup start-over ${branch}\` begins again without those older days`,
+  );
+}
 async function sendNow(startOver) {
   const on = onHere();
   if (!on) return;
@@ -1392,9 +1546,10 @@ async function sendNow(startOver) {
   fs.writeFileSync(TRIED, "");
   const size = mustBePrivate(repo);
   mustHaveDocs();
-  const parts = writableParts(),
+  const available = writableParts(),
     copies = checkLeftOut(),
     heads = headsOn(repo),
+    parts = confirmedParts(available, heads, startOver),
     counts = {};
   const recovery = parts.map((part) => [part, goOnFrom(part, heads[part.branch])]);
   // All of them before the first goes, so one that can't be checked stops the others too.
@@ -1406,16 +1561,19 @@ async function sendNow(startOver) {
     if (waiting) counts.waiting = waiting;
   }
   if (checkLeftOut({ preview: true }).snapshot !== copies.snapshot)
-    throw new Error("the left-out list or its files changed, so nothing was sent");
+    throw new Error("the backup rules changed, so nothing was sent");
   const ready = pending.map(({ part, publish }) => ({ part, main: publish() }));
-  save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS) });
+  save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS), hadList: fs.existsSync(LEFT_OUT) });
   let failed = null; // One that can't go now doesn't hold up the others.
   for (const { part, main } of ready) {
     if (!main) continue;
+    if (mustRead(ON)?.repo !== repo) throw elsewhere("the backup was switched off during the send");
     try {
       counts[part.branch] = push(part, repo, main, heads[part.branch], part.branch === startOver, copies.snapshot);
+      if (main !== part.confirmed) git(part, ["update-ref", sentRef, main, part.confirmed || "0".repeat(40)]);
       if (part.branch === startOver) save(STILL, { ...mustRead(STILL), [startOver]: [] });
     } catch (err) {
+      if (err.elsewhere) throw err;
       failed ??= err;
       continue;
     }
@@ -1426,7 +1584,13 @@ async function sendNow(startOver) {
   if (failed) throw failed;
   for (const [part, previous] of recovery)
     if (previous) git(part, ["update-ref", "-d", "refs/recovery/unsent", previous]);
-  save(LAST, { at: new Date().toISOString(), size, ...counts });
+  // A single-branch restart can't release removed exclusions or replace
+  // the last evidence of other branches sent before refs/sent existed.
+  if (parts.length !== available.length) {
+    console.log(`The copy of ${startOver} started over, without its older days. The other branches were left alone.`);
+    return;
+  }
+  save(LAST, { at: new Date().toISOString(), size, ...counts, removed: copies.removed });
   if (size < MUCH_KB) fs.rmSync(BIG, { force: true });
   else if (!fs.existsSync(BIG)) {
     tell(
@@ -1446,6 +1610,7 @@ async function sendNow(startOver) {
   console.log(
     `Sent to ${repo}: ${says(counts)}.${startOver ? ` The copy of ${startOver} started over, without its older days.` : ""}`,
   );
+  for (const name of copies.removed) console.log(`  ${name} (removed from the list, held until the next send)`);
 }
 
 function failedSend(err) {
@@ -1465,6 +1630,8 @@ function failedSend(err) {
 }
 
 function whyOf(err) {
+  const broken = damagedObject(err);
+  if (broken) return broken.message;
   if (err.code === "ENOENT" && err.syscall?.startsWith("spawn")) return `${err.path} is missing`;
   if (err.code === "ETIMEDOUT") return "GitHub took too long";
   const lines = ((err.stderr && String(err.stderr)) || err.message).trim().split("\n");
@@ -1490,10 +1657,19 @@ function status() {
     when = (at) => new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }),
     mine = isMine(on),
     unconfirmed = mine && !trouble && entry(TRIED)?.mtimeMs > (entry(LAST)?.mtimeMs ?? 0),
-    lines = mine ? leftOut() : [],
+    numbers = new Map(),
+    lines = mine || !on ? leftOut(false, numbers) : [],
+    here = listedFiles(lines),
+    missing = lines.filter((line) => !here.some(({ name, why }) => why !== "a link" && covers(line, name))),
     copies = mine && lines.length ? copiesOf(json(LEFT_OUT_IDS) ?? {}, (id) => id) : new Map(),
     names = mine
-      ? [...lines, ...(json(KEPT) ?? []).map((item) => `${item.name} (${decision(item, { lines, copies }).why})`)]
+      ? [
+          ...lines.filter((line) => !missing.includes(line)),
+          ...(last?.removed ?? [])
+            .filter((line) => !lines.includes(line))
+            .map((name) => `${name} (removed from the list, held until the next send)`),
+          ...(json(KEPT) ?? []).map((item) => `${item.name} (${decision(item, { lines, copies }).why})`),
+        ]
       : [];
   console.log(
     [
@@ -1509,6 +1685,7 @@ function status() {
       unpacked && `Its pictures weren't packed on ${when(unpacked.at)}: ${unpacked.why}.`,
       trouble && `Failing since ${when(trouble.since)}: ${trouble.why}.`,
       unconfirmed && "The latest send hasn't confirmed which changes reached GitHub.",
+      ...missing.map((line) => `Left-out line ${numbers.get(line)} needs a new path.`),
       names.length > 0 && `${names.length} stay${names.length === 1 ? "s" : ""} off GitHub:`,
     ]
       .filter(Boolean)
@@ -1581,7 +1758,7 @@ async function main([command, repo, ...rest]) {
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const args = process.argv.slice(2);
-    if (["on", "off", "allow"].includes(args[0])) await alone(() => main(args));
+    if (["on", "allow"].includes(args[0])) await alone(() => main(args));
     else await main(args);
   } catch (err) {
     console.error(`docs-backup: ${whyOf(err)}`);
