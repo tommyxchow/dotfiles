@@ -261,8 +261,8 @@ export class CloseAsk {
         askUnder("tab", id, bounds, check);
       },
       check = new CloseCheck("tab", id);
-    // `closeTab` says that HQ stays, and closes what has only shells and pages.
-    if (it?.hq || !holdsSession(it)) return closeTab(id);
+    // `closeTab` says that HQ or a pinned one stays, and closes what has only shells and pages.
+    if (it?.hq || it?.pinned || !holdsSession(it)) return closeTab(id);
     if (stillSends(it)) return;
     if (it.asks) return asks(cx);
     this.reading.add(id);
@@ -281,8 +281,14 @@ export class CloseAsk {
     const [what, id] = closesAs(pressed, on),
       [asks, go] = WAYS[what],
       check = new CloseCheck(what, id);
-    // The last tab with nothing but shells is looked into by `closeTab` itself.
-    if (!check.sessions().length || (what === "pane" && goesBack(id)) || asks(id) === "maybe") return go(id);
+    // The last tab with nothing but shells is looked into by `closeTab` itself, which also says why a pinned one stays.
+    if (
+      closing(what, id)?.pinned ||
+      !check.sessions().length ||
+      (what === "pane" && goesBack(id)) ||
+      asks(id) === "maybe"
+    )
+      return go(id);
     if (stillSends(closing(what, id))) return;
     if (asks(id) || !check.mayBeEmpty()) {
       leaving?.(cx);

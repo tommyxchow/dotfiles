@@ -16,6 +16,7 @@ import { LISTENS } from "./own-keys.js";
 import { MOD } from "./pages.js";
 import { PANELS, changesSending } from "./panel-tab.js";
 import { askedOf, liveTerminals, paneName, tabFace } from "./tab.js";
+import { staysOpen } from "./tab-pins.js";
 import { spoken } from "./titles.js";
 import { isLimited, waitingOn } from "./waiting.js";
 import { YOURS, yoursOf } from "./work-states.js";
@@ -120,6 +121,7 @@ export function closing(what, id, warned = false) {
     action: `Close ${hq && what !== "space" ? "HQ" : what}${last ? " and space" : ""}`,
     asks: agents.length > 0 || last || what === "space" || hq,
     hq, // Whether it would end the live HQ.
+    pinned: what !== "space" && staysOpen(pane?.tab ?? id) && (!pane || aloneIn(pane, all)), // And whether its tab stays until it's unpinned.
     panes: own.map((one) => one.pane),
     agents,
     command:
@@ -265,12 +267,15 @@ export async function look(asked, timer) {
 }
 
 const hqStays = () => notify({ title: "HQ stays open", body: "Right-click its tab to close it.", level: "info" });
+const pinStays = ({ name }) =>
+  notify({ title: `“${short(name)}” is pinned`, body: "Right-click its tab to unpin it first.", level: "info" });
 // `looked` is what the look at its shells just found. By then it can hold something else, and that is asked about. `warned` says its boxes
 // were read just now and had nothing in them, so never pass it without that (close-check.js). `menu` is a pick from a right-click menu, the only way that ends HQ.
 const close = (what, id, { looked = null, warned = false, menu = false } = {}) => {
   const it = closing(what, id, warned);
   if (!it && (looked || what === "session")) return;
   if (it?.hq && !menu) return hqStays();
+  if (it?.pinned) return pinStays(it);
   if (stillSends(it)) return;
   const shells = it?.whole && !it.agents.length ? shellsIn(it) : null;
   if (shells && !looked) handOver(what, id);

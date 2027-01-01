@@ -7,6 +7,7 @@
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js), and asks first where words are typed in it.
 // - The × of a tab with a session in it asks just under itself, and says what closing it would lose (shared/close-check.js).
 // - HQ's tab has no ×, and stays until its right-click menu closes it.
+// - A pinned tab stands first as a small tile, with its name only while it's open, and HQ is pinned until you unpin it (shared/tab-pins.js).
 // - Closing a tab asks first while an agent in it is working or waits on you (shared/close-tab.js). The keys that close a tab or a pane
 //   come here too (set-keys.mjs), so they ask as well.
 // - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
@@ -67,7 +68,19 @@ import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { SHOWS } from "./shared/pages.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { countPx, folderPath, liveTerminals, markedPicture, tabCount, tabFace, whereIn, worst } from "./shared/tab.js";
+import {
+  countPx,
+  folderPath,
+  liveTerminals,
+  markedPicture,
+  pinnedPicture,
+  tabCount,
+  tabFace,
+  whereIn,
+  worst,
+} from "./shared/tab.js";
+import { SEAM, SmallPins, TILED } from "./shared/small-pins.js";
+import { PinOrder, isPinned, pinnedFirst } from "./shared/tab-pins.js";
 import { LOOK, closeHere } from "./shared/close-tab.js";
 import { takeOver } from "./shared/carry-on.js";
 import { ASKING, CloseAsk, asksAbout, lookFirst } from "./shared/close-check.js";
@@ -87,6 +100,7 @@ import {
   TEXT,
   ROW,
   ICON,
+  PIN_TILE,
   WORDS_TALL,
   dress,
   isDark,
@@ -176,9 +190,9 @@ const tailPx = (face, { zoomed }, squeeze) => (zoomed && !squeeze ? GAP + UNZOOM
 const around = (face, tab) => startPx() + (face.icon || face.state ? ICON + GAP : 0) + endOf(face, tab);
 // What's after its name.
 const endOf = (face, tab) => endPx() + tailPx(face, tab, false);
-// What its name takes. HQ stays open, so its tab has no × to make room for.
+// What its name takes. HQ's tab and a pinned one stay open, so they have no × to make room for.
 const namedPx = (face, end, size, isFirst) =>
-  face.hq ? namePx(face.name, size) : besideName(face.name, end, size, isFirst ? FIRST_SPARE : undefined);
+  face.stays ? namePx(face.name, size) : besideName(face.name, end, size, isFirst ? FIRST_SPARE : undefined);
 // The first tab's picture is on the page's line, so what a short name's × needs is all after the name, where more than this looks uneven.
 const FIRST_SPARE = 4;
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
@@ -195,8 +209,12 @@ const PLACE = 90;
 const faceIn = (tab, all, live) => {
   const face = tabFace(tab, all, live);
   face.name = face.task; // On the face itself, since a copy would read what its agent says.
+  face.stays = face.hq || isPinned(tab.id);
   return face;
 };
+// Where a pinned one's name starts, and where the first of them stands, which has its picture on the page's line as any first tab does.
+const PIN_NAMED = TILED + PIN_TILE + GAP,
+  PIN_FIRST = LINE - TILED - (PIN_TILE - ICON) / 2;
 const openTabs = (n) => count(n, "open tab");
 
 const SIDEBAR_ICON = "mods/tc-docs/sidebar.svg";
@@ -251,9 +269,21 @@ export default class Tabs extends View {
     this.closer = new CloseAsk();
     this.cards = new HoverCards();
     this.strip = new TabStrip();
+    this.pins = new SmallPins(this.strip);
+    this.pinOrder = new PinOrder();
+    this.pinned = new Set(); // The ids of the pinned ones here.
+    this.group = ""; // Those that stood small in the last draw.
+    this.toKeep = null; // The tabs as last drawn, until Herdr was told of an order of ours.
     this.drag = new TabDrag(this.strip, {
       tall: TAB_HEIGHT,
-      moves: (id, place) => run("tab.move", { id, index: place + 1 }),
+      moves: (id, _place, order) => run("tab.move", { id, index: order.indexOf(id) + 1 }),
+      apart: SEAM,
+      // Among the pinned ones for one of those, and else after them.
+      span: (id) => {
+        const { ids } = this.drag,
+          its = ids.filter((one) => one !== SEAM && this.pinned.has(one) === this.pinned.has(id));
+        return [ids.indexOf(its[0]), ids.indexOf(its.at(-1))];
+      },
       // Herdr doesn't say the pointer left a tab that's drawn anew somewhere else. It says so again for the one it's on now.
       shuffled: (ids) => {
         for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
@@ -326,6 +356,10 @@ export default class Tabs extends View {
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);
       this.drag.look(LOOKS_MS, cx);
+      this.pins.look(cx);
+      // After a draw and not in one, since it has Herdr move tabs.
+      if (this.toKeep) this.pinOrder.keep(this.toKeep);
+      this.toKeep = null;
     });
   }
 
@@ -619,13 +653,16 @@ export default class Tabs extends View {
       );
   }
 
-  roomFor(tab, face, { open, squeeze, wide }, lifted = false) {
+  labelsOf(id) {
+    return this.pins?.takes.has(id) ? this.pins.names : this.strip.labels;
+  }
+  roomFor(tab, face, { open, squeeze, wide, pin = null }, lifted = false) {
     const pad = squeeze ? 4 : startPx(),
-      left = pad + (face.icon || face.state ? ICON + (squeeze ? 4 : GAP) : 0),
+      left = pin ? PIN_NAMED : pad + (face.icon || face.state ? ICON + (squeeze ? 4 : GAP) : 0),
       end = (squeeze ? pad : endPx()) + tailPx(face, tab, squeeze),
       most = wide - left - end,
-      size = this.strip.labels.size(tab.id, face.name),
-      { least, cross } = face.hq ? { least: most, cross: false } : besideCross(most, end),
+      size = this.labelsOf(tab.id).size(tab.id, face.name),
+      { least, cross } = face.stays ? { least: most, cross: false } : besideCross(most, end),
       over = asksAbout(tab.id) || this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
       shown = !lifted && this.strip.cross.show(tab.id, over, cross && !this.drag.isOn);
     return {
@@ -641,7 +678,7 @@ export default class Tabs extends View {
   }
 
   // A tab as the row has it and, `lifted`, as it is under the pointer.
-  tab(t, tab, face, { open, sheet, squeeze, wide, names }, lifted = false) {
+  tab(t, tab, face, { open, sheet, squeeze, wide, names, pin = null }, lifted = false) {
     const {
         rim,
         tab: { tall, icon, rest, over },
@@ -653,7 +690,7 @@ export default class Tabs extends View {
     const { pad, most, least, room, shown, cross, size, wants } = this.roomFor(
       tab,
       face,
-      { open, squeeze, wide },
+      { open, squeeze, wide, pin },
       lifted,
     );
     const fill = open
@@ -661,7 +698,7 @@ export default class Tabs extends View {
           (isDark(t) && lifted ? t.background : free ? onFill(t) : isDark(t) ? lookOf(t).page : t.background))
         : lifted
           ? liftedTab(t)
-          : free
+          : free || pin === "small" // That one has its tile.
             ? NO_FILL
             : needs
               ? needsTint(t)
@@ -670,18 +707,23 @@ export default class Tabs extends View {
       lights_up = asked || (!open && !lifted && this.motion.has(`tab-${tab.id}`)),
       // What shows through around a mark on its picture.
       ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, free ? t.background : t.chrome);
-    const pic = markedPicture(t, face, ink, ground, !lifted && this.drag.isUp),
+    const small = pin === "small", // Its tile alone.
+      still = !lifted && this.drag.isUp,
+      pic = pin ? pinnedPicture(t, face, ink, ground, { small, still }) : markedPicture(t, face, ink, ground, still),
       // Tabs come in steps of 4px. A pixel of what that adds goes before the name, so its two ends stay alike.
       spare = Math.min(1, Math.max(0, Math.floor((most - wants) / 2))),
       full = !open && tall === TAB_HEIGHT,
       // The room a name of a letter or two gets for its × is half before the picture, so its fill has two even ends.
       half =
-        free && !squeeze && !face.hq && tab.id !== this.firstTab
+        free && !squeeze && !face.stays && tab.id !== this.firstTab
           ? Math.max(0, Math.floor((wants - namePx(face.name, size)) / 2))
           : 0;
     return (
-      this.strip
-        .sized(h_flex().id(`tab-${tab.id}`), wide)
+      (
+        pin && !lifted
+          ? this.drag.sized(h_flex().id(`tab-${tab.id}`).overflow_hidden(), tab.id, wide, 2 * SIDE)
+          : this.strip.sized(h_flex().id(`tab-${tab.id}`), wide)
+      )
         .relative()
         .cursor_pointer()
         .items_center()
@@ -691,8 +733,8 @@ export default class Tabs extends View {
         .text_color(ink)
         .map(textStyle.name)
         .h(open ? ROW : tall)
-        .pl(pad + half)
-        .pr(shown ? CROSS_ROOM : squeeze ? pad : endPx())
+        .pl(pin ? TILED : pad + half)
+        .pr(small ? 0 : shown ? CROSS_ROOM : squeeze ? pad : endPx())
         .when(full, (el) => el.rounded_t(round))
         .when(!full, (el) => el.rounded(round))
         .accessibility_label(face.name)
@@ -721,27 +763,29 @@ export default class Tabs extends View {
               .flex_none()
               .mr((squeeze ? 4 : GAP) + spare)
               .opacity(open || lifted || needs ? 1 : icon)
-              .map(markFirst(face))
+              .map(pin ? (el) => el : markFirst(face))
               .child(pic),
           ),
         )
-        .child(
-          // What follows a name of a few letters stays right after it, and the room for the × is past both.
-          tabName(
-            div()
-              .flex_1()
-              .min_w(0)
-              .when(most > namePx(face.name, size), (el) => el.max_w(namePx(face.name, size))),
-            face.name,
-            room - (shown ? 0 : spare),
-            size,
-            { names, least, most },
+        .when(!small, (el) =>
+          el.child(
+            // What follows a name of a few letters stays right after it, and the room for the × is past both.
+            tabName(
+              div()
+                .flex_1()
+                .min_w(0)
+                .when(most > namePx(face.name, size), (el) => el.max_w(namePx(face.name, size))),
+              face.name,
+              room - (shown ? 0 : spare),
+              size,
+              { names, least, most },
+            ),
           ),
         )
-        .when(!squeeze && Boolean(tab.zoomed) && !shown, (el) =>
+        .when(!squeeze && !small && Boolean(tab.zoomed) && !shown, (el) =>
           el.child(svg("mods/tc-docs/minimize-2.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),
         )
-        .children(shown ? [] : [tabCount(t, face)].filter(Boolean))
+        .children(shown || small ? [] : [tabCount(t, face)].filter(Boolean))
         .when(cross && !lifted, (el) => el.child(this.ending(t, tab, { open, sheet }, ink, shown)))
     );
   }
@@ -773,7 +817,10 @@ export default class Tabs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.menu) return this.menu.render(t);
     const space = spaces().find((p) => p.active);
-    const shown = this.drag.inOrder(space?.tabs ?? []);
+    const arranged = pinnedFirst(space?.tabs ?? []),
+      shown = this.drag.inOrder(arranged.tabs);
+    this.pinned = new Set(arranged.tabs.slice(0, arranged.many).map(({ id }) => id));
+    this.toKeep = space && !checking() && !this.drag.press && !this.drag.sent ? space.tabs : null;
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes(),
@@ -803,7 +850,7 @@ export default class Tabs extends View {
       left = first
         ? 0
         : Math.max(compact ? 4 : sheetAt + LINE - (ROW - ICON) / 2 - blankLeft(SIDEBAR_ICON), lightsPadding);
-    this.firstTab = first ? space?.tabs[0]?.id : null; // As it was before a drag, so none changes its width as another passes it.
+    this.firstTab = first ? arranged.tabs[0]?.id : null; // As it was before a drag, so none changes its width as another passes it.
     // The square fills its frame, where the line and the cross leave room around them, so it's drawn smaller to be as big as they look.
     const windowIcon = windows && !compact ? 16 : 14,
       caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
@@ -823,9 +870,37 @@ export default class Tabs extends View {
       iconWidths = sidesPx(false);
     const gap = 2 * SIDE,
       ends = compact || !shown.length ? 0 : ENDS,
-      // What there is before the first tab's own room. Less than none on a card, whose edge that room would be 2px inside of.
-      lead = first ? firstAt() - SIDE : ends,
-      outside = lead + ends;
+      // What's left for tabs at the most, by which the pinned ones show small or not at all.
+      pinRoom = allRoom - iconWidths - 2 * ends - (this.notice.one ? ROW : GRAB_LEAST);
+    const faces = new Map(shown.map((tab) => [tab.id, faceIn(tab, allPanes, live)]));
+    this.strip.labels.inFont(t);
+    this.pins.names.inFont(t);
+    const nameWants = (tab) => {
+        const face = faces.get(tab.id);
+        return namedPx(face, endOf(face, tab), this.labelsOf(tab.id).size(tab.id, face.name), tab.id === this.firstTab);
+      },
+      wantOf = (tab) => around(faces.get(tab.id), tab) + nameWants(tab),
+      leads = shown.slice(0, this.pinned.size),
+      pinsNow = this.pins.share(
+        leads.map((tab) => ({
+          key: tab.id,
+          on: tab.active,
+          want: PIN_NAMED + nameWants(tab) + endOf(faces.get(tab.id), tab) + gap,
+        })),
+        shown.slice(leads.length).map((tab) => wantOf(tab) + gap),
+        pinRoom,
+        { gap },
+        cx,
+      ),
+      pins = pinsNow ? leads : [],
+      others = shown.slice(pins.length),
+      pinTakes = new Map(pins.map(({ id }, i) => [id, pinsNow.takes[i]])),
+      seam = pinsNow?.seam ?? 0,
+      pinPx = [...pinTakes.values(), seam].reduce((sum, one) => sum + one, 0);
+    for (const { id } of pins) this.strip.left(id);
+    // What there is before the first tab's own room. Less than none on a card, whose edge that room would be 2px inside of.
+    const lead = first ? (pins.length ? PIN_FIRST : firstAt()) - SIDE : ends,
+      outside = lead + pinPx + ends;
     // The button that lists every tab, which goes only once the open one would have less than its least.
     const button = LIST + textPx(`${shown.length} of ${shown.length}`, TEXT),
       listRoom = shown.length > 1 ? button : 0;
@@ -855,30 +930,32 @@ export default class Tabs extends View {
       (onSheet.find((p) => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
     const alone = onSheet.length === 1 ? onSheet[0] : null;
-    const faces = new Map(shown.map((tab) => [tab.id, faceIn(tab, allPanes, live)]));
-    this.strip.labels.inFont(t);
     const listed = tabWidth - button >= least,
       names = shown.map((tab) => faces.get(tab.id).name);
     const wants = (tab) => {
-      const face = faces.get(tab.id),
-        { name, settled } = face,
-        size = this.strip.labels.size(tab.id, name);
-      const want = around(face, tab) + namedPx(face, endOf(face, tab), size, tab.id === this.firstTab);
-      return { id: tab.id, name, settled, want, stays: face.hq };
+      const { name, settled, stays } = faces.get(tab.id);
+      return { id: tab.id, name, settled, want: wantOf(tab), stays };
     };
     this.strip.fit(
-      shown.map(wants),
+      others.map(wants),
       tabWidth - outside - gap,
       {
         of: `${space?.id}|${rowWidth}`,
-        open: this.drag.isUp ? null : (selected ?? null),
+        open: this.drag.isUp ? null : (others.find(({ id }) => id === selected)?.id ?? null),
         gap,
         button: listed ? button : 0,
       },
       cx,
     );
+    // One you leave keeps its name while the pointer is on the row.
+    if (pins.some((tab) => this.pins.named.has(tab.id) && !tab.active)) this.strip.waits = true;
     const { fits, shown: tabsPx } = this.strip;
+    const inSight = (tab) => pinTakes.has(tab.id) || this.strip.shows(others.indexOf(tab));
     const lookFor = ({ id, active: open }) => {
+      if (pinTakes.has(id)) {
+        const pin = this.pins.named.has(id) ? "named" : "small";
+        return { names, open, sheet: open && sheet, wide: pinTakes.get(id) - gap, squeeze: false, pin };
+      }
       const wide = this.strip.wide(id);
       return { names, open, sheet: open && sheet, wide, squeeze: wide < NARROW - 14 && this.strip.cuts(id) };
     };
@@ -889,20 +966,34 @@ export default class Tabs extends View {
     this.wasMoving = Boolean(this.strip.moving);
     if (this.cards.on && (off || !faces.get(this.cards.on.slice("card-".length))?.about)) this.cards.reset();
     const ids = shown.map((tab) => tab.id);
-    this.drag.lay(ids, this.strip.last.takes, cx);
+    // One that goes from one group to the other is there at once: on a slide it would be cut in two where the strip begins.
+    const group = pins
+      .map(({ id }) => id)
+      .sort()
+      .join();
+    if (group !== this.group) this.drag.drawnAt.clear();
+    this.group = group;
+    this.drag.lay(
+      [...pinTakes.keys(), ...(pins.length ? [SEAM] : []), ...others.map(({ id }) => id)],
+      new Map([...pinTakes, [SEAM, seam], ...this.strip.last.takes]),
+      cx,
+      pins.length && pins.length + 1,
+    );
     const drag = this.drag.isOn,
       away = offRow()?.shows ? offRow().id : null,
       up = this.drag.up?.id === away ? null : this.drag.up,
       hasLeft = (id) => up?.id === id || away === id;
 
-    const item = (tab, i) => {
+    const item = (tab) => {
       const look = lookFor(tab),
         face = faces.get(tab.id),
         id = tab.id;
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
       const onClose = this.closer.isLooking(id) || this.motion.has(`close-${id}`), // Its × says what it does.
         isCutHere = () =>
-          look.squeeze || isCut(face.name, this.roomFor(tab, face, look).room, this.strip.labels.size(id, face.name)),
+          look.squeeze ||
+          look.pin === "small" ||
+          isCut(face.name, this.roomFor(tab, face, look).room, this.labelsOf(id).size(id, face.name)),
         says =
           drag || onClose || face.about
             ? null
@@ -969,9 +1060,9 @@ export default class Tabs extends View {
       return (
         this.drag
           .slot(id)
-          .map((el) => this.strip.labels.measure(el, id, face.name, textStyle.name))
-          .map((el) => this.strip.sized(el, look.wide + gap))
-          .when(!this.strip.moving && !this.strip.shows(i) && !hasLeft(id), (el) => el.invisible())
+          .map((el) => this.labelsOf(id).measure(el, id, face.name, textStyle.name))
+          .map((el) => (look.pin ? this.pins : this.strip).sized(el, look.wide + gap))
+          .when(!this.strip.moving && !inSight(tab) && !hasLeft(id), (el) => el.invisible())
           // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
           .child(
             hasLeft(id)
@@ -1001,7 +1092,7 @@ export default class Tabs extends View {
     const raised = fits || apart() ? 0 : BAR_ROOM;
     // Lists every tab, and has the mark of the worst one out of view. While that one needs you it says how many do.
     const list = () => {
-      const away = shown.filter((tab, i) => !tab.active && !this.strip.shows(i)),
+      const away = shown.filter((tab) => !tab.active && !inSight(tab)),
         state = worst(away.map((tab) => faces.get(tab.id).state)),
         red = state === "blocked";
       const needs = red ? shown.filter((tab) => !tab.active && faces.get(tab.id).state === "blocked").length : 0,
@@ -1223,6 +1314,20 @@ export default class Tabs extends View {
               ),
           ),
         )
+        // Before what goes sideways, so they're always there to go back to.
+        .when(pins.length > 0, (el) =>
+          el.child(
+            h_flex()
+              .id("pinned-tabs")
+              .relative()
+              .flex_none()
+              .h_full()
+              .pb(raised)
+              .ml(lead)
+              .items_end()
+              .children([...pins.map(item), ...pins.filter((tab) => tab.id === up?.id).map(lifted)]),
+          ),
+        )
         .child(
           div()
             .relative()
@@ -1230,7 +1335,7 @@ export default class Tabs extends View {
             .min_w(0)
             .h_full()
             .px(ends)
-            .ml(lead - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
+            .ml((pins.length ? seam : lead) - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
             .overflow_hidden()
             .when(!fits, (el) => this.strip.slides(el.w(tabsPx + 2 * ends).flex_none()))
             .pb(raised)
@@ -1244,14 +1349,14 @@ export default class Tabs extends View {
                 .on_mouse_down("left", (e, cx) => {
                   if (e.local_position.y >= e.bounds.height - TAB_HEIGHT * zoom) cx.stop_propagation();
                 })
-                .children([...shown.map(item), ...shown.filter((tab) => tab.id === up?.id).map(lifted)]),
+                .children([...others.map(item), ...others.filter((tab) => tab.id === up?.id).map(lifted)]),
             ),
         )
         // With gaps it would be the heaviest line up here, so it's there only while you're on the row.
         .children(
           apart() && !this.strip.over && !this.strip.pulling
             ? []
-            : this.strip.bar(t, "tabs", tabsPx, left + restore + lead),
+            : this.strip.bar(t, "tabs", tabsPx, left + restore + lead + pinPx),
         )
         .when(!fits && listed, (el) => el.child(list()))
         .child(

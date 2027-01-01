@@ -31,6 +31,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   });
   const { default: Tabs } = await loadMod("tc-tabs/main.js"),
     row = new Tabs(),
+    ticks = [],
     waits = [];
   const cx = {
     new: (ViewClass, props) => nested(ViewClass, props, cx),
@@ -38,7 +39,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
     stop_propagation() {},
     spawn() {},
     timer: {
-      every() {},
+      every: (_ms, fn) => ticks.push(fn),
       after: (ms, fn) => {
         const wait = { ms, fn, cancel() {} };
         waits.push(wait);
@@ -89,6 +90,9 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
     lifted: () => find(draw(), "tab-lifted"),
     settle: () => {
       for (const { fn } of waits.splice(0)) fn(cx);
+    },
+    tick: () => {
+      for (const fn of ticks) fn(cx);
     },
   };
 }
@@ -149,7 +153,7 @@ test("the × is at the right end of every tab, where a name of a few letters has
 });
 
 test("HQ's tab has no × or room for one while it lives, and a middle press on it says why it stays", async () => {
-  const r = await open({ names: ["qa", "hq", "three"] }),
+  const r = await open({ names: ["qa", "hq", "three"], shared: { "tc.tabs.pins": { hq: false } } }),
     said = [];
   host.state.notify = ({ title }) => said.push(title);
   const wide = (id) => style(r.tab(id), "w"),
@@ -167,6 +171,143 @@ test("HQ's tab has no × or room for one while it lives, and a middle press on i
   host.state.terminals[0].labels = { "tc.agent": "hq-retired" };
   assert.ok(find(r.tab("hq"), "close-hq"), "one that was replaced closes like any other");
   assert.equal(wide("hq"), before);
+});
+
+// The pinned tabs as they stand, which of them has its name, and the others.
+const standing = (r) => {
+  const el = r.draw(),
+    pinned = find(el, "pinned-tabs"),
+    ids = (at) =>
+      at
+        ? findAll(at, (n) => /^tab-slot-/.test(n.elementId ?? "")).map((n) => n.elementId.split("-").slice(3).join("-"))
+        : [];
+  const pins = ids(pinned);
+  return {
+    pins,
+    named: pins.filter((id) => nameSeen(find(pinned, `tab-${id}`))),
+    others: ids(el).filter((id) => !pins.includes(id)),
+  };
+};
+const hqIn = (tab) => [
+  { address: `k-${tab}`, state: "live", status: "idle", program: claude, labels: { "tc.agent": "hq" } },
+];
+const PINS = "tc.tabs.pins";
+
+test("HQ is pinned and first until it's unpinned, and a new HQ stands where the last one did", async () => {
+  const names = ["one", "two", "hq", "new"],
+    r = await open({ names, terminals: hqIn("hq") });
+  assert.deepEqual(standing(r), { pins: ["hq"], named: [], others: ["one", "two", "new"] });
+  assert.equal(find(r.tab("hq"), "close-hq"), null);
+  // Herdr has them in that order too, so the keys that go by number do.
+  r.tick();
+  assert.deepEqual(r.ran("tab.move"), [{ id: "hq", index: 1 }]);
+  r.draw();
+  r.tick();
+  assert.equal(r.ran("tab.move").length, 1, "asked once, whether or not it did");
+  host.state.spaces = spacesOf(["hq", "one", "two", "new"], "one");
+  r.draw();
+  r.tick();
+  assert.deepEqual([host.state.shared[PINS].at, host.state.shared[PINS].nth], ["hq", 0]);
+  // Dragged after another pinned one, which is where the next HQ goes.
+  host.state.shared[PINS] = { ...host.state.shared[PINS], ids: ["one"] };
+  host.state.spaces = spacesOf(["one", "hq", "two", "new"], "two");
+  r.draw();
+  r.tick();
+  host.state.terminals = hqIn("new");
+  assert.deepEqual(standing(r).pins, ["one", "new"]);
+  assert.deepEqual(standing(r).others, ["hq", "two"]);
+  // Unpinned, it stays so for the next one.
+  host.state.shared[PINS] = { ...host.state.shared[PINS], hq: false };
+  assert.deepEqual(standing(r).pins, ["one"]);
+  host.state.terminals = hqIn("two");
+  assert.deepEqual(standing(r).pins, ["one"]);
+});
+
+test("while Herdr starts and says of no session what it is, HQ stands where it was, and Herdr is told of no move", async () => {
+  const r = await open({
+    names: ["hq", "b", "one"],
+    active: "one",
+    shared: { [PINS]: { ids: ["b"], at: "hq", nth: 0 } },
+  });
+  assert.deepEqual(standing(r).pins, ["hq", "b"]);
+  r.tick();
+  assert.deepEqual(r.ran("tab.move"), []);
+});
+
+test("a pinned tab is its tile, and has its name while it's open", async () => {
+  const shared = { [PINS]: { ids: ["two", "gone"] } },
+    r = await open({ shared });
+  assert.deepEqual(standing(r), { pins: ["two"], named: [], others: ["one", "three"] });
+  assert.equal(style(r.tab("two"), "w"), 28);
+  host.state.spaces = spacesOf(NAMES, "two");
+  r.draw();
+  r.settle();
+  await new Promise((done) => setTimeout(done, 40));
+  assert.deepEqual(standing(r).named, ["two"]);
+  assert.ok(style(r.tab("two"), "w") > 40);
+  assert.equal(find(r.tab("two"), "close-two"), null);
+  // It goes with its session.
+  host.state.terminals = [{ address: "k-two", state: "exited", program: claude, labels: {} }];
+  assert.deepEqual(standing(r).pins, []);
+  host.state.terminals = [];
+  host.state.spaces = spacesOf(["one", "three"], "one");
+  assert.deepEqual(standing(r), { pins: [], named: [], others: ["one", "three"] });
+});
+
+test("nothing is dragged in front of the pinned tabs, and they're dragged among themselves", async () => {
+  const names = ["a", "b", "one", "two"],
+    r = await open({ names, active: "one", shared: { [PINS]: { ids: ["a", "b"] } } });
+  const drag = (id, from, to) => {
+    r.press(id, from);
+    r.move(to);
+    r.drop();
+    return r.ran("tab.move").at(-1);
+  };
+  assert.deepEqual(drag("two", 300, -900), { id: "two", index: 3 });
+  const other = await open({ names, active: "one", shared: { [PINS]: { ids: ["a", "b"] } } });
+  other.press("a", 20);
+  other.move(900);
+  other.drop();
+  assert.deepEqual(other.ran("tab.move"), [{ id: "a", index: 2 }]);
+});
+
+test("a tab that's pinned or unpinned is at its place at once, since a slide there would be cut where the two groups meet", async () => {
+  const r = await open({ active: "two", shared: { [PINS]: { ids: ["one"] } } });
+  r.draw();
+  for (const ids of [["one", "three"], ["three"]]) {
+    host.state.shared[PINS] = { ids };
+    assert.ok(
+      Object.values(r.aside()).every((left) => left === 0),
+      JSON.stringify(r.aside()),
+    );
+    r.settle();
+  }
+});
+
+test("a pinned tab you left gets no wider while the pointer is on the row, also when its name changes", async () => {
+  const r = await open({ active: "two", shared: { [PINS]: { ids: ["one", "two"] } } });
+  const wide = () => style(r.tab("two"), "w");
+  r.draw();
+  const before = wide();
+  r.row.strip.hover(true, r.cx);
+  host.state.spaces = spacesOf(NAMES, "one").map((space) => ({
+    ...space,
+    tabs: space.tabs.map((tab) => (tab.id === "two" ? { ...tab, name: "Which invoices fail to export" } : tab)),
+  }));
+  assert.equal(wide(), before);
+  r.row.strip.hover(false, r.cx);
+  assert.equal(wide(), 28);
+});
+
+test("no key or middle press closes a pinned tab, and it says why", async () => {
+  const r = await open({ active: "two", shared: { [PINS]: { ids: ["two"] } } }),
+    said = [],
+    { closeHere } = await loadMod("../shared/close-tab.js");
+  host.state.notify = ({ title }) => said.push(title);
+  r.tab("two").handlers["on_mouse_down middle"]({}, r.cx);
+  r.tab("two").handlers["on_mouse_up middle"]({}, r.cx);
+  closeHere("tab.close");
+  assert.deepEqual([r.ran("tab.close"), said.length, /is pinned$/.test(said[0])], [[], 2, true]);
 });
 
 test("a tab that comes where HQ's was keeps its own width, since no × was under the pointer there", async () => {

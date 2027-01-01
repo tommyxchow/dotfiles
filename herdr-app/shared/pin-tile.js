@@ -1,5 +1,5 @@
-// What stands for a pinned doc where there's no room for its name (page-bar.js): a bit of its own photo, or else the first letter of its name on
-// a quiet ground, since every doc has the same icon.
+// What stands for a page you can be on where there's no room for its name (page-bar.js, tab.js): on a quiet ground the picture of a session or of
+// Today, or the first letter of a doc, since those all have the same icon. One with a photo of its own has a bit of that.
 
 import { div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -30,9 +30,13 @@ export function pinLetters(names) {
   });
 }
 
-// `photo` is { path, width, height }. `grounds` are the colors under it, the lowest first: Herdr cuts a picture off along straight lines, so
+// `photo` is { path, width, height }, and `picture` an icon as it's drawn. `grounds` are the colors under it, the lowest first: Herdr cuts a picture off along straight lines, so
 // they're drawn again over its corners.
-export function pinTile(t, { photo = null, letters = "" }, { grounds = [t.background], ink = t.muted } = {}) {
+export function pinTile(
+  t,
+  { photo = null, letters = "", picture = null },
+  { grounds = [t.background], ink = t.muted } = {},
+) {
   const corner = nested(lookOf(t).corner, (ROW - PIN_TILE) / 2);
   const box = () => h_flex().relative().size(PIN_TILE).flex_none().items_center().justify_center();
   if (!photo)
@@ -43,7 +47,7 @@ export function pinTile(t, { photo = null, letters = "" }, { grounds = [t.backgr
       .text_size(typeSize.small)
       .line_height(SMALL_TALL)
       .map(textStyle.label)
-      .child(letters);
+      .child(picture ?? letters);
   const scale = PIN_TILE / Math.min(photo.width, photo.height),
     [wide, high] = [photo.width * scale, photo.height * scale];
   return box()

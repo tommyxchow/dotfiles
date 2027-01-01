@@ -1919,7 +1919,7 @@ test("a second tab of one page closes once it's out of sight", async () => {
     page = (tab, more) => ({ pane: `p-${tab}`, tab, mod: "tc-docs", ...more });
   // Fresh ids each time, since each tab is asked to close once.
   let n = 0;
-  const closed = async (shows, { front = 0, names = [], extra = [], shared = {} } = {}) => {
+  const closed = async (shows, { front = 0, names = [], extra = [], pinned = [], shared = {} } = {}) => {
     const ids = shows.map((_, i) => `twin${n}-${i}`);
     n++;
     await open(DOCS, {
@@ -1935,7 +1935,11 @@ test("a second tab of one page closes once it's out of sight", async () => {
           })),
         },
       ],
-      shared: { "tc.docs.shows": Object.fromEntries(ids.map((id, i) => [id, shows[i]])), ...shared },
+      shared: {
+        "tc.docs.shows": Object.fromEntries(ids.map((id, i) => [id, shows[i]])),
+        "tc.tabs.pins": { ids: pinned.map((i) => ids[i]) },
+        ...shared,
+      },
     });
     tidyTwins();
     tidyTwins();
@@ -1944,6 +1948,8 @@ test("a second tab of one page closes once it's out of sight", async () => {
   assert.deepEqual(await closed(["home", "docs", "home"], { front: 2 }), [0], "the one on screen stays");
   assert.deepEqual(await closed(["docs", "agents", "agents"]), [2], "or the first, with none of them on screen");
   assert.deepEqual(await closed(["home", "agents", "docs"]), []);
+  assert.deepEqual(await closed(["home", "docs", "home"], { front: 2, pinned: [0] }), [], "a pinned one stays");
+  assert.deepEqual(await closed(["docs", "agents", "agents"], { pinned: [2] }), [1], "and is the one kept");
   assert.deepEqual(await closed(["docs", "docs", "activity", "activity"]), [1, 3]);
   assert.deepEqual(
     await closed(["home", "home"], { names: [undefined, "My morning"] }),
@@ -3053,7 +3059,7 @@ test("Back and Forward go through the docs and the list you had open, like a bro
   assert.equal(docs.active, report);
   const ahead = () => find(draw(), "forward") !== null;
   assert.equal(ahead(), false, "gone with nothing ahead");
-  assert.ok(find(draw(), "forward-place"), "with its place kept");
+  assert.equal(style(find(draw(), "forward-place"), "w"), 0, "and no hole is left beside Back");
 
   press("back");
   docs.show(null, cx);
@@ -5950,6 +5956,36 @@ const bar = async (docs, room = 1500) => {
   return r;
 };
 
+test("Forward never moves anything under the pointer: it opens at once under Back, and else once the pointer is off the row", async () => {
+  const r = await bar([{ key: "a", on: true }, { key: "b" }]),
+    draw = (forward) =>
+      r.row.draw(
+        r.row.motion.on(theme(), r.cx),
+        { pane: "p", tab: "t" },
+        { page: "docs", back: true, forward, docs: [{ key: "a", name: "a", on: true }], tools: null },
+        r.cx,
+      ),
+    wide = (forward) => {
+      const el = draw(forward),
+        [place, rest] = ["forward-place", "forward-rest"].map((id) => style(find(el, id), "w"));
+      assert.equal(place + rest, 30, "the tabs have the same room either way");
+      return place;
+    },
+    over = (inside, forward) => find(draw(forward), "page-bar").handlers.on_hover(inside, r.cx);
+  assert.equal(wide(false), 0);
+  assert.equal(wide(true), 30);
+  over(true, true);
+  assert.equal(wide(false), 30, "what was pressed stays under the pointer");
+  over(false, false);
+  assert.equal(wide(false), 0);
+  over(true, false);
+  assert.equal(wide(true), 0);
+  assert.equal(find(draw(true), "forward"), null, "no button where nothing shows");
+  r.row.motion.hovering("back")(true, r.cx);
+  assert.equal(wide(true), 30);
+  assert.ok(find(draw(true), "forward"));
+});
+
 test("a doc's tab is as wide as its name and what's at its end, so a short one's pin is right after its word", async () => {
   const long = "Verify customer emails before the first checkout of the day and after returns",
     r = await bar([{ key: "Today", kept: true, on: true }, { key: "FAQ" }, { key: "Checkout totals" }, { key: long }]),
@@ -6342,16 +6378,6 @@ test("a small pinned doc can't be dropped where it would go behind the count, an
   r.move(-900);
   r.drop();
   assert.equal(r.pressed.at(-1), "place=p6//p2");
-  // Nor by its menu.
-  const menu = await dragged(pinnedDocs(6, { p6: { on: true } }));
-  menu.draw();
-  assert.deepEqual(
-    [menu.row.sidesOf("p2"), menu.row.sidesOf("p3")],
-    [
-      ["p1", "p4"],
-      ["p2", null],
-    ],
-  );
 });
 
 test("closing the last tab beside pinned docs under the pointer leaves no button for what doesn't fit", async () => {
@@ -6391,9 +6417,9 @@ test("a name that waits for its doc is forgotten once the row has no tabs", asyn
     ["p1", "p2", "a"].map((key) => ({ key, name: key, path: key, title: key, on: key === on, kept: key !== "a" }));
   draw("docs", docs("a"));
   draw("docs", docs("p1"));
-  assert.ok(r.row.lateAt);
+  assert.ok(r.row.pins.lateAt);
   draw("home", []);
-  assert.equal(r.row.lateAt, null);
+  assert.equal(r.row.pins.lateAt, null);
 });
 
 test("a small pinned doc has the dot of what needs you or is new, on its corner and by the count it's behind", async () => {

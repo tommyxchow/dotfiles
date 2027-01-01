@@ -188,7 +188,7 @@ import { PALETTE, markFill } from "./shared/space-colors.js";
 import { statusColor } from "./shared/status.js";
 import { STATUS_PX, namedSteps, rowEnd, statusWords, stepLine } from "./shared/steps-view.js";
 import { TabAsks } from "./shared/tab-asks.js";
-import { markedPicture, picture, tabMark } from "./shared/tab.js";
+import { markedPicture, picture, pinnedPicture, tabMark } from "./shared/tab.js";
 import { thumbSize, thumbnail } from "./shared/thumbs.js";
 import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
@@ -1476,6 +1476,13 @@ const ROWS = {
           .h(20)
           .items_center()
           .child(markedPicture(t, { ...CLAUDE, state }, t.muted, t.background, true)),
+      ]),
+      ...["blocked", "working", "waiting", "done", null].map((state) => [
+        `HQ, pinned, ${state === "blocked" ? "needs you" : (state ?? "idle")}`,
+        h_flex()
+          .h(ROW)
+          .items_center()
+          .child(pinnedPicture(t, { name: "HQ", animal: "dragon", state }, t.muted, t.background, { still: true })),
       ]),
       [
         "In the list of tabs, 3 docs",

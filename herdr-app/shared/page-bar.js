@@ -9,7 +9,7 @@ import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, isTwice, shortButton, toggleButton } from "./buttons.js";
 import { changeKey, onHeading } from "./changed.js";
-import { NEW, cornerDot, ringedDot, unreadDot } from "./news-dot.js";
+import { NEW, ringedDot, unreadDot } from "./news-dot.js";
 import { dragCursor } from "./drag-cursor.js";
 import { PLACES, closeHalf, onHalf, usual, whyNot } from "./open-page.js";
 import { TODAY } from "./docs-page.js";
@@ -47,8 +47,9 @@ import { at } from "./shapes.js";
 import { PRESSED_AT, SEARCH } from "./search.js";
 import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
-import { SLIDE, TabDrag, reordered } from "./tab-drag.js";
-import { TabNames, isCut, namePx, tabName } from "./tab-name.js";
+import { SEAM, SmallPins, TILED } from "./small-pins.js";
+import { SLIDE, TabDrag } from "./tab-drag.js";
+import { isCut, namePx, tabName } from "./tab-name.js";
 import { CROSS_ROOM, besideCross, besideName } from "./tab-cross.js";
 import { NARROW, TAB_MOST, TabStrip, inSteps } from "./tab-strip.js";
 import { BAR_ROOM } from "./scroll-bar.js";
@@ -88,9 +89,10 @@ const SIDE = 10,
 // The pinned docs are small ones right after Today, each a tile (pin-tile.js) with TILED clear around it, and only the open one has its name too.
 // From one more than FEW and its count on, the rest are behind that count, which is as wide as one of them.
 const FEW = 3,
-  TILED = (ROW - PIN_TILE) / 2,
-  NAMED = TILED + PIN_TILE + BESIDE_NAME, // Where the open one's name starts.
-  SEAM = "pins|docs"; // What's between them and the other tabs, among the places a tab can be dragged to.
+  NAMED = TILED + PIN_TILE + BESIDE_NAME; // Where the open one's name starts.
+// Where a dot on a tile has its middle.
+/** @type {[number, number]} */
+const TILE_CORNER = [TILED + PIN_TILE - 1, ROW / 2 - NEW];
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -142,8 +144,6 @@ const ALL = "All",
   PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: the menu is after it.
 const HALF = TOOL + APART; // The × of a half.
-/** @type {Transition} */
-const NUDGE = { duration: 60, easing: "ease-out" };
 const PAGES_WIDE = 168, // The menu of pages,
   CLOSED_WIDE = 320; // and with the docs you closed under them: about 40 letters of a title, how much is left, and when it closed.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
@@ -211,13 +211,8 @@ export class PageBar {
     this.list = new Menu("tab-list", cx);
     this.pile = new Menu("pile", cx);
     this.pinList = new Menu("pin-list", cx);
-    this.pinNames = new TabNames();
-    this.named = new Set(); // The pinned docs that have their name in the row,
-    this.pinKeys = null; // all of them as last drawn,
-    this.tucks = false; // whether some are behind their count,
-    this.pinTakes = new Map(); // how much each took,
-    this.lateAt = null; // and since when one waits for its own.
     this.strip = new TabStrip(cx);
+    this.pins = new SmallPins(this.strip, FEW);
     this.asks = new TabAsks(cx);
     this.asks.back = () => this.press("keys");
     this.drag = new TabDrag(this.strip, {
@@ -256,7 +251,6 @@ export class PageBar {
     this.middle = null; // The tab the middle button went down on.
     this.pressedPin = null; // The pin just pressed, as { key, off, inside, movedAt }, until the pointer has been off it for a moment.
     this.lastPin = this.pinDown = null; // The one the last press was on, by its doc, and the one this press is on.
-    this.nudged = null; // The pinned tab whose pin is on its way to one side, as { key, px }.
     this.openedAt = null; // When the menu of pages opened, while it's open.
     this.width = 0;
     this.room = 0;
@@ -279,7 +273,7 @@ export class PageBar {
     this.watching ??= cx.timer.every(200, (cx) => {
       this.settlePin(cx);
       this.drag.look(LATE_MS, cx);
-      if (this.lateAt && Date.now() - this.lateAt > LATE_MS) cx.notify(); // Its timer is lost.
+      this.pins.look(cx);
       for (const one of [this.pages, this.projects, this.pageMenu, this.list, this.pile, this.pinList, this.asks])
         one.closeIfLeft(cx);
     });
@@ -298,7 +292,7 @@ export class PageBar {
       tabs = open.length > 0 && !(doc && width < BARE + (today ? TOOL : 0)),
       hasTabs = tabs || today;
     if (!tabs) {
-      this.pinKeys = this.lateAt = null;
+      this.pins.none();
       this.asks.only([]);
       this.strip.gone();
     }
@@ -326,19 +320,22 @@ export class PageBar {
         tabs: hasTabs,
         tools:
           page.id === "docs"
-            ? (today ? TOOL : 0) + Math.max(projectPx, TOOL + pilePx(1, true, width, half))
+            ? (today ? TOOL + PINS_APART : 0) + Math.max(projectPx, TOOL + pilePx(1, true, width, half))
             : page.id === "home"
               ? projectPx + TOOL
               : projectPx,
       });
     const start = [
-        tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }),
-        ...(fits.forward ? [this.forward(t, forward)] : []),
+        h_flex()
+          .flex_none()
+          .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
+          .children(fits.forward ? [this.forward(t, forward)] : []),
         ...(fits.home
           ? [iconButton("go-home", pageOf("home").icon, true, t, () => this.press("page=home"), "Home")]
           : []),
         this.name(t, page, Boolean(doc), !fits.word, front, bar),
-        ...(today ? [this.todayTab(t, today)] : []),
+        // As far from a tab as the pinned ones are, and beside one of those like one of them.
+        ...(today ? [this.todayTab(t, today).when(!open[0]?.kept, (e) => e.mr(PINS_APART))] : []),
         ...(hasProjects && !hasTabs ? [this.project(t)] : []),
       ],
       ends = h_flex()
@@ -374,6 +371,8 @@ export class PageBar {
       row
         .children(start)
         .child(tabs ? this.docs(t, open, cx) : div().flex_1())
+        // What Forward isn't using, so the tabs are as wide with it as without.
+        .children(tabs && fits.forward ? [this.slides(div().id("forward-rest"), !this.isAhead).ml(-2)] : [])
         .children(page.id === "home" ? [this.finds(t, width)] : [])
         .child(ends);
     // An even line height, or the words sit a pixel above their icons.
@@ -388,6 +387,10 @@ export class PageBar {
         .items_center()
         .line_height(LINE_TALL)
         .bg(t.background)
+        .on_hover((inside, cx) => {
+          this.isIn = inside;
+          cx.notify();
+        })
         .on_size_change((size, cx) => {
           this.width = size.width / (settings().zoom ?? 1);
           cx.notify();
@@ -594,20 +597,32 @@ export class PageBar {
     return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
   }
 
-  // Only while there's something ahead. Its place is kept, so nothing moves as it comes.
+  // Only while there's something ahead, and with no hole beside Back while there isn't. What's after it makes room, which never happens under
+  // the pointer: it opens at once under a press on Back, which is before it, and otherwise waits until the pointer is off the row.
   forward(t, ahead) {
     const arrow = `${OWN}/arrow-right.svg`;
-    return div()
-      .id("forward-place")
-      .size(ROW)
-      .flex_none()
-      .opacity(ahead ? 1 : 0)
-      .transition("opacity", isStill() ? HELD : COMES)
+    if (this.isAhead === undefined || !this.isIn || (ahead && this.motion.has("back"))) this.isAhead = ahead;
+    return this.slides(div().id("forward-place"), this.isAhead)
+      .opacity(ahead && this.isAhead ? 1 : 0)
       .child(
-        ahead
-          ? iconButton("forward", arrow, true, t, () => this.press("forward"), "Forward")
-          : h_flex().size(ROW).justify_center().child(svg(arrow).size(ICON).text_color(t.muted)), // What fades.
+        div()
+          .ml(2)
+          .child(
+            ahead && this.isAhead
+              ? iconButton("forward", arrow, true, t, () => this.press("forward"), "Forward")
+              : h_flex().size(ROW).justify_center().child(svg(arrow).size(ICON).text_color(t.muted)), // What fades.
+          ),
       );
+  }
+  // As wide as Forward with its gap, or not there.
+  slides(el, isOpen) {
+    return el
+      .w(isOpen ? ROW + 2 : 0)
+      .h(ROW)
+      .flex_none()
+      .overflow_hidden()
+      .transition("width", isStill() ? HELD : SLIDE)
+      .transition("opacity", isStill() ? HELD : COMES);
   }
 
   // Which page it is, and beside it the menu that goes to the others. A press on the name goes to that page's own front, and `front` says in a few
@@ -617,7 +632,7 @@ export class PageBar {
     const closed = page.id === "docs" ? gone : [],
       wide = 2 * NAME_PAD + (short ? ICON : Math.ceil(textPx(page.name, TEXT))),
       others = closed.length ? "Other pages, and docs you closed" : "Go to another page",
-      { key, corner, line } = lookOf(t);
+      { corner, line } = lookOf(t);
     /** @type {MenuRow[]} */
     const rows = PAGES.map(({ id, name, icon }) => ({
       id: `page-${id}`,
@@ -696,7 +711,6 @@ export class PageBar {
       .mx(APART - 2)
       .items_center()
       .rounded(corner)
-      .bg(key)
       .child(name)
       .child(div().w(1).h(14).flex_none().bg(line))
       .child(menu)
@@ -713,11 +727,14 @@ export class PageBar {
       this.phase = phase;
       this.otherSide = !this.otherSide;
     }
-    const now = `${OWN}/today-${this.phase}.svg`,
+    const ink = on || this.motion.has(id) ? t.foreground : t.muted,
+      now = `${OWN}/today-${this.phase}.svg`,
       was = this.lastPhase ? `${OWN}/today-${this.lastPhase}.svg` : now,
-      icon = swap(t, "today-icon", this.otherSide, this.otherSide ? was : now, this.otherSide ? now : was);
+      picture = swap(t, "today-icon", this.otherSide, this.otherSide ? was : now, this.otherSide ? now : was),
+      // On a tile as the pinned docs beside it are, since it's a page to be on as they are, and the arrows and the house are not.
+      icon = pinTile(t, { picture }, { ink });
     return toggleButton(id, icon, on, "Today", t, () => this.press(`open=${TODAY}`)).when(news, (e) =>
-      e.child(cornerDot(t, ROW / 2, ROW / 2, { ground: on ? t.selected : t.background }).id("today-news")),
+      e.child(ringedDot(t, ...TILE_CORNER, { ground: on ? t.selected : t.background }).id("today-news")),
     );
   }
 
@@ -726,7 +743,7 @@ export class PageBar {
   // the others in its list.
   docs(t, given, cx) {
     this.strip.labels.inFont(t);
-    this.pinNames.inFont(t);
+    this.pins.names.inFont(t);
     const { strip, asks, drag } = this,
       all = this.arrange(given),
       names = all.map((doc) => doc.name),
@@ -736,7 +753,7 @@ export class PageBar {
     // last and never closes the doc.
     const held = (doc) => doc.kept || this.pressedPin?.key === doc.key,
       tail = (doc) => (doc.unsent ? MARKED : 0) + (doc.asks ? MARKED : 0) + (held(doc) ? PINNED : 0),
-      labels = (doc) => (this.pinNames.sizes.has(doc.key) || pinning.has(doc) ? this.pinNames : strip.labels),
+      labels = (doc) => (this.pins.names.sizes.has(doc.key) || pinning.has(doc) ? this.pins.names : strip.labels),
       // A pinned one has no ×, and the mark of unsent comments stays beside it.
       wants = (doc) => {
         const size = labels(doc).size(doc.key, doc.name);
@@ -768,7 +785,7 @@ export class PageBar {
       cx,
     );
     // One that shrinks is let go of only once the pointer is off the row, or what was just pressed would move out from under it.
-    if (this.regroups || pins.some((doc) => this.named.has(doc.key) && !doc.on)) strip.waits = true;
+    if (this.regroups || pins.some((doc) => this.pins.named.has(doc.key) && !doc.on)) strip.waits = true;
     const { fits } = strip,
       alone = all.length === 1 && !pins.length && !strip.last.closed, // The last one keeps its tab until the pointer has left, so its × is still under it.
       solo = !fits && at >= 0 && strip.seen < 2 * (NARROW + GAP),
@@ -795,7 +812,7 @@ export class PageBar {
             : strip.wide(doc.key);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
-      if (command === "close" && doc.kept) return this.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
+      if (command === "close" && doc.kept) return this.pins.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
       asks.close(cx);
       this.press(`${command}=${doc.key}`);
       if (command === "close") {
@@ -811,7 +828,7 @@ export class PageBar {
     const tabOf = (doc, i, lifted = false) => {
       const id = `tab-${doc.key}`,
         pinned = pinning.has(doc),
-        small = pinned && !this.named.has(doc.key), // Its tile alone.
+        small = pinned && !this.pins.named.has(doc.key), // Its tile alone.
         shows = pinned || solo || fits || strip.shows(i),
         titled = title && !pinned,
         listed = lists(doc) && shows,
@@ -894,13 +911,12 @@ export class PageBar {
           cx.stop_propagation();
           asks.close(cx);
           strip.covered(this.motion, cx);
-          const sides = this.sidesOf(doc.key);
           openMenu(
             e.position,
-            { width: 170, height: menuTall(2 + sides.filter((one) => one !== null).length) },
+            { width: 170, height: menuTall(2) },
             {
               tab: "doc",
-              target: { key: doc.key, pinned: Boolean(doc.kept), pane: this.pane, back: sides[0], on: sides[1] },
+              target: { key: doc.key, pinned: Boolean(doc.kept), pane: this.pane },
             },
           );
         })
@@ -921,10 +937,7 @@ export class PageBar {
                         : []
                       : [lookOf(t).tab.rest]),
               ],
-            })
-              .relative()
-              .left(small && this.nudged?.key === doc.key ? this.nudged.px : 0)
-              .transition("left", NUDGE),
+            }).map((e) => (small ? this.pins.nudges(doc.key, e) : e.relative())),
           ),
         )
         // On its corner, as on any picture. The open one's dot is the arrow of its list.
@@ -1012,7 +1025,7 @@ export class PageBar {
       return drag
         .slot(doc.key)
         .map((el) => labels(doc).measure(el, doc.key, doc.name, textStyle.label))
-        .when(pinned, (e) => e.w(wide(doc) + GAP).transition("width", isStill() ? HELD : SLIDE))
+        .when(pinned, (e) => this.pins.sized(e, wide(doc) + GAP))
         .when(!title && !pinned, (e) => strip.sized(e, wide(doc) + GAP))
         .child(
           div()
@@ -1068,14 +1081,7 @@ export class PageBar {
               .relative()
               .flex_none()
               .children([
-                ...pins.map((doc) =>
-                  hidden.includes(doc)
-                    ? drag
-                        .slot(doc.key)
-                        .w(0)
-                        .transition("width", isStill() ? HELD : SLIDE)
-                    : placed(doc),
-                ),
+                ...pins.map((doc) => (hidden.includes(doc) ? this.pins.sized(drag.slot(doc.key), 0) : placed(doc))),
                 ...lifted(pins),
               ])
               .when(hidden.length > 0, (e) =>
@@ -1127,67 +1133,30 @@ export class PageBar {
   // The pinned docs that stand small before the tabs, how much each takes with its gap, what's after them, and those behind their count. None
   // does where that leaves the other tabs too little: then they're tabs like the rest, in one row or one list.
   pinsIn(all, room, held, wants, cx) {
-    const none = { pins: [], takes: [], seam: 0, hidden: [] },
-      // One you let go of goes to the others once the pointer is off the row, and one pinned elsewhere meanwhile comes to these then.
-      stays = (doc) => held(doc) || (this.holds && this.pinTakes.has(doc.key)),
+    // One you let go of goes to the others once the pointer is off the row, and one pinned elsewhere meanwhile comes to these then.
+    const stays = (doc) => held(doc) || (this.holds && this.pins.takes.has(doc.key)),
       ends = all.findIndex((doc) => !stays(doc)),
       pins = ends < 0 ? all : all.slice(0, ends),
-      others = all.slice(pins.length),
-      opens = new Set(
-        pins.filter((doc) => doc.on || (this.strip.over && this.named.has(doc.key))).map((doc) => doc.key),
-      ),
-      named = this.isLate(pins, opens, cx) ? new Set([...this.named].filter((key) => opens.has(key))) : opens;
-    this.named = new Set();
-    if (!pins.length) this.pinTakes = new Map();
-    for (const key of this.pinNames.sizes.keys())
-      if (!pins.some((doc) => doc.key === key)) this.pinNames.sizes.delete(key);
-    if (!pins.length) return none;
-    const hidden = pins.length > FEW + 1 ? pins.filter((doc, i) => i >= FEW && !named.has(doc.key)) : [],
-      small = (doc) => (hidden.includes(doc) ? 0 : inSteps(ROW + (doc.unsent ? MARKED : 0) + GAP)),
-      seam = (hidden.length ? morePx(hidden.length, hidden.some(isLit)) + GAP : 0) + (others.length ? PINS_APART : 0),
-      sum = (list) => list.reduce((some, one) => some + one, 0),
-      least = Math.min(sum(others.map((doc) => wants(doc) + GAP)), 2 * (NARROW + GAP) + ROW),
-      left = room - seam - least - sum(pins.map((doc) => (named.has(doc.key) ? 0 : small(doc)))),
-      each = left / Math.max(1, named.size);
-    if (each < (named.size ? NARROW : 0)) {
-      this.pinKeys = null; // Nothing to glide from.
-      this.pinTakes = new Map();
-      return none;
-    }
-    const had = this.strip.over ? this.pinTakes : new Map(); // Nor does one get narrower under the pointer.
-    const takes = pins.map((doc) => {
-      if (!named.has(doc.key)) return small(doc);
-      const its = Math.max(inSteps(wants(doc) - SIDE + NAMED + GAP), had.get(doc.key) ?? 0);
-      return Math.min(its, inSteps(Math.min(TAB_MOST, each) - GAP));
-    });
-    this.named = named;
-    this.tucks = hidden.length > 0;
-    this.pinTakes = new Map(pins.map((doc, i) => [doc.key, takes[i]]));
-    return { pins, takes, seam, hidden };
-  }
-  // The doc that opens is drawn at the same moment, which holds the window up for longer than the glide takes. So the names wait for that draw,
-  // and come at once where nothing glides: in a first draw, with a tab just pinned, or with less motion.
-  isLate(pins, opens, cx) {
-    const now = pins.map((doc) => doc.key),
-      had = this.pinKeys;
-    this.pinKeys = now;
-    const comes = [...opens].filter((key) => !this.named.has(key));
-    if (!comes.length || isStill() || !had?.length || comes.some((key) => !had.includes(key))) {
-      this.lateAt = null;
-      return false;
-    }
-    if (this.lateAt && Date.now() - this.lateAt >= NEXT) {
-      this.lateAt = null;
-      return false;
-    }
-    this.lateAt ??= Date.now();
-    cx.timer.after(NEXT, (cx) => cx.notify());
-    return true;
+      isHidden = (hidden) => pins.filter((doc) => hidden.some(({ key }) => key === doc.key)),
+      shared = this.pins.share(
+        pins.map((doc) => ({
+          key: doc.key,
+          on: doc.on,
+          more: doc.unsent ? MARKED : 0,
+          want: wants(doc) - SIDE + NAMED + GAP,
+        })),
+        all.slice(pins.length).map((doc) => wants(doc) + GAP),
+        room,
+        { gap: GAP, countPx: (hidden) => morePx(hidden.length, isHidden(hidden).some(isLit)) + GAP },
+        cx,
+      );
+    return shared
+      ? { ...shared, pins, hidden: pins.filter((doc) => shared.hidden.includes(doc.key)) }
+      : { pins: [], takes: [], seam: 0, hidden: [] };
   }
   // The dot on a small one: red for what needs you, and blue for what's new since you read it.
   pinDot(t, doc) {
-    // On the tile's corner, and as high as the one on Today beside it.
-    return ringedDot(t, TILED + PIN_TILE - 1, ROW / 2 - NEW, doc.asks ? { color: stateColor(t, "blocked") } : {});
+    return ringedDot(t, ...TILE_CORNER, doc.asks ? { color: stateColor(t, "blocked") } : {});
   }
   pinSays({ title, news, unsent }) {
     const under = [news && "New since you read it", unsent > 0 && `${count(unsent, "comment")} not sent`].filter(
@@ -1260,22 +1229,8 @@ export class PageBar {
 
   // Whether a pinned one would go behind the count past the first few.
   mayTuck(key) {
-    return this.tucks && this.pinned.has(key) && !this.named.has(key);
+    return this.pins.tucks && this.pinned.has(key) && !this.pins.named.has(key);
   }
-  // Which doc it would stand before one place earlier and one later, for its menu: "" at the end, and null where it can't go.
-  sidesOf(key) {
-    const at = this.stood.indexOf(key),
-      [first, last] = this.spanOf(key);
-    const next = (place) => {
-      const then = reordered(this.stood, key, place);
-      return then.slice(place + 1).find((one) => this.pinned.has(one) === this.pinned.has(key)) ?? "";
-    };
-    return [
-      at > first ? next(at - 1) : null,
-      at >= 0 && at < last && !(this.mayTuck(key) && at >= FEW - 1) ? next(at + 1) : null,
-    ];
-  }
-
   // A slip off it and back in under PIN_SLIP looks is no leaving. Nor is it one while the pointer holds still: Herdr doesn't say it's on
   // what came under it as the tab before closed.
   settlePin(cx) {
@@ -1287,15 +1242,6 @@ export class PageBar {
     if (pressed.off <= PIN_SLIP) return;
     this.pressedPin = null;
     cx.notify();
-  }
-
-  // A pinned tab stays until it's unpinned, and its pin says so to a press that would have closed it: a step to one side, one to the other, and back.
-  nudge(key, cx, /** @type {number[]} */ [px, ...then] = [-2, 2, 0]) {
-    if (isStill()) return;
-    this.nudged = px ? { key, px } : null;
-    this.strip.pressed();
-    cx.notify();
-    if (then.length) cx.timer.after(NUDGE.duration, (cx) => this.nudge(key, cx, then));
   }
 
   // The pin of a pinned tab, which lets go of it, and pins it again until the pointer has left. What pins one is its menu.
@@ -1314,12 +1260,7 @@ export class PageBar {
         .child(svg(kept ? held : free).size(12));
     return (
       lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, 4) })
-        .when(Boolean(kept), (e) =>
-          e
-            .relative()
-            .left(this.nudged?.key === key ? this.nudged.px : 0)
-            .transition("left", NUDGE),
-        )
+        .when(Boolean(kept), (e) => this.pins.nudges(key, e))
         .size(20)
         .flex_none()
         .items_center()

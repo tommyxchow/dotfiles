@@ -1175,6 +1175,10 @@ const TOP = {
     part("Tabs", [
       tabs("A normal week", 1040, wide(1040)),
       tabs("Few", 700, { set: "few", ...wide(700) }),
+      tabs("Two more pinned, on one of them", 1040, () => {
+        const world = wide(1040);
+        return { ...world, shared: { "tc.tabs.pins": { ids: ["t-docs", "t-nav"] } } };
+      }),
       tabs("Far more than fit", 700, { set: "heavy", ...wide(700) }),
       tabs("Something failed", 1040, { set: "few", ...wide(1040) }, told(FAILED)),
       tabs("Some news", 1040, { set: "few", ...wide(1040) }, told({ title: "Saved", body: "", level: "success" })),

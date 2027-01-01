@@ -528,6 +528,8 @@ const UNFILMED = {
   ],
   "it's in the row over a page, a view of its own that the probe doesn't see": [
     'shared/page-bar.js transition "width"',
+    'shared/small-pins.js transition "width"',
+    'shared/small-pins.js transition "left"',
   ],
   "it follows a drag, which has no two ends to press": [
     "shared/beside.js transition one",
@@ -545,7 +547,6 @@ const UNFILMED = {
   "it changes with the width of its pane or as a page loads, and not with a press": [
     'shared/float-bar.js transition "left"',
     'shared/float-bar.js transition "width"',
-    'shared/page-bar.js transition "left"',
     "shared/page-buttons.js transition side",
     'shared/skeleton.js transition "width"',
     'shared/skeleton.js transition "height"',

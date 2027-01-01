@@ -261,7 +261,7 @@ test("a tab isn't offered beside itself, nor on another computer, and a page not
   assert.deepEqual(besideRows("work"), []);
   const away = open({ space: { machine: "attic" }, panes: [{ pane: "p-2", tab: "work", terminal: "t-2" }] });
   assert.equal(away.took(), false);
-  assert.deepEqual(labels(tabRows({ id: "linux" })), ["Rename", "Move left", "Close tab"]);
+  assert.deepEqual(labels(tabRows({ id: "linux" })), ["Pin", "Rename", "Close tab"]);
   assert.ok(!labels(paneRows({ pane: "p-2", terminal: "t-2" })).includes("Move to its own tab"));
 
   // Pulled far down all the same, it says why, and goes nowhere.

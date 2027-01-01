@@ -162,33 +162,48 @@ test("an open doc's tab has a menu that pins or unpins it and closes it", async 
   assert.deepEqual(pinned.ran(), [], "a pinned one stays until it's unpinned");
 });
 
-// Each is what a drag does, for whoever can't drag.
-test("tabs, open docs and spaces move by their menus, only where there's a place to go", async () => {
-  const tabs = ["t1", "t2", "t3"].map((id) => ({ id })),
-    state = { spaces: ["s1", "s2", "s3"].map((id) => ({ id, tabs: id === "s1" ? tabs : [] })) };
-  const middle = await open({ tab: "tab", target: { id: "t2" } }, state);
-  assert.deepEqual(middle.names(), ["Rename", "Move left", "Move right", "Close tab"]);
-  middle.click("menu-tab-on");
-  assert.deepEqual(middle.ran(), [["tab.move", { id: "t2", by: 1 }]]);
-  assert.deepEqual((await open({ tab: "tab", target: { id: "t3" } }, state)).names(), [
-    "Rename",
-    "Move left",
-    "Close tab",
-  ]);
-  // A doc goes before another, or to the row's end.
-  const doc = await open({ tab: "doc", target: { key: "b", pane: "p1", back: "a", on: "" } });
-  assert.deepEqual(doc.names(), ["Pin", "Move left", "Move right", "Close tab"]);
-  doc.click("menu-doc-on");
-  assert.deepEqual(doc.ran(), [["tc-docs.to=p1 press=place=b//", undefined]]);
+test("a space moves by its menu, only where there's a place to go", async () => {
+  const state = { spaces: ["s1", "s2", "s3"].map((id) => ({ id, tabs: [] })) };
   const space = await open({ tab: "space", target: { id: "s2", git: null, back: "s1", on: null } }, state);
   assert.deepEqual(space.names(), ["Rename", "Move up", "Color", "Close space"]);
   space.click("menu-space-back");
   assert.deepEqual(space.ran(), [["space.move", { id: "s2", index: 1 }]]);
 });
 
+test("a tab's menu pins it, and a pinned one closes only once it's unpinned, but for HQ", async () => {
+  const at = { tab: "tab", target: { id: "t1" } },
+    pins = () => host.state.shared["tc.tabs.pins"];
+  const menu = await open(at, { panes: [{ pane: "p1", tab: "t1", terminal: "k1" }] });
+  menu.click("menu-tab-pin");
+  assert.deepEqual(pins().ids, ["t1"]);
+  const pinned = await open(at, { panes: [{ pane: "p1", tab: "t1", terminal: "k1" }], shared: host.state.shared });
+  assert.deepEqual(pinned.names(), ["Unpin", "Rename", "Close tabpinned"]);
+  pinned.click("menu-tab.close-");
+  assert.deepEqual(pinned.ran(), []);
+  pinned.click("menu-tab-pin");
+  assert.deepEqual(pins().ids, []);
+  const over = await open(at, {
+    panes: [{ pane: "p1", tab: "t1", terminal: "k1" }],
+    terminals: [{ address: "k1", state: "exited", labels: {} }],
+  });
+  assert.equal(over.names()[0], "Pinended");
+  over.click("menu-tab-pin");
+  assert.equal(pins()?.ids?.length ?? 0, 0, "there's nothing in it to pin");
+  const hq = await open(at, {
+    panes: [{ pane: "p1", tab: "t1", terminal: "k1" }],
+    terminals: [
+      { address: "k1", state: "live", program: { key: "claude", agent: true }, labels: { "tc.agent": "hq" } },
+    ],
+  });
+  assert.deepEqual(hq.names().slice(0, 2), ["Unpin", "Rename"]);
+  assert.ok(!hq.names().some((name) => name.endsWith("pinned")), "HQ still closes from here");
+  hq.click("menu-tab-pin");
+  assert.equal(pins().hq, false);
+});
+
 test("a tab's menu renames and closes it", async () => {
   const menu = await open({ tab: "tab", target: { id: "t1" } });
-  assert.deepEqual(menu.names(), ["Rename", "Close tab"]);
+  assert.deepEqual(menu.names(), ["Pin", "Rename", "Close tab"]);
 });
 
 test("a space's menu has the worktree rows its checkout calls for", async () => {

@@ -6,7 +6,7 @@
 import { svg } from "gpui-kit";
 import { exec, openOverlay, panes, readTextFile, run, spaces } from "herdr";
 import { focused, setShared, shared, terminals } from "./shared/one-read.js";
-import { apartRow, besideRows, tabSides } from "./shared/beside.js";
+import { apartRow, besideRows } from "./shared/beside.js";
 import { closePane, closeSpace, closeTab, holdsHq, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/open-page.js";
 import { goToSession } from "./shared/doc-session.js";
@@ -27,6 +27,7 @@ import { STARTS, agentCommand } from "./shared/start-agent.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 import { paneName } from "./shared/tab.js";
+import { isOver, isPinned, pinTab, staysOpen } from "./shared/tab-pins.js";
 import { nameOf } from "./shared/titles.js";
 
 const command = (label, icon, name, args, more) => ({
@@ -235,46 +236,41 @@ export const readRows = ({ path }) => [
   },
 ];
 
-// The way to put a thing elsewhere among its like without dragging it: a row for each side it can still go to.
-const moveRows = (what, back, on, names = SIDEWAYS) =>
-  [back, on].flatMap((go, i) =>
-    go ? [{ id: `${what}-${i ? "on" : "back"}`, label: names[i], icon: ARROWS[names[i]], go }] : [],
-  );
-const ARROWS = {
-  "Move left": "mods/tc-docs/arrow-left.svg",
-  "Move right": "mods/tc-docs/arrow-right.svg",
-  "Move up": "mods/tc-docs/arrow-up.svg",
-  "Move down": "mods/tc-docs/arrow-down.svg",
-};
-const SIDEWAYS = ["Move left", "Move right"],
-  UPRIGHT = ["Move up", "Move down"];
+// The pin row of a tab, in either row.
+const pinRow = (id, pinned, go) => ({
+  id,
+  label: pinned ? UNPIN : "Pin",
+  icon: pinned ? "pin-off" : "pin",
+  go,
+});
+// A pinned tab stays until it's unpinned.
+const STAYS = { off: true, hint: "pinned" };
 
 export const tabRows = ({ id }) => {
-  const [back, on] = tabSides(id).map((there, i) => there && (() => run("tab.move", { id, by: i ? 1 : -1 })));
+  const pinned = isPinned(id);
   return [
+    { ...pinRow("tab-pin", pinned, () => pinTab(id, !pinned)), ...(isOver(id) && { off: true, hint: "ended" }) },
     command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
-    ...moveRows("tab", back, on),
     ...besideRows(id),
-    closes("tab", "Close tab", "tab.close", { id }, () => closeTab(id, false, true)),
+    {
+      ...closes("tab", "Close tab", "tab.close", { id }, () => closeTab(id, false, true)),
+      ...(staysOpen(id) && STAYS),
+    },
   ];
 };
 
 // An open doc's tab, in the row over the page in `pane`.
-// `back` and `on` are the docs it would stand before, one place earlier and one later: "" is the row's end, and null no place.
-export const docTabRows = ({ key, pinned, pane, back = null, on = null }) => {
-  const press = (command) => () => run(`tc-docs.to=${pane} press=${command}=${key}`),
-    before = (next) => next !== null && (() => run(`tc-docs.to=${pane} press=place=${key}//${next}`));
+export const docTabRows = ({ key, pinned, pane }) => {
+  const press = (command) => () => run(`tc-docs.to=${pane} press=${command}=${key}`);
   return [
-    { id: "doc-pin", label: pinned ? UNPIN : "Pin", icon: pinned ? "pin-off" : "pin", go: press("pin") },
-    ...moveRows("doc", before(back), before(on)),
-    // A pinned one stays until it's unpinned.
+    pinRow("doc-pin", pinned, press("pin")),
     {
       id: "doc-close",
       label: "Close tab",
       icon: "x",
       line: true,
       go: press("close"),
-      ...(pinned && { off: true, hint: "pinned" }),
+      ...(pinned && STAYS),
     },
   ];
 };
@@ -314,11 +310,12 @@ const branchOf = (id) => {
 // `git` is "main" for a repo's own checkout, "linked" for a worktree, null for neither.
 // `back` and `on` are the spaces next to it that it can trade places with.
 export const spaceRows = ({ id, back = null, on = null }, git, branch = git && branchOf(id)) => {
-  const over = (other) =>
-    other && (() => run("space.move", { id, index: spaces().findIndex((one) => one.id === other) + 1 }));
+  const over = (other) => () => run("space.move", { id, index: spaces().findIndex((one) => one.id === other) + 1 });
   return [
     command("Rename", "square-pen", "space.rename", { id }, { go: () => rename("space", id) }),
-    ...moveRows("space", over(back), over(on), UPRIGHT),
+    // Spaces are in a list, where a drag is a longer way.
+    back && { id: "space-back", label: "Move up", icon: "mods/tc-docs/arrow-up.svg", go: over(back) },
+    on && { id: "space-on", label: "Move down", icon: "mods/tc-docs/arrow-down.svg", go: over(on) },
     branch && copies("Copy branch name", branch),
     git && worktree("New worktree", "new", { space: id }, { width: 440, height: 260 }),
     git && worktree("Open worktree", "open", { space: id }, OPENING),

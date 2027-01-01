@@ -38,6 +38,7 @@ import {
   turnBar,
   usedIn,
 } from "./pages.js";
+import { isPinned } from "./tab-pins.js";
 import { toldKept } from "./tell.js";
 import { helper } from "./where.js";
 
@@ -260,7 +261,7 @@ function ownPage(page) {
 
 // Each page is the same wherever it is, and every Docs has the same docs open, so a space's second one is only a tab to get
 // lost in: a press on Home in the Docs tab makes one. It closes once it's out of sight, never the one on screen, one someone
-// named, or any while an answer goes.
+// named or pinned, or any while an answer goes.
 const stuck = new Set();
 export function tidyTwins() {
   if (pageSending() || loadingTabs()) return;
@@ -269,10 +270,11 @@ export function tidyTwins() {
       const twins = alonePages(space)
           .filter((pane) => pageIn(pane) === page)
           .map(tabOf),
-        keep = twins.find((id) => id === focused()?.tab) ?? twins[0];
+        keep = twins.find((id) => id === focused()?.tab) ?? twins.find(isPinned) ?? twins[0];
       for (const id of twins)
         if (
           id !== keep &&
+          !isPinned(id) &&
           !stuck.has(id) &&
           gave(
             space.tabs.find((tab) => tab.id === id),

@@ -1,15 +1,16 @@
 // What a tab says, in the row of tabs and in the search: its name, its picture and its mark, out of what is open in it. It names an agent and marks how it's
 // doing the way the sidebar's agents list does, so a session is called and drawn the same in both places.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home } from "herdr";
 import { terminals } from "./one-read.js";
 import { toldKept } from "./tell.js";
-import { ICON, typeSize } from "./look.js";
+import { ICON, PIN_TILE, typeSize } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
+import { pinLetters, pinTile } from "./pin-tile.js";
 import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { hasMark, programMark } from "./program-mark.js";
@@ -19,7 +20,7 @@ import { fallbackName, ownTitle } from "./titles.js";
 import { inLine, namesOf, withAnimal } from "./who.js";
 import { agentsNow, isLimited, waitingOnly } from "./waiting.js";
 import { NEW, ringedMark, unreadDot } from "./news-dot.js";
-import { MARKS, YOURS, rowMark, stateColor, stateMark, stateName, urgency, yoursOf } from "./work-states.js";
+import { headColor, MARKS, YOURS, rowMark, stateColor, stateMark, stateName, urgency, yoursOf } from "./work-states.js";
 
 // One of our pages, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
 const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.pane)) : null);
@@ -234,6 +235,21 @@ export function markedPicture(t, face, ink, ground, still = false) {
     .relative()
     .child(pic)
     .child(ringedMark(ICON + 1 - (px - NEW) / 2, -1, px, ground, mark));
+}
+
+// A pinned one's, on its tile, whose corner the mark is on. With its name away (`small`) a dot there also says that docs need you.
+export function pinnedPicture(t, face, ink, ground, { small = false, still = false } = {}) {
+  const state = face.state ?? (small && face.asks ? "blocked" : null),
+    px = state === "blocked" ? NEW : SMALL,
+    mark =
+      state === "blocked"
+        ? unreadDot(t, stateColor(t, state))
+        : state === "done" // Heavier and brighter than on a tab with a name: here the mark is all there is to read.
+          ? svg("mods/tc-side/check-bold.svg").size(SMALL).flex_none().text_color(headColor(t, "done"))
+          : stateMark(t, state, still, SMALL);
+  return pinTile(t, { picture: picture(face, ink), letters: pinLetters([face.name])[0] }, { ink })
+    .relative()
+    .when(Boolean(state), (el) => el.child(ringedMark(PIN_TILE - 1, 1, px, ground, mark)));
 }
 
 // Its picture: its session's animal, its program's own icon, or one of ours in the color of the words beside it.

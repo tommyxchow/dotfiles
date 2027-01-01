@@ -306,6 +306,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Why:** What you come back to now and then needs to be found, not read. **The principle:** give room by how often something is read, and keep its place the same so your hand learns it.
 - **Source:** 12/31, `compact-pins`. Live, and HQ's pick until he says.
 
+### The window's tabs pin too, and HQ is (12/31)
+
+- **Won:** The pinned docs' tile, for the window's own tabs: the session's picture with its mark on the corner, first in the row, and its name only while it's open. HQ starts out pinned. "I probably will have HQ always pinned basically to the left, I feel like that should be an option, and maybe I might want to unpin it for some reason".
+- **Lost:** "Move left" and "Move right" in the right-click menus: "I don't think I will ever use that". A pin to press on the open tab, as a doc has: the tile already says it, and HQ would wear one all day. Pins that are only drawn first: Ctrl and a number would go to another tab than the one you see there.
+- **Why:** HQ is looked at, not read, so its picture and mark are enough. **The principle:** what you look for all day keeps one place, and gives up its words before its place.
+- **Since, tiles are for pages** (12/31): Today's sun got one, "today icon still feels a bit slightly incosstent". A page you can be on has a tile, and Back, Forward and the house don't.
+- **Since, no hole beside Back** (12/31): Forward's place opens when there's something ahead, never under the pointer. Lost: Forward at the far right, which reads as Next, and Forward in the house's place, which is pressed by mistake.
+- **Source:** 12/31, `pinned-tabs`. Live, and HQ's pick until he says.
+
 ### A tab ends where its name does, and the × borrows its end (12/28, 12/29)
 
 - **Won:** The name gets the whole tab at rest, up to 400px, with as much room after it as before the picture: "still dont like how right side of tabs so much empty white space sometimes". How an agent is doing is on its picture's corner. Under the pointer the name gives up enough of its end to stand clear of the ×: "i dont like how hovering the tab the x is so close to the text". A doc alone has the row for its title. “I shouldn't be able to see that fade.” A cut name ends in dots. A name too short to give anything up stays whole.

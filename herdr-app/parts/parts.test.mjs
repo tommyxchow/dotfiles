@@ -112,7 +112,7 @@ const NOT_ALONE = {
   "factsLine, runsLine": "in the cards, a chart's heading and a question's page",
   dragBar: "unseen, under a scroll bar",
   dragCursor: "unseen, over the whole window while something is dragged",
-  pinTile: "in the row over a page, for a pinned doc",
+  pinTile: "in the two rows of tabs, for a pinned one and for Today",
   ringedMark: "in the dot on an icon, and in the mark on a tab's picture",
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
