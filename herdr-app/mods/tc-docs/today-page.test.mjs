@@ -1696,6 +1696,46 @@ test("on a recap the way back to the top has a margin of its own, so it's never 
     assert.equal(bar(), null, "a sliver has no room for it");
   }
 });
+test("Tab stops at all you can press on a recap, Enter does it, and the page comes along", async () => {
+  const wrong = { many: 1, place: "still-open", lines: [line("pay", { kind: "wrong", title: "Paying fails" })] },
+    p = await ranged({ ...RANGED, range: { ...RANGED.range, asked: 2, wrong } }),
+    { docs } = p,
+    front = docs.todayFront,
+    stops = (page) =>
+      findAll(page, (el) => /-stop$/.test(el.elementId ?? "")).map((el) => el.elementId.slice(0, -"-stop".length));
+  const page = p.draw(),
+    all = [...new Set(stops(page))];
+  assert.deepEqual(all.slice(0, 7), [
+    "range-copy",
+    "range-asked",
+    "front-card-0",
+    "range-live",
+    "range-wrong-0",
+    "range-all-decided-0",
+    "range-decided-0-0",
+  ]);
+  const pressed = findAll(page, (el) => el.handlers?.on_click && /^(range|front)-/.test(el.elementId ?? ""));
+  for (const { elementId } of pressed) assert.ok(all.includes(elementId), `${elementId} has one`);
+  const known = [...front.stopsIn.values()].flat();
+  assert.deepEqual(known.toSorted(), all.toSorted(), "the page knows where each is");
+  const gone = [];
+  docs.glide.to = async (_scroll, place) => gone.push(place().tops[0]);
+  p.cx.spawn = (does) => does(p.cx);
+  const key = (id, on, name) => find(page, `${id}-stop`).handlers[on]({ key: name }, p.cx);
+  docs.height = 400;
+  p.draw();
+  key("range-copy", "on_key_up", "tab");
+  assert.deepEqual(gone, [], "it's in view");
+  key("range-open-1-0", "on_key_up", "tab");
+  const i = front.order.findIndex(({ id }) => id === "range-1-open"),
+    at = front.tops()[i];
+  assert.ok(gone[0] - docs.top() <= at && gone[0] - docs.top() + 400 >= at + 44, "all of it is in view then");
+  key("range-all-decided-0", "on_key_down", "enter");
+  assert.equal(docs.arriving.section, "#decided");
+  // A day has none.
+  const day = await openFront();
+  assert.deepEqual(stops(day.draw()), []);
+});
 test("a recap made anew while you're on it is drawn at once", async () => {
   const p = await ranged(),
     was = p.docs.doc(p.its);

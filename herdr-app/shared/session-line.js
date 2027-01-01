@@ -67,7 +67,7 @@ const icon = (t, app) =>
     .flex_none()
     .child(appIcon(app, ICON, t));
 
-export const linked = (t, text, { id, go, tip = "Go to session" }) =>
+export const wordLink = (t, text, { id, go, tip = "Go to session" }) =>
   div()
     .id(id)
     .min_w(0)
@@ -100,12 +100,12 @@ export function named(t, words, who) {
       .flatMap(({ text, app, link }) => [
         ...(hasMark(app) ? [icon(t, app)] : []),
         link
-          ? linked(t, text, link).flex_none().whitespace_nowrap()
+          ? wordLink(t, text, link).flex_none().whitespace_nowrap()
           : (text.length > LONG ? div().min_w(0).truncate() : div().flex_none().whitespace_nowrap()).child(kept(text)),
       ]),
     ...(hasMark(at.app) ? [icon(t, at.app)] : []),
     ...(at.link
-      ? [linked(t, at.text, at.link).truncate(), div().min_w(0).truncate().child(kept(rest))]
+      ? [wordLink(t, at.text, at.link).truncate(), div().min_w(0).truncate().child(kept(rest))]
       : [
           div()
             .min_w(0)
@@ -146,7 +146,7 @@ export function namedLines(t, words, who) {
             .children(hasMark(app) ? [icon(t, app)] : [])
             .children(
               link
-                ? [linked(t, text, link), div().flex_none().child(after)]
+                ? [wordLink(t, text, link), div().flex_none().child(after)]
                 : [
                     div()
                       .min_w(0)
