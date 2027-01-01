@@ -24,7 +24,7 @@ import { firstIcon } from "./shared/ink.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
-import { ICON, ROW, lookOf } from "./shared/look.js";
+import { distance, ICON, ROW, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { here } from "./shared/projects.js";
@@ -130,7 +130,7 @@ export class ReadsRow {
             icon: SECTION_ICONS.reads,
             count: this.docs.length,
           })
-            .mx(8)
+            .mx(distance.side)
             .mb(HEADING_BOTTOM)
             // Closed, which docs they are. In the row a title read as a line of its own beside the others.
             .map(tipOn(t, "section-reads", open ? SAYS : { title: SAYS, under: this.docs.map(({ title }) => title) })),
@@ -145,7 +145,7 @@ export class ReadsRow {
                 .id("reads-list")
                 .w_full()
                 .min_h(0)
-                .px(8)
+                .px(distance.side)
                 .pb(UNDER)
                 .overflow_y_scroll()
                 .track_scroll(this.scroll)
@@ -188,7 +188,15 @@ export class ReadsRow {
       inbox.cards.reset();
       cx.notify();
     };
-    const el = h_flex().id(id).px(8).py(ROW_PAD).gap(6).flex_none().items_start().rounded(lookOf(t).corner).child(lead);
+    const el = h_flex()
+      .id(id)
+      .px(distance.side)
+      .py(ROW_PAD)
+      .gap(distance.icon)
+      .flex_none()
+      .items_start()
+      .rounded(lookOf(t).corner)
+      .child(lead);
     // One box round either, since its height is known by the id of the box that's measured.
     const lay = (el) => inbox.lay(id, div().id(`${id}-row`).flex_none().child(el));
     // As tall as it was, so the other one stays where it is.
@@ -252,7 +260,7 @@ export class ReadsRow {
   }
   length(t, { minutes, pictures }) {
     return h_flex()
-      .gap(4)
+      .gap(distance.near)
       .text_color(lookOf(t).faint)
       .children(pictures ? [svg("mods/tc-docs/image.svg").size(ICON).flex_none()] : [])
       .child(line(`${minutes} min read`));

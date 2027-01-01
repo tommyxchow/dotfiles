@@ -146,6 +146,12 @@ export const MEANT = [
     by: 3.5,
     why: "the selection toolbar holds separate buttons, from Copy on the left to a smaller reaction icon on the right",
   },
+  {
+    kind: "box",
+    id: /^float-.*-in$/,
+    by: 11,
+    why: "a bar of two rows, with plain words in the first and the filled Send in the second, each as far from the edge as its own row is",
+  },
 ];
 // Uneven, and not put right yet. They're still told of, and only don't fail a check, so this list gets shorter and never longer.
 export const LEFT = [

@@ -38,7 +38,7 @@ import { figures, figuresPx, lineCounts, lineCountsPx } from "./shared/figures.j
 import { foldedSays } from "./shared/folded-says.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, ROW, ICON, RAIL_W, lookOf, typeSize, textStyle, FADE } from "./shared/look.js";
+import { distance, TEXT, ROW, ICON, RAIL_W, lookOf, typeSize, textStyle, FADE } from "./shared/look.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights, lightsWords, picked, putOut } from "./shared/motion.js";
@@ -869,7 +869,7 @@ export class SpaceList {
       const stops = machine?.keeps_running_after_logout === false,
         stopsSign = () =>
           shortButton(t, `machine-logout-${m}`, ICON + 8, { color: t.needs, over: t.needs })
-            .mx(-4)
+            .mx(-distance.near)
             .map(
               tipOn(t, `machine-logout-${m}`, {
                 title: "Agents stop when you disconnect",
@@ -891,7 +891,7 @@ export class SpaceList {
         .text_color(t.dim)
         .when(collapsed, (el) =>
           el
-            .mt(4)
+            .mt(distance.near)
             .w(RAIL_W)
             .justify_center()
             .map(
@@ -1059,14 +1059,14 @@ export class SpaceList {
         !collapsed && login
           ? [
               v_flex()
-                .px(8)
-                .pb(6)
-                .gap(3)
+                .px(distance.side)
+                .pb(distance.ends)
+                .gap(distance.near)
                 .flex_none()
                 .child(div().text_color(t.needs_words).child("needs a login: run"))
                 .child(
                   h_flex()
-                    .gap(5)
+                    .gap(distance.near)
                     .items_center()
                     .child(
                       div()
@@ -1133,9 +1133,10 @@ export class SpaceList {
       placePx = (repo ? textPx(repo, TEXT) : 0) + (repo && branch ? FACT_GAP : 0) + (branch ? codeWordsPx(branch) : 0);
     // Under its width thresholds a mark goes; past them, ahead and behind give way and then the
     // line counts, whenever the name would get less than its floor. The badge never goes.
-    // 32: the list's and the row's 8px on each side; then the name's gap, and the 5px between
+    // 32: the list's and the row's 8px on each side; then the name's gap, and the one between
     // the repo and branch and the marks, when they're there.
-    const room = this.width - 32 - lead - (place ? GAP + 5 : GAP) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
+    const room =
+      this.width - 32 - lead - (place ? GAP + distance.near : GAP) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const parts = {
       aheadBehind: [
         g.ahead > 0 && figuresPx(`↑${thousands(g.ahead)}`, TEXT),
@@ -1146,7 +1147,7 @@ export class SpaceList {
     };
     const marksPx = (kept) => {
       const all = kept.flatMap((part) => parts[part]);
-      return all.reduce((sum, px) => sum + px, 0) + 5 * Math.max(0, all.length - 1);
+      return all.reduce((sum, px) => sum + px, 0) + distance.near * Math.max(0, all.length - 1);
     };
     let aheadBehind = this.width >= AHEAD_BEHIND_MIN_PX;
     let lines = this.width >= LINES_MIN_PX && Boolean(b?.added || b?.removed);
@@ -1163,8 +1164,8 @@ export class SpaceList {
     const kin = !branch || placePx <= placeRoom ? repo : "";
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
     // Cut at a slash or a dash, so what's left starts on a whole word: "…/move-saved-cards". It has a little more room than
-    // the parts above were let in by: the name draws narrower than it's measured, and with no marks their 5px is free.
-    const endRoom = placeRoom + (hasMarks ? 0 : 5) + Math.floor(textPx(shown, TEXT) * (1 - DRAWN));
+    // the parts above were let in by: the name draws narrower than it's measured, and with no marks their gap is free.
+    const endRoom = placeRoom + (hasMarks ? 0 : distance.near) + Math.floor(textPx(shown, TEXT) * (1 - DRAWN));
     const ends = [branch, ...[...(branch || "").matchAll(/[/-]/g)].map(({ index }) => `…${branch.slice(index)}`)],
       end = ends.find((part) => part && codeWordsPx(part) <= endRoom) ?? branch;
     // Two parts beside the name, so the repo and branch truncate first; an empty
@@ -1181,7 +1182,7 @@ export class SpaceList {
       .text_color(t.dim)
       // Said whole only where it's cut, or near it, since the width of its letters is an estimate.
       .map(tipOn(t, `where-${id}`, placePx > placeRoom - 8 && where && { title: repo || null, code: branch || null }))
-      .when(hasMarks, (el) => el.mr(-3))
+      .when(hasMarks, (el) => el.mr(-3)) // By eye: the marks' own boxes have room to their left.
       .when(Boolean(kin), (el) =>
         el.child(
           cut()
@@ -1193,7 +1194,7 @@ export class SpaceList {
     const marks = h_flex()
       .flex_none()
       .when(!where, (el) => el.ml_auto())
-      .gap(5)
+      .gap(distance.near)
       .items_center()
       .text_color(t.dim)
       .when(aheadBehind && g.ahead > 0, (el) =>
@@ -1249,7 +1250,7 @@ export class SpaceList {
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .px(8)
+      .px(distance.side)
       .h(ROW)
       .flex_none()
       .justify_center()

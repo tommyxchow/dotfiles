@@ -9,11 +9,11 @@ import { closeOverlay, props, settings } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { accountOf } from "./shared/account.js";
 import { appIcon } from "./shared/app-icon.js";
-import { shortButton, solidButton, textButton } from "./shared/buttons.js";
+import { BUSY, shortButton, solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/session-name.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, TEXT, cardWidth, lookOf, textStyle, FADE } from "./shared/look.js";
+import { distance, ICON, ROW, TEXT, cardWidth, lookOf, textStyle, FADE } from "./shared/look.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
 import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -219,7 +219,7 @@ export class FinishedCard {
       .id(id)
       .h(ROW)
       .flex_none()
-      .gap(8)
+      .gap(distance.next)
       .items_center()
       .child(
         h_flex()
@@ -242,7 +242,7 @@ export class FinishedCard {
             .flex_none()
             .max_w(most + 4)
             .truncate()
-            .pl(4)
+            .pl(distance.near)
             .text_color(lookOf(t).faint)
             .map(whole("note", says, wide, most)),
         ),
@@ -318,7 +318,7 @@ export class FinishedCard {
         .child(
           div()
             .relative()
-            .mt(8)
+            .mt(distance.next)
             .h(rows * ROW)
             .flex_none()
             .child(
@@ -330,7 +330,14 @@ export class FinishedCard {
                 .children(leaving.map((one) => this.row(t, one)))
                 .when(n > 0 && stay > 0, (el) =>
                   el.child(
-                    h_flex().h(ROW).flex_none().items_end().pb(4).text_color(t.muted).map(textStyle.label).child(stays),
+                    h_flex()
+                      .h(ROW)
+                      .flex_none()
+                      .items_end()
+                      .pb(distance.near)
+                      .text_color(t.muted)
+                      .map(textStyle.label)
+                      .child(stays),
                   ),
                 )
                 .children(staying.map((one) => this.row(t, one))),
@@ -341,7 +348,7 @@ export class FinishedCard {
           el.child(
             div()
               .flex_none()
-              .mt(10)
+              .mt(distance.next)
               .text_color(faint)
               .child(
                 `${many ? "Only the sessions end. Their folders, branches and files stay." : "Only the session ends. Its folder, branch and files stay."} To get one back, run ${resume} in its folder and pick its name.`,
@@ -352,14 +359,20 @@ export class FinishedCard {
           h_flex()
             .mt(PAD)
             .flex_none()
-            .gap(8)
+            .gap(distance.next)
             .justify_end()
             .children(
               over || !n
                 ? [solidButton("finished-done", "Done", t, () => this.put())]
                 : [
                     textButton("finished-cancel", going ? "Hide" : "Cancel", t, () => this.put()),
-                    solidButton("finished-close", going ? "Closing…" : `Close ${n}`, t, (cx) => this.close(cx), going),
+                    solidButton(
+                      "finished-close",
+                      going ? "Closing…" : `Close ${n}`,
+                      t,
+                      (cx) => this.close(cx),
+                      going ? BUSY : false,
+                    ),
                   ],
             ),
         ),

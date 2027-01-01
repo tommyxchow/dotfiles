@@ -93,7 +93,7 @@ import { withAnimal } from "./shared/who.js";
 import { tell, wake } from "./shared/tell.js";
 import { NOTICE_ICON, REVIEWS, dismissSignOut, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx } from "./shared/lines.js";
-import { TEXT, ROW, ICON, cardWidth, lookOf, WORDS_TALL } from "./shared/look.js";
+import { distance, TEXT, ROW, ICON, cardWidth, lookOf, WORDS_TALL } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { HELD, NEXT, PICK, drawRow, isStill, lights } from "./shared/motion.js";
@@ -473,7 +473,7 @@ export class Sections {
             .id("github-notice")
             .h(ROW)
             .flex_none()
-            .px(8)
+            .px(distance.side)
             .gap(GAP)
             .items_center()
             .text_color(t.muted)
@@ -576,7 +576,7 @@ export class Sections {
       .id(id)
       .h(ROW)
       .flex_none()
-      .px(8)
+      .px(distance.side)
       .pl(8 + INDENT_PX)
       .items_center()
       .rounded(lookOf(t).corner)
@@ -615,7 +615,7 @@ export class Sections {
     const el = h_flex()
       .id(`work-${row.id}`)
       .h(ROW)
-      .px(8)
+      .px(distance.side)
       .gap(GAP)
       .items_center()
       .rounded(lookOf(t).corner)
@@ -869,8 +869,8 @@ export class Sections {
         .child(goes ? svg(ARROW).size(OUT_PX).text_color(t.dim).map(inkLast(ARROW, OUT_PX)) : pageArrow(t, row));
     const el = v_flex()
       .id(id)
-      .px(8)
-      .pb(6)
+      .px(distance.side)
+      .pb(distance.ends)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, id))
@@ -1072,7 +1072,7 @@ export class Sections {
           this.own(t, id, (t) => this.entry(t, row, has), {
             look: this.lookOfRow(id, [today, row.kind, row.at, row.title, keyOf(entry), has]),
           }),
-          ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(8)] : []),
+          ...(i === under ? [sinceLine(t, since().line, { now }).h(ROW).px(distance.side)] : []),
         ];
       }),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
@@ -1399,7 +1399,7 @@ export class Sections {
       .h(keptTall(headings.length) + HEADING_TOP + 1)
       .overflow_hidden()
       .transition("height", isStill() ? HELD : t.motion.walks("sections-below", this.limit(room), PICK))
-      .px(8)
+      .px(distance.side)
       .relative()
       .pt(HEADING_TOP + 1)
       .pb(HEADING_TOP - HEADING_BOTTOM)
@@ -1702,7 +1702,7 @@ export class Sections {
         last &&
         (links.length > 0 || failure) &&
         v_flex()
-          .when(Boolean(does), (el) => el.gap(12))
+          .when(Boolean(does), (el) => el.gap(distance.blocks))
           .children(links.length ? [v_flex().children(links)] : [])
           .children(does ? [does] : []),
       body: [
@@ -1721,7 +1721,7 @@ export class Sections {
         ...(last ? [] : [...links, does].filter(Boolean)),
         more.length > 0 &&
           v_flex()
-            .pt(8)
+            .pt(distance.next)
             .border_t(1)
             .border_color(t.border)
             .child(div().text_color(t.dim).child(moreSays(more)))

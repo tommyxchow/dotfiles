@@ -29,7 +29,7 @@ import { FULL as NEARLY_FULL } from "./shared/day-notes.js";
 import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, PEEK_MS, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
-import { RAIL_W, ROW, TEXT, lookOf, mix, plainOf, ringColor, textStyle, typeSize } from "./shared/look.js";
+import { distance, RAIL_W, ROW, TEXT, lookOf, mix, plainOf, ringColor, textStyle, typeSize } from "./shared/look.js";
 import { duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
@@ -482,7 +482,7 @@ export class Usage {
       computer = () => this.card(plain, now),
       both = () =>
         v_flex()
-          .gap(20)
+          .gap(distance.groups)
           .children([limits.length && plan(), computer()].filter(Boolean)),
       controls = (
         narrow && !fits
@@ -551,7 +551,7 @@ export class Usage {
       budget = budgetOf(shared(BUDGET)),
       bars = limitBars(t, CARD_ROOM, { windows, budget, spent: budget && spentOf(budget, shared(SPENT), now) }, now);
     return v_flex()
-      .gap(12)
+      .gap(distance.blocks)
       .child(title(t, windows.length ? "Claude limits" : "Claude budget"))
       .children(bars);
   }
@@ -560,10 +560,10 @@ export class Usage {
     const shown = this.shown(now);
     this.drew = JSON.stringify(shown);
     return v_flex()
-      .gap(20)
+      .gap(distance.groups)
       .child(
         v_flex()
-          .gap(12)
+          .gap(distance.blocks)
           .child(
             h_flex()
               .justify_between()
@@ -826,11 +826,11 @@ export class Usage {
         .flex_wrap()
         .items_start()
         .gap_x(APART)
-        .gap_y(12)
+        .gap_y(distance.blocks)
         .children(fills.map((one, i) => fill(one, i === fills.length - 1 && i % 2 === 0)));
     return [
       v_flex()
-        .gap(5)
+        .gap(distance.near)
         .child(
           named(t, CPU, {
             beside: names.cpu,
@@ -949,7 +949,7 @@ export class Usage {
     return v_flex()
       .id(`usage-${id}`)
       .w(HALF)
-      .gap(5)
+      .gap(distance.near)
       .child(
         named(t, one, {
           number: div()
@@ -977,7 +977,7 @@ export class Usage {
       part,
       pair(
         h_flex()
-          .gap(4)
+          .gap(distance.near)
           .children(heat ? ["Heat", figures(heat, TEXT)] : [BLANK]),
         watts ? figures(watts, TEXT) : null,
       ),
@@ -1035,7 +1035,7 @@ const pair = (left, right) =>
 const speedAt = (t, says) =>
   h_flex()
     .flex_none()
-    .gap(4)
+    .gap(distance.near)
     .children(
       says === NONE || !says
         ? [says ?? BLANK]
@@ -1091,11 +1091,11 @@ const named = (t, one, { beside = null, number }) =>
     .justify_between()
     .child(
       h_flex()
-        .gap(6)
+        .gap(distance.icon)
         .items_center()
         .children(one.icon ? [svg(one.icon).size(12).flex_none().text_color(colorOf(t, one))] : [])
         .child(one.name)
-        .children(beside ? [div().ml(2).text_color(t.dim).child(beside)] : []),
+        .children(beside ? [div().ml(distance.set).text_color(t.dim).child(beside)] : []),
     )
     .child(number);
 const title = (t, words) => div().text_color(t.dim).child(words);
@@ -1109,7 +1109,7 @@ function percentOf(t, { id, high, overWords = t.nearly_full_words }, { used, old
     .child(
       around(
         h_flex()
-          .gap(4)
+          .gap(distance.near)
           .justify_end()
           .min_w(used === null ? 28 : 0)
           .child(figures(used !== null ? `${used}%` : says === NONE ? NONE : BLANK, TEXT)),
@@ -1128,7 +1128,7 @@ function bar(
   return v_flex()
     .id(`usage-bar-${one.id}`)
     .w(width)
-    .gap(5)
+    .gap(distance.near)
     .child(named(t, one, { beside, number: percentOf(t, one, { used, old, says: missing ? NONE : null }, number) }))
     .child(
       div()

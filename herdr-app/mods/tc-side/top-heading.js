@@ -8,7 +8,7 @@ import { v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { HEADING_BOTTOM, HEADING_TOP } from "./parts.js";
 import { sectionLine } from "./shared/gaps.js";
-import { ROW } from "./shared/look.js";
+import { distance, ROW } from "./shared/look.js";
 import { afterScroll } from "./shared/motion.js";
 import { asksFor } from "./shared/stalls.js";
 
@@ -88,7 +88,7 @@ export class TopHeading {
         .absolute()
         .left(0)
         .right(0)
-        .px(8)
+        .px(distance.side)
         .top(HEADING_TOP + down)
         .children([faces.get(id)?.draw(live, t)].filter(Boolean));
     const both = ({ id, next }, live) =>

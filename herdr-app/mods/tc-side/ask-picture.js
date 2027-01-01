@@ -8,7 +8,7 @@ import { AskCopies } from "./shared/ask-copies.js";
 import { lengthOn } from "./shared/clip-mark.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { bigPicture } from "./shared/ask-picture.js";
-import { ICON, inCorner, lookOf, raised } from "./shared/look.js";
+import { distance, ICON, inCorner, lookOf, raised } from "./shared/look.js";
 import { pictureBlock } from "./shared/page.js";
 
 // How tall it can be, so the choices under it stay in sight: less of a window that's short, as one with a larger interface is.
@@ -40,8 +40,8 @@ export class AskPictures extends AskCopies {
     if (!path)
       return [
         pictureBlock(t, id, wide + 2, high + 2, slow)
-          .mt(6)
-          .mb(8),
+          .mt(distance.ends)
+          .mb(distance.next),
       ];
     // No tooltip: over it, it'd cover the question, and under it the first choice.
     return [
@@ -50,8 +50,8 @@ export class AskPictures extends AskCopies {
         .relative()
         .w(wide + 2)
         .h(high + 2)
-        .mt(6)
-        .mb(8)
+        .mt(distance.ends)
+        .mb(distance.next)
         .flex_none()
         .rounded(corner)
         .border_1()

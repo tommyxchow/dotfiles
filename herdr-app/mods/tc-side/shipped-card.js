@@ -21,7 +21,7 @@ import { shippedWords } from "./shared/gist.js";
 import { CARD_SIDE, CardParts, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { landedOn } from "./shared/landed.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { ICON, TEXT, cardWidth, isDark, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
+import { distance, ICON, TEXT, cardWidth, isDark, lookOf, mix, textStyle, typeSize } from "./shared/look.js";
 import { panelKeys, isStill, lights } from "./shared/motion.js";
 import { isWhole } from "./shared/open-file.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
@@ -535,7 +535,7 @@ export function shippedCard(
                     )
                   : pictured(t, picture, drawn, (cx) => go(cx, null), room)
                 )
-                  .pt(2)
+                  .pt(distance.set)
                   .pb(PAD + 2),
             ])
             .filter(Boolean),

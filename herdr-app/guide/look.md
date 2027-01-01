@@ -38,13 +38,27 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
 - **A square thing in a round box has its corners painted over in the color of what it stands on**, since Herdr cuts only along straight lines (`cornersOver` in `shared/page.js`). So `drawPiece` is told its
   `ground` wherever that isn't the page. The Kitchen sink names a corner that's another color than the ground beside it, dark and light.
 - **The main button is `solidButton`** (`buttons.js`, drawn by `metal.js`, and Send in the Inbox): a steel rim whose face goes down when it's
-  pressed, with a light where the pointer is. Every other button is flat, one that's off too. Where many show at once the first has the depth, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
+  pressed, with a light where the pointer is. Every other button is flat. It always looks the same and answers every press: with something missing its `off` is a function that says what, next to the spot, and goes there, and while it's sending it's `BUSY`. Only one with nothing left to do, like `Sent`, is dim. Where many show at once the first has the depth, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
 - **The three shadows are `raised` in `look.js`**: `card` for one that lifts under the pointer, `tip` for a tooltip or
   what's being dragged, `menu` for a tab that's off its row, a menu, a hover card or a dialog. Put it on with `.map(raised.menu)`. A test
   fails on a shadow drawn by its size. All that floats is one material: `t.popover`, which is a clear step lighter than the page in a dark
   theme since a shadow hardly shows there, with the look's `rim` around it. A tooltip is a step lighter again (`tipFill`).
-- **Distances are the steps in `SPACES`** (`look.js`): by 2 up to 16, then by 4 to 32, 40, 48 and 64. A test fails on a new one that isn't. Take a shared part's own first, like `CARD_SIDE`, `FLOAT_PAD` or
-  `underRows`, since a step only says how far and those say what for.
+- **Pick a distance by its job, never as a number**: `distance` in `look.js`. What most screens had won (Tommy, 12/31). The sidebar and Docs are moved over, and a test fails there on a plain
+  number with the name to use. One that's measured or set by eye keeps its number, with why beside it. Elsewhere a typed one is still a step of `SPACES`. A shared part's own name comes first, like `CARD_SIDE` or `underRows`.
+
+  | Name | | For |
+  | --- | --- | --- |
+  | `set` | 2 | Buttons that are one set, a name and the line under it |
+  | `near` | 4 | What's read as one: a word and its number, a heading and its rows |
+  | `icon` | 6 | An icon and its words |
+  | `ends` | 6 | Over and under a row of more than one line |
+  | `next` | 8 | One thing and the next: facts on a line, parts of a card |
+  | `side` | 8 | A row's side |
+  | `blocks` | 12 | Blocks with lines of their own, buttons with no fill |
+  | `box` | 14 | The side of a box in a page |
+  | `groups` | 16 | Groups |
+  | `sections` | 28 | Over a section of a page |
+  | `page` | 40 | The edge of a page |
 - **For words that step back, `stepsBack(t)`** is the theme for a row that's quieter than its
   neighbors, like a choice you didn't take, `onSelected(t)` the one for a state's color on a picked row, and `FADE` names the fades. All three are in `look.js`, and a test fails on a fade typed by hand.
 - **Line heights have names in `look.js`**: `SMALL_TALL` 16, `LINE_TALL` 20, `LEAD_TALL` 21, `SUMMARY_TALL` 23, `BODY_TALL` 24 and `INTRO_TALL` 25, or `tallAt(size)`.

@@ -17,6 +17,8 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { CELL, PAGES_OPEN, PANE_STRIP } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import {
+  buttonSide,
+  distance,
   TEXT,
   ROW,
   ICON,
@@ -61,7 +63,7 @@ export const underRows = (next, had = 0) => (next ? (next === "heading" ? 16 : H
 export const rowsEnd = (id, next, had) => div().id(`rows-end-${id}`).h(underRows(next, had)).flex_none();
 // As tall as the line is, among the rows, whose list starts 8px in.
 export const lineOver = (id, t) =>
-  div().id(`rule-${id}`).relative().flex_none().h(1).mx(-8).mt(SECTION_END).child(sectionLine(t));
+  div().id(`rule-${id}`).relative().flex_none().h(1).mx(-distance.side).mt(SECTION_END).child(sectionLine(t));
 // Over the first heading of all, after the part's own pixel, so it's on one line with the row over the page beside it.
 export const FIRST_TOP = (PANE_STRIP - ROW) / 2 - PAGES_OPEN;
 export const DOCS_ICONS = "mods/tc-docs";
@@ -159,7 +161,7 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
         .id(`${id}-${name}`)
         .absolute()
         .inset_0()
-        .pl(8)
+        .pl(distance.side)
         .flex()
         .items_center()
         .text_color(shown ? color : NO_FILL),
@@ -268,7 +270,7 @@ export function heading(
   return h_flex()
     .id(`section-${id}`)
     .h(ROW)
-    .px(8)
+    .px(distance.side)
     .gap(BESIDE)
     .flex_none()
     .items_center()
@@ -360,9 +362,9 @@ export function dayHeading(
       h_flex()
         .id(`${id}-all`)
         .h(ROW - 4)
-        .px(6)
-        .mr(-6)
-        .ml(-6)
+        .px(buttonSide.short)
+        .mr(-buttonSide.short)
+        .ml(-buttonSide.short)
         .flex_none()
         .items_center()
         .rounded(lookOf(t).corner)

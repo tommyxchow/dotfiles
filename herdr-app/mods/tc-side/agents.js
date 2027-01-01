@@ -101,7 +101,18 @@ import { textPx } from "./shared/lines.js";
 import { runsOn } from "./shared/model-name.js";
 import { runsLine } from "./shared/runs-line.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, LINE_HIGH, ROW, lookOf, nested, shortCorner, textStyle, WORDS_TALL } from "./shared/look.js";
+import {
+  distance,
+  TEXT,
+  ICON,
+  LINE_HIGH,
+  ROW,
+  lookOf,
+  nested,
+  shortCorner,
+  textStyle,
+  WORDS_TALL,
+} from "./shared/look.js";
 import { isMany, placeOf as placeSaid, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { capital } from "./shared/decision.js";
@@ -354,7 +365,8 @@ function labelsFor(list, ownName) {
 const UNFINISHED = "unfinished",
   WAITING = "waiting",
   CLEAR = 8,
-  leftOver = (t, n, words) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
+  leftOver = (t, n, words) =>
+    h_flex().flex_none().gap(distance.near).text_color(t.dim).child(figures(n, TEXT)).child(words);
 const endOf = (group) => `end ${group}`; // What the room under a group's rows is called among them.
 const SCROLLS = 150; // How long after a turn of the wheel the list may still be on its way.
 const CARD_LEAST = 200, // How narrow the card gets, so it's about as wide from one group to the next.
@@ -1047,7 +1059,7 @@ export class AgentList {
       // At rest with its push still failing, who has that. At work it does itself.
       if (failure && ["wrong", "waiting"].includes(status))
         parts.foot = v_flex()
-          .gap(8)
+          .gap(distance.next)
           .children(
             [
               div()
@@ -1097,7 +1109,7 @@ export class AgentList {
       new CardParts({
         gap,
         top: h_flex()
-          .gap(6)
+          .gap(distance.icon)
           .child(div().map(textStyle.title).child(label))
           .when(number !== null, (el) => el.child(div().text_color(t.dim).child(figures(number, TEXT))))
           .child(div().flex_1())
@@ -1180,7 +1192,7 @@ export class AgentList {
       .id(SHIPPED)
       .h(STATUS_LINE_PX + 2 * PRESS_Y)
       .px(PRESS_X)
-      .gap(5)
+      .gap(distance.icon)
       .flex_none()
       .items_center()
       .rounded(nested(lookOf(t).corner, PRESS_X))
@@ -1205,7 +1217,7 @@ export class AgentList {
       .child(figures(shipped, TEXT))
       .child(stateMark(t, "shipped"));
     return {
-      px: figuresPx(shipped, TEXT) + 5 + ICON,
+      px: figuresPx(shipped, TEXT) + distance.icon + ICON,
       el: this.shippedOver(t, SHIPPED, el, { inside: `agent-${lead}`, past: ROW_X - PRESS_X })
         .mx(-PRESS_X)
         .my(-PRESS_Y),
@@ -1395,7 +1407,7 @@ export class AgentList {
     return h_flex()
       .id("hq-holding")
       .h(STATUS_LINE_PX)
-      .gap(6)
+      .gap(distance.icon)
       .items_center()
       .child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted))
       .child(div().min_w(0).truncate().text_color(t.foreground).child(says));
@@ -1559,13 +1571,13 @@ export class AgentList {
             el.child(
               h_flex()
                 .id(`helper-fold-${a.address}`)
-                .gap(2)
+                .gap(distance.set)
                 .flex_none()
                 .items_center()
                 .text_color(folded ? (statusText(t, helperStatus) ?? look.faint) : look.faint)
                 // A forced-open fold keeps the button's box, so its chevron lines up with the others.
                 .h(18)
-                .px(3)
+                .px(distance.near)
                 .rounded(shortCorner(t, 18))
                 .when(!forced, (btn) =>
                   btn
@@ -1627,9 +1639,9 @@ export class AgentList {
     const row = v_flex()
       .id(`helper-${parent}-${k.address}`)
       .pl(left)
-      .pr(8)
-      .pt(7)
-      .pb(8)
+      .pr(distance.side)
+      .pt(ROW_Y)
+      .pb(ROW_UNDER)
       .mb(lookOf(t).apart)
       .gap(1)
       .rounded(lookOf(t).corner)
@@ -2395,8 +2407,8 @@ export class AgentList {
         .id(`agent-section-${id}`)
         .map(textStyle.detail)
         .h(ROW)
-        .px(8)
-        .gap(6)
+        .px(distance.side)
+        .gap(distance.icon)
         .flex_none()
         .items_center()
         .rounded(lookOf(t).corner)

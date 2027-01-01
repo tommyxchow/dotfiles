@@ -465,7 +465,11 @@ const DOCS = {
   id: "docs-page",
   name: "Docs",
   parts: [
-    part("List", [LIST, docs("Narrow", [390, 900], {}), docs("By kind", [640, 900], { does: ["view=kind"] })]),
+    part("List", [
+      LIST,
+      docs("Narrow", [390, 940], {}),
+      /* Its last row shows whole, or a cut one reads as empty. */ docs("By kind", [640, 900], { does: ["view=kind"] }),
+    ]),
     part("List, with where the work of each stands", [
       docs("By day", [640, 620], { world: () => staged() }),
       docs("By kind", [640, 620], { world: () => staged(), does: ["view=kind"] }),

@@ -26,6 +26,8 @@ export const LINE = 16,
 export const PANE_STRIP = 32;
 // How tall a cell is with a number under its icon, which stands as the ones under the foot's rings do.
 export const COUNT_CELL = 40;
+// Under the Inbox's cell, whose number is in it. So it's a step of the counts away from the first of them, as they're one group.
+export const UNDER_INBOX = COUNT_CELL - CELL + BETWEEN;
 // How long the pointer rests on anything in the strip before it says what it is, by a tooltip or by its list. Sooner than elsewhere, since an
 // icon here has no words beside it.
 export const PEEK_MS = 200;
