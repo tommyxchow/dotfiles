@@ -31,6 +31,16 @@ test("what was counted under a part's old name counts for its new one, also on t
   assert.match(said, /USED A LOT[^]*\b7 {2}The hills at the bottom \(Sidebar\)/);
   assert.match(said, /mostly from: The hills at the bottom \(Sidebar\)/);
   assert.match(said, /\b5 {2}A page's menu/);
+  const earlier = sumOf([
+    { pressed: { "tc-side town-again": 2, "tc-docs clip": 1, "tc-docs clip-*": 4, "tc-docs view-day": 2 } },
+    { pressed: { "tc-side shipped-again": 1, "tc-pane view-day": 3, "tc-docs activity-more-*": 2 } },
+  ]);
+  assert.deepEqual(earlier.pressed, {
+    "tc-side shipped-again": 3,
+    "tc-docs clip-*": 5,
+    "tc-pane view-day": 5,
+    "tc-docs activity-more-*": 2,
+  });
 });
 
 test("a page or a press is called a mistake once it happens often, and not after one slip", () => {
@@ -54,6 +64,9 @@ test("what nobody touched is named only once there's enough to go on, and restin
   assert.ok(!said.includes("Find on the page: open"), "pressed in one panel is enough for one that's in several");
   const tree = list({ pressed: { "tc-files files-tree": 1 } });
   assert.ok(!tree.includes("A file or folder"), "nor is one said again under another line's id");
+  const sidebar = list({ pressed: { "tc-side activity-*": 1 } }).split("NEVER TOUCHED:")[1];
+  assert.ok(sidebar.includes("Something that happened"), "a sidebar press doesn't count for Activity on a page");
+  assert.ok(!sidebar.includes("Activity in the sidebar: a row"));
 });
 
 test("the days are the ones the counting names, and a stray file is left out", () => {

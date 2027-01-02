@@ -31,8 +31,15 @@ export function daysTo(now, many) {
 }
 // A day keeps the names its presses were counted under, so a part that got a new one has both here. Each can go two months after its date.
 const RENAMED = [
+  [/tc-side town-again$/, "tc-side shipped-again"], // 2026-12-25, before town- below
+  [/ pick-\*-change$/, " pick-*"],
+  [/tc-docs zoomed-whole$/, "tc-docs zoomed-comment"],
   ["tc-side town-", "tc-side hills-"], // 2026-12-31
   [" aa-button", " page-menu-button"], // 2026-12-31
+  [/tc-docs clip$/, "tc-docs clip-*"],
+  [/tc-docs view-(day|kind)$/, "tc-pane view-$1"],
+  [/tc-docs front-day$/, "tc-docs front-hours"],
+  [/tc-docs (agents|activity|commits)-more$/, "tc-docs $1-name"], // 2027-01-01
 ];
 const nameNow = (name) => RENAMED.reduce((so, [was, is]) => so.replace(was, is), name);
 export function sumOf(days) {
@@ -101,17 +108,6 @@ export function listOf(sum, { days, counted, first }) {
       .map(([part, by, of]) => `${part}: taken back within 7 seconds on ${by} of ${plural(of, "press", "presses")}`),
   ]);
 
-  const touched = new Set([pressed, right, middle, rested].flatMap(Object.keys)),
-    keys = new Set([...touched].map((part) => part.slice(part.indexOf(" ") + 1))),
-    never = {};
-  // Two lines can have the same words, and touching either is touching that.
-  for (const panel of new Set([PARTS, DOWN].flatMap(Object.keys))) {
-    const lines = [PARTS, DOWN].flatMap((table) => Object.entries(table[panel] ?? {})),
-      was = ([key]) => (panel === "any" ? keys.has(key) : touched.has(`${panel} ${key}`)),
-      used = new Set(lines.filter(was).map(([, words]) => words)),
-      rest = new Set(lines.map(([, words]) => words).filter((words) => !used.has(words)));
-    if (rest.size) never[PANELS[panel] ?? "In more than one panel"] = rest;
-  }
   if (counted < ENOUGH)
     out.push(
       "",
@@ -120,7 +116,9 @@ export function listOf(sum, { days, counted, first }) {
   else
     section(
       "NEVER TOUCHED: drop it, or make it easier to find",
-      Object.entries(never).map(([panel, words]) => `${panel}: ${[...words].join("; ")}`),
+      Object.entries(untouched(pressed, right, middle, rested)).map(
+        ([panel, words]) => `${panel}: ${words.join("; ")}`,
+      ),
     );
   section(
     "PRESSED, BUT WITH NO NAME YET (herdr-app/shared/part-names.js)",
@@ -132,6 +130,25 @@ export function listOf(sum, { days, counted, first }) {
     "Time stops 3 minutes after your last press, scroll or pointer move, and typing or scrolling in a session isn't seen, so that time comes out short.",
   );
   return out.join("\n");
+}
+
+// A panel can give a shared key a different meaning. Count it where it was used, including aliases with the same words.
+export function untouched(...groups) {
+  const touched = new Set(groups.flatMap(Object.keys)),
+    shared = new Set(),
+    never = {};
+  for (const part of touched) {
+    const key = part.slice(part.indexOf(" ") + 1);
+    if (wordsOf(part) === (PARTS.any[key] ?? DOWN.any[key])) shared.add(key);
+  }
+  for (const panel of new Set([PARTS, DOWN].flatMap(Object.keys))) {
+    const lines = [PARTS, DOWN].flatMap((table) => Object.entries(table[panel] ?? {})),
+      was = ([key]) => (panel === "any" ? shared.has(key) : touched.has(`${panel} ${key}`)),
+      used = new Set(lines.filter(was).map(([, words]) => words)),
+      rest = new Set(lines.map(([, words]) => words).filter((words) => !used.has(words)));
+    if (rest.size) never[PANELS[panel] ?? "In more than one panel"] = [...rest];
+  }
+  return never;
 }
 
 export function folder(env = process.env) {
