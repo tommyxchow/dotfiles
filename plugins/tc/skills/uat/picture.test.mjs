@@ -13,6 +13,7 @@ import { PAGE, cardRefused, cardSays, drawPicture as drawAlone, pageHtml, spotOf
 import { launchChrome } from "./walk.mjs";
 import { wholeSpot } from "./whole-spot.mjs";
 import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
+import { photo, shades } from "../../../../bin/docs-pictures.fixture.mjs";
 import { main } from "../../../../herdr-app/test/herdr-layout.mjs";
 import { pageTheme } from "../../../../herdr-app/pick-theme.mjs";
 
@@ -245,7 +246,7 @@ test("a picture is written at twice its size, dark and light, each with a check 
   await clear(checks);
 });
 
-test("--check lists only unstamped and missing local pictures with their doc lines", async () => {
+test("--check lists only missing local pictures with their doc lines, never one drawn another way", async () => {
   const doc = path.join(dir, "plan.md");
   const check = async (text) => {
     await writeFile(doc, text);
@@ -264,15 +265,11 @@ test("--check lists only unstamped and missing local pictures with their doc lin
   const { light, checks } = await drawPicture(await spec("drawn"), out);
   const drawn = [out, light, ...checks].map((file) => `![](${path.relative(dir, file)})`).join("\n");
   assert.deepEqual(await check(`# Drawn\n\n${drawn}`), [0, ""]);
-  const png = await readFile(out);
-  const start = png.indexOf("tEXt") - 4;
-  assert.ok(start > 0);
-  const raw = Buffer.concat([png.subarray(0, start), png.subarray(start + 12 + png.readUInt32BE(start))]);
-  assert.deepEqual(decodePng(raw), decodePng(png));
-  await writeFile(path.join(dir, "raw.png"), raw);
-  const [status, listed] = await check(`# Raw ones\n\n![](raw.png) ![](lost.JPG)\n${drawn}`);
-  assert.equal(status, 1);
-  assert.deepEqual(listed.split(/\r?\n/), ["3: raw.png (no stamp)", "3: lost.JPG (missing)"]);
+  await writeFile(path.join(dir, "raw.png"), photo(24, 16, shades));
+  assert.deepEqual(await check(`# Raw ones\n\n![Before and after](raw.png) ![](lost.JPG)\n${drawn}`), [
+    1,
+    "3: lost.JPG (missing)",
+  ]);
   await clear(checks);
 });
 

@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { decodePng, encodePng } from "./settle.mjs";
-import { toolPng, withNote } from "../plugins/tc/skills/uat/picture.mjs";
+import { withNote } from "../plugins/tc/skills/uat/picture.mjs";
 
 const hashOf = (...parts) =>
   parts.reduce((sum, part) => sum.update(part).update("\0"), createHash("sha1")).digest("hex");
@@ -299,10 +299,7 @@ export function framed(was, now, theme) {
 }
 
 // Docs finds the light copy by its note, which must come first.
-const pair = (dark, light) => [
-  toolPng(dark, "kitchen-page.mjs"),
-  withNote(toolPng(light, "kitchen-page.mjs"), { theme: "light" }),
-];
+const pair = (dark, light) => [dark, withNote(light, { theme: "light" })];
 
 // What the page is after a drawing. `drawn` is each part of the sections drawn, in their order, as { id, name, says, section, sectionNot, not, dark,
 // light }, the last two its pictures as bytes, and `order` is every part there is. What didn't draw keeps its old picture.
