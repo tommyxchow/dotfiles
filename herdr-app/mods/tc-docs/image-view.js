@@ -40,11 +40,12 @@ import {
   raised,
   typeSize,
   textStyle,
+  seenOver,
 } from "./shared/look.js";
 import { PICK, fadedIn, lit, pop } from "./shared/motion.js";
 import { slideFrom } from "./shared/place.js";
 import { forTheme } from "./shared/doc-images.js";
-import { divider, larger, pairName, pairWords, pairWordsSize, rowsOf } from "./shared/pairs.js";
+import { divider, layOver, pairName, pairWords, pairWordsSize, rowsOf } from "./shared/pairs.js";
 import { plain } from "./shared/markdown.js";
 import { boxEdge, noPicture, pictureBlock } from "./shared/page.js";
 import { cut } from "./shared/page-edge.js";
@@ -181,13 +182,13 @@ export class ImageView extends PictureHand {
       this.pair.shown = this.pair.pictures.map((one) => ({ ...forTheme(one, t), below: below(one.under) }));
   }
   compare(pictures, share, save = (_share) => {}) {
-    const size = larger(pictures.map((one) => one.size));
+    const { size, boxes } = layOver(pictures.map((one) => one.size));
     if (this.pair && this.size.width !== size.width) {
       // Swapping both previews for their originals must leave the same patch under the pointer.
       const by = this.size.width / size.width;
       for (const place of new Set([this.view, this.goal, this.drag?.from])) if (place) place.scale *= by;
     }
-    this.pair = { pictures, shown: pictures, share, save };
+    this.pair = { pictures, shown: pictures, share, save, boxes };
     this.size = size;
     this.alt = [...new Set(pictures.map(({ alt, name }) => (alt && alt !== name ? alt : "")).filter(Boolean))].join(
       FACT_SPACE,
@@ -195,6 +196,18 @@ export class ImageView extends PictureHand {
     this.dark = this.path = pictures[1].path;
     this.light = pictures[1].light;
     this.loading = false;
+  }
+  // Where one side is in the picture, in its pixels, and the view of that side by itself. With no pair it's all of it.
+  boxOf(side) {
+    return this.pair?.boxes[side] ?? { x: 0, y: 0, ...this.size };
+  }
+  sideView(view, { x, y }) {
+    return { ...view, x: view.x + x * view.scale, y: view.y + y * view.scale };
+  }
+  // Which side a comment is on, by the file it was put on.
+  sideOf(spot) {
+    const side = this.pair?.pictures.findIndex(({ src }) => src && src === spot.src) ?? -1;
+    return side < 0 ? this.markSide : side;
   }
   // The line divides the visible part, even when the rest is many screens wide.
   split(view = this.shown()) {
@@ -213,10 +226,30 @@ export class ImageView extends PictureHand {
   compared(t, place, corner, moves, grows) {
     const [before, after] = this.pair.shown,
       { left, x } = this.phase === "open" ? this.split() : this.splitIn(place);
+    // One that doesn't fill the frame stands in its place there, on a ground that the other one doesn't show through.
+    const by = place.width / this.size.width,
+      ground = () =>
+        div()
+          .absolute()
+          .inset_0()
+          .size_full()
+          .bg(seenOver(t.background, lookOf(t).over)),
+      within = (side, parts) => {
+        const { x, y, width, height } = this.boxOf(side);
+        if (Math.abs(width - this.size.width) < 1 && Math.abs(height - this.size.height) < 1) return parts;
+        const box = grows(
+          div()
+            .id(`pair-side-${side}`)
+            .absolute()
+            .left(x * by)
+            .top(y * by)
+            .w(width * by)
+            .h(height * by),
+        );
+        return [ground(), box.children(parts)];
+      };
     return [
-      ...(after.below ? [filling(after.below, corner)] : []),
-      filling(after.path, corner),
-      ...moves(1),
+      ...within(1, [...(after.below ? [filling(after.below, corner)] : []), filling(after.path, corner), ...moves(1)]),
       grows(
         div()
           .id("pair-before-zoomed")
@@ -228,10 +261,9 @@ export class ImageView extends PictureHand {
           .overflow_hidden()
           .bg(t.background),
       ).child(
-        grows(div().id("pair-before-whole").absolute().left(0).top(0).w(place.width).h(place.height)).children([
-          ...[before.below, before.path].filter(Boolean).map((path) => filling(path, corner)),
-          ...moves(0),
-        ]),
+        grows(div().id("pair-before-whole").absolute().left(0).top(0).w(place.width).h(place.height)).children(
+          within(0, [...[before.below, before.path].filter(Boolean).map((path) => filling(path, corner)), ...moves(0)]),
+        ),
       ),
     ];
   }
@@ -401,10 +433,13 @@ export class ImageView extends PictureHand {
   }
   // On an area, { id, spot }, or on one of its handles, whose own corner is at `left` and `top`: Herdr says where the pointer is
   // from there. What's typed in its box keeps the keyboard.
-  grab(e, { id, spot }, handle, left, top) {
+  grab(e, { id, spot, side = null }, handle, left, top) {
     const inside = this.at(e),
       at = inside && { x: left + inside.x, y: top + inside.y },
-      { x, y, wide, high } = areaOn(spot, this.size),
+      box = this.boxOf(side),
+      area0 = areaOn(spot, box),
+      { wide, high } = area0,
+      [x, y] = [area0.x + box.x, area0.y + box.y],
       /** @type {import("./pins.js").Area} */
       area = [Math.round(x), Math.round(y), Math.round(x + wide), Math.round(y + high)];
     if (at)
@@ -1161,12 +1196,19 @@ export class ImageView extends PictureHand {
   // The area whose box is open can be moved and resized until it's sent.
   pinned(t, view, pins, open, tool = null, side = null, on = (_one, face, _where) => face) {
     const active = side === null || side === this.markSide,
-      now = active || this.drag?.kind === "grab" ? this.drawing() : null,
-      of = [this.size.width, this.size.height],
+      size = this.boxOf(side),
+      frame = this.drag?.kind && (active || this.drag.kind === "grab") ? this.drawing() : null,
+      // What's being drawn is counted from the corner of both, and a side's comments from its own.
+      now = frame && {
+        ...frame,
+        area: frame.area.map((at, i) => at - (i % 2 ? size.y : size.x)),
+      },
+      of = [size.width, size.height],
       drawn =
         now?.kind === "draw"
           ? [{ id: "drawing", spot: { area: now.area, shape: now.shape, of }, open: true, drawing: true }]
           : [];
+    view = this.sideView(view, size);
     const key = side === null ? "zoomed-pins" : `zoomed-pins-${side}`;
     const layer = fadedIn(div(), key, t.motion?.here(key) ?? true)
       .absolute()
@@ -1180,16 +1222,16 @@ export class ImageView extends PictureHand {
         .filter(({ spot }) => spot.ink)
         .map(({ spot }) => ({
           ink: spot.ink.filter((stroke) => `${stroke}` !== this.wet?.kept),
-          scale: (view.scale * this.size.width) / spot.of[0],
+          scale: (view.scale * size.width) / spot.of[0],
         })),
       view,
     );
     const over = [...all, ...drawn].flatMap((one) => {
-      const { x, y, left = false } = spotOn(one.spot, this.size),
+      const { x, y, left = false } = spotOn(one.spot, size),
         id = `pin-${one.id}`,
         off = one.spot.area ? PIN_OFF : 0,
         at = { ...one, left, x: view.x + x * view.scale + (left ? -off : off), y: view.y + y * view.scale - off };
-      const area = one.spot.area && this.onScreen(one.spot, view),
+      const area = one.spot.area && this.onScreen(one.spot, view, size),
         { shape } = one.spot,
         holds = area && one.open && !one.sent && !one.drawing && tool !== "ink"; // With the marker a drag always draws.
       const outline =
@@ -1255,8 +1297,8 @@ export class ImageView extends PictureHand {
                 }),
               {
                 left,
-                clear: clearOf(one.spot, this.size, this.size.height * view.scale),
-                rise: riseOf(one.spot, this.size, this.size.height * view.scale),
+                clear: clearOf(one.spot, size, size.height * view.scale),
+                rise: riseOf(one.spot, size, size.height * view.scale),
               },
             ),
           ),
@@ -1271,15 +1313,16 @@ export class ImageView extends PictureHand {
       ...over,
     ]);
   }
-  onScreen(spot, view) {
-    const { x, y, wide, high } = areaOn(spot, this.size);
+  onScreen(spot, view, size) {
+    const { x, y, wide, high } = areaOn(spot, size);
     return { x: view.x + x * view.scale, y: view.y + y * view.scale, wide: wide * view.scale, high: high * view.scale };
   }
   // Whether a spot is out of the window, once you moved or zoomed the picture.
   isAway(spot) {
-    const view = this.size && this.room && this.shown();
-    if (!view) return false;
-    const { x, y } = spotOn(spot, this.size),
+    if (!this.size || !this.room) return false;
+    const box = this.boxOf(this.sideOf(spot)),
+      view = this.sideView(this.shown(), box),
+      { x, y } = spotOn(spot, box),
       across = view.x + x * view.scale,
       down = view.y + y * view.scale;
     return across < 0 || down < 0 || across > this.room.width || down > (this.room.full ?? this.room.height);
@@ -1287,10 +1330,12 @@ export class ImageView extends PictureHand {
   // A pin's box, beside it and clear of the bar, and of the close button where it reaches that. How tall it is says Herdr once it has drawn it.
   // It's out of the way while something is drawn or moved, and still there, so what's typed in it goes on.
   beside(t, view, { id, at, draw, keys = null, width = PIN_BOX }, room, quiet) {
-    const { x, y, left: toLeft = false } = spotOn(at, this.size),
+    const box = this.boxOf(this.sideOf(at));
+    view = this.sideView(view, box);
+    const { x, y, left: toLeft = false } = spotOn(at, box),
       wide = Math.min(width, room.width - 2 * EDGE),
       pin = { x: view.x + x * view.scale, y: view.y + y * view.scale, left: toLeft },
-      areaOf = (spot) => (spot.area ? this.onScreen(spot, view) : null);
+      areaOf = (spot) => (spot.area ? this.onScreen(spot, view, box) : null);
     const spot = (top, area) =>
         besidePin(
           pin,
@@ -1303,7 +1348,7 @@ export class ImageView extends PictureHand {
         return first.x + wide > room.width - CORNER ? spot(CORNER, area) : first;
       };
     // Beside the first stroke, so it doesn't jump as an arrow gets its head. It moves only off ink it would cover.
-    const across = at.ink && (view.scale * this.size.width) / at.of[0],
+    const across = at.ink && (view.scale * box.width) / at.of[0],
       first = by(areaOf(at.ink ? { ...at, area: inkArea([at.ink[0]], { width: at.of[0], height: at.of[1] }) } : at)),
       covers = at.ink?.slice(1).some((stroke) =>
         pointsOf(stroke).some(([inkX, inkY]) => {

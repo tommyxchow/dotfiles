@@ -12625,18 +12625,30 @@ export default class Docs extends View {
   }
   // The picture a spot is on, as it's on screen.
   seenOn(view, { doc, index }, spot, was = null) {
-    // Both pictures move in the larger one's pixels. A saved mark belongs to its own original.
-    const { size, path, clip } = view.pair?.shown.find((one) => one.index === index) ?? view,
-      by = size.width / view.size.width,
-      down = size.height / view.size.height;
-    if (by !== 1 || down !== 1) {
+    // Both pictures move in their frame's pixels. A saved mark belongs to its own original.
+    const side = view.pair?.shown.findIndex((one) => one.index === index) ?? -1,
+      { size, path, clip } = view.pair?.shown[side] ?? view,
+      { x: left, y: top, width, height } = view.boxOf?.(side) ?? { x: 0, y: 0, ...view.size },
+      by = size.width / width,
+      down = size.height / height;
+    if (by !== 1 || down !== 1 || left || top) {
       if (spot.ink) {
-        const ink = spot.ink.map((stroke) => stroke.map((v) => v * by));
+        const ink = spot.ink.map((stroke) => stroke.map((v, i) => (v - [left, top, 0][i % 3]) * by));
         spot = { ...spot, ink, area: inkArea(ink, size) };
       } else if (spot.area) {
         const [x, y, right, bottom] = spot.area;
-        spot = { ...spot, area: areaFrom({ x: x * by, y: y * down }, { x: right * by, y: bottom * down }, size) };
-      } else spot = { x: Math.floor(spot.x * by), y: Math.floor(spot.y * down) };
+        spot = {
+          ...spot,
+          area: areaFrom(
+            { x: (x - left) * by, y: (y - top) * down },
+            { x: (right - left) * by, y: (bottom - top) * down },
+            size,
+          ),
+        };
+      } else {
+        const inside = (at, most) => Math.max(0, Math.min(most - 1, Math.floor(at)));
+        spot = { x: inside((spot.x - left) * by, size.width), y: inside((spot.y - top) * down, size.height) };
+      }
     }
     const { second, copy } = clip ? this.clips.frameOf(clip.file) : {},
       put = {
@@ -12718,7 +12730,8 @@ export default class Docs extends View {
       placeOf(at.doc, box.on).index === at.index &&
       String(spot.of) === String(to.of) &&
       (to.second === undefined || ((spot.second ?? 0) === to.second && spot.file === to.file)) &&
-      (!this.comments.input.value().trim() || isBeside(spot.area, to.area, (px * to.of[0]) / view.size.width));
+      (!this.comments.input.value().trim() ||
+        isBeside(spot.area, to.area, (px * to.of[0]) / (view.boxOf?.(view.markSide) ?? view.size).width));
     const { strokes } = this.comments;
     if (joins) {
       const ink = [...spot.ink, to.ink[0]];

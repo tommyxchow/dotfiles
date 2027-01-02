@@ -4602,8 +4602,8 @@ test("a comparison in the viewer is one stop, at the page's split, with both ori
   assert.equal(pictures().length, 2);
   assert.ok(Math.abs(split() - 0.7) < 0.001);
   large.docs.images.set(`${KEY}|old.png`, { hash: docs.doc().hash, path: "tall.png", size: SHAPES.tall });
-  assert.equal(pictures().length, 1);
-  assert.equal(large.docs.zoomed.among.of, 3);
+  assert.equal(pictures().length, 2, "another shape is still one stop");
+  assert.equal(large.docs.zoomed.among.of, 2);
 });
 
 test("Undo on the comparison or the page restores a removed pin with its saved words", async () => {
@@ -4648,6 +4648,54 @@ test("Undo on the comparison or the page restores a removed pin with its saved w
     );
     assert.equal(page.at(`undo-${id}`), null);
   }
+});
+
+test("a render and an upright photo lie over each other, each whole, and a comment stays on its own spot", async () => {
+  const page = await pair(),
+    { docs, cx } = page,
+    old = docs.images.get(`${KEY}|old.png`),
+    upright = { width: 1600, height: 2000 };
+  docs.images.set(`${KEY}|old.png`, { ...old, size: upright });
+  docs.images.set(`${KEY}|new.png`, { ...docs.images.get(`${KEY}|new.png`), size: { width: 2560, height: 1440 } });
+  const [render, photo] = ["new", "old"].map((name) => {
+    const [el] = findAll(page.el(), (n) => n.kind === "image" && n.arg.includes(name));
+    return [style(el, "w"), style(el, "h")];
+  });
+  assert.equal(photo[1], render[1], "as tall as each other");
+  assert.ok(Math.abs(photo[0] / photo[1] - 0.8) < 0.01, "and not stretched");
+  page.docs.enlarge(page.docs.doc());
+  const large = await overlay(page);
+  large.docs.images.set(`${KEY}|old.png`, docs.images.get(`${KEY}|old.png`));
+  large.docs.images.set(`${KEY}|new.png`, docs.images.get(`${KEY}|new.png`));
+  large.docs.readImage(large.docs.zoomed, cx);
+  large.at("zoomed");
+  const view = large.docs.zoomed,
+    { x, scale } = view.shown(),
+    box = view.boxOf(0);
+  assert.ok(box.x > 0);
+  // A quarter of the way into the photo, which stands in the middle of the frame, and under the before.
+  const at = { x: x + (box.x + box.width / 4) * scale, y: view.shown().y + (box.height / 4) * scale },
+    e = { click_count: 1, local_position: at };
+  large.at("zoomed-comment").handlers.on_click({}, cx);
+  const stage = large.at("zoomed");
+  stage.handlers["on_mouse_down left"](e, cx);
+  stage.handlers["on_mouse_up left"](e, cx);
+  const { spot } = large.docs.comments.box.on;
+  assert.deepEqual(spot.of, [upright.width, upright.height]);
+  assert.ok(Math.abs(spot.x - 400) < 3 && Math.abs(spot.y - 500) < 3, JSON.stringify(spot));
+  // And it's drawn back where the press was.
+  const shown = view.sideView(view.shown(), box);
+  assert.ok(Math.abs(shown.x + (spot.x / spot.of[0]) * box.width * shown.scale - at.x) < 3);
+  assert.ok(!view.isAway(spot));
+});
+
+test("two charts or diagrams the picture tool drew, each with its light copy, are a pair too", async () => {
+  const page = await pair();
+  for (const name of ["old", "new"]) {
+    const key = `${KEY}|${name}.png`;
+    page.docs.images.set(key, { ...page.docs.images.get(key), light: `docs-images/${name}-light.png` });
+  }
+  assert.ok(findAll(page.el(), (n) => n.kind === "image").length >= 2);
 });
 
 test("moving the line in a 4K window never asks for either file again", async () => {
@@ -4793,7 +4841,7 @@ test("a comment goes on the side that shows more, says which, and going to it br
   assert.equal(page.line(), 50);
 });
 
-test("a pair keeps its line through a save, and one of another shape or with a file gone is a group instead", async () => {
+test("a pair keeps its line through a save, also with another shape, and one with a file gone is a group instead", async () => {
   const page = await pair();
   page.press(0.5);
   page.drag(0.25);
@@ -4812,7 +4860,8 @@ test("a pair keeps its line through a save, and one of another shape or with a f
   assert.ok(docs.isPair(docs.doc(), now()));
   const old = docs.images.get(`${KEY}|old.png`);
   docs.images.set(`${KEY}|old.png`, { ...old, size: SHAPES.tall });
-  assert.equal(docs.isPair(docs.doc(), now()), false);
+  assert.ok(docs.isPair(docs.doc(), now()));
+  assert.equal(docs.pairs.share(now()), 0.25);
   docs.images.set(`${KEY}|old.png`, { hash: old.hash });
   assert.equal(docs.isPair(docs.doc(), now()), false);
   assert.ok(find(page.draw(), `stage-${KEY}|${now().first}`));

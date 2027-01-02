@@ -1,6 +1,7 @@
 // A before and an after over each other, with a line between them that a drag moves, in the room one of them has alone.
 // A doc says it with both on one line, each named at the start of its words: `![Before: …](a.png) ![After: …](b.png)` (`side` in
-// shared/markdown.js). To the rest of the page they're a group of two (groups.js), and are drawn as one where they aren't the same shape.
+// shared/markdown.js). To the rest of the page they're a group of two (groups.js). Two of other shapes lie over each other too (`layOver`), each
+// whole and never stretched.
 //
 // The line follows the pointer in a view of its own, so a move draws that and not the doc. Nothing in it but the line and one edge moves:
 // the before lies on the after, in a box as wide as the line is far, so each side's name goes under the line by itself.
@@ -14,7 +15,7 @@ import { forTheme } from "./doc-images.js";
 import { dragCursor } from "./drag-cursor.js";
 import { Presses } from "./edges.js";
 import { textPx } from "./lines.js";
-import { LINE_HIGH, LINE_TALL, TEXT, distance, inCorner, lookOf, nested, raised, textStyle } from "./look.js";
+import { LINE_HIGH, LINE_TALL, TEXT, distance, inCorner, lookOf, nested, raised, seenOver, textStyle } from "./look.js";
 import { literal, resolvePath } from "./markdown.js";
 import { captionOf, copyable, imageBox, pictureBlock, within } from "./page.js";
 import { isStill, loadedIn } from "./motion.js";
@@ -37,12 +38,10 @@ const PALE = "#eceae4",
   INK = "#1c1b19",
   SHADE = "#00000066";
 
-// Whether a group's two pictures can lie over each other: the same shape, as far as it's known by now. `of(i)` is what's known of one.
+// Whether a group's two pictures can lie over each other: both are there, or may still come. `of(i)` is what's known of one.
 export function fitsOver(group, of) {
   if (!group.sides) return false;
-  const [a, b] = group.all.map(of);
-  if ([a, b].some(({ path, loading, size }) => !loading && !(path && size))) return false;
-  return !a.size || !b.size || Math.abs((a.size.width * b.size.height) / (a.size.height * b.size.width) - 1) < 0.01;
+  return group.all.map((i) => of(i)).every(({ path, loading, size }) => loading || (path && size));
 }
 
 // The before and after a page's block is one of, as { first, all, names, sides }, or null. `key` is the page's own.
@@ -58,11 +57,26 @@ export function pairAt(blocks, index, key) {
       }
     : null;
 }
-// The larger of two sizes, or null while none is known.
-export const larger = (sizes) => sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null);
-// The room of the larger one alone, and how big it's drawn in there.
+// The frame both are in, in pixels of the larger one, and where each is in it, as { size, boxes }. One shape fills it. Two as wide as each other
+// line up at the top, like a page that got longer or two drawings. Any others, like a render and a photo, are as tall as each other, in the middle.
+export function layOver(sizes) {
+  const whole = ({ width, height }) => ({ x: 0, y: 0, width, height }),
+    large = sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null),
+    shapes = sizes.map((one) => one && one.width / one.height);
+  if (!large) return { size: null, boxes: [] };
+  if (sizes.some((one) => !one) || Math.abs(shapes[0] / shapes[1] - 1) < 0.01)
+    return { size: large, boxes: sizes.map(() => whole(large)) };
+  const high = Math.max(...sizes.map(({ height }) => height));
+  if (sizes[0].width === sizes[1].width) return { size: { width: large.width, height: high }, boxes: sizes.map(whole) };
+  const wide = high * Math.max(...shapes);
+  return {
+    size: { width: wide, height: high },
+    boxes: shapes.map((shape) => ({ x: (wide - high * shape) / 2, y: 0, width: high * shape, height: high })),
+  };
+}
+// The room that frame has alone, and how big it's drawn in there.
 export function pairRoom(sizes, across) {
-  const size = larger(sizes),
+  const { size } = layOver(sizes),
     box = imageBox(size, across),
     shown = size
       ? within(size, box.wide - 2, Infinity)
@@ -254,19 +268,44 @@ export class Pairs {
   parts(t, { doc, group, room, picture, came, away, framed, pinned, rest, open, words, player = null }) {
     const key = `${doc.key}|${group.first}`,
       [before, after] = group.all,
-      both = [before, after].map(picture),
+      both = [before, after].map((i) => picture(i)), // Not `.map(picture)`: a page's own takes a theme second, and would get the index.
       { wide, high } = room.shown,
+      laid = layOver(both.map(({ size }) => size)),
+      boxes = laid.boxes.map(({ x, y, width, height }) => {
+        const by = wide / laid.size.width;
+        return {
+          x: Math.round(x * by),
+          y: Math.round(y * by),
+          wide: Math.round(width * by),
+          high: Math.round(height * by),
+        };
+      }),
       now = [wide, high, away, ...both.map(({ path }) => path), player?.up].join("|");
     const more = () => (this.share(group) > 0.5 ? before : after),
       rests = () => this.onPage(() => rest(more()));
     // Of the after, only the comments right of the line: one under the before would take a press that nobody sees it for.
     const layer = (t, i, from = 0, moves = null) => {
+      const corner = nested(lookOf(t).corner, 1),
+        box = boxes[group.all.indexOf(i)] ?? { x: 0, y: 0, wide, high },
+        fills = Math.abs(box.wide - wide) < 2 && Math.abs(box.high - high) < 2;
+      if (!fills)
+        return div()
+          .absolute()
+          .top(0)
+          .w(wide)
+          .h(high)
+          .rounded(corner)
+          .bg(seenOver(t.background, lookOf(t).over))
+          .child(one(t, i, box, from - box.x, moves).left(box.x));
+      return one(t, i, { y: 0, wide, high }, from, moves);
+    };
+    const one = (t, i, { y, wide, high }, from, moves) => {
       const corner = nested(lookOf(t).corner, 1);
       return pinned(
         t,
         div()
           .absolute()
-          .top(0)
+          .top(y)
           .w(wide)
           .h(high)
           // Under a see-through Before, so the After doesn't show through its pixels.
@@ -549,7 +588,7 @@ export class PlainPairs extends Pairs {
   // `ahead(cx)` runs before one is enlarged, like closing the card this is in.
   one(t, id, pictures, { wide, high, ahead = none }) {
     const group = { first: 0, all: [0, 1], names: new Map([[0, id]]), sides: SIDES },
-      size = larger(pictures.map((one) => one?.size)),
+      { size } = layOver(pictures.map((one) => one?.size)),
       shown = size ? within(size, wide - 2, high - 2) : { wide: wide - 2, high: high - 2 };
     return this.plain(t, {
       doc: { key: id, blocks: [] },
