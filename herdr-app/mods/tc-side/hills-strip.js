@@ -523,22 +523,22 @@ export class HillsStrip {
     this.lastAt = now;
     this.keep(now, said.add(next.key));
     this.bubble = { ...next, at: now, up: false };
-    asksFor("what an animal on the hills says", cx);
+    this.drawSaid(cx);
     cx.timer.after(NEXT, (cx) => {
       if (this.bubble?.key !== next.key) return;
       this.bubble.up = true;
-      asksFor("what an animal on the hills says", cx);
+      this.drawSaid(cx);
     });
   }
   hush(cx, now) {
     const { key } = this.bubble;
     this.bubble.up = false;
     this.quietTill = now + SETTLES_MS;
-    asksFor("what an animal on the hills says", cx);
+    this.drawSaid(cx);
     cx.timer.after(200, (cx) => {
       if (this.bubble?.key !== key || this.bubble.up) return;
       this.bubble = null;
-      asksFor("what an animal on the hills says", cx);
+      this.drawSaid(cx);
     });
   }
   said(now) {
@@ -638,6 +638,13 @@ export class HillsStrip {
     } catch {
       this.peopleView = undefined;
     }
+  }
+  // The words are over the animals, whose mark of who needs you they stand in for. Only where something that moves has to give way to them, or comes
+  // back, is it for the whole list, which takes the window 50ms and did so four times for each thing said (2027-01-02).
+  drawSaid(cx) {
+    if (!this.peopleView || this.givesWay()) return asksFor("what an animal on the hills says", cx);
+    this.drawPeople(cx);
+    this.drawCrew(cx);
   }
   // Has one fall when it's time. One that was due while nobody could see it isn't made up for.
   stars(cx, now) {

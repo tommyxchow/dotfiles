@@ -104,6 +104,14 @@ const LAPSED_MS = 3 * 5 * 60_000;
 
 // Past the script's own limits on each call to GitHub, five in a row at most.
 const LOOK_MS = 60_000;
+// How long a new count of lines waits for a draw it can go along with. They're counted once a minute, so they're never to the second anyway.
+const RIDES_MS = 15_000;
+// What was found, without how much was changed: only whether anything was.
+const HOW_MUCH = new Set(["added", "removed", "lines", "files", "changed"]);
+const butLines = (found) =>
+  JSON.stringify(found, (key, value) =>
+    HOW_MUCH.has(key) ? Boolean(Array.isArray(value) ? value.some(Boolean) : value) : value,
+  );
 // What the activity log was told, so it's told once. Far more than a week has in every repo.
 const TOLD = "pipeline.told",
   TOLD_MOST = 1000,
@@ -758,6 +766,7 @@ export class Pipeline {
   // Asks again at once when an agent starts in a folder not looked at yet, or ends its turn or the wait
   // after it, since that is when there is a commit or a push to show. Called on each draw.
   due(cx) {
+    this.unshown = null; // This draw has it.
     if (!this.persist) return;
     if (isUnsaved()) cx.spawn(saveHidden);
     const busy = (k) => (waitingOnly(k) ? "waiting" : k.status === "working" ? "working" : "");
@@ -863,13 +872,25 @@ export class Pipeline {
         };
         cx.spawn(() => this.tell(found));
         if (JSON.stringify(next) === JSON.stringify(this.found)) return;
+        const isLines = butLines(next) === butLines(this.found);
         this.found = next;
         localStorage.setItem("pipeline", JSON.stringify(next));
-        asksFor("the work on GitHub", cx);
+        if (isLines) this.rides(cx);
+        else asksFor("the work on GitHub", cx);
       } finally {
         this.asking = false;
         if (this.again) this.refresh(cx);
       }
+    });
+  }
+
+  // Goes along with the sidebar's next draw, and has one of its own only where none comes by. Agents write all day, so this was one in seven of
+  // the draws of a list that takes the window 50ms each time (2027-01-02).
+  rides(cx) {
+    if (this.unshown) return; // That one shows this too.
+    const mine = (this.unshown = {});
+    cx.timer.after(RIDES_MS, (cx) => {
+      if (this.unshown === mine) asksFor("the lines agents changed", cx);
     });
   }
 

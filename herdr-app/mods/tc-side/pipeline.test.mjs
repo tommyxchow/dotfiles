@@ -576,6 +576,43 @@ test("with no agents, dropping what an earlier run found doesn't ask for a redra
   assert.deepEqual([errors, asked > 0], [[], true]);
 });
 
+test("lines that were only added or removed wait for the sidebar's next draw, and not for long, and anything else shows at once", async () => {
+  let at = { added: "+3", made: [] };
+  const { side, cx, draw, minute, settle } = await sidebar(() => answer([], at)),
+    waits = [],
+    { after } = cx.timer;
+  cx.timer.after = (ms, fn) => (waits.push([ms, fn]), after(ms, fn));
+  await settle();
+  draw();
+  // Of its own, since the activity log is read meanwhile too.
+  const asked = () =>
+    ["the work on GitHub", "the lines agents changed"]
+      .map((why) => globalThis.tcStood.tally.get(`asked for by ${why}`)?.[0] ?? 0)
+      .reduce((sum, n) => sum + n, 0);
+  let before = 0;
+  const since = () => asked() - before;
+  const look = async (more) => {
+    at = { made: [], ...more };
+    [before, waits.length] = [asked(), 0];
+    minute();
+    await settle();
+    return since();
+  };
+  const added = () => side.sections.pipeline.folders["/code/nav"].added,
+    over = () => waits.splice(0).forEach(([, fn]) => fn(cx));
+  assert.equal(await look({ added: "+4" }), 0, "a line more");
+  assert.equal(added(), "+4", "whatever draws next has it");
+  assert.ok(waits.length && waits.every(([ms]) => ms <= 20_000));
+  over();
+  assert.equal(since(), 1, "nothing else drew it");
+  assert.equal(await look({ added: "+5" }), 0);
+  draw();
+  over();
+  assert.equal(since(), 0, "the sidebar drew meanwhile, which showed it");
+  assert.equal(await look({ added: "+6", ahead: 1 }), 1, "a commit to push");
+  assert.equal(await look({ ahead: 1 }), 1, "and its last line, whose count goes");
+});
+
 // The words of the card that resting on a row opens, which are only there while the pointer is.
 const rest = ({ side, row, cx }, id) => {
   row(`row-${id}`).handlers.on_hover(true, cx);
