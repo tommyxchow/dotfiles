@@ -217,7 +217,7 @@ export function numbers(now, many = 7) {
       {
         id: "usage",
         value: dollars / weeks,
-        usual: usual(2300, 2620, 2890),
+        usual: usual(2180, 2560, 2890),
         stands: dollars / weeks > 2890 ? "more" : "usual",
       },
       { id: "shipped", value: all / weeks, usual: usual(390, 455, 540), stands: all / weeks > 540 ? "more" : "usual" },

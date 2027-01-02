@@ -703,7 +703,13 @@ export class AnalyticsPage {
                 h_flex()
                   .justify_between()
                   .pb(distance.near) // As far over its rows as the names over the lists below.
-                  .child(this.label(t, isMonth ? "A week on average" : " "))
+                  .child(
+                    // Over the numbers, which is what it says.
+                    h_flex()
+                      .w(NAME + VALUE)
+                      .justify_end()
+                      .child(this.label(t, isMonth ? "A week on average" : " ")),
+                  )
                   .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
               ]
             : [],

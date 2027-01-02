@@ -89,7 +89,7 @@ test("a row ends with what most weeks had, or when there will be something", () 
   assert.equal(mostWeeks(row("usage", 9, "less")), "$10 to $14");
   assert.equal(mostWeeks({ id: "wrong", usual: { low: 2, mid: 2, high: 2 } }), "2");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }), "Ready on January 19");
-  assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }, true), "Ready 1/19");
+  assert.equal(mostWeeks({ id: "full", usual: null, waits: new Date(2027, 0, 19).getTime() }, true), "Ready Jan 19");
   assert.equal(mostWeeks({ id: "full", usual: null, waits: "few" }), "Too few to say");
 });
 
@@ -175,7 +175,7 @@ test("when agents wait is a stretch only when the numbers have one", () => {
 
 test("a month names its days by the date, and its line says how many", () => {
   const month = numbers(NOW, 30);
-  assert.equal(namesUnder(month)[0], "11/26");
+  assert.equal(namesUnder(month)[0], "Nov 26");
   assert.equal(namesUnder(month).at(-1), "Today");
   assert.equal(namesUnder(week())[0], "Sat");
   assert.equal(fullName(week().days[0], week()), "Saturday, December 19");

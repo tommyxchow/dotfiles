@@ -1,5 +1,5 @@
 // The one way to a recap of any days (range-told.js), on Activity (activity-calendar.js) and on the page of a recap itself, where it's called by its days:
-// a menu with the last week, this month and those before them, the days Activity shows where those are others, and a small month for any two
+// a menu with the last 7 days, the last 30 and the week and month before them, the days Activity shows where those are others, and a small month for any two
 // dates. `activity recap` makes the page, out of Herdr, since a month of the log is too much for a draw. Nothing makes one by itself.
 
 import { div } from "gpui-kit";

@@ -543,7 +543,7 @@ test("in the first days a part keeps its place and says when there will be somet
 test("in a narrow pane a row with nothing to go by yet says so in the place of its line", async () => {
   for (const [width, words] of [
     [500, "Ready on January 19"],
-    [320, "Ready 1/19"],
+    [320, "Ready Jan 19"],
   ]) {
     const it = open({ width });
     await it.tick();

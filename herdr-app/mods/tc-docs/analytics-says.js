@@ -17,8 +17,8 @@ const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).joi
 export const lastDays = ({ days }) => `last ${daysSay(days.length)}`;
 export const daysBefore = ({ days }) => `${daysSay(days.length)} before`;
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const shortDate = (at) => `${new Date(at).getMonth() + 1}/${new Date(at).getDate()}`;
 const date = (at) => longDay(at).split(", ")[1];
+const shortDate = (at) => date(at).replace(/^(...)\S*/, "$1"); // "Dec 5"
 // A day by its shortest name that's clear in the span: "Friday" in a week, "December 5" in a month.
 const dayName = (at, { days, at: now }) =>
   daysAgo(at, now) === 0 ? "today" : days.length > WEEK ? date(at) : DAYS[new Date(at).getDay()];
@@ -170,7 +170,10 @@ export function workWhen(at, now) {
 
 const WHO = {
   workers: { name: "Workers", within: "workers" },
-  helpers: { name: "Helpers and reviews", within: "helpers and reviews" },
+  helpers: {
+    name: "Helpers", // Reviews too, as the line over the chart says. Any longer is cut beside it.
+    within: "helpers and reviews",
+  },
   hq: { name: "HQ", within: "HQ" },
   own: { name: "Your chats", within: "your chats" },
 };
