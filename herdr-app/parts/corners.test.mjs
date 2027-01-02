@@ -208,6 +208,24 @@ test("a panel with another corner than the one beside it, or with two of its own
     [],
     "a button goes by its height",
   );
+  // A picture in a doc with a comment right under it.
+  const [seen, given] = photo(
+      [
+        { left: 10, top: 10, wide: 150, tall: 80, round: 9 },
+        { left: 10, top: 105, wide: 150, tall: 50, round: 14 },
+      ],
+      340,
+      200,
+    ),
+    named = (...names) =>
+      unlike(
+        boxesIn(
+          seen,
+          given.map((one, i) => ({ ...one, says: names[i] })),
+        ),
+      ).length;
+  assert.equal(named("frame-~/docs/a/plan.md|1", "comments-fold-0"), 0);
+  assert.equal(named("frame-~/docs/a/plan.md|1", "question-1"), 1);
 });
 
 test("a corner painted over in another color than the ground is found, and one in the ground's color isn't", () => {

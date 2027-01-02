@@ -23,7 +23,7 @@ const hex = (code, photo) => `#${[0, 1, 2].map((light) => ((code >> (3 * photo +
 // `photo` is which of the five, or null while nothing is being asked. `leaves` is what the part now drawing has so far.
 export const ink = (globalThis.sinkInk ??= { photo: null, first: 0, leaves: null, views: new Map(), next: 0 });
 // Numbers left free after a part's or a view's, for one that draws a few more the next time.
-export const SPARE = 16;
+export const SPARE = 8;
 const PICTURE = 96;
 
 // A view of a whole page draws by itself, after the page round it, so it has numbers of its own from the first photo on. `next` is the first free
@@ -271,14 +271,17 @@ export function unlights(element) {
   };
 }
 
+// The pieces that turn in the hills and the fireworks (`turns-` in hills-sky.js) are a picture's, and where one is says nothing of any room. They were
+// four in ten of all there is on the sidebar's sheets, and there are only so many numbers.
+const isTurning = (path) => /\/turns-[^/]+$/.test(path);
+function lights(el, path) {
+  if (!isTurning(path)) leaf(el, "icon", path);
+  else if (ink.photo !== null && ink.leaves) ink.color.call(el, "#00000000");
+  return el;
+}
 // An icon, for the parts to draw with in place of Herdr's own: a colored one keeps its colors, so for the photos it's a plain one.
 export const drawsIcon = (path) => {
-  const el = ink.photo !== null && ink.leaves && path.endsWith(".svg") ? svg(path) : image(path);
-  leaf(el, "icon", path);
-  return el;
+  const isPlain = ink.photo !== null && ink.leaves && path.endsWith(".svg");
+  return lights(isPlain ? svg(path) : image(path), path);
 };
-export const drawsSvg = (path) => {
-  const el = svg(path);
-  leaf(el, "icon", path);
-  return el;
-};
+export const drawsSvg = (path) => lights(svg(path), path);

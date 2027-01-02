@@ -14,8 +14,15 @@ export function bits(n) {
   for (let left = n; left; left &= left - 1) on++;
   return on;
 }
+// The parts with something on a number that something else has too, since there are only so many. Neither can be told from the other, and both seemed
+// not to be there: a row of the sidebar was missed that way, and the line under it called uneven.
+export function sharing(leaves) {
+  const of = Map.groupBy(leaves, ({ n }) => n % CODES.length);
+  return [...new Set(leaves.filter(({ n }) => of.get(n % CODES.length).length > 1).map(({ part }) => part))];
+}
 // A light counts as on from here, of 255. Fainter is the outermost edge of a letter.
 const ON = 70;
+export const CAPITAL = 0.7; // Of the text's size, how tall one is.
 // So few pixels are two letters that only touch.
 const OVER_PX = 8;
 
@@ -122,7 +129,7 @@ export function read(photos, leaves) {
 
 // The lines of a piece of text, each { left, right, top, bottom, foot } in whole pixels. `foot` is what its letters stand on: where most of
 // its columns end, which only the tail of a g or a comma goes past.
-function linesOf({ n, ink }, at, width) {
+function linesOf({ n, ink, size }, at, width) {
   const [from, to] = [Math.floor(ink.left), Math.ceil(ink.right)],
     lines = [];
   let line = null;
@@ -130,6 +137,8 @@ function linesOf({ n, ink }, at, width) {
     let isOn = false;
     for (let x = from; x < to; x++) {
       if (at[y * width + x] !== n) continue;
+      // The bar in the middle of a small digit can be too faint to see, and the rest of it is no second line: that starts further down.
+      if (!line && y - lines.at(-1)?.top < size * CAPITAL) line = lines.at(-1);
       if (!line) lines.push((line = { left: x, right: x, top: y, bottom: y, ends: new Map() }));
       isOn = true;
       line.left = Math.min(line.left, x);

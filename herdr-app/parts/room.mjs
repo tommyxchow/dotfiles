@@ -3,11 +3,12 @@
 // and right of a label in its button, and a column kept for something with nothing in it, or with the icon its heading has already. "Space goes between things, and a box's edges match" is the
 // rule (.claude/references/ui.md). It's measured from the letters: from the foot of a line to the top of a capital.
 
+import { CAPITAL } from "./ink.mjs";
+
 const OFF = 2, // A pixel each way is how letters and boxes fall on whole ones,
   ACROSS_OFF = 3, // Sideways a letter or an icon has a pixel or so of its own besides.
   SHARE = 0.08, // and of a large room this much can't be seen either.
   LEFT_OVER = 48, // More than this past a label is no gap but the room that was left.
-  CAPITAL = 0.7, // Of the text's size, how tall one is.
   LEADING = 0.55, // And the most a line of it has over a capital.
   LINE = 2, // How thick a line is at most,
   LONG = 40, // and how long at least, or it's a mark.
@@ -115,6 +116,11 @@ export const MEANT = [
     id: /^activity-pick-/,
     why: "the days before the first of a month are left blank, as in any calendar",
   },
+  {
+    kind: "between",
+    id: /^row-small-pin/,
+    why: "a pin stands where its spot is on the picture",
+  },
   { kind: "column", id: /^card-spent-/, why: "a chart of one hour has its one bar where that hour is" },
   {
     kind: "column",
@@ -169,12 +175,6 @@ export const LEFT = [
   },
   { kind: "upright", id: /^find-steps$/, by: 4, why: "the count in Find, 17 left of its line and 13 right of it" },
   { kind: "box", id: /^part-.*trip/, by: 4, why: "the light on two bullets that lost some, 15 over and 11 under" },
-  {
-    kind: "line",
-    id: /^chart-empty$/,
-    by: 6,
-    why: "Analytics' first days, 26 over the line under a chart that's still empty and 32 under it",
-  },
   { kind: "box", id: /^asked-\d+$/, by: 3, why: "an opened request on Home, 10 over and 13 under" },
   { kind: "between", id: /^line$/, by: 7, why: "the lines of an opened request on Home, 19 and 26 apart" },
   {
