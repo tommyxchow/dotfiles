@@ -361,6 +361,7 @@ import {
   PIN_OFF,
   SMALL_PIN,
   areaFrom,
+  areaMoved,
   areaOn,
   clearOf,
   pinFace,
@@ -12492,11 +12493,20 @@ export default class Docs extends View {
         shape: this.marking.on ? this.marking.shape : null,
         pen: this.pen ?? null,
         ...this.handMarks,
-        reshape: (id, area) => {
+        reshape: (id, area, went = null, was = null) => {
           const pin = pins.find((c) => c.id === id);
           if (!pin) return;
           // Moved or made larger it's still on the frame it was put on, whatever shows by now.
           const to = this.seenOn(view, { doc, index: pin.index }, { area }, pin.spot);
+          // It goes from where it was taken: Herdr can stop a release halfway, and the next one does it again.
+          if (went && String(was.of) === String(to.of)) {
+            const [width, height] = to.of,
+              box = view.boxOf?.(view.pair ? view.sideOf(was, pin.index) : null) ?? view.size;
+            to.area = areaMoved(was.area, (went[0] * width) / box.width, (went[1] * height) / box.height, {
+              width,
+              height,
+            });
+          }
           comments.reshape(doc, id, { ...spotTo(pin.spot, to.area), ...to });
         },
       },
@@ -12618,18 +12628,31 @@ export default class Docs extends View {
   }
   // The picture a spot is on, as it's on screen.
   seenOn(view, { doc, index }, spot, was = null) {
-    // Both pictures move in the larger one's pixels. A saved mark belongs to its own original.
-    const { size, path, clip } = view.pair?.shown.find((one) => one.index === index) ?? view,
-      by = size.width / view.size.width,
-      down = size.height / view.size.height;
-    if (by !== 1 || down !== 1) {
+    // Both pictures move in their frame's pixels. A saved mark belongs to its own original.
+    const side = view.pair?.shown.findIndex((one) => one.index === index) ?? -1,
+      { size, path, clip } = view.pair?.shown[side] ?? view,
+      { x: left, y: top, width, height } = view.boxOf?.(side) ?? { x: 0, y: 0, ...view.size },
+      by = size.width / width,
+      down = size.height / height;
+    // Ink's area ends where its own picture does, also under a taller one.
+    if (by !== 1 || down !== 1 || left || top || height !== view.size.height) {
       if (spot.ink) {
-        const ink = spot.ink.map((stroke) => stroke.map((v) => v * by));
+        const ink = spot.ink.map((stroke) => stroke.map((v, i) => (v - [left, top, 0][i % 3]) * by));
         spot = { ...spot, ink, area: inkArea(ink, size) };
       } else if (spot.area) {
         const [x, y, right, bottom] = spot.area;
-        spot = { ...spot, area: areaFrom({ x: x * by, y: y * down }, { x: right * by, y: bottom * down }, size) };
-      } else spot = { x: Math.floor(spot.x * by), y: Math.floor(spot.y * down) };
+        spot = {
+          ...spot,
+          area: areaFrom(
+            { x: (x - left) * by, y: (y - top) * down },
+            { x: (right - left) * by, y: (bottom - top) * down },
+            size,
+          ),
+        };
+      } else {
+        const inside = (at, most) => Math.max(0, Math.min(most - 1, Math.floor(at)));
+        spot = { x: inside((spot.x - left) * by, size.width), y: inside((spot.y - top) * down, size.height) };
+      }
     }
     const { second, copy } = clip ? this.clips.frameOf(clip.file) : {},
       put = {
@@ -12711,7 +12734,8 @@ export default class Docs extends View {
       placeOf(at.doc, box.on).index === at.index &&
       String(spot.of) === String(to.of) &&
       (to.second === undefined || ((spot.second ?? 0) === to.second && spot.file === to.file)) &&
-      (!this.comments.input.value().trim() || isBeside(spot.area, to.area, (px * to.of[0]) / view.size.width));
+      (!this.comments.input.value().trim() ||
+        isBeside(spot.area, to.area, (px * to.of[0]) / (view.boxOf?.(view.markSide) ?? view.size).width));
     const { strokes } = this.comments;
     if (joins) {
       const ink = [...spot.ink, to.ink[0]];
@@ -12781,7 +12805,7 @@ export default class Docs extends View {
     if (!view) return true; // How far the page is scrolled is the card's own to follow.
     const { spot } = this.comments.all(doc).find((c) => c.id === id).on,
       second = this.secondOf(view, { index, spot });
-    return !view.isAway(spot) && (second === null || this.clips.shows(second));
+    return !view.isAway(spot, index) && (second === null || this.clips.shows(second));
   }
   // ---- marking a picture in the page
 
@@ -12962,6 +12986,8 @@ export default class Docs extends View {
             tint: tool === "ink" ? RED : t.focus,
             // At once, since the page hears a pair's own view only a moment later, and a quick hand is up by then.
             press: (e, cx) => {
+              // Left of a pair's line the other picture shows, or the ground beside it, and this one only lies under that.
+              if (e.local_position?.x / (settings().zoom ?? 1) < from) return;
               this.pressOnPage(e, set, picture, tool, cx);
               inPage(cx, (cx) => cx.notify());
             },
@@ -13082,6 +13108,7 @@ export default class Docs extends View {
     return {
       id: `over-${id}`,
       at: on.spot,
+      index,
       keys: this.canUnInk() ? INKED : on.spot || comments.input.value() ? null : EMPTY,
       draw: (wide) =>
         comments.writer(
@@ -13293,6 +13320,11 @@ export default class Docs extends View {
           clip = null,
         } = this.wholeOf(this.imageOf(block, set.doc, cx), block, set.doc, cx),
         size = path && its;
+      if (view.src !== block.src) view.hadSize = null;
+      if (size) {
+        if (view.hadSize) view.carry({ x: 0, y: 0, ...view.hadSize }, { x: 0, y: 0, ...size });
+        view.hadSize = size; // Kept while a newer file is being read.
+      }
       Object.assign(
         view,
         { dark: path, light, under, size, loading, clip, waits: slow && its, src: block.src, alt: block.alt },

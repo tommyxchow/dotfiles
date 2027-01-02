@@ -2321,8 +2321,7 @@ test("a request that came with a before and an after has both on the card, one o
     },
     wide = { width: 1280, height: 720 };
   known([wide, { width: 640, height: 640 }]);
-  const alone = () => findAll(row("shipped-picture"), (n) => n.kind === "image").map((n) => n.arg);
-  assert.deepEqual(shows(), [false, true], "two of another shape can't lie over each other");
+  assert.deepEqual(shows(), [true, false], "two of other shapes lie over each other too");
   known([wide, wide]);
   assert.deepEqual(shows(), [true, false]);
   const drawn = findAll(row("pair-shipped-pair|0"), (n) => n.kind === "image").map((n) => n.arg);
@@ -2403,7 +2402,7 @@ test("on a narrow window long outcomes give way to whole requests and absent det
   }
 });
 
-test("a before and an after that can't lie over each other never stand in for the result on the card", async (t) => {
+test("a before or an after whose picture is gone never stands in for the result on the card", async (t) => {
   atOne(t);
   const noon = new Date().setHours(12, 0, 0, 0),
     [after, before] = ["after", "before"].map((side) => `/home/me/docs/two/menu-${side}.png`),
@@ -2427,14 +2426,6 @@ test("a before and an after that can't lie over each other never stand in for th
         return one ? findAll(one, (n) => n.kind === "image").map((n) => n.arg) : [];
       },
       says = `with the ${links[0] === before ? "before" : "after"} linked first`;
-    assert.deepEqual(
-      shows([
-        [after, wide],
-        [before, { width: 640, height: 640 }],
-      ]),
-      ["images/menu-after.png"],
-      `of another shape, ${says}`,
-    );
     assert.deepEqual(
       shows([
         [after, wide],

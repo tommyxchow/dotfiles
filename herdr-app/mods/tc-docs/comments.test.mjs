@@ -8,6 +8,7 @@ import { paste } from "../../test/paste.mjs";
 import { asWritten } from "../../test/doc-page.mjs";
 import { random } from "../../random.mjs";
 import { patience } from "../../test/patience.mjs";
+import { runsOut } from "../../test/runs-out.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans",
@@ -4602,8 +4603,8 @@ test("a comparison in the viewer is one stop, at the page's split, with both ori
   assert.equal(pictures().length, 2);
   assert.ok(Math.abs(split() - 0.7) < 0.001);
   large.docs.images.set(`${KEY}|old.png`, { hash: docs.doc().hash, path: "tall.png", size: SHAPES.tall });
-  assert.equal(pictures().length, 1);
-  assert.equal(large.docs.zoomed.among.of, 3);
+  assert.equal(pictures().length, 2, "another shape is still one stop");
+  assert.equal(large.docs.zoomed.among.of, 2);
 });
 
 test("Undo on the comparison or the page restores a removed pin with its saved words", async () => {
@@ -4648,6 +4649,290 @@ test("Undo on the comparison or the page restores a removed pin with its saved w
     );
     assert.equal(page.at(`undo-${id}`), null);
   }
+});
+
+test("a render and an upright photo lie over each other, each whole, and a comment stays on its own spot", async () => {
+  const page = await pair(),
+    { docs, cx } = page,
+    old = docs.images.get(`${KEY}|old.png`),
+    upright = { width: 1600, height: 2000 };
+  docs.images.set(`${KEY}|old.png`, { ...old, size: upright });
+  docs.images.set(`${KEY}|new.png`, { ...docs.images.get(`${KEY}|new.png`), size: { width: 2560, height: 1440 } });
+  const [render, photo] = ["new", "old"].map((name) => {
+    const [el] = findAll(page.el(), (n) => n.kind === "image" && n.arg.includes(name));
+    return [style(el, "w"), style(el, "h")];
+  });
+  assert.equal(photo[1], render[1], "as tall as each other");
+  assert.ok(Math.abs(photo[0] / photo[1] - 0.8) < 0.01, "and not stretched");
+  page.docs.enlarge(page.docs.doc());
+  const large = await overlay(page);
+  large.docs.images.set(`${KEY}|old.png`, docs.images.get(`${KEY}|old.png`));
+  large.docs.images.set(`${KEY}|new.png`, docs.images.get(`${KEY}|new.png`));
+  large.docs.readImage(large.docs.zoomed, cx);
+  large.at("zoomed");
+  const view = large.docs.zoomed,
+    { x, scale } = view.shown(),
+    box = view.boxOf(0);
+  assert.ok(box.x > 0);
+  // A quarter of the way into the photo, which stands in the middle of the frame, and under the before.
+  const at = { x: x + (box.x + box.width / 4) * scale, y: view.shown().y + (box.height / 4) * scale },
+    e = { click_count: 1, local_position: at };
+  large.at("zoomed-comment").handlers.on_click({}, cx);
+  const stage = large.at("zoomed");
+  stage.handlers["on_mouse_down left"](e, cx);
+  stage.handlers["on_mouse_up left"](e, cx);
+  const { spot } = large.docs.comments.box.on;
+  assert.deepEqual(spot.of, [upright.width, upright.height]);
+  assert.ok(Math.abs(spot.x - 400) < 3 && Math.abs(spot.y - 500) < 3, JSON.stringify(spot));
+  // And it's drawn back where the press was.
+  const shown = view.sideView(view.shown(), box);
+  assert.ok(Math.abs(shown.x + (spot.x / spot.of[0]) * box.width * shown.scale - at.x) < 3);
+  assert.ok(!view.isAway(spot));
+});
+
+test("a mark on a side that doesn't fill the frame stays whole on it, and there's none on the ground beside it", async () => {
+  const page = await pair(),
+    { docs, cx } = page,
+    sizes = { old: { width: 1600, height: 2000 }, new: { width: 2560, height: 1440 } };
+  for (const name of ["old", "new"])
+    docs.images.set(`${KEY}|${name}.png`, { ...docs.images.get(`${KEY}|${name}.png`), size: sizes[name] });
+  docs.enlarge(docs.doc());
+  const large = await overlay(page);
+  for (const name of ["old", "new"]) large.docs.images.set(`${KEY}|${name}.png`, docs.images.get(`${KEY}|${name}.png`));
+  large.docs.readImage(large.docs.zoomed, cx);
+  large.at("zoomed");
+  const view = large.docs.zoomed,
+    box = view.boxOf(0),
+    { x, y, scale } = view.shown(),
+    on = (left, top) => ({ x: x + (box.x + left) * scale, y: y + (box.y + top) * scale }),
+    spotOf = (area) =>
+      large.docs.seenOn(view, { doc: large.docs.doc(), index: view.pair.shown[0].index }, { area }).area;
+  view.markSide = 0;
+  // An area moved far past the left edge stops there, as wide as it was.
+  view.grab(
+    { local_position: on(300, 600) },
+    { id: "a", side: 0, spot: { area: [159, 400, 641, 1000], of: [1600, 2000] } },
+    null,
+    0,
+    0,
+  );
+  Object.assign(view.drag, { moved: true, last: on(-900, 600) });
+  const [left, , right] = spotOf(view.drawing().area);
+  assert.ok(left <= 1 && Math.abs(right - left - 482) < 3, `${left} to ${right}`);
+  // One drawn from inside to past the edge ends at it, and one that's all on the ground is none.
+  const drawn = (from, to, shape = "box") => {
+    view.drag = { at: from, last: to, moved: true, by: "left", kind: "draw", shape, start: view.pointAt(from) };
+    return view.drawing();
+  };
+  assert.equal(spotOf(drawn(on(500, 600), on(-500, 900)).area)[0], 0);
+  assert.equal(drawn(on(-500, 600), on(-100, 900)), null);
+  view.drag = null;
+  // So is a click there, and ink.
+  const said = [],
+    marks = {
+      none: () => said.push("none"),
+      put: () => said.push("put"),
+      ink: () => said.push("ink"),
+      draw: () => said.push("draw"),
+    };
+  const press = (to) => {
+    const e = (at) => ({ click_count: 1, pressed_button: "left", local_position: at });
+    view.press(e(on(-400, 600)), "ink", cx);
+    view.markSide = 0;
+    if (to) view.move(e(to), cx, marks);
+    view.release(e(to ?? on(-400, 600)), cx, () => said.push("closed"), marks);
+  };
+  press(null);
+  press(on(-200, 700));
+  assert.ok(said.length >= 2 && said.every((one) => one === "none"), said.join());
+  // Ink that runs off the side is held at its edge.
+  const edge = (at) => ({ click_count: 1, pressed_button: "left", local_position: at });
+  let kept = null;
+  view.press(edge(on(400, 600)), "ink", cx);
+  view.markSide = 0;
+  for (const left of [200, 0, -300]) view.move(edge(on(left, 700)), cx, marks);
+  view.release(edge(on(-300, 700)), cx, () => said.push("closed"), { ...marks, ink: (stroke) => (kept = stroke) });
+  const spot = large.docs.seenOn(
+    view,
+    { doc: large.docs.doc(), index: view.pair.shown[0].index },
+    { ink: [kept], area: [0, 0, 1, 1] },
+  );
+  const across = spot.ink[0].filter((_, i) => i % 3 === 0);
+  assert.ok(Math.min(...across) >= 0 && Math.max(...across) > 300, across.join());
+});
+
+// Two pictures of other shapes, enlarged, with `marks` as the page has them and `saved` what a mark is saved as on a side.
+async function twoShapes(old, now) {
+  const page = await pair(),
+    { docs, cx } = page,
+    sizes = { old, new: now };
+  const set = (to) => {
+    for (const name of ["old", "new"])
+      to.images.set(`${KEY}|${name}.png`, { ...docs.images.get(`${KEY}|${name}.png`), size: sizes[name] });
+  };
+  set(docs);
+  docs.enlarge(docs.doc());
+  const large = await overlay(page);
+  set(large.docs);
+  large.docs.readImage(large.docs.zoomed, cx);
+  large.at("zoomed");
+  const view = large.docs.zoomed;
+  return {
+    page,
+    large,
+    view,
+    cx,
+    on: (side, x, y) => {
+      const box = view.boxOf(side),
+        size = view.pair.pictures[side].size,
+        { x: left, y: top, scale } = view.shown();
+      return {
+        x: left + (box.x + (x * box.width) / size.width) * scale,
+        y: top + (box.y + (y * box.height) / size.height) * scale,
+      };
+    },
+    saved: (side, spot) =>
+      large.docs.seenOn(view, { doc: large.docs.doc(), index: view.pair.pictures[side].index }, spot),
+  };
+}
+
+test("an area moved there and back on either side of two shapes keeps its size and place", async () => {
+  const { large, view, cx, on } = await twoShapes({ width: 1600, height: 2000 }, { width: 2560, height: 1440 }),
+    { docs } = large;
+  for (const side of [0, 1]) {
+    view.markSide = side;
+    view.pair.share = side ? 0 : 1;
+    docs.marking = { on: true, shape: "box" };
+    const press = (at) => ({ click_count: 1, pressed_button: "left", local_position: at });
+    const stage = () => large.at("zoomed").handlers;
+    stage()["on_mouse_down left"](press(on(side, 500, 500)), cx);
+    stage().on_mouse_move?.(press(on(side, 600, 600)), cx);
+    view.move(press(on(side, 600, 600)), cx);
+    stage()["on_mouse_up left"](press(on(side, 600, 600)), cx);
+    const { id } = docs.comments.box,
+      spot = () => docs.comments.all(docs.doc()).find((c) => c.id === id)?.on.spot ?? docs.comments.box.on.spot,
+      was = spot();
+    assert.ok(was.area, JSON.stringify(was));
+    const away = [
+      [100, 60],
+      [-100, -60],
+    ];
+    for (let i = 0; i < 10; i++) {
+      const [dx, dy] = away[i % 2],
+        now = spot();
+      view.grab({ ...press(on(side, 550, 550)) }, { id, side, spot: now }, null, 0, 0);
+      view.move(press(on(side, 550 + dx, 550 + dy)), cx);
+      stage()["on_mouse_up left"](press(on(side, 550 + dx, 550 + dy)), cx);
+      if (!(i % 2)) assert.ok(Math.abs(spot().area[0] - was.area[0] - 100) <= 2, "it did move");
+    }
+    assert.deepEqual(spot().area, was.area, `side ${side}`);
+    assert.deepEqual(spot().of, was.of);
+    docs.comments.remove(docs.doc(), id);
+  }
+});
+
+test("a moved area goes as far as the hand did, wherever Herdr stops the release", async () => {
+  const press = (at) => ({ click_count: 1, pressed_button: "left", local_position: at });
+  for (let nth = 1, stopped = true; stopped; nth++) {
+    const { large, view, cx, on } = await twoShapes({ width: 1600, height: 2000 }, { width: 2560, height: 1440 }),
+      { docs } = large,
+      release = () => {
+        const { handlers } = large.at("zoomed");
+        return () => handlers["on_mouse_up left"](press(on(1, 650, 610)), cx);
+      };
+    Object.assign(view, { markSide: 1 }).pair.share = 0;
+    docs.marking = { on: true, shape: "box" };
+    large.at("zoomed").handlers["on_mouse_down left"](press(on(1, 500, 500)), cx);
+    view.move(press(on(1, 600, 600)), cx);
+    large.at("zoomed").handlers["on_mouse_up left"](press(on(1, 600, 600)), cx);
+    docs.comments.typed("Too tight");
+    docs.comments.keepsNow();
+    const { id } = docs.comments.box,
+      spot = () => docs.comments.all(docs.doc()).find((c) => c.id === id)?.on.spot ?? docs.comments.box.on.spot,
+      was = spot().area;
+    view.grab(press(on(1, 550, 550)), { id, side: 1, spot: spot() }, null, 0, 0);
+    view.move(press(on(1, 650, 610)), cx);
+    stopped = runsOut(nth, false, release());
+    if (stopped) release()();
+    const went = spot().area.map((n, i) => n - was[i]);
+    assert.ok(
+      [100, 60, 100, 60].every((n, i) => Math.abs(went[i] - n) <= 2),
+      `stopped at ${nth}: ${went}`,
+    );
+    docs.comments.remove(docs.doc(), id);
+    assert.ok(nth < 200);
+  }
+});
+
+test("a picture by itself saved at another size takes the box being drawn on it along", async () => {
+  const page = await gallery("# Plan\n\n![a list](old.png)"),
+    { docs, cx } = page,
+    size = (width, height) =>
+      docs.images.set(`${KEY}|old.png`, { ...docs.images.get(`${KEY}|old.png`), size: { width, height } });
+  size(1000, 500);
+  docs.enlarge(docs.doc());
+  docs.readImage(docs.zoomed, cx);
+  const view = docs.zoomed,
+    start = { x: 400, y: 200 };
+  assert.equal(view.size?.width, 1000);
+  view.drag = { at: start, last: start, moved: true, by: "left", kind: "draw", shape: "box", start };
+  const ready = docs.images.get(`${KEY}|old.png`);
+  docs.images.set(`${KEY}|old.png`, { ...ready, path: null, loading: true });
+  docs.readImage(view, cx);
+  docs.images.set(`${KEY}|old.png`, ready);
+  size(2000, 1000);
+  docs.readImage(view, cx);
+  assert.equal(view.size.width, 2000);
+  assert.deepEqual(view.drag.start, { x: 800, y: 400 });
+});
+
+test("ink at the end of the shorter of two equally wide pictures ends with that picture", async () => {
+  const { view, saved } = await twoShapes({ width: 2240, height: 402 }, { width: 2240, height: 602 });
+  assert.deepEqual(view.boxOf(0), { x: 0, y: 0, width: 2240, height: 402 });
+  const { area, of } = saved(0, { shape: "ink", ink: [[200, 300, 4, 400, 401, 4]], area: [196, 296, 404, 405] });
+  assert.deepEqual(of, [2240, 402]);
+  assert.ok(area[3] <= 402, `${area}`);
+});
+
+test("a picture saved at another size while a box is drawn on a side leaves the box where the hand began it", async () => {
+  const { view, saved, on } = await twoShapes({ width: 1600, height: 2000 }, { width: 2560, height: 1440 });
+  view.markSide = 0;
+  const at = on(0, 400, 500);
+  view.drag = { at, last: at, moved: true, by: "left", kind: "draw", shape: "box", start: view.pointAt(at) };
+  const [before, after] = view.pair.pictures;
+  view.compare([before, { ...after, size: { width: 5120, height: 2880 } }], 0.5);
+  view.drag.last = on(0, 800, 1000);
+  const { area } = saved(0, { area: view.drawing().area });
+  assert.ok(
+    [400, 500, 800, 1000].every((n, i) => Math.abs(area[i] - n) <= 2),
+    `${area}`,
+  );
+});
+
+test("on the page, a press on the ground beside the Before puts nothing on the After that lies under it", async () => {
+  const page = await pair(),
+    { docs, cx } = page;
+  docs.images.set(`${KEY}|old.png`, { ...docs.images.get(`${KEY}|old.png`), size: { width: 1600, height: 2000 } });
+  docs.images.set(`${KEY}|new.png`, { ...docs.images.get(`${KEY}|new.png`), size: { width: 2560, height: 1440 } });
+  docs.marking = { on: true, shape: "box" };
+  const index = docs.doc().blocks.findIndex(({ src }) => src === "new.png"),
+    glass = () => find(page.el(), `draw-on-${index}`),
+    e = (x) => ({ click_count: 1, pressed_button: "left", local_position: { x, y: 90 }, bounds: { x: 0, y: 0 } });
+  glass().handlers["on_mouse_down left"](e(30), cx);
+  await settle();
+  assert.ok(!docs.pageHand?.drag, "the After isn't there to be marked");
+  glass().handlers["on_mouse_down left"](e(style(glass(), "w") - 30), cx);
+  await settle();
+  assert.ok(docs.pageHand?.drag, "right of the line it is");
+});
+
+test("two charts or diagrams the picture tool drew, each with its light copy, are a pair too", async () => {
+  const page = await pair();
+  for (const name of ["old", "new"]) {
+    const key = `${KEY}|${name}.png`;
+    page.docs.images.set(key, { ...page.docs.images.get(key), light: `docs-images/${name}-light.png` });
+  }
+  assert.ok(findAll(page.el(), (n) => n.kind === "image").length >= 2);
 });
 
 test("moving the line in a 4K window never asks for either file again", async () => {
@@ -4793,7 +5078,7 @@ test("a comment goes on the side that shows more, says which, and going to it br
   assert.equal(page.line(), 50);
 });
 
-test("a pair keeps its line through a save, and one of another shape or with a file gone is a group instead", async () => {
+test("a pair keeps its line through a save, also with another shape, and one with a file gone is a group instead", async () => {
   const page = await pair();
   page.press(0.5);
   page.drag(0.25);
@@ -4812,7 +5097,8 @@ test("a pair keeps its line through a save, and one of another shape or with a f
   assert.ok(docs.isPair(docs.doc(), now()));
   const old = docs.images.get(`${KEY}|old.png`);
   docs.images.set(`${KEY}|old.png`, { ...old, size: SHAPES.tall });
-  assert.equal(docs.isPair(docs.doc(), now()), false);
+  assert.ok(docs.isPair(docs.doc(), now()));
+  assert.equal(docs.pairs.share(now()), 0.25);
   docs.images.set(`${KEY}|old.png`, { hash: old.hash });
   assert.equal(docs.isPair(docs.doc(), now()), false);
   assert.ok(find(page.draw(), `stage-${KEY}|${now().first}`));
