@@ -919,41 +919,63 @@ test("in the narrowest sidebar what's said is cut at its end, and nowhere wider"
   assert.ok(wide(160) <= 160 - 2 * EDGE);
 });
 
-test("what's said comes and goes with the animals, and the whole list is drawn only where what moves has to give way to the words", () => {
+test("what's said comes and goes with the animals, and the whole list is drawn only where what moves has to give way to the words", (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
   const places = [];
-  for (const wide of [200, 240, 300, 362, 480, 620]) {
-    const one = standing([pet("a", "blocked"), pet("b")]);
-    one.motion.own = { entity: "the animals" };
-    one.settle("hills", wide);
-    const lights = () => one.strip.lives("hills", wide);
-    lights();
-    const drawn = [],
-      asked = () => globalThis.tcStood.tally.get("asked for by what an animal on the hills says")?.[0] ?? 0;
-    one.cx.notify = (view) => {
-      drawn.push(view ?? "the list");
-      if (!view) lights(); // As that draw lays them out.
-    };
-    const step = (does) => {
-      const was = one.strip.laid.now,
-        before = asked();
-      drawn.length = 0;
-      does();
-      const isList = asked() > before;
-      places.push(isList);
-      assert.ok(drawn.includes("the animals") || isList, `${wide}: what's said shows`);
-      assert.ok(!one.strip.givesWay(), `${wide}: nothing moves over the words, and what gave way is back`);
-      if (isList) assert.notEqual(one.strip.laid.now, was, `${wide}: with nothing to move the list isn't drawn`);
-    };
-    // Each of its four steps: there, up, fading and gone.
-    let now = NOON + MINUTE;
-    step(() => one.strip.tick(one.cx, { log: [], scrolled: 0 }, now));
-    assert.equal(one.strip.bubble.says, "A needs you");
-    step(() => one.fire());
-    assert.ok(one.strip.bubble.up);
-    step(() => one.strip.hush(one.cx, (now += MINUTE)));
-    step(() => one.fire());
-    assert.equal(one.strip.bubble, null);
-  }
+  for (const hour of [1, 7, 12, 18, 22])
+    for (const wide of [200, 300, 362, 440, 480]) {
+      now = new Date(2027, 0, 2, hour).getTime();
+      const one = standing([pet("a", "blocked")]),
+        { strip } = one,
+        case_ = `${hour}:00, ${wide}`;
+      one.motion.own = { entity: "the animals" };
+      one.settle("hills", wide);
+      strip.lives("land", wide);
+      // What moves as it has to be just now, with what drifts under the words faded, and as the list last drew it.
+      const due = () => JSON.stringify(clearOf(placed(strip.shown.its, wide), strip.liesOver(wide))),
+        asked = () => globalThis.tcStood.tally.get("asked for by what an animal on the hills says")?.[0] ?? 0;
+      let shows = due(),
+        drawn = [];
+      one.cx.notify = (view) => {
+        drawn.push(view ?? "the list");
+        if (!view) {
+          strip.lives("land", wide);
+          shows = due();
+        }
+      };
+      const step = (does) => {
+        const was = shows,
+          before = asked();
+        drawn = [];
+        does();
+        const isList = asked() > before;
+        places.push(isList);
+        assert.ok(drawn.includes("the animals") || isList, `${case_}: what's said shows`);
+        assert.equal(shows, due(), `${case_}: nothing moves over the words, and what gave way is back`);
+        if (isList) assert.notEqual(shows, was, `${case_}: with nothing to move the list isn't drawn`);
+      };
+      // What the hills themselves say has no speaker, and hangs in the middle, where the clouds are.
+      const next = { key: "missed", who: null, says: "A needs you", at: now };
+      for (const up of [false, true, false]) {
+        step(() => {
+          strip.bubble = { ...next, up };
+          strip.drawSaid(one.cx);
+        });
+      }
+      step(() => {
+        strip.bubble = null;
+        strip.drawSaid(one.cx);
+      });
+      // And by one of them, in each of its four steps: there, up, fading and gone.
+      step(() => strip.tick(one.cx, { log: [], scrolled: 0 }, (now += MINUTE)));
+      assert.equal(strip.bubble.says, "A needs you");
+      step(() => one.fire());
+      assert.ok(strip.bubble.up);
+      step(() => strip.hush(one.cx, (now += MINUTE)));
+      step(() => one.fire());
+      assert.equal(strip.bubble, null);
+    }
   assert.deepEqual([places.includes(true), places.includes(false)], [true, true], "both happen here");
 });
 

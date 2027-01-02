@@ -186,7 +186,7 @@ function turnsIn(its, wide, over) {
         slots.filter((one) => !isFire(one) && !drifts(one)).map((one) => wheelOf(one)),
         { inOrder: true },
       ),
-      text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join(),
+      text: slots.map((one) => `${one.left},${one.bottom},${one.wide},${one.isUnder}`).join(), // What drifts stays, and only fades.
     };
   turning.set(its, now);
   return now;
