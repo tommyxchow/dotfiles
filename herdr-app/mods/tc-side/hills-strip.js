@@ -599,8 +599,7 @@ export class HillsStrip {
       const stays = [this.pointed, this.bubble?.who];
       if (!roam.lives(now, { asleep: (pet) => asleep(pet, now), stays, plain: Boolean(holiday()?.is) })) return;
       // Where its way crosses what lives there, that gives way (`liesOver`). Most ways don't, and a draw of the sidebar is a lot for nothing.
-      if (this.laid && this.laid.now !== laidOut(this.shown?.its, this.laid.wide, this.liesOver(this.laid.wide)))
-        asksFor("an animal that walks on the hills", cx);
+      if (this.givesWay()) asksFor("an animal that walks on the hills", cx);
     } else if (now - this.strodeAt < STUCK_MS) return;
     const chain = ++this.strides,
       next = (cx) => {
@@ -612,13 +611,20 @@ export class HillsStrip {
           if (!this.mayWalk() || hushed() || isTyping()) return;
           const isThere = roam.step(ms);
           this.drawCrew(cx);
-          // What lives on its own there is to stay clear of where it stands now (`liesOver`), which only the sidebar's own draw does.
-          if (isThere) asksFor("an animal that walked on the hills", cx);
-          else if (this.over) this.drawPeople(cx);
+          // What lives on its own there is to stay clear of where it stands now, and can be back where it went by. Only the sidebar's own draw
+          // does that, and with nothing to move, it stood the window still for about 40ms at each walk's end.
+          if (isThere && this.givesWay()) asksFor("an animal that walked on the hills", cx);
+          else if (isThere || this.over) this.drawPeople(cx);
           if (roam.goes) next(cx);
         });
       };
     next(cx);
+  }
+  // Whether what lives there would be laid out another way by now, by where everyone stands and walks.
+  givesWay() {
+    return Boolean(
+      this.laid && this.laid.now !== laidOut(this.shown?.its, this.laid.wide, this.liesOver(this.laid.wide)),
+    );
   }
   // Those that fly have a view of their own.
   drawCrew(cx) {

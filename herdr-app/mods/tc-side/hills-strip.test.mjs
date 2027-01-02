@@ -174,7 +174,7 @@ test("where the cars and the like are is worked out once while nobody moves, and
   assert.equal(worked, 1, "only what's under somebody changes as they walk");
 });
 
-test("a walk has the sidebar drawn as it starts only where it crosses what turns there", (t) => {
+test("a walk has the sidebar drawn as it starts and ends only where it crosses what turns there", (t) => {
   let now = new Date(2026, 11, 22, 12).getTime();
   t.mock.method(Date, "now", () => now);
   const WIDE = 440,
@@ -189,7 +189,7 @@ test("a walk has the sidebar drawn as it starts only where it crosses what turns
     })),
     one = standing(pets),
     { strip } = one,
-    seen = { asked: 0, not: 0 };
+    seen = { asked: 0, not: 0, askedLast: 0, notLast: 0 };
   one.draw("hills", WIDE);
   for (let i = 0; i < 200 && !strip.shown; i++) one.fire();
   const lies = () => JSON.stringify(clearOf(placed(strip.shown.its, WIDE), strip.liesOver(WIDE)));
@@ -198,13 +198,26 @@ test("a walk has the sidebar drawn as it starts only where it crosses what turns
     strip.lives("hills", WIDE);
     const was = lies();
     let asked = 0;
-    strip.strolls({ ...one.cx, notify: (view) => (asked += Number(!view)) }, now);
+    const steps = [],
+      cx = {
+        ...one.cx,
+        notify: (view) => (asked += Number(!view)),
+        timer: { ...one.cx.timer, after: (_ms, fn) => steps.push(fn) },
+      };
+    strip.strolls(cx, now);
     const walks = strip.roam.walks.size;
     if (walks) assert.equal(asked, Number(lies() !== was));
     if (walks) seen[asked ? "asked" : "not"]++;
-    while (strip.roam.goes) strip.roam.step(strip.roam.ms);
+    if (asked) strip.lives("hills", WIDE); // As that draw lays it out.
+    const along = lies();
+    asked = 0;
+    while (steps.length) steps.shift()(cx);
+    assert.equal(strip.roam.goes, false);
+    if (walks)
+      assert.equal(asked, Number(lies() !== along), "what gave way is back, and with nothing to move nobody draws");
+    if (walks) seen[asked ? "askedLast" : "notLast"]++;
   }
-  assert.ok(seen.asked && seen.not, JSON.stringify(seen));
+  assert.ok(Object.values(seen).every(Boolean), JSON.stringify(seen));
 });
 
 test("as there are more cars or fewer from one hour to the next they fade", (t) => {
