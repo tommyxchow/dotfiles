@@ -5,7 +5,7 @@
 
 import { layout, machines, run, home, notify } from "herdr";
 import { focused, panes, setShared, shared, spaces } from "./one-read.js";
-import { folders, keyOf, slash } from "./doc-paths.js";
+import { slash } from "./doc-paths.js";
 import { taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";

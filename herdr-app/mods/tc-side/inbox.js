@@ -148,7 +148,7 @@ import { STARTS } from "./shared/start-agent.js";
 import { isHeldUp, isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { hasMark } from "./shared/program-mark.js";
-import { REASON_LINES, asName, capital, listOf, named, pickSays, shownLetter } from "./shared/decision.js";
+import { REASON_LINES, capital, listOf, named, pickSays, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox, optionRow } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons } from "./shared/decided-view.js";
 import {
@@ -4848,7 +4848,7 @@ export class Inbox {
   // much was read or drawn meanwhile. An answer picked in another window, or a question worded anew, is shown first, with the reason, and the
   // next press sends it. One that has just gone is left alone. `card` is the question's card it was pressed in. False where it stopped.
   send(of, cx, card = null, said = this.saysIt.get(of)) {
-    const { own, answering } = this,
+    const { own } = this,
       { groups } = this.answers();
     this.unheeded = null;
     own.renew(groups);
@@ -4888,7 +4888,7 @@ export class Inbox {
   }
   // Whether `now`, of `saysOf`, is all that `said` was and no more, `left` being those of its questions still to send, with where each is by now.
   isStill(said, left, now) {
-    const { own, answering } = this;
+    const { own } = this;
     if (!said?.seen || JSON.stringify(said.talks) !== JSON.stringify(now.talks) || left.length !== now.asks.length)
       return false;
     return left.every(({ was, id }) => {

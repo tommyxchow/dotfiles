@@ -6,7 +6,7 @@ import { chartNumber, seriesColor } from "./shared/chart-math.js";
 import { AXIS, Pointed, seriesPlot } from "./shared/charts.js";
 import { figures, figureWidth } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { distance, ROW, TEXT, chartSize, mix, textStyle } from "./shared/look.js";
+import { distance, ROW, TEXT, chartSize, mix } from "./shared/look.js";
 import { panelKeys, NO_FILL } from "./shared/motion.js";
 import { thousands } from "./shared/format.js";
 import { tipOn } from "./shared/tip.js";

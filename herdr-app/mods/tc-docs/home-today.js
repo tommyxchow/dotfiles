@@ -20,14 +20,13 @@ import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf, textStyle, typeSize, SMALL_TALL, WORDS_TALL, distance } from "./shared/look.js";
 import { HOLD, pretty } from "./shared/pretty.js";
 import { curly } from "./shared/quotes.js";
-import { partOfDay } from "./shared/today-front.js";
 import { only } from "./shared/projects.js";
 import { rolling } from "./shared/rolling.js";
 import { paint, pathOf } from "./shared/shapes.js";
 import { tipOn } from "./shared/tip.js";
 import { barOf, bricksIn, dayIn, hourAt, hoursIn, mostOf, numbersOf, stackIn } from "./home-day.js";
-import { LINE_PAD, WORDS, heading, line, pressable, rows, section } from "./home-parts.js";
-import { DAY, HEAD_LINE, HEAD_MOST, REACH, SMALL, dayFill } from "./home-style.js";
+import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
+import { DAY, HEAD_LINE, HEAD_MOST, SMALL, dayFill } from "./home-style.js";
 
 const MINUTE = 60_000,
   LONG = 10 * 60, // From this many minutes on, only the hours, or it would run into the next number.

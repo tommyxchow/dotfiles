@@ -210,7 +210,7 @@ export class Settled {
   }
   // It's saved only over what you saw as you pressed: one that has changed since stays as it is now (`--seen`), and says so.
   async run(press, cx) {
-    const { id, number, as, words, tries, ask } = press;
+    const { id, number, as, words, ask } = press;
     if (as === "later") {
       const log = await inLog(press, cx);
       if (!log) return this.isUnsure(press);

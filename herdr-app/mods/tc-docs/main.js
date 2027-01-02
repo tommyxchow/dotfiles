@@ -181,7 +181,7 @@ import {
 } from "./tidy-tabs.js";
 import { nextOf } from "./next.js";
 import { drawAnimal } from "./shared/animals.js";
-import { animalAt, inLine, namesOf, putFirst, withAnimal, withPastAnimal } from "./shared/who.js";
+import { animalAt, inLine, namesOf, putFirst } from "./shared/who.js";
 import { NAME_GAP, named as naming, programAt } from "./shared/session-line.js";
 import { unzoomed, windowRoom } from "./shared/place.js";
 import { isDoing } from "./shared/doc-updates.js";
@@ -487,14 +487,7 @@ import { withSign } from "./shared/notice.js";
 import { selectable } from "./shared/select.js";
 import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
-import {
-  BESIDE as CARD_GAP,
-  CARD_SIDE as CARD_IN,
-  CardParts,
-  HoverCards,
-  tooLong,
-  within,
-} from "./shared/hover-card.js";
+import { BESIDE as CARD_GAP, CARD_SIDE as CARD_IN, CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
   panelKeys,
@@ -613,7 +606,6 @@ import { asksFor, counts as inLog, job, laps, partOf } from "./shared/stalls.js"
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 import { chosenWords, forgetChosen, pretty } from "./shared/pretty.js";
 import { watchFolder } from "./shared/where.js";
-import { spaced } from "./shared/spaced.js";
 
 const TICK = 200,
   SENT_SEEN = 900, // How long a still says Sent before it goes: a word and a check, read once.
@@ -9570,14 +9562,13 @@ export default class Docs extends View {
       const lead = i === at ? open : "",
         text = lead + (i === at ? words.replace(/^[a-z](?=[a-z']*(?:\s|$))/, (c) => c.toUpperCase()) : words),
         moved = cut - lead.length;
-      const parts = this.tinted[i],
-        fresh = this.isNew(i)
-          ? {
-              above: n > 0 && this.isNew(rows[n - 1]),
-              below: n + 1 < rows.length && this.isNew(rows[n + 1]),
-              lit: this.comments.marks(t, i),
-            }
-          : null;
+      const fresh = this.isNew(i)
+        ? {
+            above: n > 0 && this.isNew(rows[n - 1]),
+            below: n + 1 < rows.length && this.isNew(rows[n + 1]),
+            lit: this.comments.marks(t, i),
+          }
+        : null;
       const hits = this.found(t, doc, i + 1);
       const marks = [
         ...this.marksOf(t, i, as && { woven, isOver: !woven }),

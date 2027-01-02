@@ -4,7 +4,7 @@
 // The file says the same in plain Markdown, so a phone, a session and a day before it need none of this. A file without it is drawn as any
 // other doc.
 
-import { DAYS, STARTS, clock, count, dayFrom, daysAgo, longDay } from "./format.js";
+import { DAYS, STARTS, clock, dayFrom, daysAgo, longDay } from "./format.js";
 import { hash, imagesIn, plain } from "./markdown.js";
 
 export { STARTS };

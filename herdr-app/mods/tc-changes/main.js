@@ -310,7 +310,7 @@ import { called } from "./shared/session-name.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
-import { drawnPx, folderIn, forFont, textEm, textPx } from "./shared/lines.js";
+import { drawnPx, folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted, trouble, withSign } from "./shared/notice.js";
 import { pretty } from "./shared/pretty.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";

@@ -7,7 +7,7 @@
 
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { layout, notify, settings, shared, window } from "herdr";
+import { layout, notify, settings, window } from "herdr";
 import { Settled } from "./shared/asked-settled.js";
 import { WayBack, midnight, timelineOf } from "./asked-timeline.js";
 import { ByHand, LastLook, areSame, asked, noRequests } from "./home-asked.js";
@@ -31,7 +31,7 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
-import { SETTLES, agentsLine, forgetNeeds, needs, headlineOf } from "./home-needs.js";
+import { SETTLES, agentsLine, forgetNeeds, needs } from "./home-needs.js";
 import {
   groupSwitch,
   groupSwitchPx,
@@ -62,7 +62,7 @@ import { ASK_OPEN, KEEP_DAYS, dayOf, uncarded } from "./shared/activity.js";
 import { dayStart } from "./shared/today.js";
 import { HOME_ANSWERS, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./shared/home-data.js";
 import { isInBox } from "./shared/keep-typing.js";
-import { quiets, tell, told, wake } from "./shared/tell.js";
+import { quiets, told } from "./shared/tell.js";
 import { leaveChanged } from "./shared/leave.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
@@ -1640,7 +1640,6 @@ export class HomePage {
     };
     lap("what its sections go by");
     if (id !== HOME && (!work || this.workWait.wait)) this.workWait.look(!work, cx);
-    const said = headlineOf(view.needs);
     // Folding cards and picks only makes sense where they were seen.
     // Another lane or project has only its own at once: the pointer would hold the last one's rows there.
     if (id !== HOME || !view.needs || view.needs.stale || this.cardsOf !== view.scope) this.forgetLeaving(motion);

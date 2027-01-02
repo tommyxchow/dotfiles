@@ -8,21 +8,13 @@ import { PathBuilder, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { hasMark, programMark } from "./program-mark.js";
 import { FRAME, ROUND } from "./folded.js";
-import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./look.js";
+import { TEXT, isDark, lookOf, mix, textStyle } from "./look.js";
 import { GLIDE, LIT, UNLIT, fadedIn, isStill, sprung } from "./motion.js";
 import { across, at as part, down } from "./shapes.js";
 
-// How each look is made: how solid it lies over what's there, the accent from its top to its foot, its edge and the line along its top, and its
-// icon and name. The one word to change is LOOK.
-export const LANDINGS = {
-  // The pane itself, with a breath of the accent.
-  pane: { solid: 1, wash: [0.22, 0.08], edge: 0.34, line: 1, icon: 42, name: TEXT },
-  // Only light on what's there, which shows through.
-  light: { solid: 0.72, wash: [0.3, 0.04], edge: 0, line: 1, icon: 0, name: 0 },
-  // The bold one: a pane full of it.
-  full: { solid: 1, wash: [0.5, 0.16], edge: 0.6, line: 1, icon: 56, name: typeSize.feature },
-};
-const LOOK = "pane";
+// The empty slot in the row has the same fill as the foot of the preview.
+const FOOT = 0.08,
+  EDGE = 0.34;
 
 const WHOLE = PathBuilder.fill()
   .move_to(0, 0)
@@ -110,8 +102,7 @@ export function landingBox({ side, half }, open, zoom, px) {
 
 // `id` is this one's own, since two are on screen while you go from one pane to another. `open` is false at its start and as it goes.
 export function landing(t, { id, to, open, face, zoom, px }) {
-  const { solid, wash, edge, line, icon, name } = LANDINGS[LOOK],
-    color = accent(t),
+  const color = accent(t),
     at = landingBox(to, open, zoom, px),
     ink = t.muted;
   return sprung(
@@ -128,14 +119,12 @@ export function landing(t, { id, to, open, face, zoom, px }) {
         .absolute()
         .inset_0()
         .overflow_hidden()
-        .bg(part(t.background, solid))
-        .child(filled(down(part(color, wash[0]), part(color, wash[1]))))
-        .children(lit(part(isDark(t) ? color : "#ffffff", line)))
+        .bg(part(t.background, 1))
+        .child(filled(down(part(color, 0.22), part(color, FOOT))))
+        .children(lit(part(isDark(t) ? color : "#ffffff", 1)))
         .children(CUTS.map(({ x, y }) => cut(x, y, t.canvas)[x ? "right" : "left"](0)[y ? "bottom" : "top"](0)))
-        .when(edge > 0, (el) =>
-          el.child(div().absolute().inset_0().rounded(ROUND).border_1().border_color(part(color, edge))),
-        )
-        .when(icon > 0 && Boolean(face), (el) =>
+        .child(div().absolute().inset_0().rounded(ROUND).border_1().border_color(part(color, EDGE)))
+        .when(Boolean(face), (el) =>
           el.child(
             fadedIn(
               v_flex()
@@ -144,11 +133,11 @@ export function landing(t, { id, to, open, face, zoom, px }) {
                 .items_center()
                 .justify_center()
                 .gap(10)
-                .text_size(name)
+                .text_size(TEXT)
                 .map(textStyle.label)
                 .text_color(ink)
                 .whitespace_nowrap()
-                .when(hasMark(face), (el) => el.child(programMark(face, icon, ink)))
+                .when(hasMark(face), (el) => el.child(programMark(face, 42, ink)))
                 .child(
                   div()
                     .max_w("80%")
@@ -165,12 +154,6 @@ export function landing(t, { id, to, open, face, zoom, px }) {
 
 // The empty place in a row, where the one you drag would go. Fainter than a pane's, so it doesn't look like the open tab.
 export const landingSlot = (t, round = lookOf(t).corner) => {
-  const { wash, edge } = LANDINGS[LOOK],
-    color = accent(t);
-  return div()
-    .absolute()
-    .rounded(round)
-    .bg(part(color, wash[1]))
-    .border_1()
-    .border_color(part(color, edge || 0.3));
+  const color = accent(t);
+  return div().absolute().rounded(round).bg(part(color, FOOT)).border_1().border_color(part(color, EDGE));
 };

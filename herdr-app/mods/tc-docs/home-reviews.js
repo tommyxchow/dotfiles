@@ -3,7 +3,7 @@
 // appears only when GitHub has something to say about either list.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex } from "gpui-base";
 import { hung, textButton } from "./shared/buttons.js";
 import { LEAD_TALL, ROW, textStyle, distance } from "./shared/look.js";
 import {

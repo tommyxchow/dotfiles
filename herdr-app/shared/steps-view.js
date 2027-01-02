@@ -9,7 +9,6 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
 import { lookOf, textStyle, typeSize } from "./look.js";
 import { HELD, isStill } from "./motion.js";

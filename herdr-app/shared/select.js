@@ -1,7 +1,6 @@
 // Words in a hover card that can be selected and copied, and the button that copies the ones worth it at a press. A card stays while
 // the pointer is on it. tipOn uses these same cards for structured previews. Plain hints have no copy button.
 
-import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { shortButton } from "./buttons.js";
 import { ICON } from "./look.js";

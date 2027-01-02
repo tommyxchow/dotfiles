@@ -16,7 +16,7 @@ import { lengthOn } from "./shared/clip-mark.js";
 import { hoursIn, liveIn, minutesFrom, placed } from "./shared/day-hours.js";
 import { newIn } from "./shared/day-told.js";
 import { capital } from "./shared/decision.js";
-import { clock, count, duration } from "./shared/format.js";
+import { clock, count } from "./shared/format.js";
 import { evenLines, textEm, wordLines } from "./shared/lines.js";
 import {
   ICON,
@@ -41,8 +41,6 @@ import { isBegun, planned, sizeSays } from "./shared/plan-order.js";
 import { whenSays } from "./shared/schedule.js";
 import { terminals } from "./shared/one-read.js";
 import { called, isHq } from "./shared/session-name.js";
-import { nameOf } from "./shared/steps.js";
-import { stepLine } from "./shared/steps-view.js";
 import { headlineOf } from "./shared/stories.js";
 import { nameOf as sessionName } from "./shared/titles.js";
 import {

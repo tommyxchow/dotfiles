@@ -5,7 +5,7 @@
 //
 // To change it: LEAST and BEATS say what a big day is, STANDS has them stand there on every computer, and MOST is how many walk.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { drawAnimal } from "./shared/animals.js";
 import { CHARACTERS, drawing } from "./shared/figure.js";

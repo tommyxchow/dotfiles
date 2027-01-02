@@ -16,7 +16,7 @@ import { called, isHq } from "./shared/session-name.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { onLineOf } from "./home-parts.js";
 import { ICON, ROW, TEXT, lookOf, mix, typeSize, textStyle, SMALL_TALL, WORDS_TALL, distance } from "./shared/look.js";
-import { foldArrow, lit, lights, more, shy } from "./shared/motion.js";
+import { foldArrow, lit, lights, more } from "./shared/motion.js";
 import { isHere, only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { bar, fainter } from "./shared/skeleton.js";

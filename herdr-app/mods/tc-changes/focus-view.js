@@ -12,7 +12,6 @@ import { textPx } from "./shared/lines.js";
 import {
   ICON,
   ROW,
-  buttonSide,
   distance,
   TEXT,
   WORDS_TALL,

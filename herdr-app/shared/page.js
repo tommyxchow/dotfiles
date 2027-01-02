@@ -26,7 +26,7 @@ import { shortButton, textButton, toggleButton, switcher, switchPx } from "./but
 import { forTheme } from "./doc-images.js";
 import { unreadDot } from "./news-dot.js";
 import { CodeColors, drawColors, wrapped } from "./code-colors.js";
-import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
+import { codeBeside, codeFont, codeWordsPx } from "./code-font.js";
 import { drawnPx, folderIn, forFont, textPx } from "./lines.js";
 import { readingBody, readingSection, readingSerif as picked, titleSize } from "./reading-font.js";
 import { uiFont } from "./interface-font.js";
@@ -37,7 +37,7 @@ import { facesOf } from "./serifs.js";
 import { deadLines } from "./dead-links.js";
 import { linkTips } from "./link-spots.js";
 import { asSquares, codeMarks, codeStrikes, readIn, readThrough, softMarks, withoutStrikes } from "./soft-marks.js";
-import { lit, checkOver, isStill, loadedIn } from "./motion.js";
+import { checkOver, isStill, loadedIn } from "./motion.js";
 import {
   TEXT,
   ROW,

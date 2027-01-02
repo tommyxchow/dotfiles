@@ -72,7 +72,6 @@ const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_PAD = 8,
   SAYS_HIGH = 22,
   POINTS = 10, // How far in from its end it can point down, clear of its corner.
-  HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there.
   SHADOW = 5, // How long one's shadow is with the sun as high as it is, in px.
   BESIDE = 5 * CELL, // How far to the right its pond is of one that only stands at it.
   FEET = 5 * CELL, // How far under the ground's edge they stand,

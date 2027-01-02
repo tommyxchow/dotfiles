@@ -9,7 +9,6 @@ import { checking, settings } from "herdr";
 import { codeFont } from "./shared/code-font.js";
 import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
 import { codeColors, lookOf } from "./shared/look.js";
-import { NEXT } from "./shared/motion.js";
 import { BAR_ROOM, scrollBar, sideThumb } from "./shared/scroll-bar.js";
 import { CODE_LINE, codeMark, freeCorners, lineShape, wavy } from "./shared/soft-marks.js";
 import { indentOf } from "./edit.js";

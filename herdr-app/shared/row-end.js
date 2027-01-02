@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { ICON, lookOf, nested } from "./look.js";
-import { panelKeys, NO_FILL, lights, shy } from "./motion.js";
+import { panelKeys, lights, shy } from "./motion.js";
 import { tipOn } from "./tip.js";
 
 // What such a button and its row in the menu both say, and the last doc waved off from its menu, { path, at }, so the sidebar offers Undo there.

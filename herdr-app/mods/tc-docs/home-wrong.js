@@ -10,7 +10,7 @@ import { TEXT, distance } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { fixPx, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { tipOn } from "./shared/tip.js";
-import { LINE_PAD, WORDS, heading, line, placeIn, placePx, pressable, rows, section, spreadOut } from "./home-parts.js";
+import { LINE_PAD, WORDS, heading, placeIn, placePx, pressable, rows, section, spreadOut } from "./home-parts.js";
 import { ASK_MARK as MARK, ASK_WORDS as WORDS_AT } from "./home-style.js";
 import { spaced } from "./shared/spaced.js";
 

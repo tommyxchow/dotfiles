@@ -116,11 +116,8 @@ const HEADS = inCoats({
 export const waterOf = (name) => (ANIMALS[name]?.swims ? "swims" : ANIMALS[name]?.shore ? "shore" : null),
   SINKS = 4;
 export const CELL = 2; // In px, in a square of its own size.
-const // Its grid and, but for under its feet, a thin dark edge around whatever is on it, or a lion would be lost in dry grass.
-  EDGE = 1,
-  MARGIN = 2, // What a drawing has around that grid, a whole cell, so at half its size each cell is still one pixel.
+const MARGIN = 2, // What a drawing has around that grid, a whole cell, so at half its size each cell is still one pixel.
   ROWS = 17,
-  WATER = 2, // Rows of it, under one that swims or dives.
   SIGN = 12 + 3; // How wide the sign of one that needs you is, and what's between them.
 // The square one stands in: how large, how far over its left side the grid starts, which is as much wider at the other, and how far down it the feet are, as every
 // figure's of that size.

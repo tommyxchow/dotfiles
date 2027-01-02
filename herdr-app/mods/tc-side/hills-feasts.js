@@ -5,8 +5,6 @@
 // To change one: THINGS has each by name, as the pieces it's made of. A piece is rows of letters from its top down, each a cell, and `x` and `y` are its lower left corner. Its letters are in COLORS,
 // as [by day, once it's dark] for what has a light in it. `in` says what it stands in: the sky, the bay (with the city), or else the near hill. No Herdr imports, as with the city.
 
-import { chance } from "./hills-chance.js";
-
 export const COLORS = {
   o: "#e07b28", // A pumpkin,
   O: "#c4611c",

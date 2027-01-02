@@ -8,7 +8,7 @@ import { run } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, dayFrom, daysAgo } from "./shared/format.js";
-import { drawnPx, textPx } from "./shared/lines.js";
+import { drawnPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf, textStyle, distance } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
 import { OUT_PX, isOut, isWeb, openOut, outArrow } from "./shared/outward.js";

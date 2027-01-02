@@ -169,7 +169,6 @@ import {
   timeSaid,
   stepState,
   urgency,
-  workState,
   yoursOf,
 } from "./shared/work-states.js";
 import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
@@ -186,8 +185,6 @@ const statusText = (t, status) =>
   ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: headColor(t, "done") })[
     status
   ] ?? t[status];
-// Those that need you or stopped with something wrong.
-const ASKS = new Set(["blocked", "wrong"]);
 // With one space there's nothing to group by, so the sort button hides and the list is by priority, whichever was picked.
 export const canGroup = () => spaces().length > 1;
 export const groupedBySpace = () => canGroup() && shared("agents.sort") === "grouped";

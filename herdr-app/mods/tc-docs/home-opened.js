@@ -2,7 +2,7 @@
 // agent saved (home-pictures.js), and with the CI run it waits on (home-looks.js). What's in it is whole or isn't there, so it has no code
 // and no part of a picture.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { openDoc } from "./shared/open-page.js";

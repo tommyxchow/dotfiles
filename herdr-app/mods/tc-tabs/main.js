@@ -138,7 +138,7 @@ import { markFirst } from "./shared/program-mark.js";
 import { CROSS_ROOM, besideCross, besideName } from "./shared/tab-cross.js";
 import { dragCursor } from "./shared/drag-cursor.js";
 import { TabDrag } from "./shared/tab-drag.js";
-import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
+import { NARROW, TabStrip } from "./shared/tab-strip.js";
 
 import { TAKING, agentsHere, hasStills, isTaking, takeStill, unsentStills } from "./shared/stills.js";
 import { ANSWERS } from "./shared/doc-answers.js";

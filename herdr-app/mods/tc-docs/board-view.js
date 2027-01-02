@@ -16,7 +16,7 @@
 // To change it: SPOTS is where everything on a card goes, the same on every one, REST how tall the board gets, board-strip.js how wide
 // the columns are, board-wheel.js who the wheel moves, and `lane` in shared/look.js the colors of a column and its cards.
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";

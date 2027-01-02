@@ -12,7 +12,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { namedLines } from "./session-line.js";
 import { kindIcon } from "./activity-view.js";
 import { lineCounts } from "./figures.js";
-import { CODE_TEXT, codeWords } from "./code-font.js";
+import { codeWords } from "./code-font.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { textPx } from "./lines.js";
 import { ICON, LINE_HIGH, LINE_TALL, TEXT, typeSize, textStyle } from "./look.js";

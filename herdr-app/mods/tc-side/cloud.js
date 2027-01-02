@@ -7,7 +7,7 @@
 import { svg } from "gpui-kit";
 import { window } from "herdr";
 import { warn } from "./warn.js";
-import { ago, endOf, inPlace, isIdle, standsNow, underSays, workingInCloud } from "./shared/cloud-row.js";
+import { ago, endOf, inPlace, isIdle, underSays, workingInCloud } from "./shared/cloud-row.js";
 import { endPx, rowEnd, rowRing } from "./shared/steps-view.js";
 import { tell, told } from "./shared/tell.js";
 import { helper } from "./shared/where.js";

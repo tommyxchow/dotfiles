@@ -17,7 +17,6 @@ import {
   withCode,
 } from "./shared/markdown.js";
 import { curlyHeading } from "./shared/quotes.js";
-import { aboutOf } from "./about.js";
 import { chartOf, chartNote } from "./chart-table.js";
 import { scaleFor } from "./shared/chart-math.js";
 import { cutOf, inTop, quotedIn, tldrOf, topOf, topOrder, unquoted } from "./tldr.js";

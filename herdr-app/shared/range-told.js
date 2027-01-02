@@ -33,7 +33,7 @@ const named = (repo) => (repo ? repo[0].toUpperCase() + repo.slice(1) : ELSE),
 function projectsIn(stories, asks, closes) {
   const known = new Map(closes.map(({ id, repo }) => [id, repo])),
     by = new Map(closes.map((one) => [one.by, one.repo]));
-  for (const { id, repo, by: who, entries, asks, decisions } of stories) {
+  for (const { repo, by: who, entries, asks } of stories) {
     for (const entry of entries) known.set(entry.id, entry.repo || repo);
     for (const ask of asks) known.set(ask.id, ask.project || repo);
     if (who && repo) by.set(who, repo);

@@ -39,7 +39,6 @@ import {
   props,
   run,
   settings,
-  shared,
   spaces,
   theme,
   updates,
@@ -77,7 +76,6 @@ import {
   HEADING_BOTTOM,
   HEADING_TOP,
   rowsEnd,
-  HOLDING,
   LINE_PX,
   LIST_END,
   SECTION_END,
@@ -169,7 +167,7 @@ import { GLIDE, Motion, afterScroll, lights, sprung, swap, windowTall } from "./
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark, stateMark } from "./shared/work-states.js";
-import { agents, focused, inDraw, read, setShared, terminals, writes } from "./shared/one-read.js";
+import { agents, focused, inDraw, setShared, terminals, writes } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { dragBar, scrollBar } from "./shared/scroll-bar.js";
 import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";

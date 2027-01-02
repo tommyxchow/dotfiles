@@ -189,7 +189,7 @@ import {
 import { textLayout } from "./shared/reading-font.js";
 import { COVERED, PlainPairs } from "./shared/pairs.js";
 import { atMost } from "./shared/at-most.js";
-import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
+import { codeBeside, codeFont, codeWordsPx } from "./shared/code-font.js";
 import { imageCopier, pictureIn, sameSize, waits } from "./shared/doc-images.js";
 import {
   codeColors,
@@ -219,7 +219,7 @@ import { panelInSight } from "./shared/sidebar.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { HeldList } from "./shared/held-list.js";
-import { panelKeys, Motion, NEXT, foldArrow, folderIcon, lights } from "./shared/motion.js";
+import { panelKeys, Motion, foldArrow, folderIcon } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openFile, partsOf } from "./shared/open-file.js";
 import { pressPull } from "./shared/open-pull.js";
