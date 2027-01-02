@@ -63,11 +63,18 @@ next_says() { printf 'export const said = %s;\n' "$1" > "$tmp/next/herdr-app/mod
 cat > "$bin/node" <<STUB
 #!/bin/bash
 case "\$*" in
-  *--room*) [ ! -f "$tmp/defer" ] || exit 4; [ ! -f "$tmp/no-room" ] || exit 3; exit ;;
+  *--room*)
+    if [ -f "$tmp/missing-panel" ]; then echo "  WARN  tc-docs did not return"; exit 5; fi
+    [ ! -f "$tmp/defer" ] || exit 4; [ ! -f "$tmp/no-room" ] || exit 3; exit ;;
   *--still-open*) echo "  WARN  looked after it"; exit ;;
   *--open*) [ -f "$tmp/window" ]; exit ;;
 esac
-case "\$1" in */fresh-engine.mjs) [ -n "\$3" ] || touch "$tmp/after" ;; esac
+case "\$1" in */fresh-engine.mjs)
+  if [ -z "\$3" ]; then
+    touch "$tmp/after"
+    if [ -f "$tmp/missing-after" ]; then echo "  WARN  tc-side did not return"; exit 5; fi
+  fi ;;
+esac
 case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; [ ! -f "$tmp/failed-while-waiting" ] || exit 3; exit ;; esac
 exec "$(command -v node)" "\$@"
 STUB
@@ -104,12 +111,28 @@ out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "the rest of t
 [ ! -f "$tmp/after" ] && [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] ||
   fail "the end of an install must not ask for a restart again after a deferral" "$out"
 rm "$tmp/defer"
+touch "$tmp/missing-panel"
+if out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")"; then
+  fail "losing a panel during a restart must fail the install" "$out"
+else
+  [ "$?" = 5 ] || fail "the failed restart must reach the caller as exit 5" "$out"
+fi
+case "$out" in *"WARN  tc-docs did not return"*) ;; *) fail "a failed restart names the missing panel" "$out" ;; esac
+case "$out" in *"OK    no bullet or list step"*) ;; *) fail "checks after the panels still run on a failed restart" "$out" ;; esac
+[ ! -f "$tmp/after" ] && [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] ||
+  fail "a failed restart must leave the previous panels alone and never ask again" "$out"
+rm "$tmp/missing-panel"
 touch "$tmp/failed-while-waiting"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the window can run out during a send" "$out"
 [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] || fail "a refusal after waiting leaves the window alone too" "$out"
 rm "$tmp/failed-while-waiting"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the install after that succeeds" "$out"
 [ "$(cat "$panel/said.js")" = 'export const said = 11;' ] || fail "and they come with the next one" "$out"
+touch "$tmp/missing-after"
+if out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")"; then
+  fail "a missing panel at the final restart must fail the install too" "$out"
+fi
+case "$out" in *"WARN  tc-side did not return"*) ;; *) fail "the final restart names the missing panel" "$out" ;; esac
 
 [ "$failed" = 0 ] && echo "all install panel tests passed"
 exit "$failed"

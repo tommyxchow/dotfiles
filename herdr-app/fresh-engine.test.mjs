@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DANGER, MANY, freshEngine, idleIn, noRoom, sent, stillOpen } from "./fresh-engine.mjs";
+import { DANGER, MANY, freshEngine, idleIn, noRoom, sent, stillOpen, roomStatus } from "./fresh-engine.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 // A window whose clock moves only while something waits, and whose panels do what they're asked.
@@ -98,7 +98,6 @@ for (const [reason, options] of [
   ["an unconfirmed draft", { answers: false }],
   ["a send", {}],
   ["an overlay", { open: () => ["tc-search"] }],
-  ["a panel that fails to return", { errors: ["tc-docs: failed"] }],
 ]) {
   test(`before read-ahead, ${reason} holds the update for later`, async (t) => {
     const one = update(t, 156, options);
@@ -111,9 +110,68 @@ for (const [reason, options] of [
     assert.match(why, /^NOTE  [^\n]*update[^\n]*later[^\n]*$/);
     assert.equal(one.asking(), false);
     if (reason === "an unconfirmed draft") assert.ok(one.at.asked > 0);
-    else if (!options.errors) assert.equal(one.at.asked, 0);
+    else assert.equal(one.at.asked, 0);
   });
 }
+
+test("a Mac at 121 MB can install a 29 MB update with Herdr fully closed", async (t) => {
+  const one = update(t, 121);
+  const check = (more) => one.room({ staged: one.staged, platform: "darwin", ...more });
+  assert.equal(await check(), null, "a small change still goes through");
+  writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(4.75 * (1 << 20)));
+  const why = await check();
+  assert.match(why, /^NOTE .*quit Herdr completely.*\.\/install\.sh.*before reopening/i);
+  assert.equal(roomStatus(why), 4);
+  assert.equal(one.at.asked, 0);
+  assert.equal(await check({ look: async () => null, rest: async () => {} }), null);
+});
+
+test("a restart that loses a panel names it and fails before read-ahead", async (t) => {
+  const one = update(t, 156, { errors: ["mod tc-docs: failed", "mod tc-side: failed"] });
+  const why = await one.room({ staged: one.staged });
+  assert.match(why, /^WARN .*tc-docs.*tc-side.*close Herdr's window/);
+  assert.equal(roomStatus(why), 5);
+  assert.equal(one.asking(), false);
+  assert.ok(one.at.asked > 0);
+});
+
+test("a second install leaves a 126 MB replacement alone when the same update still won't fit", async (t) => {
+  const one = update(t, 126);
+  writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(7.5 * (1 << 20)));
+  const side = join(one.app, "mods/tc-side");
+  let starts = 0;
+  const check = () =>
+    one.room({
+      staged: one.staged,
+      rest: async (ms) => {
+        one.at.now += ms;
+        if (!one.asking()) return;
+        const { id } = JSON.parse(readFileSync(join(one.app, "panel-engine-ask.json")));
+        if (id !== JSON.parse(readFileSync(join(one.app, "panel-engine.json"))).id) return;
+        const at = one.at.now - 500;
+        writeFileSync(
+          join(side, "engine.json"),
+          JSON.stringify({ after: id, at, reasons: [{ at, why: "installer" }] }),
+        );
+        one.state(`new-${++starts}`, 126);
+        const path = join(one.app, "panel-engine.json");
+        writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path)), started: at + 500 }));
+      },
+    });
+  assert.ok(await check());
+  assert.equal(starts, 1);
+  const why = await check();
+  assert.equal(starts, 1, "a second attempt must not restart all panels again");
+  assert.match(why, /close Herdr.*\.\/install\.sh/i);
+  assert.equal(roomStatus(why), 4);
+  assert.equal(one.asking(), false);
+  writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(1 << 20));
+  assert.equal(await check(), null, "a smaller update still fits");
+  writeFileSync(join(one.app, "commit.txt"), "installed\n");
+  writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(7.5 * (1 << 20)));
+  assert.ok(await check());
+  assert.equal(starts, 2, "the successful install has since added more code to free");
+});
 
 test("a replacement still too full to take the update gets no second request or read-ahead", async (t) => {
   const one = update(t, 156);
@@ -127,7 +185,7 @@ test("a replacement still too full to take the update gets no second request or 
       }
     },
   });
-  assert.match(why, /later/);
+  assert.match(why, /^NOTE .*close Herdr.*\.\/install\.sh/);
 });
 
 test("an old sidebar's minute reading guards its own upgrade and the installer waits for the next engine's reading", async (t) => {

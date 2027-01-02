@@ -13,7 +13,10 @@ The script engine all panels share, and how a panel's next copy takes over from 
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
     Before reading new pieces, the installer estimates the peak for loaded panels. At 150 MB or more it asks for a guarded restart
     first. Only a confirmed replacement projecting under 150 MB, or keeping at most 125 MB and projecting under 171 MB, can proceed.
-    A refusal leaves the update for another run. A reading over four minutes old also waits. A sidebar from before memory reports
+    If a panel fails to return, the install fails and names it. If the replacement still has too little room, another try leaves
+    that engine alone until an install adds code. Close the window and install before reopening. On macOS, quit Herdr completely
+    for a large update because the installer cannot request a restart there.
+    A reading over four minutes old also waits. A sidebar from before memory reports
     can still upgrade under the old checks. The usual check after about five installs stays, except after a deferral.
     Nobody asks in the first minute. After that the sidebar asks at 150 MB kept after a clearing or under 40 MB free.
     Only a failed clearing or an installer request can skip the ten-minute wait. Even then, at most two starts in ten minutes across engines.

@@ -31,7 +31,9 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
     # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
     # when to take it out.
     if [ "$status" = 0 ] && command -v node > /dev/null 2>&1; then
-      node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" || true
+      node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" || {
+        if [ "$?" = 5 ]; then status=5; fi # A panel failed to come back.
+      }
     fi
     # A deferred panel update succeeded everywhere else. Don't make another restart request.
     if [ "$status" = 79 ]; then status=0; fi
@@ -354,6 +356,7 @@ aside= # Set by copy_herdr_app_mods. One from the shell this runs in would name 
 trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
 snapshot_herdr_app "$snapshot"
 panels_deferred=""
+panels_failed=""
 case " $* " in *" --now "*) PANELS_NOW=1 ;; *) PANELS_NOW="" ;; esac
 copy_herdr_app_mods
 
@@ -595,5 +598,6 @@ fi
 printf "\n"
 node "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
 finish_panel_checks
+if [ "$panels_failed" = yes ]; then exit 5; fi
 printf "Done.\n"
 if [ "$panels_deferred" = yes ] && [ "$install_turn" = taken ]; then exit 79; fi

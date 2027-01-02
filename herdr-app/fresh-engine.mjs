@@ -6,7 +6,8 @@
 // With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, since loading their code again would cut that off,
 // and until nobody has pressed a key or moved the pointer for three seconds, so the window doesn't stop in the middle of a word. Half a
 // minute at most for both, and --now leaves out the second (install-mods.sh).
-// With --room it ends with 3 where new code could end the window, or 4 to defer before read-ahead (install-mods.sh). With --open it ends with 0 only where a
+// With --room it ends with 3 where new code could end the window, or 4 to defer before read-ahead (install-mods.sh). A panel that
+// fails to return after either restart ends with 5. With --open it ends with 0 only where a
 // window with our panels is open, and with --still-open it says so loudly when none is (install.sh looks with both, before and after).
 
 import { execFile } from "node:child_process";
@@ -158,6 +159,16 @@ const engineOf = (app) => {
   }
 };
 const LATER = "NOTE  Herdr couldn't confirm enough room for the panel update. Try again later.";
+const MAC =
+  "NOTE  This panel update needs more room. Save your drafts, quit Herdr completely and run ./install.sh before reopening Herdr.";
+const CLOSED =
+  "NOTE  The new engine still needs more room. Save your drafts, close Herdr's window and run ./install.sh before reopening it.";
+const MISSING = "WARN  the panels started afresh, and not all came back";
+export function roomStatus(why) {
+  if (!why) return 0;
+  if (why.startsWith(MISSING)) return 5;
+  return [LATER, STALE, MAC, CLOSED].includes(why) ? 4 : 3;
+}
 const STALE =
   "NOTE  Herdr has no recent memory reading. If this persists, save your drafts, reopen Herdr and try again later.";
 const PRESSURE = 150,
@@ -220,6 +231,20 @@ function updateMB(app, staged, engine) {
   return Math.ceil((5.25 * loaded.reduce((a, b) => a + b, 0)) / (1 << 20) + 3.25 * loaded.length);
 }
 
+// The sidebar already records the handoff. Until another install adds code, repeating
+// the same restart on a replacement that's still full has nothing more to release.
+function justReplaced(app, engine) {
+  let last;
+  try {
+    last = JSON.parse(readFileSync(join(app, "mods/tc-side/engine.json"), "utf8"));
+  } catch {
+    return false;
+  }
+  const delay = engine.started - last?.at;
+  if (!(delay >= 0 && delay < BACK_MS) || last.reasons?.at(-1)?.why !== "installer") return false;
+  return !(statSync(join(app, "commit.txt"), { throwIfNoEntry: false })?.mtimeMs >= engine.started);
+}
+
 async function beforeUpdate(app, was, its) {
   const cost = updateMB(app, its.staged, was);
   if (!cost) return null;
@@ -228,7 +253,10 @@ async function beforeUpdate(app, was, its) {
   if (kept === undefined) return null;
   if (kept === null || !was.id) return STALE;
   if (kept + cost < PRESSURE) return null;
+  if ((its.platform ?? process.platform) === "darwin") return MAC;
+  if (justReplaced(app, was)) return CLOSED;
   const restarted = await freshEngine(app, { ...its, forUpdate: was.id });
+  if (typeof restarted === "string" && restarted.startsWith(MISSING)) return restarted;
   if (!restarted?.confirmed) return LATER;
 
   // The first report can precede the first clearing. Give even the minute log a turn.
@@ -248,7 +276,7 @@ async function beforeUpdate(app, was, its) {
       const peak = mb + updateMB(app, its.staged, next);
       // A fresh window can already hold 121 MB. Two four-panel updates added 35.24 and 41.99 MB
       // against estimates of 36 and 43. The larger peaked at 166.94 MB from a 125 MB start.
-      return peak < PRESSURE || (mb <= 125 && peak < URGENT) ? null : LATER;
+      return peak < PRESSURE || (mb <= 125 && peak < URGENT) ? null : CLOSED;
     }
     await rest(3000);
   }
@@ -341,8 +369,7 @@ export async function freshEngine(app, { now = false, forUpdate, platform = proc
   if (!next) return `WARN  ${full}, and the panels didn't start afresh; ${REOPEN}`;
   const after = await look();
   if (!after) return `WARN  the panels started afresh, and Herdr's window doesn't answer; if it's gone, open it again`;
-  if (after.errors.length)
-    return `WARN  the panels started afresh, and not all came back (${after.errors.join("; ")}); ${REOPEN}`;
+  if (after.errors.length) return `${MISSING} (${after.errors.join("; ")}); ${REOPEN}`;
   if (forUpdate) return { confirmed: next.id };
   return `OK    the panels started afresh, since ${full}, and all came back without an error`;
 }
@@ -369,11 +396,12 @@ if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
   if (process.argv.includes("--room")) {
     const why = await noRoom(app, { staged });
     if (why) console.log(`  ${why}`);
-    process.exit(why === LATER || why === STALE ? 4 : why ? 3 : 0);
+    process.exit(roomStatus(why));
   }
   const says = process.argv.includes("--still-open")
     ? await stillOpen(app)
     : await freshEngine(app, { now: process.argv.includes("--now") });
   if (says) console.log(`  ${says}`);
+  if (says?.startsWith(MISSING)) process.exitCode = 5;
   if (says === EXHAUSTED) process.exitCode = 3;
 }

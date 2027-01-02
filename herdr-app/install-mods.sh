@@ -526,6 +526,12 @@ copy_herdr_app_mods() {
       local status=$?
       # Its link counts as made, or the sweep would take it away and load the sidebar again.
       for name in $ready; do link_herdr_badge "$name"; done
+      # The warning names the missing panel. Finish the other checks before reporting failure.
+      if [ "$status" = 5 ]; then
+        panels_failed=yes
+        rm -rf "$aside"
+        return 0
+      fi
       if [ "$status" != 3 ]; then
         # A deferred restart (4), or the check itself failed. Leave the layout and fonts alone too.
         [ "$status" = 4 ] || printf "  WARN  Herdr's memory check failed. The panel update will wait.\n"
