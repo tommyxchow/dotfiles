@@ -646,7 +646,7 @@ if grep -qxE '[0-9]+ (work|rest)' "$HOME/.local/state/hq/hold" 2>/dev/null; then
 fi
 
 printf "\n"
-node "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
+node "$DOTFILES/bin/slow-steps.mjs" note install "$((SECONDS - panels_waited))" 2>/dev/null || true
 finish_panel_checks
 if [ "$panels_failed" = yes ]; then exit 5; fi
 printf "Done.\n"

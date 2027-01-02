@@ -424,6 +424,16 @@ copy_herdr_fonts() {
   fi
 }
 
+# Asks fresh-engine.mjs and ends as it does. It can wait on purpose, for a pause in your typing or for a fresh engine, so install.sh takes
+# these seconds off how long an install took.
+panels_waited=0
+until_safe() {
+  local from=$SECONDS status=0
+  node "$DOTFILES/herdr-app/fresh-engine.mjs" "$@" || status=$?
+  panels_waited=$((panels_waited + SECONDS - from))
+  return "$status"
+}
+
 copy_herdr_app_mods() {
   local mac=no inputs="" key
   # The Mac window workflow also calls this without install.sh.
@@ -522,7 +532,7 @@ copy_herdr_app_mods() {
   local pending
   pending="$(find "$aside" -mindepth 2 -type f ! -path "$aside/.one/*" -print)"
   if [ -n "$pending" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/fresh-engine.mjs" --room "$HERDR_APP_DIR" "$aside" || {
+    until_safe --room "$HERDR_APP_DIR" "$aside" || {
       local status=$?
       # Its link counts as made, or the sweep would take it away and load the sidebar again.
       for name in $ready; do link_herdr_badge "$name"; done
@@ -549,7 +559,7 @@ copy_herdr_app_mods() {
   # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so
   # does the word you're typing. If the panels still aren't safe after half a minute, the next install tries again.
   if [ -n "$ready" ] && [ -n "$pending" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/fresh-engine.mjs" --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || {
+    until_safe --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || {
       for name in $ready; do link_herdr_badge "$name"; done
       held="$held$ready" ready=""
     }
