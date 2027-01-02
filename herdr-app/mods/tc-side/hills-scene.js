@@ -857,6 +857,10 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   shore(ground);
   yield;
   one(front, seen(mix(season.grass, season.oak, 0.45), 0), (its) => {
+    // Grass in clumps stands over the water's near edge, which is level here and would be a ruled line.
+    for (let x = from; x < to; x++)
+      if (wet(x) && chance(x >> 3, 28) > 0.4 && chance(x, 29) > 0.45)
+        its.put(x, Math.round(ground(x)) - 1, 1, 2 + Math.round(2 * chance(x, 30) * chance(x >> 3, 31)));
     for (let x = from; x < to; x += 3)
       if (chance(x, 12) > 0.45) {
         const y = ground(x) - 3 - chance(x, 13) * 9;

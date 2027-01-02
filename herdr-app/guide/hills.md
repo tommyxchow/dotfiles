@@ -49,8 +49,10 @@ The Bay, its light, who stands there and what moves. A page of [Herdr's guide](.
   that's picked for that color (`onGround` in `shared/look.js`), as `sidebar.md` says. Its corners are the panel's (`ROUND` in `folded.js`), and nothing is drawn over their curve, where it looks like a chip.
 - **At a start the sky and a plain ground stand there from the first draw** (`plainAt` in `hills-scene.js`), since the land takes a moment to make. Whoever stands there fades in with the land, and nobody
   says anything before it. To look at one, film a start with `first cold dark open log` (`trying.md`).
-- **What's painted on that ground is the near meadow, going on** (`hills-ground.js`): a nearer rise of grass along the bottom, the last tufts at the top, and strokes in the gap left of
-  the meters. The rows a ring or a number is in (`NUMBERS`) have only the plain color, so what reads on `foot` reads there, and its test holds that at every width. Its colors all come from
+- **What's painted on that ground is the near meadow, going on** (`hills-ground.js`): the same dark tufts and light strokes as over it, all the way down, and a nearer rise of grass along
+  the bottom. Nothing under the row is left plain as a strip, which cut the grass off in a line (Tommy, 1/1). Round each thing that stands there the marks thin out and stop two or three pixels off its own shape,
+  a ring's round and a word's low (`stands`, from `fit` in `usage-foot.js`), so none is ever behind a number, and its tests hold that at every width. Over them, clumps of grass stand on the water's near edge, which
+  is level there and was a ruled line (`hills-scene.js`). Its colors all come from
   `foot`, so it goes with the season and the hour by itself. It never moves, and it's a view of its own, so a number that changes draws none of it. CPU's blue and RAM's purple
   go lighter or darker there in their own hue (`ringColor` in `look.js`), since toward black both looked the same.
 - **Something small always goes on in them** (`hills-alive.js`): stars, the far city's windows, the lights on its mast and the light on the water at night, and by

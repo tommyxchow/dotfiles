@@ -405,11 +405,11 @@ export class Usage {
     return METERS.filter(({ id }) => id !== "limit" || limits.length).map((one) => ({ ...one, used: used[one.id] }));
   }
   // Says as much as fits: a name and a number each in `names` px, else the numbers in `numbers`, else the rings alone. All of them
-  // say the same much, so they still compare. Returns how much of the row they take.
+  // say the same much, so they still compare. Returns how much of the row they take, and in `stands` where each ring and its words are in that.
   fit({ names, numbers }) {
     const all = this.meters(this.limits());
     this.shows = wide(all, NAMES) <= names ? NAMES : wide(all, NUMBERS) <= numbers ? NUMBERS : RINGS;
-    return wide(all, this.shows);
+    return { wide: wide(all, this.shows), stands: standing(all, this.shows) };
   }
 
   // `narrow` is the folded sidebar, with a cell for each, its number inside. A short window has room for one: the one furthest over where
@@ -986,6 +986,17 @@ const wide = (all, shows) =>
   (shows
     ? all.reduce((sum, one) => sum + besideWide(one, shows), 0) + (all.length - 1) * APART_BY + PAD + END
     : 2 * PAD * all.length); // Two of them are 2 * PAD apart, in one highlight or in two.
+// Where each ring and the words beside it stand in that, in px from its start, for the ground they're on (hills-ground.js).
+const standing = (all, shows) => {
+  let x = PAD;
+  return all.flatMap((one) => {
+    const ring = { x, wide: RING, tall: RING, round: true },
+      words = { x: x + RING + BESIDE, wide: besideWide(one, shows) - BESIDE, tall: WORDS_TALL };
+    x += RING + (shows ? besideWide(one, shows) + APART_BY : 2 * PAD);
+    return shows ? [ring, words] : [ring];
+  });
+};
+const WORDS_TALL = 12; // From a letter's top to its foot, and a little.
 
 const APART = 20,
   HALF = (CARD_ROOM - APART) / 2;

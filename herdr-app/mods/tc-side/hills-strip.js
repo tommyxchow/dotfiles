@@ -94,8 +94,7 @@ const SKY_ROOM = 9000, // Wider than the sky ever is, so its height alone says h
 // The color the ground goes on with under it, told to the sidebar's foot, or null with no ground there.
 export const GROUND = "tc.hills.ground";
 // That ground in the foot, on down to the sidebar's bottom and round its corners. It fades in once the hills are there and out as they fold, for which
-// it's `last` what it was. It has none of the cells the land over it has: under words they're noise, in the edge they looked like chips, and what's
-// painted isn't cut to a round corner. It's in a box that cuts it, as the hills are, or at 120% it ended a pixel past them.
+// it's `last` what it was. It's in a box that cuts it, as the hills are, or at 120% it ended a pixel past them.
 // `meadow` puts what's painted on it in the box it's given.
 export const groundUnder = (color, last, { wide, high, free, meadow = null }) =>
   last

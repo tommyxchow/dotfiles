@@ -276,7 +276,28 @@ test("the rings alone are taken to be as wide as they're drawn, so a computer's 
       },
       px(at("usage"), "gap"),
     );
-  assert.equal(side.usage.fit({ names: 0, numbers: 0 }), drawn);
+  assert.equal(side.usage.fit({ names: 0, numbers: 0 }).wide, drawn);
+});
+
+test("where each ring and its words stand is told to the ground as they're drawn, so its marks never lie behind one", async () => {
+  const { RING } = await loadMod("tc-side/meters.js"),
+    { side, at } = await foot({ width: 480 }),
+    px = (el, name) => style(el, name) ?? 0,
+    beside = findAll(at("usage"), (el) => /^meter-/.test(el.elementId ?? ""));
+  for (const [room, each] of [
+    [{ names: 999, numbers: 999 }, 2],
+    [{ names: 0, numbers: 999 }, 2],
+    [{ names: 0, numbers: 0 }, 1],
+  ]) {
+    const { wide, stands } = side.usage.fit(room),
+      last = stands.at(-1);
+    assert.equal(stands.length, each * beside.length);
+    assert.equal(stands[0].x, px(at("ring-limit"), "pl"));
+    assert.equal(stands[0].wide, RING);
+    for (const [i, one] of stands.entries())
+      if (i) assert.ok(one.x > stands[i - 1].x + stands[i - 1].wide, "one after the other");
+    assert.equal(wide - (last.x + last.wide), each === 2 ? px(at("ring-computer"), "pr") : stands[0].x);
+  }
 });
 
 // Another computer beside this one, so its button has a name to tell them apart by.

@@ -722,15 +722,27 @@ export default class SheetSide extends View {
       past = (name) =>
         room - (alone ? ROW : 2 * NAME_PAD + ICON + name + 2 * NAME_GAP + ICON) - (alone ? 2 : METERS_APART),
       name = textPx(label, TEXT),
-      meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
+      { wide: meters, stands } = this.usage.fit({
+        names: past(name),
+        numbers: past(Math.min(name, textPx("This computer", TEXT))),
+      });
     this.grass = told(GROUND) ?? this.grass;
-    // The meadow under them has something in their rows only where none of them stands.
+    // The meadow goes on under all of them, and its marks give way round each (hills-ground.js).
+    const end = width - FOOT_SIDE - ROW,
+      sign = (x) => ({ x: x + (ROW - ICON) / 2, wide: ICON, tall: ICON }),
+      named = { x: FOOT_SIDE + NAME_PAD, tall: ICON };
     const meadow = {
       color: this.grass,
       wide: width,
       now: Date.now(),
       free: floats(narrow),
-      gap: alone ? [FOOT_SIDE + ROW, width - FOOT_SIDE - ROW - meters] : null,
+      stands: [
+        alone
+          ? sign(FOOT_SIDE)
+          : { ...named, wide: Math.min(2 * (ICON + NAME_GAP) + name, room - meters - 2 * NAME_PAD) },
+        ...stands.map((one) => ({ ...one, x: end - meters + one.x })),
+        sign(end),
+      ],
     };
     return h_flex()
       .relative()
