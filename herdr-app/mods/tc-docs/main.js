@@ -517,7 +517,6 @@ import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/session-name.js";
 import { fewOf, clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
-import { apart } from "./shared/gaps.js";
 import { ROUND } from "./shared/folded.js";
 import { drawnPx, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
 import { SLOW, Wait } from "./shared/skeleton.js";
@@ -12045,7 +12044,7 @@ export default class Docs extends View {
       .w(this.onlyPicture.width)
       .h(this.onlyPicture.height)
       .relative()
-      .when(apart(), (el) => el.rounded(ROUND))
+      .rounded(ROUND)
       .when(!this.onlyPicture.pair, (el) => el.bg(this.onlyPicture.still ? t.background : pictureShade(t))) // The window behind a still is the same picture, and would show double.
       .children(
         this.onlyPicture.pair
@@ -12054,7 +12053,7 @@ export default class Docs extends View {
                 .id("docs-picture-shade")
                 .absolute()
                 .inset_0()
-                .when(apart(), (el) => el.rounded(ROUND))
+                .rounded(ROUND)
                 .bg(pictureShade(t))
                 .opacity(view && view.phase !== "placed" && view.phase !== "back" ? 1 : 0)
                 .transition("opacity", pace(view?.phase ?? "placed")),

@@ -11,7 +11,6 @@ import { answersOn, rootOf } from "./doc-threads.js";
 import { slash } from "./doc-paths.js";
 import { DOC_LIST, STILLS, STILLS_FOLDER } from "./docs-page.js";
 import { stripsOf, panesOf } from "./edges.js";
-import { apart } from "./gaps.js";
 import { FRAME } from "./folded.js";
 import { isDark } from "./look.js";
 import { HERE } from "./open-page.js";
@@ -122,7 +121,7 @@ export function partsNow(view) {
     right = panel && !panel.hidden ? (panel.size?.px ?? 0) * zoom : 0,
     top = panesAt() * zoom,
     here = panes().filter((one) => one.tab === focused()?.tab),
-    bottom = view.height - (apart() ? FRAME * zoom : 0);
+    bottom = view.height - FRAME * zoom;
   const strips = panesOf(stripsOf(here.map(({ pane }) => pane)), 0, bottom),
     open = findNode(root, "panel-body")?.active;
   const part = (cap, x, y, x2, y2) => ({ cap, box: [x, y, Math.max(0, x2 - x), Math.max(0, y2 - y)] });

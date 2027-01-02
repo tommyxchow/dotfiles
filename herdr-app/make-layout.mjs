@@ -7,8 +7,7 @@
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
 // panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, tc-notice for the notices, and tc-side for the sidebar: its top, its lists, which are Inbox, spaces and agents, and its foot. tc-docs is ours alone: its
 // part for the page buttons goes under the sidebar's top row, and it answers clicks on its docs in terminals.
-// Node ids stay the same, and so does the one option kept, so the sizes Herdr saved for `tc` in
-// layouts/.state and the choice in settings.json keep applying, as long as the same size in here stays the same. This replaces
+// Stable node ids keep saved sizes in layouts/.state. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
 // A layout's own look wins over Settings > Look. Keep the themes here, but leave
@@ -19,7 +18,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { DEFAULT_SIDEBAR_WIDTH, LINE, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  FRAME,
+  LINE,
+  PAGES_OPEN,
+  PANE_STRIP,
+  ROUND,
+  panelId,
+  railFor,
+} from "./shared/folded.js";
 import { PIXEL_FOLDER, THEME, UI_FOLDER, UI_FONT } from "./shared/look.js";
 import { SERIFS } from "./shared/serifs.js";
 
@@ -72,7 +80,7 @@ const panelsAt = (panels, at) =>
       type: "block",
       size: { px: panel.height },
       min: 0,
-      background: "chrome", // As the sidebar around it, whose own color with gaps is the frame's.
+      background: "chrome", // The sidebar panel's color.
       content: { mod: panel.mod },
     }));
 
@@ -82,66 +90,11 @@ const panelsAt = (panels, at) =>
 // place, so zoomed in or out they leave that line: from about 60% down they cover what's under it.
 const LIGHTS = [15, 19];
 
-// Which of Herdr's choices for its layout ours offers, under Settings > Look. Our sidebar does only what its other ones
-// start at, so they'd change nothing here (Tommy, 12/23: "Keep only Pane gaps").
-const OPTIONS = ["pane_gaps"];
-
-// The pane you're in is the one at full strength, with the others faded a little: a line around it would lie right beside the lines that are
-// there. With gaps a pane is a card and has no line at all, since its shade tells it from the frame. The fade is small enough to read
-// through: at a quarter, light's second gray fell under 4.5 to 1.
+// The top of the sheet belongs to the tabs. A pane under another gets its own round top from tc-pane.
+const corners = { radii: [0, 0, ROUND, ROUND], outside: "canvas" };
+const edge = { width: 1, color: "pane_edge" };
+// A quarter made the second gray in light fall below 4.5 to 1.
 const VEIL = 0.12;
-const NO_FOCUS = { width: 1, color: "background" },
-  // Each theme says what color that edge is: the page's own, or a hairline in a theme so black that its frame can't be darker (bearded.mjs).
-  EDGE = { width: 1, color: "pane_edge" },
-  CARD = { border: EDGE, focus: EDGE };
-
-// With Pane gaps off everything is joined, which Herdr's own look is half of: a sheet with round corners and a margin beside lines that
-// run into it. Ours is square and fills the window, with a line between it and the sidebar, and one under the whole top row. tc-tabs
-// draws that one in the last pixel of its row, from the sidebar to the window's edge, so the Inbox starts a pixel higher then too.
-// `joined` is what the layout has, and `apart` what gaps put back (shared/gaps.js has the rest).
-const joined = (root, tall) => ({
-    [root]: { divider: { width: 1, color: "border" } },
-    sheet: { corners: null },
-    "sheet-right-margin": { hidden: true },
-    "work-bottom": { hidden: true },
-    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN - 1 } } }),
-  }),
-  // The frame's color, which the panes and the sidebar's panel stand in, is the theme's `canvas`: what's behind cards.
-  apart = (root, tall) => ({
-    [root]: { divider: null, background: "canvas" },
-    "sheet-right-margin": { hidden: false },
-    "work-bottom": { hidden: false },
-    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN } } }),
-  });
-// Pane gaps as a switch, where Herdr offers off, 4, 8 and 12 (Tommy, 12/24: "It could just be like gap or no gap"): on is its 8. An install
-// makes what was picked before a yes or no (install-mods.sh). Herdr refuses a layout with a choice that changes a part it doesn't have, so
-// one another version has renamed is left as it is.
-const ON = "8";
-// Herdr's gaps have the sidebar's color. Ours have the frame's, and its corners are as round as the sidebar's panel beside them. The row of tabs is the top
-// of the page's own sheet and has that sheet's round corners (tc-tabs), so a pane is square where it hangs from it. Herdr has one setting for all panes, so
-// one under another gets its round top from its strip (tc-pane).
-const inFrame = (set) =>
-  JSON.parse(JSON.stringify(set).replaceAll('"chrome"', '"canvas"'), (key, it) =>
-    key === "radii" ? it.map((_, i) => (i < 2 ? 0 : ROUND)) : it,
-  );
-const gapsSwitch = ({ label, set }, main, tall) => {
-  const { main: panes, ...nodes } = inFrame(set[ON]),
-    on = {
-      ...nodes,
-      main: {
-        ...panes,
-        content: { ...panes?.content, pane: { ...panes?.content?.pane, ...CARD, header: { height: PANE_STRIP } } },
-      },
-      ...apart(main.id, tall),
-    };
-  return {
-    kind: "switch",
-    label,
-    description: "Panes stand apart as cards, with space between them.",
-    default: false,
-    set: { on: Object.fromEntries(Object.entries(on).filter(([id]) => nodeIn(main, id))) },
-  };
-};
 
 // The strip is only over the panes of a split. Herdr's is over a tab's one pane too, right under a tab that says the same.
 // What that costs: with no strip, Herdr doesn't carry a program's own background on to the sheet's edges and its tab.
@@ -157,7 +110,15 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
   // The row over the sidebar and the pages' part under it are together as tall as the row of tabs, by that one's own number, so the
   // sidebar's lists and the top edge of the pane beside it always start on one line.
   const tall = nodeIn(main, "tabs")?.size?.px;
-  const looks = joined(main.id, tall);
+  const looks = {
+    [main.id]: { divider: null, background: "canvas" },
+    sheet: { background: "canvas", corners: null, gap: FRAME, divider: null },
+    main: { background: "canvas" },
+    panel: { background: "background", corners, padding: 0 },
+    "sheet-right-margin": { hidden: false },
+    "work-bottom": { hidden: false },
+    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN } } }),
+  };
   const swap = (node) => {
     const ours = (content) =>
       content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content;
@@ -168,10 +129,13 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
           ...node.content,
           pane: {
             ...node.content.pane,
-            focus: NO_FOCUS,
+            gap: FRAME,
+            corners,
+            border: edge,
+            focus: edge,
             veil: VEIL,
             lone: LONE,
-            header: { ...node.content.pane.header, content: ours(strip) },
+            header: { ...node.content.pane.header, height: PANE_STRIP, content: ours(strip) },
           },
         }
       : ours(node.content);
@@ -204,12 +168,6 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
     toast: "tc-notice",
     tc_fonts: fontFiles(),
     options: {
-      ...Object.fromEntries(
-        Object.entries(main.options ?? {})
-          // With no gap of that size there's nothing to pick, and all is joined.
-          .filter(([name, { set }]) => OPTIONS.includes(name) && set?.[ON])
-          .map(([name, option]) => [name, gapsSwitch(option, main, tall)]),
-      ),
       ...(SERIFS.length
         ? {
             reading_font: {

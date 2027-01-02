@@ -135,9 +135,14 @@ test("the × is at the right end of every tab, where a name of a few letters has
       const tab = r.tab(id),
         // What's left after the name, past the tab's own end. The font here is a little wider than the row's.
         more = style(tab, "w") - (style(tab, "pl") + 16 + 7 + style(tab, "pr")) - namePx(id, 13);
-      assert.equal(style(tab, "pl") - style(tab, "pr"), 1, `${id}, ${status}`);
+      // A short name splits the extra 8px for its × evenly around the picture and name.
+      const before = short.includes(id) ? 4 : 0;
+      assert.equal(style(tab, "pl") - style(tab, "pr"), 1 + before, `${id}, ${status}`);
       // More looks like a tab that's missing (empty-room.yml, 2026-12-31).
-      assert.ok(short.includes(id) ? more >= 5 && more <= 13 : Math.abs(more) < 7, `${id} has ${more}px over`);
+      assert.ok(
+        short.includes(id) ? more + before >= 5 && more + before <= 13 : Math.abs(more) < 7,
+        `${id} has ${more}px over`,
+      );
       r.row.motion.hovering(`tab-${id}`)(true, r.cx);
       const over = r.tab(id),
         ending = find(over, `ending-${id}`);
@@ -328,7 +333,7 @@ test("a tab that comes where HQ's was keeps its own width, since no × was under
 
 test("around a mark on a tab's picture is the color that tab has", async () => {
   const { seenOver } = await loadMod("../shared/look.js"),
-    r = await open({ names: ["one", "two", "three"], active: "one", layoutOptions: { pane_gaps: false } }),
+    r = await open({ names: ["one", "two", "three"], active: "one" }),
     was = host.state.theme;
   const colors = { background: "#111111", foreground: "#eeeeee", chrome: "#080808" };
   host.state.theme = new Proxy(theme(), {
@@ -338,8 +343,12 @@ test("around a mark on a tab's picture is the color that tab has", async () => {
   for (const id of ["one", "two", "three"]) {
     const tab = r.tab(id),
       [ring] = findAll(tab, (n) => style(n, "p") === 1 && style(n, "bg"));
-    assert.ok(style(tab, "bg"));
-    assert.equal(style(ring, "bg"), seenOver("#080808", style(tab, "bg")), id);
+    assert.equal(Boolean(style(tab, "bg")), id === "one");
+    assert.equal(
+      style(ring, "bg"),
+      id === "one" ? seenOver(colors.background, style(tab, "bg")) : colors.background,
+      id,
+    );
   }
   host.state.theme = was;
 });
@@ -565,7 +574,7 @@ test("a session alone in its tab says where it works beside the tabs, which give
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
   assert.equal(says(), "api\u00a0\u00a0nav", "there's room for a notice too, which can be there for long");
-  row.rowWidth = 714;
+  row.rowWidth = 722;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
   dropNotice(notices()[0].id);
@@ -741,27 +750,12 @@ test("the open tab keeps its × and its place in the tab as its name gets longer
   assert.equal(ends("FAQ"), first);
 });
 
-test("the open tab is as big with gaps and without, with an outline only without, where the line under the row runs on beneath it", async () => {
-  const tall = (r, id) => style(r.tab(id), "h"),
-    edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1") && style(n, "inset_0")).length,
-    wide = (r) => style(r.tab("one"), "w");
+test("the open tab is as tall as its neighbors and stays clear of the pane", async () => {
   const r = await open(),
-    was = wide(r); // Its picture stands right over the one in a pane's heading, which is a pixel nearer with gaps.
-  // Changed in Settings with the window open, it follows in the next draw.
-  for (const pane_gaps of [undefined, false, true]) {
-    host.state.layoutOptions = pane_gaps === undefined ? {} : { pane_gaps };
-    assert.deepEqual(
-      [tall(r, "one"), edges(r), pane_gaps || wide(r) === was],
-      [tall(r, "two"), pane_gaps ? 0 : 1, true],
-      `gaps ${pane_gaps}`,
-    );
-    assert.ok(was - wide(r) >= 0 && was - wide(r) <= 4, `${wide(r)} beside ${was}`);
-    const line = find(r.draw(), "sheet-top-line"),
-      isJoined = !pane_gaps;
-    assert.equal(Boolean(line), isJoined, "and nothing touches a card");
-    if (line) assert.deepEqual([style(line, "left"), style(line, "right"), style(line, "bottom")], [0, 0, 0]);
-    assert.ok((36 - tall(r, "one")) / 2 >= 3, "no tab reaches it");
-  }
+    tall = (id) => style(r.tab(id), "h");
+  assert.equal(tall("one"), tall("two"));
+  assert.equal(findAll(r.tab("one"), (n) => style(n, "border_1") && style(n, "inset_0")).length, 0);
+  assert.ok((36 - tall("one")) / 2 >= 3);
 });
 
 test("what's in the round top of the page's sheet is as round as it: a tab, its ×, Files and Changes, lit, open, pressed or with the keyboard", async () => {
@@ -772,19 +766,15 @@ test("what's in the round top of the page's sheet is as round as it: a tab, its 
   const r = await open({ names: ["Delivery dates", "two"], active: "Delivery dates", layout: layout("changes") });
   r.row.rowWidth = 1600;
   const cornersOf = (id) => [find(r.draw(), id), find(r.draw(), `${id}-lit`)].map((el) => el && style(el, "rounded"));
-  for (const [pane_gaps, round, cross] of [
-    [false, 9, 6],
-    [true, 8, 5],
-  ]) {
-    host.state.layoutOptions = { pane_gaps };
-    for (const id of ["tab-Delivery dates", "panel-files", "panel-changes"])
-      assert.deepEqual(cornersOf(id), [round, round], `${id}, gaps ${pane_gaps}`);
-    assert.equal(cornersOf("panel-files-stop")[0], round);
-    assert.deepEqual(cornersOf("close-Delivery dates"), [cross, cross]);
-  }
+  const round = 8,
+    cross = 5;
+  for (const id of ["tab-Delivery dates", "panel-files", "panel-changes"])
+    assert.deepEqual(cornersOf(id), [round, round], id);
+  assert.equal(cornersOf("panel-files-stop")[0], round);
+  assert.deepEqual(cornersOf("close-Delivery dates"), [cross, cross]);
 });
 
-test("the first tab stands 5px into the page's sheet, or 4px from the line beside the sidebar", async () => {
+test("the first tab stands 5px into the page's sheet", async () => {
   const at = (r) => {
     const row = r.draw(),
       over = (id) => findAll(row, (n) => find(n, id) && n.elementId !== id && style(n, "px") !== undefined),
@@ -796,16 +786,11 @@ test("the first tab stands 5px into the page's sheet, or 4px from the line besid
       style(over("tab-one").at(-1), "px")
     );
   };
-  for (const rowWidth of [1400, 130])
-    for (const [pane_gaps, from] of [
-      [false, 4],
-      [true, 5],
-    ]) {
-      const r = await open();
-      r.row.rowWidth = rowWidth;
-      host.state.layoutOptions = { pane_gaps };
-      assert.equal(at(r), from, `gaps ${pane_gaps} in a row of ${rowWidth}`);
-    }
+  for (const rowWidth of [1400, 130]) {
+    const r = await open();
+    r.row.rowWidth = rowWidth;
+    assert.equal(at(r), 5, `in a row of ${rowWidth}`);
+  }
   const r = await open();
   host.state.layout = { id: "root", children: [{ id: "sidebar", hidden: true, size: { px: 268 } }] };
   assert.ok(at(r) >= 9, "after the button that brings the sidebar back it keeps its room");
@@ -815,32 +800,26 @@ test("the first tab's picture, the button that brings the sidebar back and the w
   const { LINE, blankLeft, blankRight } = await loadMod("../shared/ink.js"),
     { FRAME } = await loadMod("../shared/folded.js"),
     sidebar = (hidden) => ({ id: "root", children: [{ id: "sidebar", hidden, size: { px: 268 } }] });
-  for (const pane_gaps of [false, true])
-    for (const active of ["web", "two"]) {
-      const r = await open({ names: ["web", "two", "three"], active }),
-        edge = pane_gaps ? FRAME : 0;
-      r.row.rowWidth = 1400;
-      Object.assign(host.state, {
-        layoutOptions: { pane_gaps },
-        layout: sidebar(false),
-        window: { platform: "windows", titlebar: "none", buttons: true, visible: true, maximized: false },
-      });
-      const row = r.draw(),
-        clip = findAll(row, (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1),
-        first = r.tab("web");
-      // 2 is what each tab has on both its sides.
-      assert.equal(
-        style(clip, "ml") + style(clip, "px") + 2 + style(first, "pl"),
-        LINE,
-        `gaps ${pane_gaps}, ${active} open`,
-      );
-      const cross = style(find(row, "close-window"), "size"),
-        after = style(find(row, "sheet-tab-row"), "pr") - edge;
-      assert.equal(after + (cross - 16) / 2 + blankRight("x.svg", 16), LINE);
-      host.state.layout = sidebar(true);
-      const before = style(find(r.draw(), "sheet-tab-row"), "pl") - edge;
-      assert.equal(before + (28 - 14) / 2 + blankLeft("sidebar.svg"), LINE);
-    }
+  for (const active of ["web", "two"]) {
+    const r = await open({ names: ["web", "two", "three"], active }),
+      edge = FRAME;
+    r.row.rowWidth = 1400;
+    Object.assign(host.state, {
+      layout: sidebar(false),
+      window: { platform: "windows", titlebar: "none", buttons: true, visible: true, maximized: false },
+    });
+    const row = r.draw(),
+      clip = findAll(row, (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1),
+      first = r.tab("web");
+    // 2 is what each tab has on both its sides.
+    assert.equal(style(clip, "ml") + style(clip, "px") + 2 + style(first, "pl"), LINE, `${active} open`);
+    const cross = style(find(row, "close-window"), "size"),
+      after = style(find(row, "sheet-tab-row"), "pr") - edge;
+    assert.equal(after + (cross - 16) / 2 + blankRight("x.svg", 16), LINE);
+    host.state.layout = sidebar(true);
+    const before = style(find(r.draw(), "sheet-tab-row"), "pl") - edge;
+    assert.equal(before + (28 - 14) / 2 + blankLeft("sidebar.svg"), LINE);
+  }
 });
 
 test("the open tab has the fill of the page you're on beside it, and one being dragged hides what it passes over", async () => {
@@ -848,7 +827,6 @@ test("the open tab has the fill of the page you're on beside it, and one being d
     was = host.state.theme ?? theme(),
     [background, foreground] = ["#0a0a0a", "#eeeeee"];
   host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
-  host.state.layoutOptions = { pane_gaps: true };
   assert.equal(style(r.tab("one"), "bg"), lookOf(dress(host.state.theme)).here);
   r.press("one", 50);
   r.move(250);
@@ -1105,25 +1083,22 @@ test("the × of a tab with a session asks right under itself, once, and nothing 
 // Where what a popup draws ends at the right, in the window.
 const rightOf = ({ at, width, props }) => at.x + width - props.shade.right;
 
-test("the count and + stand level with the tabs, also where these make room for the bar under them", async () => {
-  for (const pane_gaps of [false, true]) {
-    const r = await open({ names: MANY, layoutOptions: { pane_gaps } });
-    r.narrow();
-    const root = r.draw(),
-      room = findAll(root, (n) => style(n, "overflow_hidden") && find(n, "tab-strip"))
-        .map((n) => style(n, "pb") ?? 0)
-        .at(-1),
-      up = (id) => findAll(root, (n) => style(n, "self_end") && find(n, id)).map((n) => style(n, "mb") ?? 0);
-    assert.equal(room > 0, !pane_gaps);
-    assert.deepEqual([up("tab-list"), up("tab-new")], [[room], [room]], `gaps ${pane_gaps}`);
-  }
+test("the count and + stand level with the tabs, even on a scrolling row", async () => {
+  const r = await open({ names: MANY });
+  r.narrow();
+  const root = r.draw(),
+    room = findAll(root, (n) => style(n, "overflow_hidden") && find(n, "tab-strip"))
+      .map((n) => style(n, "pb") ?? 0)
+      .at(-1),
+    up = (id) => findAll(root, (n) => style(n, "self_end") && find(n, id)).map((n) => style(n, "mb") ?? 0);
+  assert.equal(room, 0);
+  assert.deepEqual([up("tab-list"), up("tab-new")], [[room], [room]]);
 });
 
 test("the count at the end lists every tab under itself, and turns red and says how many need you while one out of view does", async () => {
   const r = await open({ names: MANY });
   r.narrow();
   const list = () => find(r.draw(), "tab-list"),
-    rest = style(list(), "bg"), // Its own quiet shape, as a tab's.
     look = () => [
       text(list()),
       style(list(), "bg"),
@@ -1132,11 +1107,11 @@ test("the count at the end lists every tab under itself, and turns red and says 
     ],
     wide = r.row.strip.shown;
   host.state.panes[0].status = host.state.panes[1].status = "blocked";
-  assert.deepEqual(look(), ["5", rest, 0, "5 open tabs"], "both of those show");
+  assert.deepEqual(look(), ["5", undefined, 0, "5 open tabs"], "both of those show");
   host.state.panes[2].status = "blocked";
   assert.deepEqual(
     look(),
-    ["2 of 5", `${color("needs_words")}29`, 1, "5 open tabs, 2 need you"],
+    ["2 of 5", undefined, 1, "5 open tabs, 2 need you"],
     "all but the open one, as its list has them",
   );
   assert.equal(r.row.strip.shown, wide, "and no tab gets narrower for it");
@@ -1495,11 +1470,8 @@ test("a tab's ring turns where a step of it is cheap", async () => {
       agents: at.map((address, i) => ({ address, status: "working", tab: NAMES[i] })),
       terminals: at.map((address) => ({ address, state: "live", status: "working", program: claude })),
     });
-  for (const pane_gaps of [false, true]) {
-    host.state.layoutOptions = { pane_gaps };
-    assert.equal(turning(draw()).turns.length, 3);
-    assert.deepEqual(dear(draw()), [], `gaps ${pane_gaps}`);
-  }
+  assert.equal(turning(draw()).turns.length, 3);
+  assert.deepEqual(dear(draw()), []);
 });
 
 test("the row is drawn as the sidebar says what a tab's agent does, and only with a card up to say it", async () => {
@@ -1556,7 +1528,6 @@ test("a fast sidebar drag, release and reopen fits the tabs on the first draw ea
       names,
       active: names.at(-1),
       sidebarWidth: 444,
-      layoutOptions: { pane_gaps: true },
     }),
     measure = (tree, edge) => tree.handlers.on_size_change({ width: width - edge - 8 }, cx),
     fit = () => {
@@ -1578,12 +1549,6 @@ test("a fast sidebar drag, release and reopen fits the tabs on the first draw ea
   const reversed = fit();
   measure(draw(), 48);
   assert.deepEqual(reversed, fit(), "reversing while the window grows");
-  host.state.layoutOptions = { pane_gaps: false };
-  draw().handlers.on_size_change({ width: width - 48 }, cx);
-  host.state.sidebarWidth = 180;
-  const joined = fit();
-  draw().handlers.on_size_change({ width: width - 180 }, cx);
-  assert.deepEqual(joined, fit(), "changing pane gaps replaces the old inset");
 });
 
 test("a zoomed row uses the live edge even when the old tree gets the new size first", async (t) => {

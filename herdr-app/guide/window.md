@@ -1,6 +1,6 @@
 # The window's frame and light
 
-The light behind the window, the raised sidebar, Pane gaps, panes as cards and the edges that drag. A page of [Herdr's guide](../../docs/herdr-ui.md).
+The light behind the window, the raised sidebar, panes as cards and the edges that drag. A page of [Herdr's guide](../../docs/herdr-ui.md).
 
 ## The light
 
@@ -18,7 +18,7 @@ The light behind the window, the raised sidebar, Pane gaps, panes as cards and t
 
 ## The frame
 
-- **With Pane gaps on, the sidebar is one raised panel in the window's frame** (`shared/frame.js`). It's four blocks of two mods, so each wraps what it draws in `sidePanel`, which draws its slice of
+- **The sidebar is one raised panel in the window's frame** (`shared/frame.js`). It's four blocks of two mods, so each wraps what it draws in `sidePanel`, which draws its slice of
   the light, the panel over it and the line around that. `insideOf` in `shared/sidebar.js` says how wide what's in it is: up to a whole pixel at any zoom, since a drawn picture is cut at a fraction that a filled box is rounded out over. It starts level with the page's sheet, 8 from the window's top, with the page buttons and the two tools as its first row (`tc-side/top.js`). The panel is `t.chrome` and the frame `t.canvas`; the panel lets some of the light
   through at its top and none from 330px down. Nothing in the sidebar may paint the plain background over that, or it has a dark band (Tommy, 12/24): a list says with `lit` how far down the light
   is behind it, and its end fades only past that (`shared/scroll-bar.js`). Small gray words up there take `onLight`.
@@ -27,8 +27,8 @@ The light behind the window, the raised sidebar, Pane gaps, panes as cards and t
 - **Two lines at each side** (Tommy, 12/31: "icons etc need to be pixel perfect"): whatever stands first or last in a sheet has its ink 16 from the sheet's edge (`LINE`), and in the sidebar the words after an icon start at 36 (`WORDS`), from the page buttons
   down to the foot. By its ink and not its box: `shared/ink.js` knows how much of each drawing's box is empty, worked out by `node icons.mjs ink`, and `firstIcon`, `inkFirst` and `inkLast` put one on the line. A button's fill may reach past the line, with its icon on it. What ends a row
   in a column of marks, like the rings and checks, has one middle instead. A terminal's words start there too, by `terminal_padding` in `make-layout.mjs`, and a px further in where a split has Herdr's line around each pane. After a change to the top run `node herdr-app/lines.mjs`: it photographs the window dark and light, in both sizes, open and folded, with one tab, several, a page and a split, and says what's off its line.
-- **Everything filled along the window's top is as tall and as high**: the page you're on, the open tab, Files and Changes (`buttonTall`).
-- **Herdr says how tall a block is with no gaps**, whatever Pane gaps makes of it, so where something starts in the window comes from `panesAt` and
+- **Everything filled along the window's top is as tall and as high**: the page you're on, the open tab, Files and Changes (`ROW`).
+- **Get each block’s position** from `panesAt` and
   `listsAt` in `shared/sidebar.js`, never from a block's own `size`.
 - **A pane is a card with no outline**, since its shade tells it from the frame, and the ones you aren't in are a little fainter (12%, since at 25% light's second gray fell under 4.5 to 1): `VEIL` in `make-layout.mjs`, and the same number in `shared/page-bar.js` for the row
   over a page, which Herdr doesn't fade. `pane_edge` in a theme is the page's own color, but for one so black that its frame can't be darker, where it's a hairline.

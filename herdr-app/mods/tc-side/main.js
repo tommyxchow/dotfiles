@@ -134,11 +134,12 @@ import {
   FOOT_UNDER,
   GLYPH,
   GROUP,
+  LINE,
   PEEK_MS,
 } from "./shared/folded.js";
 import { firstIcon, inkFirst, inkLast } from "./shared/ink.js";
 import { count } from "./shared/format.js";
-import { lineInset, sectionLine } from "./shared/gaps.js";
+import { sectionLine } from "./shared/section-line.js";
 import { standsNow, waitsOnYou } from "./shared/cloud-row.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { hiddenRepos } from "./shared/hidden-repos.js";
@@ -162,7 +163,7 @@ import {
   FADE,
 } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
+import { FRAME, insideOf, sidePanel } from "./shared/frame.js";
 import { LIGHT } from "./shared/window-light.js";
 import { GLIDE, Motion, afterScroll, lights, sprung, swap, windowTall } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -735,7 +736,7 @@ export default class SheetSide extends View {
       color: this.grass,
       wide: width,
       now: Date.now(),
-      free: floats(narrow),
+      free: !narrow,
       stands: [
         alone
           ? sign(FOOT_SIDE)
@@ -751,12 +752,12 @@ export default class SheetSide extends View {
       .px(FOOT_SIDE)
       .items_center()
       .pt(FOOT_TOP)
-      .pb(FOOT_IN + (floats(narrow) ? FRAME : 0)) // Its panel ends that far over the window's bottom.
+      .pb(FOOT_IN + (!narrow ? FRAME : 0)) // Its panel ends that far over the window's bottom.
       .children(
         groundUnder(told(GROUND), this.grass, {
           wide: width,
           high: FOOT_OPEN,
-          free: floats(narrow),
+          free: !narrow,
           // A picture that's kept, so a number that changes draws none of it.
           meadow: (box) =>
             this.views.part(t, "hills-meadow", () => div().relative().size_full().children(drawGround(meadow)), box, {
@@ -985,8 +986,8 @@ export default class SheetSide extends View {
         div()
           .id("spaces-grip-line")
           .absolute()
-          .left(lineInset())
-          .right(lineInset())
+          .left(LINE)
+          .right(LINE)
           .bottom(GRIP)
           .h(1)
           .bg(t.picked)
@@ -1657,7 +1658,7 @@ export default class SheetSide extends View {
       inside = insideOf(width, narrow), // What the panel leaves of it.
       blockTall = (id) => findNode(root, id)?.size?.px ?? 0,
       panel = (y, el) => sidePanel(t, { y, width, narrow }, el);
-    if (onFrame(narrow)) t.chrome = t.canvas; // What fades into the sidebar's color fades into the frame's there.
+    if (narrow) t.chrome = t.canvas; // What fades into the sidebar's color fades into the frame's there.
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     this.motion.tipsAfter = narrow && !this.inbox?.card.open && !this.rail?.cards.warm ? PEEK_MS : undefined; // Not in an open list.
     const flipped = this.wasNarrow !== undefined && this.wasNarrow !== narrow;

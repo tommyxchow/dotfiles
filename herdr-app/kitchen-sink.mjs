@@ -146,8 +146,7 @@ export function build(app, stamp) {
       ui_font: layout.ui_font,
       theme: layout.theme,
       titlebar: "none",
-      // The look with gaps, which is what's on screen: a shape's corner is another one there.
-      options: { pane_gaps: { kind: "switch", label: "Pane gaps", default: true } },
+
       children: [{ id: "sink", type: "block", content: { mod: "tc-parts" } }],
     }),
   );

@@ -129,7 +129,7 @@ import {
 import { selectable } from "./shared/select.js";
 import { onHeading, railChange } from "./shared/changed.js";
 import { count, day, duration, saysWhatGoes } from "./shared/format.js";
-import { apart, sectionLine } from "./shared/gaps.js";
+import { sectionLine } from "./shared/section-line.js";
 import {
   HOME_ANSWERS,
   PRESS_LASTS,
@@ -308,9 +308,6 @@ const SEND = "Send",
   BOX_X = 7,
   BOX_Y = SEND_UNDER - 1;
 const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there.
-// How far past the words' end a heading's last button goes, of the 8 its highlight does. With gaps the heading is in the middle of its sheet, so the
-// button ends where everything under it does. With none it's in the sidebar's own corner, and lies as evenly in it as it's round.
-const headPast = () => (apart() ? 0 : 8 - (ROW - SEND_PX) / 2);
 // The button in a question's second line is a little less tall than others, so it's clear of the ones over it and ends where they do.
 const ROW_SEND_PX = 20;
 // Whether a question of HQ's is something to do, like "Paste tonight's note", so there's nothing to say of it but that it's done. The board's reader
@@ -2161,12 +2158,11 @@ export class Inbox {
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
     // With more rows than there's room for, it opens to that room and no further, or what's under it is there in one step.
     if (this.pastOpen()) this.motion?.rooms.set(PAST, Math.max(1, most.past - this.pastLeast()));
-    // With no gaps the line over it goes on from the top edge of the pane beside it.
     return part
       .min_h(LEAST_PX)
       .relative()
       .py(1)
-      .when(!apart(), (el) => el.child(sectionLine(t).top(0)))
+
       .child(sectionLine(t).bottom(0))
       .children(this.thrown(t, width))
       .child(this.heading(t, width))
@@ -3596,10 +3592,8 @@ export class Inbox {
       .child(this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
   }
 
-  // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count. Where the last
-  // ends is `headPast`.
-  headingEnd(t, groups, open, wide) {
-    const room = wide + headPast();
+  // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count.
+  headingEnd(t, groups, open, room) {
     const all = this.sendAll(
         t,
         (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room - INDENT_PX - 2 * GAP - 2 * SEND_X).rest,
@@ -3608,9 +3602,7 @@ export class Inbox {
       tour = this.tour(t, groups, open, free),
       left = free - (tour ? tour.px + GAP : 0) - 2 * SEND_X;
     // The one that comes as you pick is first, so the others stay where they are.
-    return [all?.el, tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour))]
-      .filter(Boolean)
-      .map((el, i, some) => (i === some.length - 1 ? el.mr(-headPast()) : el));
+    return [all?.el, tour?.el, this.recommendAll(t, groups, open, left, Boolean(all || tour))].filter(Boolean);
   }
   // The way through a long list: one press, and each question comes up by itself in Docs (shared/tour.js).
   tour(t, groups, open, room) {

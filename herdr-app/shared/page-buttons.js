@@ -13,8 +13,7 @@ import { focused } from "./one-read.js";
 import { PLACES, pressPage } from "./open-page.js";
 import { BETWEEN, GLYPH, PAGES_TOP, TOP_IN, pageCell } from "./folded.js";
 import { count } from "./format.js";
-import { apart } from "./gaps.js";
-import { BESIDE, COUNTED, GAP, TALL, buttonTall, foldNames, navButton, navFace, navStop } from "./nav-button.js";
+import { BESIDE, COUNTED, GAP, TALL, foldNames, navButton, navFace, navStop } from "./nav-button.js";
 import { LINE, blankLeft, inkPx } from "./ink.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { isStill, lit } from "./motion.js";
@@ -35,7 +34,7 @@ export const EDGE = 8;
 // closer than that, so they read as one set with two tools after it.
 export const ENDS = 2;
 const APART = 6;
-export { TALL, buttonTall };
+export { TALL };
 // All seven give way together in the narrowest sidebar, down to this. On Windows that's enough but for the
 // narrowest it can be dragged to, where the pages have a line under the row.
 const LEAST_BUTTON = 22;
@@ -226,7 +225,7 @@ function pageButton(
     ...look
   } = {},
 ) {
-  const tall = inRow ? buttonTall() : cell,
+  const tall = inRow ? ROW : cell,
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
@@ -317,7 +316,7 @@ export const pageTop = (id, cell = pageCell(foldedTall())) =>
   PAGES_TOP +
   (1 + PAGES.findIndex((page) => page.id === id)) * (cell + BETWEEN);
 export const pageLine = (t, width = insideOf(sidebarWidth())) =>
-  pagesAt(t, spots(width - 2 * EDGE - (apart() ? 0 : 1), { mayName: false }).all, { fill: lookOf(t).page });
+  pagesAt(t, spots(width - 2 * EDGE, { mayName: false }).all, { fill: lookOf(t).page });
 
 // The page each view drew last, and in which tab.
 const drew = new WeakMap();
@@ -339,14 +338,10 @@ function pagesAt(t, all, { slides = null, named = false, fades = null, ...look }
     .relative()
     .flex_1()
     .min_w(0)
-    .h(buttonTall())
+    .h(ROW)
     .children(
       all.map((spot, i) =>
-        moved(
-          pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(buttonTall())),
-          "left",
-          "width",
-        ),
+        moved(pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(ROW)), "left", "width"),
       ),
     )
     .children(

@@ -15,7 +15,7 @@ import { h_flex } from "gpui-base";
 import { closeOverlay, layout, notify, openOverlay, props, run, settings, shared } from "herdr";
 import { PLACES } from "./open-page.js";
 import { isUpSince, panesOf, stripsOf } from "./edges.js";
-import { GAP_PX, apart } from "./gaps.js";
+import { FRAME } from "./folded.js";
 import { textPx } from "./lines.js";
 import { landing } from "./landing.js";
 import { ROW, TEXT, lookOf, raised, tipFill } from "./look.js";
@@ -220,9 +220,8 @@ export function apartRow(pane) {
 function areasIn(tab, row) {
   const zoom = settings().zoom ?? 1,
     root = layout(),
-    gaps = apart(),
-    gap = (gaps ? GAP_PX : 1) * zoom,
-    margin = (id) => (gaps ? (findNode(root, id)?.size?.px ?? 0) * zoom : 0),
+    gap = FRAME * zoom,
+    margin = (id) => (findNode(root, id)?.size?.px ?? 0) * zoom,
     panel = findNode(root, "panel"),
     all = within(tab),
     bottom = windowTall() * zoom - margin("work-bottom"),
@@ -276,9 +275,9 @@ const overWindow = () => ({
 });
 // Over the half a tab was dropped in, and the gap around it. The rest of the window takes a click meanwhile.
 const overHalf = ({ left, right, top, bottom }, zoom) => ({
-  at: { x: left / zoom - GAP_PX, y: top / zoom - GAP_PX },
-  width: (right - left) / zoom + 2 * GAP_PX,
-  height: (bottom - top) / zoom + 2 * GAP_PX,
+  at: { x: left / zoom - FRAME, y: top / zoom - FRAME },
+  width: (right - left) / zoom + 2 * FRAME,
+  height: (bottom - top) / zoom + 2 * FRAME,
 });
 // A `window` never takes the keyboard.
 const overlay = (/** @type {"popup" | "window"} */ kind, box, props) =>
@@ -459,7 +458,7 @@ export class OffRow {
             .opacity(this.settled ? 0 : 1)
             .when(!isStill(), (el) => MOVES.reduce((el, one) => el.transition(one, this.settled ? FADES : HELD), el))
             // Lifted off the row, it's as high as what floats over everything.
-            .rounded(navCorner(t))
+            .rounded(navCorner())
             .map(raised.menu)
             .child(this.ghost(t, up.look, up.id))
             .when(Boolean(up.no), (el) =>

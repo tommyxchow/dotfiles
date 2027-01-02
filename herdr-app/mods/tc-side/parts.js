@@ -38,7 +38,7 @@ import { panelKeys, LIT, NO_FILL, foldArrow, lights, shy } from "./shared/motion
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
-import { sectionLine } from "./shared/gaps.js";
+import { sectionLine } from "./shared/section-line.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // No such folder yet, or too many watches: look again this often, like the Docs page does.

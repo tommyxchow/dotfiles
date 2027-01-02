@@ -1,5 +1,5 @@
-// The part of the gap beside the sidebar that Herdr doesn't drag from. Its own grip is 3px either side of where the sidebar ends, and with Pane
-// gaps that's the gap's far side, so more than half of what looks like the edge did nothing (measured 2026-12-25). The sidebar draws that
+// The part of the gap beside the sidebar that Herdr doesn't drag from. Its own grip is 3px either side of where the sidebar ends, at the
+// gap's far side, so more than half of what looks like the edge did nothing (measured 2026-12-25). The sidebar draws that
 // part itself, so this lies over no words and no button. Between two panes the gap is Herdr's, whose grip has all but its outermost px.
 
 import { div } from "gpui-kit";

@@ -7,8 +7,7 @@
 import { PathBuilder, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { hasMark, programMark } from "./program-mark.js";
-import { ROUND } from "./folded.js";
-import { GAP_PX, apart } from "./gaps.js";
+import { FRAME, ROUND } from "./folded.js";
 import { TEXT, isDark, lookOf, mix, typeSize, textStyle } from "./look.js";
 import { GLIDE, LIT, UNLIT, fadedIn, isStill, sprung } from "./motion.js";
 import { across, at as part, down } from "./shapes.js";
@@ -69,8 +68,7 @@ const lit = (color) =>
 // The gap that opens on one side of it, and the corners the open pane gets there.
 const OPPOSITE = { left: "right", right: "left", top: "bottom", bottom: "top" };
 const seam = (t, side, on, gap) => {
-  const free = apart(),
-    color = free ? t.canvas : t.border,
+  const color = t.canvas,
     upright = side === "left" || side === "right",
     [from, to] = upright ? ["top", "bottom"] : ["left", "right"];
   return div()
@@ -83,14 +81,12 @@ const seam = (t, side, on, gap) => {
     .opacity(on ? 1 : 0)
     .when(!isStill(), (el) => el.transition("opacity", on ? LIT : UNLIT))
     .bg(color)
-    .when(free, (el) =>
-      el.children(
-        [0, 1].map((end) =>
-          // The open pane's corner is the far one of the two, seen from here.
-          (upright ? cut(side === "left" ? 1 : 0, end, color) : cut(end, side === "top" ? 1 : 0, color))
-            [side](-ROUND)
-            [end ? to : from](0),
-        ),
+    .children(
+      [0, 1].map((end) =>
+        // The open pane's corner is the far one of the two, seen from here.
+        (upright ? cut(side === "left" ? 1 : 0, end, color) : cut(end, side === "top" ? 1 : 0, color))
+          [side](-ROUND)
+          [end ? to : from](0),
       ),
     );
 };
@@ -98,7 +94,7 @@ const seam = (t, side, on, gap) => {
 // Where it is over `half` of a pane, in px of the window as `px` counts them, with the gap that comes between the two, and as it starts and
 // ends: with nothing of it left, at the window's side of that half.
 export function landingBox({ side, half }, open, zoom, px) {
-  const gap = (apart() ? GAP_PX : 1) / 2,
+  const gap = FRAME / 2,
     inner = OPPOSITE[side],
     box = {
       left: px(half.left) + (inner === "left" ? gap : 0),
@@ -116,8 +112,6 @@ export function landingBox({ side, half }, open, zoom, px) {
 export function landing(t, { id, to, open, face, zoom, px }) {
   const { solid, wash, edge, line, icon, name } = LANDINGS[LOOK],
     color = accent(t),
-    free = apart(),
-    round = free ? ROUND : 0,
     at = landingBox(to, open, zoom, px),
     ink = t.muted;
   return sprung(
@@ -128,9 +122,7 @@ export function landing(t, { id, to, open, face, zoom, px }) {
     "width",
     "height",
   )
-    .children(
-      Object.keys(OPPOSITE).map((side) => seam(t, side, open && OPPOSITE[to.side] === side, apart() ? GAP_PX : 1)),
-    )
+    .children(Object.keys(OPPOSITE).map((side) => seam(t, side, open && OPPOSITE[to.side] === side, FRAME)))
     .child(
       div()
         .absolute()
@@ -139,11 +131,9 @@ export function landing(t, { id, to, open, face, zoom, px }) {
         .bg(part(t.background, solid))
         .child(filled(down(part(color, wash[0]), part(color, wash[1]))))
         .children(lit(part(isDark(t) ? color : "#ffffff", line)))
-        .when(free, (el) =>
-          el.children(CUTS.map(({ x, y }) => cut(x, y, t.canvas)[x ? "right" : "left"](0)[y ? "bottom" : "top"](0))),
-        )
+        .children(CUTS.map(({ x, y }) => cut(x, y, t.canvas)[x ? "right" : "left"](0)[y ? "bottom" : "top"](0)))
         .when(edge > 0, (el) =>
-          el.child(div().absolute().inset_0().rounded(round).border_1().border_color(part(color, edge))),
+          el.child(div().absolute().inset_0().rounded(ROUND).border_1().border_color(part(color, edge))),
         )
         .when(icon > 0 && Boolean(face), (el) =>
           el.child(

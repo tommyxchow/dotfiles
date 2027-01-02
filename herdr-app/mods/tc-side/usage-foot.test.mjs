@@ -315,7 +315,8 @@ test("with two computers the name is cut before the meters are, then goes, and i
     return [text(el), arrows(el)];
   };
   assert.deepEqual(await button(430), ["This computer", 1]);
-  assert.deepEqual(await button(250), ["This computer", 0]);
+  assert.deepEqual(await button(266), ["This computer", 0]);
+  assert.deepEqual(await button(250), ["", 0]);
   assert.deepEqual(await button(160), ["", 0]);
 });
 
@@ -399,10 +400,10 @@ test("the foot's first and last icons are on the lists' lines, and folded it has
   const { blocksTall } = await import("../../shared/folded.js"),
     { draw, at } = await foot(),
     row = draw();
-  const { FOOT_IN, FOOT_SIDE, FOOT_TOP } = await loadMod("../shared/folded.js"),
+  const { FOOT_IN, FOOT_SIDE, FOOT_TOP, FRAME } = await loadMod("../shared/folded.js"),
     { LINE } = await loadMod("../shared/ink.js"),
     { ICON, ROW } = await loadMod("../shared/look.js");
-  assert.equal(blocksTall(false)["sidebar-footer"], FOOT_TOP + ROW + FOOT_IN);
+  assert.equal(blocksTall(false)["sidebar-footer"], FOOT_TOP + ROW + FOOT_IN + FRAME);
   assert.deepEqual(
     [style(at("usage"), "h"), style(find(row, "sidebar-foot"), "px"), style(at("sheet-settings"), "size")],
     [ROW, FOOT_SIDE, ROW],

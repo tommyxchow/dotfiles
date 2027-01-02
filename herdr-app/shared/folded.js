@@ -13,7 +13,7 @@ export const CELL = 32,
   GLYPH = 16,
   BETWEEN = 1,
   GROUP = 18;
-// What's left around the panels, with Pane gaps on.
+// What's left around the panels.
 export const FRAME = 8;
 // The corner of what stands in the frame, on all four sides: the sidebar's panel, each pane and what's laid over one. It's the roundest Herdr makes a pane, so all
 // are one kind, and what's inside one of them gives way to it.
@@ -39,7 +39,7 @@ const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelI
 // tabs, so the Inbox starts level with the top edge of the pane beside it (make-layout.mjs).
 export const PAGES_TOP = 0,
   PAGES_OPEN = 1;
-// How tall the first row of a sheet is with gaps, the page names' in the sidebar and the tabs' in the page, and how far a button in it is from the
+// How tall the first row of a sheet is, the page names' in the sidebar and the tabs' in the page, and how far a button in it is from the
 // sheet's top, and the first one from its side: what's left of the row over a button of `ROW` in look.js, which a layout can't read.
 export const TOP_ROW = 38,
   TOP_IN = (TOP_ROW - 28) / 2;
@@ -66,11 +66,11 @@ export const pageCell = (window) =>
 const FOLDED = { pages: pagesTall(CELL), "sidebar-footer": footTall(DIALS), ...panels(() => 0) },
   ONE_DIAL = { ...FOLDED, "sidebar-footer": footTall(1) },
   SHORT = { ...ONE_DIAL, pages: pagesTall(SHORT_CELL) },
-  OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
-const FLOATING = { ...OPEN, "sidebar-footer": FOOT_OPEN + FRAME };
+  OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN + FRAME, ...panels(({ height }) => height) };
+
 // `window` is how tall the window is, which the pages and the foot mind.
-// With gaps the open sidebar is a panel in the window's frame (frame.js), and what's left under it is the foot's.
-export const blocksTall = (folded, window = Infinity, gaps = false) => {
-  if (!folded) return gaps ? FLOATING : OPEN;
+// The open sidebar is a panel in the window's frame (frame.js), and what's left under it is the foot's.
+export const blocksTall = (folded, window = Infinity) => {
+  if (!folded) return OPEN;
   return pageCell(window) < CELL ? SHORT : dialsFit(window) ? FOLDED : ONE_DIAL;
 };

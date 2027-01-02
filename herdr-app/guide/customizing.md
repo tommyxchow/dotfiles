@@ -30,7 +30,7 @@ Every part can be left out. To change something:
 - **A panel of your own:** a folder `herdr-app/mods/<name>` with a `main.js` and a `mod.json` of `{ "place": "none" }`, then its name
   in `panels`. A name that doesn't start with `tc-` never meets one of ours. It can import from `./shared/` as ours do, so
   it looks like the rest, and it's hidden while the sidebar is folded.
-  With Pane gaps on, put what it draws in `sidePanel` from `./shared/frame.js`, at its `y` in the window, and it's part of the sidebar's raised panel; without, it goes from edge to edge.
+  Put what it draws in `sidePanel` from `./shared/frame.js`, at its `y` in the window, and it's part of the sidebar's raised panel.
 - **Colors:** a theme file of its own in `herdr-app/themes`, picked under Settings > Look. The search offers only the ones this repo has.
 - **What a month may cost:** `herdr-app do "tc-docs.budget=300 month"`, kept on each computer.
 - **Where pages open:** Page position, in the ⋯ at a page's top right, kept on each computer.

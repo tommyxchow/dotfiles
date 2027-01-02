@@ -614,7 +614,7 @@ test("the folded sidebar counts them all, and the Inbox has those that wait on y
   assert.ok(!(await count([])));
 });
 
-test("folded marks and counts read on the frame with Pane gaps, including under the pointer", async () => {
+test("folded marks and counts read on the frame, including under the pointer", async () => {
   const { contrast, dress, seenOver } = await loadMod("../shared/look.js"),
     agents = ["working", "done", "shipped", "wrong"].map((status, i) => ({
       address: `t${i + 1}`,
@@ -625,7 +625,6 @@ test("folded marks and counts read on the frame with Pane gaps, including under 
       space: "s1",
     })),
     { row } = await sidebar({ width: 48, agents, kept: [session("refund-email", 38, { state: "needs" })] });
-  host.state.layoutOptions = { pane_gaps: true };
   for (const name of ["dark", "light"]) {
     const { colors, ...rest } = JSON.parse(
       readFileSync(new URL(`../../themes/tidy-${name}.json`, import.meta.url), "utf8"),

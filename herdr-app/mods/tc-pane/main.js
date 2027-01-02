@@ -20,7 +20,6 @@ import { codeWords } from "./shared/code-font.js";
 import { LINE, blankRight } from "./shared/ink.js";
 import { liesUnder, stripAt, stripSays, stripUp } from "./shared/edges.js";
 import { ROUND } from "./shared/folded.js";
-import { apart } from "./shared/gaps.js";
 import { cut } from "./shared/page-edge.js";
 import { topTips } from "./shared/shapes.js";
 import { dress, shortCorner, typeSize, textStyle, FADE } from "./shared/look.js";
@@ -40,7 +39,7 @@ import { withAnimal } from "./shared/who.js";
 import { FACT_GAP } from "./shared/spaced.js";
 import { count } from "./shared/format.js";
 
-// With gaps Herdr draws a line around each pane of a split, in the page's own color or as a hairline, and the strip is inside it.
+// Herdr draws a line around each pane of a split, in the page's own color or as a hairline, and the strip is inside it.
 const EDGE = 1;
 const copyChange = imageCopier("pane-changed-images");
 
@@ -150,7 +149,7 @@ export default class Pane extends View {
     return this.bar.motion
       .drawing(cx, () => this.draw(cx))
       .relative()
-      .children(apart() && liesUnder(pane) ? topTips(ROUND, dress(theme()).canvas, EDGE) : [])
+      .children(liesUnder(pane) ? topTips(ROUND, dress(theme()).canvas, EDGE) : [])
       .on_window_mouse_up("left", (e) => stripSays(pane, e))
       .on_mouse_down_out((e, cx) => this.seen(pane, e, cx)) // For a tab that's dragged beside it (shared/beside.js).
       .child(this.place(pane));
@@ -162,7 +161,7 @@ export default class Pane extends View {
       .id(`strip-place-${pane}`)
       .absolute()
       .inset_0()
-      .when(this.moved && apart(), (el) =>
+      .when(this.moved, (el) =>
         el.on_window_mouse_move((e, cx) => {
           this.moved = false;
           this.seen(pane, e, cx);
@@ -211,8 +210,8 @@ export default class Pane extends View {
         .id(`pane-head-${pane}`)
         .map(tipRoom(this.dressed, `pane-head-${pane}`, LINE))
         .size_full()
-        .pl(LINE - (apart() ? EDGE : 0))
-        .pr((this.hovered ? LINE - 3 - blankRight("x.svg") : LINE) - (apart() ? EDGE : 0)) // An icon has room of its own in its button.
+        .pl(LINE - EDGE)
+        .pr((this.hovered ? LINE - 3 - blankRight("x.svg") : LINE) - EDGE) // An icon has room of its own in its button.
         .gap(BESIDE)
         .items_center()
         .when(!background, (el) => el.bg(t.background))

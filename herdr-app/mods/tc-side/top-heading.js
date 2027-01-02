@@ -7,7 +7,7 @@ import { View, div } from "gpui-kit";
 import { v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { HEADING_BOTTOM, HEADING_TOP } from "./parts.js";
-import { sectionLine } from "./shared/gaps.js";
+import { sectionLine } from "./shared/section-line.js";
 import { distance, ROW } from "./shared/look.js";
 import { afterScroll } from "./shared/motion.js";
 import { asksFor } from "./shared/stalls.js";

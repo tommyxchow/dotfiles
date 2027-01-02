@@ -5,7 +5,6 @@
 import { layout, run, settings, window } from "herdr";
 import { setShared, shared } from "./one-read.js";
 import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, TOP_IN, blocksTall, railFor } from "./folded.js";
-import { GAP_PX, apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
 import { tell, wake } from "./tell.js";
 
@@ -44,7 +43,7 @@ export function panelInSight(root = layout()) {
   const sidebar = findNode(root, SIDEBAR.id),
     margin = findNode(root, "sheet-right-margin"),
     left = !sidebar || sidebar.hidden ? 0 : sidebarWidth(sidebar),
-    between = apart() ? GAP_PX + (margin?.size?.px ?? GAP_PX) : 1; // Beside the sidebar and at the window's edge, or the line there.
+    between = FRAME + (margin?.size?.px ?? FRAME);
   return Math.max(PANEL_LEAST, Math.floor(wide / (settings().zoom ?? 1)) - left - between);
 }
 // How far in from the window's left edge those buttons reach over the layout, with the 12 between two things on the row.
@@ -57,25 +56,22 @@ export function lightsRoom(root = layout()) {
     ? (at[0] + 1 + 52) / (settings().zoom ?? 1) + 12
     : 0;
 }
-// With gaps the open sidebar is a panel in the window's frame (frame.js), and this is how wide what's in it is.
-export const floats = (narrow) => apart() && !narrow;
+// The open sidebar is a panel in the window's frame (frame.js), and this is how wide what's in it is.
 // It ends on a whole pixel of the zoomed window. Herdr rounds a filled box out to one and cuts a drawn picture at the fraction, so ending on a
 // fraction, the hills were a pixel narrower than the ground under the rings (Tommy, 12/28).
 export function insideOf(width, narrow = !expanded(width)) {
-  if (!floats(narrow)) return width;
+  if (narrow) return width;
   const zoom = settings().zoom ?? 1;
   return Math.floor((width - FRAME) * zoom + 0.001) / zoom - FRAME;
 }
 // Where the first button of its top row starts in it: as far from its side as from its top, or after macOS's own buttons.
 export const rowStart = () => {
   const lights = lightsRoom();
-  return lights ? lights - (apart() ? FRAME : 0) : TOP_IN;
+  return lights ? lights - FRAME : TOP_IN;
 };
-// Where the panes start in the window, right under the row of tabs. Herdr says how tall a block is with no gaps, whatever Pane gaps makes of it, so
-// `tallOf` works out the sidebar's top row as make-layout.mjs does.
+// Where the panes start in the window, right under the row of tabs.
 export const panesAt = () => findNode(layout(), "tabs")?.size?.px ?? 46;
-const tallOf = ({ id, hidden, size }) =>
-  hidden ? 0 : id === "sidebar-top" && apart() ? panesAt() - PAGES_OPEN : (size?.px ?? 0);
+const tallOf = ({ id, hidden, size }) => (hidden ? 0 : id === "sidebar-top" ? panesAt() - PAGES_OPEN : (size?.px ?? 0));
 // Where one of the sidebar's blocks starts in the window. The lists are under the top row, the pages and a copy's own panels up there (docs/mods.md).
 export const listsAt = (sidebar) => startOf(sidebar, "sidebar-lists");
 export function startOf(sidebar, block) {
@@ -103,7 +99,7 @@ export function resizeSidebar(request, sidebar = findNode(layout(), SIDEBAR.id),
 // It asks only for those that are off, since Herdr keeps their heights.
 export function fitBlocks(width, only = null) {
   const root = layout();
-  for (const [id, px] of Object.entries(blocksTall(!expanded(width), foldedTall(), apart()))) {
+  for (const [id, px] of Object.entries(blocksTall(!expanded(width), foldedTall()))) {
     const now = !only || only.includes(id) ? findNode(root, id)?.size?.px : undefined;
     if (now !== undefined && now !== px) run("layout.resize", { id, px });
   }

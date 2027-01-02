@@ -174,7 +174,7 @@ export class StripNotice {
         .gap(GAP)
         .when(!small, (el) => el.pl(PAD))
         .when(small, (el) => el.justify_center())
-        .rounded(navCorner(t))
+        .rounded(navCorner())
         .bg(stays(one) ? t.selected : t.hover)
         // A thin edge in its color, which no tab has, tells it from one more tab in a full row.
         .when(stays(one), (el) => el.border_1().border_color(`${color(t)}80`))
@@ -182,9 +182,9 @@ export class StripNotice {
         .text_color(t.foreground)
         // On the bare row a press would start to move the window.
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .when(stays(one) && !isReminder(one), (el) => el.child(flare(t, one, isLit(one.id), navCorner(t))))
+        .when(stays(one) && !isReminder(one), (el) => el.child(flare(t, one, isLit(one.id), navCorner())))
         // It hears the pointer either way, since its time stands still under it.
-        .map(lights(t, "notice", { radius: navCorner(t), color: one.action?.name || !whole ? t.hover : NO_FILL }))
+        .map(lights(t, "notice", { radius: navCorner(), color: one.action?.name || !whole ? t.hover : NO_FILL }))
         .when(Boolean(one.action?.name) || !whole, (el) => el.cursor_pointer())
         .on_click((_e, cx) => {
           if (!whole) {
@@ -235,7 +235,7 @@ export class StripNotice {
                 null,
                 true,
                 false,
-                navCorner(t),
+                navCorner(),
               ),
             ),
           )
@@ -254,11 +254,11 @@ export class StripNotice {
                       commentOn(one);
                     },
                     COMMENT_TIP,
-                    navCorner(t),
+                    navCorner(),
                   ),
                 ),
               )
-              .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close", navCorner(t))),
+              .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close", navCorner())),
           ),
       );
   }

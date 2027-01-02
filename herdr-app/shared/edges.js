@@ -10,7 +10,6 @@ import { layout, panes, run, settings } from "herdr";
 import { heard } from "./card-press.js";
 export { onCard } from "./card-press.js";
 import { FRAME, LINE as IN } from "./folded.js";
-import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -246,7 +245,7 @@ export function sidebarStart(wide, panel) {
     whole = zoom % 1 ? 1 / zoom : 0, // The most its panel gives up to end on a whole pixel (`insideOf`).
     beside =
       wide - Math.min(panel, DEFAULT_PANEL_WIDTH) - COLUMNS * COLUMN_EM * font_size * terminal_cell_width - AROUND,
-    names = Math.ceil(namesRoom() + rowStart() + (apart() ? 2 * FRAME + whole : 0)); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
+    names = Math.ceil(namesRoom() + rowStart() + 2 * FRAME + whole); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
   return Math.floor(Math.max(OPENS_AT, Math.min(DEFAULT_SIDEBAR_WIDTH, Math.max(beside, Math.min(names, wide / 2)))));
 }
 
@@ -270,9 +269,8 @@ function resetAt(spots, row, strips, goesOn) {
 function backAt(spot, past, row, strips, goesOn) {
   const root = layout(),
     zoom = settings().zoom ?? 1,
-    gaps = apart(),
-    gap = (gaps ? GAP_PX : 1) * zoom,
-    margin = (id) => (gaps ? (findNode(root, id)?.size?.px ?? 0) * zoom : 0),
+    gap = FRAME * zoom,
+    margin = (id) => (findNode(root, id)?.size?.px ?? 0) * zoom,
     sidebar = findNode(root, SIDEBAR.id),
     panel = findNode(root, "panel"),
     bottom = windowTall() * zoom - margin("work-bottom"),

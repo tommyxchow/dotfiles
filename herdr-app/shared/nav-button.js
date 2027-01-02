@@ -6,18 +6,13 @@ import { cornerDot } from "./news-dot.js";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { ROUND, TOP_IN } from "./folded.js";
-import { apart } from "./gaps.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested, textStyle, typeSize } from "./look.js";
 import { panelKeys, LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 
-// How tall one is. With gaps it's as tall as a tab, so all that's filled along the window's top is one line of one height, and with none it's a step over
-// every other button in the row, since these are pressed all day, and the row has the room.
+// Width of an icon button in the top row.
 export const TALL = 32;
-export const buttonTall = () => (apart() ? ROW : TALL);
-// Its corner. In a sheet's top row that's the sheet's own, less what's between the two, and on a flat row it's any button's.
-export const navCorner = (t) => (apart() ? nested(ROUND, TOP_IN) : lookOf(t).corner);
-// What fills the one that's up, or is held down, unless it's given its own. In a sheet it's what fills the open tab right beside it.
-export const onFill = (t) => lookOf(t)[apart() ? "here" : "page"];
+export const navCorner = () => nested(ROUND, TOP_IN);
+export const onFill = (t) => lookOf(t).here;
 // The space between two buttons in a set.
 export const GAP = 2;
 // What's between an icon and its name, as in a tab, and between that and a number.
@@ -58,8 +53,8 @@ export const navButton = (
   id,
   {
     width,
-    tall = buttonTall(),
-    round = navCorner(t),
+    tall = ROW,
+    round = navCorner(),
     on,
     up = on,
     fill = null,
@@ -112,7 +107,7 @@ export const navFace = (
     name,
     left,
     glyph = ICON,
-    tall = buttonTall(),
+    tall = ROW,
     beside = BESIDE,
     named = true,
     fades = (el) => el,
@@ -173,7 +168,7 @@ export const navFace = (
 
 // Where Tab stops for one, `el` in its button's place and size: a ring while it has the keyboard, and Enter or Space does what a press does.
 // It's drawn before the button, so a press gets to the button first and leaves the keyboard where it was.
-export const navStop = (t, id, el, { label, press, round = navCorner(t) }) =>
+export const navStop = (t, id, el, { label, press, round = navCorner() }) =>
   el
     .id(`${id}-stop`)
     .rounded(round)

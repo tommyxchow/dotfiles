@@ -3,7 +3,6 @@ import { setShared, shared } from "./shared/one-read.js";
 import { CUSTOM } from "./shared/custom.js";
 import { CELL, GROUP, LETTERS_LEAST, blocksTall, panelId } from "./shared/folded.js";
 import { HeldList, Resting } from "./shared/held-list.js";
-import { apart } from "./shared/gaps.js";
 import { NEXT, windowTall } from "./shared/motion.js";
 import { SIDEBAR, SIDEBAR_ROOM, findNode, fitBlocks, foldedTall, sidebarWidth } from "./shared/sidebar.js";
 import { wake } from "./shared/tell.js";
@@ -118,9 +117,9 @@ export class Split {
   // Folded or open again, the blocks around the column are another height from that very draw on, and it says so only after.
   // The two lists are as tall as they last were that way.
   folds(narrow) {
-    const now = blocksTall(narrow, foldedTall(), apart());
+    const now = blocksTall(narrow, foldedTall());
     if (this.total)
-      for (const [id, px] of Object.entries(blocksTall(!narrow, foldedTall(), apart()))) this.total += px - now[id];
+      for (const [id, px] of Object.entries(blocksTall(!narrow, foldedTall()))) this.total += px - now[id];
     const { spaces, inbox } = this,
       then = this.other;
     this.other = { spaces, inbox };

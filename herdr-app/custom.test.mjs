@@ -128,15 +128,11 @@ test("with a panel over them the sidebar's lists still know where in the window 
   assert.equal(at([{ mod: "my-queue", at: "top", height: 90 }]), own + 90);
   assert.equal(at([{ mod: "my-queue", at: "bottom", height: 90 }]), own);
   assert.equal(listsAt(null), 0, "as in Herdr's own check, which has no layout");
-  // With gaps too, though Herdr says how tall it is with none.
-  const { host } = await import("./test/fake-host.mjs"),
-    { panesAt, startOf } = await loadMod("../shared/sidebar.js");
-  host.state.layoutOptions = { pane_gaps: true };
+  const { panesAt, startOf } = await loadMod("../shared/sidebar.js");
   const sidebar = {
     children: [{ id: "sidebar-top", size: { px: 44 } }, { id: "pages", size: { px: 1 } }, { id: "sidebar-lists" }],
   };
   assert.deepEqual([startOf(sidebar, "pages"), listsAt(sidebar), panesAt()], [45, 46, 46]);
-  host.state.layoutOptions = {};
 });
 
 test("a mistake is named, and the rest of the file still counts", () => {

@@ -4,7 +4,6 @@
 
 import { closeOverlay, layout, openOverlay, run, settings } from "herdr";
 import { focused } from "./one-read.js";
-import { apart } from "./gaps.js";
 import { FRAME } from "./folded.js";
 import { request, shownPage } from "./pages.js";
 import { findNode, panesAt } from "./sidebar.js";
@@ -135,20 +134,19 @@ function openBig(of, left, card, picture, source = null, page = null) {
   const zoom = settings().zoom ?? 1,
     full = Boolean(picture.pair || picture.still),
     { width, height } = windowSize(),
-    top = full ? 0 : apart() ? panesAt() : px("tabs", 46),
-    past = (id) => (!full && apart() ? px(id, FRAME) : 0),
-    from = left + (full || apart() ? 0 : 1);
+    top = full ? 0 : panesAt(),
+    past = (id) => (full ? 0 : px(id, FRAME));
   // `at` is in the window's own pixels, and the size isn't.
   const id = openOverlay({
     mod: "tc-docs",
     kind: "window",
     frame: "none",
-    at: { x: from * zoom, y: top * zoom },
+    at: { x: left * zoom, y: top * zoom },
     props: {
       part: "picture",
       ...picture,
       card,
-      width: width / zoom - from - past("sheet-right-margin"),
+      width: width / zoom - left - past("sheet-right-margin"),
       height: height / zoom - top - past("work-bottom"),
     },
   });

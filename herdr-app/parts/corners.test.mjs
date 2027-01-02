@@ -84,7 +84,7 @@ test("the sidebar and a clipped pill use the same units as a pane at double zoom
   shapes[1].corners.fill(999);
   shapes[1].tall = 16;
   const panel = { width: 440, height: 200, side: 160 },
-    settings = { zoom: 2, layouts: { tc: { pane_gaps: true } } },
+    settings = { zoom: 2 },
     [pane, pill, sidebar] = liveBoxes(frame, shapes, panel, settings);
   assert.equal(pane.corners[0], ROUND);
   assert.equal(pill.corners[0], 8);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, style } from "../test/fake-host.mjs";
 const { sidebarGrip } = await loadMod("../shared/sidebar-grip.js");
 const { HERDRS_REACH } = await loadMod("../shared/edges.js");
-const { GAP_PX } = await loadMod("../shared/gaps.js");
+const { FRAME } = await loadMod("../shared/folded.js");
 
 const cx = { notify() {} },
   move = (el, x, pressed_button = "left") =>
@@ -15,7 +15,7 @@ const cx = { notify() {} },
 test("it and Herdr's own grip have the whole gap between them, and a drag from it makes the sidebar as much wider", () => {
   host.reset({ settings: { zoom: 1.25 }, layout: { children: [{ id: "sidebar", size: { px: 400 } }] } });
   const at = sidebarGrip(400, 0, true);
-  assert.equal(style(at, "w") + HERDRS_REACH, GAP_PX);
+  assert.equal(style(at, "w") + HERDRS_REACH, FRAME);
   assert.equal(at.handlers.on_window_mouse_move, undefined, "nothing hears the pointer until it's held");
   at.handlers["on_mouse_down left"]({ position: { x: 492, y: 500 } }, cx);
   move(sidebarGrip(400, 0, true), 542);

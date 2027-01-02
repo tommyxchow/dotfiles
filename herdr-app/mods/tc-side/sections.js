@@ -58,7 +58,7 @@ import { shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
 import { count as howMany, day, pullAge, pullDates } from "./shared/format.js";
-import { sectionLine } from "./shared/gaps.js";
+import { sectionLine } from "./shared/section-line.js";
 import {
   ActivityLog,
   ChatCopy,

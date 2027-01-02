@@ -66,7 +66,7 @@ if (first) {
   const height = Number(process.env.TRY_SIZE?.split("x")[1]) || Infinity;
   const sizes = {
     sidebar: first.folded ? railFor(process.platform === "darwin") : DEFAULT_SIDEBAR_WIDTH,
-    ...blocksTall(first.folded, height / (settings.zoom ?? 1), Boolean(settings.layouts?.tc?.pane_gaps)),
+    ...blocksTall(first.folded, height / (settings.zoom ?? 1)),
   };
   edit(path.join(layouts, ".state/tc.json"), (state) => {
     const nodes = { ...state.nodes };

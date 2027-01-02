@@ -71,7 +71,6 @@ test("a step is read whole, and one with something missing or misspelled is refu
     "clik 3,4",
     "click 3",
     "theme blue",
-    "gaps 8",
     "zoom",
     "zoom 9",
     "size big",
@@ -155,12 +154,8 @@ test("a film has the steps it's of, and one of them that's wrong or can't be fil
   assert.match(stepOf("film a.mp4: click 3,4", "linux").error, /Windows/);
 });
 
-test("Pane gaps, the zoom and the theme change in the window's settings, and nothing else there does", () => {
+test("the zoom and the theme change in the window's settings, and nothing else there does", () => {
   const was = { sounds: { enabled: false }, layouts: { main: { helpers: "show" }, tc: { docs_font: "allo" } } };
-  assert.deepEqual(withLook(was, stepOf("gaps on")).layouts, {
-    main: { helpers: "show" },
-    tc: { docs_font: "allo", pane_gaps: true },
-  });
   assert.deepEqual(withLook(was, stepOf("zoom 1.25")), { ...was, zoom: 1.25 });
   assert.deepEqual(withLook({}, stepOf("theme light")), { appearance: "light" });
 });
@@ -235,12 +230,12 @@ test("a repeat launch ages only the demo summaries and hands the delay to the fi
   }
 });
 
-for (const mode of ["off", "timeout", "measured"])
-  test(`corners leaves a neighboring manifest alone and prints a clickable spot with gaps ${mode}`, async (t) => {
+for (const mode of ["double", "timeout", "measured"])
+  test(`corners leaves a neighboring manifest alone and prints a clickable spot at ${mode} scale`, async (t) => {
     const home = tempFolder("corners"),
       manifest = join(home, "package.json"),
-      step = stepOf(`corners ${join(home, mode === "off" ? "package.PNG" : "package.png")}`, "win32"),
-      scale = mode === "off" ? 2 : 3,
+      step = stepOf(`corners ${join(home, mode === "double" ? "package.PNG" : "package.png")}`, "win32"),
+      scale = mode === "double" ? 2 : 3,
       width = 100 * scale,
       height = 80 * scale,
       data = Buffer.alloc(width * height * 4, 255),
@@ -257,10 +252,7 @@ for (const mode of ["off", "timeout", "measured"])
     mkdirSync(join(home, "layouts"));
     writeFileSync(join(home, "mods/tc-tabs/main.js"), "export default {}");
     writeFileSync(join(home, "layouts/tc.json"), "{}");
-    writeFileSync(
-      join(home, "settings.json"),
-      JSON.stringify({ zoom: 2, layouts: { tc: { pane_gaps: mode !== "off" } } }),
-    );
+    writeFileSync(join(home, "settings.json"), JSON.stringify({ zoom: 2 }));
     writeFileSync(manifest, "{}");
     const log = t.mock.method(console, "log", () => {});
     let measures = 0;
@@ -276,7 +268,7 @@ for (const mode of ["off", "timeout", "measured"])
     });
     assert.deepEqual(readFileSync(step.file), png);
     assert.equal(readFileSync(manifest, "utf8"), "{}");
-    assert.equal(measures, mode === "off" ? 0 : 1);
+    assert.equal(measures, 1);
     const spot = 7 * scale;
     assert.match(
       log.mock.calls.flatMap(({ arguments: args }) => args).join("\n"),

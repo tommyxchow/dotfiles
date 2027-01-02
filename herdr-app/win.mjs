@@ -23,7 +23,6 @@
 //                          have what you last copied (not on a Mac)
 //   theme dark|light       or one of our themes by its name, like `theme Monokai Black` or `theme OLED`. Each window starts in Tidy, whatever
 //                          is picked in the real one, and `theme tidy-dark` goes back to it
-//   gaps on|off            Pane gaps, under Settings > Look. The made-up window starts with them off, and mine has them on
 //   zoom <times>           how large everything is, like 1 or 1.25
 //   size 1920x2160         (not on a Mac; there TRY_SIZE on the first call)
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
@@ -98,9 +97,7 @@ const SPOT = /^(-?\d+),(-?\d+)$/;
 const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
 // What `shot … after` counts from.
 const PRESSES = new Set(
-  "do click ctrl-move ctrl-click right middle double drag move down up wheel type key size theme gaps zoom agent".split(
-    " ",
-  ),
+  "do click ctrl-move ctrl-click right middle double drag move down up wheel type key size theme zoom agent".split(" "),
 );
 const STATES = new Set("working blocked done idle error".split(" "));
 const READERS = new Set("machine log docs git reviews sessions".split(" "));
@@ -144,7 +141,7 @@ export function stepOf(text, platform = process.platform) {
     const pick = themeNamed(rest);
     return pick ? { name, pick } : bad(`theme is dark, light or one of ${OUR_THEMES.join(", ")}`);
   }
-  if (name === "gaps") return ["on", "off"].includes(rest) ? { name, on: rest === "on" } : bad("gaps are on or off");
+
   if (name === "zoom")
     return Number(rest) >= 0.5 && Number(rest) <= 3
       ? { name, times: Number(rest) }
@@ -220,14 +217,11 @@ export function stepOf(text, platform = process.platform) {
   return bad("no such step");
 }
 
-// Herdr's settings with what such a step asks for. Our layout is `tc`, and Pane gaps is one of its options.
-export const withLook = (settings, { theme, on, times }) => ({
+// Herdr's settings with what such a step asks for.
+export const withLook = (settings, { theme, times }) => ({
   ...settings,
   ...(theme && { appearance: theme }),
   ...(times && { zoom: times }),
-  ...(on !== undefined && {
-    layouts: { ...settings.layouts, tc: { ...settings.layouts?.tc, pane_gaps: on } },
-  }),
 });
 
 export function cut({ width, height, data }, [x, y, w, h]) {
@@ -362,7 +356,7 @@ export function liveBoxes(photo, shapes, panel, settings) {
         box: { left: box.left / scale, top: box.top / scale, right: box.right / scale, bottom: box.bottom / scale },
       }));
   // The sidebar's own is painted in slices by two panels and is no box (shared/frame.js).
-  if (settings.layouts?.tc?.pane_gaps && panel.side > 0)
+  if (panel.side > 0)
     boxes.push({
       says: "the sidebar",
       half: ROUND,
@@ -395,14 +389,12 @@ export async function cornersStep({ file }, { home, ask, getFrame, measurePanel 
     const photo = decodePng(png),
       look = JSON.parse(was);
     let panel = viewport ?? photo;
-    if (look.layouts?.tc?.pane_gaps) {
-      try {
-        const measured = JSON.parse(await measurePanel());
-        photoScale(photo, measured, look);
-        panel = measured;
-      } catch {
-        // The tab row can be busy. Its sidebar width is optional for the rest of the photo.
-      }
+    try {
+      const measured = JSON.parse(await measurePanel());
+      photoScale(photo, measured, look);
+      panel = measured;
+    } catch {
+      // The tab row can be busy. Its sidebar width is optional for the rest of the photo.
     }
     const scale = photoScale(photo, panel, look),
       boxes = liveBoxes(photo, shapes, panel, look);
@@ -922,7 +914,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
               does,
               name === "do" && /^(tab|pane|space)\.(new|split)$/.test(step.args[0])
                 ? { quietMs: QUIET_NEW }
-                : ["theme", "gaps", "zoom"].includes(name)
+                : ["theme", "zoom"].includes(name)
                   ? { firstMs: 4000 }
                   : {},
             );

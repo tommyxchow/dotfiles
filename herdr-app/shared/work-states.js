@@ -152,9 +152,7 @@ export const yoursOf = (yours, address, status) => (AT_REST.has(status) ? (yours
 // holds still, since only what works moves.
 export const stepState = (status, wrong) =>
   ["blocked", "working", "waiting"].includes(status) ? status : wrong ? "wrong" : status === "done" ? "done" : null;
-// What needs you where many stand in a row, like tabs. The full red on several of them at once is harsh, so it's a tint
-// behind the usual words, and its dot is a step smaller. "29" is 16%.
-export const needsTint = (t) => `${stateColor(t, "blocked")}29`;
+// In a row of marks, a red dot is a step smaller.
 export const rowMark = (t, id, still = false) =>
   id === "blocked" ? stateMark(t, id).size(lookOf(t).dot - 2) : stateMark(t, id, still);
 // Whether what turns is cheap where `t` draws. In a view within a panel's own, as a row or a part is (row-views.js), each step has Herdr lay

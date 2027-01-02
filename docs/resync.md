@@ -513,9 +513,8 @@ The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
 swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-pane` for the strip over each terminal, `tc-menu` for a right-click in one, `tc-notice` for the notices, and `tc-side` for the
 sidebar's top, spaces and agents parts and its foot, and adds the `tc-docs` part for the page buttons, so the
-layout follows Herdr's `main` after every update. Node ids stay the same, so sizes in `layouts/.state/` and the
-choice saved under `layouts.tc` in `settings.json` keep applying. That's Pane gaps, the only one of Herdr's Look choices the
-layout offers (`OPTIONS` there). It's a switch here, and an install turns a saved 4, 8 or 12 into on. When Herdr adds a new choice, say whether ours should have it. It
+layout follows Herdr's `main` after every update. Node ids stay the same, so sizes in `layouts/.state/` keep applying.
+The panels always float. Settings > Look offers the document font. The installer
 waits while the version gate holds a mod back, and only after writing does it
 remove the retired `tc-agents`, `tc-spaces` and `tc-home` mods. Writing the file doesn't
 switch the window, so when `herdr-app status` shows a `"layout"` other than

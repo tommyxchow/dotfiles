@@ -5,18 +5,18 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout, run } from "herdr";
 import { PAGES_OPEN, PAGES_TOP as TOP, PEEK_MS, blocksTall } from "./shared/folded.js";
-import { EDGE, buttonTall, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
+import { EDGE, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
 import { sidePanel } from "./shared/frame.js";
-import { apart } from "./shared/gaps.js";
+import { ROW } from "./shared/look.js";
 import { SIDEBAR, expanded, findNode, foldedTall, startOf } from "./shared/sidebar.js";
 
 const ID = "pages",
   UNDER = 6;
-// The line is under the top row, and with gaps first in the panel, as far from its edge as from its sides.
-const lineTop = () => (apart() ? PAGES_OPEN + EDGE : TOP),
+// The line is under the top row, and first in the panel, as far from its edge as from its sides.
+const lineTop = PAGES_OPEN + EDGE,
   tallAs = {
     top: () => PAGES_OPEN,
-    line: () => lineTop() + buttonTall() + UNDER,
+    line: () => lineTop + ROW + UNDER,
     column: () => blocksTall(true, foldedTall())[ID],
   };
 
@@ -39,11 +39,8 @@ function pages(t) {
   return (
     place === "column"
       ? v_flex().items_center().children(pageColumn(t))
-      : h_flex()
-          .items_start()
-          .pl(EDGE + (apart() ? 0 : 1))
-          .child(pageLine(t))
+      : h_flex().items_start().pl(EDGE).child(pageLine(t))
   )
     .size_full()
-    .pt(place === "line" ? lineTop() : TOP);
+    .pt(place === "line" ? lineTop : TOP);
 }

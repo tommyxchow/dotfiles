@@ -4270,9 +4270,7 @@ test("a question's picture stays up for a comment that's still going, and Escape
     docs.height = 900;
     docs.imageOf = () => ({ path: "docs-images/two.png", size: { width: 2000, height: 1000 } });
     docs.aloneTick(cx);
-    host.state.layoutOptions = { pane_gaps: true };
-    assert.equal(style(docs.render(cx), "rounded"), 13, "with gaps it has the corner of the pane it's over");
-    host.state.layoutOptions = {};
+    assert.equal(style(docs.render(cx), "rounded"), 13, "it has the corner of the pane it's over");
     docs.answers.busy = 1;
     docs.aloneTick(cx);
     assert.equal(hasUnsent(), true);
@@ -5148,7 +5146,7 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   );
   showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 });
   const [, spec] = host.ran.find(([name]) => name === "openOverlay");
-  assert.deepEqual([spec.mod, spec.kind, spec.at.x, spec.props.index], ["tc-docs", "window", 393, 1]);
+  assert.deepEqual([spec.mod, spec.kind, spec.at.x, spec.props.index], ["tc-docs", "window", 392, 1]);
   host.state.props = {
     ...spec.props,
     overlay: `overlay-${host.ran.findIndex(([name]) => name === "openOverlay") + 1}`,

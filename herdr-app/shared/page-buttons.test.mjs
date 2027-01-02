@@ -15,15 +15,14 @@ const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../
 
 test("the width a double click keeps for the pages' names is the least that shows them", () => {
   const window = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
-  const mac = { window, layout: { id: "root", traffic_lights: [15, 19], children: [] } },
-    gaps = { layoutOptions: { pane_gaps: true } };
-  for (const more of [{}, mac, gaps, { ...mac, ...gaps }]) {
+  const mac = { window, layout: { id: "root", traffic_lights: [15, 19], children: [] } };
+  for (const more of [{}, mac]) {
     host.reset(more);
     const least = namesRoom() + startsAt(),
       named = (width) => text(pageRow(theme(), width)).includes("Activity");
     assert.deepEqual([named(least - 1), named(least)], [false, true]);
     // Zoomed out beside macOS's buttons the boxes need more than the widest the sidebar gets.
-    for (const zoom of more.window && more.layoutOptions ? [1, 1.1, 1.25, 1.5] : [0.8, 0.9, 1, 1.1, 1.25, 1.5]) {
+    for (const zoom of more.window ? [1, 1.1, 1.25, 1.5] : [0.8, 0.9, 1, 1.1, 1.25, 1.5]) {
       host.state.settings = { zoom };
       assert.ok(named(inPanel(sidebarStart(1000, 0))), `at zoom ${zoom}`);
     }
@@ -31,19 +30,17 @@ test("the width a double click keeps for the pages' names is the least that show
 });
 
 test("Analytics gives up its name before the other four do, and those only together", () => {
-  for (const pane_gaps of [false, true]) {
-    host.reset({ layoutOptions: { pane_gaps } });
-    const says = (width) => PAGES.map(({ id }) => text(find(pageRow(theme(), width), `page-${id}`))),
-      seen = new Set();
-    for (let width = 268; width < 600; width++) seen.add(says(width).join(" ").trim());
-    assert.deepEqual([...seen], ["", "Home Agents Docs Activity", "Home Agents Docs Activity Analytics"]);
-    const widest = inPanel(DEFAULT_SIDEBAR_WIDTH);
-    assert.equal(says(widest)[3], "Activity", "at the width it starts with");
-    const row = pageRow(theme(), widest),
-      icon = find(row, "page-analytics");
-    assert.ok(style(icon, "w") >= 24, "wide enough to press");
-    assert.equal(style(icon, "accessibility_label"), "Analytics");
-  }
+  host.reset();
+  const says = (width) => PAGES.map(({ id }) => text(find(pageRow(theme(), width), `page-${id}`))),
+    seen = new Set();
+  for (let width = 268; width < 600; width++) seen.add(says(width).join(" ").trim());
+  assert.deepEqual([...seen], ["", "Home Agents Docs Activity", "Home Agents Docs Activity Analytics"]);
+  const widest = inPanel(DEFAULT_SIDEBAR_WIDTH);
+  assert.equal(says(widest)[3], "Activity", "at the width it starts with");
+  const row = pageRow(theme(), widest),
+    icon = find(row, "page-analytics");
+  assert.ok(style(icon, "w") >= 24, "wide enough to press");
+  assert.equal(style(icon, "accessibility_label"), "Analytics");
 });
 
 test("a number on a page's button says what waits there, in its color, and no button moves as one comes or goes", () => {
@@ -91,8 +88,8 @@ test("a number on a page's button says what waits there, in its color, and no bu
   assert.deepEqual(dots({ children: pageColumn(t) }), []);
 });
 
-test("with gaps a page's button is as round as a tab in the row, and in the folded strip it has the corner of every other cell", () => {
-  host.reset({ layoutOptions: { pane_gaps: true } });
+test("a page's button is as round as a tab in the row, and in the folded strip it has the corner of every other cell", () => {
+  host.reset();
   const t = theme(),
     { corner } = lookOf(t),
     rounds = (drawn) => ["page-home", "page-home-stop"].map((id) => style(find(drawn, id), "rounded"));
@@ -100,9 +97,8 @@ test("with gaps a page's button is as round as a tab in the row, and in the fold
   assert.deepEqual(rounds({ children: pageColumn(t) }), [corner, corner]);
 });
 
-test("the open page is told from what's behind it in the folded strip, which with gaps is the frame itself", () => {
+test("the open page is told from what's behind it in the folded strip, which is the frame itself", () => {
   host.reset({
-    layoutOptions: { pane_gaps: true },
     spaces: [{ id: "s", active: true, tabs: [{ id: "t", name: "Docs", active: true }] }],
     panes: [{ pane: "p", tab: "t", mod: "tc-docs" }],
     focused: { tab: "t", pane: "p" },
@@ -141,29 +137,27 @@ test("the button of the page you go to is filled in the first draw, where it is,
   assert.deepEqual(filled(), []);
 });
 
-test("the row and the part under it agree on which of them has the pages, at every width, with gaps too", async () => {
+test("the row and the part under it agree on which of them has the pages, at every width", async () => {
   const buttons = await loadMod("../shared/page-buttons.js"),
     { pagesPlace } = buttons,
     { insideOf, rowStart } = await loadMod("../shared/sidebar.js"),
     mac = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
-  for (const pane_gaps of [false, true])
-    for (const window of [undefined, mac])
-      for (let px = 160; px <= 480; px += 4) {
-        host.reset({
-          ...(window && { window }),
-          layoutOptions: { pane_gaps },
-          layout: { id: "root", traffic_lights: [15, 19], children: [{ id: "sidebar", size: { px } }] },
-        });
-        const drawn = pageRow(theme(), insideOf(px)),
-          last = Math.max(
-            ...PAGES.map(({ id }) => style(find(drawn, `page-${id}`), "left") + style(find(drawn, `page-${id}`), "w")),
-          );
-        if (pagesPlace() === "top") {
-          const { buttonPx } = buttons,
-            tools = 6 + 2 * buttonPx(insideOf(px)) + 2 + 8; // What's before them, between them and after them.
-          assert.ok(rowStart() + last + tools <= insideOf(px) + 0.01, `gaps ${pane_gaps}, ${px} wide`);
-        } else assert.ok(window || px < 208, "on Windows only the narrowest ones have no room");
-      }
+  for (const window of [undefined, mac])
+    for (let px = 160; px <= 480; px += 4) {
+      host.reset({
+        ...(window && { window }),
+        layout: { id: "root", traffic_lights: [15, 19], children: [{ id: "sidebar", size: { px } }] },
+      });
+      const drawn = pageRow(theme(), insideOf(px)),
+        last = Math.max(
+          ...PAGES.map(({ id }) => style(find(drawn, `page-${id}`), "left") + style(find(drawn, `page-${id}`), "w")),
+        );
+      if (pagesPlace() === "top") {
+        const { buttonPx } = buttons,
+          tools = 6 + 2 * buttonPx(insideOf(px)) + 2 + 8; // What's before them, between them and after them.
+        assert.ok(rowStart() + last + tools <= insideOf(px) + 0.01, `${px} wide`);
+      } else assert.ok(window || px < 208, "on Windows only the narrowest ones have no room");
+    }
 });
 
 test("the open docs start at the same place on the Docs page and over a doc, and the menu of projects is after them", () => {

@@ -29,16 +29,7 @@ test("the sidebar's top and its lists move to tc-side, the lists as one block, a
   assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "foot" } });
 });
 
-// The pixel the sidebar's first line is on, from the window's top, and the one the pane's edge is on: the last of the row of tabs when
-// they're joined (tc-tabs draws it), and the first one under it when the pane has an edge of its own.
-const linesAt = (tc, gaps) => {
-  const set = tc.options.pane_gaps.set[gaps] ?? {},
-    size = (node) => set[node.id]?.size?.px ?? node.size.px,
-    [top, pages] = at(tc, 0).children;
-  assert.deepEqual([top.id, pages.id], ["sidebar-top", "pages"]);
-  return [size(top) + size(pages), size(at(tc, 1, 0)) - (gaps === "off" ? 1 : 0)];
-};
-test("the Inbox starts at the top edge of the pane beside it with gaps and without, however tall Herdr's rows are", () => {
+test("the Inbox starts at the top edge of the pane beside it, however tall Herdr's rows are", () => {
   for (const [side, tabs] of [
     [46, 46],
     [46, 40],
@@ -47,14 +38,13 @@ test("the Inbox starts at the top edge of the pane beside it with gaps and witho
     at(from, 0, 0).size = { px: side };
     at(from, 1, 0).size = { px: tabs };
     const tc = tcLayout(from, "0.1.20");
-    for (const gaps of ["off", "on"]) {
-      const [line, edge] = linesAt(tc, gaps);
-      assert.equal(line, edge, gaps);
-    }
+    const [top, pages] = at(tc, 0).children;
+    assert.deepEqual([top.id, pages.id], ["sidebar-top", "pages"]);
+    assert.equal(top.size.px + pages.size.px, at(tc, 1, 0).size.px);
   }
 });
 
-test("with no gaps the sheet is square, fills the window and has a line beside the sidebar, and with gaps its panes are cards in the frame", () => {
+test("the sheet, side panel and panes are cards in the frame even with no gap preset", () => {
   const from = main(),
     look = (id, node = tcLayout(from, "0.1.20")) =>
       node.id === id ? node : (node.children ?? []).map((child) => look(id, child)).find(Boolean);
@@ -63,42 +53,24 @@ test("with no gaps the sheet is square, fills the window and has a line beside t
     { id: "sheet-right-margin", size: { px: 8 } },
     { id: "work-bottom", size: { px: 8 } },
   );
-  const { divider, options } = tcLayout(from, "0.1.20");
-  assert.deepEqual(divider, { width: 1, color: "border" });
+  at(from, 1).children.push({ id: "panel" });
+  delete from.options;
+  assert.equal(tcLayout(from, "0.1.20").divider, null);
   assert.deepEqual(
-    [look("sheet").corners, look("sheet-right-margin").hidden, look("work-bottom").hidden],
-    [null, true, true],
+    [
+      look("sheet").corners,
+      look("sheet").gap,
+      look("sheet").divider,
+      look("sheet-right-margin").hidden,
+      look("work-bottom").hidden,
+    ],
+    [null, 8, null, false, false],
   );
-  const { set, ...own } = options.pane_gaps;
-  assert.deepEqual(own, {
-    kind: "switch",
-    label: "Pane gaps",
-    description: "Panes stand apart as cards, with space between them.",
-    default: false,
-  });
-  assert.deepEqual(Object.keys(set), ["on"]);
-  assert.deepEqual(
-    [set.on.root.divider, set.on["sheet-right-margin"].hidden, set.on["work-bottom"].hidden],
-    [null, false, false],
-  );
-  assert.deepEqual(
-    set.on.main,
-    {
-      background: "canvas",
-      content: {
-        pane: {
-          gap: 8,
-          border: { width: 1, color: "pane_edge" },
-          focus: { width: 1, color: "pane_edge" },
-          header: { height: 32 },
-        },
-      },
-    },
-    "Herdr's own patch stays, in the frame's color, and no pane has an outline",
-  );
+  assert.equal(look("main").background, "canvas");
+  assert.deepEqual(look("panel").corners, { radii: [0, 0, 13, 13], outside: "canvas" });
 });
 
-test("the strip over each terminal is ours, the one you're in has no line around it with no gaps, and the rest of what shows a tab stays", () => {
+test("the terminal strip keeps its content and the pane has the theme's edge", () => {
   const from = main();
   at(from, 1, 1).content = {
     kind: "workspace",
@@ -107,11 +79,13 @@ test("the strip over each terminal is ours, the one you're in has no line around
   assert.deepEqual(at(tcLayout(from, "0.1.20"), 1, 1).content, {
     kind: "workspace",
     pane: {
-      gap: 1,
-      focus: { width: 1, color: "background" },
+      gap: 8,
+      corners: { radii: [0, 0, 13, 13], outside: "canvas" },
+      border: { width: 1, color: "pane_edge" },
+      focus: { width: 1, color: "pane_edge" },
       veil: 0.12,
       lone: false,
-      header: { size: 30, content: { mod: "tc-pane" } },
+      header: { size: 30, height: 32, content: { mod: "tc-pane" } },
     },
   });
 });
@@ -137,13 +111,13 @@ test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever
   assert.deepEqual(tcLayout({ ...main(), link_handlers: ["viewer"] }, "0.1.20").link_handlers, ["tc-docs", "viewer"]);
 });
 
-test("Settings keeps Pane gaps and lists the same reading fonts as Docs", async () => {
+test("Settings lists the same reading fonts as Docs without a panel switch", async () => {
   const { SERIFS } = await import("./shared/serifs.js");
   const tc = tcLayout(main(), "0.1.20");
 
   assert.equal(tc.id, "root");
   assert.deepEqual(at(tc, 0).size, { px: 480 }, "wide, unlike main's");
-  assert.deepEqual(Object.keys(tc.options), ["pane_gaps", "reading_font"]);
+  assert.deepEqual(Object.keys(tc.options), ["reading_font"]);
   assert.deepEqual(tc.options.reading_font.choices, [
     { value: "allo", label: "Sans" },
     ...SERIFS.map(({ value, label }) => ({ value, label })),
@@ -154,7 +128,6 @@ test("Settings keeps Pane gaps and lists the same reading fonts as Docs", async 
       if (file.endsWith(".ttf")) assert.ok(tc.tc_fonts.includes(file), file);
     }
   }
-  assert.equal(tc.options.pane_gaps.default, false);
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });
@@ -216,12 +189,11 @@ test("a part Herdr renamed stops the build and says which panel lost its place",
     assert.throws(() => tcLayout(renamed(from, to), "9.9.9"), lost, from);
 });
 
-test("a part another Herdr doesn't have is in no gap's changes, which it would refuse, and a choice that changes nothing is left out", () => {
-  // main() here has no margins and no sheet.
-  const from = { ...main(), id: "all" };
-  for (const nodes of Object.values(tcLayout(from, "0.1.20").options.pane_gaps.set))
-    assert.deepEqual(Object.keys(nodes).sort(), ["all", "main"]);
-  assert.deepEqual(tcLayout(from, "0.1.20").divider, { width: 1, color: "border" });
-  delete from.options.pane_gaps.set;
-  assert.equal(tcLayout(from, "0.1.20").options.pane_gaps, undefined, "with nothing to pick, all is joined");
+test("a previous layout with the old switch keeps the chosen width but cannot restore the switch", () => {
+  const before = main();
+  at(before, 0).size = { px: 361 };
+  const next = tcLayout(main(), "0.1.20", undefined, before);
+  assert.deepEqual(at(next, 0).size, { px: 361 });
+  assert.equal(next.options.pane_gaps, undefined);
+  assert.equal(at(next, 1, 1).content.pane.gap, 8);
 });

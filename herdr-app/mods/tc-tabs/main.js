@@ -93,7 +93,6 @@ import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
 import { MOVES_TAB, OFF_ROW, OffRow, doJob, letGo, offRow, putBack, tabMenu, takeOff } from "./shared/beside.js";
 import { edgePressed, edgeReleased } from "./shared/edges.js";
-import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
@@ -140,23 +139,19 @@ import { CROSS_ROOM, besideCross, besideName } from "./shared/tab-cross.js";
 import { dragCursor } from "./shared/drag-cursor.js";
 import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
-import { BAR_ROOM } from "./shared/scroll-bar.js";
+
 import { TAKING, agentsHere, hasStills, isTaking, takeStill, unsentStills } from "./shared/stills.js";
 import { ANSWERS } from "./shared/doc-answers.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
-import { needsTint, rowMark } from "./shared/work-states.js";
+import { rowMark } from "./shared/work-states.js";
 import { FRAME, ROUND, TOP_IN, TOP_ROW } from "./shared/folded.js";
 import { ICON_GAP, LINE, blankLeft, blankRight } from "./shared/ink.js";
-import { COVERS } from "./shared/light-colors.js";
+
 import { LIGHT, windowLight } from "./shared/window-light.js";
 import { at as part, boxes, down } from "./shared/shapes.js";
 
 const TAB_HEIGHT = 36; // Even, or its name is half a pixel off the ones beside it.
-// The open tab is the same with Pane gaps on and off, under Settings > Look: as tall as a button, with a line around it, clear of the pane
-// under it. With no gaps the line that's the panes' top edge runs under the whole row, and nothing is ever over it: the open tab joined the
-// pane there until 12/24, and the line went away under it and came back.
-
 // Files and Changes at the row's end, and how wide each is, with its name or as an icon alone.
 /** @type {[string, string, string][]} */
 const PANEL_SIDES = [
@@ -181,8 +176,7 @@ const GAP = ICON_GAP;
 const sidebarEdge = (sidebar) => (sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0));
 // Where the first tab stands: as far from the page's side as from its top. Its picture is on the page's line, right over what the bar under it
 // starts with (ink.js), and every other tab is made the same way.
-const firstAt = () => (apart() ? TOP_IN : 4),
-  startPx = () => LINE - firstAt();
+const startPx = () => LINE - TOP_IN;
 // Between our buttons and the window's own. The last of ours has no word, so any closer it reads as one of those.
 const CLEAR = 14;
 const UNZOOM = 12;
@@ -305,7 +299,7 @@ export default class Tabs extends View {
     });
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     // Keep the edge that went with the row, even if the sidebar folds before the first measurement after an update.
-    takeOver("the row of tabs", this, ["rowEdgeMoved"], ["rowWidth", "rowFrom", "rowInset", "rowScale", "rowGap"]);
+    takeOver("the row of tabs", this, ["rowEdgeMoved"], ["rowWidth", "rowFrom", "rowInset", "rowScale"]);
     if (this.rowWidth !== undefined) this.rowFrom ??= sidebarEdge(findNode(layout(), SIDEBAR.id));
     startCounting(cx);
     lookForProjects().catch(() => {});
@@ -603,7 +597,7 @@ export default class Tabs extends View {
       .right(CROSS_AT)
       .opacity(shown ? 1 : 0)
       .child(
-        lit(t, `close-${tab.id}`, div(), { radius: nested(navCorner(t), (ROW - CROSS) / 2) })
+        lit(t, `close-${tab.id}`, div(), { radius: nested(navCorner(), (ROW - CROSS) / 2) })
           .size(CROSS)
           .flex_none()
           .flex()
@@ -695,10 +689,9 @@ export default class Tabs extends View {
   tab(t, tab, face, { open, sheet, squeeze, wide, names, pin = null, words = null }, lifted = false) {
     const {
         rim,
-        tab: { tall, icon, rest, over },
+        tab: { tall, icon, over },
       } = lookOf(t),
-      free = apart(),
-      round = navCorner(t),
+      round = navCorner(),
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
     const { pad, most, least, room, shown, cross, size, wants } = this.roomFor(
@@ -708,19 +701,14 @@ export default class Tabs extends View {
       lifted,
     );
     const fill = open
-        ? (sheet?.color ??
-          (isDark(t) && lifted ? t.background : free ? onFill(t) : isDark(t) ? lookOf(t).page : t.background))
+        ? (sheet?.color ?? (isDark(t) && lifted ? t.background : onFill(t)))
         : lifted
           ? liftedTab(t)
-          : free || pin === "small" // That one has its tile.
-            ? NO_FILL
-            : needs
-              ? needsTint(t)
-              : rest,
+          : NO_FILL,
       asked = !open && !lifted && asksAbout(tab.id),
       lights_up = asked || (!open && !lifted && this.motion.has(`tab-${tab.id}`)),
       // What shows through around a mark on its picture.
-      ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, free ? t.background : t.chrome);
+      ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, t.background);
     const small = pin === "small", // Its tile alone.
       still = !lifted && this.drag.isUp,
       pic = pin ? pinnedPicture(t, face, ink, ground, { small, still }) : markedPicture(t, face, ink, ground, still),
@@ -729,7 +717,7 @@ export default class Tabs extends View {
       full = !open && tall === TAB_HEIGHT,
       // The room a name of a letter or two gets for its × is half before the picture, so its fill has two even ends.
       half =
-        free && !squeeze && !face.stays && tab.id !== this.firstTab
+        !squeeze && !face.stays && tab.id !== this.firstTab
           ? Math.max(0, Math.floor((wants - namePx(face.name, size)) / 2))
           : 0;
     const beside = (el) =>
@@ -781,10 +769,6 @@ export default class Tabs extends View {
         .when(!full, (el) => el.rounded(round))
         .accessibility_label(face.name)
         .when(open, (el) => el.bg(fill))
-        .when(open && !free, (el) =>
-          el.child(div().absolute().inset_0().rounded(round).border_1().border_color(t.border)),
-        )
-        .when(!open && !lifted && !free, (el) => el.bg(fill))
         .when(asked, (el) => el.bg(over).text_color(t.foreground))
         // The open one stays as it is under the pointer, which only brings its × up.
         .when(!lifted && !this.drag.isOn, (el) =>
@@ -865,7 +849,7 @@ export default class Tabs extends View {
     rememberWidth(root, sidebar);
     // With the sidebar gone, panes that stand apart would touch the window's edge: they get the same margin as on the right.
     const leftMargin = findNode(root, "sheet-left-margin"),
-      lone = Boolean(sidebar?.hidden) && apart();
+      lone = Boolean(sidebar?.hidden);
     if (leftMargin && Boolean(leftMargin.hidden) === lone)
       run(lone ? "layout.show" : "layout.hide", { id: "sheet-left-margin" });
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -883,10 +867,7 @@ export default class Tabs extends View {
       const viewport = globalThis.window?.viewport_size?.().width;
       rowWidth = Math.max(
         0,
-        viewport !== undefined &&
-          this.rowScale === zoom &&
-          this.rowGap === Number(apart()) &&
-          this.rowInset !== undefined
+        viewport !== undefined && this.rowScale === zoom && this.rowInset !== undefined
           ? (viewport - this.rowInset) / zoom - from
           : rowWidth + this.rowFrom - from,
       );
@@ -910,7 +891,7 @@ export default class Tabs extends View {
         (w?.buttons
           ? (caption.size - windowIcon) / 2 + blankRight("mods/tc-docs/x.svg", windowIcon)
           : (TALL - ICON) / 2 + blankRight("mods/tc-docs/message-area.svg", ICON)), // The still's button, with no window's own.
-      right = (apart() ? FRAME : 0) + (compact ? 4 : lastIn);
+      right = FRAME + (compact ? 4 : lastIn);
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const allRoom = rowWidth - left - right - restore - captionWidth - STILL - 28;
     // Keep room for the active tab before giving any of it to the panels.
@@ -949,7 +930,7 @@ export default class Tabs extends View {
       pinPx = [...pinTakes.values(), seam].reduce((sum, one) => sum + one, 0);
     for (const { id } of pins) this.strip.left(id);
     // What there is before the first tab's own room. Less than none on a card, whose edge that room would be 2px inside of.
-    const lead = first ? (pins.length ? PIN_FIRST : firstAt()) - SIDE : ends,
+    const lead = first ? (pins.length ? PIN_FIRST : TOP_IN) - SIDE : ends,
       outside = lead + pinPx + ends;
     // The button that lists every tab, which goes only once the open one would have less than its least.
     const button = LIST + textPx(`${shown.length} of ${shown.length}`, TEXT),
@@ -1125,7 +1106,7 @@ export default class Tabs extends View {
                   .relative()
                   .child(inside.opacity(0))
                   .child(
-                    landingSlot(t, navCorner(t))
+                    landingSlot(t, navCorner())
                       .top((TAB_HEIGHT - ROW) / 2)
                       .left(SIDE)
                       .right(SIDE)
@@ -1143,8 +1124,6 @@ export default class Tabs extends View {
         .child(this.slot(this.tab(t, tab, faces.get(tab.id), lookFor(tab), true)));
 
     if (!this.cards.live(this.cards.on)) this.wantCards(null);
-    // Without gaps the bar of a row that goes sideways is under its tabs, which make room for it, and so does what follows them.
-    const raised = fits || apart() ? 0 : BAR_ROOM;
     // Lists every tab, and has the mark of the worst one out of view. While that one needs you it says how many do.
     const list = () => {
       const away = shown.filter((tab) => !tab.active && !inSight(tab)),
@@ -1152,7 +1131,7 @@ export default class Tabs extends View {
         red = state === "blocked";
       const needs = red ? shown.filter((tab) => !tab.active && faces.get(tab.id).state === "blocked").length : 0,
         label = [openTabs(shown.length), needs && count(needs, "needs you", "need you")].filter(Boolean).join(", ");
-      const el = lit(t, "tab-list", h_flex(), { radius: navCorner(t) })
+      const el = lit(t, "tab-list", h_flex(), { radius: navCorner() })
         .h(ROW)
         .min_w(button - 4)
         .px(8)
@@ -1163,7 +1142,7 @@ export default class Tabs extends View {
         .line_height(WORDS_TALL)
         .map(textStyle.label)
         .text_color(red ? t.foreground : t.muted)
-        .when(!apart(), (e) => e.bg(red ? needsTint(t) : lookOf(t).tab.rest))
+
         .hover((s) => s.text_color(t.foreground))
         .cursor_pointer()
         .accessibility_label(label)
@@ -1181,7 +1160,7 @@ export default class Tabs extends View {
         div()
           .h(TAB_HEIGHT)
           .self_end()
-          .mb(raised)
+
           .flex_none()
           .flex()
           .items_center()
@@ -1296,41 +1275,32 @@ export default class Tabs extends View {
         .pl(left)
         .pr(right)
         .child(windowLight(t, { x: from }))
-        .when(!apart(), (el) => el.child(div().absolute().inset_0().bg(part(t.chrome, COVERS[0][1]))))
-        .when(apart(), (el) =>
-          el
-            // The top of the page's own sheet, which the panes hang from.
-            .child(div().absolute().top(FRAME).left(sheetAt).right(FRAME).h(TOP_ROW).rounded_t(ROUND).bg(t.background))
-            // The margin beside the first pane is plain, so with the sidebar hidden the light goes out on its way down to it.
-            .when(lone, (e) =>
-              e.child(
-                div()
-                  .absolute()
-                  .top(FRAME)
-                  .left(0)
-                  .w(FRAME)
-                  .h(TOP_ROW)
-                  .child(boxes([{ x: 0, y: 0, w: FRAME, h: TOP_ROW }], down(part(t.canvas, 0), t.canvas))),
-              ),
-            )
-            .pb((TOP_ROW - TAB_HEIGHT) / 2),
+        // The top of the page's own sheet, which the panes hang from.
+        .child(div().absolute().top(FRAME).left(sheetAt).right(FRAME).h(TOP_ROW).rounded_t(ROUND).bg(t.background))
+        // The margin beside the first pane is plain, so with the sidebar hidden the light goes out on its way down to it.
+        .when(lone, (e) =>
+          e.child(
+            div()
+              .absolute()
+              .top(FRAME)
+              .left(0)
+              .w(FRAME)
+              .h(TOP_ROW)
+              .child(boxes([{ x: 0, y: 0, w: FRAME, h: TOP_ROW }], down(part(t.canvas, 0), t.canvas))),
+          ),
         )
-        .when(!apart(), (el) =>
-          el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
-        )
+        .pb((TOP_ROW - TAB_HEIGHT) / 2)
         .when(drag, (el) => el.child(dragCursor("grabbing")))
         .on_size_change(({ width, height }, cx) => {
           this.rowHeight = height;
           // A resize can reach the previous tree. Read the live edge, but keep the frame inset
           // through a drag: layout() can still be reporting the edge where the drag began.
           const edge = sidebarEdge(findNode(layout(), SIDEBAR.id)),
-            scale = settings().zoom,
-            gap = Number(apart());
-          if (!edge || !this.rowFrom || scale !== this.rowScale || gap !== this.rowGap || this.rowInset === undefined) {
+            scale = settings().zoom;
+          if (!edge || !this.rowFrom || scale !== this.rowScale || this.rowInset === undefined) {
             const viewport = globalThis.window?.viewport_size?.().width;
             this.rowInset = viewport === undefined ? undefined : viewport - width - edge * scale;
             this.rowScale = scale;
-            this.rowGap = gap;
           }
           if (width === this.rowWidth && this.rowFrom === edge && !this.rowEdgeMoved) return;
           this.rowEdgeMoved = false;
@@ -1393,7 +1363,7 @@ export default class Tabs extends View {
               .relative()
               .flex_none()
               .h_full()
-              .pb(raised)
+
               .ml(lead)
               .items_end()
               .children([...pins.map(item), ...pins.filter((tab) => tab.id === up?.id).map(lifted)]),
@@ -1412,7 +1382,7 @@ export default class Tabs extends View {
               const wide = el.w(this.drag.ends(tabsPx) + 2 * ends).flex_none();
               return this.strip.moving ? this.strip.slides(wide) : this.pins.strips(wide, this.drag.isMoving);
             })
-            .pb(raised)
+
             .child(
               this.strip
                 .place(h_flex().id("tab-strip"))
@@ -1426,9 +1396,9 @@ export default class Tabs extends View {
                 .children([...others.map(item), ...others.filter((tab) => tab.id === up?.id).map(lifted)]),
             ),
         )
-        // With gaps it would be the heaviest line up here, so it's there only while you're on the row.
+        // It would be the heaviest line up here, so it's there only while you're on the row.
         .children(
-          apart() && !this.strip.over && !this.strip.pulling
+          !this.strip.over && !this.strip.pulling
             ? []
             : this.strip.bar(t, "tabs", tabsPx, left + restore + lead + pinPx),
         )
@@ -1438,7 +1408,7 @@ export default class Tabs extends View {
             .follows(div().id("after-tabs"))
             .h(TAB_HEIGHT)
             .self_end()
-            .mb(raised)
+
             .flex_none()
             .flex()
             .items_center()

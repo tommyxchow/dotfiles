@@ -66,15 +66,15 @@ test("in a window too narrow for it the side panel counts only what's in sight",
   const was = globalThis.window.viewport_size;
   t.after(() => (globalThis.window.viewport_size = was));
   globalThis.window.viewport_size = () => ({ width: 960, height: 1080 });
-  const room = (pane_gaps, hidden = false) => {
+  const room = (hidden = false) => {
     const children = [
       { id: "sidebar", hidden, size: { px: 480 } },
-      { id: "sheet-right-margin", hidden: !pane_gaps, size: { px: 8 } },
+      { id: "sheet-right-margin", size: { px: 8 } },
     ];
-    host.reset({ layout: { children }, settings: { zoom: 1.2 }, layoutOptions: { pane_gaps } });
+    host.reset({ layout: { children }, settings: { zoom: 1.2 } });
     return panelInSight();
   };
-  assert.deepEqual([room(false), room(true), room(true, true)], [319, 304, 784]);
+  assert.deepEqual([room(false), room(true)], [304, 784]);
 });
 
 for (const zoom of [1, 1.5])

@@ -12,8 +12,7 @@ Its sections, their room and order, the rings and the card at its foot, and how 
   they were picked from. The keys go by the same order, and so do the pages (`forHome` in `agents.js`).
 - **No row has its heading's icon again** (Tommy, 12/28: "just have that same cloud icon, so it seems redundant there"): a row's icon says what sets it apart
   from the next, like its kind or its animal, and where its mark would be the heading's it has the commit dot (`rowMark` in `tc-side/sections.js`). The Kitchen sink finds one that does.
-- **A filled button at a heading's end is as far from the panel's side as from its top** (Tommy, 12/31: "the gap spacing to the right of the use all
-  recommended button is weird"). Since 12/31 it ends on the line all rows end on with Pane gaps on, as the row with the pages is over it, and with them off it still goes 5 past it, 11 from both edges (`headPast` in `tc-side/inbox.js`).
+- **The last button in the Inbox heading ends on the same line as the rows below it** (`tc-side/inbox.js`).
 - **Unfolding opens no card**: a row that slides in under a pointer that hasn't moved waits for it to move (`sweeps` in `shared/hover-card.js`).
 
 ## To review, Your PRs and the cloud

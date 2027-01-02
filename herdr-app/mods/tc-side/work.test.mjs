@@ -1467,7 +1467,7 @@ test("the ring of a row's step is drawn over the row by the list, right on the l
   for (const [width, line] of [
     [455, 72],
     [300, 72], // The same with no picture of its program, as here, as with one.
-    [246, 72],
+    [262, 72],
   ]) {
     const open = async (status) => {
         const { row, rest } = await sidebar({
@@ -2649,22 +2649,21 @@ test("the hills, the ground under the rings and their panel end on one whole pix
   const { groundUnder } = await loadMod("tc-side/hills-strip.js"),
     { FRAME, insideOf, sidePanel } = await loadMod("../shared/frame.js"),
     { div } = await import("gpui-kit");
-  for (const pane_gaps of [true, false])
-    for (const zoom of [1, 1.1, 1.25, 1.5, 2])
-      for (const width of [355, 445.2, 462, 463]) {
-        const one = await sidebar({ ...hills(), width, settings: { zoom }, layoutOptions: { pane_gaps } }),
-          land = find(one.side.render(one.cx), "hills-strip-all"),
-          wide = insideOf(width),
-          says = `${width} wide, zoom ${zoom}, gaps ${pane_gaps}`;
-        assert.equal(style(land, "w"), wide, says);
-        assert.equal(style(groundUnder("#000", "#000", { wide, high: 42, free: pane_gaps })[0], "w"), wide);
-        if (!pane_gaps) continue;
-        const end = (FRAME + wide) * zoom;
-        assert.ok(Math.abs(end - Math.round(end)) < 1e-6, `${says}: ends at ${end}`);
-        assert.ok(wide <= width - 2 * FRAME && wide > width - 2 * FRAME - 1 / zoom, says);
-        const panel = sidePanel(theme(), { y: 0, width, narrow: false }, div());
-        assert.equal(style(findAll(panel, (el) => style(el, "left") === FRAME)[0], "w"), wide, `${says}: the panel`);
-      }
+  for (const zoom of [1, 1.1, 1.25, 1.5, 2])
+    for (const width of [355, 445.2, 462, 463]) {
+      const one = await sidebar({ ...hills(), width, settings: { zoom } }),
+        land = find(one.side.render(one.cx), "hills-strip-all"),
+        wide = insideOf(width),
+        says = `${width} wide, zoom ${zoom}`;
+      assert.equal(style(land, "w"), wide, says);
+      assert.equal(style(groundUnder("#000", "#000", { wide, high: 42, free: true })[0], "w"), wide);
+
+      const end = (FRAME + wide) * zoom;
+      assert.ok(Math.abs(end - Math.round(end)) < 1e-6, `${says}: ends at ${end}`);
+      assert.ok(wide <= width - 2 * FRAME && wide > width - 2 * FRAME - 1 / zoom, says);
+      const panel = sidePanel(theme(), { y: 0, width, narrow: false }, div());
+      assert.equal(style(findAll(panel, (el) => style(el, "left") === FRAME)[0], "w"), wide, `${says}: the panel`);
+    }
 });
 
 test("a session Herdr says has an error, or is in no state we know, stands in the small hills like any other", async (t) => {

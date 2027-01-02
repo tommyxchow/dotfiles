@@ -154,7 +154,6 @@ function main([keep]) {
   mkdirSync(folder, { recursive: true });
   const looks = [],
     steps = [
-      "gaps on",
       "zoom 1",
       `do layout.resize --id sidebar --px ${OPEN}`,
       "do tab.select --index 1",

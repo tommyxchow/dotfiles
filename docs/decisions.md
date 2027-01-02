@@ -946,28 +946,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   two rows there, 76 pixels in place of 32. Alone in its tab there's no header
   (next entry), and the page draws the same row itself.
 
-- **Pane gaps is two looks, each whole (2026-12-24).** The line over the Inbox
-  ran up to the pane's round corner and stopped, and I said "there's a gap now
-  because the corner gets rounded". With gaps on, panes are cards that nothing
-  touches: every line of the sidebar starts and ends where its words do. With
-  none, everything is joined: the sheet is square and fills the window, one line
-  runs under the whole top row, and one runs beside the sidebar. The open tab
-  is the same floating one in both: joined to its pane with none, it cut that
-  line, "it just looks weird because the border just disappears and it reappears". Herdr's own Off is half of each, with round corners and a
-  margin. The layout has the joined one and each gap takes it back
-  (`make-layout.mjs`), and `shared/gaps.js` has the lines.
-  Later the same day the line under the sidebar's top row went with gaps on: it
-  was level with the card's top edge and stopped 16 pixels before its corner,
-  so the two read as one line cut off ("it would cut off, clip"). The first tab
-  has 4 pixels beside it with none, as under it, and with gaps stands right on
-  its card's edge. Its icon is in one column with the pane's own in both.
-  That night the sizes went too, "It could just be like gap or no gap": a
-  switch, on at Herdr's 8. A 4 or 12 saved before is on. To have the sizes
-  back, revert that commit and pick one again.
-  On 12/25 the sidebar's lines went in both (363, "a hybrid mashup best of all
-  worlds solution"): space already says where a section ends, and every
-  distance is what it was. A list that goes on under a heading or past its end
-  fades there.
+- **Panels always float.** We removed the flat layout on 2027-01-01 because
+  only the floating layout was in use. The sidebar and the panes stand in the
+  same frame. The line over the Inbox stopped just short of the pane's rounded
+  corner and looked cut off, so there is no line there. The first tab's icon
+  lines up with the pane's own. On 12/25 we tried spacing alone between sections.
   Two hours later the lines between the sections came back, "It blends a bit too
   much, it doesn't feel separate sections": Cloud read as one more group of
   Agents. So space parts what's inside a section, and a line parts the sections:
@@ -976,12 +959,7 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Working and Finished, and a section's name is brighter than a group's, which
   Decided and Reads in the Inbox are too. The foot still has no line, since the
   hills end there. Don't take these out again for being lines.
-  Later that day gaps got a frame of their own (392a): the sidebar is a raised
-  panel in it and the tabs one rounded box, with the light behind both. The
-  tabs' row is 8 taller for it, a pane has no outline, and its corners are 8
-  round and not Herdr's 11, since the corner of one beside the light is filled
-  with one plain color. With no gaps all is joined as before, with the light
-  behind the sidebar and the tabs.
+  The light behind the raised sidebar and the row of tabs is shared (392a).
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The
   strip under the tabs had the same icon, name, mark and × as the open tab. Now
   only the panes of a split have it (`lone` in `make-layout.mjs`), and the

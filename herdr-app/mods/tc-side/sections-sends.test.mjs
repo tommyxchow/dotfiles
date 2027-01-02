@@ -2764,12 +2764,8 @@ test("a line parts each section from the one over it, and never the groups insid
     sections = kids(find(draw(), "sheet-agents")).filter((el) => /^section-/.test(el.elementId ?? ""));
   assert.equal(sections.length, 2);
   assert.equal(drawn(draw), 2);
-  // With no gaps the Inbox has one over it too, which goes on from the pane beside it.
-  for (const gaps of [true, false]) {
-    const page = await sidebar(480, UNDER, "inbox");
-    host.state.layoutOptions = { pane_gaps: gaps };
-    assert.equal(drawn(page.draw), gaps ? 1 : 2, gaps ? "gaps" : "no gaps");
-  }
+  const page = await sidebar(480, UNDER, "inbox");
+  assert.equal(drawn(page.draw), 1);
 });
 test("the held heading keeps the line of the section that's coming in, right to where the strip ends", async () => {
   const { headingAt, TOP } = await loadMod("tc-side/top-heading.js"),
@@ -6783,7 +6779,8 @@ test("a row under Unpushed says in words what it is, as many as fit whole, and i
     return { ...page, says: text(row) };
   };
   assert.equal((await says(399)).says, "settings.json changed in nav");
-  assert.equal((await says(230)).says, "settings.json changed");
+  assert.equal((await says(246)).says, "settings.json changed");
+  assert.equal((await says(230)).says, "1 file changed");
   const { side } = await says(399),
     group = side.sections.groups().find(({ id }) => id === "folder"),
     [row] = group.rows,

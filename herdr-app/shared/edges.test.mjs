@@ -5,9 +5,9 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const { DEFAULT_PANEL_WIDTH, PAST, SHAKES, edgePressed, edgeReleased, evenOut, onCard, sidebarStart, stripSays } =
   await loadMod("../shared/edges.js");
 const { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/sidebar.js");
-const { GAP_PX } = await loadMod("../shared/gaps.js");
+const { FRAME } = await loadMod("../shared/folded.js");
 
-const GAP = GAP_PX,
+const GAP = FRAME,
   BOTTOM = 992,
   room = { gap: GAP, bottom: BOTTOM };
 // Lays a tree of panes out as Herdr does, and says where each pane's strip is: a 1px line inside it.
@@ -93,9 +93,9 @@ test("four in a grid even out, and a bigger grid that can be split two ways is l
   assert.deepEqual(evenOut({ x: unclear[1].box.x - 1 - GAP / 2, y: 100 }, unclear, room), []);
 });
 
-// The window with Pane gaps on: the sidebar 480 wide, the side panel 830. `overlays` is what Herdr says is open over it.
+// The window: the sidebar 480 wide, the side panel 830. `overlays` is what Herdr says is open over it.
 const row = { x: 480, y: 0, width: 1120, height: 46 };
-function open({ gaps = true, sidebar = {}, panel = {}, overlays = [], pages = [] } = {}) {
+function open({ sidebar = {}, panel = {}, overlays = [], pages = [] } = {}) {
   host.reset({
     panes: ["a", "b", "c"].map((pane) => ({
       pane,
@@ -103,7 +103,6 @@ function open({ gaps = true, sidebar = {}, panel = {}, overlays = [], pages = []
       ...(pages.includes(pane) ? { mod: "tc-files" } : { terminal: `t-${pane}` }),
     })),
     settings: { zoom: 1 },
-    layoutOptions: { pane_gaps: gaps },
     exec: async (command, args) => {
       assert.deepEqual([command, args], ["herdr-app", ["status"]]);
       asked++;
@@ -158,8 +157,6 @@ test("the sidebar's edge and the side panel's go back to the width they start wi
   assert.deepEqual((await pressed({ x: 480, y: 500 }))[0], SIDEBAR);
   open();
   assert.deepEqual(await pressed({ x: 754, y: 500 }), [PANEL], "the first px of the gap");
-  open({ gaps: false });
-  assert.deepEqual(await pressed({ x: 769, y: 500 }), [PANEL], "with no gaps it's flush with the window");
 });
 
 const GAPS = Array.from({ length: GAP }, (_, i) => i),
@@ -198,11 +195,11 @@ test("a double click takes all of the gap at every edge, and a few px past it in
   assert.deepEqual(await hitsOf(over, { ...alone, pages: ["c"] }), [...BEFORE, ...GAPS]);
 });
 
-test("with no gap it's as far past the edge's own line, which leaves a terminal's words alone", async () => {
+test("the folded sidebar has a one-pixel edge, which leaves a terminal's words alone", async () => {
   const at = (off) => ({ x: row.x + off, y: 500 }),
     line = Array.from({ length: 2 * PAST + 1 }, (_, i) => i - PAST - 1); // The line is the px before the pane.
-  assert.deepEqual(await hitsOf(at, { gaps: false }), line);
-  assert.deepEqual(await hitsOf(at, { sidebar: { size: { px: 48 } } }), line, "nor has a folded sidebar one");
+
+  assert.deepEqual(await hitsOf(at, { sidebar: { size: { px: 48 } } }), line);
 });
 
 test("a third press does nothing more, though Herdr calls it a second, and a right click is no first press", async () => {
@@ -265,11 +262,11 @@ test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pa
 
 test("in a window too narrow for both, their one edge puts the sidebar back and then the side panel", async () => {
   const width = 520;
-  open({ gaps: false });
+  open();
   assert.deepEqual(await pressed({ x: 169, y: 500 }, { width }), [], "nothing in the middle of the sidebar");
-  assert.deepEqual((await pressed({ x: 480, y: 500 }, { width }))[0], ["layout.resize", { id: "sidebar", px: 393 }]);
-  open({ gaps: false, sidebar: { size: { px: 393 } } });
-  assert.deepEqual(await pressed({ x: 480, y: 500 }, { width }), [PANEL]);
+  assert.deepEqual((await pressed({ x: 476, y: 500 }, { width }))[0], ["layout.resize", { id: "sidebar", px: 409 }]);
+  open({ sidebar: { size: { px: 409 } } });
+  assert.deepEqual(await pressed({ x: 476, y: 500 }, { width }), [PANEL]);
 });
 
 test("the title bar's own stretch, and an edge that isn't there, do nothing and ask nothing", async () => {

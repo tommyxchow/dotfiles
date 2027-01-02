@@ -6,8 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run } from "herdr";
-import { apart } from "./shared/gaps.js";
-import { EDGE, ENDS, buttonPx, buttonTall, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
+import { EDGE, ENDS, buttonPx, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
 import { GAP, navCorner } from "./shared/nav-button.js";
 import { lightsRoom, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
@@ -24,8 +23,8 @@ export function topRow(t, { narrow, width }) {
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
   const label = narrow ? "Expand sidebar" : "Collapse sidebar",
-    // The row's middle meets the tab labels', one line across the top: 46 - 36/2, or with gaps 13 down and half a button.
-    down = apart() ? 9 : 12;
+    // The row's middle meets the tab labels', one line across the top: 13 down and half a button.
+    down = 9;
   const toggle = pressed(
     iconButton(
       "sheet-sidebar-toggle",
@@ -37,7 +36,7 @@ export function topRow(t, { narrow, width }) {
         title: label,
         keys: keysFor("layout.toggle", "sidebar"),
       },
-      narrow ? undefined : navCorner(t),
+      narrow ? undefined : navCorner(),
     ),
   );
   if (narrow) return h_flex().size_full().justify_center().pt(down).items_center().child(toggle);
@@ -50,7 +49,7 @@ export function topRow(t, { narrow, width }) {
         t,
         () => run(SEARCH.name, SEARCH.args),
         searchTip(),
-        navCorner(t),
+        navCorner(),
       ),
     );
   const top = pagesPlace() === "top",
@@ -69,6 +68,6 @@ export function topRow(t, { narrow, width }) {
       h_flex()
         .flex_none()
         .gap(GAP)
-        .children(ends.map((el) => el.w(button).h(buttonTall()))),
+        .children(ends.map((el) => el.w(button).h(ROW))),
     );
 }

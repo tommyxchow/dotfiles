@@ -114,7 +114,7 @@ test("every word that can stand in the light reads well, in each of the three", 
   }
 });
 
-test("with gaps the folded sidebar's icons and counts read well with the light bare behind them", () => {
+test("the folded sidebar's icons and counts read well with the light bare behind them", () => {
   for (const name of THEMES) {
     const t = ours(name);
     for (const stands of STANDS)
@@ -174,7 +174,7 @@ test("in light as in dark, what's picked is lighter than what it's in", () => {
 
 // Tommy, 12/26: "when the lighting shows up and does it on the edges, it feels too fake". So nothing is drawn for it: the light shows through the line.
 test("the sidebar's panel ends inside its line, so the light behind is the line's color", () => {
-  host.reset({ layoutOptions: { pane_gaps: true } });
+  host.reset();
   // In dark, where each slice draws the part it shows. In light its line needs the panel under it.
   const { paint_path } = globalThis.window;
   for (const [name, from] of [
@@ -193,10 +193,9 @@ test("the sidebar's panel ends inside its line, so the light behind is the line'
   host.reset();
 });
 
-test("with gaps the sidebar's panel begins level with the page's sheet, and the light behind it is as covered as it was there", () => {
+test("the sidebar's panel begins level with the page's sheet, and the light behind it is as covered as it was there", () => {
   const t = ours("dark");
   host.reset({
-    layoutOptions: { pane_gaps: true },
     layout: { id: "root", children: [{ id: "tabs", size: { px: 46 } }] },
   });
   sayLight("needs");
@@ -218,11 +217,9 @@ test("the sidebar's panel ends where the panes beside it do, a picture over one 
   from.children[0].children[0].size = { px: 46 };
   from.children[1].children[0].size = { px: 46 };
   from.children[1].children.push({ id: "sheet-right-margin", size: { px: 8 } }, { id: "work-bottom", size: { px: 8 } });
-  from.options.pane_gaps.set[8].main.content.pane.corners = { radii: [11, 11, 11, 11], outside: "chrome" };
   const layout = tcLayout(from, "0.1.21"),
-    { set } = layout.options.pane_gaps,
-    pane = set.on.main.content.pane;
-  host.reset({ layoutOptions: { pane_gaps: true }, layout });
+    pane = layout.children[1].children[1].content.pane;
+  host.reset({ layout });
   const high = 900,
     starts = 46,
     ends = high - 8;
@@ -259,7 +256,7 @@ test("the sidebar's panel has one corner all round, the one a page beside it has
     { groundUnder } = await import("../mods/tc-side/hills-strip.js"),
     { paint_path } = globalThis.window,
     corners = new Set();
-  host.reset({ layoutOptions: { pane_gaps: true } });
+  host.reset();
   globalThis.window.paint_path = (path, fill) => {
     const straight = path.calls.filter(([name]) => /^(line|move)_to$/.test(name)).map(([, [x, y]]) => [x, y]),
       ys = path.calls.flatMap(([, at]) => (at?.length === 2 ? [at[1]] : []));

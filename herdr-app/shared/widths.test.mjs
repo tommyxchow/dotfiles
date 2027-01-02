@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { widthBeside } from "./widths.js";
 
 test("a page that fills the window beside the sidebar gets what the sidebar gives up, and gives what it takes", () => {
-  // With Pane gaps there are 8px at the page's other side.
+  // The frame takes 8px at the page's other side.
   assert.equal(widthBeside(1112, { was: 480, now: 48, window: 1600 }), 1544);
   assert.equal(widthBeside(1544, { was: 48, now: 480, window: 1600 }), 1112);
   assert.equal(widthBeside(1120, { was: 480, now: 48, window: 1600 }), 1552, "and with none it goes to the edge");
