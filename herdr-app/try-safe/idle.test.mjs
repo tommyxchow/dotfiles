@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -200,7 +201,7 @@ test("an edit and a new turn in it each count as use, and an answer that didn't 
 
 // Runs the judge as the window does, beside a try.sh that only writes down what it was asked. What's in this window is always in use: its
 // Herdr gives no answer, which counts as an agent at work. Gives what closed it, or null.
-function judged({ turn = {}, hours = 0, marks = (its) => its } = {}) {
+function judged({ turn = {}, hours = 0, marks = (its) => its, rested = false, core = true } = {}) {
   const { dir, home, marks: its } = opened(),
     line = tempFolder("idle-line-"),
     mods = join(home, "mods/try-safe"),
@@ -221,9 +222,13 @@ function judged({ turn = {}, hours = 0, marks = (its) => its } = {}) {
       join(line, "lent.json"),
       JSON.stringify({ turns: [{ turn: "1", dir, at: Date.now(), state: "open", ...turn }], line: [] }),
     );
+  if (!core) rmSync(join(dir, "core"));
+  if (rested)
+    for (const name of [...readdirSync(dir, { recursive: true }).reverse(), "."])
+      utimesSync(join(dir, name), at / 1000, at / 1000);
   const { TRY_HOLDER: _holder, ...env } = process.env,
     { status, stderr } = spawnSync(process.execPath, [join(mods, "idle.mjs"), "0"], {
-      env: { ...env, HERDR_APP_HOME: "", ...marks(its), TRY_LINE: line },
+      env: { ...env, HERDR_APP_HOME: "", TRY_SESSIONS: line, ...marks(its), TRY_LINE: line },
       encoding: "utf8",
     });
   assert.equal(status, 0, stderr);
@@ -233,6 +238,17 @@ function judged({ turn = {}, hours = 0, marks = (its) => its } = {}) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
   return existsSync(asked) ? readFileSync(asked, "utf8").replace(/\|\d+ ?/, " ") : null;
 }
+
+// One that came back after its close had its own Herdr gone, and the question to that, never answered, had it stay for two hours (2027-01-02).
+test("a window that restarted itself goes once nobody uses it, since it has no Herdr left to ask", () => {
+  assert.equal(judged({ hours: 1, rested: true, core: false }), "down ");
+  assert.equal(
+    judged({ turn: { stays: true }, hours: 1, rested: true }),
+    null,
+    "one whose Herdr only gives no answer stays",
+  );
+  assert.equal(judged({ turn: { stays: true }, core: false }), null, "and so does one that's in use");
+});
 
 // A timing run that was stopped left its window open for 33 hours (2026-12-25).
 test("a window goes once the script that opened it was stopped, whatever is at work in it", () => {

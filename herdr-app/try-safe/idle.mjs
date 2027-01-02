@@ -278,6 +278,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   // Asked at each look, since this one's two minutes run from the first time it's asked.
   const noTurn =
     !process.env.HC_SESSION ||
+    !existsSync(join(dir, "core")) || // Closed with its Herdr and started again by itself, so nothing is left there to work or to answer.
     idle(
       lastTurn(
         join(home, "try-safe/holds.json"),
