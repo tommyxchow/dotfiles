@@ -25,6 +25,7 @@ mkdir -p "$hq" "$stub/bin" "$state/activity" "$state/hq/closes/seen" "$tmp/home/
 cp "$here/pickup.sh" "$here/hq-waits.sh" "$here/inbox-check.sh" "$here/board.sh" "$hq/"
 [ -f "$here/process-table.sh" ] && cp "$here/process-table.sh" "$hq/"
 echo 'console.log("Starts next: pins");' >"$hq/schedule.mjs"
+echo 'console.log("the chat of all but " + process.argv[2]);' >"$hq/last-chat.mjs"
 
 # hc get gives a terminal's label from $STUB/label-<address>, hq by default. $STUB/fails names
 # a call that fails, as "ls" or "get <address>".
@@ -37,7 +38,7 @@ case "$1" in
 esac
 EOF
 printf '#!/bin/bash\nexit 0\n' >"$stub/bin/gh"
-printf '#!/bin/bash\necho '"'"'[{"pid": 5, "name": "hq", "cwd": "/x/me"}, {"pid": 7, "name": "hq", "cwd": "/x/old"}]'"'"'\n' >"$stub/bin/claude"
+printf '#!/bin/bash\necho '"'"'[{"pid": 5, "name": "hq", "sessionId": "s5", "cwd": "/x/me"}, {"pid": 7, "name": "hq", "cwd": "/x/old"}]'"'"'\n' >"$stub/bin/claude"
 # Node on Windows needs a drive path, both for the script and for home.
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 printf '#!/bin/bash\nexec node "%s" "$@"\n' "$(native "$here/../../../../bin/activity.mjs")" >"$stub/bin/activity"
@@ -132,6 +133,7 @@ echo "get t3" >"$stub/fails"
 closes=$(out=$(run); section "Close files")
 case "$closes" in *untracked*) echo "FAIL  no close is untracked while a live session's name can't be read, got: $closes"; failed=1 ;; esac
 echo "ls --json" >"$stub/fails"
+grep -A1 -x "== What Tommy told the last HQ" <<<"$out" | grep -qx "the chat of all but s5" || { echo "FAIL  it reads the last HQ's chat and not this one's"; failed=1; }
 [ "$(run)" = "pickup: hc ls failed" ] || { echo "FAIL  a failed listing never reads as nothing running"; failed=1; }
 rm "$stub/fails"
 

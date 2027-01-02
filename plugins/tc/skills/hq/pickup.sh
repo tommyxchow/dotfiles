@@ -65,6 +65,11 @@ else
   echo "no board yet"
 fi
 
+# What was only said in chat, which a cleared or crashed HQ never wrote down.
+echo "== What Tommy told the last HQ"
+chat=$(node "$here/last-chat.mjs" "$(printf '%s' "$live" | jq -r --arg p "$CLAUDE_PID" '.[] | select((.pid | tostring) == $p) | .sessionId // empty' 2>/dev/null | tr -d '\r')" 2>&1 | tr -d '\r')
+echo "${chat:-none}"
+
 echo "== Schedule"
 node "$here/schedule.mjs" 2>&1 | tr -d '\r'
 

@@ -426,6 +426,7 @@ has "this session \(s9\) isn't the one HQ recorded \(s1\)" "a resume of another 
 lacks "finished-workers.sh --apply ran" "and ends no workers"
 start clear s7
 lacks "recorded" "/clear records the new session"
+[ "$(tr '\n' ' ' <"$HOME/.local/state/hq/session-ids")" = "s1 s7 " ] || { echo "FAIL  session start, the last HQ's chat can still be found after a /clear, got: $(cat "$HOME/.local/state/hq/session-ids")"; failed=1; }
 start resume s7
 has "^finished-workers.sh --apply ran" "so resuming it later counts as HQ"
 rm -f "$session_file"

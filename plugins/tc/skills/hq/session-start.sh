@@ -61,7 +61,11 @@ recorded="" recorded_terminal=""
 [ -f "$state/session-id" ] && recorded=$(tr -d '\r\n' <"$state/session-id")
 [ -f "$state/session-terminal" ] && recorded_terminal=$(tr -d '\r\n' <"$state/session-terminal")
 record() {
-  mkdir -p "$state" && printf '%s\n' "$session" >"$state/session-id" &&
+  # The last few HQ sessions, the newest last, whose chats last-chat.mjs reads for the next one.
+  mkdir -p "$state" && { cat "$state/session-ids" 2>/dev/null; printf '%s\n' "$recorded" "$session"; } | tr -d '\r' |
+    awk 'NF { at[$0] = NR } END { for (id in at) print at[id], id }' | sort -n | tail -n 5 | cut -d' ' -f2 >"$state/session-ids.$$" &&
+    mv -f "$state/session-ids.$$" "$state/session-ids"
+  printf '%s\n' "$session" >"$state/session-id" &&
     printf '%s\n' "$HC_TERMINAL_ID" >"$state/session-terminal"
 }
 stranger=""
