@@ -1056,6 +1056,10 @@ test("an animal's card has it beside its words, its steps before how it stands, 
   assert.ok(findAll(card, (n) => /animal-wolf-/.test(String(n.arg))).length, "the wolf itself");
   assert.ok(findAll(card, (n) => /^hills-a|-hills-a$/.test(n.elementId ?? "")).length, "its steps");
   assert.equal(cardOf(t, asks).under[2].color, stateColor(t, "blocked"));
+  // The hills are a view of their own, where a ring holds still. The card over them is none of that view (Tommy, 2027-01-02).
+  t.motion = { own: {} };
+  const turns = (one) => findAll(boxed(one), (n) => style(n, "spin")).length;
+  assert.equal(turns(pet("d", "working", { animal: "bear" })), 1, "the ring of one at work turns");
   const rests = cardOf(t, pet("b", "idle", { animal: "bear" }));
   assert.equal(rests.under[1].mark, null, "one at rest has no mark, so no gap in its place");
   assert.equal(

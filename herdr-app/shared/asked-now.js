@@ -24,9 +24,9 @@ export const STANDS = new Map(
 );
 // None of the six states says that one won't be done.
 const notDoing = () => svg("mods/tc-side/circle-slash.svg").size(12).flex_none();
-// The mark of how one stands, where nothing turns.
+// The mark of how one stands. That of one at work turns, where the panel can have that.
 export const standsMark = (t, stands) =>
-  STANDS.get(stands)?.mark ? stateMark(t, STANDS.get(stands).mark, true) : notDoing().text_color(t.dim);
+  STANDS.get(stands)?.mark ? stateMark(t, STANDS.get(stands).mark) : notDoing().text_color(t.dim);
 
 // The sessions running now, by the name the agents list gives each: { address, program }. The newest of a name, since a
 // session started again keeps it. Asked once for a draw, since every row looks in it.

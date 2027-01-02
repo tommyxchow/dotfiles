@@ -67,4 +67,6 @@ test("in a list the icon stands in the column of its marks, so the words of both
     assert.deepEqual(icon(line, 26), [-26]);
     assert.deepEqual(icon(line, 0), []);
   }
+  // The ring of its row turns over it, and a second one that holds still looks stuck.
+  assert.deepEqual(icon({ state: "working", name: "Being worked on", rest: "" }, 26), []);
 });

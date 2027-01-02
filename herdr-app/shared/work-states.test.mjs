@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { kids, loadMod, style } from "../test/fake-host.mjs";
 
 const { highest, stateMark } = await loadMod("../shared/work-states.js");
@@ -34,4 +36,24 @@ test("a session stands as the most pressing of its helpers does, and one at work
   assert.equal(highest(["done", "working"]), "working");
   assert.equal(highest(["idle", "waiting", "blocked"]), "blocked");
   assert.equal(highest(["idle", null]), "idle");
+});
+
+// Tommy, 2027-01-02: "the spinners in the cards arent spinning, intentional?" One that holds still has to have a reason, and these do.
+const HOLDS = {
+  "mods/tc-docs/board-view.js": 2, // Drawn over the page, where it turns (home-rings.js).
+  "mods/tc-docs/home-asked.js": 1, // The same.
+  "mods/tc-docs/home-table.js": 1, // The same.
+  "shared/pick-rows.js": 1, // The list draws it over the row.
+  "shared/sessions.js": 2, // Files' and Changes' button and its menu, whose whole panel would be laid out at each step.
+};
+test("a mark that's told to hold still is on the list with its reason, so no other spinner stands still", () => {
+  const here = fileURLToPath(new URL("..", import.meta.url)),
+    held = {};
+  for (const file of globSync(["mods/*/*.js", "shared/*.js"], { cwd: here })) {
+    const found = readFileSync(here + file, "utf8").match(
+      /\b(?:stateMark|flushMark)\((?:[^()]|\([^()]*\))*, true[,)]/g,
+    );
+    if (found) held[file.replaceAll("\\", "/")] = found.length;
+  }
+  assert.deepEqual(held, HOLDS);
 });

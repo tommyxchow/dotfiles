@@ -88,10 +88,11 @@ export function cameLine(
   return whom && by ? { ...from, state, rest: `${by} ${when}` } : { state, name: alone, rest: lasts ? since : when };
 }
 
+// One at work has none: the ring of its row or card turns right over it, and one that holds still beside that looks stuck.
 const iconOf = (t, { isYou = false, app = null, state = null }) =>
   isYou
     ? svg(YOU).size(ICON).flex_none().text_color(lookOf(t).faint)
-    : (appIcon(app, ICON, t) ?? (state ? stateMark(t, state, true) : null));
+    : (appIcon(app, ICON, t) ?? (state && state !== "working" ? stateMark(t, state) : null));
 
 const wide = (words) => textPx(words, TEXT);
 // The line over a part. `room` is how wide it can be, and with less than it takes, the words that don't fit go under it. `out` is how far left

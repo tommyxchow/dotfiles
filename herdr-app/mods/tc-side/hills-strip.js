@@ -28,7 +28,7 @@ import { shippedIn } from "./shared/shipped.js";
 import { told } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
-import { stateColor, stateSaid, stepState, urgency } from "./shared/work-states.js";
+import { opened, stateColor, stateSaid, stepState, urgency } from "./shared/work-states.js";
 import { ROW_PX, blankBefore, endPx, rowEnd } from "./shared/steps-view.js";
 import { Plays, moveOf, unseen } from "./shared/plays.js";
 import { called } from "./shared/session-name.js";
@@ -361,10 +361,11 @@ export function cardOf(t, pet, frame = null) {
             ? null
             : {
                 wide: endPx(steps, ROW_PX) - blank,
+                // A card over the hills, so its ring turns as its row's does.
                 draw: (t) =>
                   div()
                     .ml(-blank)
-                    .child(rowEnd(t, `hills-${address}`, end)),
+                    .child(rowEnd(opened(t), `hills-${address}`, end)),
               },
       },
       ask && { text: ask, color: stateColor(t, state) },

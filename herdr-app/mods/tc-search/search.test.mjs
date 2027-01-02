@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { find, findAll, focus_handle, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, loadMod, style, text, windowOf } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const arg = (name, required = false) => ({ name, required });
@@ -623,6 +623,7 @@ test("what you asked for is found by its title, by your own words and by what ca
   search.type("hops");
   assert.match(search.rows()[0], /^Stop the menu jumping.*menu hops when I scroll/, "with the words that were found");
   assert.match(search.rows()[0], /\d+:\d\d[ap]m$/, "and when you asked");
+  assert.equal(findAll(search.draw(), (one) => style(one, "spin")).length, 1, "the ring of one being worked on turns");
   search.type("parcel");
   assert.deepEqual(
     search.rows().map((row) => /^(?:Parcel order|Parcel labels|Shorter welcome mail)/.exec(row)?.[0]),

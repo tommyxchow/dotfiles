@@ -199,7 +199,7 @@ export class SessionPicker {
         id: `session-${s.address}`,
         label: s.says,
         lead: appIcon(s.app, ICON, t),
-        mark: stateMark(t, s.status, true),
+        mark: stateMark(t, s.status, true), // Still, as the button's: the open menu is part of the panel.
         checked: pinned === s.address,
         note: basename(s.root) === s.label ? "" : basename(s.root),
         count: countOf(s) ? figures(countOf(s), TEXT) : null,
