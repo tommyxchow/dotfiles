@@ -526,6 +526,10 @@ function insideBoxes(leaves, shapes) {
 
 // ---- a label in its button
 
+// The row over a page fills its pane. In a narrow one its parts can stand so close that it looked like a button with "All" at its end, in one
+// run of two (2027-01-02).
+const ROWS = new Set(["page-bar"]);
+
 function insideButtons(leaves, shapes) {
   const seen = new Set(), // A wrapper as large as the button is no thing it holds, or is in.
     things = thingsIn(leaves, shapes).filter(({ kind, part, left, right, top, bottom }) => {
@@ -534,7 +538,10 @@ function insideButtons(leaves, shapes) {
     });
   // A card can hide one end of a bar, leaving what looks like a button with its label off center.
   return things
-    .filter(({ kind, top, bottom, isField, endCut }) => kind === "box" && !isField && !endCut && bottom - top <= FLAT)
+    .filter(
+      ({ kind, id, top, bottom, isField, endCut }) =>
+        kind === "box" && !isField && !endCut && !ROWS.has(id) && bottom - top <= FLAT,
+    )
     .flatMap((box) => {
       const inIt = heldBy(box, things, true),
         lines = inIt.filter(({ kind }) => kind === "words");

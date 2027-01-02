@@ -102,6 +102,13 @@ test("a button is measured in the top row of its page too", () => {
   assert.deepEqual(emptyRoom([label, words("One page wins.", 40, 100)], [row]), [], "but not one that's cut there");
 });
 
+test("the row over a page is no button, however close its parts stand", () => {
+  const label = words("All", 38, 33, { wide: 92 }),
+    row = (id) => says([label], box(id, 10, 16, 122, 24));
+  assert.deepEqual(row("go"), ["the button “All” has 28px left of its label and 2px right of it"]);
+  assert.deepEqual(row("page-bar"), []);
+});
+
 test("a reply covering the end of a floating bar doesn't turn the visible part into a lopsided button", () => {
   const label = words("Comment", 42, 120, { isOver: true }),
     bar = box("tools", 30, 96, 91, 38, { floats: true });
