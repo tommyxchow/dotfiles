@@ -522,6 +522,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **A pin on a picture opens its own conversation** (12/31): "make it pop up on the image directly and then I can hover in and see it there", and "I do see the value in having the comments right under so it's like a consistent place". HQ picked both, from one place, open to a veto.
 - **The window's picture closes after Send:** 1/1, "in general when commenting stuff, should we make it autoclose or should we not?... maybe sometimes I might want to look at it". The one you take only to comment on goes once the comment has arrived, and one you opened to look at stays. Lost: closing every picture, and closing none.
 - **What an animal on the hills says has the app's face, and the animal stays pixels** (1/1/2027, HQ's pick that's open to a veto): "it uses a pixelated style tooltip but then uses sans font and then sometimes the tooltips seem a bit basic". A smooth bubble with a tail, and one short card in its place with the animal itself in it. Lost: a frame in blocks with letters in blocks, which took a quarter more room and read slower.
+- **The land on Home ends softly on all sides** (1/1/2027): "it feels weird that the land is kind of cut off below". Its foot thins out stroke by stroke like its sides. A background that fills the page was asked about and taken back the same hour: "the way it fills the sky there doesn't feel right".
 
 ## Patterns a session sees, not picks of mine
 

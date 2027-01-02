@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { WALK, hopsNow, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { firesOn } from "./home-fires.js";
-import { MARKS, POND, grows, land, markIn, pastOf, ponds, roomPast } from "./home-land.js";
+import { MARKS, POND, grows, land, landsFoot, markIn, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, SMALL, WALKER, walkerOf } from "./home-style.js";
@@ -530,7 +530,7 @@ export function bareLand(t, view, room, was) {
       .relative()
       .w(room)
       .h(tall)
-      .children(groundOf(t, view, room, line, { over, tall }))
+      .children([...groundOf(t, view, room, line, { over, tall }), landsFoot(t)])
       .child(
         div()
           .absolute()
@@ -787,7 +787,7 @@ export function hqCard(t, view, room, doing) {
             ],
       }),
     )
-    .child(onLand("grows").children(grows(t, growing)))
+    .child(onLand("grows").children([...grows(t, growing), landsFoot(t)]))
     .child(onLand("ponds").children(water.under))
     .child(onLand("hq").children(who))
     .child(others)

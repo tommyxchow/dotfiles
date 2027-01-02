@@ -1,12 +1,12 @@
 // The land the agents stand in on Home (home-agents.js): one open meadow with the light, the colors and the blocks of the sidebar's hills. It has one horizon, with the
-// hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. Its foot is straight. At both sides it
+// hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. At both sides and at its foot it
 // thins out, and on Home the hills and the city go into the sky there, which goes on beside them.
 // Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. Trees, stones and poppies
 // stand where there's room for them (`growsAt`). All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, and none of it moves.
 
 import { div, image } from "gpui-kit";
 import { isDark } from "./shared/look.js";
-import { at, box, down, solid } from "./shared/shapes.js";
+import { at, box, down, paint, pathOf, solid } from "./shared/shapes.js";
 import { waterOf } from "./shared/animals.js";
 import { chance } from "./home-sky.js";
 import { GROWS, LAND_PICTURES, PONDS, farIn, landsOf, lightAt, meadowEdge, pathAt } from "./shared/sky.js";
@@ -16,6 +16,7 @@ const { wide: WIDE, view: VIEW, meadow: MEADOW } = LAND_PICTURES,
 const SOFT = 28, // How far down the sky comes out of the page where a short one has no room for all of it.
   SOLID = 10, // How far over the first row's foot the meadow is solid all along.
   SIDES = CELL * MEADOW.ends, // How far from its ends the land thins out.
+  FOOT = CELL * 30, // And how far over its foot.
   STRIP = 8, // And how wide each strip of the hills is there.
   SHADE = 28, // How wide the shadow under one is.
   STANDS = 16, // How far over a row's foot a mark stands, and the boat's water.
@@ -96,7 +97,7 @@ function placeIn({ down, along }, kind, { first, room, tall }) {
     foot = CELL * Math.round(((down + 0.1 + 0.8 * chance(3 * n + 2)) * PATCH.high) / CELL),
     off = Math.abs((room - x - w / 2) / CELL - pathAt(foot / CELL + MEADOW.up / 2));
   if (!down && kind === "oak") return null;
-  if (x < SIDES / 2 || x + w > room - SIDES / 2 || first + foot > tall - AIR) return null;
+  if (x < SIDES / 2 || x + w > room - SIDES / 2 || first + foot > tall - FOOT / 2) return null;
   return off < wide / 2 + 3 + 6 * farIn(foot / CELL) ? null : { kind, x, top: first + foot - h, w, h };
 }
 export function growsAt({ first, room, tall, taken }) {
@@ -175,6 +176,36 @@ export function grows(t, where, now = Date.now()) {
       ),
     ),
   ];
+}
+// The land thins out toward its foot too, and into the page under it: the page's own color over the grass, in strokes like the grass's, each a little sooner or later than the
+// next. So it's no picture, and right on every theme and at every hour. In so many shades, each one shape.
+const SHADES = 6;
+let strokes = null;
+export function strokesOf() {
+  const rows = FOOT / CELL,
+    all = Array.from({ length: SHADES }, () => []);
+  for (let j = 0; j < rows; j++)
+    for (let x = -Math.floor(12 * chance(j + 0.7)), n = 0; x < WIDE / CELL; n++) {
+      const long = 5 + Math.floor(9 * chance(97 * j + n)),
+        sooner = 0.5 + 0.5 * chance(89 * j + n + 0.4),
+        part = Math.min(1, (rows - j - 0.5) / ((rows - 1) * sooner)),
+        shade = Math.round(SHADES * (1 - part * part * (3 - 2 * part)));
+      if (shade) all[shade - 1].push({ x: CELL * x, y: CELL * j, w: CELL * long, h: CELL });
+      x += long;
+    }
+  return all;
+}
+export function landsFoot(t) {
+  strokes ??= strokesOf().map((all) => pathOf(all));
+  return div()
+    .id("crew-foot")
+    .absolute()
+    .left(0)
+    .bottom(0)
+    .w_full()
+    .h(FOOT)
+    .overflow_hidden()
+    .children(strokes.map((shape, i) => paint(shape, at(t.background, (i + 1) / SHADES))));
 }
 const MEADOW_TALL = CELL * (MEADOW.up + MEADOW.deep + MEADOW.again);
 // A picture of the land as wide as they all are, `top` px down in what it's in.

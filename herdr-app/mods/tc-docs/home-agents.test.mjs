@@ -17,7 +17,7 @@ const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { putFirst } = await loadMod("../shared/who.js"),
   { LOOKS, WHICH_ANIMAL } = await loadMod("../shared/agent-animals.js"),
   { laidIn, lineOf, standsAt } = await loadMod("tc-docs/home-agents.js"),
-  { MARKS, growsAt, land, pathIn } = await loadMod("tc-docs/home-land.js"),
+  { MARKS, growsAt, land, pathIn, strokesOf } = await loadMod("tc-docs/home-land.js"),
   { GROWS, LAND_PICTURES, PONDS, pathAt } = await import("../../shared/sky.js"),
   { layoutOf } = await loadMod("tc-docs/home-style.js"),
   { homePictures } = await import("../../draw-sky.mjs"),
@@ -403,6 +403,29 @@ test("all the rows stand in one meadow with one horizon, and it goes on without 
         assert.equal(style(ground, "top") + style(ground, "h"), style(grounds[i + 1], "top"));
     }
   }
+});
+
+test("the land is gone at its very foot all the way across, thins out toward it stroke by stroke, and no tree stands there", () => {
+  const shades = strokesOf(),
+    wide = 1400,
+    high = Math.max(...shades.flat().map(({ y, h }) => y + h)),
+    gone = (y) =>
+      shades.reduce(
+        (sum, all, i) =>
+          sum +
+          all
+            .filter((one) => one.y === y)
+            .reduce((n, { x, w }) => n + Math.max(0, Math.min(wide, x + w) - Math.max(0, x)), 0) *
+            ((i + 1) / shades.length),
+        0,
+      ) / wide;
+  assert.ok(gone(high - 2) > 0.98, String(gone(high - 2)));
+  assert.ok(gone(0) < 0.02, String(gone(0)));
+  for (let y = 8; y < high; y += 8) assert.ok(gone(y) >= gone(y - 8) - 0.03, "more of it is gone the further down");
+  const row = shades.filter((all) => all.some(({ y }) => y === high - 20));
+  assert.ok(row.length >= 3, "no row is one line across");
+  const where = { first: 100, room: 1400, tall: 700 };
+  for (const { top, h } of growsAt({ ...where, taken: [] })) assert.ok(top + h <= where.tall - high / 2);
 });
 
 test("nothing grows on who stands there or on a word, and somebody who comes moves none of what stays", () => {
