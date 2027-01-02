@@ -28,7 +28,7 @@ export class HomeRings {
     this.parts = new Map(); // What each part laid at its last draw, and how tall each came out, by its name.
     this.tall = new Map(); // How tall each part is, by its name.
     this.ways = new Map(); // As what each part is drawn now, by its name.
-    this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner.
+    this.spots = new Map(); // What says where the rings of a part are that isn't laid line by line, the board: each { key, x, y } from its corner. One that `isArc` goes over a circle the card draws.
     this.given = new Set(); // The parts `spot` was told of.
     this.living = new Map(); // The animals of a part that go on with what they do (shared/animal-loop.js), each { key, up, left, size, animal, as }.
     this.fired = new Map(); // The fireworks over a part (home-fires.js).
@@ -112,12 +112,17 @@ export class HomeRings {
   changed() {
     const keys = (rings, part) =>
         rings
-          .filter((ring) => ring.part === part && !ring.isFire)
+          .filter((ring) => ring.part === part && !ring.isFire && !ring.isArc) // A card has its circle either way.
           .map(({ key }) => key)
           .join("\n"),
       { told, on } = this;
     this.told = on;
     return [...new Set([...this.parts.keys(), ...this.given])].filter((part) => keys(told, part) !== keys(on, part));
+  }
+  // What a column of the board has slid under its rings, which would stay behind. Those in the columns' names stay.
+  slid(cx) {
+    if (this.on.some(({ isArc }) => isArc)) this.redraw(() => (this.on = this.on.filter(({ isArc }) => !isArc)));
+    this.soon(cx, FOLDS_MS);
   }
   has = (key) => this.on.some((ring) => ring.key === key && !ring.isFire);
   // One look for all that asks at once, and only one that finds a change draws the page.
@@ -156,12 +161,13 @@ export class HomeRings {
         { laid = [], heights, low = 0 } = its ?? {};
       if (tall === undefined) return found;
       const spots = this.spots.has(part) ? this.spots.get(part)(-under) : [];
-      this.waitsFor ||= spots === null;
+      this.waitsFor ||= spots === null || Boolean(spots.waits);
       // Rows worked out come to `high`. Herdr rounds each to the screen's pixels, so a ring goes by how tall the part came out.
       const grown = spots?.high ? tall / spots.high : 1;
-      for (const { key, x, y: worked, px = RING } of spots ?? []) {
+      for (const { key, x, y: worked, px = RING, isArc } of spots ?? []) {
         const y = worked * grown;
-        if (under + y - px / 2 >= top / 2 && under + y + px / 2 <= height) found.push({ part, key, x, y, px });
+        if (under + y - px / 2 >= top / 2 && under + y + px / 2 <= height)
+          found.push({ part, key, x, y, px, ...(isArc && { isArc }) });
       }
       for (const one of this.living.get(part) ?? []) {
         const foot = under + tall - one.up;
@@ -269,7 +275,7 @@ export class HomeRings {
       .children(
         this.on
           .filter((ring) => ring.part === part && !ring.isFire)
-          .map(({ key, up, left, x, y, px = RING, animal, as, size }) =>
+          .map(({ key, up, left, x, y, px = RING, isArc, animal, as, size }) =>
             animal
               ? div()
                   .id(key)
@@ -288,7 +294,13 @@ export class HomeRings {
                       : (left === null ? e.right(IN - RING / 2) : e.left(left + IN - RING / 2)).bottom(up - RING / 2),
                   )
                   .size(px)
-                  .child(px === RING ? stateMark(t, "working") : turningRing(stateColor(t, "working"), px)),
+                  .child(
+                    isArc
+                      ? turningRing(stateColor(t, "working"), px, false, "arc")
+                      : px === RING
+                        ? stateMark(t, "working")
+                        : turningRing(stateColor(t, "working"), px),
+                  ),
           ),
       );
   }

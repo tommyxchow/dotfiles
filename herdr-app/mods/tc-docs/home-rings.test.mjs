@@ -317,6 +317,40 @@ test("on a board the working column's name has its ring where the columns stand,
   it.from = 0;
 });
 
+test("a card being worked on turns in its column, never one that waits, is cut off or slides away under its ring", async () => {
+  const { Board, ringSpots } = await loadMod("tc-docs/board-view.js"),
+    board = new Board(),
+    card = (id, more = {}) => ({ id, title: id, mark: "working", ...more }),
+    one = {
+      id: "working",
+      mark: "working",
+      x: 260,
+      each: 252,
+      isLong: true,
+      tall: 200,
+      held: new Set(),
+      cards: [card("1"), card("2", { waits: true }), card("3"), card("4")],
+      guess: () => 90,
+      says: ({ waits }) => ({ state: waits ? "waiting" : null, gone: null }),
+    },
+    scroll = { y: 0, offset: () => ({ y: scroll.y }), viewport_size: () => ({ height: 200 }) };
+  Object.assign(board, { head: 32, lies: { all: [one], left: 40, room: 700, beyond: 40 } });
+  board.scrolls.set("working", scroll);
+  const on = (down = 0) =>
+      ringSpots(board, down)
+        .filter(({ isArc }) => isArc)
+        .map(({ key, y }) => [key.slice("board-on-working-".length), y]),
+    first = 32 + 8 + 36 + 10 + 10; // Under the board's heading and the column's name, in the middle of the title's first line.
+  assert.deepEqual(on(), [["1", first]], "the second waits, and the third is under the fade at the column's foot");
+  scroll.y = 85;
+  assert.deepEqual(on(), [["3", first + 180 - 85]], "the first has gone under the name");
+  scroll.y = 0;
+  assert.deepEqual(on(40 + 30), [], "the page took the first one under the name");
+  Object.assign(board.column("working"), { slidAt: Date.now() });
+  assert.deepEqual([on(), ringSpots(board, 0).waits], [[], true], "none while the column slides, and it looks again");
+  assert.equal(ringSpots(board, 0)[0].key, "board-name-working", "the one in the name turns on");
+});
+
 // Herdr rounds each row to whole pixels of the screen, so a part that only works its rows out comes out a little off, more the further down.
 test("a ring placed by working out the rows goes by how tall the part really came out", () => {
   const rings = new HomeRings((then) => then()),

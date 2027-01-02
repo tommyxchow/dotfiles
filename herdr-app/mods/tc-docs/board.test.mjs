@@ -1284,7 +1284,7 @@ test("Working pairs a known step with its own time, including work in the cloud"
   assert.equal(read(3), "Ask 3InboxUAT\u20031h 4m");
   assert.equal(read(4), `Ask 4Inbox${day(list[3].at)}`);
   assert.equal(read(5), "Ask 5InboxWaiting its turn");
-  assert.ok(icons(page.at("asked-1")).includes("ring.svg"));
+  assert.ok(icons(page.at("asked-1")).includes("ring-track.svg"));
   assert.ok(icons(page.at("asked-5")).includes("circle-dots.svg"));
   page.click("asked-1");
   assert.match(read(1), /InboxBuild\u200312m$/, "the step stays in sight beside the label when open");

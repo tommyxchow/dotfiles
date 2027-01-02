@@ -13,8 +13,9 @@ const OWN = "mods/tc-side";
 export const RING = 12;
 const TURN = 1200,
   ACROSS = 22 / 40; // The ring's part of the drawing (ring.svg).
-// It at any size, in a box `px` wide, which it fills. `held` is as it stands while what turns it moves.
-export function turningRing(color, px = RING, held = false) {
+// It at any size, in a box `px` wide, which it fills. `held` is as it stands while what turns it moves. `part` is only its "track" or its "arc", for a place
+// where one thing draws the circle and another what goes around on it.
+export function turningRing(color, px = RING, held = false, part = null) {
   const drawn = 2 * Math.floor(px / ACROSS / 2);
   return div()
     .relative()
@@ -22,7 +23,7 @@ export function turningRing(color, px = RING, held = false) {
     .flex_none()
     .overflow_hidden()
     .child(
-      svg(`${OWN}/ring.svg`)
+      svg(`${OWN}/ring${part ? `-${part}` : ""}.svg`)
         .absolute()
         .top((px - drawn) / 2)
         .left((px - drawn) / 2)

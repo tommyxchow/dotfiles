@@ -35,7 +35,7 @@ import { down } from "./shared/stays-down.js";
 import { rowsIn } from "./shared/row-views.js";
 import { BAR_ROOM, FADE as SCROLL_FADE, levelWith, moreAt, scrollBar } from "./shared/scroll-bar.js";
 import { named } from "./shared/session-line.js";
-import { RING, flushMark, headColor, stateMark } from "./shared/work-states.js";
+import { RING, flushMark, headColor, stateColor, stateMark, turningRing } from "./shared/work-states.js";
 import { HeldList } from "./shared/held-list.js";
 import { PEEK, peek, pictureOf } from "./asked-pictures.js";
 import { across, at, box, down as fadeDown, solid } from "./shared/shapes.js";
@@ -69,6 +69,7 @@ const SPOTS = { x: 12, top: 10, low: 8, titles: 3, line: 20, note: 20, foot: 20,
   CLEAR = Math.max(FADE, SCROLL_FADE) + 4,
   CUT = 44, // How much shows of the first card that doesn't fit: a line of its title, going into the edge.
   LOW = 2, // Under a column that scrolls, where a cut card is still clear of the round corners.
+  RESTS_MS = 200, // A column that hasn't moved for this long has stopped.
   KEEPS_MS = 320, // What comes in over a card has opened by then.
   AHEAD = 400; // How far past what's in sight a long column is drawn.
 // How tall the board gets on a short page, a usual one and one as tall as my screen. A column with more than that scrolls. It has at least LEAST_SHOWN
@@ -113,6 +114,8 @@ export class Board {
         here: new Set(),
         saw: new Set(),
         looks: null,
+        y: 0, // How far down it was at the last look, and when that last changed.
+        slidAt: 0,
       });
     return this.columns.get(id);
   }
@@ -325,6 +328,11 @@ const icons = { doc: "mods/tc-docs/file-text.svg", picture: "mods/tc-docs/image.
 const iconFor = (link) =>
   isWeb(link) ? null : PICTURE.test(link) ? icons.picture : /\.md(?:#.*)?$/i.test(link) ? icons.doc : icons.file;
 
+// One being worked on draws only the circle, and the page what goes around on it (`cardRings`), so a ring that comes or goes draws no card again.
+const cardMark = (t, symbol, board) =>
+  symbol === "working" && board.rings && !isStill()
+    ? turningRing(stateColor(t, symbol), RING, true, "track")
+    : stateMark(t, symbol, true);
 function drawCard(t, card, its, { mark, each, board, view }) {
   const { x, top, low, titles, foot, gap } = SPOTS,
     { card: fill, over, press: pressed, loud: loudFill } = lookOf(t).lane,
@@ -373,7 +381,7 @@ function drawCard(t, card, its, { mark, each, board, view }) {
             div()
               .w(RING)
               .flex_none()
-              .children(i === 0 ? [stateMark(t, symbol, true)] : []),
+              .children(i === 0 ? [cardMark(t, symbol, board)] : []),
           )
           .child(titleLine(line))
       : titleLine(line);
@@ -846,17 +854,50 @@ export function ringSpots(board, down) {
     { strip } = board,
     top = board.head + OVER;
   if (!strip.isStill) return null; // Till they rest.
-  if (!all || down > top) return [];
+  if (!all) return [];
   // It's drawn over the board, so one under a fade would stay clear of it: the name draws its own there.
   const [before, after] = sideFades(board.lies, strip);
-  return all.flatMap(({ id, mark, cards, x: from, each }) => {
+  const isClear = (x, ends) => x >= before - left && x + RING <= Math.min(room + beyond - after, ends);
+  const names = all.flatMap(({ id, mark, cards, x: from, each }) => {
     const starts = from - strip.px,
       x = starts + PAD + EDGE;
-    return MARKS[mark]?.mark === "working" &&
+    return down <= top &&
+      MARKS[mark]?.mark === "working" &&
       cards.some(({ waits }) => !waits) && // With all in it waiting their turn, nothing moves.
-      x >= before - left &&
-      x + RING <= Math.min(room + beyond - after, starts + each)
+      isClear(x, starts + each)
       ? [{ key: turnsAt(id), x: x + RING / 2, y: top + NAMES / 2 }]
+      : [];
+  });
+  const rings = all.map((one) => {
+    const x = one.x - strip.px + PAD + SPOTS.x;
+    return isClear(x, one.x - strip.px + one.each)
+      ? cardRings(board, one, { x: x + RING / 2, top: top + NAMES, down: Math.max(0, down - top) })
+      : [];
+  });
+  return Object.assign([...names, ...rings.flatMap((some) => some ?? [])], rings.includes(null) && { waits: true });
+}
+// Those of a column's cards, or null while the cards move: they'd go on without what they stand on. Each is clear of the name over them, with its fade, and of
+// what's cut at the column's foot. `top` is where the cards start, and `down` how far the page has gone past that.
+function cardRings(board, one, { x, top, down }) {
+  const isOn = (card) => {
+    const { state, gone } = one.says(card);
+    return !gone && (state ?? card.mark) === "working";
+  };
+  if (!one.cards.some((card) => card.mark === "working")) return [];
+  const its = board.column(one.id),
+    inner = board.views?.get(`board-column-${one.id}`)?.motion?.rows?.views.get(CARDS)?.motion;
+  if (inner?.isFolding || Date.now() - its.slidAt < RESTS_MS) return null;
+  const scroll = one.isLong ? board.scrollOf(one.id) : null,
+    y = scroll?.offset().y ?? 0,
+    tall = scroll?.viewport_size().height ?? Infinity,
+    tops = topsIn(board, one),
+    from = Math.max(down, 0) + (down || y ? FADE : 0),
+    to = tall - (scroll && tops.at(-1) - y > tall + 1 ? SCROLL_FADE : 0),
+    [first, last] = nearIn(board, one);
+  return one.cards.slice(first, last).flatMap((card, i) => {
+    const mid = tops[first + i] - y + SPOTS.top + (card.number ? NUMBER : 0) + SPOTS.line / 2;
+    return mid - RING / 2 >= from && mid + RING / 2 <= to && isOn(card)
+      ? [{ key: `board-on-${one.id}-${card.id}`, x, y: top + mid, isArc: true }]
       : [];
   });
 }
@@ -998,6 +1039,7 @@ function drawColumn(theme, board, one) {
     const { now } = its,
       [from, to] = nearIn(board, now),
       own = rows?.views.get(CARDS);
+    if (isLong) slides(board, its, scroll.offset().y, cx);
     // Again only once what's drawn ahead is half used up.
     if (Math.abs(from - its.from) > 1 || Math.abs(to - its.to) > 1 || (from === 0) !== (its.from === 0))
       cx.notify(own?.entity);
@@ -1061,6 +1103,13 @@ function drawColumn(theme, board, one) {
               ),
       );
   return rows ? rows.drawing(t.motion.cx, el) : el();
+}
+
+// The rings over its cards go while it slides, by the wheel, its bar or a jump.
+function slides(board, its, y, cx) {
+  if (its.y === y) return;
+  Object.assign(its, { y, slidAt: Date.now() });
+  board.rings?.slid?.(cx);
 }
 
 // A turn of the wheel over the cards, before the column itself hears it.
@@ -1131,6 +1180,7 @@ function drawCards(theme, board, one) {
   });
   its.saw = new Set([...held].filter((card) => isInSight(board, one, places.get(card.id))).map((card) => card.id));
   for (const key of its.grew.keys()) if (!drawn.some(({ item }) => item.id === key)) its.grew.delete(key);
+  board.rings?.soon?.(t.motion.cx); // Its cards can stand elsewhere now, or be others.
   let last = 0;
   const rows = drawn.flatMap(({ item, open }) => {
     const i = places.get(item.id),
