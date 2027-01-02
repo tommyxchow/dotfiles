@@ -2973,7 +2973,7 @@ const flipped = (rows, wide) => rows.map((row) => [...row.padEnd(wide, ".")].rev
 // Each drawing has a box of its own with a cell of nothing around it, side by side in the order of `heads`, and under those the same looking left. The near ones
 // are over the far ones. What the hills go by is `facts`, in cells: how `wide` and `tall` it stands, how far a drawing goes `past` that on either side, how
 // `high` a box is, how far down the first starts (`top`), and where its head is in each pose. The whole is `across` by `down`.
-export function sheetOf(name) {
+function sheetOf(name) {
   const sheet = new Sheet(inkOf(name)),
     facts = {};
   let [across, down] = [0, 0];
@@ -3005,7 +3005,7 @@ export function sheetOf(name) {
   return { svg: sheet.svg(across, down), facts: { across, down, ...facts } };
 }
 // All the hats beside each other, the near ones over the far ones, with where each is as [left, top, wide, tall].
-export function hatSheet() {
+function hatSheet() {
   const sheet = new Sheet(HATS.ink),
     facts = {};
   let [across, down] = [0, 0];

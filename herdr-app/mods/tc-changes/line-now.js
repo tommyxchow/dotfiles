@@ -17,7 +17,7 @@ const movedBy = (hunks, n) =>
     .reduce((at, { old, new: put }) => at + (put.last - put.first) - (old.last - old.first), n);
 
 // "46-47" as it is after `diff`, which shows no lines around its changes (-U0), or null where one of them was changed or removed.
-export function linesAfter(lines, diff) {
+function linesAfter(lines, diff) {
   const [, from, to = from] = SPAN.exec(lines).map((n) => (n === undefined ? undefined : +n)),
     hunks = hunksIn(diff);
   if (hunks.some((hunk) => holds(hunk, from, to))) return null;

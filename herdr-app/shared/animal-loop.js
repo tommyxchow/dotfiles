@@ -17,7 +17,7 @@ const LIVE = { works: "busy", faces: "waving", nap: "naps" };
 export const liveAs = (animal, pose) => (Object.hasOwn(LOOPS.busy, animal ?? "") ? (LIVE[pose] ?? null) : null);
 
 // How many times as large a wheel is where a cell is `px` wide and a turn takes `ms`, so a bit of any loop is all there in about two frames.
-export const wheelTimes = (px, ms) => px * Math.max(1, Math.round(ms / FAST));
+const wheelTimes = (px, ms) => px * Math.max(1, Math.round(ms / FAST));
 const FAST = 1440;
 const isOnFirst = (when, from) => when[(when.length - from) % when.length] === "1";
 // The bits over its drawing `as` in a square of `size`, each where it belongs from that square's corner. `id` is whose it is, so no two go in step. One that's `held`, or with

@@ -32,7 +32,7 @@ export function sayDoc(pane, said, { quiet = false } = {}) {
 
 const askedOf = (doc) => doc.asked ?? doc.at;
 // What needs you, newest first, as the Inbox counts it.
-export const waitingDocs = () => (shared(NEEDS_DOCS) ?? []).filter(asksStill);
+const waitingDocs = () => (shared(NEEDS_DOCS) ?? []).filter(asksStill);
 export const titleAt = (path) =>
   [...(shared(NEEDS_DOCS) ?? []), ...(shared(DOC_LIST) ?? [])].find((doc) => doc.path === path)?.title ?? null;
 // A report's tab leaves out the word its title starts with, which would be most of what a short tab shows, and Today's the day it's about.

@@ -63,7 +63,7 @@ const CHATTER =
   ASK = 3, // As much as that many places of the app.
   WHOLE = 6, // Words, or it's only a piece of an answer.
   THINGS = 3;
-export const oneSentence = (says) => sentences(says ?? "")[0] ?? "";
+const oneSentence = (says) => sentences(says ?? "")[0] ?? "";
 const isNews = (words) => Boolean(words) && !CHATTER.test(words) && !isStatus(words),
   isAlone = (words) => isNews(words) && !BACK.test(words) && SAYS.test(words) && words.split(" ").length >= WHOLE;
 const shipsIn = ({ entries }) => entries.filter(({ kind }) => kind === "shipped");

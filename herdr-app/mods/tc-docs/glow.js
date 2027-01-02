@@ -16,7 +16,7 @@ const RECT = PathBuilder.fill()
   .close()
   .build();
 
-export const edgeRed = (t) => mix(t.background, t.needs, EDGE);
+const edgeRed = (t) => mix(t.background, t.needs, EDGE);
 
 // Herdr rounds a plain fill and not a gradient, so the ends are a rounded box each, cut to the half
 // that shows, and the gradient runs between them. That way the card can be any height.

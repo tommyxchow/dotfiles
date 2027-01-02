@@ -74,7 +74,7 @@ function initials(letters, text) {
 }
 
 // Herdr's: your letters in order, word starts and runs rank higher.
-export function fuzzy(q, text, spots = []) {
+function fuzzy(q, text, spots = []) {
   const t = lower(text);
   let score = 0,
     at = 0,

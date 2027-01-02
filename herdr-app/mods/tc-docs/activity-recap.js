@@ -20,7 +20,7 @@ const LIMIT_MS = 30_000,
 const ID = "recap-dates"; // What its parts' ids begin with.
 
 // As "Dec 22 to 28" or "Dec 22": the whole name is on its page.
-export const shortName = ({ from, to }, now) =>
+const shortName = ({ from, to }, now) =>
   rangeName(from, to, now)
     .replace(/^\w+day, |, \d{4}/g, "")
     .replace(/\b([A-Z][a-z]{2})[a-z]+(?= \d)/g, "$1");

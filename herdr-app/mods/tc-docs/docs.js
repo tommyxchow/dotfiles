@@ -43,7 +43,7 @@ export const fileNamed = (path) => {
   const [folder, file] = path.split("/").slice(-2);
   return file && /^plan\.md$/i.test(file) ? `${folder}.md` : (file ?? folder);
 };
-export function titleFromFile(file, year = new Date().getFullYear()) {
+function titleFromFile(file, year = new Date().getFullYear()) {
   const name = file.replace(/\.md$/i, ""),
     date = /\d{4}-\d{2}-\d{2}$/.exec(name)?.[0] ?? "";
   const words = name
@@ -455,7 +455,7 @@ const keyed = new Map(),
   LONG = 5000, // Hardly any, and each would hold on to that much text.
   KEPT_KEYS = 4000;
 export const forgetPieces = () => keyed.clear();
-export function pieceHash(text) {
+function pieceHash(text) {
   if (text.length < SHORT || text.length > LONG) return hash(text);
   let key = keyed.get(text);
   if (key === undefined) {

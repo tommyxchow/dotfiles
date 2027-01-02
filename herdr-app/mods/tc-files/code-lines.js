@@ -30,7 +30,7 @@ export const widthOf = (text) => {
 };
 
 // The last of `sorted` that's at most `at`, or -1.
-export function lastUpTo(sorted, at, count = sorted.length) {
+function lastUpTo(sorted, at, count = sorted.length) {
   let from = 0,
     to = count;
   while (from < to) {

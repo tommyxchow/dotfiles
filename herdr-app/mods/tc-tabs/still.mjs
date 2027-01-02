@@ -130,7 +130,7 @@ export function errorsIn(text, now) {
     .map(({ says }) => says);
 }
 const FRESH_MS = 60_000;
-export function busyIn(text, now) {
+function busyIn(text, now) {
   try {
     const { at, busy, memory } = JSON.parse(text);
     return now - at < FRESH_MS ? `PC ${busy}% busy, memory ${memory}% full` : null;

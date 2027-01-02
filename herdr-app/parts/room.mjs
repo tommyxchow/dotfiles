@@ -370,7 +370,7 @@ const lettersOf = (one, side, all) => {
 
 // ---- over and under a line
 
-export function besideRules(leaves, shapes) {
+function besideRules(leaves, shapes) {
   const things = thingsIn(leaves, shapes);
   return things
     .filter(
@@ -413,7 +413,7 @@ export function besideRules(leaves, shapes) {
 
 // ---- beside a line that stands between two things in a bar
 
-export function besideUprights(leaves, shapes) {
+function besideUprights(leaves, shapes) {
   const things = thingsIn(leaves, shapes).filter(({ kind }) => kind !== "rule");
   return shapes.filter(isUpright).flatMap(({ part, id, box, floats }) => {
     const near = things.filter(
@@ -486,7 +486,7 @@ export function holesInBars(leaves, shapes) {
 
 // ---- in a box
 
-export function insideBoxes(leaves, shapes) {
+function insideBoxes(leaves, shapes) {
   const things = thingsIn(leaves, shapes);
   return things
     .filter(({ kind, isCut, isField }) => kind === "box" && !isCut && !isField)
@@ -525,7 +525,7 @@ export function insideBoxes(leaves, shapes) {
 
 // ---- a label in its button
 
-export function insideButtons(leaves, shapes) {
+function insideButtons(leaves, shapes) {
   const seen = new Set(), // A wrapper as large as the button is no thing it holds, or is in.
     things = thingsIn(leaves, shapes).filter(({ kind, part, left, right, top, bottom }) => {
       const at = `${part} ${left} ${right} ${top} ${bottom}`;
@@ -580,7 +580,7 @@ export function insideButtons(leaves, shapes) {
 const kindOf = (id) => /^[a-z]+(-[a-z]+)*(?![^-:~|])/.exec(id)?.[0] ?? id;
 const firstOf = (kind) => kind.split("-")[0]; // One may be called by a name, like "space-shop".
 
-export function betweenAlike(leaves, shapes) {
+function betweenAlike(leaves, shapes) {
   const between = thingsIn(leaves, shapes),
     boxes = between.filter(({ kind }) => kind === "box"),
     byThing = new Map();
@@ -655,7 +655,7 @@ export function betweenAlike(leaves, shapes) {
 
 // ---- a column with nothing in it
 
-export function emptyColumns(leaves) {
+function emptyColumns(leaves) {
   const inked = new Set(leaves.filter(({ ink }) => ink).map(({ chain }) => chain[0][0]));
   return leaves
     .filter(
@@ -689,7 +689,7 @@ export function emptyColumns(leaves) {
 
 // A row's icon says what sets it apart from the next, so one that has its heading's says nothing (Tommy, 12/28: "it seems redundant there").
 const headingOf = ({ chain }) => chain.find(([, id]) => /^section-/.test(id ?? ""))?.[1] ?? null;
-export function headingsAgain(leaves) {
+function headingsAgain(leaves) {
   const icons = leaves
     .filter(({ kind, ink, says }) => kind !== "words" && ink && !/chevron/.test(says)) // An arrow says it folds, on each thing that does.
     .map((leaf) => ({ leaf, ...boxOf(leaf.ink), heading: headingOf(leaf) }));

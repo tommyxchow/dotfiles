@@ -478,7 +478,7 @@ const keep = (map, key, value) => {
   return value;
 };
 export const partsOf = (text) => text.split(BREAKS);
-export const lastLineOf = (parts, tall) =>
+const lastLineOf = (parts, tall) =>
   parts.slice(parts.findIndex((_part, i) => tall[i] > tall[parts.length - 1] - 1)).join("");
 // The parts again with the one the last line starts in as letters, when it's more than a line tall by itself, or null.
 export function lettersOf(parts, tall, size) {

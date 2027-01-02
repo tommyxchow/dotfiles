@@ -73,7 +73,7 @@ export const OFTEN = {
   stays: 3, // One at work goes that much sooner than one at rest,
   flies: 5, // and one in the air sooner still.
 };
-export const PACE = { ms: 280, px: 6 }; // A step of a walk,
+const PACE = { ms: 280, px: 6 }; // A step of a walk,
 const HURRY = { ms: 140, px: 10 }, // and of one that needs you.
   ROOM = 28, // What each takes, so the pointer finds one and not the next,
   BODY = 28, // and beside one that takes a run. One that is

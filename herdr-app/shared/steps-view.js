@@ -285,7 +285,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
 }
 
 // Where `stepLine` has the ring that turns, as { x, px }, its middle from the line's left and how wide it is, or null while nothing turns there.
-export function ringAt(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
+function ringAt(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
   const size = large ? LARGE : SMALL,
     { on, isHere } = marksOf(steps, now),
     shipped = !steps.some((step) => step.at === "now");

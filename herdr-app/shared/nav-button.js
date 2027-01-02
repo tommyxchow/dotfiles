@@ -20,7 +20,7 @@ export const BESIDE = 7,
   COUNTED = 5;
 
 // A name comes in this way, and so does the number after it where the row makes room for it.
-export const NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
+const NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
 // It has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
 const NAME_OUT = { duration: 80, easing: "ease-out" };
 // How such buttons get from icons with their names to icons alone, wherever a row does that as its room changes: `fades` and `moves` for each of them,

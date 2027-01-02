@@ -92,7 +92,7 @@ export function splitLines(text) {
 }
 
 // Longer diff lines are cut: a megabyte-long line would draw a row millions of pixels wide.
-export const LINE_CHARS = 4000;
+const LINE_CHARS = 4000;
 export function capLine(line) {
   if (line.length <= LINE_CHARS) return line;
   // Never cut between the halves of an emoji or other astral character.
@@ -1213,7 +1213,7 @@ export const splitSide = (x, width) => (x < width / 2 ? "before" : "after");
 // A terminal row's height at a font size and line-height setting. Measured from
 // a Herdr screenshot: OpenMono at 14px with terminal_line_height 1 draws a row
 // every 18px. Other fonts' metrics differ a little; this keeps the same density.
-export const TERMINAL_PITCH = 18 / 14;
+const TERMINAL_PITCH = 18 / 14;
 export const rowPitch = (size, lineHeight = 1) => Math.round(size * TERMINAL_PITCH * lineHeight);
 
 // A digit of the terminal font is about 0.64em wide.

@@ -214,7 +214,7 @@ const styled =
 
 // How far a mark goes past its words, and how tall it is for letters of a size: under the line's height, so the page shows between two lines.
 export const MARK = { side: 2, round: 5 };
-export const markTall = (size) => Math.round(size * 1.38);
+const markTall = (size) => Math.round(size * 1.38);
 
 // The same marks as Herdr can paint them, square and in one color: the bright one while they're to be read.
 export const asSquares = (marks) =>

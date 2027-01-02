@@ -39,7 +39,7 @@ function tiedTo(one, asks) {
 }
 // The request a pick is for, of all that are tied to its question and were still open when you answered, or were said to be over since: one a session
 // is at work on, then one that's still to do, then the newest. `isOn(ask)` is whether its session is at work now.
-export const askFor = (one, asks, isOn = (_ask) => false) =>
+const askFor = (one, asks, isOn = (_ask) => false) =>
   tiedTo(one, asks)
     .filter(
       (ask) =>

@@ -64,7 +64,7 @@ function fromLog(entry) {
 }
 const local = (links) => (links ?? []).filter(isWhole);
 
-export function dayOfYours({ entries, asks }, now = Date.now()) {
+function dayOfYours({ entries, asks }, now = Date.now()) {
   const rows = shippedOn(entries, now),
     live = landedOn(entries, asks, now)
       .asked.filter(({ ask }) => ask.stands === "live")

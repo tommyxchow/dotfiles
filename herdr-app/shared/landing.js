@@ -85,7 +85,7 @@ const seam = (t, side, on, gap) => {
 
 // Where it is over `half` of a pane, in px of the window as `px` counts them, with the gap that comes between the two, and as it starts and
 // ends: with nothing of it left, at the window's side of that half.
-export function landingBox({ side, half }, open, zoom, px) {
+function landingBox({ side, half }, open, zoom, px) {
   const gap = FRAME / 2,
     inner = OPPOSITE[side],
     box = {

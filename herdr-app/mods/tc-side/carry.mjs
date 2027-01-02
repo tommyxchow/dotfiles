@@ -29,7 +29,7 @@ export function helpers(mods) {
 }
 
 // What runs there, as `node -e`, with the folder's name after it. It's put in place whole, so nobody starts half of it.
-export const UNPACK = `
+const UNPACK = `
 const fs = require("fs"), path = require("path"), all = path.join(require("os").homedir(), ".local/share/herdr-panels"), to = path.join(all, process.argv[1]);
 const files = JSON.parse(fs.readFileSync(0, "utf8"));
 if (!fs.existsSync(to)) {

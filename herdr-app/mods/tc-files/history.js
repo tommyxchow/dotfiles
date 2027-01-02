@@ -59,7 +59,7 @@ export class History {
   }
 }
 
-export const historyRow = (t, { subject, author, at }, on) =>
+const historyRow = (t, { subject, author, at }, on) =>
   listRow(t, on)
     .h(TALL)
     .child(

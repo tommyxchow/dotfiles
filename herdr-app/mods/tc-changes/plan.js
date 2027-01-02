@@ -13,7 +13,7 @@ const normalize = (text) => text.replace(/\\/g, "/").toLowerCase();
 
 // The ways a plan might write a checkout: its full path, under ~, as Git Bash spells a
 // Windows drive, a worktree's folder name, and the branch when it's one of its own.
-export function checkoutNames({ root, home, branch }) {
+function checkoutNames({ root, home, branch }) {
   const names = new Set();
   const full = normalize(root).replace(/\/+$/, "");
   names.add(full);

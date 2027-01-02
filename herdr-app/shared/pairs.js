@@ -46,7 +46,7 @@ export function fitsOver(group, of) {
 }
 
 // The before and after a page's block is one of, as { first, all, names, sides }, or null. `key` is the page's own.
-export function pairAt(blocks, index, key) {
+function pairAt(blocks, index, key) {
   const { nth, side } = blocks[index],
     first = index - nth;
   return side

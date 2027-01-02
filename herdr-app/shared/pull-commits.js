@@ -71,7 +71,7 @@ export async function askPull(gh, pull) {
 }
 
 // The remote of this checkout that the pull request is in, or null.
-export async function remoteOf(git, pull) {
+async function remoteOf(git, pull) {
   const said = await git(["remote", "-v"]);
   for (const line of said.code === 0 ? said.stdout.split(/\r?\n/) : []) {
     const [, name, url] = /^(\S+)\t(.+?) \(fetch\)(?: \[[^\]]*\])?$/.exec(line) ?? [];

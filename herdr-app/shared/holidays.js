@@ -110,7 +110,7 @@ const named = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`,
 // Which of its eight nights it is, or 0.
 const candles = (d) => 1 + [0, 1, 2, 3, 4, 5, 6, 7].findIndex((n) => HANUKKAH.includes(named(daysOn(d, 1 - n))));
 // The first Sunday after spring's first full moon, as the church counts it (the Gregorian computus, by Butcher).
-export function easterOf(year) {
+function easterOf(year) {
   const a = year % 19,
     b = Math.floor(year / 100),
     c = year % 100,

@@ -92,7 +92,7 @@ export function followCodeFont(cx) {
 // code block white. Its own theme() has the same ones whole.
 const WHOLE = { accent: "hover", secondary: "raised", muted: "raised", muted_foreground: "muted", primary: "accent" };
 /** @param {import("gpui-base").ColorTokens} colors */
-export function windowColors(colors) {
+function windowColors(colors) {
   const t = theme(),
     all = { ...colors };
   for (const role in all) {

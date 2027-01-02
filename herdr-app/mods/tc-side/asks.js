@@ -150,7 +150,7 @@ function spokenChoices(words) {
 }
 
 // The line of each worker under "## Workers", as { line, name, says }: the line as it's written, and what follows its name.
-export const workersOn = (board) =>
+const workersOn = (board) =>
   (/^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "")
     .split("\n")
     .flatMap((line) => {

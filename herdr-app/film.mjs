@@ -465,7 +465,7 @@ export function filmedCount(looked) {
   return [...looked.values()].filter((takes) => takes.some(({ faults }) => faults[0]?.kind !== "missed")).length;
 }
 // Presses each and looks at rest whether what stays stood still (stays.mjs). `keep` has the pictures of what didn't.
-export async function stayAll(names, { code = here, keep = null, tell = console.log } = {}) {
+async function stayAll(names, { code = here, keep = null, tell = console.log } = {}) {
   const lines = inScenes(MOVES.filter(({ name, scene, wide }) => scene && !wide && names.includes(name))),
     found = [],
     room = await open(code);

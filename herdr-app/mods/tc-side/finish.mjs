@@ -77,7 +77,7 @@ const isFolder = (path) => {
 
 // ---- what it said last
 
-export function tailOf(file, most = TAIL) {
+function tailOf(file, most = TAIL) {
   const fd = openSync(file, "r");
   try {
     const { size } = fstatSync(fd),

@@ -59,7 +59,7 @@ function fresh() {
 const slashed = (path) => path.replace(/\\/g, "/");
 const own = () => slashed(appHome()) === `${slashed(home())}/.config/herdr-app`;
 const folder = () => (own() ? `${slashed(home())}/.local/state` : slashed(appHome())) + "/herdr-used";
-export const isCounting = () => !checking() && (own() ? shared(SWITCH) !== "off" : shared(SWITCH) === "try");
+const isCounting = () => !checking() && (own() ? shared(SWITCH) !== "off" : shared(SWITCH) === "try");
 
 // The day starts at 5am, as the retro's does.
 export const dayOf = (now) => {

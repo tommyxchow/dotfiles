@@ -372,7 +372,7 @@ const recommends = ({ options = [] }) => {
 };
 
 // A question for a chat: what it asks, its choices, and what you've picked or written so far.
-export const questionForChat = (ask, answer, owner) =>
+const questionForChat = (ask, answer, owner) =>
   forChat(
     [
       `${ask.id ? `Question ${ask.id}: ` : ""}${ask.title}`,

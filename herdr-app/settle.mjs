@@ -20,7 +20,7 @@ export const QUIET_MS = 300;
 // screen's frames get four times the pixels: 1500 of a 1920 by 1080 frame. A
 // working agent's ring changes about 150 to 250 pixels there, and a hovered
 // line or an opened panel changes thousands.
-export const TOLERANCE = 1500 / (1920 * 1080);
+const TOLERANCE = 1500 / (1920 * 1080);
 
 // The 8-bit RGB and RGBA PNGs `herdr-app shot` writes, as RGBA pixels.
 export function decodePng(buf) {
@@ -128,7 +128,7 @@ export function plainSize(photo, width) {
 }
 
 // How many pixels differ between two frames; a resized window counts as all of them.
-export function changedPixels(a, b) {
+function changedPixels(a, b) {
   if (a.width !== b.width || a.height !== b.height) return Math.max(a.width * a.height, b.width * b.height);
   let changed = 0;
   for (let i = 0; i < a.data.length; i += 4) {

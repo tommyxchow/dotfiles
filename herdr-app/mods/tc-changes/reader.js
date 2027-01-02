@@ -662,7 +662,7 @@ const NOT_NAMES = new Set([
   "constructor",
 ]);
 const FAR = 600; // How many lines up to look. The longest function in this repo is 220.
-export function nameAbove(lines, at, own = lines[at - 1]) {
+function nameAbove(lines, at, own = lines[at - 1]) {
   const inset = (line) => line.length - line.trimStart().length;
   let least = Infinity;
   for (let n = at; n >= Math.max(1, at - FAR); n--) {
@@ -846,7 +846,7 @@ const listed = (names) => {
 };
 const NO_TEXT = "No text changed";
 export const UNREAD = "Couldn't be read";
-export function fileNote(file, { sections = [], rewritten = false, noText = "" } = {}) {
+function fileNote(file, { sections = [], rewritten = false, noText = "" } = {}) {
   const one = oneLine(file);
   if (one) return one;
   if (file.status === "U") return "Has merge conflicts";
@@ -922,7 +922,7 @@ export function parseCommits(stdout) {
     });
 }
 // "feat(panels): put each control on one row" as "Put each control on one row". Its `area` is "panels".
-export function subjectWords(subject) {
+function subjectWords(subject) {
   const [, breaks, rest] = /^[a-z]+(?:\([^)]*\))?(!)?:\s+(\S.*)$/i.exec(subject) ?? [null, null, subject];
   const said = rest.slice(0, 1).toUpperCase() + rest.slice(1);
   return breaks ? `Breaking: ${said}` : said;

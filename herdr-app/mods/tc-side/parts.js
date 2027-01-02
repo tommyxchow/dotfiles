@@ -329,7 +329,7 @@ export const headRoom = (width, title, count = 0, more = 0) =>
 // One whose count is a day's. At its end stands what `tells` says while it's folded, and the way to all of them while it's open, which shows
 // while the pointer is on the heading. Too narrow for both, the count stays and those go. Activity's has no count.
 // Without `all` that's only drawn, for a copy that takes no presses.
-export const SEE_ALL = "See all";
+const SEE_ALL = "See all";
 // `note` is what to say in place of the count, longest first, for a while.
 export function dayHeading(
   t,

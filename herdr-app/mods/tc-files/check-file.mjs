@@ -306,7 +306,7 @@ export function gather(found, lines) {
     .slice(0, MOST);
 }
 
-export async function checkFile(file, account) {
+async function checkFile(file, account) {
   const none = (why) => ({ found: [], ran: [], failed: [], why }),
     checks = CHECKS.filter(({ ends }) => ends.includes(extname(file).toLowerCase()));
   if (!checks.length) return none("Nothing here checks this kind of file");

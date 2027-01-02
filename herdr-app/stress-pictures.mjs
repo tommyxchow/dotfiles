@@ -110,7 +110,7 @@ const memoryOf = (pid) => {
   return { working, own, gpu, peak };
 };
 // What `watch` saw: how often and how far the words moved without a scroll.
-export function movesIn(rows) {
+function movesIn(rows) {
   let moved = 0,
     times = 0,
     most = 0;

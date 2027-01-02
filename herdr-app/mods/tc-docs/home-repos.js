@@ -108,7 +108,7 @@ export function standing(days, pushes, needs, agents, now) {
 }
 // The same with each where `was` had it, while the pointer is on the page: only what a line says changes, since a turn that ends would else take the line
 // from under a press. One that's gone keeps its place with nobody and nothing on it, and a new one goes last in the quiet line, where it moves none.
-export function inPlaceOf(was, its) {
+function inPlaceOf(was, its) {
   const now = new Map([...its.shown, ...its.quiet].map((one) => [one.name, one])),
     had = [...was.shown, ...was.quiet],
     place = (list) => list.map((one) => now.get(one.name) ?? { ...one, needs: 0, working: [] });

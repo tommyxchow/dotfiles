@@ -10,7 +10,7 @@ const HIDDEN = "tc.repos.hidden";
 const warn = (err) => (console.log(`hidden repos: ${err?.message ?? err}`), null);
 const slashed = (path) => path.replace(/\\/g, "/");
 // A window of its own, as for a picture, has one of its own.
-export const hiddenFile = () => {
+const hiddenFile = () => {
   const [own, app] = [home(), appHome()].map(slashed);
   return `${app === `${own}/.config/herdr-app` ? `${own}/.local/state` : app}/herdr-hidden-repos.json`;
 };

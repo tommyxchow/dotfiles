@@ -71,7 +71,7 @@ const nameOf = (one) => (PANELS.find(({ mod }) => mod === one) ?? pageOf(one))?.
 
 // Whether the tab `id` can be shown beside the open one, as { to, no }: `to` is the open tab and `no` why it can't go there. Null where it isn't
 // offered at all: the open tab itself, or a space on another computer, whose tabs that computer keeps.
-export function besideOpen(id) {
+function besideOpen(id) {
   const space = spaces().find((one) => one.active),
     to = space?.tabs.find((tab) => tab.active)?.id;
   if (!to || to === id || space.machine || !space.tabs.some((tab) => tab.id === id)) return null;

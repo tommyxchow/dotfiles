@@ -8,7 +8,7 @@
 import { pullOf, samePull } from "./pull-address.js";
 
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-export const RISKS = ["low", "medium", "high"];
+const RISKS = ["low", "medium", "high"];
 // What fits on one screen, in parts, in steps and in characters.
 export const MOST = { parts: 8, steps: 5, what: 420, why: 260, title: 44, says: 170, guess: 120, step: 32, left: 60 };
 const PATH_MOST = 1000,

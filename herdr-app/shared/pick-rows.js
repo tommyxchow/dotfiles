@@ -19,7 +19,7 @@ const CHECK = "mods/tc-docs/check.svg",
   DOC = "mods/tc-docs/file-text.svg";
 // A press on Home that the Inbox carries out, as { row, at }: it has the choices and the box for your own words.
 export const CHANGE = "tc.picks.change";
-export const pickKey = ({ row }) => `pick ${row}`;
+const pickKey = ({ row }) => `pick ${row}`;
 // The lines that stand for several: those whose session is at work now, those that wait for one, and those whose work is done or that needed
 // none, which can still be changed. "8 picks being worked on" with nobody on five of them misled (Tommy, 12/25).
 export const MANY = "picks-on",

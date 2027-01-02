@@ -715,7 +715,7 @@ const pictured = new WeakMap(),
   };
 // Where the picture at `index` is once its doc was saved: the same file, and which one of them it was when it's
 // there more than once. For a file that's gone, the one now in its turn, and -1 with no pictures left.
-export function pictureAfter(before, after, index) {
+function pictureAfter(before, after, index) {
   const was = picturesIn(before),
     at = was.findIndex((one) => one.index === index),
     now = picturesIn(after),

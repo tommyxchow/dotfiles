@@ -56,7 +56,7 @@ export const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(no
 // In the short form its second line has room for, beside "Idle for 12m".
 export const pushedSays = ({ at }, now = Date.now()) =>
   now - at < 60_000 ? "Pushed just now" : `Pushed ${duration(now - at)} ago`;
-export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
+const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
 // Its second line, as { lead, says }, each null with nothing to say. `lead` is for how long it's been idle, which nothing cuts. The rest is what it
 // says it's doing, as an agent's here, or pushed last where that's news since, or else what it's for.
 export function underSays(row, now = Date.now()) {

@@ -52,7 +52,7 @@ export function choicesOf({ pick, says, over = [], note, back }) {
 }
 // An alternative's letter shares a baseline with its words.
 const LETTER_EM = 0.74;
-export const letterPx = (size = TEXT) => Math.ceil(size * LETTER_EM);
+const letterPx = (size = TEXT) => Math.ceil(size * LETTER_EM);
 const letterOf = (t, letter, size, high) =>
   div()
     .w(letterPx(size))

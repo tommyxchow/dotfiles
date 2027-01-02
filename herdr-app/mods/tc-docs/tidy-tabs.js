@@ -66,7 +66,7 @@ export const closedTimes = () =>
     )
     // A page still running the code from before can add one twice.
     .filter((one, i, all) => one.key !== TODAY && all.findIndex((other) => other.key === one.key) === i);
-export const closedTabs = () => closedTimes().map(({ key }) => key);
+const closedTabs = () => closedTimes().map(({ key }) => key);
 export function sayClosed(key) {
   write(CLOSED, [{ key, at: Date.now() }, ...closedTimes().filter((one) => one.key !== key)].slice(0, MOST));
   const held = read(HELD);

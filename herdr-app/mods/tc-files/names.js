@@ -467,7 +467,7 @@ export function isShared(code, { line, out, how }, word, lang = langOf(code.path
   ).test(code.text);
 }
 // The lines that can see it, `from` up to `to`.
-export function reachOf(code, { line, out, how }) {
+function reachOf(code, { line, out, how }) {
   if (how === "own" && out === 0) return { from: 0, to: code.count };
   let from = line,
     to = line + 1;

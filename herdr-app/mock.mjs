@@ -283,7 +283,7 @@ export const withoutKeys = (keys, commands) =>
 
 const edit = (file, change) => writeFileSync(file, `${JSON.stringify(change(read(file) ?? {}), null, 2)}\n`);
 const STRIP = "tc-mock";
-export const STRIP_TALL = 34;
+const STRIP_TALL = 34;
 // What a layout says of its outermost box. The rest is for the whole window, like which panel its notices are, and counts only at the top.
 const BOX = new Set(["id", "type", "background", "divider", "gap", "padding", "corners"]);
 // Ours under everything, and the guard before it all, so nothing has drawn by the time it's up.

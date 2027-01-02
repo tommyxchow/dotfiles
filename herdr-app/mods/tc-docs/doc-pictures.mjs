@@ -151,7 +151,7 @@ async function seen(path, where) {
 }
 
 // Only how large each is.
-export const sizesOf = (pictures) =>
+const sizesOf = (pictures) =>
   Promise.all(
     pictures.map(async (path) => {
       try {

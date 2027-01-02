@@ -243,7 +243,7 @@ export const waitingFor = (place) => {
 const STUCK = { waits: "turn", pausing: "waiting", waiting: "waiting", blocked: "blocked" };
 // What came of one as the line over it says it (shared/two-parts.js), and `quiet`, what stands there while there's nothing to read yet. `facts`
 // are from `standsNow`.
-export function replyOf(ask, view, { its, project, check, waits, place, has }, now = Date.now()) {
+function replyOf(ask, view, { its, project, check, waits, place, has }, now = Date.now()) {
   const { stands, by, went, at } = ask,
     whom = by ? called(by, its?.address) : null,
     app = by

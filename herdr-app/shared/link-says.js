@@ -53,7 +53,7 @@ function docAt(path) {
 
 const MOST_SHOWN = 200; // More letters than any line has room for, so a huge address isn't measured letter by letter.
 // An address that fits on one line: whose it is, and as much of its end as there's room for, which is what tells two of them apart.
-export function shortAddress(link, room = LINE) {
+function shortAddress(link, room = LINE) {
   const [, host, rest] = /^(\/?[^/]+)(.*)$/.exec(link.replace(/^https?:\/\/(www\.)?/i, "")) ?? [, link, ""];
   let end = rest.replace(/\/$/, "");
   if (end.length > MOST_SHOWN) end = end.slice(-MOST_SHOWN);

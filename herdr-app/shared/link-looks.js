@@ -19,7 +19,7 @@ const MOST = 500,
 const keyOf = (link) => link.replace(/#.*$/, "");
 
 const may = new Map(); // A page asks about every link it draws, each time.
-export function canLookUp(link) {
+function canLookUp(link) {
   if (!may.has(link)) {
     if (may.size >= MOST) may.clear();
     const kind = githubOf(link)?.kind;

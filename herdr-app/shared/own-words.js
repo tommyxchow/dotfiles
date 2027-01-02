@@ -66,7 +66,7 @@ export function joins({ was, input: stand }, kept, { box, had, tried }) {
   Object.assign(was, { words, began: words, tried: hasOwn && words !== stood ? tried : null });
 }
 // With the caret at the end, to go on there: where it was means nothing in other words.
-export function setsAll(input, words) {
+function setsAll(input, words) {
   setWords(input, words);
   input.set_selected_range({ start: words.length, end: words.length });
 }

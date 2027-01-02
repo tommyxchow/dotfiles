@@ -15,7 +15,7 @@ const SAVES = 1000; // The newest saves looked through: weeks of them, and git l
 const SAVED = /(?:added|changed|deleted)(?: by |, saved when )(.+?)(?: finished a turn)?\t.*\((Claude Code|OpenCode)\b/;
 
 // Each session's name in lowercase -> its harness, the newest first, so an old one of the same name loses.
-export function harnessesIn(log) {
+function harnessesIn(log) {
   const found = new Map();
   for (const line of log.split("\n")) {
     const [, name, harness] = SAVED.exec(line) ?? [];

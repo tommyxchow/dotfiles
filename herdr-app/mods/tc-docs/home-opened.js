@@ -29,7 +29,7 @@ const JOB = {
   skipped: [null, "skipped"],
 };
 const RANK = ["failed", "stopped", "running", "waiting", "passed", "skipped"];
-export function jobSays({ state, from, to }, now) {
+function jobSays({ state, from, to }, now) {
   const [, word] = JOB[state];
   if (state === "running") return `${took(now - from)} so far`;
   return ["passed", "failed"].includes(state) && from && to ? `${word} in ${took(to - from)}` : word;

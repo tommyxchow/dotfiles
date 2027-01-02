@@ -21,7 +21,7 @@ const when = (text) => {
   return at > 0 ? at : null;
 }; // GitHub writes the year 1 for "not yet".
 // The part that tells a workflow's jobs apart: "macos-latest" of "test (macos-latest)" and "test (windows-latest)".
-export function jobNames(names) {
+function jobNames(names) {
   const parts = names.map((name) => /^(.+) \((.+)\)$/.exec(name));
   return names.length > 1 && parts.every((part) => part && part[1] === parts[0][1])
     ? parts.map((part) => part[2])

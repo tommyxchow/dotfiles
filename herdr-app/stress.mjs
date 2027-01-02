@@ -1757,7 +1757,7 @@ const ROUNDS = 12,
 // How much the least may be up from the one few to the other. A run with nothing wrong was up by 0, 0, 3, 8 and 0 (12/31).
 // The engine counts in steps of 4 MB. Our panels ask for a fresh one once 40 MB doesn't fit (shared/fresh-engine.js), which a busy moment
 // reaches at about 140, so a leak of 2 MB a minute already cuts the run short. With more than one step here it would hardly be named.
-export const MAY_GROW = {
+const MAY_GROW = {
   engine: { most: 4, says: "MB the panels hold" },
   waits: { most: 5, says: "things the panels wait for" },
   memory: { most: 25, says: "MB of the window with its Herdr" },
