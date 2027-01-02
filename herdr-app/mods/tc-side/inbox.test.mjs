@@ -343,3 +343,16 @@ test("a saved question from another turn doesn't stop a new helper", async () =>
     [["t2", null]],
   );
 });
+
+test("the same board is read only once, and a doc taken off one answer is still on the next", async () => {
+  const { inbox } = await open(),
+    board = "## Needs you\n- **9.** note (t2cv): which look? a) one b) two\n",
+    [first] = inbox.asksOn(board),
+    { parsed } = inbox;
+  const doc = first.doc ?? null;
+  first.doc = "taken";
+  const [next] = inbox.asksOn(board);
+  assert.equal(inbox.parsed, parsed, "24ms of a full one, twice each half minute");
+  assert.equal(next.doc ?? null, doc);
+  assert.equal(inbox.asksOn(`${board}- **10.** other (t2cw): which size?\n`).length, 2, "a changed one is read again");
+});

@@ -722,11 +722,17 @@ export class Inbox {
     );
   }
 
+  // What the board asks, read again only when a letter of it changed: 24ms of a full one, twice at every half minute (2027-01-01).
+  // Each gets copies, since a load takes off a doc the Docs page doesn't have.
+  asksOn(board) {
+    if (this.parsed?.board !== board) this.parsed = { board, questions: questionsOn(board, userHome()) };
+    return this.parsed.questions.map((q) => ({ ...q }));
+  }
   lacksAny(board) {
     if (board === undefined || !this.questions.length) return false;
     // Not by its doc, which is taken off one the Docs page doesn't have.
     const line = (q) => boardKeyOf({ ...q, doc: null }),
-      has = new Set(questionsOn(board, userHome()).map(line));
+      has = new Set(this.asksOn(board).map(line));
     return this.questions.some((q) => !has.has(line(q)));
   }
   async load(cx) {
@@ -767,7 +773,7 @@ export class Inbox {
       this.turned();
       return cx.notify();
     }
-    const questions = questionsOn(board, userHome());
+    const questions = this.asksOn(board);
     const tools = await readTextFile(`${hqDir()}/tool-health.json`)
       .then((s) => {
         const health = s && JSON.parse(s);
