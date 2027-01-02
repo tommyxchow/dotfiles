@@ -5053,8 +5053,10 @@ for (const [
       { bigPicture } = await loadMod("../shared/ask-picture.js"),
       sent = [],
       lands = async () => {
+        await until(() => tried); // It looks on the real disk first.
         for (let i = 0; i < 30; i++) await settle();
       };
+    let tried = false;
     Object.assign(host.state, {
       terminals: [
         { address: "t7", name: "nav", state: "live", labels: {}, report: { app: "claude-code" }, cwd: "/work" },
@@ -5062,6 +5064,7 @@ for (const [
       hc: async (args) => {
         const words = args.join(" ");
         if (!/This gap/.test(words)) return { code: 0, stdout: "", stderr: "" };
+        tried = true;
         if (fails) return { code: 1, stdout: "", stderr: "it's gone" };
         sent.push(words);
         return { code: 0, stdout: "", stderr: "" };
