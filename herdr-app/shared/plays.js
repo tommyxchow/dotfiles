@@ -188,7 +188,8 @@ export function changing(t, id, pose, draw, { cell = 1, live = null, other = nul
 // Puts `rowAnimal` on its row's line by what's drawn as it stands, or as it faces or watches you, and not by each step of a move, or it would walk on
 // the spot. A wide one, like a horse, keeps its tail's last pixel past the line, or its nose would be at the name: `CLEAR` px stay free before that.
 const CLEAR = 4,
-  OWN_LINE = new Set(["sits", "rests", "stuck", "faces"]);
+  // Asleep it lies there, which is wider than it stands.
+  OWN_LINE = { sits: "sits", rests: "rests", stuck: "stuck", faces: "faces", nap: "naps" };
 export function rowFirst(program, agent) {
   const { animal = null } = program;
   if (!isDrawn(animal) || animal === HQ_ANIMAL) return markFirst(program);
@@ -197,7 +198,7 @@ export function rowFirst(program, agent) {
 }
 function inFrom(animal, agent) {
   const pose = poseOf(agent);
-  const drawn = `animal-${animal}-${OWN_LINE.has(pose) ? pose : "stands"}.svg`,
+  const drawn = `animal-${animal}-${OWN_LINE[pose] ?? "stands"}.svg`,
     by = Math.min(-blankLeft(drawn), Math.max(0, ICON_GAP - CLEAR + blankRight(drawn)));
   // At work a penguin has its wings out, which are 2 wider than it stands.
   return pose === "works" ? Math.max(-1, by) : by;

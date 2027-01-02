@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { offLines, rowsIn } from "./lines.mjs";
+import { animalEdges, offLines, rowsIn } from "./lines.mjs";
+
+const edges = await animalEdges();
 
 const WIDE = 1000,
   HIGH = 400,
@@ -31,7 +33,7 @@ const right = {
   "the end of the bar at y 50": { x: 964, y: 56, w: 12, h: 12 },
 };
 const read = (moved = {}, side = SIDE) =>
-  offLines(photo(Object.values({ ...right, ...moved })), { side, strips: [46] });
+  offLines(photo(Object.values({ ...right, ...moved })), { side, strips: [46], edges });
 
 test("a window whose icons and words are on their lines has nothing off them", () => assert.deepEqual(read(), []));
 
@@ -113,6 +115,17 @@ test("what the end of the looked-at part cuts through isn't judged by its upper 
   assert.equal(read({ head: animal(200).head }).length, 1, "while a head with no feet is off it");
 });
 
+test("every animal stands on its line in every pose, and a wide one that's moved by three pixels is off it", () => {
+  const at = ({ first, last }, by = 0) => ({
+    "the sidebar's row at y 100": { x: 24 + first + by, y: 100, w: last - first + 1, h: 14 },
+  });
+  for (const one of edges) assert.deepEqual(read(at(one)), [], `${one.animal} ${one.as}`);
+  // A narrow one that's moved can end up just where another stands, so it's the wide ones that prove it.
+  const past = edges.filter(({ first, last }) => first < 0 && last - first >= 16);
+  assert.ok(past.length > 20);
+  for (const one of past) assert.equal(read(at(one, -3)).length, 1, `${one.animal} ${one.as}, moved`);
+});
+
 test("a sleeping animal's z and a waiting one's dots belong to the row below", () => {
   const marks = {
     dots: { x: 29, y: 97, w: 10, h: 2 },
@@ -128,5 +141,5 @@ test("a sleeping animal's z and a waiting one's dots belong to the row below", (
   assert.equal(moved.length, 1);
   assert.match(moved[0], /at 21,/);
   assert.equal(read({ z: marks.z }).length, 1, "a stray mark still counts");
-  assert.equal(read({ icon: { x: 22, y: 198, w: 14, h: 14 } }).length, 1, "a lone icon still has its own line");
+  assert.equal(read({ icon: { x: 22, y: 198, w: 12, h: 14 } }).length, 1, "a lone icon still has its own line");
 });

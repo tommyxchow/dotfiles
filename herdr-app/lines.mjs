@@ -11,8 +11,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inkOf } from "./icons.mjs";
 import { decodePng } from "./settle.mjs";
 import { DEFAULT_SIDEBAR_WIDTH as OPEN, FRAME, LINE, PANE_STRIP, TOP_ROW, WORDS, railFor } from "./shared/folded.js";
+import { loadMod, style } from "./test/fake-host.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,17 +55,54 @@ export function rowsIn(photo, [left, right], [top, bottom], { ground = left, lea
 }
 
 // A drawing's or a letter's first px is often half lit, and some letters begin a little in, so what's on a line may start up to that far past it.
-// An animal's tail may reach a pixel past the line (`rowFirst` in shared/plays.js), and its rim one more.
 const SLIGHT = 1,
   LETTER = 3,
-  TAIL = 1,
-  RIM = 1;
+  RIM = 1; // Around an animal on light.
 const on = (at, line, slack, past = 0) => at >= line - past && at <= line + slack;
 const ends = (at, line) => Math.abs(at - line) <= SLIGHT;
 
-// What's off its line in one photo, as words. `side` is how wide the sidebar is, `strips` where each bar under the tabs starts, from the top,
+// Where a row's animal starts and ends from the line, each in each of its poses, by the row's own rule and its drawing. Which one a run gets is by chance,
+// and a wide one's tail is past the line, so the photos can't say by themselves whether it stands right: until 2027-01-02 a run failed or passed by who came.
+export async function animalEdges() {
+  const [{ rowFirst }, { poseOf }, { liveAs }, { ANIMALS }, { div }] = await Promise.all([
+      ...["plays", "figure", "animal-loop", "animals"].map((name) => loadMod(`../shared/${name}.js`)),
+      import("gpui-kit"),
+    ]),
+    { POSES } = await loadMod("../shared/animals.js"),
+    now = Date.now(),
+    edges = [];
+  for (const animal of Object.keys(ANIMALS))
+    for (const [state, sleeps] of [
+      ["idle", true],
+      ["idle", false],
+      ["working", false],
+      ["waiting", false],
+      ["blocked", false],
+      ["wrong", false],
+      ["shipped", false],
+    ]) {
+      const agent = { state, sleeps, since: now },
+        pose = poseOf(agent),
+        by = style(rowFirst({ animal }, agent)(div()), "left"),
+        as = liveAs(animal, pose) ?? pose,
+        svg = readFileSync(join(here, `mods/tc-docs/animal-${animal}-${POSES[as] ?? as}.svg`), "utf8"),
+        wide = Number(svg.match(/viewBox="\S+ \S+ (\S+)/)[1]) / 2,
+        [left, right] = inkOf(svg).map((part) => part * wide);
+      edges.push({ animal, as, first: left - GRID + by, last: wide - right - GRID + by - 1 });
+    }
+  return edges;
+}
+const GRID = 3; // How far its drawing starts before its place, as in icons.mjs.
+// What moves of one at work (animal-loop.js) can reach further right than its drawing, or leave out its last pixel.
+const MOVES = 3;
+const isAnimal = (edges, [first, last], rim) =>
+  edges.some(
+    (one) => first <= one.first && first >= one.first - rim && last >= one.last - SLIGHT && last <= one.last + MOVES,
+  );
+
+// What's off its line in one photo, as words. `edges` is what `animalEdges` says. `side` is how wide the sidebar is, `strips` where each bar under the tabs starts, from the top,
 // and `animal` whether the first tab is a pinned one with its animal.
-export function offLines(photo, { side, strips = [], terminals = [], light = false, animal = false }) {
+export function offLines(photo, { side, strips = [], terminals = [], light = false, animal = false, edges = [] }) {
   const off = [],
     { width } = photo,
     say = (what, at, line) => off.push(`${what} is at ${at}, and its line at ${line}`);
@@ -106,12 +145,10 @@ export function offLines(photo, { side, strips = [], terminals = [], light = fal
         next.y[0] = y[0];
         continue;
       }
-      // A wide animal fills more than the 14px icon slot in either theme. Don't give a shifted ordinary icon that room.
-      const wide =
-          x[0] === icons - TAIL - RIM &&
-          rowsIn(photo, [FRAME + 2, words - 3], [y[0], y[1] + 1]).some(({ x }) => x[1] >= icons + 14),
-        past = TAIL + (light || wide ? RIM : 0);
-      if (!on(x[0], icons, SLIGHT + 1, past) && !on(x[0], words, LETTER, light ? RIM : 0))
+      if (on(x[0], icons, SLIGHT + 1, light ? RIM : 0) || on(x[0], words, LETTER, light ? RIM : 0)) continue;
+      const its = rowsIn(photo, [FRAME + 2, words - 3], [y[0], y[1] + 1]).map(({ x }) => x),
+        ends = [Math.min(...its.map(([first]) => first)), Math.max(...its.map(([, last]) => last))];
+      if (!isAnimal(edges, [ends[0] - icons, ends[1] - icons], light ? RIM : 0))
         say(`the sidebar's row at y ${y[0]} to ${y[1]}`, x[0], `${icons} or ${words}`);
     }
     // At the right a row may end in a mark, which has the middle of an icon's place.
@@ -164,7 +201,8 @@ const SCENES = {
   one: { goes: ["do space.select --index 2"], bars: () => [], terminals: () => [UNDER + 4] },
 };
 
-function main([keep]) {
+async function main([keep]) {
+  const edges = await animalEdges();
   const folder = keep ? resolve(keep) : tempFolder("lines-");
   mkdirSync(folder, { recursive: true });
   const looks = [],
@@ -196,6 +234,7 @@ function main([keep]) {
             file,
             side,
             animal,
+            edges,
             light: theme === "light",
             strips: bars(height),
             terminals: terminals?.(height),
@@ -220,4 +259,4 @@ function main([keep]) {
   return wrong ? 1 : 0;
 }
 
-if (process.argv[1] && basename(process.argv[1]) === "lines.mjs") process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && basename(process.argv[1]) === "lines.mjs") process.exitCode = await main(process.argv.slice(2));

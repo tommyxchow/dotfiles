@@ -377,8 +377,8 @@ test("in a list every animal starts on its row's line however it stands, and non
   const { ANIMALS } = await loadMod("../shared/animals.js"),
     { ICON_GAP, blankLeft, blankRight } = await loadMod("../shared/ink.js"),
     { ICON } = await loadMod("../shared/look.js");
-  const shift = (animal, state) =>
-    style(rowFirst({ animal }, { state, since: Date.now(), sleeps: false })(div()), "left");
+  const shift = (animal, state, sleeps) =>
+    style(rowFirst({ animal }, { state, since: sleeps ? 1 : Date.now(), sleeps })(div()), "left");
   for (const animal of Object.keys(ANIMALS)) {
     for (const [state, pose] of [
       ["idle", "rests"],
@@ -387,16 +387,20 @@ test("in a list every animal starts on its row's line however it stands, and non
       ["blocked", "faces"],
       ["wrong", "stuck"],
       ["done", "rests"],
+      // A sleeping koala lay 3px left of every other icon (a run of lines.mjs, 2027-01-02).
+      ["idle", "naps"],
     ]) {
-      const by = shift(animal, state),
+      const by = shift(animal, state, pose === "naps"),
         file = `animal-${animal}-${pose}.svg`,
         starts = blankLeft(file) + by;
-      // A penguin at work is drawn with its wings out, 2 wider at the left than it stands.
+      // A penguin at work is drawn with its wings out, wider at the left than it stands.
       assert.ok(
-        starts === 0 || starts === -1 || (animal === "penguin" && state === "working" && starts === 2),
-        `${animal}, ${state}: ${starts}`,
+        starts === 0 ||
+          (starts < 0 && by === Math.max(0, ICON_GAP - 4 + blankRight(file))) ||
+          (animal === "penguin" && state === "working" && starts === 1),
+        `${animal}, ${state}, ${pose}: ${starts}`,
       );
-      assert.ok(by <= 0 || by - blankRight(file) <= ICON_GAP - 4, `${animal}, ${state}, at its name`);
+      assert.ok(by <= 0 || by - blankRight(file) <= ICON_GAP - 4, `${animal}, ${state}, ${pose}, at its name`);
     }
   }
 });

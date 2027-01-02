@@ -375,7 +375,7 @@ export const files = () =>
     .sort();
 
 // Every drawing that stands beside words, with where its ink is, as shared/ink.js has it. Not the steps between two of them, which only show as one turns.
-const BESIDE_WORDS = /^(animal-\w+-(14|stands|sits|rests|stuck|faces)|(claude|opencode)-14)$/,
+const BESIDE_WORDS = /^(animal-\w+-(14|stands|sits|rests|stuck|faces|naps)|(claude|opencode)-14)$/,
   BETWEEN = /^(chevron-turn|chevrons-flip|folder-tip)-/;
 export const inkTable = () =>
   Object.fromEntries(
@@ -387,8 +387,8 @@ export const inkTable = () =>
         const svg = readFileSync(path.join(MODS, file), "utf8"),
           across = Number(svg.match(/viewBox="\S+ \S+ (\S+)/)[1]),
           // An animal is drawn on 14 pixels with one more around them for its edge (animals.js), and a list that moves has its large drawing at
-          // half its size, from 2 before its place (`HALF` in plays.js).
-          [wide, before] = !name.startsWith("animal-") ? [14, 0] : name.endsWith("-14") ? [16, 1] : [across / 2, 2],
+          // half its size, with its grid 2 before its place (`cornerOf` in animals.js) and that edge one more.
+          [wide, before] = !name.startsWith("animal-") ? [14, 0] : name.endsWith("-14") ? [16, 1] : [across / 2, 3],
           [left, right] = inkOf(svg).map((part) => part * wide);
         return [name, [left - before, right - (wide - 14 - before)].map((part) => Math.round(part * 10) / 10 || 0)];
       }),

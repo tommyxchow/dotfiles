@@ -161,7 +161,7 @@ export const smallAnimal = (name, size, as = "14") => {
 };
 const SMALL = 14;
 // How it's drawn for what a figure does (figure.js).
-const POSES = { nap: "naps", peek: "peeks", cheer: "faces" };
+export const POSES = { nap: "naps", peek: "peeks", cheer: "faces" };
 const drawnAs = (name, pose) => (pose === "works" ? stillOf(name) : (POSES[pose] ?? pose));
 
 // Where the sign of one that needs you, or whose work went wrong, goes, in px of its square: as far from each of them.
