@@ -1,0 +1,16 @@
+# Directions and designs
+
+Read this before drawing options for me to pick from, making a mockup, or building from a design you were given. `ui.md` has the core, with the Mobbin search that comes before any drawing, and `pictures.md` how to show them.
+
+## Directions to pick from
+
+- **A new screen or a new look with no design to follow gets a few directions that truly differ, to pick from.** In my own repos put your pick live at once, with the others drawn beside it. I pick first in any other repo, when a redo is slow or when I lose something I use. Each uses only data and controls the app has or the task adds. They differ in something bigger than color, like layout or mood, and give one that lives on light or material a small live sample too. Keep a numbered question with the picture so I can switch, marked `(live now)` once it's live. Here, and whenever I pick between looks, at least one rethinks the part instead of rearranging it, with an idea other apps don't have, and one stays calm and plain. The bold one reads at a glance, fits its neighbors and the project's colors, is cheap to run, and is your pick when it's truly better; say so when it costs more code. Put your pick first. One size, one theme, no critic. Skip this when a spec, a sibling screen, or the design system settles the look.
+- **Sketch an idea, then show its look live.** When what's open is an idea or a layout, put all versions side by side on one plain HTML page first, with real words and the app's own font and colors, and show a picture of it. Skip that when the choice is about color, spacing or motion, or in a web app whose own parts are as quick, and build it in the app. A sketch is called a sketch, and is never the spec.
+- **A drawing settles the layout, and only the real screen settles the feel.** When options you can't rank yourself differ in how they press, move, scroll, or read, build them into the screen behind a switch, on a web page the one in `~/.claude/plugins/marketplaces/interfaces/skills/variant/picker.md`. It starts on your pick, and the others come out once I pick, or before other people get it. A new look for many screens goes on one first, then on the rest once I've used it there, or you have while I'm away.
+- **When the question is how much, let me tune it by hand.** When I send back a width, shade, size, or speed without a value, add a temporary control for it, like a slider. It starts at your best guess and comes out once I stop.
+
+## Building from a design
+
+- A mockup or design I hand over is the spec unless I call it inspiration: match its layout, content, and look, and let the craft skills fill in what a picture can't show, like hover and press states, the motion `ui-motion.md` asks for, empty states, and other sizes. An improvement to the design itself comes to me as a pick beside it, never mixed in.
+- When a prototype is the spec, an explicit line in the ticket wins, then the rendered prototype for layout, content, and control order, then the nearest existing page. Interaction patterns like popup placement follow `ui-controls.md`, not the prototype.
+- A question about how a screen looked or should look starts from the before screenshot or recording when one exists, then the code.
