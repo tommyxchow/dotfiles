@@ -95,7 +95,7 @@ const SIDE = 10,
 const FEW = 3,
   NAMED = TILED + PIN_TILE + BESIDE_NAME; // Where a name starts.
 /** @type {Transition} */
-const FILL_GOES = { duration: 200, easing: "ease-out" };
+const FILL_GOES = { duration: 320, easing: "ease-out" };
 // Where a dot on a tile has its middle, in a tab that's `tall`.
 /** @returns {[number, number]} */
 const tileCorner = (tall = ROW) => [TILED + PIN_TILE - 1, tall / 2 - NEW];

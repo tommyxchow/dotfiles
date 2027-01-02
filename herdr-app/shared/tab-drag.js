@@ -74,7 +74,7 @@ const left = (ms, { response }) => {
   const way = (2 * Math.PI * ms) / response;
   return (1 + way) * Math.exp(-way);
 };
-// As one closes under the pointer, the × of the next is there before a second press can be.
+// What closes goes quicker than what opens, and the × of the next is under the pointer before a second press can be.
 const CLOSES = { ...OPENS, response: 150 };
 // More tabs than this that come or go at once are another row, and all are at their place at once.
 const FEW = 2;
@@ -408,7 +408,7 @@ export class TabDrag {
       ),
       resized = ids.some((id) => Math.abs(from.get(id) - this.widths.get(id)) > 1),
       after = isHome || !this.strip.fits ? 0 : total(had.size ? [...had.keys()] : ids, had) - total(ids, from);
-    const spring = this.strip.over && ids.length < had.size ? CLOSES : OPENS;
+    const spring = ids.length < had.size ? CLOSES : OPENS;
     const slides = (this.slides =
       (by.size || crossed || resized) && !isStill()
         ? {
