@@ -83,6 +83,16 @@ test("each block is on a wheel there is", () => {
   }
 });
 
+// A step of dragging the window lays out every one: on 2027-01-02, with 326 of them, that took 6 of its 21ms on Home and 3 of 16 beside a terminal.
+test("no night of it has more blocks than the 360 it was measured with", () => {
+  for (const noon of [at(2027, 0, 1, 12), at(2027, 1, 6, 12), at(2027, 6, 4, 12)])
+    for (let nth = 0; nth < 97; nth++)
+      for (const isNewYear of [false, true]) {
+        const many = fireworks({ colors: landOn(noon).fireworks, nth, isNewYear }).length;
+        assert.ok(many <= 360, `${many} at ${nth}`);
+      }
+});
+
 test("drawn all at once, each block is where it would be by itself, as large, as fast and in its color", () => {
   const blocks = hills(at(2026, 11, 31, 22)).map((one) => ({ ...one, ...FIRE, file: `turns-${one.wheel}.svg` })),
     isBlock = (n) => style(n, "overflow_hidden") !== undefined,
