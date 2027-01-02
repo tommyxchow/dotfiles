@@ -58,6 +58,10 @@ The script engine all panels share, and how a panel's next copy takes over from 
 
 ## An install
 
+  - **Home and the page buttons in the sidebar are separate copies of Docs.** At startup or after an engine restart the first
+    copy can fail while the second loads. For Herdr's promise deadlock, `tc-side/docs-start.js` retries on save up to three
+    times per engine. A working Home no longer hides a missing sidebar. Herdr also reloads working copies on save, so where
+    a page has started, wait for a quiet window, room in memory and confirmation that drafts reached disk before retrying.
   - **Each panel goes in as one file**, which `herdr-app/bundle-mods.mjs` makes of it at an install with the Bun that `.bun-version` pins, and
     without one it goes in as the files it is. Herdr reads, hashes and looks up a file again at every line that imports it, while the
     window waits, and a panel has 400 to 1,500 of those: the first press on Changes took 1.1 to 1.8 seconds and now takes 0.09 (12/25).

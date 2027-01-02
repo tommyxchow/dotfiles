@@ -968,7 +968,9 @@ export default class Docs extends View {
     this.inSidebar = SIDEBAR_PARTS.includes(props()?.part);
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
-      globalThis.tcDocsStarted = true; // The sidebar must never retry a load once any copy started in this engine.
+      globalThis.tcDocsStarted = true;
+      // Home can start even when the separate copy above the folded sidebar failed to load.
+      globalThis.tcDocsSidebarStarted = this.inSidebar || globalThis.tcDocsSidebarStarted === true;
       if (!this.inSidebar) {
         void clearOldSends(cx);
         bindCopy(cx);

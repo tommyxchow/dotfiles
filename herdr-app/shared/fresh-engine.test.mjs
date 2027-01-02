@@ -4,7 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { tendEngine, ranOut, restartWindow } = await loadMod("../shared/fresh-engine.js");
+const { tendEngine, ranOut, restartWindow, retryDocs } = await loadMod("../shared/fresh-engine.js");
 const { write } = await loadMod("../shared/one-read.js");
 const { joinBoxes } = await loadMod("../shared/one-box.js");
 const { KeepTyping } = await loadMod("../shared/keep-typing.js");
@@ -464,6 +464,84 @@ test("the installer has room at 150 MB and only an emergency overrides the ten-m
   assert.equal(globalThis.tcEngine.held.length, 0, "there is no room for an extra buffer");
   assert.equal(globalThis.tcEngine.ownAt, state.starts[0], "the departing engine can still identify the handoff");
 });
+
+test("retrying the sidebar reloads Home too, so wait for input, sends and a confirmed save", async (t) => {
+  const state = windowWith(t, 130);
+  globalThis.tcClearing = { left: 122 };
+  host.state.window.active = true;
+  let saved = true,
+    idle = 0,
+    attempts = 0;
+  state.exec = async (program) => {
+    if (program === "node") return { code: 0, stdout: saved ? "saved" : "" };
+    if (program === "herdr-app") return quiet(program);
+    return { code: 0, stdout: String(idle) };
+  };
+  const check = () => retryDocs(cx, () => attempts++);
+  await check();
+  idle = 60;
+  saved = false;
+  await check();
+  saved = true;
+  state.free = 90;
+  await check();
+  state.free = 130;
+  globalThis.tcClearing.left = 150;
+  await check();
+  globalThis.tcClearing.left = 122;
+  host.state.shared["tc.changes.sending"] = { folder: Date.now() };
+  await check();
+  delete host.state.shared["tc.changes.sending"];
+  await retryDocs({ ...cx, sleep: async () => write("tc.docs.answers", { draft: "one more key" }) }, () => attempts++);
+  assert.equal(attempts, 0);
+  await check();
+  assert.equal(attempts, 1);
+  assert.deepEqual(state.starts, []);
+});
+
+for (const [reason, interrupt] of Object.entries({
+  "a send begins": () => (host.state.shared["tc.changes.sending"] = { folder: Date.now() }),
+  "the pointer moves": () => (globalThis.window = { mouse_position: () => ({ x: 1, y: 2 }) }),
+  "focus changes": () => (host.state.window.active = true),
+  "another check takes over": (engine) => (engine.busy = Date.now() + 1),
+  "the window starts over": (engine) => (engine.restarting = true),
+  "the engine hands off": (engine) => (engine.ownAt = Date.now()),
+  "memory runs out": () => ranOut(),
+  "clearing fails": () => (globalThis.tcClearing.over = true),
+}))
+  test(`no sidebar reload when ${reason} during the disk check`, async (t) => {
+    windowWith(t, 130);
+    globalThis.tcClearing = { left: 122 };
+    t.after(() => delete globalThis.window);
+    let attempts = 0,
+      checked = false;
+    await retryDocs(
+      {
+        ...cx,
+        sleep: async () => {
+          checked = true;
+          interrupt(globalThis.tcEngine);
+        },
+      },
+      () => attempts++,
+    );
+    assert.ok(checked);
+    assert.equal(attempts, 0);
+  });
+
+for (const [reason, block] of Object.entries({
+  "a disk check in progress": (engine) => (engine.busy = Date.now()),
+  "an older engine": (engine) => delete engine.sound,
+  "an active Mac window": () => Object.assign(host.state.window, { platform: "macos", active: true }),
+}))
+  test(`no sidebar reload or disk check with ${reason}`, async (t) => {
+    windowWith(t, 130);
+    globalThis.tcClearing = { left: 122 };
+    block(globalThis.tcEngine);
+    let attempts = 0;
+    await retryDocs({ ...cx, sleep: async () => assert.fail("started a disk check") }, () => attempts++);
+    assert.equal(attempts, 0);
+  });
 
 test("a swap that never arrives keeps reporting before the installer gives up", async (t) => {
   const { disk, starts } = windowWith(t),

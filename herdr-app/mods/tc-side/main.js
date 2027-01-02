@@ -363,7 +363,7 @@ export default class SheetSide extends View {
       this.usage = new Usage(cx, persist);
       this.spent = new Spent(cx, persist);
       if (persist) {
-        cx.timer.after(0, () => tendDocs()); // As soon as the window can answer status.
+        cx.timer.after(0, (cx) => tendDocs(Date.now(), cx)); // As soon as the window can answer status.
         cx.timer.every(CLEAR_MS, () => clearBetween());
         cx.timer.every(BEAT_MS, () => beat());
         cx.timer.every(ERRORS_MS, (cx) => {
@@ -371,7 +371,7 @@ export default class SheetSide extends View {
           saveDraws();
           tendEngine(cx);
           tendPieces(cx);
-          tendDocs();
+          tendDocs(Date.now(), cx);
         });
       }
     }

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
+import { context, sidebarAt } from "../../test/panel.fixture.mjs";
 
 const { tendDocs } = await loadMod("tc-side/docs-start.js");
 const problem = "mod tc-docs: Error blocking on a promise resulted in a dead lock";
@@ -13,6 +14,7 @@ function start(errors = [problem]) {
   globalThis.tcPieces = { of: { "tc-docs": { names: ["reader", "page"] } }, made: new Map() };
   globalThis.tcCarriesOn = new Map([["docs", {}]]); // The store can load before the engine stops the entry.
   globalThis.tcDocsStarted = false;
+  delete globalThis.tcDocsSidebarStarted;
   Object.assign(globalThis.tcErrors, { by: new Map(), saving: null });
   host.reset({
     exec: async (command, args) => {
@@ -28,6 +30,116 @@ function start(errors = [problem]) {
   });
   return { files, saves, checks };
 }
+
+function missingButtons() {
+  const state = start();
+  const cx = context();
+  cx.spawn = () => {};
+  host.state.layout = sidebarAt(48);
+  host.state.window.active = false;
+  globalThis.tcDocsStarted = true;
+  globalThis.tcDocsSidebarStarted = false;
+  Object.assign(state, { cx, saved: true, errors: [problem], statuses: 0 });
+  host.state.exec = async (command) => {
+    if (command === "node") return { code: 0, stdout: state.saved ? "saved" : "" };
+    state.statuses++;
+    if (state.failed) return { code: 1, stdout: "" };
+    return { code: 0, stdout: JSON.stringify({ errors: state.errors, overlays: [] }) };
+  };
+  return state;
+}
+
+test("Home can draw after a restart while the folded sidebar says Docs did not load", async () => {
+  const state = missingButtons();
+  const { saves, cx } = state;
+  globalThis.tcDocsStarted = false;
+  delete globalThis.tcDocsSidebarStarted;
+  const { default: Docs } = await loadMod("tc-docs/main.js");
+  new Docs().init(null, cx);
+  const sidebar = host.state.layout.children[0];
+  sidebar.hidden = true;
+  await tendDocs(now, cx);
+  assert.deepEqual(saves, [], "a hidden sidebar need not have started");
+  sidebar.hidden = false;
+  state.saved = false;
+  await tendDocs(now, cx);
+  assert.deepEqual(saves, [], "a working page has to confirm its drafts first");
+  state.saved = true;
+  await tendDocs(now + 60_000, cx);
+  assert.deepEqual(saves, [1], "a working Home does not stand in for the missing sidebar");
+  host.state.props = { part: "sidebar" };
+  new Docs().init(null, cx);
+  await tendDocs(now + 120_000, cx);
+  assert.deepEqual(saves, [1], "both copies have now started, even if status still has the old error");
+});
+
+test("a refusal waits a minute before asking again, without spending a retry", async () => {
+  const state = missingButtons();
+  state.saved = false;
+  for (let ms = 0; ms < 40 * 60_000; ms += 2000) await tendDocs(now + ms, state.cx);
+  await tendDocs(now + 40 * 60_000 - 1, state.cx);
+  assert.equal(state.statuses, 40);
+  state.saved = true;
+  await tendDocs(now + 40 * 60_000, state.cx);
+  assert.deepEqual(state.saves, [1]);
+});
+
+test("three status failures separated by valid answers still allow a sidebar retry", async () => {
+  const state = missingButtons();
+  state.saved = false;
+  for (let i = 0; i < 6; i++) {
+    state.failed = i % 2 === 0;
+    state.saved = i === 5;
+    await tendDocs(now + i * 60_000, state.cx);
+  }
+  assert.deepEqual(state.saves, [1]);
+});
+
+test("Home can start before status reports the missing buttons, but a clean window stops asking", async () => {
+  const state = missingButtons();
+  state.errors = [];
+  await tendDocs(now, state.cx);
+  await tendDocs(now + 4000, state.cx);
+  state.errors.push(problem);
+  await tendDocs(now + 12000, state.cx);
+  assert.deepEqual(state.saves, [1]);
+  const clean = missingButtons();
+  clean.errors = [];
+  for (let i = 0; i < 20; i++) await tendDocs(now + i * 4000, clean.cx);
+  assert.equal(clean.statuses, 3);
+  assert.deepEqual(clean.saves, []);
+});
+
+test("buttons in the top row need no reload until the sidebar folds", async () => {
+  const state = missingButtons();
+  host.state.layout = sidebarAt(420, 1);
+  await tendDocs(now, state.cx);
+  assert.equal(state.statuses, 0);
+  host.state.layout = sidebarAt(48);
+  await tendDocs(now + 2000, state.cx);
+  assert.deepEqual(state.saves, [1]);
+});
+
+for (const [why, change] of Object.entries({
+  "hidden buttons": (sidebar) => (sidebar.children[0].hidden = true),
+  "no pages in the layout": (sidebar) => (sidebar.children = []),
+  "a page from before separate reporting": () => delete globalThis.tcDocsSidebarStarted,
+}))
+  test(`no sidebar check for ${why}`, async () => {
+    const state = missingButtons();
+    change(host.state.layout.children[0]);
+    await tendDocs(now, state.cx);
+    assert.equal(state.statuses, 0);
+    assert.deepEqual(state.saves, []);
+  });
+
+test("the sidebar starts while Home confirms its drafts", async () => {
+  const state = missingButtons();
+  state.cx.sleep = async () => (globalThis.tcDocsSidebarStarted = true);
+  await tendDocs(now, state.cx);
+  assert.equal(globalThis.tcDocsSidebarStarted, true);
+  assert.deepEqual(state.saves, []);
+});
 
 test("a missing Docs panel gets three logged attempts with increasing gaps, even with two sidebar copies", async () => {
   const { files, saves, checks } = start();
