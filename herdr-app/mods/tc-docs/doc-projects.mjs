@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { git, known, repoAt } from "./commits.mjs";
+import { checkouts, git, known } from "./commits.mjs";
 
 const slashed = (path) => path.replaceAll("\\", "/").replace(/\/+$/, "");
 const keyOf = (path, home) =>
@@ -35,14 +35,7 @@ const listed = (folder) => {
 // Each repo once, as { name, roots, folder, web }: the start of a path in it, its own and its worktrees', and "owner/repo" on GitHub.
 function reposIn(folders) {
   const repos = new Map();
-  for (const folder of folders) {
-    let found = null;
-    try {
-      found = repoAt(folder);
-    } catch {
-      /* One it can't read is left out. */
-    }
-    if (!found) continue;
+  for (const found of checkouts(folders)) {
     if (!repos.has(found.repo)) {
       const main = basename(found.repo) === ".git" ? dirname(found.repo) : found.repo.replace(/\.git$/, ""),
         web = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/im.exec(read(join(found.repo, "config")))?.[1];

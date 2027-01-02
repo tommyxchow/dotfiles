@@ -2,6 +2,7 @@
 //
 // Modified by tc from Herdr's shipped `changes` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
+// - Files and Changes use shared/repo-status.js for Git status, folder watches and when to refresh.
 // - One header row, the same in both panels: the session picker, the compare choices, the
 //   counts, the plan, View and the tab button. The picker's menu has "Follow the active pane" first and
 //   then every live agent whose folder is a git checkout, in the order they started, labelled by
@@ -422,6 +423,7 @@ import { copyButton } from "./shared/page.js";
 import { pathTip } from "./shared/tip-face.js";
 import { Tips, tipOn, tipRoom } from "./shared/tip.js";
 import { HeldList } from "./shared/held-list.js";
+import { refreshIfDue, repoStatus, watchRepo } from "./shared/repo-status.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
 import { BAR_ROOM, scrollBar, sideThumb } from "./shared/scroll-bar.js";
@@ -467,8 +469,6 @@ const rowCounts = ({ add, del }) => ({
 // Under this much room the file header's name cuts at the start, not the middle.
 const NAME_TIGHT = 100;
 
-// The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
 // Every shown copy gets each command, so one that opens something acts only on the first in a
 // second, which takes care of a double click too. The times are shared by every copy.
 const tabToggle = (globalThis[Symbol.for("tc-changes.tabToggle")] ??= {});
@@ -488,64 +488,6 @@ const FULL_AGAIN = 60_000;
 // How many files' diffs are kept until something changes, and the longest one worth keeping.
 const DIFFS_KEPT = 40,
   DIFF_KEPT_MOST = 1_000_000;
-
-async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
-  const repo = JSON.stringify([on, root]),
-    now = Date.now();
-  for (const [key, scan] of scans) {
-    if (scan.pollAt <= now || (!scan.pollAt && scan.task.is_done())) scans.delete(key);
-  }
-  while (current()) {
-    let scan = scans.get(repo);
-    const pending = scan && !scan.pollAt && !scan.task.is_done();
-    const reusable =
-      scan?.status?.code === 0 &&
-      Date.now() < scan.pollAt &&
-      (scan.started >= after || (!urgent && Date.now() < scan.watchAt));
-    if (!reusable && (!pending || (visiting && scan.started !== undefined && scan.started < after))) {
-      if (!allowInactive && window()?.active === false) return null;
-      const next = {};
-      next.task = cx.spawn(async (cx) => {
-        await cx.sleep(25); // Let both listeners for a watch batch join before starting Git.
-        if (!allowInactive && window()?.active === false) return;
-        next.started = Date.now();
-        try {
-          next.status = await exec(
-            "git",
-            [
-              "--no-optional-locks",
-              "-c",
-              "core.fsmonitor=false",
-              "status",
-              "--porcelain=v1",
-              "-z",
-              "--no-renames",
-              "--untracked-files=all",
-            ],
-            { cwd: root, on },
-          );
-        } catch (error) {
-          next.error = error;
-        } finally {
-          const finished = Date.now(),
-            duration = finished - next.started;
-          const delay = duration < 500 ? 0 : Math.min(60000, 5 * duration);
-          next.watchAt = finished + delay;
-          next.pollAt = finished + Math.max(10000, delay);
-          if (next.status?.code !== 0 && scans.get(repo) === next) scans.delete(repo);
-        }
-      });
-      scans.set(repo, next);
-      scan = next;
-    }
-    // Resume through our own host task, so another copy's close cannot cancel our follow-up work.
-    while (current() && !scan.pollAt && !scan.task.is_done()) await cx.sleep(50);
-    if (!current()) return null;
-    if (!scan.pollAt) continue; // The scanning copy closed or reloaded.
-    return scan;
-  }
-  return null;
-}
 
 // Herdr cuts a draw off after about this many milliseconds.
 const DRAW_MOST = 50;
@@ -3478,39 +3420,7 @@ export default class Changes extends View {
   }
 
   refreshIfDue(cx) {
-    const active = window()?.active !== false,
-      context = this.context;
-    const refocused = active && this.windowActive === false;
-    this.windowActive = active;
-    if (!context) return;
-    if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
-    if (!active || this.loading) return;
-    const now = Date.now(),
-      due = context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt;
-    // A session's commit would move the rows as you go to press one.
-    if (!this.still.waits(due) && due) this.refresh(cx);
-  }
-
-  watch(root, context, cx) {
-    if (context.on || context.watch?.root === root) return;
-    context.watch?.pending?.cancel();
-    const watch = { root };
-    context.watch = watch;
-    cx.spawn(async (cx) => {
-      try {
-        while (this.context === context && context.watch === watch) {
-          watch.pending = watchFolder(root, watch);
-          const paths = await watch.pending;
-          this.noteChanged(context, root, paths);
-          if (paths.length && context.watch === watch && this.current(context)) {
-            context.dirtyAt = Date.now() + 1;
-            this.refreshIfDue(cx);
-          }
-        }
-      } catch {
-        if (context.watch === watch) context.watch = null;
-      }
-    });
+    refreshIfDue(this, cx);
   }
 
   // Untracked files the folder watch saw change, by their path under `root`, so the next
@@ -3667,7 +3577,7 @@ export default class Changes extends View {
           git = (args) => exec("git", [...READ, ...args], { cwd: root, on }),
           fetching = (args) => exec("git", [...READ, ...args], { cwd: root, on, timeout: FETCH_MOST }),
           gh = (args) => exec("gh", args, { cwd: root, on, timeout: GH_MOST }).catch(() => ({ code: 1 }));
-        this.watch(root, context, cx);
+        watchRepo(this, root, context, cx);
         const dirtyFrom = context.dirtyAt; // What changes from here on may be missing from the branch and base.
         const asked = git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]).then(async (head) => {
           const [commit, branch] = head.stdout.trim().split(/\r?\n/),

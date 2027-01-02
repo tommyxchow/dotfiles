@@ -45,6 +45,18 @@ export function repoAt(folder) {
   }
 }
 
+// Docs needs every worktree path, while Home counts each repo only once.
+export function* checkouts(folders) {
+  for (const folder of folders) {
+    try {
+      const found = repoAt(folder);
+      if (found) yield found;
+    } catch {
+      // An unreadable checkout doesn't rule out the others.
+    }
+  }
+}
+
 // What each repo is called: its folder, with as many of those around it as tell it from another. A bare one's folder is itself.
 function namesOf(repos) {
   const paths = repos.map((repo) =>
@@ -141,15 +153,7 @@ export function known() {
 
 export async function commits(since, folders) {
   const repos = new Map();
-  for (const folder of folders) {
-    let found = null;
-    try {
-      found = repoAt(folder);
-    } catch {
-      /* One it can't read is left out. */
-    }
-    if (found && !repos.has(found.repo)) repos.set(found.repo, found);
-  }
+  for (const found of checkouts(folders)) if (!repos.has(found.repo)) repos.set(found.repo, found);
   const all = [...repos.values()],
     logs = await Promise.all(all.map((repo) => commitsOf(repo, since)));
   return { repos: all.length, days: await daysIn(logs, namesOf([...repos.keys()]), since, relatives(all)) };
