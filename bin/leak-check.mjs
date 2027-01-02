@@ -58,6 +58,9 @@ export const PUBLIC_HOSTS = [
   "reactbench.com",
   "sketchagent.dev",
   "threejseval.com",
+  "frontier-3d.com",
+  "philolabs.ai",
+  "unrealbench.dev",
   "vals.ai",
   // Game studios' public docs and talks, which the 3D guide's rules come from.
   "dev.epicgames.com",

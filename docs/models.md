@@ -29,7 +29,7 @@ Under eight jobs of a kind is too few to judge by. Say the count instead.
 
 ## 3. The benchmarks, by kind of work
 
-**Before a benchmark counts, check who runs it**, what they sell, whether every model got the same prompt, and how many votes or runs sit behind it. One that names nobody is out. Cursor belongs to SpaceX, which makes Grok, so its CodeBench never counts as independent for Grok. Greptile, Capy, CodeRabbit and Cursor sell tools in the field they test, and orchestrator-bench is one person's project from December 2026, so none of them settles a row alone.
+**Before a benchmark counts, check who runs it**, what they sell, whether every model got the same prompt, and how many votes or runs sit behind it. One that names nobody is out. Cursor belongs to SpaceX, which makes Grok, so its CodeBench never counts as independent for Grok. Greptile, Capy, CodeRabbit and Cursor sell tools in the field they test, and orchestrator-bench is one person's project from December 2026, so none of them settles a row alone. Neither does Frontier3D, by Million, which also makes React Bench: it names its people, and 60 vetted reviewers play every game blind from the same briefs, but it doesn't say which effort a model ran at or how many votes each one has.
 
 Always compare at the same effort, and with the cost of a task beside the score. A gap smaller than the page's own margin is a tie. A helper reads a page through a smaller model, so open the page yourself for any number that would change a row, and fetch it another way when only a title comes back. These were the pages worth reading on December 30, 2026. Swap one that stopped updating.
 
@@ -43,10 +43,11 @@ Always compare at the same effort, and with the cost of a task beside the score.
 
 ### 3D and games
 
-| Work | Boards | Ahead on December 31, 2026 |
+| Work | Boards | Ahead on January 1, 2027 |
 |---|---|---|
-| Games, web 3D and environments | [Three.js Eval](https://threejseval.com/ranking) and [Arena, 3D](https://arena.ai/leaderboard/code/3d) | Grok 5 at `max` is new on top of the first, with 2383 from only 83 battles. Opus 5.6 has 2284 and Astra 2250, both at `high`, and Opus costs twice as much. Astra by 21 on the second, both at `max`, for less. No clear leader |
-| Detailed modeling, like in Blender | [Intelligence, Blender](https://intelligence.ai/leaderboard/code/blender) | Astra, by 154 points over Opus. The row stays on Opus, my pick |
+| Games, web 3D and environments | [Three.js Eval](https://threejseval.com/ranking) and [Arena, 3D](https://arena.ai/leaderboard/code/3d) | Grok 5 at `max` leads the first with 2347, now ranked on 442 battles. Opus 5.6 has 2274 and Astra 2251, both at `high`, and Opus costs twice as much. Astra by 21 on the second, both at `max`, for less. Between those two, no clear leader |
+| Whole games | [Intelligence, Godot](https://intelligence.ai/leaderboard/code/godot-game-dev), the nearest to Unreal, and Frontier3D (`frontier-3d.com`) | Split. Astra by 166 on the first, where Opus's effort isn't named. Opus by 129 on the second, where the error ranges overlap, for $112 and 326 minutes a game against $13 and 40 |
+| Detailed modeling, like in Blender | [Intelligence, Blender](https://intelligence.ai/leaderboard/code/blender) | Astra, by 158 points over Opus. The row stays on Opus, my pick |
 | Cross-check, at `max` only | [Artificial Analysis, 3D](https://artificialanalysis.ai/evaluations/aa-3d) | Astra. Sonnet and Opus tie behind it |
 
 Read the effort, the cost and the number of votes beside each score. A lead inside the error range is a tie, and a new model with a few hundred votes can still move. The last column is what the weekly look back compares with, so rewrite it, with its date, whenever a leader changes.
@@ -57,12 +58,34 @@ The best model of each lab I'd use, beside Claude at the effort with about the s
 
 | Lab | Best now | Ahead at | Where Claude stays ahead | Checked |
 |---|---|---|---|---|
-| OpenAI | GPT-6.3 Astra | Blender: 1575 at `max`, Opus 1421 at an effort the board doesn't name ([Intelligence](https://intelligence.ai/leaderboard/code/blender)). Time on code: `medium` has 50.0 in 8.1 minutes, Sonnet `medium` 50.2 in 15.4 ([coding index](https://artificialanalysis.ai/agents/coding-agents)) | Code: Opus `low` has 57.5 for $1.56, Astra `max` 55.3 for $6.20 (coding index) | 2026-12-31 |
-| Grok (SpaceXSI) | Grok 5, in a closed beta and Grok's Ultra plan | Time: `medium` has 57 in 3.2 minutes, Opus `low` 59 in 4.4. Office work: 1726 and 1614 ([both](https://artificialanalysis.ai/models/comparisons/grok-5-vs-claude-opus-5-6)). Web 3D, on few votes: see above | Code a maintainer would accept: Opus `low` 54.3%, Grok `medium` 45.2% (same page) | 2026-12-31 |
-| Google | Gemini 4 Neon | Only CodeBench: 65.4% at `xhigh` for $10.67, Opus `max` 63.9% for $15.62 ([Cursor](https://cursor.com/evals)) | Cost and time: Opus `low` has 59 for $1.44 in 4.4 minutes, Neon `high` 57 for $4.36 in 14.8 ([general index](https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-claude-opus-5-6)) | 2026-12-31 |
-| Best open model | DeepSeek V4.1 Flash | Price, by a little: `max` has 49.0 for $0.43, Sonnet `low` 48.5 for $0.51 (coding index) | Time there: 12.9 minutes and 19.4. Web apps: Sonnet passes 27%, DeepSeek 4% ([Next.js](https://nextjs.org/evals)) | 2026-12-31 |
+| OpenAI | GPT-6.3 Astra | Blender: 1574 at `max`, Opus 1416 at an effort the board doesn't name ([Intelligence](https://intelligence.ai/leaderboard/code/blender)). Time on code: `medium` has 50.0 in 8.1 minutes, Sonnet `medium` 50.2 in 15.4 ([coding index](https://artificialanalysis.ai/agents/coding-agents)) | Code: Opus `low` has 57.5 for $1.56, Astra `max` 55.3 for $6.20 (coding index) | 2027-01-01 |
+| Grok (SpaceXSI) | Grok 5, in a closed beta and Grok's Ultra plan | Time: `medium` has 57 in 3.4 minutes, Opus `low` 59 in 4.4. Office work: 1726 and 1614 ([both](https://artificialanalysis.ai/models/comparisons/grok-5-vs-claude-opus-5-6)). Web 3D: see above | Code a maintainer would accept: Opus `low` 54.3%, Grok `medium` 45.2% (same page) | 2027-01-01 |
+| Google | Gemini 4 Neon | Only CodeBench: 65.4% at `xhigh` for $10.67, Opus `max` 63.9% for $15.62 ([Cursor](https://cursor.com/evals)) | Cost and time: Opus `low` has 59 for $1.44 in 4.4 minutes, Neon `high` 57 for $4.36 in 14.5 ([general index](https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-claude-opus-5-6)) | 2027-01-01 |
+| Best open model | DeepSeek V4.1 Flash | Price, by a little: `max` has 49.0 for $0.43, Sonnet `low` 48.5 for $0.51 (coding index) | Time there: 12.9 minutes and 19.4. Web apps: Sonnet passes 27%, DeepSeek 4% ([Next.js](https://nextjs.org/evals)) | 2027-01-01 |
 
 These are for knowing when to switch. A session still uses only what its own computer's `builders.md` names.
+
+### Three scores
+
+They say at a glance which model is best for my kinds of work, out of 100. They're for knowing, and never change a row by themselves.
+
+**Public tests:**
+
+| 2027-01-01 | Opus 5.6 | Grok 5 | Astra 6.3 |
+|---|---|---|---|
+| Everyday coding | 95 | 92 | 87 |
+| 3D and games | 79 | not scored | 89 |
+| Chat and learning | 100 | 81 | 65 |
+
+**Under five points apart is a tie**, since FrontierCode has only 132 tasks and luck alone can move a score that much. So Opus and Grok tie on coding. Scores compare only the models in the table: the best one on a part gets all its points, so they all move when a new model leads.
+
+- **Everyday coding**, all at `high`: 50 FrontierCode, would a maintainer accept the code; 20 Terminal-Bench, like scripts and this setup; 20 minutes and 10 dollars a task. All on Artificial Analysis, [Opus beside Grok](https://artificialanalysis.ai/models/comparisons/grok-5-vs-claude-opus-5-6) and [beside Astra](https://artificialanalysis.ai/models/comparisons/gpt-6-3-astra-vs-claude-opus-5-6). No web board has Grok 5 yet. When [Next.js](https://nextjs.org/evals) does, give it 20 of FrontierCode's 50. There Opus passes 42% and Astra 19%.
+- **3D and games**: 30 Frontier3D, 25 Godot, 15 Blender, and 10 each for Three.js Eval, Arena and Artificial Analysis, all linked under [3D and games](#3d-and-games). Opus and Astra run at the same effort only on the last three. The lead hangs on Godot: without it the two tie. Grok 5 is on one of the six boards. No Unreal test has these versions: Real Unreal Bench (`unrealbench.dev`) and UnrealBench (`philolabs.ai`) stop at older ones.
+- **Chat and learning**, all at `high`, on the same two pages as coding: 50 AA-Omniscience, which takes points off for made-up facts; 30 HLE-Diamond, hard questions; 20 seconds to a full answer. Nothing here tests looking things up on the web, or how well a model teaches.
+
+**My own work:** no score yet. It needs eight jobs of one kind from each of two models, and the most we have matched is six Opus and four Astra, on screens. Astra's older jobs had no times, and another model reviewed them. Grok 5 has never run here, and chat leaves no record. Once there are eight, being right the first time counts half, and the time to a first version and the whole job's cost a quarter each. It stays beside the public score, never blended, and counts more where the two disagree.
+
+Numbers and weights live in `docs/model-scores.mjs`. To redo them, put in the fresh numbers and the day, run `node docs/model-scores.mjs`, and copy its table here. That's part of every refresh and of the weekly look back.
 
 ## 4. Decide
 

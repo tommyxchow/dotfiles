@@ -180,6 +180,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   (2026-12-31).** "I'll be using whichever model is the best", and it "usually"
   is Claude. So the list shows when that changes, and a model I name on one
   computer goes into that computer's `builders.md`.
+  **Three scores of my own sit under that list (2027-01-01)**: "a new metric for
+  me", for everyday coding, 3D and games, and chat and learning. Chat counts the
+  seconds to an answer and not the minutes of an agent's task, since that's the
+  wait in a chat. Godot is in the 3D one, as the nearest to Unreal. CodeBench
+  stays out, since Cursor and Grok have one owner.
   The pairings follow Artificial Analysis's score and cost per task,
   where Opus 5.6 scores above Fable 5.2 at every level and costs less
   (2026-12-21), so one model is both the daily driver and the top one, and HQ runs on it too
