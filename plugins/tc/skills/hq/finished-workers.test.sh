@@ -239,6 +239,8 @@ worktree moot;      worker t77 moot      "$tmp/wt/moot"      claude-code done
 old_close moot "Should I also drop the old page?"
 worker t78 moot-next "$tmp/wt/moot" claude-code done
 close moot-next "Dropped the old page, and pushed."
+# Half a second later, which a Mac's bash 3.2 can't tell.
+touch -d 2027-01-01T07:00:00.2 "$state/closes/seen/moot.md" && touch -d 2027-01-01T07:00:00.7 "$state/closes/seen/moot-next.md" || failed=1
 # And settled on the board: the last --apply saw Needs you name it, at this
 # turn for answered and at an earlier one for asked-anew.
 worktree answered;  worker t79 answered  "$tmp/wt/answered"  claude-code done

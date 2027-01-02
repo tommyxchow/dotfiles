@@ -319,6 +319,12 @@ close_asks() {
   return "$said"
 }
 
+# Whether file $1 is newer than $2. find settles a tie, since a Mac's bash 3.2
+# calls two files from the same second equally old.
+newer() {
+  [ "$1" -nt "$2" ] && return 0
+  [ -f "$1" ] && [ ! "$1" -ot "$2" ] && [ -n "$(find "$1" -newer "$2" 2>/dev/null)" ]
+}
 # Whether what its close asks is settled though the worker got no new turn:
 # Needs you named it at this turn, as --apply or wait-guard.sh noted, and the
 # caller has found it no longer does, or hq has read a later close from another
@@ -330,7 +336,7 @@ question_settled() {
   [ "$was_named" = 1 ] && [ -n "$needs_you" ] && return 0
   [ -n "$own" ] || return 1
   for other in $neighbors; do
-    [ "$closes/seen/$other.md" -nt "$close" ] && ! is_stop_notice "$closes/seen/$other.md" && return 0
+    newer "$closes/seen/$other.md" "$close" && ! is_stop_notice "$closes/seen/$other.md" && return 0
   done
   return 1
 }
@@ -1006,8 +1012,7 @@ latest_seen() {
   for pending in "$closes/seen/$name"-pending-*.md; do
     [[ ${pending#"$closes/seen/$name"} =~ $pending_suffix ]] || continue
     if [ -L "$pending" ] || [ ! -f "$pending" ]; then reply=""; return; fi
-    # find too, since a Mac's bash 3.2 calls two files from the same second equally old.
-    if [ "$pending" -nt "$reply" ] || [ -n "$(find "$pending" -newer "$reply" 2>/dev/null)" ]; then reply=$pending; fi
+    ! newer "$pending" "$reply" || reply=$pending
   done
 }
 still_checked() {
