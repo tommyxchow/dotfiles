@@ -26,31 +26,33 @@ export function turning({ file, size, far = 0, wide, tall, color, ms, turned = 0
 
 // Hundreds of them at once, as fireworks are, where each call at each draw counts: `gathered` works out all it can once, for whoever keeps that, and `allTurning`
 // draws them, with each color said once, by the box around those that have it, so
-// where two colors overlap, either can be on top. Each is as above, with its own `left` and `bottom`.
-export function gathered(all) {
-  const colors = new Map();
-  for (const { file, size, far = 0, wide, tall, color, ms, turned = 0, left, bottom } of all) {
+// where two colors overlap, either can be on top. Each is as above, with its own `left`, and its `top` or `bottom`.
+// With `inOrder` only neighbors of one color share a box, so what comes later still lies on top.
+export function gathered(all, { inOrder = false } = {}) {
+  const colors = [];
+  for (const { file, size, far = 0, wide, tall, color, ms, turned = 0, off = null, left, top, bottom } of all) {
     const around = turned * 2 * Math.PI,
-      x = (wide - size) / 2 - far * Math.sin(around),
-      y = (tall - size) / 2 + far * Math.cos(around);
-    if (!colors.has(color)) colors.set(color, []);
-    colors.get(color).push({ path: `mods/tc-side/${file}`, size, wide, tall, ms, left, bottom, x, y });
+      [by, up] = off ? [off.x, off.up] : [-far * Math.sin(around), far * Math.cos(around)],
+      x = (wide - size) / 2 + by,
+      y = (tall - size) / 2 + up;
+    let own = inOrder ? colors.at(-1) : colors.find(([its]) => its === color);
+    if (own?.[0] !== color) colors.push((own = [color, []]));
+    own[1].push({ path: `mods/tc-side/${file}`, size, wide, tall, ms, left, top, bottom, x, y });
   }
-  return [...colors];
+  return colors;
 }
 export const allTurning = (colors) =>
   colors.map(([color, its]) => {
     const box = div().absolute().inset_0().text_color(color);
-    for (const { path, size, wide, tall, ms, left, bottom, x, y } of its)
+    for (const { path, size, wide, tall, ms, left, top, bottom, x, y } of its) {
+      const at = div().absolute().left(left);
       box.child(
-        div()
-          .absolute()
-          .left(left)
-          .bottom(bottom)
+        (top === undefined ? at.bottom(bottom) : at.top(top))
           .w(wide)
           .h(tall)
           .overflow_hidden()
           .child(svg(path).absolute().left(x).top(y).size(size).spin(ms)),
       );
+    }
     return box;
   });

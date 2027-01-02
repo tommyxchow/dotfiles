@@ -10,7 +10,7 @@ import { cornerOf } from "./animals.js";
 import { LOOPS } from "./loop-bits.js";
 import { hash } from "./markdown.js";
 import { isStill } from "./motion.js";
-import { turning } from "./turning.js";
+import { allTurning, gathered } from "./turning.js";
 
 // Which drawing one in a list has under its bits for a pose of figure.js, or null for a pose, or somebody, that holds still.
 const LIVE = { works: "busy", faces: "waving", nap: "naps" };
@@ -38,22 +38,30 @@ export function loopBits(animal, as, size, id, held = false) {
         .h(tall * px);
   if (held || isStill())
     return bits.filter(([, , , , , when, from]) => isOnFirst(when, from)).map((bit) => placed(bit, div()).bg(bit[4]));
-  return bits.map((bit) => {
-    const [, , wide, tall, color, when, from] = bit;
-    return placed(
-      bit,
-      turning({
+  const key = [animal, as, size, late].join();
+  let all = worked.get(key);
+  if (!all) {
+    if (worked.size >= KEEPS) worked.clear();
+    all = gathered(
+      bits.map(([x, y, wide, tall, color, when, from]) => ({
         file: wheelFile(when),
         size: WHEEL.size * large,
         far: WHEEL.far * large,
+        left: left + x * px,
+        top: top + y * px,
         wide: wide * px,
         tall: tall * px,
         color,
         ms,
         turned: (from / when.length + late) % 1,
-      }),
+      })),
     );
-  });
+    worked.set(key, all);
+  }
+  return allTurning(all);
 }
+// Where the bits go, worked out once for each that moves: at every draw it was a quarter of what the agents list takes (2027-01-02).
+const worked = new Map(),
+  KEEPS = 64;
 // The rings one at work in the water makes on it, in step with what it does, for where it has a pond around it (tc-docs/home-rings.js).
 export const ringsBy = (animal, size, id) => (LOOPS.rings[animal] ? loopBits(animal, "rings", size, id) : []);

@@ -154,7 +154,10 @@ test("where the cars and the like are is worked out once while nobody moves, and
     same = { ...its };
   Object.defineProperty(its, "slots", { get: () => (worked++, same.slots) });
   const where = () =>
-    kids(strip.lives("land", WIDE).at(-1)).map((el) => ["left", "bottom", "w"].map((side) => style(el, side)));
+    kids(strip.lives("land", WIDE).at(-1))
+      .flatMap((el) => (style(el, "left") === undefined ? kids(el) : [el])) // Those of one color are in a box.
+      .map((el) => ["left", "bottom", "w"].map((side) => style(el, side)))
+      .sort();
   for (let i = 0; i < 5; i++) where();
   assert.equal(worked, 1, "five draws of the sidebar");
   const moved = new Set();
@@ -164,14 +167,42 @@ test("where the cars and the like are is worked out once while nobody moves, and
       while (strip.roam.goes) strip.roam.step(strip.roam.ms);
     const afresh = clearOf(placed(same, WIDE), strip.liesOver(WIDE)),
       shows = where();
-    assert.deepEqual(
-      shows,
-      afresh.map(({ left, bottom, wide }) => [left, bottom, wide]),
-    );
+    assert.deepEqual(shows, afresh.map(({ left, bottom, wide }) => [left, bottom, wide]).sort());
     moved.add(JSON.stringify(shows));
   }
   assert.ok(moved.size >= 5, "they gave way in different places");
   assert.equal(worked, 1, "only what's under somebody changes as they walk");
+});
+
+test("what moves lies over and under the rest of it as the scene has it, like the sleigh over the stars", (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const over = (a, b) =>
+    a.left < b.left + b.wide &&
+    b.left < a.left + a.wide &&
+    a.bottom < b.bottom + b.tall &&
+    b.bottom < a.bottom + a.tall;
+  let crossed = 0;
+  for (const hour of [0, 1, 2, 3, 20, 21, 22, 23])
+    for (const wide of [300, 362, 440, 480]) {
+      now = new Date(2026, 11, 24, hour, 20).getTime();
+      const { strip } = standing([]),
+        where = (el) => ["left", "bottom", "w"].map((side) => style(el, side)).join();
+      strip.lives("land", wide);
+      const drawn = kids(strip.lives("land", wide).at(-1))
+          .flatMap((el) => (style(el, "left") === undefined ? kids(el) : [el]))
+          .map(where),
+        all = clearOf(placed(strip.shown.its, wide), strip.liesOver(wide)),
+        at = (one) => drawn.indexOf([one.left, one.bottom, one.wide].join());
+      all.forEach((one, i) =>
+        all.slice(i + 1).forEach((later) => {
+          if (later.wheel !== "sleigh" || !over(one, later)) return;
+          crossed++;
+          assert.ok(at(one) < at(later), `${hour}, ${wide}: ${one.wheel}`);
+        }),
+      );
+    }
+  assert.ok(crossed, "some are in its way");
 });
 
 test("a walk has the sidebar drawn as it starts and ends only where it crosses what turns there", (t) => {

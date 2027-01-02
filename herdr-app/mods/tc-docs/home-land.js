@@ -199,17 +199,17 @@ export function strokesOf() {
     }
   return all;
 }
-export function landsFoot(t) {
-  strokes ??= strokesOf().map((all) => pathOf(all));
-  return div()
-    .id("crew-foot")
-    .absolute()
-    .left(0)
-    .bottom(0)
-    .w_full()
-    .h(FOOT)
-    .overflow_hidden()
-    .children(strokes.map((shape, i) => paint(shape, at(t.background, (i + 1) / SHADES))));
+// `rows` keeps it as a view of its own, for a part that's drawn for its agents: that many strokes took 8 of its 19 ms each time (2027-01-02).
+export function landsFoot(t, rows = null) {
+  const box = div().id("crew-foot").absolute().left(0).bottom(0).w_full().h(FOOT).overflow_hidden(),
+    draw = () => {
+      strokes ??= strokesOf().map((all) => pathOf(all));
+      return div()
+        .relative()
+        .size_full()
+        .children(strokes.map((shape, i) => paint(shape, at(t.background, (i + 1) / SHADES))));
+    };
+  return rows ? rows.part(t, "crew-foot", draw, box, { look: "foot" }) : box.child(draw()); // Its look has the theme's colors.
 }
 const MEADOW_TALL = CELL * (MEADOW.up + MEADOW.deep + MEADOW.again);
 // A picture of the land as wide as they all are, `top` px down in what it's in.

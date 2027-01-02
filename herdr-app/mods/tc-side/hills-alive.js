@@ -295,6 +295,14 @@ const DRIFTS = new Set(["wisp", "cloud", "birds", "sleigh"]);
 /** @type {Transition} */
 const FADES = { duration: 240, easing: "ease-out" };
 // One slot, `left` and `bottom` in px in what it's in. `turned` is how far around the wheel it is.
+export const drifts = ({ wheel }) => DRIFTS.has(wheel);
+// What `gathered` takes of one that doesn't (turning.js).
+export const wheelOf = (one) => ({
+  ...one,
+  file: wheelFile(one.wheel),
+  size: WHEELS[one.wheel].size,
+  far: one.far ?? WHEELS[one.wheel].far,
+});
 export function slot({
   wheel,
   left,

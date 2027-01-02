@@ -32,6 +32,7 @@ import { NAME_WIDER, isLoud, taskWords } from "./shared/names.js";
 import { animalAt, namesOf } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 import { holiday } from "./shared/holidays.js";
+import { rowsIn } from "./shared/row-views.js";
 
 // HQ's own size, the room it has at the land's left end, and how far that is from the first step.
 const BIG = 36,
@@ -597,6 +598,12 @@ function takenOn(line, { inside, over, top, hq }) {
 }
 // `doing` says what one of them is on, as `one` takes it.
 export function hqCard(t, view, room, doing) {
+  const rows = view.onPage ? rowsIn(t.motion) : null; // Not before it has a view of its own.
+  return rows
+    ? rows.drawing(t.motion.cx, () => cardOn(t, view, room, doing, rows))
+    : cardOn(t, view, room, doing, rows);
+}
+function cardOn(t, view, room, doing, rows) {
   const { lineWas: was, line: every } = view.crew,
     { hq } = view,
     inside = room - 2 * AGENT_X,
@@ -787,7 +794,7 @@ export function hqCard(t, view, room, doing) {
             ],
       }),
     )
-    .child(onLand("grows").children([...grows(t, growing), landsFoot(t)]))
+    .child(onLand("grows").children([...grows(t, growing), landsFoot(t, rows)]))
     .child(onLand("ponds").children(water.under))
     .child(onLand("hq").children(who))
     .child(others)

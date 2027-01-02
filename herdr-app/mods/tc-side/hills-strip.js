@@ -37,7 +37,7 @@ import { STEP, HillsMoves, paceAt } from "./hills-moves.js";
 import { HQ_ANIMAL, isAnimal, isDrawn, isFlying } from "./shared/agent-animals.js";
 import { asksFor } from "./shared/stalls.js";
 import { HOUSE, SEA, TREE, groundAt } from "./hills-bay.js";
-import { clearOf, placed, slot, starSlots } from "./hills-alive.js";
+import { clearOf, drifts, placed, slot, starSlots, wheelOf } from "./hills-alive.js";
 import { drawAnimal, portrait, waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/hills-pets.js";
 import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./hills-roam.js";
@@ -179,7 +179,13 @@ function turnsIn(its, wide, over) {
       all,
       slots,
       fires,
+      // What drifts is over the small ones, like the sleigh over the stars, and fades by itself, so it's drawn each time.
       others: slots.filter((one) => !isFire(one)),
+      drifting: slots.filter(drifts),
+      small: gathered(
+        slots.filter((one) => !isFire(one) && !drifts(one)).map((one) => wheelOf(one)),
+        { inOrder: true },
+      ),
       text: slots.map((one) => `${one.left},${one.bottom},${one.wide}`).join(),
     };
   turning.set(its, now);
@@ -1001,7 +1007,11 @@ export class HillsStrip {
     const turns = !isStill();
     if (!this.form || (where === "sky" && !turns)) return [];
     const over = where === "sky" ? [] : this.liesOver(wide),
-      one = (its) => slot({ ...its, turns });
+      one = (its) => slot({ ...its, turns }),
+      lit = ({ others, drifting, small, fires }) => [
+        ...(turns ? [...allTurning(small), ...drifting.map(one)] : others.map(one)),
+        ...allTurning(fires),
+      ];
     if (where !== "sky") this.laid = { wide, now: laidOut(this.shown?.its, wide, over) };
     return [this.under?.its, this.shown?.its].filter(Boolean).map((its) =>
       div()
@@ -1018,7 +1028,7 @@ export class HillsStrip {
                   turns,
                 )
               : []
-            : [...turnsIn(its, wide, over).others.map(one), ...allTurning(turnsIn(its, wide, over).fires)],
+            : lit(turnsIn(its, wide, over)),
         ),
     );
   }
