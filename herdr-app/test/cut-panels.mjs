@@ -27,12 +27,101 @@ registerHooks({
     return next(specifier, context);
   },
 });
-let cut = 0;
+let cut = 0,
+  early = 0;
+// The sidebar's and Docs' first copies in an engine are empty and read their code a piece at a time, or Herdr cuts them off on a full computer.
+async function starts(panel, main, whole) {
+  // A clock that's far along at every look, as on a full computer, where the load has room for one piece.
+  const { now } = Date;
+  let at = now();
+  Date.now = () => (at += 250);
+  const { default: Empty } = await import(`${main}?first`).finally(() => (Date.now = now)),
+    all = globalThis.tcPieces;
+  if (Empty.name !== "Starting") return;
+  early++;
+  assert.equal(batches.flat().length, 1, `${panel} stops reading before Herdr cuts it off`);
+  // Starts one copy, and waits until it's the panel or says what's wrong. What the panel does as it starts isn't what's tested here.
+  const Whole = () => Object.getPrototypeOf(views[0]),
+    views = [];
+  const start = (view = new Empty()) =>
+    new Promise((over) => {
+      const cx = {
+        notify: () => over(view),
+        timer: { after: (_ms, run) => setImmediate(() => void run(cx)) },
+      };
+      view.init({ part: "x" }, cx);
+    });
+  // So its own init is put aside once its code has run, before any copy turns into it.
+  const begun = [],
+    { setPrototypeOf } = Object;
+  Object.setPrototypeOf = (view, proto) => {
+    if (view instanceof Empty && !(proto instanceof Empty) && proto !== Empty.prototype)
+      proto.init = function (props) {
+        begun.push([this, props]);
+        if (fails) throw new Error("it can't start");
+      };
+    return setPrototypeOf(view, proto);
+  };
+  let fails = false;
+  try {
+    // One that can't read a piece says so in its place, as with any panel that fails.
+    const { names } = all.of[panel];
+    broken = `./.pieces/${names.at(-1)}`;
+    const unread = await start();
+    broken = undefined;
+    assert.throws(() => unread.render(), /missing piece/);
+    for (const name of names.slice(1)) all.made.delete(name);
+    batches.length = 1;
+
+    // Two copies at once, as the sidebar has three: each piece is read once, and both become one and the same panel.
+    const waiting = new Empty();
+    assert.ok(waiting.render(), `${panel} draws an empty place meanwhile`);
+    views.push(...(await Promise.all([start(waiting), start()])));
+    assert.deepEqual([...new Set(batches.flat())], names, `${panel} reads its pieces one after another`);
+    assert.ok(batches.length > 1, "and not all at once");
+    assert.deepEqual(
+      Object.getOwnPropertyNames(Whole()).sort(),
+      Object.getOwnPropertyNames(whole.prototype).sort(),
+      `${panel} has all the panel has, its close too`,
+    );
+    assert.equal(Object.getPrototypeOf(views[1]), Whole(), `${panel} has one class for all its copies`);
+    assert.deepEqual(
+      Object.keys(new whole()),
+      [],
+      `${panel} makes nothing before its init, which a copy that becomes it would lack`,
+    );
+    assert.deepEqual(begun, [
+      [views[0], { part: "x" }],
+      [views[1], { part: "x" }],
+    ]);
+    // One that opens later is the panel from its first frame.
+    const later = new Empty();
+    later.init(undefined, { notify() {} });
+    assert.equal(Object.getPrototypeOf(later), Whole());
+    assert.ok(all.ran.has(panel), "from then on an update goes in whole");
+
+    // And so does one whose own start fails.
+    fails = true;
+    const failed = await start();
+    assert.throws(() => failed.render(), /it can't start/);
+    fails = false;
+  } finally {
+    Object.setPrototypeOf = setPrototypeOf;
+  }
+
+  // An engine from before all this doesn't say what ran in it. An update that wasn't read ahead goes in whole there.
+  globalThis.tcPieces = { made: new Map(), of: {} };
+  const { default: updated } = await import(`${main}?older`);
+  assert.notEqual(updated.name, "Starting", `${panel} in use is never replaced by an empty one`);
+  globalThis.tcPieces = { ...all, made: new Map() };
+  batches.length = 0;
+}
 for (const panel of panels) {
   batches.length = 0;
   const main = pathToFileURL(join(from, panel, "main.js")).href,
-    whole = await loadMod(`${panel}/main.js`),
-    one = await import(main);
+    whole = await loadMod(`${panel}/main.js`);
+  await starts(panel, main, whole.default);
+  const one = await import(main);
   assert.deepEqual(Object.keys(one).sort(), Object.keys(whole).sort(), panel);
   assert.equal(typeof one.default, "function", panel);
   assert.deepEqual(
@@ -85,5 +174,6 @@ for (const panel of panels) {
     execFileSync("herdr-app", ["check", dir], { env: { ...process.env, HERDR_APP_HOME: process.argv[3] } });
   }
 }
+assert.equal(early, 2, "the sidebar and Docs start this way");
 assert.ok(cut >= 8, `${cut} panels are in pieces`);
 process.exit(0);

@@ -4,7 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { tendEngine, ranOut, restartWindow, retryDocs } = await loadMod("../shared/fresh-engine.js");
+const { tendEngine, ranOut, restartWindow, reloadSafely } = await loadMod("../shared/fresh-engine.js");
 const { write } = await loadMod("../shared/one-read.js");
 const { joinBoxes } = await loadMod("../shared/one-box.js");
 const { KeepTyping } = await loadMod("../shared/keep-typing.js");
@@ -477,7 +477,7 @@ test("retrying the sidebar reloads Home too, so wait for input, sends and a conf
     if (program === "herdr-app") return quiet(program);
     return { code: 0, stdout: String(idle) };
   };
-  const check = () => retryDocs(cx, () => attempts++);
+  const check = () => reloadSafely(cx, () => attempts++);
   await check();
   idle = 60;
   saved = false;
@@ -492,7 +492,10 @@ test("retrying the sidebar reloads Home too, so wait for input, sends and a conf
   host.state.shared["tc.changes.sending"] = { folder: Date.now() };
   await check();
   delete host.state.shared["tc.changes.sending"];
-  await retryDocs({ ...cx, sleep: async () => write("tc.docs.answers", { draft: "one more key" }) }, () => attempts++);
+  await reloadSafely(
+    { ...cx, sleep: async () => write("tc.docs.answers", { draft: "one more key" }) },
+    () => attempts++,
+  );
   assert.equal(attempts, 0);
   await check();
   assert.equal(attempts, 1);
@@ -515,7 +518,7 @@ for (const [reason, interrupt] of Object.entries({
     t.after(() => delete globalThis.window);
     let attempts = 0,
       checked = false;
-    await retryDocs(
+    await reloadSafely(
       {
         ...cx,
         sleep: async () => {
@@ -539,7 +542,7 @@ for (const [reason, block] of Object.entries({
     globalThis.tcClearing = { left: 122 };
     block(globalThis.tcEngine);
     let attempts = 0;
-    await retryDocs({ ...cx, sleep: async () => assert.fail("started a disk check") }, () => attempts++);
+    await reloadSafely({ ...cx, sleep: async () => assert.fail("started a disk check") }, () => attempts++);
     assert.equal(attempts, 0);
   });
 

@@ -5,6 +5,10 @@ import { appHome, checking, readTextFile, run, setShared, writeTextFile } from "
 import { setShared as leave } from "./shared/one-read.js";
 import { ACTS, KEYS } from "./stress-acts.js";
 
+// What's counted is a class around the panel's own, which an empty one that becomes the panel at a start would lose (pieces.mjs).
+const pieces = (globalThis.tcPieces ??= { made: new Map(), of: {} });
+for (const mod of ["tc-side", "tc-docs"]) (pieces.ran ??= new Set()).add(mod);
+
 // One for the whole window: every mod's draws, the programs they start, and the gaps between the beats of a quick timer, which
 // stop while the window does.
 const all = (globalThis.stress ??= { n: 0, loadedAt: 0, pages: {}, todo: {} });

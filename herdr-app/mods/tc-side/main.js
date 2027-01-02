@@ -102,7 +102,7 @@ import { textPx } from "./shared/lines.js";
 import { measureFonts } from "./shared/interface-font.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { tendDocs } from "./docs-start.js";
+import { tendStarts } from "./shared/panel-start.js";
 import { BEAT_MS, asksFor, beat, counts, job, laps, partOf, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { tendPieces } from "./shared/read-ahead.js";
@@ -294,6 +294,7 @@ export default class SheetSide extends View {
     options?.inside?.push(this);
     const persist = !checking();
     this.persist = persist;
+    if (persist) tendStarts(cx); // Each part, since any of them may be the one that started.
     if (this.part === "inbox") {
       // Only on the card of one, and they change each second.
       hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
@@ -362,7 +363,6 @@ export default class SheetSide extends View {
       this.usage = new Usage(cx, persist);
       this.spent = new Spent(cx, persist);
       if (persist) {
-        cx.timer.after(0, (cx) => tendDocs(Date.now(), cx)); // As soon as the window can answer status.
         cx.timer.every(CLEAR_MS, () => clearBetween());
         cx.timer.every(BEAT_MS, () => beat());
         cx.timer.every(ERRORS_MS, (cx) => {
@@ -370,7 +370,6 @@ export default class SheetSide extends View {
           saveDraws();
           tendEngine(cx);
           tendPieces(cx);
-          tendDocs(Date.now(), cx);
         });
       }
     }

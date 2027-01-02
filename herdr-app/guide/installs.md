@@ -69,10 +69,11 @@ The script engine all panels share, and how a panel's next copy takes over from 
     on-screen size and fit it to the current work area without activating the window. The button's measurement
     expires after 45 seconds and only a new process can apply it. On a Mac quit fully. `open -g` leaves placement
     to Herdr. After reopening check the position, size and maximized state as well as drafts, terminals and panels.
-  - **Home and the page buttons in the sidebar are separate copies of Docs.** At startup or after an engine restart the first
-    copy can fail while the second loads. For Herdr's promise deadlock, `tc-side/docs-start.js` retries on save up to three
-    times per engine. A working Home no longer hides a missing sidebar. Herdr also reloads working copies on save, so where
-    a page has started, wait for a quiet window, room in memory and confirmation that drafts reached disk before retrying.
+  - **Each place a panel has is a copy of it, which Herdr starts by itself**: the sidebar has three, and Home and the page buttons are two of Docs. It gives
+    each about half a second, tries one that took longer once more, and then its place stays empty. So at a start the sidebar and Docs read most
+    of their code after they've loaded (`pieces.mjs`), and a panel that was cut off all the same is loaded again by one that did start (`shared/panel-start.js`):
+    four seconds after the start and up to three times. That reloads its working copies too, so it waits for a pause in your typing, room in memory
+    and confirmation that drafts reached disk. `herdr-app status` has the error for as long as a place is empty.
   - **Each panel goes in as one file**, which `herdr-app/bundle-mods.mjs` makes of it at an install with the Bun that `.bun-version` pins, and
     without one it goes in as the files it is. Herdr reads, hashes and looks up a file again at every line that imports it, while the
     window waits, and a panel has 400 to 1,500 of those: the first press on Changes took 1.1 to 1.8 seconds and now takes 0.09 (12/25).

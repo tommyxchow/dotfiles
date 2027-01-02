@@ -188,6 +188,7 @@ import { NAME_GAP, named as naming, programAt } from "./shared/session-line.js";
 import { unzoomed, windowRoom } from "./shared/place.js";
 import { isDoing } from "./shared/doc-updates.js";
 import { within as fitIn } from "./shared/page.js";
+import { tendStarts } from "./shared/panel-start.js";
 import { standsAlone } from "./shared/stands-alone.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { inboxAsks, knowsAsks, openInInbox, outsideDocs } from "./onward.js";
@@ -962,9 +963,7 @@ export default class Docs extends View {
     this.inSidebar = SIDEBAR_PARTS.includes(props()?.part);
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
-      globalThis.tcDocsStarted = true;
-      // Home can start even when the separate copy above the folded sidebar failed to load.
-      globalThis.tcDocsSidebarStarted = this.inSidebar || globalThis.tcDocsSidebarStarted === true;
+      tendStarts(cx); // The sidebar's panels can all have missed their start.
       if (!this.inSidebar) {
         void clearOldSends(cx);
         bindCopy(cx);

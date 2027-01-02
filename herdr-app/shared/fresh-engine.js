@@ -194,9 +194,11 @@ function checkSaved(before) {
 }
 const blocked = (before) => busy() ?? checkSaved(before);
 
-// Saving a file to retry a failed sidebar also reloads any working Docs pages. Hand off in the
+// Saving a file to retry a panel that didn't start also reloads its copies that did. Hand off in the
 // same turn as the final draft check, and never overlap a restart or a second disk check.
-export async function retryDocs(cx, retry) {
+// An engine that restarts waits for a minute of quiet. One panel is back in a moment with all its words, and an empty place is in the way until
+// then, so a pause in your typing is enough.
+export async function reloadSafely(cx, retry) {
   const now = Date.now(),
     active = window()?.active !== false,
     at = pointer();
@@ -211,11 +213,13 @@ export async function retryDocs(cx, retry) {
   if (recent(all.busy, now, GOOD_MS) || unsafe() || (active && window()?.platform !== "windows")) return;
   all.busy = now;
   try {
-    if (active && ((await idleSeconds()) ?? 0) * 1000 < STILL_MS) return;
-    const before = await checkDisk(cx, active ? STILL_MS : 0);
+    if (active && ((await idleSeconds()) ?? 0) * 1000 < URGENT_MS) return;
+    const before = await checkDisk(cx, active ? URGENT_MS : 0);
     if (all.busy !== now || unsafe() || pointer() !== at || active !== (window()?.active !== false)) return;
     // A reload at 192 MB can replace the whole engine. Leave room for the new views as well.
-    if (fits(256 - KEPT) && !checkSaved(before)) await retry();
+    if (!fits(256 - KEPT) || checkSaved(before)) return;
+    all.busy = 0; // The panel that's loaded again can be the one that asks, and then nothing below runs.
+    await retry();
   } finally {
     if (all.busy === now) all.busy = 0;
   }

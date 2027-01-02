@@ -14,6 +14,10 @@ import { div } from "gpui-kit";
 import { Popover } from "gpui-base";
 import { appHome, checking, readTextFile, run, writeTextFile } from "herdr";
 
+// What's looked at and pressed is a class around the panel's own, which an empty one that becomes the panel at a start would lose (pieces.mjs).
+const pieces = (globalThis.tcPieces ??= { made: new Map(), of: {} });
+for (const mod of ["tc-side", "tc-docs"]) (pieces.ran ??= new Set()).add(mod);
+
 // Every mod draws with the same elements, so they're changed once, by whichever loads first.
 const state = (globalThis.partsProbe ??= { asked: { n: 0 }, drawn: new Map() });
 // What to fill an element with. A name that has a * stands for any that starts and ends as it does.
