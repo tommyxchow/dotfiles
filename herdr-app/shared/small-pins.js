@@ -28,7 +28,9 @@ const sum = (list) => list.reduce((some, one) => some + one, 0);
 
 export class SmallPins {
   // `few` is how many show before the rest go behind a count, which comes from one more than that and the count on.
-  constructor(strip, few = Infinity) {
+  constructor(strip, few = Infinity, { most = MOST, calm = IN_A_ROW } = {}) {
+    this.most = most; // How long a change of names waits for the draw under the row at the most,
+    this.calm = calm; // and after how many timers on time that counts as done.
     this.strip = strip;
     this.few = few;
     this.names = new TabNames();
@@ -116,7 +118,7 @@ export class SmallPins {
       isNew ||
       isStill() ||
       this.leads ||
-      (this.lateAt && (this.keepsUp || Date.now() - this.lateAt >= MOST))
+      (this.lateAt && (this.keepsUp || Date.now() - this.lateAt >= this.most))
     ) {
       this.lateAt = null;
       return false;
@@ -133,7 +135,7 @@ export class SmallPins {
       if (!this.lateAt) return;
       const now = Date.now();
       onTime = now - asked <= ON_TIME ? onTime + 1 : 0;
-      this.keepsUp = onTime >= IN_A_ROW || now - this.lateAt >= MOST;
+      this.keepsUp = onTime >= this.calm || now - this.lateAt >= this.most;
       if (this.keepsUp) cx.notify();
       else this.watch(cx, now, onTime);
     });

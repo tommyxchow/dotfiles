@@ -274,7 +274,8 @@ export default class Tabs extends View {
     this.closer = new CloseAsk();
     this.cards = new HoverCards();
     this.strip = new TabStrip();
-    this.pins = new SmallPins(this.strip);
+    // A terminal is drawn in one go, unlike a long doc, so names wait for less. On film they came 0.2 s after the tab lit, and 0.4 with the docs' wait.
+    this.pins = new SmallPins(this.strip, Infinity, { most: 160, calm: 1 });
     this.ahead = new TabAhead();
     this.pinOrder = new PinOrder();
     this.pinned = new Set(); // The ids of the pinned ones here.
