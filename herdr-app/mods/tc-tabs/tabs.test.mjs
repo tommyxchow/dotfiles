@@ -97,6 +97,29 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   };
 }
 
+test("the first row restores a fresh window once and reports a refused move", async (t) => {
+  const bounds = "-1800,80,900,700,0",
+    calls = [];
+  const log = t.mock.method(console, "log", () => {});
+  const { row, cx, tick } = await open({
+    window: {},
+    localStorage: { "tc.restart.place": `${Date.now()}:${bounds}` },
+    exec: async (program, args) => {
+      if (program === "powershell.exe") calls.push(args.slice(-2));
+      return { code: 1, stdout: "", stderr: "private details" };
+    },
+  });
+  new row.constructor().init(null, cx);
+  tick();
+  host.state.window.platform = "windows";
+  tick();
+  tick();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [["restore", bounds]]);
+  assert.ok(log.mock.calls.some(({ arguments: [message] }) => /couldn't restore.*window/i.test(message)));
+  assert.ok(!log.mock.calls.some(({ arguments: [message] }) => /private details/.test(message)));
+});
+
 test("after an update the row has its width from its first draw, so a notice isn't laid over a tab", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;

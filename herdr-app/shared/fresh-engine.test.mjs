@@ -979,6 +979,78 @@ test("a temporary box taking the next key during a panel reload holds the restar
   assert.deepEqual(starts, [1_002_000]);
 });
 
+test("the restart button brings the new window back to its snapped position once", async (t) => {
+  const state = windowWith(t);
+  ranOut();
+  const calls = [];
+  state.exec = async (program, args) => {
+    if (!args.some((arg) => arg.endsWith("window-place.ps1"))) return quiet(program);
+    calls.push(args.at(-1));
+    return { code: 0, stdout: "1,0,1918,2159,0\r\n" };
+  };
+  await restartWindow(cx);
+  assert.deepEqual(
+    host.ran.map(([name]) => name),
+    ["app.restart"],
+  );
+  assert.deepEqual(calls, ["read"]);
+  const { restoreWindow } = await loadMod("../shared/fresh-engine.js");
+  await restoreWindow();
+  await restoreWindow();
+  assert.deepEqual(calls, ["read", "1,0,1918,2159,0"]);
+});
+
+test("a failed window measurement is reported and leaves the guarded restart available", async (t) => {
+  const state = windowWith(t);
+  ranOut();
+  const log = t.mock.method(console, "log", () => {});
+  state.exec = async (program) => (program === "powershell.exe" ? { code: 1, stdout: "", stderr: "" } : quiet(program));
+  await restartWindow(cx);
+  assert.deepEqual(
+    host.ran.map(([name]) => name),
+    ["app.restart"],
+  );
+  assert.equal(localStorage.store.size, 0);
+  assert.ok(log.mock.calls.some(({ arguments: [message] }) => /couldn't read.*window/i.test(message)));
+});
+
+test("a send during placement capture cancels the restart and its placement", async (t) => {
+  const state = windowWith(t);
+  ranOut();
+  state.exec = async (program, args) => {
+    if (!args.some((arg) => arg.endsWith("window-place.ps1"))) return quiet(program);
+    host.state.shared["tc.changes.sending"] = { folder: Date.now() };
+    return { code: 0, stdout: "22,4,1280,614,1" };
+  };
+  await restartWindow(cx);
+  assert.deepEqual(host.ran, []);
+  assert.equal(localStorage.store.size, 0);
+});
+
+test("a later launch ignores old placement and a Mac restart uses native placement", async (t) => {
+  const state = windowWith(t);
+  ranOut();
+  const calls = [];
+  state.exec = async (program, args) => {
+    if (!args.some((arg) => arg.endsWith("window-place.ps1"))) return quiet(program);
+    calls.push(args.at(-1));
+    return { code: 0, stdout: "22,4,1280,614,1" };
+  };
+  await restartWindow(cx);
+  assert.deepEqual(calls, ["read"]);
+  const { restoreWindow } = await loadMod("../shared/fresh-engine.js");
+  state.time += 60_000;
+  await restoreWindow();
+  host.state.window.platform = "macos";
+  await restartWindow(cx);
+  await restoreWindow();
+  assert.deepEqual(calls, ["read"]);
+  assert.deepEqual(
+    host.ran.map(([name]) => name),
+    ["app.restart", "app.restart"],
+  );
+});
+
 test("the restart button waits for the keyboard to leave even a saved or empty box", async (t) => {
   const state = windowWith(t);
   ranOut();

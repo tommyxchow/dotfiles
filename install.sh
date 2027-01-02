@@ -3,7 +3,7 @@
 # One script for macOS, Linux, and Windows under Git Bash. Windows needs
 # Developer Mode (Settings > System > For developers) so an unelevated shell
 # can create symlinks; the installer stops with that hint when it cannot.
-# Usage: ./install.sh [--now]
+# Usage: ./install.sh [--now | --reopen <Herdr process id>]
 # With --now Herdr's panels don't wait for your hands to leave the keys, half a minute at most (herdr-app/fresh-engine.mjs).
 set -e
 
@@ -15,6 +15,56 @@ if [ -f "$DOTFILES/.git" ] && grep -q '/worktrees/' "$DOTFILES/.git"; then
   main="$(git -C "$DOTFILES" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
   printf "This is a worktree, and the links made from it would break once it's removed. Nothing was changed. Run ./install.sh in the main checkout instead: %s\n" "$main" >&2
   exit 1
+fi
+
+# For an approved closed install only. The person or HQ closes Herdr separately.
+# Don't hold the install lock during that wait or skip reopening on an install error.
+if [ "${1:-}" = --reopen ]; then
+  if [ "$#" != 2 ] || ! [[ $2 =~ ^[1-9][0-9]*$ ]]; then
+    printf 'Usage: ./install.sh --reopen <Herdr process id>\n' >&2
+    exit 2
+  fi
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      place() { powershell.exe -NoProfile -NonInteractive -File "$DOTFILES/herdr-app/mods/tc-tabs/window-place.ps1" "$@"; }
+      if ! bounds="$(place wait "$2")" || [ -z "$bounds" ]; then
+        printf 'Could not confirm that Herdr closed. Nothing installed.\n' >&2
+        exit 1
+      fi
+      reopen() {
+        local result
+        if result="$(place open "${bounds%$'\r'}")"; then return; fi
+        printf 'WARN  Could not restore the Herdr window position.\n' >&2
+        # A new process may still be starting even if status isn't answering yet.
+        if [ "${result%$'\r'}" = started ] || herdr-app status >/dev/null 2>&1; then return 1; fi
+        printf 'Opening Herdr with its own saved position.\n' >&2
+        powershell.exe -NoProfile -NonInteractive -Command '
+          $ErrorActionPreference = "Stop"
+          $exe = (Get-Command herdr-app.exe -CommandType Application).Source
+          (New-Object -ComObject WScript.Shell).Run(("`"" + $exe + "`""), 4, $false) | Out-Null' || return 1
+        return 1
+      } ;;
+    Darwin)
+      # Herdr saves its own Mac frame. Quit fully so Launch Services starts the same bundle.
+      exe="$(ps -p "$2" -o comm=)" || exe=
+      case "$exe" in /*.app/Contents/MacOS/Herdr) ;; *) printf 'Could not find Herdr at that process id. Nothing installed.\n' >&2; exit 1 ;; esac
+      printf 'Waiting for Herdr to quit. The installer will not quit it.\n'
+      until ! kill -0 "$2" 2>/dev/null; do
+        if [ "$SECONDS" -ge 45 ]; then printf 'Herdr is still open. Nothing installed.\n' >&2; exit 1; fi
+        sleep 0.2
+      done
+      reopen() { open -g --env "HERDR_APP_HOME=${HERDR_APP_HOME:-$HOME/.config/herdr-app}" "${exe%/Contents/MacOS/Herdr}"; } ;;
+    *) printf 'Reopening Herdr is supported on Windows and macOS.\n' >&2; exit 2 ;;
+  esac
+  if herdr-app status >/dev/null 2>&1; then printf 'Herdr is already open. Nothing installed.\n' >&2; exit 1; fi
+  status=0
+  "$BASH" "$DOTFILES/install.sh" || status=$?
+  if ! herdr-app status >/dev/null 2>&1; then
+    # Panels inherit the launcher's environment. Don't attach them to the installer's terminal or agent.
+    unset "${!HC_@}" "${!CLAUDE@}" "${!OPENCODE@}" "${!CODEX@}" "${!ANTHROPIC_@}" "${!OPENAI_@}"
+    if ! reopen && [ "$status" = 0 ]; then status=1; fi
+  fi
+  exit "$status"
 fi
 
 # One install at a time: a second one waits here for the first, then runs this

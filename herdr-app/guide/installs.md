@@ -61,6 +61,14 @@ The script engine all panels share, and how a panel's next copy takes over from 
 
 ## An install
 
+  - **When a closed install is approved**, first check the drafts as above. In the permanent checkout start
+    `./install.sh --reopen <Herdr process id>` from a shell that will outlive the window. Wait for the message
+    that the installer is watching before closing Herdr normally. The installer never closes it. It waits up to
+    45 seconds, runs the ordinary install, then reopens even on failure unless Herdr already came back.
+    On Windows a snapped window's saved size can be its old size. The installer and the restart button take the
+    on-screen size and fit it to the current work area without activating the window. The button's measurement
+    expires after 45 seconds and only a new process can apply it. On a Mac quit fully. `open -g` leaves placement
+    to Herdr. After reopening check the position, size and maximized state as well as drafts, terminals and panels.
   - **Home and the page buttons in the sidebar are separate copies of Docs.** At startup or after an engine restart the first
     copy can fail while the second loads. For Herdr's promise deadlock, `tc-side/docs-start.js` retries on save up to three
     times per engine. A working Home no longer hides a missing sidebar. Herdr also reloads working copies on save, so where

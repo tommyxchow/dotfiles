@@ -8,9 +8,72 @@
 
 # An ordinary install first, as the cases here find a machine that has had one.
 install "$tmp/plain.gitconfig" >/dev/null
-# A pull that lands while a panel is being copied, as another session's can. The stand-in cp runs it at
-# the first file of the panel, after the installer has listed what to copy. The app is a stand-in too.
+# The closed install waits for a separate close. Only the stand-ins below get a process id.
 bin="$tmp/bin"
+mkdir -p "$bin"
+cat > "$bin/clean" <<'STUB'
+#!/bin/bash
+if [ -n "${HC_SCOPE:-}${HC_SESSION:-}${HC_TERMINAL_ID:-}${HC_SOCKET:-}${CLAUDECODE:-}${CLAUDE_CONFIG_DIR:-}${OPENCODE_SESSION_ID:-}${CODEX_THREAD_ID:-}" ]; then
+  echo leaked >> "$HOME/order"
+fi
+[ "$HERDR_APP_HOME" = "$HOME/herdr-app" ] || echo "wrong home" >> "$HOME/order"
+STUB
+cat > "$bin/uname" <<'STUB'
+#!/bin/bash
+echo "${system:-MINGW64}"
+STUB
+cat > "$bin/powershell.exe" <<'STUB'
+#!/bin/bash
+case "$*" in
+  *window-place.ps1*wait*12345*) echo wait >> "$HOME/order"; [ ! -f "$HOME/still-open" ] || exit 1; echo '1,0,1918,2159,0' ;;
+  *window-place.ps1*open*1,0,1918,2159,0*)
+    clean
+    echo reopen >> "$HOME/order"
+    if [ -f "$HOME/started" ]; then echo started; exit 1; fi
+    [ ! -f "$HOME/fallback" ] ;;
+  *-Command*WScript.Shell*) clean; echo plain >> "$HOME/order" ;;
+esac
+STUB
+printf '#!/bin/bash\nexit 1\n' > "$bin/herdr-app"
+printf '#!/bin/bash\n[ "$2" != 99999997 ] || exit 1\necho /Applications/Herdr.app/Contents/MacOS/Herdr\n' > "$bin/ps"
+printf '#!/bin/bash\nclean\n[ "$1" = -g ] && echo background >> "$HOME/order"\n' > "$bin/open"
+chmod +x "$bin/clean" "$bin/uname" "$bin/powershell.exe" "$bin/herdr-app" "$bin/ps" "$bin/open"
+# A failed wait must not run the installer. A failed install must still bring the window back.
+touch "$home/still-open"
+if out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --reopen 12345)" || finished "$out"; then
+  fail "a window still open stops a closed install" "$out"
+fi
+rm "$home/still-open"
+cat > "$bin/test-install" <<'STUB'
+#!/bin/bash
+echo install >> "$HOME/order"
+exit 5
+STUB
+chmod +x "$bin/test-install"
+mv "$repo/install.sh" "$repo/outer.sh"
+cp "$bin/test-install" "$repo/install.sh"
+reopen() {
+  HC_SCOPE=example HC_SESSION=fake HC_TERMINAL_ID=t123 HC_SOCKET=demo CLAUDECODE=1 CLAUDE_CONFIG_DIR=example OPENCODE_SESSION_ID=fake CODEX_THREAD_ID=fake \
+    HOME="$home" HERDR_APP_HOME="$home/herdr-app" PATH="$bin:$PATH" bash "$repo/outer.sh" --reopen "${1:-12345}"
+}
+if out="$(reopen 2>&1)" || [ "$?" != 5 ]; then fail "the installer keeps its own error" "$out"; fi
+[ "$(cat "$home/order" 2>/dev/null)" = $'wait\nwait\ninstall\nreopen' ] || fail "wait for a close and reopen once at the same size even on failure" "$out"
+: > "$home/order"
+if out="$(system=Darwin reopen 99999998 2>&1)" || [ "$?" != 5 ]; then fail "a Mac keeps the install failure too" "$out"; fi
+[ "$(cat "$home/order")" = $'install\nbackground' ] || fail "a Mac reopens the same app in the background" "$out"
+: > "$home/order"
+if out="$(system=Darwin reopen 99999997 2>&1)" || [ -z "$out" ] || [ -s "$home/order" ]; then fail "explain a missing Mac window before installing" "$out"; fi
+touch "$home/fallback"
+if out="$(reopen 2>&1)" || [ "$?" != 5 ] || [ -z "$out" ]; then fail "report the fallback and keep the installer error" "$out"; fi
+[ "$(cat "$home/order")" = $'wait\ninstall\nreopen\nplain' ] || fail "a failed launch gets a plain reopen" "$(cat "$home/order")"
+: > "$home/order"
+touch "$home/started"
+out="$(reopen 2>&1)" || true
+[ "$(cat "$home/order")" = $'wait\ninstall\nreopen' ] || fail "a failed move after starting must not open another window" "$out"
+mv "$repo/outer.sh" "$repo/install.sh"
+rm "$bin/uname" "$bin/powershell.exe" "$bin/ps" "$bin/open" "$bin/clean"
+# A pull that lands while a panel is being copied. The stand-in cp runs it at
+# the first file of the panel, after the installer has listed what to copy.
 panel="$home/herdr-app/mods/demo"
 repo_git() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$1" -c user.name=x -c user.email=x@example.test -c core.autocrlf=false "${@:2}" 2>&1; }
 mkdir -p "$bin" "$repo/herdr-app/mods/demo" "$repo/fonts/demo"

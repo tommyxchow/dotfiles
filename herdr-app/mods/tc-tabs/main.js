@@ -63,7 +63,7 @@ import {
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { keepBoxes } from "./shared/one-box.js";
-import { restartWindow } from "./shared/fresh-engine.js";
+import { restartWindow, restoreWindow } from "./shared/fresh-engine.js";
 import { agentCard, cardFacts, saysMore } from "./shared/agent-card.js";
 import { SPENT } from "./shared/spent.js";
 import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
@@ -359,7 +359,13 @@ export default class Tabs extends View {
     });
     hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS, LIGHT, ASKING, TAKING, COMMENTS, ANSWERS], (cx) => cx.notify());
     hear(this, cx, [TAB_AGENTS, SPENT], (cx) => this.cards.on && cx.notify());
+    // Herdr can start this row before window() knows the platform.
+    let opening = true;
     cx.timer.every(LOOKS_MS, (cx) => {
+      if (opening && window()?.platform) {
+        opening = false;
+        restoreWindow().catch(() => console.log("tc-tabs: couldn't restore the window position after restart"));
+      }
       this.notice.look(cx);
       this.drag.look(LOOKS_MS, cx);
       this.pins.look(cx);

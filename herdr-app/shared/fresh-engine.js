@@ -253,17 +253,46 @@ function remind(now, urgent, why) {
   } else unsaved();
   all.waiting.told = true;
 }
+// The restart button and the new row of tabs use the same local storage. The
+// ordinary disk check flushes this too, before the last synchronous draft check.
+const PLACE = "tc.restart.place";
+async function place(...args) {
+  const result = await onPc(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-File", `${appHome()}/mods/tc-tabs/window-place.ps1`, ...args],
+    { timeout: 5000 },
+  );
+  if (result.code !== 0) throw Error("Window placement failed");
+  return result.stdout.trim();
+}
+const validPlace = (value) => /^-?\d+,-?\d+,\d+,\d+,[01]$/.test(value);
+export async function restoreWindow() {
+  const saved = localStorage.getItem(PLACE);
+  if (!saved) return;
+  localStorage.removeItem(PLACE);
+  const [at, bounds] = saved.split(":");
+  if (window()?.platform === "windows" && recent(Number(at), Date.now(), GOOD_MS) && validPlace(bounds))
+    await place("-After", at, "restore", bounds);
+}
+
 // Only a press on the notice can restart the window. Never restart it on a timer.
 export async function restartWindow(cx) {
   if (!all.exhausted || all.restarting) return;
   all.restarting = true;
   try {
+    if (!busy() && window()?.platform === "windows") {
+      // Placement is optional. A missing helper mustn't strand a dying engine.
+      const bounds = await place("read").catch(() => null);
+      if (validPlace(bounds)) localStorage.setItem(PLACE, `${Date.now()}:${bounds}`);
+      else console.log("tc-tabs: couldn't read the window position before restart");
+    }
     if (!busy() && !blocked(await checkDisk(cx))) return run("app.restart");
   } catch {
     // A dying engine may not be able to read its boxes.
   } finally {
     all.restarting = false;
   }
+  localStorage.removeItem(PLACE);
   unsaved();
 }
 
