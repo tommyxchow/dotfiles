@@ -1,6 +1,6 @@
 # Writing a doc
 
-Read this before writing or updating a doc in `~/docs`. `plan.md` says where docs live and what a plan carries, `next-block.md` and `herdr-docs.md` how I answer a question, and [docs-pictures.md](docs-pictures.md) how to write a picture, a chart or a video.
+Read this before writing or updating a doc in `~/docs`. `plan.md` says where docs live and what a plan carries, `next-block.md` and `herdr-docs.md` how I answer a question, and [pictures.md](pictures.md) how to show a picture, a chart or a video.
 
 **I skim a doc first, for what I got, what to judge and what I owe. Later I come back to find one thing.** So every doc opens with the same half-minute summary, and every heading under it is a name I'd look for.
 
@@ -82,7 +82,7 @@ Look at the gap under each card, which used to jump:
 
 ## How it reads
 
-- Write it the way you'd explain it at my desk, with prose for the why. A list is for steps or things to scan, each item clear alone. A table is for what's compared, with three or more facts a row and no cell past two sentences.
+- Write it the way you'd explain it at my desk, with prose for the why. A list is for steps or things to scan, each item clear alone. A table is for what's compared, with three or more facts a row and no cell past two sentences. Numbers whose shape is the point, like a trend or a spike, are a live chart: one comment line over the table (`pictures.md`).
 - **Bold** opens a list item where a few words help me find it. *Italics* mark a claim's standing, like *not checked*. A quote block holds my words or the one warning a doc has.
 - Three levels of headings at most. Link a doc, commit or page on its name.
 - Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.
