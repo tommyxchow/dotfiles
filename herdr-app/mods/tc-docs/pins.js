@@ -190,6 +190,7 @@ export const DRAGGED = {
 };
 
 // The most of a picture a drag from one point to another takes in, in whole pixels.
+/** @returns {Area} */
 export function areaFrom(from, to, { width, height }) {
   const side = (one, two, most) => {
     const [a, b] = [one, two].map((at) => Math.max(0, Math.min(most, at))),
@@ -212,6 +213,7 @@ export function areaMoved([x1, y1, x2, y2], dx, dy, { width, height }) {
   return [x1 + x, y1 + y, x2 + x, y2 + y];
 }
 // One dragged by a handle to `to`: a box by its corner, with the far one held, and a circle around its middle.
+/** @returns {Area} */
 export function areaSized([x1, y1, x2, y2], shape, [right, down], to, size) {
   if (shape !== "circle") return areaFrom({ x: right ? x1 : x2, y: down ? y1 : y2 }, to, size);
   const x = (x1 + x2) / 2,

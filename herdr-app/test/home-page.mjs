@@ -6749,22 +6749,26 @@ test("a request that came with a before and an after has them over each other, a
     page.draw();
     // Their files are read in no set order.
     if (
-      ["pair-asked-1-pair|0", "asked-2-picture"].every((id) => findAll(page.at(id), (n) => n.kind === "image").length)
+      ["pair-asked-1-pair|0", "pair-asked-2-pair|0"].every(
+        (id) => findAll(page.at(id), (n) => n.kind === "image").length,
+      )
     )
       break;
   }
   const line = page.at("pair-asked-1-pair|0");
   assert.equal(findAll(line, (n) => n.kind === "image").length, 2);
   assert.ok(![0, 1].some((n) => page.at(`asked-1-link-${n}`)), "both are in sight");
-  assert.ok(!page.at("pair-asked-2-pair|0"), "two of another shape can't lie over each other");
+  const [render, photo] = findAll(page.at("pair-asked-2-pair|0"), (n) => n.kind === "image").map((n) =>
+    ["w", "h"].map((side) => style(n, side)),
+  );
+  assert.ok(
+    Math.abs(render[0] / render[1] - 1) < 0.02 && photo[1] === render[1],
+    "another shape stands whole, as tall",
+  );
   page.click("enlarge-pair-asked-1-pair|0-frame");
   assert.deepEqual(
     host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
     both("menu"),
-  );
-  assert.ok(
-    page.at("asked-2-link-0") && !page.at("asked-2-link-1"),
-    "so the after is in sight, and the before a press away",
   );
 });
 

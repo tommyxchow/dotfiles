@@ -16,7 +16,7 @@ const TINY = 10; // An area smaller than this on screen, both ways, was a click 
  * @typedef {{ x: number, y: number }} Spot
  * @typedef {{
  *   at: Spot, last: Spot, moved: boolean, by: string, from?: object, grasped?: boolean,
- *   kind?: "draw" | "grab", shape?: string, start?: Spot, id?: string,
+ *   kind?: "draw" | "grab", shape?: string, start?: Spot, id?: string, side?: number | null, spot?: any,
  *   area?: import("./pins.js").Area, handle?: [number, number] | null,
  * }} Drag
  */
@@ -32,6 +32,11 @@ export class PictureHand {
   /** @returns {{ x: number, y: number, scale: number }} */
   shown() {
     return { x: 0, y: 0, scale: 1 };
+  }
+
+  // The part of it a mark stays in, in its own pixels: all of it, or one side of a pair (image-view.js).
+  bounds() {
+    return { x: 0, y: 0, ...this.size };
   }
 
   // A press at `at` with a tool on, which draws `shape`.
@@ -59,23 +64,30 @@ export class PictureHand {
   drawing() {
     const { drag, size } = this;
     if (!drag?.kind || !drag.moved || !size || drag.shape === "ink") return null;
-    const to = this.pointAt(drag.last),
-      { start, shape, handle } = drag;
+    const box = this.bounds(),
+      inBox = (spot) => ({ x: spot.x - box.x, y: spot.y - box.y }),
+      // Worked out from the corner of what it stays in, and given back in the picture's pixels.
+      /** @type {(area: import("./pins.js").Area, by: number) => import("./pins.js").Area} */
+      moved = ([x1, y1, x2, y2], by) => [x1 + by * box.x, y1 + by * box.y, x2 + by * box.x, y2 + by * box.y],
+      to = inBox(this.pointAt(drag.last)),
+      start = inBox(drag.start),
+      { shape, handle } = drag;
     if (drag.kind === "grab") {
-      if (!handle) return { ...drag, area: areaMoved(drag.area, to.x - start.x, to.y - start.y, size) };
+      const was = moved(drag.area, -1);
+      if (!handle) return { ...drag, area: moved(areaMoved(was, to.x - start.x, to.y - start.y, box), 1) };
       // From where on the handle it was taken, so it doesn't jump to the pointer.
-      const [x1, y1, x2, y2] = drag.area,
+      const [x1, y1, x2, y2] = was,
         on = handleAt({ x: x1, y: y1, wide: x2 - x1, high: y2 - y1 }, shape, handle);
       return {
         ...drag,
-        area: areaSized(drag.area, shape, handle, { x: on.x + to.x - start.x, y: on.y + to.y - start.y }, size),
+        area: moved(areaSized(was, shape, handle, { x: on.x + to.x - start.x, y: on.y + to.y - start.y }, box), 1),
       };
     }
     // One that only passed beside the picture has none of it.
     const misses = (one, two, most) => Math.max(one, two) <= 0 || Math.min(one, two) >= most;
-    return misses(start.x, to.x, size.width) || misses(start.y, to.y, size.height)
+    return misses(start.x, to.x, box.width) || misses(start.y, to.y, box.height)
       ? null
-      : { ...drag, area: areaFrom(start, to, size) };
+      : { ...drag, area: moved(areaFrom(start, to, box), 1) };
   }
   // Escape lets go of what's being drawn or moved, and says whether something was. A press that hasn't moved yet puts no pin after it either.
   letGo(cx = null) {
@@ -96,8 +108,9 @@ export class PictureHand {
   }
   // Which of its pixels that's in, or the nearest one.
   pixelOf({ x, y }) {
-    const within = (at, most) => Math.max(0, Math.min(most - 1, Math.floor(at)));
-    return { x: within(x, this.size.width), y: within(y, this.size.height) };
+    const box = this.bounds(),
+      within = (at, from, most) => from + Math.max(0, Math.min(most - 1, Math.floor(at - from)));
+    return { x: within(x, box.x, box.width), y: within(y, box.y, box.height) };
   }
 
   // The stroke just let go, kept as part of a comment while it settles on screen. One that hardly went anywhere is a pin.
@@ -109,16 +122,23 @@ export class PictureHand {
       return;
     }
     const { points, px } = wet.stroke,
+      box = this.bounds(),
       along = [0, 1].map((k) => points.map((at) => at[k])),
       [wide, high] = along.map((all) => Math.max(...all) - Math.min(...all)),
-      misses = along.some((all, k) => Math.max(...all) <= 0 || Math.min(...all) >= [size.width, size.height][k]);
+      misses = along.some((all, k) => {
+        const [from, most] = [
+          [box.x, box.width],
+          [box.y, box.height],
+        ][k];
+        return Math.max(...all) <= from || Math.min(...all) >= from + most;
+      });
     if (misses || !drag.moved || Math.max(wide, high) < TINY * px) {
       this.unwet(cx);
       if (drag.moved && !misses) marks?.put(this.pixelOf(drag.start), cx);
       else if (misses) marks?.none();
       return;
     }
-    const stroke = strokeOf(wet.dries?.to ?? wet.dry(size), px); // Let go a second time, after Herdr stopped the first halfway, it's the same one.
+    const stroke = strokeOf(wet.dries?.to ?? wet.dry(box), px); // Let go a second time, after Herdr stopped the first halfway, it's the same one.
     marks?.ink(stroke, inkArea([stroke], size), px, cx);
     if (isStill() || !this.pen || !marks) {
       this.unwet(cx);
@@ -150,7 +170,8 @@ export class PictureHand {
       return;
     }
     if (now.kind === "grab") {
-      marks.reshape(now.id, now.area);
+      // One that was only moved says how far, so its size stays what it was, however the picture is scaled.
+      marks.reshape(now.id, now.area, now.handle ? null : [0, 1].map((k) => now.area[k] - drag.area[k]), now.spot);
       return;
     }
     // By how far the hand went too: zoomed far in, an area is a whole pixel of the picture at least, which is big on screen.

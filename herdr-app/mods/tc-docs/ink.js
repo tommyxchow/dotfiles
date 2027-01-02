@@ -65,6 +65,17 @@ export class Stroke {
     const back = points.length - 3;
     if (back > 0) points[back] = evened(points[back - 1], points[back], points[back + 1]);
   }
+  // The picture under it got another size, where a point is `at` it and everything is `by` times as big.
+  carried(at, by) {
+    const to = (from) => {
+      const { x, y } = at({ x: from[0], y: from[1] });
+      return [x, y];
+    };
+    this.points = this.points.map((point) => [...to(point), point[2] * by]);
+    this.tip = to(this.tip);
+    this.heard = { ...this.heard, ...at(this.heard) };
+    this.px *= by;
+  }
   // As it is now, up to right under the pointer.
   now() {
     const { points, tip } = this,
@@ -94,10 +105,11 @@ export function calmed(points, px) {
   return now.map(([x, y, r], k) => [x + took[k][0], y + took[k][1], r]);
 }
 // The same with all of its ink on a picture of that size, since what's marked is on it: a loop around something at its edge runs along that.
-export const inside = (points, { width, height }) =>
+export const inside = (points, { x: left = 0, y: top = 0, width, height }) =>
   points.map(([x, y, r]) => {
-    const within = (at, most) => Math.max(Math.min(r, most / 2), Math.min(Math.max(most - r, most / 2), at));
-    return [within(x, width), within(y, height), r];
+    const within = (at, from, most) =>
+      from + Math.max(Math.min(r, most / 2), Math.min(Math.max(most - r, most / 2), at - from));
+    return [within(x, left, width), within(y, top, height), r];
   });
 // Which few of them make the same line, by their place: one for each turn of about ten degrees, or each stretch.
 // A long scribble has fewer, since every panel holds a copy of all comments, but never so few that its loops lose their shape.
