@@ -422,7 +422,7 @@ test("the land is gone at its very foot all the way across, thins out toward it 
   assert.ok(gone(high - 2) > 0.98, String(gone(high - 2)));
   assert.ok(gone(0) < 0.02, String(gone(0)));
   for (let y = 8; y < high; y += 8) assert.ok(gone(y) >= gone(y - 8) - 0.03, "more of it is gone the further down");
-  const row = shades.filter((all) => all.some(({ y }) => y === high - 20));
+  const row = shades.filter((all) => all.some(({ y }) => y === high / 2));
   assert.ok(row.length >= 3, "no row is one line across");
   const where = { first: 100, room: 1400, tall: 700 };
   for (const { top, h } of growsAt({ ...where, taken: [] })) assert.ok(top + h <= where.tall - high / 2);
@@ -610,7 +610,7 @@ test("Home finds its parts also in the packed panel, where some of their functio
 
 test("the land's sky ends a little over the hills and at both sides with no edge, has stars at night alone, and is gone once they've scrolled by", async () => {
   const { homeSky } = await loadMod("tc-docs/home-sky.js"),
-    drawn = (foot, t, hour) => homeSky(t, { wide: 980, foot: () => foot, now: hourAt(hour) }),
+    drawn = (foot, t, hour) => homeSky(t, { left: 77, wide: 864, past: 27, foot: () => foot, now: hourAt(hour) }),
     skies = (tree) => findAll(tree, (n) => n.kind === "image" && /sky-/.test(n.arg)),
     boxOf = (n) => ["left", "top", "w", "h"].map((name) => style(n, name)),
     all = (tree) => findAll(tree, () => true).length;
@@ -618,7 +618,8 @@ test("the land's sky ends a little over the hills and at both sides with no edge
     day = drawn(700, DARK, 12),
     sky = find(night, "home-sky-piece"),
     [left, top, w, h] = boxOf(sky);
-  assert.deepEqual([left, w, top + h], [0, 980, 726], "it ends beside the meadow, or the ground would stand in it");
+  assert.deepEqual([left, w], [50, 918], "as far past the land at its left as at its right");
+  assert.equal(top + h, 726, "it ends beside the meadow, or the ground would stand in it");
   assert.ok(h < 320, "and leaves the words over the land on the page itself");
   for (const n of [...skies(night), ...skies(day)]) {
     assert.ok(style(n, "top") < 0 && style(n, "top") + style(n, "h") > h, "over both edges, so neither shows");

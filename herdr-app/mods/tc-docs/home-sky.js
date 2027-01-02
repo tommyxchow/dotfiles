@@ -55,9 +55,11 @@ function starsIn(wide, part) {
   return shapes.all.map((shape, i) => paint(shape, at(STAR, BRIGHT[i] * part)));
 }
 
-// `foot()` is how far the foot of the hills is under the page's top edge as it's scrolled now, or null while that can't be told, and `wide` how wide the column with the
-// land is, its margins with it.
-export function homeSky(t, { wide, foot, now = Date.now() }) {
+// `foot()` is how far the foot of the hills is under the page's top edge as it's scrolled now, or null while that can't be told, `left` and
+// `wide` are where the land is, and `past` how much room there is past it at the right. It goes as far past the land on the left, or it would stick out there.
+export function homeSky(t, { left, wide: land, past, foot, now = Date.now() }) {
+  const beyond = Math.min(left, past),
+    wide = land + 2 * beyond;
   const dark = isDark(t),
     skies = skiesOf({ sky: dark ? lightAt(now) : { was: "day", next: "day", part: 0 }, dark }),
     night = skies.reduce((most, [file, part]) => (/night/.test(file) ? Math.max(most, part) : most), 0);
@@ -79,7 +81,7 @@ export function homeSky(t, { wide, foot, now = Date.now() }) {
       .id("home-sky-piece")
       .absolute()
       .top(y - UP)
-      .left(0)
+      .left(left - beyond)
       .w(wide)
       .h(high)
       .overflow_hidden()

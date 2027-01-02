@@ -55,11 +55,11 @@ const GRASS = 14,
   NAMES = 2, // At the most, where a name is that long.
   LINES = 5;
 // The highlight of one: the room it has over the tallest hat of the day, under its words, whose line has 2 more under its descenders, and
-// beside its name. Then how far it stays from the card's own edge.
+// beside its name.
 const OVER = 6,
   UNDER = 4,
-  ASIDE = 7,
-  EDGE = 8;
+  ASIDE = 7;
+const BELOW = 28; // How much land there is under the last names, which thins out (`landsFoot` in home-land.js).
 // The sky over the names of the first steps, but on a short page.
 const AIR = 76;
 // The most rows a step stands in while all five are beside each other.
@@ -521,7 +521,7 @@ export function bareLand(t, view, room, was) {
       ? { ...was, places: [], titles: was.titles.map(({ n, ...one }) => ({ ...one, all: { length: n } })) }
       : laidIn(standsAt([]), inside, lineOf()),
     over = above(short),
-    tall = over + line.tall + EDGE;
+    tall = over + line.tall + BELOW;
   hillsEnd(view, line, { over, tall });
   return {
     tall,
@@ -608,7 +608,7 @@ export function hqCard(t, view, room, doing) {
     speaks = (agent) => view.crew.spoke?.has(agent.address) ?? hasWords(agent),
     line = laidIn(places, inside, row, hq ? HEAD + HEAD_GAP : 0, speaks),
     over = above(view.at.short),
-    tall = over + line.tall + EDGE;
+    tall = over + line.tall + BELOW;
   view.keepsLand?.(layOf(line, { room, short: view.at.short, grouped: Boolean(view.byProject) }));
   const onLand = (id) => fadesIn(div().id(`land-${id}`).absolute().inset_0(), view.firstLand?.crew);
   // Everyone moves up as one walks on, so they all go by who stands where, and not by their own place: a pane made wider moves nobody at a walk.

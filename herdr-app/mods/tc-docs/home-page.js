@@ -1697,7 +1697,9 @@ export class HomePage {
         id === HOME
           ? [
               homeSky(t, {
-                wide: split ?? width,
+                left: at.left,
+                wide: at.main,
+                past: (split ?? width) - at.left - at.main,
                 foot: () => this.rings.foot(),
                 now,
               }),
