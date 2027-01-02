@@ -1246,6 +1246,7 @@ export class HillsStrip {
   people(t, { wide, open, answer, menu = (_pet, _e, _cx) => {} }) {
     this.peopleView = t.motion?.own?.entity;
     if (!this.form || !this.isThere) return div();
+    const says = this.isSaid() ? this.saysAt(wide) : null;
     return (
       div()
         .size_full()
@@ -1254,11 +1255,11 @@ export class HillsStrip {
         .children(
           this.inView()
             .filter((pet) => this.places.has(pet.address))
-            .map((pet) => this.pet(t, pet, wide, { open, menu }))
+            .map((pet) => this.pet(t, pet, wide, { open, menu, says }))
             .filter(Boolean),
         )
         // One that no longer stands there takes what it said along.
-        .children(this.isSaid() ? [this.says(t, wide, answer)] : [])
+        .children(says ? [this.says(t, says, answer)] : [])
     );
   }
   // How much lower the low ones end, and so whoever flies over them.
@@ -1302,13 +1303,12 @@ export class HillsStrip {
       own = Math.max(LEAST, across);
     return { left: x - own / 2, bottom: up - 2, wide: own, tall: Math.max(LEAST, bodyIn(pet, size).tall + 2) };
   }
-  pet(t, pet, wide, { open, menu }) {
+  pet(t, pet, wide, { open, menu, says }) {
     const { address } = pet,
       hit = this.hitOf(pet, wide),
       { left, wide: across } = hit,
       isUp = this.isUp(pet),
       id = `hills-pet-${address}`,
-      says = this.isSaid() ? this.saysAt(wide) : null,
       isBehind =
         says && left < says.left + says.px && says.left < left + across && hit.bottom < says.bottom + SAYS_HIGH,
       // One in the air over HQ's words has only its feet behind them, and can be pointed at from over them on.
@@ -1357,11 +1357,17 @@ export class HillsStrip {
         )
     );
   }
-  // How high over the bottom one says something: over its head.
-  sayAt(pet, wide) {
-    const { up, size, isUp } = this.spot(pet, wide);
+  // Above its head and the marks of anyone beside it who also needs you.
+  sayAt(pet, { up, size, isUp }, wide, left, right) {
     if (isUp) return up - SAYS_HIGH - PIXEL_TAIL - 2 * CELL; // Under one in the air, since the list is over it.
-    return Math.min(up + headOf(pet, size) + PIXEL_TAIL + CELL, placeOf(this.form) - SAYS_HIGH - 2);
+    let bottom = up + headOf(pet, size) + PIXEL_TAIL + CELL;
+    for (const other of this.pets) {
+      if (other === pet || other.state !== "blocked" || !this.places.has(other.address)) continue;
+      const at = this.spot(other, wide);
+      if (at.isUp || at.left >= right || at.left + at.across <= left) continue;
+      bottom = Math.max(bottom, at.up + headOf(other, at.size) + MARK + CELL);
+    }
+    return Math.min(bottom, placeOf(this.form) - SAYS_HIGH - CELL);
   }
   // Whether something is said, by one that still stands there.
   isSaid() {
@@ -1374,13 +1380,12 @@ export class HillsStrip {
       px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((pixelType().px(says) + 2 * (SAYS_PAD + PIXEL)) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
       left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.round((spot?.x ?? wide / 2) - px / 2))),
-      bottom = pet ? this.sayAt(pet, wide) : placeOf(this.form) - SAYS_HIGH;
+      bottom = pet ? this.sayAt(pet, spot, wide, left, left + px) : placeOf(this.form) - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
   // A small bubble in the animals' own squares (pixel-face.js), with a tail to whoever says it. A rest on it turns it into that one's card, in its place.
-  says(t, wide, answer) {
+  says(t, { pet, px, spot, left, bottom }, answer) {
     const { says, up } = this.bubble,
-      { pet, px, spot, left, bottom } = this.saysAt(wide),
       isUp = Boolean(spot?.isUp),
       { family, size } = pixelType(),
       card = t.motion?.tips?.on ?? "", // Of whoever's it is, one there has the bubble give way, so they never lie over each other.

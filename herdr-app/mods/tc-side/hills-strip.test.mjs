@@ -387,6 +387,24 @@ test("HQ flies to the place at the front where one that needs you is going, and 
   assert.ok(far > 0, "some had a way to go");
 });
 
+test("a bubble clears the red mark of the next animal that needs you", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOON });
+  const pets = [pet("nav", "blocked", { animal: "dolphin" }), pet("tax", "blocked", { animal: "giraffe" })];
+  for (const form of ["low", "hills"]) {
+    const one = standing(pets);
+    one.settle(form, 300);
+    one.strip.bubble = { who: "nav", key: "asks nav", says: "Nav flicker needs you", up: true };
+    const scene = one.draw(form, 300),
+      words = find(scene, "hills-says"),
+      other = find(scene, "hills-crew-tax"),
+      [mark] = findAll(other, (n) => n.calls?.some(([name]) => name === "rounded_full")),
+      x = style(other, "left") + style(mark, "left"),
+      top = style(other, "bottom") + style(mark, "bottom") + style(mark, "size");
+    assert.ok(x >= style(words, "left") && x < style(words, "left") + style(words, "w"));
+    assert.ok(style(words, "bottom") > top, `${form}: bubble at ${style(words, "bottom")}, mark up to ${top}`);
+  }
+});
+
 test("an eagle in the air can be pointed at wherever it is, also while HQ says something under it", () => {
   for (const wide of [234, 300, 368, 440]) {
     const hq = pet("hq", "blocked", { hq: true, animal: HQ_ANIMAL, yours: { id: 1064 } }),
