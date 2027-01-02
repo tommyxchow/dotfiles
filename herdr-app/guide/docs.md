@@ -106,6 +106,8 @@ The doc reader: its list, comments, pictures, videos, marks, and the doc called 
   - A paragraph right under any picture that's only a link to the web is where it's from (`isSource` in `shared/markdown.js`): small, and the last line of that block. It stays a part of its own, so
     Find and comments reach it as any other.
   - Enlarged, it grows out of the spot it was pressed in and flies back there (`takePressed` in `shared/pairs.js` hands the spot over, `trip` in `image-view.js` moves it), and fades where there's no spot or with reduced motion.
+- **A model in a doc that a drag turns is 36 pictures** (`tc-docs/turn.js`), `![…](tank.turn/01.jpg)`, and a drag across its width is once around. Nothing is 3D: Herdr draws a mod's pictures and flat shapes of one color, with no depth, texture or shader. It's a view of its own,
+  so a drag draws that and not the page, and at most six of the 36 are open at once. The others are made ready as the pointer first comes over it, and one that isn't there yet is passed over.
 - **A video in a doc plays as short animated pictures, one after the other** (`tc-docs/clip.js`), since Herdr draws no video. `clip.mjs` makes them with ffmpeg, as a
   WebP for each 8 frames, and only the one that shows and the next are up. One picture with every frame in it is out: Herdr opens all of its
   frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.

@@ -349,6 +349,7 @@ import { addReply, answersOn, markSeen, nameReplies, replyIn, signedBy } from ".
 import { setWords } from "./shared/caret-in-sight.js";
 import { BUBBLE } from "./shared/comments.js";
 import { INSET as CONTROLS_INSET, Clips, LIFT, atFoot } from "./clip.js";
+import { Turns, isTurn } from "./turn.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { partsReady, sameParts } from "./same-parts.js";
 import { cutOf, inTop, leadEnd, topOrder } from "./tldr.js";
@@ -1184,6 +1185,7 @@ export default class Docs extends View {
         });
       this.pairPage = { find: null, positions: this.pairs.at, notify: this.pairs.page.notify };
       this.clips = new Clips(() => this.pairs.onPage(() => {}));
+      this.models = new Turns();
       this.zoomed = null;
       if (!this.onlyPicture) {
         this.behind = cx.new(Behind, { page: this });
@@ -2893,6 +2895,7 @@ export default class Docs extends View {
     this.cards.reset();
     this.pictures.leave(cx);
     this.clips.leave();
+    this.models.leave();
     if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
     this.startsOver++;
@@ -12212,8 +12215,12 @@ export default class Docs extends View {
         },
       );
     }
-    const marking = Boolean(this.pageTool(doc));
-    return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high, opens, marking });
+    const marking = Boolean(this.pageTool(doc)),
+      file = resolvePath(src, doc.path);
+    // With a marking tool on, a drag draws on its first picture.
+    if (isTurn(src) && path && high && !marking)
+      el = this.models.frame(t, el, { id, path, wide, high, file, room: () => this.pictureRoom(doc) });
+    return this.pictures.frame(t, el, { id, path, file }, { wide, high, opens, marking });
   }
   // The same for the enlarged one, whose button is in its bar.
   enlargedOf(view, x = undefined) {
