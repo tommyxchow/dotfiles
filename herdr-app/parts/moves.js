@@ -553,6 +553,8 @@ const UNFILMED = {
     "shared/small-pins.js sprung el",
     "shared/small-pins.js sprung el.w(px",
     'shared/tab-drag.js transition "opacity"',
+    'mods/tc-tabs/gone-tab.js transition "opacity"',
+    "mods/tc-tabs/gone-tab.js sprung el",
     "shared/tab-drag.js sprung el",
     "shared/tab-drag.js sprung el.relative(",
     "shared/tab-drag.js sprung el.w(from ? Math.max(0",

@@ -24,9 +24,9 @@ export const LIT = { duration: 90, easing: "ease-out" },
   UNLIT = { duration: 160, easing: "ease-out" };
 // What floats: in, then out. Leaving is quicker, since the reader is done with it.
 /** @type {Transition} */
-const POP = { duration: 150, easing: "ease-out" },
-  /** @type {Transition} */
-  GONE = { duration: 100, easing: "ease-out" };
+const POP = { duration: 150, easing: "ease-out" };
+/** @type {Transition} */
+export const GONE = { duration: 100, easing: "ease-out" };
 // Something that failed, a little slower and from further off than what only floats, and the light on it as it comes: long enough to look up
 // from the foot of a tall window, and then it's over.
 /** @type {Transition} */

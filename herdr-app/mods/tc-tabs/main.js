@@ -4,6 +4,7 @@
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - A tab that isn't open can be dragged down off the row, onto a side of a pane, and goes on there beside it (shared/beside.js).
+// - A closed tab fades where it stood as the next one comes over it (gone-tab.js, Herdr's is gone at once).
 // - The middle button closes a tab, in the row and in the list of all of them (hidden.js), and asks first where words are typed in it.
 // - The × of a tab with a session in it asks just under itself, and says what closing it would lose (shared/close-check.js).
 // - HQ's tab has no ×, and stays until its right-click menu closes it.
@@ -60,6 +61,7 @@ import {
   layout,
   settings,
 } from "herdr";
+import { GoneTab } from "./gone-tab.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { keepBoxes } from "./shared/one-box.js";
@@ -297,6 +299,7 @@ export default class Tabs extends View {
         drop: letGo,
       },
     });
+    this.gone = new GoneTab(this.drag);
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     // Keep the edge that went with the row, even if the sidebar folds before the first measurement after an update.
     takeOver("the row of tabs", this, ["rowEdgeMoved"], ["rowWidth", "rowFrom", "rowInset", "rowScale"]);
@@ -670,7 +673,7 @@ export default class Tabs extends View {
   labelsOf(id) {
     return this.pins?.takes.has(id) ? this.pins.names : this.strip.labels;
   }
-  roomFor(tab, face, { open, squeeze, wide, pin = null }, lifted = false) {
+  roomFor(tab, face, { open, squeeze, wide, pin = null, gone = null }, lifted = false) {
     const pad = squeeze ? 4 : startPx(),
       left = pin ? PIN_NAMED : pad + (face.icon || face.state ? ICON + (squeeze ? 4 : GAP) : 0),
       end = (squeeze ? pad : endPx()) + tailPx(face, tab, squeeze),
@@ -678,7 +681,7 @@ export default class Tabs extends View {
       size = this.labelsOf(tab.id).size(tab.id, face.name),
       { least, cross } = face.stays ? { least: most, cross: false } : besideCross(most, end),
       over = asksAbout(tab.id) || this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
-      shown = !lifted && this.strip.cross.show(tab.id, over, cross && !this.drag.isOn);
+      shown = gone ? gone.shown : !lifted && this.strip.cross.show(tab.id, over, cross && !this.drag.isOn);
     return {
       pad,
       most,
@@ -691,9 +694,10 @@ export default class Tabs extends View {
     };
   }
 
-  // A tab as the row has it and, `lifted`, as it is under the pointer.
-  tab(t, tab, face, { open, sheet, squeeze, wide, names, pin = null, words = null }, lifted = false) {
-    const {
+  // A tab as the row has it and, `lifted`, as it is under the pointer. One that closed is `gone`, and has what it showed then: { shown, over }.
+  tab(t, tab, face, look, lifted = false) {
+    const { open, sheet, squeeze, wide, names, pin = null, words = null, gone = null } = look,
+      {
         rim,
         tab: { tall, icon, over },
       } = lookOf(t),
@@ -703,20 +707,21 @@ export default class Tabs extends View {
     const { pad, most, least, room, shown, cross, size, wants } = this.roomFor(
       tab,
       face,
-      { open, squeeze, wide: words ?? wide, pin: pin && "named" },
+      { open, squeeze, wide: words ?? wide, pin: pin && "named", gone },
       lifted,
     );
-    const fill = open
+    const flat = !lifted && !gone,
+      fill = open
         ? (sheet?.color ?? (isDark(t) && lifted ? t.background : onFill(t)))
         : lifted
           ? liftedTab(t)
           : NO_FILL,
-      asked = !open && !lifted && asksAbout(tab.id),
-      lights_up = asked || (!open && !lifted && this.motion.has(`tab-${tab.id}`)),
+      asked = !open && flat && asksAbout(tab.id),
+      lights_up = asked || (!open && (gone ? gone.over : !lifted && this.motion.has(`tab-${tab.id}`))),
       // What shows through around a mark on its picture.
       ground = [fill, lights_up ? over : NO_FILL].reduce(seenOver, t.background);
     const small = pin === "small", // Its tile alone.
-      still = !lifted && this.drag.isUp,
+      still = Boolean(gone) || (!lifted && this.drag.isUp),
       pic = pin ? pinnedPicture(t, face, ink, ground, { small, still }) : markedPicture(t, face, ink, ground, still),
       // Tabs come in steps of 4px. A pixel of what that adds goes before the name, so its two ends stay alike.
       spare = Math.min(1, Math.max(0, Math.floor((most - wants) / 2))),
@@ -749,7 +754,7 @@ export default class Tabs extends View {
       (
         pin && !lifted
           ? this.drag.sized(h_flex().id(`tab-${tab.id}`).overflow_hidden(), tab.id, wide, 2 * SIDE)
-          : !lifted && this.drag.isMoving
+          : flat && this.drag.isMoving
             ? this.drag.sized(
                 h_flex()
                   .id(`tab-${tab.id}`)
@@ -758,7 +763,7 @@ export default class Tabs extends View {
                 wide,
                 2 * SIDE,
               )
-            : this.strip.sized(h_flex().id(`tab-${tab.id}`), wide)
+            : this.strip.sized(h_flex().id(`${gone ? "gone" : "tab"}-${tab.id}`), wide)
       )
         .relative()
         .cursor_pointer()
@@ -775,9 +780,9 @@ export default class Tabs extends View {
         .when(!full, (el) => el.rounded(round))
         .accessibility_label(face.name)
         .when(open, (el) => el.bg(fill))
-        .when(asked, (el) => el.bg(over).text_color(t.foreground))
+        .when(asked || (!open && Boolean(gone?.over)), (el) => el.bg(over).text_color(t.foreground))
         // The open one stays as it is under the pointer, which only brings its × up.
-        .when(!lifted && !this.drag.isOn, (el) =>
+        .when(flat && !this.drag.isOn, (el) =>
           el
             .map(lights(t, `tab-${tab.id}`, { radius: round, color: open ? NO_FILL : over }))
             .when(!open, (el) => el.hover((s) => s.text_color(t.foreground))),
@@ -808,7 +813,25 @@ export default class Tabs extends View {
               ? el
               : beside(el),
         )
-        .when(cross && !lifted, (el) => el.child(this.ending(t, tab, { open, sheet }, ink, shown)))
+        // Its × stays on it as it goes, though nothing hears it, or it would blink out a moment before the next one's comes.
+        .when(Boolean(gone?.shown), (el) =>
+          el.child(
+            div()
+              .absolute()
+              .top((ROW - CROSS) / 2)
+              .right(CROSS_AT)
+              .size(CROSS)
+              .flex()
+              .items_center()
+              .justify_center()
+              .child(
+                svg("mods/tc-docs/x.svg")
+                  .size(12)
+                  .text_color(open ? ink : t.foreground),
+              ),
+          ),
+        )
+        .when(cross && flat, (el) => el.child(this.ending(t, tab, { open, sheet }, ink, shown)))
     );
   }
 
@@ -1014,6 +1037,25 @@ export default class Tabs extends View {
       away = offRow()?.shows ? offRow().id : null,
       up = this.drag.up?.id === away ? null : this.drag.up,
       hasLeft = (id) => up?.id === id || away === id;
+
+    // As each tab in the strip looks now, for the moment after it closes. One held or off the row has left its room already.
+    this.gone.drawn(
+      space?.id,
+      others
+        .filter((tab) => inSight(tab) && !hasLeft(tab.id))
+        .map((tab) => {
+          const look = lookFor(tab),
+            face = faces.get(tab.id),
+            over = this.motion.has(`tab-${tab.id}`) || this.motion.has(`close-${tab.id}`),
+            shown = this.roomFor(tab, face, look).shown;
+          return {
+            id: tab.id,
+            draws: () => this.slot(this.tab(t, tab, face, { ...look, gone: { over, shown } })),
+          };
+        }),
+      (id) => Boolean(this.tabOf(id)),
+      pinPx,
+    );
 
     const item = (tab) => {
       const look = lookFor(tab),
@@ -1399,7 +1441,11 @@ export default class Tabs extends View {
                 .on_mouse_down("left", (e, cx) => {
                   if (e.local_position.y >= e.bounds.height - TAB_HEIGHT * zoom) cx.stop_propagation();
                 })
-                .children([...others.map(item), ...others.filter((tab) => tab.id === up?.id).map(lifted)]),
+                .children([
+                  ...this.gone.draw(),
+                  ...others.map(item),
+                  ...others.filter((tab) => tab.id === up?.id).map(lifted),
+                ]),
             ),
         )
         // It would be the heaviest line up here, so it's there only while you're on the row.

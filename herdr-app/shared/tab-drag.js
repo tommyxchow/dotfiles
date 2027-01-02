@@ -410,7 +410,7 @@ export class TabDrag {
       after = isHome || !this.strip.fits ? 0 : total(had.size ? [...had.keys()] : ids, had) - total(ids, from);
     const spring = ids.length < had.size ? CLOSES : OPENS;
     const slides = (this.slides =
-      (by.size || crossed || resized) && !isStill()
+      (by.size || crossed || resized || after > 1) && !isStill() // `after` alone as the last one closes.
         ? {
             by,
             from,

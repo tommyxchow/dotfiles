@@ -906,6 +906,45 @@ test("the ×, the middle button and the list of hidden tabs ask before they end 
   );
 });
 
+test("a closed tab goes where it stood, out of reach, as the next one comes over it", async () => {
+  const r = await open({ active: "three" }),
+    gone = () => find(r.draw(), "gone-two"),
+    box = () => findAll(r.draw(), (n) => /^tab-gone-/.test(n.elementId ?? ""))[0],
+    close = (id) => {
+      const left = host.state.spaces[0].tabs.filter((tab) => tab.id !== id);
+      host.state.spaces = [{ ...host.state.spaces[0], tabs: left }];
+    };
+  const before = Object.fromEntries(NAMES.map((id) => [id, r.row.drag.drawnAt.get(id)])),
+    wide = r.row.drag.widths.get("two");
+  close("two");
+  assert.deepEqual([style(box(), "left"), style(box(), "w"), style(box(), "opacity")], [before.two, wide, 1]);
+  assert.ok(text(gone()).includes("two"));
+  // Nothing in it hears a press, and it's under the tab that comes.
+  const heard = findAll(box(), (n) => Object.keys(n.handlers ?? {}).length > 0);
+  assert.deepEqual(heard, []);
+  r.settle();
+  assert.deepEqual([style(box(), "w"), style(box(), "opacity")], [0, 0]);
+  r.row.drag.slides.at -= 1000;
+  assert.equal(gone(), null, "nothing of it stays");
+  // The last one in the row too, which moves none of the others.
+  close("three");
+  assert.ok(find(r.draw(), "gone-three"));
+});
+
+test("a tab that only went to another space or off the row doesn't go out as a closed one does", async () => {
+  const r = await open({ active: "three" }),
+    [space] = host.state.spaces,
+    two = space.tabs[1];
+  host.state.spaces = [
+    { ...space, tabs: [space.tabs[0], space.tabs[2]] },
+    { id: "other", active: false, tabs: [two] },
+  ];
+  assert.equal(find(r.draw(), "gone-two"), null);
+  // Nor one of the space you left.
+  host.state.spaces = [{ id: "new", active: true, tabs: [space.tabs[0]] }];
+  assert.equal(find(r.draw(), "gone-three"), null);
+});
+
 test("two quick presses on a mark open its tab and don't close it, even when the first took the mark away", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   for (const after of ["blocked", null]) {
