@@ -141,5 +141,15 @@ test("a sleeping animal's z and a waiting one's dots belong to the row below", (
   assert.equal(moved.length, 1);
   assert.match(moved[0], /at 21,/);
   assert.equal(read({ z: marks.z }).length, 1, "a stray mark still counts");
+  // The spray over one at work is two drops, one above the other.
+  const spray = { z: { x: 36, y: 185, w: 5, h: 1 }, drop: { x: 40, y: 187, w: 1, h: 1 } },
+    wet = { ...marks, ...spray, asleep: { x: 22, y: 191, w: 19, h: 11 } };
+  assert.deepEqual(read(wet), []);
+  assert.equal(
+    read({ ...wet, asleep: { ...wet.asleep, x: 19 } }).length,
+    1,
+    "one under a spray still has its own line",
+  );
+  assert.equal(read(spray).length, 2, "a stray spray still counts");
   assert.equal(read({ icon: { x: 22, y: 198, w: 12, h: 14 } }).length, 1, "a lone icon still has its own line");
 });

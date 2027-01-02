@@ -135,14 +135,16 @@ export function offLines(photo, { side, strips = [], terminals = [], light = fal
     // What the end of the lists cuts through is only half there: a giraffe's head stands right of its feet, which are what's on the line.
     const isWhole = ({ y }) => y[1] < lists[1] - 1;
     const rows = rowsIn(photo, [FRAME + 2, words + 14], lists);
+    const isMark = ({ x, y }) => x[0] > icons && x[1] < words && y[1] - y[0] < 4;
     for (const [i, row] of rows.entries()) {
       if (!isWhole(row)) continue;
-      // The dots, z or top of a hat can stand up to four empty lines above the row. Include them in the animal's width.
-      const { x, y } = row,
-        next = rows[i + 1],
-        mark = x[0] > icons && x[1] < words && y[1] - y[0] < 4;
-      if (mark && next && next.x[0] <= icons + SLIGHT && next.y[0] - y[1] <= 5) {
-        next.y[0] = y[0];
+      // The dots, z, spray or top of a hat can stand up to four empty lines above the row, in more than one piece. Include them in the animal's width.
+      const { x, y } = row;
+      let under = i;
+      while (isMark(rows[under]) && rows[under + 1]?.y[0] - rows[under].y[1] <= 5) under++;
+      const below = rows[under];
+      if (under > i && below.x[0] <= icons + SLIGHT) {
+        below.y[0] = Math.min(below.y[0], y[0]);
         continue;
       }
       if (on(x[0], icons, SLIGHT + 1, light ? RIM : 0) || on(x[0], words, LETTER, light ? RIM : 0)) continue;
