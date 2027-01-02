@@ -34,8 +34,8 @@ const MINUTE = 60_000,
   NONE_YET = "Nothing yet today.";
 // The two halves of the picture, each counted and colored as Activity has it, which is where a press on one goes.
 const HALVES = [
-  { id: "live", kind: "shipped", hue: "shipped", many: (n) => `${n} live`, up: true },
-  { id: "decided", kind: "decided", hue: "you", many: (n) => `${n} decided`, up: false },
+  { id: "live", kind: "shipped", hue: "shipped", up: true },
+  { id: "decided", kind: "decided", hue: "you", up: false },
 ];
 // By this time of day, as the days before had it, and what that is.
 const byNow = (_n, usual, before) =>
@@ -45,7 +45,7 @@ const byNow = (_n, usual, before) =>
   };
 // Each number counts as the page it opens does: Activity's own counts, and Analytics' time from being asked for to being live.
 const NUMBERS = {
-  live: { says: "live", shown: String, tip: byNow, go: () => openActivity("shipped") },
+  live: { says: "shipped", shown: String, tip: byNow, go: () => openActivity("shipped") },
   took: {
     says: "to ship",
     shown: (n) => duration(n < LONG ? n * MINUTE : Math.round(n / 60) * 60 * MINUTE),
@@ -95,7 +95,7 @@ function headed(t, title, side, go) {
 const besideToday = (view, head, now) => {
   if (head) return head.name;
   const live = view.log.ready ? numbersIn(view.log, now).find(({ id }) => id === "live") : null;
-  return live ? `${live.n} live` : null;
+  return live ? `${live.n} ${NUMBERS.live.says}` : null;
 };
 // It stays as it is while the pointer is on the page, since what's under it moves with its lines.
 const headIn = (view) => view.rest.keep("today-line", view.dayLine, view.scope);
@@ -165,12 +165,12 @@ function hourCard(t, day, hour, now) {
           .gap(distance.groups)
           .text_color(t.muted)
           .children(
-            halves.map(({ had, usual, many, hue }) =>
+            halves.map(({ id, had, usual, hue }) =>
               h_flex()
                 .items_center()
                 .gap(distance.icon)
                 .child(markOf(t, hue))
-                .child(many(isAhead ? usual : had.length)),
+                .child(`${isAhead ? usual : had.length} ${NUMBERS[id].says}`),
             ),
           ),
       ),

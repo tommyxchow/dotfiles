@@ -306,7 +306,7 @@ test("the first request waits for the pointer, and Today stays when the first sh
   pointer(page)(false);
   assert.match(text(page.at("section-asked")), /Not started1/);
   const sent = await mod({ ...shared(CLEAR, work()), width: 620, entries: [tookIn(10, Date.now() - 1)] });
-  assert.match(text(sent.at("section-today")), /1live/);
+  assert.match(text(sent.at("section-today")), /1shipped/);
 });
 
 const TODAY_PATH = await loadMod("../shared/doc-paths.js").then(({ folders }) => `${folders()[0]}/today/plan.md`);
@@ -329,7 +329,7 @@ test("Today stands over the side column as the day by its hours with a few numbe
       page.click(id);
       return JSON.stringify(request());
     };
-  assert.equal(text(page.at("section-today")), `Today12am6am6pmNow3live42mto ship${count}decided1new doc`);
+  assert.equal(text(page.at("section-today")), `Today12am6am6pmNow3shipped42mto ship${count}decided1new doc`);
   page.click("today-name");
   assert.equal(request().path, TODAY_PATH);
   assert.match(text(page.at("home-side-0")), /^Today/, "over the rest of that column");
@@ -449,7 +449,7 @@ test("Home says what Today is headed with, beside the chart or in a line of its 
 
   // On a day headed by a count the chart has that already, and a narrow page says it beside the heading.
   assert.equal((await at(1500, null)).at("today-headline"), null);
-  assert.equal(text((await at(700, null)).at("section-day")), "Today1 live");
+  assert.equal(text((await at(700, null)).at("section-day")), "Today1 shipped");
   assert.equal(text((await at(700, null, { entries: [] })).at("section-day")), "Today");
   assert.equal((await at(700, null, shared(asks([doc(1)]), work()))).at("section-day"), null, "with no doc to open");
   // The first line of a night can be longer than a headline.
@@ -638,7 +638,7 @@ test("Today pairs both hourly counts, including zero, with the colors of the cha
   )(t);
   const dots = (el) => findAll(el, (e) => style(e, "size") === 6).map((e) => style(e, "bg"));
   const colors = [hue(t, "shipped"), hue(t, "you")];
-  assert.match(text(card().top), /1 live.*0 decided/);
+  assert.match(text(card().top), /1 shipped.*0 decided/);
   assert.deepEqual(dots(card().top), colors);
   assert.deepEqual(
     ["live", "decided"].flatMap((id) => dots(find(screen, `today-${id}`))),
@@ -647,7 +647,7 @@ test("Today pairs both hourly counts, including zero, with the colors of the cha
   hour = 10;
   assert.equal(card(), null, "nothing but zeros is no card");
   hour = 12;
-  assert.match(text(card().top), /0 live.*1 decided/);
+  assert.match(text(card().top), /0 shipped.*1 decided/);
 });
 
 test("Today is as tall with nothing yet as on a full day, so nothing under it moves", async () => {
@@ -665,7 +665,7 @@ test("Today is as tall with nothing yet as on a full day, so nothing under it mo
     none = await tall(before),
     full = await tall([...Array.from({ length: 40 }, (_, i) => tookIn(10 + i, noon - i * 60_000)), ...before]);
   assert.equal(none.says, "Nothing yet today.");
-  assert.match(full.says, /^40liveusual 1/);
+  assert.match(full.says, /^40shippedusual 1/);
   assert.match(full.section, /from 3 days/i);
   const week = await tall([0, 1, 2, 3, 4, 5, 6].map((ago) => tookIn(10, noon - ago * 24 * HOUR)));
   assert.match(week.says, /usual 1/);
@@ -680,7 +680,7 @@ test("the first shipment waits for the pointer to leave before expanding Today",
   page.it.log.entries = [tookIn(10, Date.now())];
   assert.equal(page.at("today-hours"), null);
   pointer(page)(false);
-  assert.match(text(page.at("section-today")), /1live/);
+  assert.match(text(page.at("section-today")), /1shipped/);
 });
 
 test("with one project picked, no number is another one than the page it opens shows", async () => {
