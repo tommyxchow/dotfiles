@@ -1,7 +1,7 @@
 // Loads every panel of a folder bundle-mods.mjs wrote, and fails when one doesn't come out whole: node herdr-app/test/cut-panels.mjs <folder>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -39,6 +39,12 @@ async function starts(panel, main, whole) {
     all = globalThis.tcPieces;
   if (Empty.name !== "Starting") return;
   early++;
+  // Herdr cuts a piece off after half a second however it's read, and 485 KB takes 80 ms on a calm computer. Files that import each other in a circle
+  // are one piece, so the way to a smaller one is to break the circle, or to move code out of a main.js.
+  for (const name of all.of[panel].names) {
+    const kb = Math.round(statSync(join(from, panel, ".pieces", name)).size / 1000);
+    assert.ok(kb <= 500, `${panel} has a piece of ${kb} KB, which a slow computer can't read in time: ${name}`);
+  }
   assert.equal(batches.flat().length, 1, `${panel} stops reading before Herdr cuts it off`);
   // Starts one copy, and waits until it's the panel or says what's wrong. What the panel does as it starts isn't what's tested here.
   const Whole = () => Object.getPrototypeOf(views[0]),
