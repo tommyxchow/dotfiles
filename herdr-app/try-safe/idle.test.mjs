@@ -22,6 +22,7 @@ import {
   lastCommand,
   lastTurn,
   newest,
+  openedAt,
   reaches,
   sessionsIn,
 } from "./idle.mjs";
@@ -52,6 +53,22 @@ test("only a window that try.sh opened is one to close, never the person's", () 
   assert.equal(isPrivate(join(own, "home"), { HERDR_APP_HOME: join(own, "home") }), false, "try.sh left nothing there");
   const spaces = opened("");
   assert.equal(isPrivate(spaces.home, spaces.marks), true, "one on the person's real spaces, whose window goes alone");
+});
+
+test("a window that restarted itself as it was closed is still one to close, as old as its last use", () => {
+  const { dir, home, marks } = opened(),
+    used = join(dir, "used"),
+    then = new Date(Date.now() - 3 * 3600_000);
+  rmSync(join(dir, "app.pid"));
+  rmSync(join(dir, "core"));
+  assert.equal(isPrivate(home, marks), false, "try.sh never opened one here");
+  writeFileSync(used, "");
+  utimesSync(used, then, then);
+  assert.equal(isPrivate(home, marks), true);
+  assert.equal(isPrivate(home, { ...marks, HC_SESSION: "work" }), false, "a name try.sh doesn't give");
+  assert.equal(isOver({ opened: openedAt(dir) }), "2 hours");
+  writeFileSync(join(dir, "app.pid"), "win 1 2");
+  assert.equal(isOver({ opened: openedAt(dir) }), null, "opened again, it has its own two hours");
 });
 
 test("a command counts for the window it names, and for every one when it doesn't say which", () => {

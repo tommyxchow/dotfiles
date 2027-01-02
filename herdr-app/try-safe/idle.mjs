@@ -64,6 +64,7 @@ const read = (path) => {
   }
 };
 
+const OURS = /^try-\d+-\d+$/;
 // Whether the window whose home folder this is, run with these marks, is one that try.sh opened. The person's own is in none of the
 // folders try.sh writes, and its Herdr has no such name.
 export function isPrivate(home, { HERDR_APP_HOME = "", HC_SESSION = "" }, own = join(homedir(), ".config/herdr-app")) {
@@ -73,10 +74,11 @@ export function isPrivate(home, { HERDR_APP_HOME = "", HC_SESSION = "" }, own = 
     basename(home) === "home" &&
     real(HERDR_APP_HOME) === real(home) &&
     real(home) !== real(own) &&
-    existsSync(join(dir, "app.pid")) &&
+    Boolean(openedAt(dir)) &&
     existsSync(join(home, "try-safe/ready")) &&
-    // With no core of its own it's open on the person's spaces, and only the window goes.
-    (core ? /^try-\d+-\d+$/.test(core) && core === HC_SESSION : !HC_SESSION)
+    // With no core of its own it's open on the person's spaces, and only the window goes. One that restarted itself as `down` ended the one before
+    // still has the name of the core that went, which only try.sh gives.
+    (core ? OURS.test(core) && core === HC_SESSION : !HC_SESSION || OURS.test(HC_SESSION))
   );
 }
 
@@ -111,6 +113,11 @@ export function isOver({ stopped, turn, opened, seen = 0, now = Date.now() }) {
     from = Math.max(opened ?? 0, turn?.heldAt ?? 0); // Another run that took it over has its own two hours.
   return from && now - from >= most * HOUR ? `${most} hours` : null;
 }
+
+// When the window in this folder came up. One that restarts itself as `down` ends the one before it is there with no app.pid, and two of those went
+// on for over two hours with the processor (2027-01-02). The last try.sh command for it says it then.
+export const openedAt = (dir) =>
+  ["app.pid", "used"].map((name) => statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs).find(Boolean);
 
 export function newest(path) {
   let at = 0;
@@ -291,7 +298,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     over = isOver({
       stopped,
       turn,
-      opened: statSync(join(dir, "app.pid"), { throwIfNoEntry: false })?.mtimeMs,
+      opened: openedAt(dir),
       seen: Number(process.argv[2]) || 0,
     });
   }
