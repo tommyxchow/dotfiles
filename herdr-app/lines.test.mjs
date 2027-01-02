@@ -112,3 +112,21 @@ test("what the end of the looked-at part cuts through isn't judged by its upper 
   assert.deepEqual(read(animal(200)), [], "and whole it's on its line");
   assert.equal(read({ head: animal(200).head }).length, 1, "while a head with no feet is off it");
 });
+
+test("a sleeping animal's z and a waiting one's dots belong to the row below", () => {
+  const marks = {
+    dots: { x: 29, y: 97, w: 10, h: 2 },
+    z: { x: 36, y: 185, w: 4, h: 4 },
+    asleep: { x: 22, y: 193, w: 18, h: 10 },
+    name: { x: 45, y: 193, w: 36, h: 10 },
+  };
+  assert.deepEqual(read(marks), []);
+  // The z can reach farther right than the body, which is lower than the words beside it.
+  const curled = { x: 22, y: 195, w: 16, h: 8 };
+  assert.deepEqual(read({ ...marks, asleep: curled }), []);
+  const moved = read({ ...marks, asleep: { ...marks.asleep, x: 21 } });
+  assert.equal(moved.length, 1);
+  assert.match(moved[0], /at 21,/);
+  assert.equal(read({ z: marks.z }).length, 1, "a stray mark still counts");
+  assert.equal(read({ icon: { x: 22, y: 198, w: 14, h: 14 } }).length, 1, "a lone icon still has its own line");
+});

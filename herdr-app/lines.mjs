@@ -53,7 +53,7 @@ export function rowsIn(photo, [left, right], [top, bottom], { ground = left, lea
 }
 
 // A drawing's or a letter's first px is often half lit, and some letters begin a little in, so what's on a line may start up to that far past it.
-// An animal's tail may be a px past the line (`rowFirst` in shared/plays.js), and the faint rim around it, which shows on light, one more.
+// An animal's tail may reach a pixel past the line (`rowFirst` in shared/plays.js), and its rim one more.
 const SLIGHT = 1,
   LETTER = 3,
   TAIL = 1,
@@ -95,10 +95,25 @@ export function offLines(photo, { side, strips = [], terminals = [], light = fal
       if (!ends(at, last)) say(what, at, last);
     // What the end of the lists cuts through is only half there: a giraffe's head stands right of its feet, which are what's on the line.
     const isWhole = ({ y }) => y[1] < lists[1] - 1;
-    const past = TAIL + (light ? RIM : 0);
-    for (const { y, x } of rowsIn(photo, [FRAME + 2, words + 14], lists).filter(isWhole))
+    const rows = rowsIn(photo, [FRAME + 2, words + 14], lists);
+    for (const [i, row] of rows.entries()) {
+      if (!isWhole(row)) continue;
+      // The dots, z or top of a hat can stand up to four empty lines above the row. Include them in the animal's width.
+      const { x, y } = row,
+        next = rows[i + 1],
+        mark = x[0] > icons && x[1] < words && y[1] - y[0] < 4;
+      if (mark && next && next.x[0] <= icons + SLIGHT && next.y[0] - y[1] <= 5) {
+        next.y[0] = y[0];
+        continue;
+      }
+      // A wide animal fills more than the 14px icon slot in either theme. Don't give a shifted ordinary icon that room.
+      const wide =
+          x[0] === icons - TAIL - RIM &&
+          rowsIn(photo, [FRAME + 2, words - 3], [y[0], y[1] + 1]).some(({ x }) => x[1] >= icons + 14),
+        past = TAIL + (light || wide ? RIM : 0);
       if (!on(x[0], icons, SLIGHT + 1, past) && !on(x[0], words, LETTER, light ? RIM : 0))
         say(`the sidebar's row at y ${y[0]} to ${y[1]}`, x[0], `${icons} or ${words}`);
+    }
     // At the right a row may end in a mark, which has the middle of an icon's place.
     for (const { y, x } of rowsIn(photo, right, lists, { ground: last + 5 }).filter(isWhole))
       if (x[1] > last + SLIGHT) say(`the end of the sidebar's row at y ${y[0]} to ${y[1]}`, x[1], last);
