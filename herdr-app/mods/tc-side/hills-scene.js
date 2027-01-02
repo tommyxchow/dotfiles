@@ -1150,7 +1150,7 @@ export function scene(kept, how, cx, ready) {
     has.waits.add(ready);
     return null;
   }
-  const mine = { its: null, waits: new Set([ready]), at: Date.now() },
+  const mine = { wide, its: null, waits: new Set([ready]), at: Date.now() },
     making = slices(how, key, lies);
   kept.delete(key);
   kept.set(key, mine);
@@ -1161,6 +1161,13 @@ export function scene(kept, how, cx, ready) {
       const { done, value } = making.next();
       if (!done) continue;
       mine.its = value;
+      // Each step of sunset used to keep another 4 MB. The strip holds both sides of a fade itself. Keep other
+      // widths for a drag back, and leave unfinished work and newer requests alone if this one finished late.
+      if (kept.get(key) === mine)
+        for (const [name, previous] of kept) {
+          if (previous === mine) break;
+          if (previous.wide === wide && previous.its) kept.delete(name);
+        }
       const waiting = mine.waits;
       mine.waits = null;
       for (const ready of waiting) ready(cx);

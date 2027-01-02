@@ -597,6 +597,32 @@ test("on the card and in a wide sidebar each of those trees shows, however many 
     }
 });
 
+test("as the light changes the hills keep one finished scene per width, even across a whole sunset", () => {
+  const kept = new Map(),
+    timers = [],
+    cx = { timer: { after: (_ms, fn) => timers.push(fn) } },
+    ready = (how) => {
+      scene(kept, how, cx, () => {});
+      while (timers.length) timers.shift()(cx);
+      return scene(kept, how, cx);
+    };
+  const start = new Date(2027, 0, 1, 17, 4).getTime();
+  for (let minute = 0; minute <= 42; minute++) {
+    const now = start + minute * 60_000,
+      how = { wide: 240, now, dark: true, shipped: 7 },
+      made = ready(how);
+    assert.equal(made.sky.part, lightAt(now).part);
+    assert.equal(scene(kept, how, cx), made);
+    assert.equal(kept.size, 1, `past light still held at minute ${minute}`);
+  }
+  const how = { wide: 240, now: start + 43 * 60_000, dark: true, shipped: 7 },
+    original = ready(how);
+  ready({ ...how, wide: 180 });
+  assert.equal(scene(kept, how, cx), original, "dragging back to the previous width is still instant");
+  ready({ ...how, shipped: 8 });
+  assert.equal(kept.size, 2, "another tree replaces the old scene at its width too");
+});
+
 test("an update can release the old hills and the sidebar waiting for their light", async () => {
   const before = () => {
     const strip = { lit: false, scenes: new Map() },
