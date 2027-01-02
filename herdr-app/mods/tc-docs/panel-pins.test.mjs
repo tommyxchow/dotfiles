@@ -1355,11 +1355,10 @@ test("a doc that asks has the same × as any, and a quick press still opens the 
   let stopped = false;
   cross.handlers.on_click({}, { ...r.cx, stop_propagation: () => (stopped = true) });
   if (!stopped) click(tab, r.cx);
-  r.settle();
-  assert.deepEqual(r.pressed, ["open=Notes"]);
+  assert.deepEqual(r.pressed, ["soon=32 Notes"]);
   cross.handlers["on_mouse_down left"]({ click_count: 1 }, r.cx);
   click(cross, r.cx);
-  assert.deepEqual(r.pressed, ["open=Notes", "close=Notes"]);
+  assert.deepEqual(r.pressed, ["soon=32 Notes", "close=Notes"]);
 });
 test("a doc's menu takes the pointer away from the ×", async () => {
   const r = await bar([{ key: "Today", on: true }]);
@@ -1394,16 +1393,16 @@ test("a doc's tab dragged along the row lands there and stays, and a press that 
   click(tab("two"), r.cx);
   r.drop();
   r.settle();
-  assert.deepEqual(r.pressed, ["open=two"]);
+  assert.deepEqual(r.pressed, ["soon=32 two"]);
 
   r.down("one", 50);
   r.move(50 + r.takes("two"));
   assert.equal(style(r.lifted(), "left"), r.takes("two"), "it follows the pointer");
   assert.equal(style(r.lifted(), "bg"), theme().background, "and no name it passes shows through it");
-  assert.deepEqual(r.pressed, ["open=two"], "and nothing's kept before the drop");
+  assert.deepEqual(r.pressed, ["soon=32 two"], "and nothing's kept before the drop");
   r.drop();
   click(tab("one"), r.cx);
-  assert.deepEqual(r.pressed, ["open=two", "place=one//three"], "whose release opens nothing");
+  assert.deepEqual(r.pressed, ["soon=32 two", "place=one//three"], "whose release opens nothing");
   assert.deepEqual(
     [r.page(), r.names()],
     [
@@ -1565,24 +1564,22 @@ test("the second press of two that lands on the tab that came under the pointer 
     r.tab(key).handlers["on_mouse_down left"]({ click_count, position: { x: 0, y: 0 } }, r.cx);
     r.row.drag.press = null;
     click(r.tab(key), r.cx);
-    r.settle();
   }
-  assert.deepEqual(pressed, ["open=b", "open=c"]);
+  assert.deepEqual(pressed, ["soon=32 b", "soon=32 c"]);
 });
-test("a press lights the tab and opens its name before the page hears of it, and of quick presses only the last is sent", async (t) => {
+test("a press lights the tab and opens its name before the page has drawn its doc, and the page hears of it right away", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 10000 });
   const r = await bar(pinnedDocs(3, { p1: { on: true } })),
     wide = () => ["p1", "p2", "p3"].map((key) => style(r.tab(key), "w") > 28);
   r.row.strip.hover(true, r.cx);
   for (const key of ["p2", "p3"]) {
     click(r.tab(key), r.cx);
-    assert.deepEqual([wide(), r.pressed], [["p1", "p2", "p3"].map((one) => one === key), []]);
-    assert.deepEqual(host.ran.splice(0), [["pane.focus", { pane: "p" }]], "what you type goes there at once");
+    click(r.tab(key), r.cx);
+    assert.deepEqual(
+      [wide(), r.pressed.splice(0)],
+      [["p1", "p2", "p3"].map((one) => one === key), [`soon=240 ${key}`]],
+    );
   }
-  const sends = r.waits.splice(0);
-  for (const { ms, fn } of sends) if (ms === 240) fn(r.cx);
-  assert.deepEqual(r.pressed, ["open=p3"]);
-  assert.deepEqual(wide(), [false, false, true], "and it stays so until the page has it");
   r.open("p3");
   assert.deepEqual(wide(), [false, false, true]);
   r.open("p1");
@@ -1597,6 +1594,71 @@ test("a press lights the tab and opens its name before the page hears of it, and
   r.draw();
   t.mock.timers.tick(350);
   assert.deepEqual(wide(), [true, false, false]);
+});
+test("a doc closed while another one's press is on its way leaves the row at once, and the press stands", async () => {
+  const r = await bar([{ key: "a", on: true }, { key: "b" }, { key: "c" }]);
+  click(r.tab("c"), r.cx);
+  const a = () => r.tab("a");
+  a().handlers["on_mouse_down middle"]({}, r.cx);
+  a().handlers["on_mouse_up middle"]({}, r.cx);
+  assert.equal(a(), null);
+  assert.deepEqual(r.pressed, ["soon=32 c", "close=a"]);
+  assert.ok(r.row.ahead.goes?.key === "c");
+});
+test("what comes after a press on a doc's tab is about that doc, also before it's drawn", async () => {
+  const went = async (...then) => {
+    const p = await day();
+    p.docs.show(key("d1.md"), p.cx);
+    p.docs.obey(`press=soon=240 ${key("d2.md")}`, p.cx);
+    assert.equal(p.docs.active, key("d1.md"), "the doc waits");
+    for (const command of then) p.docs.obey(command, p.cx);
+    return p.docs;
+  };
+  const closed = await went("close");
+  assert.ok(!closed.open.includes(key("d2.md")) && closed.open.includes(key("d1.md")));
+  assert.equal((await went(`press=soon=240 ${key("d3.md")}`, "back")).active, key("d1.md"));
+  for (const press of [
+    (docs) => docs.key({ key: "j", keystroke: "j", modifiers: {} }, context()),
+    (docs) => docs.sendByKey(context()),
+  ]) {
+    const docs = await went();
+    press(docs);
+    assert.equal(docs.active, key("d2.md"), "a key is for the doc its row shows too");
+  }
+  const home = await went("page=home");
+  home.opensNow(context());
+  assert.equal(home.here(), "home", "a page you went to since stays");
+});
+test("a doc that opens a moment after its press takes no keyboard, which may be in a terminal by then", async () => {
+  const p = await day(),
+    { docs } = p;
+  docs.show(key("d1.md"), p.cx);
+  docs.render(p.cx);
+  let took = 0;
+  const { focus } = docs.handle;
+  docs.handle.focus = () => took++;
+  host.ran.length = 0;
+  docs.obey(`press=soon=240 ${key("d2.md")}`, p.cx);
+  assert.equal(took, 1, "with the press");
+  docs.opensNow(context());
+  docs.render(p.cx);
+  docs.tick(p.cx);
+  docs.handle.focus = focus;
+  assert.equal(docs.active, key("d2.md"));
+  assert.deepEqual([took, host.ran.filter(([command]) => command === "pane.focus")], [1, []]);
+});
+test("a press on a doc's tab draws nothing in the page till it's due, and a mouse's Back goes from that doc", async () => {
+  const p = await day(),
+    { docs } = p;
+  docs.show(key("d1.md"), p.cx);
+  let draws = 0;
+  assert.equal(docs.obey(`press=soon=240 ${key("d2.md")}`, { ...p.cx, notify: () => draws++ }), false);
+  assert.equal(draws, 0);
+  const el = docs.render(p.cx),
+    [back] = findAll(el, (one) => one.handlers?.["on_mouse_down back"]);
+  back.handlers["on_mouse_down back"]({}, context());
+  assert.equal(docs.active, key("d1.md"), "from the one pressed to the one before");
+  assert.deepEqual(docs.future, [key("d2.md")]);
 });
 test("as one of the docs closes, the rest start where they were and as wide, side by side", async () => {
   const r = await bar([{ key: "a", on: true }, { key: "a longer name" }, { key: "c" }, { key: "d" }]),

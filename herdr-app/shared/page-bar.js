@@ -50,7 +50,7 @@ import { PRESSED_AT, SEARCH } from "./search.js";
 import { findKey, isKept, searchTip } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { SEAM, SmallPins, TILED } from "./small-pins.js";
-import { TabAhead } from "./tab-ahead.js";
+import { TabAhead, leadOf } from "./tab-ahead.js";
 import { SLIDE, TabDrag } from "./tab-drag.js";
 import { isCut, namePx, tabName } from "./tab-name.js";
 import { CROSS_ROOM, besideCross, besideName } from "./tab-cross.js";
@@ -288,7 +288,8 @@ export class PageBar {
     });
     const page = pageOf(bar.page),
       { back, toList, forward, front = null, docs = [], tools: doc, pile } = bar,
-      open = page.id === "docs" ? this.left(docs, bar.reading, cx) : [];
+      open = page.id === "docs" ? this.left(this.ahead.over(docs, "key", "on"), bar.reading, cx) : [];
+    if (page.id !== "docs") this.ahead.goes = null;
     // The × of a half takes its own room.
     const half = onHalf(tab),
       width = this.width - (half ? HALF : 0);
@@ -773,7 +774,7 @@ export class PageBar {
     this.strip.labels.inFont(t);
     this.pins.names.inFont(t);
     const { strip, asks, drag } = this,
-      all = this.arrange(this.ahead.over(given, "key", "on")),
+      all = this.arrange(given),
       names = all.map((doc) => doc.name),
       whole = this.room || Infinity;
     const pinning = new Set(); // The docs that stand small before the tabs, the open one of them with its name.
@@ -848,16 +849,11 @@ export class PageBar {
     const go = (command, doc, cx) => {
       if (command === "close" && doc.kept) return this.pins.nudge(doc.key, cx); // The page would leave it open too (`closeByHand`).
       asks.close(cx);
+      if (command === "open" && this.ahead.goes?.key === doc.key) return; // The second of two quick presses.
       // Under the pointer the one you leave keeps its name, so only a pin that gets its own moves the row.
-      const ahead = command === "open" && !doc.on;
-      if (ahead && keepsKeys(`open=${doc.key}`)) run("pane.focus", { pane: this.pane }); // What you type next is never the last pane's.
-      if (ahead)
-        this.ahead.go(
-          doc.key,
-          () => this.press(`open=${doc.key}`),
-          pinning.has(doc) && !this.pins.named.has(doc.key),
-          cx,
-        );
+      const moves = pinning.has(doc) && !this.pins.named.has(doc.key);
+      if (command === "open" && !doc.on)
+        this.ahead.go(doc.key, () => this.press(`soon=${leadOf(moves)} ${doc.key}`), 0, cx);
       else this.press(`${command}=${doc.key}`);
       if (command === "close") {
         this.closing.set(doc.key, { at: Date.now(), on: doc.on });

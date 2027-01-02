@@ -32,7 +32,7 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, project=<a lane, a project, or all> for what the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, place=<key>//<another key> to put its tab before that one's, or last with nothing after the //, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, press=soon=<ms> <key> for a doc's tab, whose doc is drawn that much later, folder=<name> to open or close one in the list, project=<a lane, a project, or all> for what the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, place=<key>//<another key> to put its tab before that one's, or last with nothing after the //, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-pin for the same with this one's tab pinned, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo or a value in serifs.js> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -1556,8 +1556,9 @@ export default class Docs extends View {
           if (waits) this.unheard = command; // One sent as the page opens waits for its docs, and `listIn` does it.
           while (!this.docs && !this.error) await cx.sleep(20);
           if (!this.docs) await this.load(cx); // They couldn't be read then, and may be now.
-          if (!waits || this.unheard !== null) this.obey(command, cx);
+          const draws = !waits || this.unheard !== null ? this.obey(command, cx) : true;
           this.unheard = null;
+          if (draws === false) continue;
         } catch (e) {
           console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`);
         }
@@ -1589,6 +1590,7 @@ export default class Docs extends View {
     namePanes();
     dropHandles();
     this.findOwnPane(cx);
+    if (this.soon && Date.now() > this.soon.due + TICK) this.opensNow(cx); // Its timer was lost.
     this.land(cx);
     this.activity.find(cx);
     this.comeBack();
@@ -2109,6 +2111,7 @@ export default class Docs extends View {
     }
   }
 
+  // Gives false for what the page isn't drawn for, which would stop the row's move.
   obey(command, cx) {
     const mine = this.heard(command);
     if (!mine) return;
@@ -2117,9 +2120,31 @@ export default class Docs extends View {
       if (this.pickFont(font[1])) cx.notify();
       return; // A window-wide preference doesn't change the last pane used in this tab.
     }
+    const [, ms, key] = /^press=soon=(\d+) (.+)$/s.exec(mine) ?? [];
+    if (key) {
+      this.openSoon(key, Number(ms), cx);
+      return false;
+    }
+    this.opensNow(cx); // So what comes next is about the doc its row shows, and not the one before.
     cx.notify(); // First, since it ends a copy that was replaced, which would do it too.
     if (mine !== command) sayUsed(this.me); // Pressed on its own row. Others can be from no press at all.
     this.runCommand(mine, cx);
+  }
+  // A press on a doc's tab. Drawing the doc holds the whole window, so that waits until the row has moved (tab-ahead.js), and the page draws nothing
+  // for it till then.
+  openSoon(key, ms, cx) {
+    this.todayPage.someone();
+    this.handle.focus();
+    sayUsed(this.me);
+    const soon = (this.soon = { key, due: Date.now() + ms });
+    cx.timer.after(ms, (cx) => this.soon === soon && this.opensNow(cx));
+  }
+  opensNow(cx) {
+    const { key } = this.soon ?? {};
+    this.soon = null;
+    if (!key || key === this.active || !this.doc(key)) return;
+    cx.notify();
+    this.show(key, cx);
   }
   // What a command asks of this page, or null when it's for another one. Every page on screen hears each, so the row over a
   // page names it, and with none named it's for the page that can do it, or the one you used last.
@@ -2811,6 +2836,7 @@ export default class Docs extends View {
   // Shows a doc, opening it if it isn't, another page, or the list for null. Opening one fades in. A tab or a
   // key is just there, since going between open docs that way happens too often to animate.
   show(asked, cx, moving = false) {
+    this.soon = null; // Whatever else comes up after a press wins.
     const key = nowOf(asked); // It can be from before the doc moved, as in the ones below.
     if (!moving && !this.taking && this.goesBeside(key)) return;
     // Gone on before the tick was there, so it's about the page still here. On the way to another doc that one is told in its place, and Home has none.
@@ -3892,6 +3918,7 @@ export default class Docs extends View {
     return held;
   }
   sendByKey(cx) {
+    this.opensNow(cx);
     const held = this.isHeld();
     if (this.asking && !this.zoomed) {
       if (!held) this.answers.turns((cx) => this.sendAlone(cx))(cx);
@@ -5652,6 +5679,7 @@ export default class Docs extends View {
     if (seen) cx.notify();
   }
   key(e, cx) {
+    this.opensNow(cx);
     if (e.key === "escape" && (this.leaving || (e.is_held && this.zoomed))) return cx.stop_propagation();
     this.home.releaseRequest();
     if (this.pastes(e, cx)) return;
@@ -13767,11 +13795,13 @@ export default class Docs extends View {
         // A mouse's side buttons.
         .on_mouse_down("back", (_e, cx) => {
           cx.stop_propagation();
+          this.opensNow(cx);
           this.go("back", cx, true);
           cx.notify();
         })
         .on_mouse_down("forward", (_e, cx) => {
           cx.stop_propagation();
+          this.opensNow(cx);
           this.go("forward", cx, true);
           cx.notify();
         })

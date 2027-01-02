@@ -82,7 +82,7 @@ import {
   worst,
 } from "./shared/tab.js";
 import { SEAM, SmallPins, TILED } from "./shared/small-pins.js";
-import { TabAhead } from "./shared/tab-ahead.js";
+import { TabAhead, leadOf } from "./shared/tab-ahead.js";
 import { PinOrder, isPinned, pinnedFirst } from "./shared/tab-pins.js";
 import { LOOK, closeHere } from "./shared/close-tab.js";
 import { takeOver } from "./shared/carry-on.js";
@@ -1061,7 +1061,7 @@ export default class Tabs extends View {
           if (!this.drag.isClick(id) || this.slid) return;
           // The tab lights at once. The rest waits for nothing, or what you type after the press would go to the tab before, so names move once that is drawn.
           if (tab.active) run("tab.select", { id });
-          else this.ahead.go(id, () => run("tab.select", { id }), false, cx);
+          else this.ahead.go(id, () => run("tab.select", { id }), leadOf(false), cx);
         })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
         .on_mouse_down("middle", (e, cx) => {

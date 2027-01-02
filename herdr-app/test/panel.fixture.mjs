@@ -539,7 +539,7 @@ export async function dragged(docs) {
     }
     open = first(open);
   };
-  const draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
+  const draw = () => row.docs(row.motion.on(theme(), cx), row.left(row.ahead.over(open, "key", "on"), false, cx), cx),
     at = (x, y = 14) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1 }),
     room = () => draw().handlers;
   const r = {

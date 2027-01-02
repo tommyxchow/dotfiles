@@ -219,23 +219,22 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
     over = true;
     return row;
   };
-  for (const { key } of [other, asking])
+  for (const { key } of [other, asking]) {
+    pane.bar.ahead.goes = null; // No page answers here, and the next press begins anew.
+    pane.bar.closing.clear();
     for (const [button, says] of [
-      ["on_click", "open"],
+      ["on_click", "soon=32 "],
       ["on_mouse_up middle", "close"],
     ]) {
       find(drawn(), `row-tab-${asking.key}`).handlers.on_hover(true, cx());
       host.ran = [];
       if (says === "close") find(drawn(), `tab-${key}`).handlers["on_mouse_down middle"]({}, cx());
-      // The row goes first, and the page is asked once its timer is up.
-      const later = [],
-        timer = { every() {}, after: (_ms, fn) => later.push(fn) };
-      find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), timer, stop_propagation() {} });
-      for (const fn of later) fn(cx());
+      find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), stop_propagation() {} });
       await settle();
-      assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}=${key}`, undefined]);
+      assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}${says === "close" ? "=" : ""}${key}`, undefined]);
       if (says === "close") assert.equal(find(drawn(), `tab-${key}`), null, "gone with the press");
     }
+  }
 });
 
 test("the ring over a terminal turns where a step of it is cheap, with the pointer there too", async () => {

@@ -1,13 +1,16 @@
 // The row goes first. A press on a tab lights it and opens its name at once, and what's under the row, which can hold the whole window for a
-// few hundred ms as it's drawn, hears of it once the row's move is over. Before, the press looked stuck until that draw was done (1/1).
+// few hundred ms as it's drawn, is drawn once the row's move is over. Before, the press looked stuck until that draw was done (1/1). Whoever draws
+// it hears of the press right away all the same and does the waiting, or a key pressed meanwhile would be for the doc before.
 
 import { NEXT, isStill } from "./motion.js";
 
 // How long a move of the names takes until a stop in it can't be seen: the spring of a pinned tab (OPENS) has 1% of its way left by then.
 export const LEAD = 240;
+// How long the draw waits, where `moves` says that names open or close with the press. Else the row is lit by then.
+export const leadOf = (moves) => (moves && !isStill() ? LEAD : NEXT);
 // A page that hasn't come by now won't, so the row says again what's really open.
 const MOST = 2000;
-// How late the press may be before its timer counts as lost.
+// How late a press may be sent before its timer counts as lost.
 const LOST = 200;
 
 export class TabAhead {
@@ -15,10 +18,9 @@ export class TabAhead {
     this.goes = null; // The tab pressed, until it's the open one, as { key, past, send, due, at, sent }.
     this.real = null; // The one that's open.
   }
-  // `moves` says that names open or close with it. Of quick presses one after another only the last one is sent.
-  go(key, send, moves, cx) {
-    const wait = isStill() || !moves ? NEXT : LEAD,
-      now = Date.now(),
+  // Sends the press after `wait` ms, and of several within that only the last.
+  go(key, send, wait, cx) {
+    const now = Date.now(),
       goes = {
         key,
         // What may still come up on the way there, like the page of the press before.
@@ -30,7 +32,8 @@ export class TabAhead {
       };
     this.goes = goes;
     cx.notify();
-    cx.timer.after(wait, () => this.sends(goes));
+    if (wait) cx.timer.after(wait, () => this.sends(goes));
+    else this.sends(goes);
     cx.timer.after(MOST, (cx) => this.goes === goes && cx.notify());
   }
   sends(goes) {
