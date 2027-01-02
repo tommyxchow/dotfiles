@@ -120,7 +120,15 @@ export const HOME = "home",
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for the lists (`isList`). `main` is
 // the wide column and `side` the one beside it, whose room it takes while that has none. On a narrower page that one comes after it, as two halves while both fit. One a copy of
 // this repo hides is left out. Each says something no other place does: what's told elsewhere is a page away and not here too.
-const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes((part === dayLine ? today : part).name)); // That line is what a narrow page has of Today.
+// By its name here, and never by its function's, which packing the panel changes (packed-names.test.mjs).
+const PARTS = new Map(
+  Object.entries({
+    ...{ needs, wrong, dayLine, agents, asked, ideas, reviews, loose, today, activity, repos, commits },
+    ...{ board, table, hqRow, background, cloudRows, finished },
+  }).map(([name, part]) => [part, name]),
+);
+export const nameOf = (part) => PARTS.get(part);
+const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(nameOf(part === dayLine ? today : part))); // That line is what a narrow page has of Today.
 export const SECTIONS = {
   main: kept([
     needs,
@@ -201,7 +209,7 @@ const isList = (part) => !OWN.has(part) && !APART.has(part);
 const TOP_LINE = "home-top"; // The view of the slim line (home-top-line.js).
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
 const ON_AGENTS = "loose-agents",
-  wideName = (part) => `${part.name}-wide`;
+  wideName = (part) => `${nameOf(part)}-wide`;
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that.
 let scoped = null;
 const asksYou = ({ stands }) => stands === "needs-you";
@@ -337,8 +345,15 @@ export class HomePage {
     this.cards.quiet = true; // Herdr lights its rows, and a card asks for a draw as it comes up.
     this.views = new RowViews(
       [...new Set([...OWN.keys(), ...APART.keys(), ...Object.values(SECTIONS).flat()])]
-        .map((part) => part.name)
-        .concat(SECTIONS.side.map(wideName), ON_AGENTS, hqRow.name, background.name, cloudRows.name, finished.name)
+        .map(nameOf)
+        .concat(
+          SECTIONS.side.map(wideName),
+          ON_AGENTS,
+          nameOf(hqRow),
+          nameOf(background),
+          nameOf(cloudRows),
+          nameOf(finished),
+        )
         .concat(
           TIMELINE,
           [HOME, AGENTS].map((id) => `bar-${id}`),
@@ -377,7 +392,7 @@ export class HomePage {
       pressed: this.asks.pressed,
       send: (key, cx) => this.sendOwn(key, cx),
       left: gaveUp,
-      redraw: (cx) => cx.notify(this.views.views.get(needs.name)?.entity),
+      redraw: (cx) => cx.notify(this.views.views.get(nameOf(needs))?.entity),
       page: () => HOME,
     });
     // The same under an open request's buttons. `sends` has what Enter does for each of those, from the last draw.
@@ -385,7 +400,7 @@ export class HomePage {
       send: (ask, cx) => this.list.sends.get(ask.number)?.(cx),
       left: gaveUp,
       redraw: (cx) => {
-        for (const { name } of [asked, board]) cx.notify(this.views.views.get(this.viewId(name))?.entity);
+        for (const part of [asked, board]) cx.notify(this.views.views.get(this.viewId(nameOf(part)))?.entity);
       },
       keeps,
       where: () => ({ page: HOME }),
@@ -460,7 +475,7 @@ export class HomePage {
     this.looks.tick(cx);
     this.pictures.tick(cx);
     if (id === HOME) {
-      const headline = this.views.views.get(needs.name);
+      const headline = this.views.views.get(nameOf(needs));
       if (headline && leaveChanged(this.asks)) {
         cx.notify(headline.entity);
         if (!this.atTop(true)) cx.notify(); // The line at the top says it too.
@@ -481,7 +496,7 @@ export class HomePage {
   followCard(cx, id = HOME) {
     if (id !== HOME) return; // Agents is drawn for all of it.
     const { on, heard } = this.cards,
-      part = this.had.get(agents.name)?.any && this.views.views.get(agents.name)?.entity,
+      part = this.had.get(nameOf(agents))?.any && this.views.views.get(nameOf(agents))?.entity,
       isOld = /^(home|crew)-/.test(on ?? "") && heard !== quiets();
     if (part && (isOld || (this.saysDrawn && this.saysDrawn !== saysNow(homeData(WORK))))) cx.notify(part);
   }
@@ -620,7 +635,7 @@ export class HomePage {
     this.held.drop();
     this.board.leave();
     // The returning view last drew a different set of requests. Give it the new ones before its first frame.
-    const part = id === LIST ? asked.name : id === TIMELINE ? TIMELINE : board.name;
+    const part = id === LIST ? nameOf(asked) : id === TIMELINE ? TIMELINE : nameOf(board);
     this.views.away(cx, [part + this.requestView]);
     cx.notify();
   }
@@ -924,11 +939,11 @@ export class HomePage {
 
   // List and Timeline share a section but need their own drawings, or the first frame measures the other one's height.
   viewId(id) {
-    if (id === asked.name && this.requestLayout === TIMELINE) return TIMELINE + this.requestView;
-    return id === asked.name || id === board.name ? id + this.requestView : id;
+    if (id === nameOf(asked) && this.requestLayout === TIMELINE) return TIMELINE + this.requestView;
+    return id === nameOf(asked) || id === nameOf(board) ? id + this.requestView : id;
   }
   // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
-  part(t, view, part, cx, id = part.name) {
+  part(t, view, part, cx, id = nameOf(part)) {
     if (part === agents && !this.firstLand.done) {
       const all = view.workKnown ? this.drawn(t, view, part, cx, id) : null;
       this.had.set(id, { any: Boolean(all), knew: Boolean(all) });
@@ -950,7 +965,7 @@ export class HomePage {
     const el = partOf("tc-docs", `Home's ${id}`, () => this.drawn(t, view, part, cx, id));
     this.had.set(id, {
       any: Boolean(el),
-      knew: !isLate(part.name) || this.skeleton.knows(part.name, view.log.ready),
+      knew: !isLate(nameOf(part)) || this.skeleton.knows(nameOf(part), view.log.ready),
     });
     return this.lateIn(t, view, part, el);
   }
@@ -958,22 +973,22 @@ export class HomePage {
   asItWas(t, view, part, id) {
     const { any = true, knew = true } = this.had.get(id) ?? {};
     // It had nothing while what it's made of was read, which can be there by now. Its bars stay until its turn comes.
-    const waits = () => this.skeleton.part(t, part.name, null, { ready: view.log.ready, holds: true });
+    const waits = () => this.skeleton.part(t, nameOf(part), null, { ready: view.log.ready, holds: true });
     if (!any && !knew) return waits();
     if (!any) return this.lateIn(t, view, part, null);
     const el = this.views.still(this.viewId(id));
     if (el) return this.lateIn(t, view, part, el);
-    if (isLate(part.name)) return waits() ?? div();
-    const px = this.skeleton.tall(part.name);
+    if (isLate(nameOf(part))) return waits() ?? div();
+    const px = this.skeleton.tall(nameOf(part));
     return px ? div().h(px).flex_none() : div(); // It still counts, as which columns there are goes by what has something.
   }
   lateIn(t, view, part, el) {
-    if (!isLate(part.name)) return el;
+    if (!isLate(nameOf(part))) return el;
     if (part === board && view.askedAs.shown === OTHER) return el; // It doesn't come out of the log.
     // What needs you draws an empty headline until it knows, which would read as an answer.
     const { hasNeeds, over } = this.skeleton,
       knows = part !== needs || hasNeeds || over;
-    return this.skeleton.part(t, part.name, knows ? el : null, {
+    return this.skeleton.part(t, nameOf(part), knows ? el : null, {
       ready: view.log.ready,
       whole: () =>
         part === needs
@@ -991,7 +1006,7 @@ export class HomePage {
         words = view.rest.keep("empty-asked", empty, `${view.scope}/${view.askedAs.shown}`) ?? empty;
       if (words) {
         this.board.lies = null; // No column headings left for rings to turn on.
-        this.rings.parts.delete(asked.name);
+        this.rings.parts.delete(nameOf(asked));
         return section("asked", askedHeading(t, view, {}), div().text_color(t.dim).child(words));
       }
     }
@@ -1007,7 +1022,7 @@ export class HomePage {
       view.at.side,
       dayOf(Date.now()),
       new Date().getHours(),
-      changeKey(`home-${part.name}`),
+      changeKey(`home-${nameOf(part)}`),
       own.from(view),
       isMany() && namesKey(),
       only(),
@@ -1081,7 +1096,7 @@ export class HomePage {
     if (!at) return null;
     let y = at.top;
     for (const part of at.parts) {
-      if (part === asked.name) return y;
+      if (part === nameOf(asked)) return y;
       if (!tall.has(part)) break;
       y += tall.get(part) + at.gap;
     }
@@ -1111,7 +1126,13 @@ export class HomePage {
             const el = this.part(t, view, part === asked && isBoard ? board : part, cx);
             if (!el || !MEASURED.has(part)) return el;
             drawn.push(part);
-            const over = this.rings.over(t, part.name, el, this.skeleton.lifts(part.name), this.viewId(part.name));
+            const over = this.rings.over(
+              t,
+              nameOf(part),
+              el,
+              this.skeleton.lifts(nameOf(part)),
+              this.viewId(nameOf(part)),
+            );
             return part === asked && this.requestRoom
               ? v_flex().id("requests-room").flex_none().min_h(this.requestRoom.high).child(over)
               : over;
@@ -1152,15 +1173,15 @@ export class HomePage {
     }
     // As a board it says where they are by its columns, and not line by line.
     if (isBoard) {
-      this.rings.parts.delete(asked.name);
-      this.rings.spots.set(asked.name, (down) => ringSpots(this.board, down));
-    } else this.rings.spots.delete(asked.name);
+      this.rings.parts.delete(nameOf(asked));
+      this.rings.spots.set(nameOf(asked), (down) => ringSpots(this.board, down));
+    } else this.rings.spots.delete(nameOf(asked));
     this.rings.at = {
       top: view.top,
       gap: SECTION,
       height: view.height,
       from: () => this.scrolls.get(HOME).offset().y,
-      parts: drawn.map(({ name }) => name),
+      parts: drawn.map(nameOf),
     };
     const all = draw(SECTIONS.side),
       half = at.abreast ? Math.ceil(all.length / 2) : all.length,
@@ -1291,7 +1312,7 @@ export class HomePage {
     const draw = (part) => {
       const el = this.part(t, under, part, cx);
       // The agents have their rings turned over them, by the box that's as wide as they are.
-      return el && part === table ? this.turns.over(t, part.name, el) : el;
+      return el && part === table ? this.turns.over(t, nameOf(part), el) : el;
     };
     const apart = at.short ? distance.blocks : distance.groups,
       named = [hqRow, table, background, cloudRows, finished],
@@ -1320,7 +1341,7 @@ export class HomePage {
       gap: 0,
       height: view.height,
       from: () => this.scrolls.get(AGENTS).offset().y,
-      parts: ["agents-over", table.name],
+      parts: ["agents-over", nameOf(table)],
     };
     const column = (...children) => v_flex().w(room).flex_none().children(children.filter(Boolean)),
       // While the bars are up they stand for HQ's row too.
@@ -1354,7 +1375,7 @@ export class HomePage {
     return !this.list.hand.shuts.size && fold.natural >= y + scroll.viewport_size().height;
   }
   roomFilled(room) {
-    const natural = this.rings.tall.get(asked.name);
+    const natural = this.rings.tall.get(nameOf(asked));
     // The first draw still has the previous view's measurement.
     if (natural !== room.was) room.was = null;
     return room.was === null && natural >= room.high;
@@ -1571,7 +1592,7 @@ export class HomePage {
             { y } = scroll.offset(),
             bottom = y + scroll.viewport_size().height;
           if (id !== shown && heading !== null && heading >= y && heading < bottom) {
-            const was = this.rings.tall.get(asked.name) ?? 0,
+            const was = this.rings.tall.get(nameOf(asked)) ?? 0,
               high = Math.max(this.requestRoom?.high ?? 0, was);
             this.requestRoom = { y, width, height, was, high: Math.min(high, bottom - heading) };
           }
@@ -1593,7 +1614,7 @@ export class HomePage {
           if (place.y > 0 && Number.isFinite(delta))
             staysAt(scroll, { ...place, y: Math.max(0, place.y + delta) }, room, all);
           this.onPage((cx) => {
-            const row = this.views.views.get(this.viewId(asked.name));
+            const row = this.views.views.get(this.viewId(nameOf(asked)));
             if (row) cx.notify(row.entity);
           });
         }),

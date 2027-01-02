@@ -593,6 +593,21 @@ test("the sky is one piece behind the land: the land's own hills have none, and 
   }
 });
 
+test("Home finds its parts also in the packed panel, where some of their functions have another name", async () => {
+  const { SECTIONS, nameOf } = await loadMod("tc-docs/home-page.js"),
+    parts = Object.values(SECTIONS).flat(),
+    were = parts.map((part) => part.name);
+  for (const part of parts) Object.defineProperty(part, "name", { value: `${part.name}2`, configurable: true });
+  try {
+    const page = await home([agent("one")]);
+    page.draw();
+    assert.ok(page.it.rings.at.parts.includes("agents"), "so the sky is over the land, and what moves on it moves");
+    assert.ok(parts.every((part) => nameOf(part)));
+  } finally {
+    parts.forEach((part, i) => Object.defineProperty(part, "name", { value: were[i], configurable: true }));
+  }
+});
+
 test("the land's sky ends a little over the hills and at both sides with no edge, has stars at night alone, and is gone once they've scrolled by", async () => {
   const { homeSky } = await loadMod("tc-docs/home-sky.js"),
     drawn = (foot, t, hour) => homeSky(t, { wide: 980, foot: () => foot, now: hourAt(hour) }),
