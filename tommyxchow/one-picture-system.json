@@ -1,1 +1,1 @@
-{"at":1798868563849,"step":"plan","since":1798868563849,"done":[],"waits":false,"says":"Reading the picture tool and trying each kind of picture"}
+{"at":1798869573434,"step":"build","since":1798869573434,"done":["plan"],"waits":false,"says":"Writing the picture rules in one place and testing the dragged line"}
