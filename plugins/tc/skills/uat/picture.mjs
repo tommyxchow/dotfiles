@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Draws the before and after, options, and report pictures ui-pictures.md's picture
-// standard asks for, so every session's look the same and none lays out its own.
+// Draws a picture of anything visual, like a before and after, options, a model, a map, charts or a diagram, in our font and colors and both
+// themes. .claude/references/pictures.md says what suits what.
 //
 //   node picture.mjs <spec.mjs> <out.png> [phone]
 //   node picture.mjs --check <doc.md>   lists missing pictures by line, and what
@@ -45,6 +45,15 @@
 // only when that size is what the picture is about. It starts at x, y, counted as a mark's are, and goes 5 of the photo's
 // pixels 'down' or 'across'. For a photo taken at 2x that isn't at `zoom: 1 / 2`, add `dpr: 2`, so it says the size a user sees.
 //
+// `measure` takes words of its own as a fifth, for a distance the pixels don't say: `[['across', x, y, 480, '120 m']]`.
+//
+// `labels: [['Lantern', x, y], ['Path', x, y]]` on a photo pins words to a point in its own pixels. They stay off each other and off the points,
+// and one that has to stand further away gets a thin line.
+//
+// A row can be `{ across: 3, panels: [...] }`, with that many on a line and the rest under them, each as large as its column. `across: 1` is one
+// large picture, which a row of small ones can follow. From 4 up their words are small and the gaps narrow, for many views at once, and a
+// narrow page puts fewer on a line.
+//
 // What to give it, by what the picture is about:
 //   a small detail         a tight crop of it before and after, or `zoom: 4` for single pixels
 //   a whole screen         the whole photos in one row, then a row cropped to what changed
@@ -53,6 +62,9 @@
 //   several sizes          one row, whole photos: they keep their sizes next to each other. One taken at
 //                          2x or 3x, like a Mac's or a phone's, gets `zoom: 1 / 2` or `zoom: 1 / 3`
 //   something that moves   a heading for Before and one for After, each over a row of its moments
+//   a model                `across: 1` with the large render, then `across: 3` with gray, wireframe and a close-up
+//   a map, a level         `labels`, `measure` with its own words, and a line chart under it for a cut
+//   many views             `across: 6`
 //   a website, a phone     like a whole screen, and like several sizes
 //   colors                 `html` panels
 //   how something works    a `draw` panel, below
@@ -60,7 +72,9 @@
 //                            parts: [{ name: "Waiting", values: [320,1080] }] } }
 // A chart takes the same data as Docs, including null for a gap. Use the live table in a doc.
 // To highlight a single bar, give the chart the row name, e.g. mark: "Mon".
-// An html panel inherits --font, --ui, --body, --page, --card, --ink, --dim, --main, --edge, --corner and --box.
+// Charts of one kind and unit in a picture share a scale. Two in files of their own need the same `scale: { low: 0, high: 35 }`.
+// An html panel inherits --font, --ui, --body, --page, --card, --ink, --dim, --main, --edge, --corner and --box. Without `w` and `h` it's a
+// free page: as wide as the picture and as tall as what's in it, and `<img src>` is read from the spec's folder.
 //
 // A panel with `draw` in place of a photo is a diagram. This routes its lines, places its words, and says when something doesn't
 // fit, so give only what's in it. One panel fills the page. Two with caps, Before and After, show what a change adds and takes away.
@@ -139,6 +153,9 @@ export const PAGE = 1120,
 const FIT = { least: 0.7, most: 1.5, across: 5, gap: 40, label: 140 };
 // A diagram's smallest words are 14px, so under this they're too small, and it's never blown up past its own size.
 const DRAWN = { least: 0.85, most: 1 };
+// From this many on a line that the spec asked for, the panels stand closer and their names are smaller. None gets narrower than a name needs.
+const DENSE = 4,
+  CLOSE = { gap: 16, least: 96 };
 // A mark's number, how far it is from its panel, and the page's margin, which numbers stay out of too.
 const PIN = { size: 24, clear: 8, margin: 40 };
 // A size's label: how tall it is, how far from its line, and the least it keeps from the frame. CAP is how wide a line's ends are.
@@ -156,6 +173,7 @@ const CSS = `
 *{box-sizing:border-box;margin:0}
 body{background:var(--page);color:var(--ink);font:400 var(--body)/1.5 var(--font)}
 .made{background:var(--page);color:var(--ink);font-size:var(--ui)}
+.free img{max-width:100%;height:auto}
 #page{padding:40px}
 h1{font-size:var(--title);font-weight:600;line-height:1.2;letter-spacing:-.01em;text-wrap:pretty}
 h2{font-size:var(--shortTitle);font-weight:600;line-height:1.3;margin-top:64px;text-wrap:pretty}
@@ -168,6 +186,9 @@ h2+.row{margin-top:20px}
 .panel>.cap{margin-bottom:10px}
 .panel>.cap b{display:block;font-weight:600;font-size:var(--feature);line-height:1.3;text-wrap:pretty}
 .panel>.cap .before{color:var(--dim)}
+#page>.dense>.next{margin-top:20px}
+.dense>.panel>.cap{margin-bottom:6px;font-size:var(--ui)}
+.dense>.panel>.cap b{font-size:var(--lead)}
 .panel>.cap span{display:block;color:var(--dim);text-wrap:pretty}
 .panel>.cap .pick{display:inline-block;margin-left:10px;padding:0 8px;border-radius:var(--inset);background:var(--ink);color:var(--page);font-size:var(--lead);line-height:22px;vertical-align:1px}
 #page>.row>.panel>.box{display:block;position:relative;align-self:start;margin:0;padding:0;border:0;border-radius:var(--inset)}
@@ -183,6 +204,11 @@ h2+.row{margin-top:20px}
 .box>.across{background:var(--v) center/100% 2px,var(--v) left/2px 100%,var(--v) right/2px 100%;background-repeat:no-repeat}
 .box>.lead{position:absolute;background:var(--mark)}
 .box>.tag{position:absolute;padding:0 6px;border-radius:var(--chip);background:var(--mark);color:var(--markInk);font-weight:700;font-size:var(--lead);line-height:${TAG.tall}px;white-space:nowrap}
+.box>.word{position:absolute;left:0;top:0;width:max-content;max-width:220px;padding:2px 7px;border-radius:var(--chip);background:var(--page);color:var(--ink);box-shadow:0 0 0 1px var(--edge);font-weight:500;font-size:var(--lead);line-height:20px;text-wrap:balance}
+.box>.words{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.words path{fill:none;stroke:var(--ink);stroke-width:1.5}
+.words .under{stroke:var(--page);stroke-width:4;stroke-opacity:.6}
+.words circle{fill:var(--ink);stroke:var(--page);stroke-width:2}
 .legend{display:grid;gap:8px;align-content:start;margin-top:12px}
 .legend div{display:flex;gap:10px;text-wrap:pretty}
 #page>.beside>.legend{margin-top:0}
@@ -231,6 +257,10 @@ h2+.row{margin-top:20px}
 .diagram .dot{fill:var(--soft);stroke:var(--page);stroke-width:2}
 .diagram .on{fill:var(--ink)}
 .diagram .on.main,.diagram .on.new{fill:var(--mainOn)}`;
+
+const LABELS = readFileSync(new URL("./labels.js", import.meta.url), "utf8").replace(/^export /gm, "");
+// A row is its panels, or { across, panels } where the spec says how many go on a line.
+const panelsOf = (rows) => rows.flatMap((row) => (typeof row === "string" ? [row] : (row.panels ?? row)));
 
 const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // Not iPhone, which has its capital already.
@@ -341,6 +371,7 @@ function panel(
     theme = "",
     marks = [],
     measure = [],
+    labels = [],
     dpr = zoom < 1 ? 1 / zoom : 1,
   },
   from,
@@ -352,20 +383,23 @@ function panel(
   const at = marks.map(([n, a, b, wide, high]) =>
     [n, (a - x) * zoom, (b - y) * zoom, wide * zoom, high * zoom].slice(0, wide && high ? 5 : 3),
   );
-  const sizes = measure.map(([way, a, b, long]) => [
+  const pinned = labels.map(([words, a, b]) => [words, (a - x) * zoom, (b - y) * zoom]);
+  const sizes = measure.map(([way, a, b, long, says]) => [
     way,
     (a - x) * zoom,
     (b - y) * zoom,
     long * zoom,
-    `${Math.round((long / dpr) * 10) / 10}px`,
+    says ?? `${Math.round((long / dpr) * 10) / 10}px`,
+    says === undefined,
   ]);
   const data = (value) => escape(JSON.stringify(value)).replace(/"/g, "&quot;");
   // A whole photo's size isn't known until Chrome has read it, so arrange() sets it.
-  const size = chart
-    ? `style="width:${width}px"`
-    : width === undefined
-      ? ""
-      : `style="width:${width * zoom}px;height:${height * zoom}px"`;
+  const size =
+    chart || (html && width && !height)
+      ? `style="width:${width}px"`
+      : width === undefined
+        ? ""
+        : `style="width:${width * zoom}px;height:${height * zoom}px"`;
   const inside = img
     ? `<img class="photo" src="${pathToFileURL(path.resolve(from, img)).href}" style="left:${-x * zoom}px;top:${-y * zoom}px;transform:scale(${zoom})${zoom >= 2 ? ";image-rendering:pixelated" : ""}">`
     : draw
@@ -374,7 +408,7 @@ function panel(
         ? chartHtml(chart, width)
         : html;
   return `<div class="panel">${capHtml(cap, pick)}
-<div class="box${zoom >= 2 ? " sharp" : ""}${draw || chart ? " drawn" : ""}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}"><div class="view ${html ? "made " : ""}${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
+<div class="box${zoom >= 2 ? " sharp" : ""}${draw || chart ? " drawn" : ""}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}" data-labels="${data(pinned)}"><div class="view ${html ? "made " : ""}${html && !width ? "free " : ""}${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
 }
 
 export function pageHtml(
@@ -382,7 +416,22 @@ export function pageHtml(
   { from = ".", fonts = "", page = PAGE } = {},
 ) {
   const said = new Set(),
-    panels = rows.flat().filter((p) => p.marks);
+    panels = panelsOf(rows).filter((p) => p.marks);
+  // Charts of one kind and unit are there to be compared, so they share a scale, as tables in a row do in Docs. One's own `scale` wins.
+  const scales = new Map(),
+    scaled = (chartPanel) => {
+      if (!chartPanel.chart) return chartPanel;
+      // Laid out for a phone's narrow page, not drawn wide and shrunk until its words are 5px.
+      const p = { ...chartPanel, w: Math.min(chartPanel.w ?? 480, page - 80) };
+      if (p.chart.scale || !charts) return p;
+      const like = `${p.chart.kind}|${p.chart.unit}`;
+      return scales.has(like) ? { ...p, chart: { ...p.chart, scale: scales.get(like) } } : p;
+    };
+  for (const { chart } of panelsOf(rows))
+    if (charts && chart?.unit && chart.parts?.length && chart.parts.every(({ values }) => values) && !chart.scale) {
+      const like = `${chart.kind}|${chart.unit}`;
+      scales.set(like, charts.scaleFor(chart, scales.get(like)));
+    }
   // A panel's only ring and the note under it need no number to match them. One that's in another panel too does.
   const alone = new Set(
     panels
@@ -394,8 +443,10 @@ export function pageHtml(
     .filter((n) => !alone.has(n))
     .sort((a, b) => a - b);
   const shown = (n) => (alone.has(n) ? "" : alone.size ? counted.indexOf(n) + 1 : n);
-  const row = (item) => {
-    if (typeof item === "string") return `<h2>${escape(item)}</h2>`;
+  const row = (whole) => {
+    if (typeof whole === "string") return `<h2>${escape(whole)}</h2>`;
+    const item = whole.panels ?? whole,
+      { across } = whole;
     // A note goes under the panel with its mark, or under the row when several panels there have it.
     const holders = (n) => item.filter((p) => p.marks?.some(([m]) => m === n)).length;
     const mine = [...new Set(item.flatMap((p) => (p.marks ?? []).map(([n]) => n)))]
@@ -403,10 +454,10 @@ export function pageHtml(
       .sort((a, b) => a - b);
     for (const n of mine) said.add(n);
     const say = (keep) => mine.filter(keep).map((n) => [shown(n), legend[n - 1]]);
-    return `<div class="row">${item
+    return `<div class="row${across >= DENSE ? " dense" : ""}"${across ? ` data-across="${across}"` : ""}>${item
       .map((p) =>
         panel(
-          p,
+          scaled(p),
           from,
           say((n) => holders(n) === 1 && p.marks?.some(([m]) => m === n)),
           shown,
@@ -415,7 +466,8 @@ export function pageHtml(
       .join("\n")}</div>${notes(say((n) => holders(n) > 1))}`;
   };
   const drawn = rows.map(row).join("\n");
-  return `<!doctype html><meta charset="utf-8"><style>${fonts}${pageCss()}${CSS}\n${css}</style><body><script>${DIAGRAM}</script><div id="page" style="width:${page}px">
+  return `<!doctype html><meta charset="utf-8"><base href="${escape(pathToFileURL(path.resolve(from, "x")).href.slice(0, -1)).replace(/"/g, "&quot;")}"><style>${fonts}${pageCss()}${CSS}\n${css}</style><body><script>${DIAGRAM}
+${LABELS}</script><div id="page" style="width:${page}px">
 <h1>${escape(title)}</h1>${note ? `<div class="note">${escape(note)}</div>` : ""}
 ${drawn}
 ${notes(
@@ -459,7 +511,7 @@ export function fitRow(widths, room, pairs = false, { least, most } = FIT) {
 // Runs in the page: waits for every photo and the font, sizes each row to the page, and says how big it came out.
 // `lane` is the room a size's label needs beside its panel, or 0.
 const arrange = (lane) => `(async () => {
-  const FIT = ${JSON.stringify({ ...FIT, gap: Math.max(FIT.gap, lane) })}, DRAWN = ${JSON.stringify(DRAWN)}, TAG_LANE = ${lane}, PIN = ${JSON.stringify(PIN)}, fitRow = ${fitRow}, broken = [], small = [];
+  const FIT = ${JSON.stringify({ ...FIT, gap: Math.max(FIT.gap, lane) })}, DRAWN = ${JSON.stringify(DRAWN)}, TAG_LANE = ${lane}, DENSE = ${DENSE}, CLOSE = ${JSON.stringify(CLOSE)}, PIN = ${JSON.stringify(PIN)}, fitRow = ${fitRow}, broken = [], small = [];
   for (const img of document.images) await img.decode().catch(() => broken.push(decodeURI(img.src)));
   await document.fonts.ready;
   if (broken.length) return { broken };
@@ -480,39 +532,49 @@ const arrange = (lane) => `(async () => {
   } catch (error) { return { broken, wrong: error.message }; }
   const rows = [...document.querySelectorAll('#page>.row')].map((row) => {
     const panels = [...row.children], views = panels.map((p) => p.querySelector(':scope>.box>.view')), caps = panels.map((p) => p.querySelector(':scope>.cap>b').firstChild?.data ?? ''), drawn = Boolean(row.querySelector('.drawn'));
-    for (const view of views) if (!view.style.width) {
+    for (const view of views) if (view.classList.contains('made') && !view.style.height) {
+      view.style.width ||= room + 'px';
+      view.style.height = Math.ceil(view.getBoundingClientRect().height) + 'px';
+    } else if (!view.style.width) {
       const img = view.querySelector('img'), { zoom } = view.parentElement.dataset;
       view.style.width = img.naturalWidth * zoom + 'px';
       view.style.height = img.naturalHeight * zoom + 'px';
     }
     const widths = views.map((v) => parseFloat(v.style.width)), pairs = !drawn && panels.length % 2 === 0 && caps.every((s, i) => /^before$/i.test(s) === (i % 2 === 0));
-    return { row, panels, views, widths, sizes: views.map((v) => v.style.width + v.style.height), pairs, drawn };
+    return { row, panels, views, widths, sizes: views.map((v) => v.style.width + v.style.height), pairs, drawn, asked: Number(row.dataset.across) };
   });
   // Panels of one size are drawn at one size all through the picture, so a row over another compares too.
   const fit = () => {
-    const fits = rows.map((row) => ({ ...row, ...fitRow(row.widths, room, row.pairs, row.drawn ? DRAWN : FIT) }));
-    for (const _ of fits) for (const f of fits) f.scale = Math.min(...fits.filter((g) => g.sizes.some((s) => f.sizes.includes(s))).map((g) => g.scale));
-    for (const f of fits) f.columns = Array.from({ length: f.across }, (_, c) => Math.max(FIT.label, ...f.widths.filter((_, i) => i % f.across === c).map((w) => w * f.scale)));
+    const fits = rows.map((row) => {
+      if (!row.asked) return { ...row, gap: FIT.gap, ...fitRow(row.widths, room, row.pairs, row.drawn ? DRAWN : FIT) };
+      // As many on a line as the spec says, each filling its column whatever size it is elsewhere.
+      const gap = row.asked >= DENSE && !row.views.some((v) => needs(v.parentElement.dataset)) ? CLOSE.gap : FIT.gap, { most } = row.drawn ? DRAWN : FIT;
+      let across = Math.min(row.asked, row.widths.length), wide;
+      while ((wide = (room - gap * (across - 1)) / across) < CLOSE.least && across > 1) across--;
+      return { ...row, gap, across, scales: row.widths.map((w) => Math.min(most, wide / w)), columns: Array(across).fill(wide) };
+    }), free = fits.filter((f) => !f.scales);
+    for (const _ of free) for (const f of free) f.scale = Math.min(...free.filter((g) => g.sizes.some((s) => f.sizes.includes(s))).map((g) => g.scale));
+    for (const f of free) { f.columns = Array.from({ length: f.across }, (_, c) => Math.max(FIT.label, ...f.widths.filter((_, i) => i % f.across === c).map((w) => w * f.scale))); f.scales = f.widths.map(() => f.scale); }
     return fits;
   };
+  const lane = PIN.clear + PIN.size, needs = ({ marks, shown, measure }) => Math.max(JSON.parse(marks).some((m, k) => m.length > 3 && JSON.parse(shown)[k] !== '') ? lane : 0, JSON.parse(measure).length ? TAG_LANE : 0);
   let fits = fit();
   // When a marked panel ends at the page's margin, everything is drawn a bit smaller, so its number or its size's has room beside it.
-  const lane = PIN.clear + PIN.size, ends = ({ columns, widths, scale, across }, i) => columns.slice(0, i % across).reduce((a, b) => a + b + FIT.gap, 0) + widths[i] * scale;
-  const needs = ({ marks, shown, measure }) => Math.max(JSON.parse(marks).some((m, k) => m.length > 3 && JSON.parse(shown)[k] !== '') ? lane : 0, JSON.parse(measure).length ? TAG_LANE : 0);
+  const ends = ({ columns, widths, scales, across, gap }, i) => columns.slice(0, i % across).reduce((a, b) => a + b + gap, 0) + widths[i] * scales[i];
   const short = Math.max(0, ...fits.flatMap((f) => f.views.map((v, i) => { const need = needs(v.parentElement.dataset); return need && ends(f, i) + need > room ? need : 0; })));
   if (short) { room -= short; fits = fit(); }
-  for (const { row, panels, views, widths, across, scale, columns } of fits) {
+  for (const { row, panels, views, widths, across, scales, columns, gap, asked } of fits) {
     const left = room - columns[0] - FIT.gap - PIN.size;
     // One narrow panel leaves room beside it, so its notes go there, past its numbers.
     const beside = panels.length === 1 && left >= 260 && panels[0].querySelector(':scope>.legend');
     row.style.gridTemplateColumns = columns.concat(beside ? [left + PIN.size] : []).map((c) => c + 'px').join(' ');
-    row.style.columnGap = FIT.gap + 'px';
+    row.style.columnGap = gap + 'px';
     if (beside) { row.classList.add('beside'); beside.style.cssText = 'grid-column:2;grid-row:2;padding-left:' + PIN.size + 'px'; row.append(beside); panels[0].style.gridColumn = 1; }
-    panels.forEach((p, i) => { if (i >= across) p.classList.add('next'); views[i].style.zoom = scale; views[i].parentElement.dataset.scale = scale; views[i].parentElement.style.width = widths[i] * scale + 'px'; });
-    panels.forEach((p, i) => { const img = views[i].querySelector(':scope>.photo'), real = scale * Math.max(1, views[i].parentElement.dataset.zoom); if (img && real < FIT.least) small.push({ src: img.src, say: p.querySelector(':scope>.cap').innerText.replace(/\\s+/g, ' ').trim(), real }); else if (img) small.push({ src: img.src, real }); });
+    panels.forEach((p, i) => { if (i >= across) p.classList.add('next'); views[i].style.zoom = scales[i]; views[i].parentElement.dataset.scale = scales[i]; views[i].parentElement.style.width = widths[i] * scales[i] + 'px'; });
+    panels.forEach((p, i) => { const img = views[i].querySelector(':scope>.photo'), real = scales[i] * Math.max(1, views[i].parentElement.dataset.zoom); if (img && real < FIT.least && !asked && views[i].parentElement.dataset.labels === '[]') small.push({ src: img.src, say: p.querySelector(':scope>.cap').innerText.replace(/\\s+/g, ' ').trim(), real }); else if (img) small.push({ src: img.src, real }); });
   }
   const box = document.getElementById('page').getBoundingClientRect();
-  for (const f of fits) if (f.drawn && f.scale < DRAWN.least) says.push('A diagram is drawn at ' + Math.round(f.scale * 100) + '% of its size, so its words are small. Use fewer columns, or shorter words on the lines.');
+  for (const f of fits) if (f.drawn && Math.min(...f.scales) < DRAWN.least) says.push('A diagram is drawn at ' + Math.round(Math.min(...f.scales) * 100) + '% of its size, so its words are small. Use fewer columns, or shorter words on the lines.');
   return { broken, small, says, width: Math.ceil(box.width), height: Math.ceil(box.height) };
 })()`;
 
@@ -636,7 +698,7 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }, TAG) => {
     };
     const lines = [],
       tags = taken.map(([l, t, w, h]) => [l - edge.x, t - edge.y, w, h]);
-    for (const [way, a, b, long, say] of JSON.parse(box.dataset.measure)) {
+    for (const [way, a, b, long, say, isCounted] of JSON.parse(box.dataset.measure)) {
       const down = way === "down",
         turn = (c, at, wide, tall) => (down ? [c, at, wide, tall] : [at, c, tall, wide]),
         [W, L, ox, oy] = down ? [edge.width, edge.height, edge.x, edge.y] : [edge.height, edge.width, edge.y, edge.x];
@@ -656,7 +718,7 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }, TAG) => {
         };
       const ends = (at) =>
         at - dot < 0 || at + dot > L || color(at - dot / 2).some((v, i) => Math.abs(v - color(at + dot / 2)[i]) > 2);
-      if (dot >= 3 && !(ends(start) && ends(end))) loose.push(say);
+      if (isCounted && dot >= 3 && !(ends(start) && ends(end))) loose.push(say);
       const line = { say, down, turn, W, L, c, from, to, box: turn(c, from, TAG.cap, to - from) };
       if (around.some((it) => hits(it, line.box))) crossed.push(say);
       line.el = add(`size ${way}`, line.box);
@@ -853,6 +915,64 @@ const MARK = async (shot, { size: SIZE, clear: CLEAR, margin }, TAG) => {
   };
 };
 
+// Runs in the page after the marks, with a photo of it: puts each pinned label beside its point. Gives back those outside the crop and those with no room.
+const PIN_WORDS = async (shot) => {
+  const img = new Image();
+  img.src = shot;
+  await img.decode();
+  const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext(
+    "2d",
+    { willReadFrequently: true },
+  );
+  pen.drawImage(img, 0, 0);
+  const outside = [],
+    tight = [];
+  for (const box of document.querySelectorAll("#page>.row>.panel>.box")) {
+    const scale = Number(box.dataset.scale),
+      edge = box.getBoundingClientRect(),
+      labels = JSON.parse(box.dataset.labels).flatMap(([words, a, b]) => {
+        const [x, y] = [a * scale, b * scale];
+        if (x < 0 || y < 0 || x > edge.width || y > edge.height) return (outside.push(words), []);
+        const el = Object.assign(document.createElement("span"), { className: "word", textContent: words });
+        box.append(el);
+        return [{ el, x, y, wide: Math.ceil(el.getBoundingClientRect().width) + 1, high: el.offsetHeight }];
+      });
+    if (!labels.length) continue;
+    const blocks = [...box.querySelectorAll(":scope>.ring,:scope>.pin,:scope>.size,:scope>.tag,:scope>.lead")].map(
+      (el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x - edge.x, y - edge.y, width, height];
+      },
+    );
+    // How much the picture varies under a label, so it stands on sky before it stands on the thing.
+    const busy = ([l, t, w, h]) => {
+      const { data } = pen.getImageData(edge.x + l, edge.y + t, w, h);
+      let low = 255,
+        most = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        const light = (data[i] + 2 * data[i + 1] + data[i + 2]) / 4;
+        low = Math.min(low, light);
+        most = Math.max(most, light);
+      }
+      return most - low;
+    };
+    const placed = globalThis.placeLabels(labels, { wide: edge.width, high: edge.height }, { blocks, busy });
+    const lines = placed
+      .flatMap((one) => (one?.line ? [`M${one.line.slice(0, 2)}L${one.line.slice(2)}`] : []))
+      .join("");
+    const dots = labels.map(({ x, y }, i) => (placed[i] ? `<circle cx="${x}" cy="${y}" r="4"/>` : "")).join("");
+    labels[0].el.insertAdjacentHTML(
+      "beforebegin",
+      `<svg class="words"><path class="under" d="${lines}"/><path d="${lines}"/>${dots}</svg>`,
+    );
+    labels.forEach(({ el, wide }, i) => {
+      if (placed[i]) el.style.cssText = `left:${placed[i].box[0]}px;top:${placed[i].box[1]}px;width:${wide}px`;
+      else (tight.push(el.textContent), el.remove());
+    });
+  }
+  return { outside, tight };
+};
+
 // Runs in the page once the marks are on it: each panel's words and box, and each ring's number, the one it shows and its box, and each size's words and box.
 const PLACES = `(() => {
   const at = (el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height]; };
@@ -863,6 +983,7 @@ const PLACES = `(() => {
     panels: boxes.map((box) => { const [name, more] = box.parentElement.querySelector(':scope>.cap').children; return { cap: [name.firstChild?.data, more?.textContent].filter(Boolean).join(': '), box: at(box) }; }),
     marks: rings.map((ring) => ({ ...ring.dataset, box: at(ring) })),
     parts: [...document.querySelectorAll('.diagram [data-part]')].map((part) => ({ n: '', says: part.dataset.part, box: at(part) })).filter(({ box }) => !ringed(box)),
+    words: [...document.querySelectorAll('.box>.word')].map((el) => ({ n: '', says: el.textContent, box: at(el) })),
     sizes: [...document.querySelectorAll('.box>.size')].map((line) => { const [says, l, t, w, h] = JSON.parse(line.dataset.size), { x, y } = line.getBoundingClientRect(); return { n: '', says, box: [x + l, y + t, w, h] }; }),
   };
 })()`;
@@ -1002,7 +1123,7 @@ export function cardRefused({ rows }, { img, light }, spot) {
   for (const row of rows) {
     if (typeof row === "string") heading = row;
     else {
-      const all = row.map((panel) => ({ ...panel, says: panel.cap || heading }));
+      const all = (row.panels ?? row).map((panel) => ({ ...panel, says: panel.cap || heading }));
       panels.push(...all.map((panel) => ({ ...panel, paired: all.some(isWas) })));
     }
   }
@@ -1107,13 +1228,10 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
   const from = path.dirname(path.resolve(specFile));
   const { card } = spec;
   if (card && !card.img) throw new Error("A card needs an img, the photo its spot is in");
-  const missing = [...spec.rows.flat(), ...(card ? [card, { img: card.light }] : [])].filter(
+  const missing = [...panelsOf(spec.rows), ...(card ? [card, { img: card.light }] : [])].filter(
     (p) => p.img && !existsSync(path.resolve(from, p.img)),
   );
-  const unsized = spec.rows.flat().find((p) => p.html && !(p.w && p.h));
-  if (unsized) throw new Error(`An html panel needs w and h: ${unsized.cap ?? unsized.html.slice(0, 60)}`);
-  const wrong = spec.rows
-    .flat()
+  const wrong = panelsOf(spec.rows)
     .flatMap((p) => p.measure ?? [])
     .find(([way, a, b, long]) => !/^(down|across)$/.test(way) || ![a, b].every(Number.isFinite) || !(long > 0));
   if (wrong) throw new Error(`A size is ['down' or 'across', x, y, how long]: ${JSON.stringify(wrong)}`);
@@ -1199,7 +1317,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
       if (to) await writeFile(to, Buffer.from(data, "base64"));
       return data;
     };
-    if (spec.rows.flat().some((p) => p.marks?.length || p.measure?.length)) {
+    if (panelsOf(spec.rows).some((p) => p.marks?.length || p.measure?.length)) {
       const mark = async () =>
         cdp.evaluate(
           `(${MARK})(${JSON.stringify(`data:image/png;base64,${await shoot(null, 1)}`)}, ${JSON.stringify(PIN)}, ${JSON.stringify(TAG)})`,
@@ -1252,19 +1370,34 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
           `${name(points)} ${points.length > 1 ? "have" : "has"} no box, so it isn't clear what ${points.length > 1 ? "they point" : "it points"} at. Give [number, x, y, width, height].`,
         );
     }
+    if (panelsOf(spec.rows).some((p) => p.labels?.length)) {
+      const { outside, tight } = await cdp.evaluate(
+        `(${PIN_WORDS})(${JSON.stringify(`data:image/png;base64,${await shoot(null, 1)}`)})`,
+        60000,
+      );
+      const named = (list) => list.map((words) => `"${words}"`).join(", ");
+      if (outside.length)
+        warnings.push(
+          `${named(outside)} points outside the crop, so it isn't drawn. Count from the photo's own corner.`,
+        );
+      if (tight.length)
+        warnings.push(
+          `${named(tight)} has no room, so it isn't drawn. Use fewer or shorter labels there, or a larger picture.`,
+        );
+    }
     const light = lightOf(out),
       mine = !existsSync(light) || isLightCopy(await readFile(light));
     if (!mine)
       warnings.push(
         `${light} isn't a copy this script made, so it's left alone and this picture has none in light. Move it, or give this one another name.`,
       );
-    const { panels, marks, parts, sizes } = await cdp.evaluate(PLACES),
+    const { panels, marks, parts, sizes, words } = await cdp.evaluate(PLACES),
       sized = ({ box, ...rest }) => ({ ...rest, box: box.map((px) => Math.round(px * 2)) });
     const note = {
       panels: panels.map(sized),
       marks: marks
         .map(({ n, shown, box }) => ({ ...sized({ n: shown, box }), says: spec.legend?.[n - 1] ?? "" }))
-        .concat([...sizes, ...parts].map(sized)),
+        .concat([...sizes, ...parts, ...words].map(sized)),
     };
     // Only the colors change between the two, so they're one size and a comment pinned on one is on the same spot of the other.
     // Dark is last, since the card's pictures are taken on the same page.
@@ -1307,8 +1440,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
     const close = new Set(small.filter((p) => p.real >= FIT.least).map((p) => p.src)),
       far = small.filter((p) => p.say !== undefined && !close.has(p.src));
     // Two sides of one thing are for comparing, and so are options. Photos of twelve rooms aren't, and are too small to look at.
-    const compares = spec.rows
-        .flat()
+    const compares = panelsOf(spec.rows)
         .map((part) => part.cap ?? String(part))
         .some((says) => isWasOf(says) || isOptionOf(says) || /^(after|new|now)\b/i.test(says)),
       alone =
@@ -1319,11 +1451,12 @@ export async function drawPicture(specFile, out, { chrome, fonts, opened, page =
       warnings.push(
         `${far.map((p) => `"${p.say}"`).join(", ")} ${far.length > 1 ? "are" : "is"} drawn at ${Math.round(Math.min(...far.map((p) => p.real)) * 100)}% of real size, so the words can't be read. Crop to what matters, or add a row with a close-up of it.${alone}`,
       );
-    const compared = spec.rows.flat().filter((p) => /^(before|after)\b/i.test(p.cap));
+    const compared = panelsOf(spec.rows).filter((p) => /^(before|after)\b/i.test(p.cap));
     if (
       compared.some((p) => /^before\b/i.test(p.cap)) &&
       compared.some((p) => /^after\b/i.test(p.cap)) &&
-      !compared.some((p) => p.marks?.length || p.measure?.length)
+      !compared.some((p) => p.marks?.length || p.measure?.length || p.labels?.length) &&
+      compared.some((p) => !p.chart)
     )
       warnings.push("Before and After have no marks. Mark what changed.");
     if (height > TWO_SCREENS)
