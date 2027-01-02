@@ -139,6 +139,13 @@ export function cornerOf(name, size) {
   return { left: onPixel(left * px), top: -onPixel((CELL * rows - feet) * px), px: CELL * px };
 }
 
+// The room one takes on a card, its head at the top as it stands and its feet at the bottom, and where in that its square goes, at its own `size`.
+export function portrait(name) {
+  const { size, left, feet, wide } = squareOf(name),
+    tall = CELL * shapeOf(name).tall;
+  return { size, wide: CELL * wide, tall, left: -left, top: tall - feet };
+}
+
 const file = (name, pose) => `mods/tc-docs/animal-${name}-${pose}.svg`;
 // The one beside words, at 14 or twice that. The edge around it, which keeps a pale one apart from a light window or button, is past that size.
 export const smallAnimal = (name, size, as = "14") => {

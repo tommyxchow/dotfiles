@@ -6,7 +6,10 @@
 //   keys           the keys that do the same, as caps at the end of the title's line (shortcut.js)
 //   ends           short values after the title, each { text, color }, like the lines added and removed
 //   code           what's typed or copied letter for letter, like a command or the folder of a file, one or a list
-//   under          one line or a list of them, muted: the reason, or what a press does
+//   under          one line or a list of them, muted: the reason, or what a press does. One can be { text, color, mark }, with a `mark` before it that's
+//                  { wide, draw(t) } and as tall as a line, like the five steps
+//   beside         { wide, tall, draw(t) }, a small picture at the left of all the words, like who it's about
+//   onlyRead       set for one with nothing in it to select or copy, which then has no button for that
 //   rows           facts to look up, each { label, value }, numbers with their ends on one line, with a `mark`, an element as large as an icon, before the label, a `color`, or an
 //                  `icon` in that color before the value
 //   looks          what asks for a title that isn't known yet, `(cx, still)`, once the pointer has rested on it (tip.js)
@@ -73,10 +76,11 @@ function parted(tip) {
 // Words as an object, whatever they came as. A list's empty lines are left out, so a caller can put a condition in one.
 const given = (tip) => (typeof tip === "object" && tip ? tip : { title: tip });
 const listOf = (some) => [some].flat().filter(Boolean);
+const textOf = (line) => line?.text ?? line;
 // Only the caller knows whether words are a path or command.
 export function rich(tip) {
   const { title, under, rows, ends, picture, code } = given(tip);
-  const lines = [title, ...listOf(under)].filter(Boolean);
+  const lines = [title, ...listOf(under).map(textOf)].filter(Boolean);
   return Boolean(
     tip?.copy ||
     rows?.length ||
@@ -94,7 +98,7 @@ export function saysOf(tip) {
   return [
     [title, ...ends.map(({ text }) => text), keys.length && `(${keys.join(" ")})`].filter(Boolean).join(" "),
     ...listOf(code),
-    ...listOf(under),
+    ...listOf(under).map(textOf),
     ...rows.map(({ label, value }) => [label, value].filter(Boolean).join(" ")),
   ]
     .filter(Boolean)
@@ -140,12 +144,14 @@ export function faceOf(
     code,
     rows = [],
     picture = null,
+    beside = null,
     whole = false, // For what was cut short in its place, like a long line to paste, which nothing else shows.
   } = given(draws ? tip : parted(tip));
   const lead = icon ? ICON + MARK_GAP : 0,
+    aboutPx = beside ? beside.wide + FACE_X : 0,
     tail = (keys.length ? keysPx(keys) : 0) + ends.reduce((sum, { text }) => sum + MARK_GAP + textPx(text, TEXT), 0);
   // At the edge of a window use the box's full measure, without the slack evenLines allows between words.
-  const most = Math.max(Math.min(LINE, view.right - view.left - 2 * (FACE_X + 1)), picture?.wide ?? 0),
+  const most = Math.max(Math.min(LINE, view.right - view.left - 2 * (FACE_X + 1)) - aboutPx, picture?.wide ?? 0),
     measure = most < LINE ? (words) => textPx(words, TEXT) : undefined,
     short = shortener(aside || whole ? MOST_ASIDE : MOST),
     more = (words) => (typeof adds === "function" ? adds(words) : adds),
@@ -156,8 +162,14 @@ export function faceOf(
     values = rows.map(({ value }) => short(value ?? "")),
     commands = listOf(code).map(short),
     codes = commands.flatMap((words) => evenLines(words, CODE_TEXT, most - lead, codeWordsPx)),
-    reasons = listOf(under).map(short),
-    unders = reasons.flatMap((words) => broken(words, most - lead));
+    notes = listOf(under).map((one) => {
+      const { text, color, mark } = typeof one === "object" ? one : { text: one, color: null, mark: null },
+        by = mark ? mark.wide + MARK_GAP : 0,
+        said = short(text);
+      return { said, color, mark, by, lines: broken(said, most - lead - by) };
+    }),
+    reasons = notes.map(({ said }) => said),
+    unders = notes.flatMap(({ lines }) => lines);
   const name = Math.max(0, ...rows.map(({ label, mark }) => (mark ? ICON + MARK_GAP : 0) + textPx(label, TEXT))),
     facts = rows.map((row, i) => ({
       ...row,
@@ -175,17 +187,18 @@ export function faceOf(
   const wide = Math.max(
     Math.min(least, most),
     lead + px(heads) + tail,
-    lead + px(unders),
+    lead + Math.max(0, ...notes.map(({ by, lines }) => by + px(lines))),
     lead + Math.max(0, ...codes.map(codeWordsPx)),
     rows.length ? lead + name + COLUMN + marked + Math.max(...facts.flatMap(({ lines }) => lines.map(factPx))) : 0,
     picture?.wide ?? 0,
   );
   const plain = heads.length + unders.length + codes.length,
-    tall =
+    wordsTall =
       plain * LINE_TALL +
       (heads.length && unders.length + codes.length ? NEXT_LINE : 0) +
       facts.reduce((sum, { lines }, i) => sum + lines.length * LINE_TALL + (i || heads.length ? NEXT_ROW : 0), 0) +
-      (picture ? picture.tall + FACE_X : 0);
+      (picture ? picture.tall + FACE_X : 0),
+    tall = Math.max(wordsTall, beside?.tall ?? 0);
   // The last key stands as far from the end as from the line over it.
   const start = pill ? PILL_X : FACE_X,
     end = pill && keys.length ? CAP_IN : start,
@@ -246,6 +259,11 @@ export function faceOf(
             .children(keys.map((key) => cap(t, key, nested(lookOf(t).corner, CAP_IN + 1)))),
         ),
       );
+  const note = ({ said, color: its, mark, by, lines }) =>
+    h_flex()
+      .items_start()
+      .when(Boolean(mark), (el) => el.child(h_flex().w(by).h(LINE_TALL).flex_none().items_center().child(mark.draw(t))))
+      .child(words(preview ? [said] : lines, ink(its ?? t.muted)));
   const fact = ({ label, mark, icon: sign, color: its, lines, value }) =>
     h_flex()
       .items_start()
@@ -318,7 +336,11 @@ export function faceOf(
                   ),
               ),
             )
-            .child(words(preview ? reasons : unders, ink(t.muted))),
+            .map((e) =>
+              notes.some(({ color, mark }) => color || mark)
+                ? e.children(notes.map(note))
+                : e.child(words(preview ? reasons : unders, ink(t.muted))),
+            ),
         ),
       )
       .children(
@@ -347,7 +369,7 @@ export function faceOf(
   const boxed = (up) => (el) =>
     el
       .min_h(ROW)
-      .when(least > 0 || Boolean(preview), (e) => e.w(wide + start + end + 2))
+      .when(least > 0 || Boolean(preview), (e) => e.w(aboutPx + wide + start + end + 2))
       .pl(start)
       .pr(end)
       .py(down)
@@ -363,8 +385,12 @@ export function faceOf(
       .map(textStyle.detail)
       .whitespace_normal()
       .text_decoration_0()
-      .child(inside(up));
-  return { wide: wide + start + end + 2, tall: Math.max(ROW, tall + 2 * down + 2 + (preview ? LINE_TALL : 0)), boxed };
+      .child(beside ? h_flex().items_start().gap(FACE_X).child(beside.draw(t)).child(inside(up)) : inside(up));
+  return {
+    wide: aboutPx + wide + start + end + 2,
+    tall: Math.max(ROW, tall + 2 * down + 2 + (preview ? LINE_TALL : 0)),
+    boxed,
+  };
 }
 
 // ---- the kinds that several panels have

@@ -7,7 +7,7 @@
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
-import { div, image } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { ROUND } from "./shared/folded.js";
@@ -15,7 +15,7 @@ import { isInBox, isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
 import { within } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
-import { ICON, ROW, isDark, typeSize } from "./shared/look.js";
+import { ICON, ROW, isDark, lookOf, raised, tipFill, typeSize } from "./shared/look.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
@@ -26,17 +26,19 @@ import { allTurning, gathered } from "./shared/turning.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { told } from "./shared/tell.js";
-import { tipOn } from "./shared/tip.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import { FULL } from "./usage-foot.js";
-import { stateSaid, urgency } from "./shared/work-states.js";
+import { stateColor, stateSaid, stepState, urgency } from "./shared/work-states.js";
+import { ROW_PX, blankBefore, endPx, rowEnd } from "./shared/steps-view.js";
+import { Plays, moveOf, unseen } from "./shared/plays.js";
 import { called } from "./shared/session-name.js";
 import { MARK, beatOf, bodyIn, drawnAs, figure, headOf } from "./hills-crew.js";
 import { STEP, HillsMoves, paceAt } from "./hills-moves.js";
-import { HQ_ANIMAL, isAnimal, isFlying } from "./shared/agent-animals.js";
+import { HQ_ANIMAL, isAnimal, isDrawn, isFlying } from "./shared/agent-animals.js";
 import { asksFor } from "./shared/stalls.js";
 import { HOUSE, SEA, TREE, groundAt } from "./hills-bay.js";
 import { clearOf, placed, slot, starSlots } from "./hills-alive.js";
-import { waterOf } from "./shared/animals.js";
+import { drawAnimal, portrait, waterOf } from "./shared/animals.js";
 import { sizeAt } from "./shared/hills-pets.js";
 import { AT_SEA, Roam, asks, beatIn, landIn, spotsIn } from "./hills-roam.js";
 import {
@@ -70,7 +72,8 @@ const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_TEXT = typeSize.small,
   SAYS_PAD = 8,
   SAYS_HIGH = 22,
-  TAIL_HIGH = 2 * CELL,
+  TAIL_HIGH = 6,
+  TAIL_WIDE = 12,
   POINTS = 14, // How far in from its end it can point down, clear of its round corner.
   HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there.
   SHADOW = 5, // How long one's shadow is with the sun as high as it is, in px.
@@ -330,8 +333,8 @@ const short = (asks) =>
     : asks.length > COMMAND
       ? `${asks.slice(0, COMMAND - 1).trimEnd()}…`
       : asks;
-// What the tooltip over one of them says: who it is, what it's making, how it stands and since when, and what it waits on you for. The card on its row
-// has the rest, and down here a card that tall would cover the hills it's about.
+// What the card over one of them says: who it is, what it's making, how it stands and since when, and what it waits on you for. The card on its row
+// has the rest, and down here one that tall would cover the hills it's about.
 export const about = ({ name, address, making = null, state, since, line = null, asks = null }) => ({
   title: called(name, address),
   // "Waiting for CI" says all that "Waiting" does.
@@ -341,6 +344,60 @@ export const about = ({ name, address, making = null, state, since, line = null,
     asks && short(asks),
   ],
 });
+
+// That card: the animal as it is on Home, which does what only it does once as the card comes up, beside its words, with its five steps as its row has them
+// and what it asks in the color of needing you. `frame` is where in that it is (shared/plays.js).
+const UNDER_TOP = 3; // How far down its head starts, level with the tall letters beside it.
+export function cardOf(t, pet, frame = null) {
+  const { title, under } = about(pet),
+    [making, says, ask] = under,
+    { address, animal, state, steps = null } = pet,
+    end = { state, steps, now: stepState(state === "shipped" ? "done" : state, state === "wrong") },
+    blank = blankBefore(steps, end.now),
+    { size, wide, tall, left, top } = portrait(animal);
+  return {
+    title,
+    under: [
+      making,
+      {
+        text: says,
+        mark:
+          !steps && state === "idle"
+            ? null
+            : {
+                wide: endPx(steps, ROW_PX) - blank,
+                draw: (t) =>
+                  div()
+                    .ml(-blank)
+                    .child(rowEnd(t, `hills-${address}`, end)),
+              },
+      },
+      ask && { text: ask, color: stateColor(t, state) },
+    ],
+    onlyRead: true,
+    beside: isDrawn(animal)
+      ? {
+          wide,
+          tall: UNDER_TOP + tall,
+          draw: () =>
+            div()
+              .relative()
+              .w(wide)
+              .h(UNDER_TOP + tall)
+              .flex_none()
+              .child(
+                div()
+                  .absolute()
+                  .left(left)
+                  .top(UNDER_TOP + top - (frame?.up ?? 0) * CELL)
+                  .size(size)
+                  .child(drawAnimal(animal, frame?.as ?? poseOf(pet), size))
+                  .children(unseen(animal, frame, size)),
+              ),
+        }
+      : null,
+  };
+}
 
 const STANDS_FOR = 10_000, // How long after they're first there one that comes in walks. Till then they're only being read.
   STUCK_MS = 1500; // With no step for this long somebody on the way has lost the timer.
@@ -357,6 +414,7 @@ export class HillsStrip {
     this.cameAt = null;
     this.pointed = null; // Whom the pointer is on, who stays and looks at you,
     this.pat = null; // and the heart of one it has rested on, as { address, i }.
+    this.plays = new Plays(); // What the animal in its card does.
     this.busyAt = -Infinity; // When the pointer last moved in the sidebar, and where it was.
     this.pointer = null;
     this.peopleView = undefined;
@@ -380,7 +438,7 @@ export class HillsStrip {
     this.missed = 0; // and how many ticks in a row found them not there yet.
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
-    this.bubble = null; // { key, who, says, isBrief, at, up, isRead }, the last while the pointer is on it
+    this.bubble = null; // { key, who, says, isBrief, at, up, isRead, isCard }, the last two while the pointer is on it and its card is up
     this.leftAt = null; // When the window went behind another, or was gone.
     this.tickedAt = null;
     this.away = null; // The last time you were gone for a while, as { from, to }, until what you missed is said.
@@ -452,8 +510,9 @@ export class HillsStrip {
     };
     if (this.bubble) {
       const { key, who, isBrief, at, up } = this.bubble,
+        isLeft = !this.bubble.isRead && !this.bubble.isCard,
         isTrue = !who || isBrief || SAYINGS.some(({ of }) => of(told).some((one) => one.key === key));
-      if (up && (!isTrue || (!this.bubble.isRead && now - at > SHOWS_MS))) this.hush(cx, now);
+      if (up && (!isTrue || (isLeft && now - at > SHOWS_MS))) this.hush(cx, now);
       return;
     }
     if (!this.isThere || this.over || isStill() || now < this.quietTill || now - scrolled < SETTLES_MS) return;
@@ -713,12 +772,18 @@ export class HillsStrip {
     });
   }
 
+  frameOf(pet) {
+    return this.plays.frame(pet.address, moveOf(pet.animal, asleep(pet)));
+  }
   // The pointer is on the one at `address`, which looks at you, and after a while there it's patted. With null it's on nobody.
   looksAt(address, cx) {
     if (this.pointed === address) return;
     this.pointed = address;
     this.pat = null;
     this.drawCrew(cx);
+    const pet = this.pets.find((one) => one.address === address);
+    if (pet) this.frameOf(pet);
+    this.plays.rests(address, (cx) => this.drawPeople(cx))(Boolean(pet), cx);
     if (!address || isStill()) return;
     const pat = { address, i: 0 },
       goes = (cx) => {
@@ -1189,6 +1254,7 @@ export class HillsStrip {
       div()
         .size_full()
         .overflow_hidden()
+        .map(tipRoom(t, "hills", EDGE))
         .children(
           this.inView()
             .filter((pet) => this.places.has(pet.address))
@@ -1285,7 +1351,14 @@ export class HillsStrip {
           open(address, cx);
         })
         .on_mouse_down("right", (e, cx) => menu(pet, e, cx))
-        .child(face.map(tipOn(t, id, about(pet), { clear: pet.state === "blocked" ? MARK : 0 }))) // Its red mark isn't in its box.
+        .child(
+          face.map(
+            tipOn(t, id, cardOf(t, pet, this.frameOf(pet)), {
+              clear: pet.state === "blocked" ? MARK : 0, // Its red mark isn't in its box.
+              press: (cx) => open(address, cx),
+            }),
+          ),
+        )
     );
   }
   // How high over the bottom one says something: over its head.
@@ -1308,14 +1381,26 @@ export class HillsStrip {
       bottom = pet ? this.sayAt(pet, wide) : placeOf(this.form) - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
-  // A small bubble in the hills' own blocks, with its corners cut off and a tail down to whoever says it.
+  // A small bubble with the face every tooltip has, and a tail to whoever says it. A rest on it turns it into that one's card, in its place.
   says(t, wide, answer) {
     const { says, up } = this.bubble,
       { pet, px, spot, left, bottom } = this.saysAt(wide),
       isUp = Boolean(spot?.isUp),
-      rim = isDark(t) ? "#0d1118" : "#3a4048",
-      block = (x, y, w, h, color) => div().absolute().left(x).top(y).w(w).h(h).bg(color),
-      tail = pet ? CELL * Math.round((spot.x - left) / CELL) : 0;
+      { corner, rim } = lookOf(t),
+      card = t.motion?.tips?.on ?? "", // Of whoever's it is, one there has the bubble give way, so they never lie over each other.
+      isCard = Boolean(pet) && card === "hills-says",
+      goes = (cx) => answer(pet, cx),
+      tail = pet ? Math.max(POINTS, Math.min(px - POINTS, spot.x - left)) - TAIL_WIDE / 2 - 1 : 0,
+      // The edge's color, and over it the fill, a pixel nearer, so the edge goes on round the tail.
+      tip = (color, by) =>
+        svg(`mods/tc-side/hills-tail-${isUp ? "up" : "down"}.svg`)
+          .absolute()
+          .left(tail)
+          .map((el) => (isUp ? el.top(-TAIL_HIGH - by) : el.bottom(-TAIL_HIGH - by)))
+          .w(TAIL_WIDE)
+          .h(TAIL_HIGH)
+          .text_color(color);
+    this.bubble.isCard = isCard;
     return (
       div()
         .id("hills-says")
@@ -1324,36 +1409,39 @@ export class HillsStrip {
         .bottom(bottom)
         .w(px)
         // What the hills themselves say is about what shipped, which a press on it opens.
-        .when(Boolean(pet), (el) => el.map(tipOn(t, "hills-says", about(pet))))
+        .when(Boolean(pet), (el) =>
+          el.map(
+            tipOn(t, "hills-says", cardOf(t, pet, this.frameOf(pet)), {
+              // Under one in the air its words are in the way of nothing, so its card is where it always is, over it.
+              ...(isUp ? { clear: spot.up + bodyIn(pet, spot.size).tall - bottom - SAYS_HIGH } : { covers: true }),
+              press: goes,
+            }),
+          ),
+        )
         .child(
-          pop(div(), up)
+          pop(div(), up && !isCard && !card.startsWith("hills-pet-"))
             .id("hills-says-in")
-            .on_hover((over) => {
+            .on_hover((over, cx) => {
               if (this.bubble) this.bubble.isRead = over;
+              this.looksAt(over && pet ? pet.address : null, cx);
             })
             .relative()
             .h(SAYS_HIGH)
             .flex()
             .items_center()
             .justify_center()
+            .rounded(corner)
+            .border_1()
+            .border_color(rim)
+            .bg(tipFill(t))
+            .map(raised.tip)
             .when(Boolean(pet), (el) =>
               el.cursor_pointer().on_click((_e, cx) => {
                 cx.stop_propagation();
-                answer(pet, cx);
+                goes(cx);
               }),
             )
-            .children([
-              block(CELL, 0, px - 2 * CELL, SAYS_HIGH, rim),
-              block(0, CELL, px, SAYS_HIGH - 2 * CELL, rim),
-              ...(pet
-                ? [
-                    block(tail - 2 * CELL, isUp ? -CELL : SAYS_HIGH, 4 * CELL, CELL, rim),
-                    block(tail - CELL, isUp ? -2 * CELL : SAYS_HIGH + CELL, 2 * CELL, CELL, rim),
-                  ]
-                : []),
-              block(CELL, CELL, px - 2 * CELL, SAYS_HIGH - 2 * CELL, t.popover),
-              ...(pet ? [block(tail - CELL, isUp ? -CELL : SAYS_HIGH - CELL, 2 * CELL, 2 * CELL, t.popover)] : []),
-            ])
+            .children(pet ? [tip(rim, 1), tip(tipFill(t), 0)] : [])
             .child(
               div()
                 .relative()

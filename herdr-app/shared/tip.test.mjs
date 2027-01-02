@@ -269,6 +269,26 @@ for (const action of ["on_mouse_down_out", "on_key_down", "on_scroll_wheel"])
     if (action !== "on_scroll_wheel") assert.equal(r.says(), "");
     if (action !== "on_mouse_down_out") assert.ok(cx.stopped);
   });
+test("one that covers its control starts at that one's lower edge, takes its press, stays as the pointer goes up it, and has nothing to select", () => {
+  const pressed = [],
+    r = view({ covers: true, press: () => pressed.push("pin") });
+  r.words.pin = { title: "Menu", under: ["The menu opens at once", "Needs you", "Push it?"], onlyRead: true };
+  r.at(210, 410);
+  r.pass(650);
+  const value = (name) => r.popup().calls.find(([key]) => key === name)?.[1][0],
+    face = find(r.popup(), "pin-tip-over");
+  assert.equal(value("anchor"), "bottom_center");
+  assert.equal(value("top"), BOX.pin.height + 6, "the gap a tooltip keeps is taken back, and the control's own height");
+  assert.equal(findAll(face, (n) => n.calls?.some(([key, [yes]]) => key === "selectable" && yes)).length, 0);
+  face.handlers.on_hover(true, { notify() {}, timer: { after() {} } });
+  r.at(0, 0);
+  r.pass(2000);
+  assert.match(r.says(), /Push it/, "it's read for as long as the pointer is on it");
+  face.handlers.on_click({}, { notify() {}, timer: { after() {} } });
+  assert.deepEqual(pressed, ["pin"]);
+  assert.equal(r.says(), "");
+});
+
 test("dragging from a preview onto another row preserves selection and keeps its card closed", async () => {
   const { r, face, cx } = opened(),
     cards = new HoverCards(),

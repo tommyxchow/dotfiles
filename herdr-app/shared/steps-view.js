@@ -301,6 +301,9 @@ export function ringAt(t, id, steps, now, room = ROW_PX, { large = false, policy
   return { x: middleOf(on, room, size), px: size.now, top: (size.box - size.now) / 2 };
 }
 
+// How far in from the line's left end its first mark starts, for one that stands under words and should start where they do.
+export const blankBefore = (steps, now) => (steps ? (SMALL.box - SMALL[marksOf(steps, now).kinds[0]]) / 2 : 0);
+
 // The ring that turns, alone on the place `stepLine` has it, or null where nothing works. Herdr turns one cheaply only in a panel's own view, so a
 // list whose rows are views of their own draws this over each row. `held` is the ring as it stands while rows pass each other.
 export function stepRing(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES, held = false } = {}) {

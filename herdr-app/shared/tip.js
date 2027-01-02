@@ -440,7 +440,17 @@ export class Tips {
     t,
     id,
     words,
-    { below = false, cut = null, draws = null, adds = 0, aside = false, topRight = null, clear = 0 },
+    {
+      below = false,
+      cut = null,
+      draws = null,
+      adds = 0,
+      aside = false,
+      topRight = null,
+      clear = 0,
+      covers = false,
+      press = null,
+    },
   ) {
     if (words.looks) this.steady.add(id);
     const interactive = this.on === id && (rich(words) || this.preview?.shows(id));
@@ -450,7 +460,7 @@ export class Tips {
         draws,
         adds,
         aside,
-        preview: interactive ? `${id}-tip` : null,
+        preview: interactive && !words.onlyRead ? `${id}-tip` : null,
         least: this.steady.has(id) ? LINE : 0,
       }),
       { wide, tall } = face,
@@ -499,12 +509,13 @@ export class Tips {
           )
         : { hold: "center", x: 0 };
     // Held by its middle it hangs on the control itself, and by an edge on a line that stands where that edge goes.
-    const held = Popup.new(`${id}-tip-at`, div().size_full()).absolute(),
+    const up = covers && its ? -(its.height + GAP) : clear,
+      held = Popup.new(`${id}-tip-at`, div().size_full()).absolute(),
       at =
         hold === "center"
-          ? held.inset_0().top(-clear)
+          ? held.inset_0().top(-up)
           : held
-              .map((el) => (topRight ? el.top(topRight.inset).h(topRight.size) : el.top(-clear).bottom(0)))
+              .map((el) => (topRight ? el.top(topRight.inset).h(topRight.size) : el.top(-up).bottom(0)))
               .left(Math.round(x - hit.x))
               .w(0);
     if (interactive) this.prepare();
@@ -537,6 +548,12 @@ export class Tips {
                   topRight.open(e, cx);
                 });
             })
+            .when(Boolean(press) && !last, (el) =>
+              el.cursor_pointer().on_click((_e, cx) => {
+                this.hide(cx);
+                press(cx);
+              }),
+            )
             .map((el) =>
               interactive
                 ? this.preview.preview(id, box, el, this)
@@ -565,9 +582,13 @@ const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= bo
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
 // `clear` is how far over the control something of it is drawn that isn't in its box, which one that opens above it goes over too.
+// `covers` has one that opens above lie over the control itself, from its lower edge up, for a control that's only words the tooltip says more of. It
+// takes the clicks there, so `press` is what one on it does.
 /**
  * @typedef {object} TipHow
  * @property {number} [clear]
+ * @property {boolean} [covers]
+ * @property {(cx: any) => void} [press]
  * @property {boolean} [below]
  * @property {{inset: number, size: number, open: Function}} [topRight]
  * @property {boolean} [aside]

@@ -196,6 +196,7 @@ export const PARTS = {
     "hills-pet-*": "The hills at the bottom: a session",
     "hills-fold": "Fold the hills away",
     "hills-says-in": "The hills at the bottom: what one says",
+    "hills-says-tip-over": "The hills at the bottom: an animal's card",
     "ring-limit": "The ring of the plan",
     "ring-*": "The rings of the computer",
     "usage-*-close": "Usage: close a session",

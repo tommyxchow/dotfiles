@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { HillsStrip, about, brief, placeOf, placesOf, sayingOf } = await loadMod("tc-side/hills-strip.js");
+const { HillsStrip, about, brief, cardOf, placeOf, placesOf, sayingOf } = await loadMod("tc-side/hills-strip.js");
 const { tell } = await import("../../shared/tell.js"),
   { FULL } = await loadMod("tc-side/usage-foot.js");
 const { bodyIn, figure, headOf } = await loadMod("tc-side/hills-crew.js"),
@@ -744,6 +744,7 @@ function standing(pets, { log = [], shipped = 1, day = null } = {}) {
   return {
     settle,
     strip,
+    motion,
     told,
     draw,
     layer: (name, wide) => strip[name](motion.on(theme(), cx), wide, () => {}),
@@ -1004,6 +1005,68 @@ test("an animal's tooltip says what it needs from you, an approval too, and what
   assert.equal(says({ asks: `Approve Bash: ${"node ".repeat(40)}` }).at(-1).length <= 72, true);
   assert.deepEqual(says({ state: "waiting", line: "Waiting for CI" }), ["Waiting for CI"]);
   assert.deepEqual(says({ state: "waiting", line: "Ready to push" }), ["Waiting"]);
+});
+
+const { stepsOf } = await loadMod("../shared/steps.js"),
+  { faceOf, saysOf } = await loadMod("../shared/tip-face.js"),
+  { stateColor } = await loadMod("../shared/work-states.js");
+test("an animal's card has it beside its words, its steps before how it stands, and what it asks in the color of needing you", () => {
+  const t = theme(),
+    boxed = (one) => div().map(faceOf(t, cardOf(t, one)).boxed(true)),
+    asks = pet("a", "blocked", {
+      name: "Receipts",
+      animal: "wolf",
+      making: "Receipts go out once",
+      asks: "Push it to main?",
+      steps: stepsOf({ now: "build", done: ["plan"] }),
+    }),
+    card = boxed(asks);
+  assert.match(saysOf(cardOf(t, asks)), /^Receipts\nReceipts go out once\nNeeds you.*\nPush it to main\?$/);
+  assert.ok(findAll(card, (n) => /animal-wolf-/.test(String(n.arg))).length, "the wolf itself");
+  assert.ok(findAll(card, (n) => /^hills-a|-hills-a$/.test(n.elementId ?? "")).length, "its steps");
+  assert.equal(cardOf(t, asks).under[2].color, stateColor(t, "blocked"));
+  const rests = cardOf(t, pet("b", "idle", { animal: "bear" }));
+  assert.equal(rests.under[1].mark, null, "one at rest has no mark, so no gap in its place");
+  assert.equal(
+    cardOf(t, pet("c", "working", { animal: null })).beside,
+    null,
+    "a program with no animal has only its words",
+  );
+});
+
+test("a long name is broken into lines on an animal's card, none of it lost, and the card is no wider than any tooltip", () => {
+  const t = theme(),
+    name = "Fix the sidebar so that long names of agents and of what they make never get cut off in the middle",
+    face = faceOf(t, cardOf(t, pet("a", "working", { name, animal: "wolf", making: name })));
+  assert.ok(face.wide <= 300 + 2 * 13, String(face.wide));
+  assert.equal(
+    text(div().map(face.boxed(true)))
+      .replace(/\s/g, "")
+      .split(name.replace(/\s/g, "")).length,
+    3,
+  );
+});
+
+test("while an animal's card is up no bubble shows, and its own comes back only if you still point at it", () => {
+  const one = standing([pet("a", "blocked", { animal: "wolf" }), pet("b", "working", { animal: "lion" })]);
+  one.draw();
+  const shows = () => style(find(one.draw(), "hills-says-in"), "opacity") !== 0,
+    tips = (on) => Object.assign((one.motion.tips ??= {}), { on });
+  assert.equal(one.says(5000), "A needs you");
+  one.fire();
+  assert.ok(shows());
+  tips("hills-pet-b");
+  assert.ok(!shows(), "another's card never lies over it");
+  tips(null);
+  assert.ok(shows());
+  tips("hills-says");
+  assert.ok(!shows(), "its own takes its place");
+  one.after(20_000);
+  assert.ok(one.strip.bubble, "and it's there for as long as you read that");
+  tips(null);
+  one.draw();
+  one.after(3000);
+  assert.equal(one.strip.bubble, null);
 });
 
 test("the red mark has a dark edge, as red on dark grass is the same shade", () => {

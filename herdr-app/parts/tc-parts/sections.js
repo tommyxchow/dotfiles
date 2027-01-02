@@ -58,7 +58,7 @@ import { Pairs, PlainPairs, divider, pairName, pairRoom } from "./shared/pairs.j
 import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
-import { groundUnder } from "./side/hills-strip.js";
+import { cardOf, groundUnder } from "./side/hills-strip.js";
 import { Usage, inDial } from "./side/usage-foot.js";
 import { agents } from "./docs/home-crew.js";
 import { needs } from "./docs/home-needs.js";
@@ -893,6 +893,22 @@ const FLOATS = {
           color: t.needs,
           under: "No such file. This session named it as its plan.",
         }),
+      ],
+      [
+        "An animal on the hills",
+        face(
+          t,
+          cardOf(t, {
+            address: "hills",
+            name: "Nav flicker",
+            animal: "wolf",
+            state: "blocked",
+            since: NOW,
+            steps: STEPS[1][1],
+            making: "Stop the nav flicker on sign-in",
+            asks: "Push it to main?",
+          }),
+        ),
       ],
       ["What it teaches", face(t, taught(LESSON, true))],
       ["Once learned", face(t, taught(LESSON, false))],
