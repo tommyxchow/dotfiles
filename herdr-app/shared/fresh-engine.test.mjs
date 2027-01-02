@@ -4,7 +4,8 @@ import { globSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { tendEngine, ranOut, restartWindow, reloadSafely } = await loadMod("../shared/fresh-engine.js");
+const { tendEngine, restartWindow, reloadSafely } = await loadMod("../shared/fresh-engine.js");
+const { ranOut } = await loadMod("../shared/engine.js");
 const { write } = await loadMod("../shared/one-read.js");
 const { joinBoxes } = await loadMod("../shared/one-box.js");
 const { KeepTyping } = await loadMod("../shared/keep-typing.js");

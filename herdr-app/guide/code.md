@@ -47,7 +47,7 @@ The first two show in a second with `herdr-app check` on a small panel, which en
 - **Anything the engine lost count of, once Herdr swaps the engine for a new one.** As it drops the old one it checks that nothing is left, and
   ends the window if something is (code 0xc0000409 in `ucrtbase.dll`, and [Herdr's issue 2007](https://github.com/herdrdev/herdr-app/issues/2007)). It swaps at an install once
   the memory is three quarters full, so the fault can be hours older than the end. What lost count on 2026-12-26 was `map.values().filter(…)` on Home:
-  `filter` and `find` on an iterator never free what they turn down, while the same on a list do. `shared/fresh-engine.js` puts sound ones in their
+  `filter` and `find` on an iterator never free what they turn down, while the same on a list do. `shared/engine.js` puts sound ones in their
   place for every panel, and an engine that hasn't had them from its start is never swapped on purpose. `try.sh down` says so loudly when a private window crashed as it closed: take
   that as a bug in the panels, since the real window ends the same way. To find such a loss, hold what's made only through a `WeakRef` in a small panel, and
   count what `deref()` still finds.

@@ -96,8 +96,8 @@ The script engine all panels share, and how a panel's next copy takes over from 
   - **An install stops the window for 0.12 to 0.34 seconds at most in one go, and for 0.5 to 0.7 when the engine starts afresh** (twenty
     updates in a private window, 2026-12-25). It was 0.4 to 1.7: Herdr reads all of a panel's code before a line of it runs, about 0.3 seconds
     for Docs, and shorter code reads no faster. Now the panels on screen read the new pieces ahead, 10ms at a time (`shared/read-ahead.js`), and
-    then go in one after another. What the pieces make is new in each copy, so nothing a file keeps in a variable goes over. Two files that
-    import each other are in one piece with all that runs between them, so keep circles small, and split a file before it gets past 250KB. No
+    then go in one after another. What the pieces make is new in each copy, so nothing a file keeps in a variable goes over. Files that
+    import each other in a circle are in one piece, so keep circles small: no piece may pass 160KB (`test/cut-panels.mjs`). A long class is cut by itself. No
     file exports a `let` that changes later, or its panel goes in as one file: give out a function that says it. `pieces.mjs` names whatever
     can't be cut, and the bundler's test fails then.
     `./install.sh` puts the panels in as soon as it has them ready and nobody has pressed a key or moved the pointer for three

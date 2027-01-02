@@ -13,7 +13,7 @@
 import { Transpiler, build, hash, write } from "bun";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { PIECES, cut, turning } from "./pieces.mjs";
+import { PIECES, cut, letsIn, turning } from "./pieces.mjs";
 
 // What Herdr itself starts of a panel: the panel, and what opens a file pressed in a terminal, which some have.
 const STARTS = ["main.js", "link.js"];
@@ -100,10 +100,17 @@ async function bundle(entry, find, define = {}, apart = []) {
     text = (await outputs[0].text()).replace(/^\/\/ (.*\/custom\.js)$/gm, (_, file) => `// ${named(file)}`),
     inputs = () =>
       Object.fromEntries(
-        Object.entries(metafile.inputs).map(([file, { imports }]) => [
-          named(file),
-          { imports: imports.map(({ path }) => ({ path: named(path) })), turns: turning(readFileSync(file, "utf8")) },
-        ]),
+        Object.entries(metafile.inputs).map(([file, { imports }]) => {
+          const source = readFileSync(file, "utf8");
+          return [
+            named(file),
+            {
+              imports: imports.map(({ path }) => ({ path: named(path) })),
+              turns: turning(source),
+              lets: letsIn(source),
+            },
+          ];
+        }),
       );
   return { text, inputs };
 }

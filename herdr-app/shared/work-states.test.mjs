@@ -44,7 +44,7 @@ const HOLDS = {
   "mods/tc-docs/home-asked.js": 1, // The same.
   "mods/tc-docs/home-table.js": 1, // The same.
   "shared/pick-rows.js": 1, // The list draws it over the row.
-  "shared/sessions.js": 2, // Files' and Changes' button and its menu, whose whole panel would be laid out at each step.
+  "shared/session-picker.js": 2, // Files' and Changes' button and its menu, whose whole panel would be laid out at each step.
 };
 test("a mark that's told to hold still is on the list with its reason, so no other spinner stands still", () => {
   const here = fileURLToPath(new URL("..", import.meta.url)),

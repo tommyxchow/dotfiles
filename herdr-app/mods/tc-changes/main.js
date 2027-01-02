@@ -11,7 +11,7 @@
 //   clock for a session that only waits on a background command), its folder and its pending
 //   comments. The button names the session on screen, with a pin while it's picked rather than
 //   followed. What gives way as the panel narrows is GIVE_WAY, below. The picker, the menu and the
-//   switch are shared/sessions.js, menu.js and buttons.js, which the dotfiles installer copies in.
+//   switch are shared/session-picker.js, menu.js and buttons.js, which the dotfiles installer copies in.
 // - Reader, the view it opens in, and List, the shipped one (reader-view.js draws Reader, reader.js
 //   works out what it shows): a summary taken from the pull request, the commit messages or what the
 //   session last said, then a line for each file, then each file's changes to read on one page. A
@@ -404,17 +404,8 @@ import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { slash } from "./shared/doc-paths.js";
 import { inDocs, openDoc } from "./shared/open-page.js";
-import {
-  machineOf,
-  basename,
-  isAgent,
-  rootKey,
-  savedRoots,
-  resolveRoots,
-  sessionList,
-  SessionPicker,
-  PICKER_FLOOR,
-} from "./shared/sessions.js";
+import { PICKER_FLOOR, SessionPicker } from "./shared/session-picker.js";
+import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList } from "./shared/sessions.js";
 import { closeChange, leaveChange, openChange, shownChange } from "./shared/open-changes.js";
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";

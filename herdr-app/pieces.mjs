@@ -15,8 +15,9 @@
 import { Transpiler, hash } from "bun";
 
 export const PIECES = ".pieces";
-const LARGE = 100_000; // About 17ms to read. One file of ours can be larger, and is a piece of its own.
+const LARGE = 100_000; // About 17ms to read. Files that import each other in a circle can be larger together, and are one piece.
 const AT_START = new Set(["tc-side", "tc-docs"]); // What's on screen in every window as it opens.
+const ROOM = 2_000; // For the names a part of a long file takes from the others, which are beside its code.
 const NAME = /[A-Za-z_$][\w$]*/g;
 
 // What the main.js of a panel that's there at the start has on top. `whole` are the lines that read and run all of it, for an engine the panel
@@ -80,23 +81,50 @@ const LOAD_MS = 400,
   STEP_MS = 350;
 
 // The files in `order`, which is the one they run in, in groups with none that imports a file of a later one. So files that import each other in a
-// circle are in one, with all that runs between them. `inputs` is what the bundler says each imports.
-function grouped(order, inputs) {
-  const at = new Map(order.map((file, i) => [file, i])),
-    groups = [[]];
-  // The furthest down of those it imports, also by way of files with no code of their own.
-  const reach = (file, seen = new Set()) => {
-    if (seen.has(file)) return 0;
-    seen.add(file);
-    return Math.max(0, ...(inputs[file]?.imports ?? []).map(({ path }) => at.get(path) ?? reach(path, seen)));
+// circle are in one, with all that runs between them. Where that's LARGE the circle goes where the last of its files was, and what ran between them,
+// which is only what they need, before it in groups of its own. `inputs` is what the bundler says each imports, and `size` gives how long one is.
+function grouped(order, inputs, size) {
+  const has = new Set(order),
+    // What a file imports, also by way of files with no code of their own.
+    needs = (file, seen = new Set()) =>
+      (inputs[file]?.imports ?? []).flatMap(({ path }) => {
+        if (seen.has(path)) return [];
+        seen.add(path);
+        return has.has(path) ? [path] : needs(path, seen);
+      }),
+    found = new Map(), // Each file's number, in the order they're come by.
+    open = [], // Those whose circle isn't known yet.
+    circleOf = new Map();
+  // The lowest number a file gets back to. One that gets to none before its own is the first of its circle, and all still open after it are in it.
+  const visit = (file) => {
+    const own = found.size;
+    let low = own;
+    found.set(file, own);
+    open.push(file);
+    for (const next of needs(file)) {
+      if (!found.has(next)) low = Math.min(low, visit(next));
+      else if (!circleOf.has(next)) low = Math.min(low, found.get(next));
+    }
+    if (low === own) {
+      const circle = open.splice(open.indexOf(file));
+      for (const one of circle) circleOf.set(one, circle);
+    }
+    return low;
   };
+  for (const file of order) if (!found.has(file)) visit(file);
+  const at = new Map(order.map((file, i) => [file, i])),
+    spans = [[]];
   let last = 0;
   order.forEach((file, i) => {
-    groups.at(-1).push(file);
-    last = Math.max(last, reach(file));
-    if (last <= i && i < order.length - 1) groups.push([]);
+    last = Math.max(last, ...circleOf.get(file).map((one) => at.get(one)));
+    spans.at(-1).push(file);
+    if (last <= i && i < order.length - 1) spans.push([]);
   });
-  return groups;
+  return spans.flatMap((span) => {
+    if (span.reduce((sum, file) => sum + size(file), 0) <= LARGE) return [span];
+    const inOrder = (file) => span.filter((one) => circleOf.get(file).includes(one));
+    return span.filter((file) => inOrder(file).at(-1) === file).map(inOrder);
+  });
 }
 
 const code = new Transpiler({ loader: "js" });
@@ -117,14 +145,20 @@ function takes(line) {
     .map((part) => [from, ...(/^([\w$]+) as ([\w$]+)$/.exec(part)?.slice(1) ?? [part, part])]);
 }
 
+// What's in a `let` at a file's top, which goes on while the lines are indented, and all that's named there.
+export const letsIn = (source) =>
+  new Set(
+    (source.match(/^(?:export )?(?:let|var)\b.*(?:\n(?:[ \t}\])].*|))*/gm) ?? []).flatMap((one) => one.match(NAME)),
+  );
+
 // The first name a file of ours exports that it can give another value later, or undefined. In the bundle every one looks like that.
 export function turning(source) {
   const left = new Set(code.scan(source.replace(/^export (?=(?:let|var)\b)/gm, "")).exports),
-    // Those in an `export { a as b }`, by their name in the file, and what's in a `let` at its top, which goes on while the lines are indented.
+    // Those in an `export { a as b }`, by their name in the file.
     listed = [...source.matchAll(/^export \{([^}]*)\}(?! from)/gm)]
       .flatMap(([, list]) => list.split(","))
       .map((one) => one.trim().split(" as ")[0]),
-    lets = new Set((source.match(/^(?:let|var)\b.*(?:\n(?:[ \t}\])].*|))*/gm) ?? []).flatMap((one) => one.match(NAME))),
+    lets = letsIn(source),
     made = [...source.matchAll(/^export (?:default )?(?:async )?(?:function\*?|class) ([\w$]+)/gm)].map(
       ([, name]) => name,
     ),
@@ -135,6 +169,86 @@ export function turning(source) {
     listed.find((name) => lets.has(name) || changes(name)) ??
     made.find(changes)
   );
+}
+
+// Whether a method names something that it doesn't make itself. The parser swaps only such a name, never a word in a string or what an object calls its
+// own. It's exported, or the parser leaves out what nobody uses.
+const asks = (method, name) => asksIn(`export default {\n${method}};`, name);
+const asksIn = (text, name) =>
+  text.includes(name) &&
+  new Transpiler({ loader: "js", define: { [name]: "$asked" } }).transformSync(text).includes("$asked");
+// A long file in parts, when one class is most of it, as in the main.js of Docs: what's above the class, its methods a part at a time, and the class,
+// which then takes them in. Until then they're methods of a plain object, and nothing of theirs runs in between. cut-panels.mjs holds how long what
+// this can't cut may be. `lets` are the names its source has in a `let`, the only ones that can get another value.
+function parted(text, lets) {
+  const lines = text.split(/(?<=\n)/),
+    classes = lines.flatMap((line, start) =>
+      /^class [\w$]+(?: extends [\w$]+)? \{\n$/.test(line) ? [[start, lines.indexOf("}\n", start)]] : [],
+    ),
+    [start, end] = classes.sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0] ?? [];
+  if (text.length <= LARGE || !(end > start)) return [text];
+  const members = [];
+  for (const line of lines.slice(start + 1, end))
+    if (/^  [^\s}]/.test(line)) members.push(line);
+    else if (members.length) members[members.length - 1] += line;
+  const above = lines.slice(0, start).join(""),
+    below = lines.slice(end + 1).join(""),
+    name = /^class ([\w$]+)/.exec(lines[start])[1],
+    late = [name, ...named(below)], // A part comes before these.
+    nameOf = (one) => /^  (?:(?:async|get|set) )?([\w$]+)\(/.exec(one)?.[1],
+    // What runs as the class is made, or works only in a class, stays there too, and so do two of one name, a getter and its setter.
+    goes = (one) =>
+      /^  (?:(?:async|get|set) )?(?!constructor\b)[\w$]+\(/.test(one) &&
+      one.endsWith("}\n") &&
+      !/\bsuper\b|\.#/.test(one) &&
+      members.filter((other) => nameOf(other) === nameOf(one)).length === 1 &&
+      !late.some((its) => asks(one, its));
+  // What's above is in a piece before the class, so it can't name that or what's below. And each piece is given it as it is then, so nothing there may
+  // get another value later. `seen` can be `seen2` in the bundle, and `seen2` can be `seen22`.
+  const isLet = (one) => lets.has(one) || (/\d$/.test(one) && isLet(one.slice(0, -1))),
+    isSwapped = (one) => {
+      const its = `(?<![.\\w$])${one.replaceAll("$", "\\$")}`;
+      return (
+        new RegExp(`^(?:async )?(?:function\\*?|class) ${its}\\b`, "m").test(above) &&
+        new RegExp(`${its}\\s*=(?![=>])`).test(text)
+      );
+    },
+    turns = named(above).filter((one) => isLet(one) || isSwapped(one));
+  if (
+    late.some((its) => asksIn(above, its)) ||
+    turns.some((its) => asksIn(below, its) || members.some((one) => asks(one, its))) ||
+    // One that isn't a method runs before the class has the others.
+    members.some((one) => /^  static (?!(?:(?:async|get|set) )?[\w$]+\()/.test(one))
+  )
+    return [text];
+  const parts = [[]],
+    stay = [];
+  let long = 0;
+  for (const one of members) {
+    if (!goes(one)) {
+      stay.push(one);
+      continue;
+    }
+    if (long && long + one.length > LARGE - ROOM) {
+      parts.push([]);
+      long = 0;
+    }
+    parts.at(-1).push(one.replace(/\n$/, ",\n"));
+    long += one.length;
+  }
+  // Each says its file on top, since that's how a trace is read.
+  const names = parts.map((_, i) => `${name}$${i + 1}`);
+  return [
+    above,
+    ...parts.map((its, i) => `${lines[0]}var ${names[i]} = {\n${its.join("")}};\n`),
+    `${lines[0]}${lines[start]}${stay.join("")}}
+for (const part of [${names.join(", ")}]) {
+  const its = Object.getOwnPropertyDescriptors(part);
+  for (const one of Object.values(its)) one.enumerable = false;
+  Object.defineProperties(${name}.prototype, its);
+}
+${below}`,
+  ];
 }
 
 // { main, pieces }, where `pieces` has each one's text by its file's name. `text` is the bundled panel `mod` and `inputs` what went into it.
@@ -191,10 +305,12 @@ export function cut(mod, text, inputs) {
   for (const group of grouped(
     order.filter((file) => file !== look),
     inputs,
+    (file) => byFile.get(file).length,
   )) {
-    const its = group.map((one) => byFile.get(one)).join("");
-    if (pieces.length && pieces.at(-1).length + its.length <= LARGE) pieces[pieces.length - 1] += its;
-    else pieces.push(its);
+    const all = group.map((one) => byFile.get(one));
+    for (const its of all.length > 1 ? [all.join("")] : parted(all[0], inputs[group[0]].lets))
+      if (pieces.length && pieces.at(-1).length + its.length <= LARGE) pieces[pieces.length - 1] += its;
+      else pieces.push(its);
   }
   if (look) pieces.unshift(byFile.get(look));
   const names = pieces.map(named),

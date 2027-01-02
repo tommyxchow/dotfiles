@@ -122,7 +122,7 @@ test("a name you gave a tab leads it either way round, with who's in it beside t
 test("a program we have no icon for has its animal wherever a session is named, and the room it takes is counted", async () => {
   const { pieces } = await loadMod("../shared/session-line.js"),
     { worthOf } = await loadMod("../shared/folded-says.js"),
-    { SessionPicker } = await loadMod("../shared/sessions.js"),
+    { SessionPicker } = await loadMod("../shared/session-picker.js"),
     { AgentList } = await loadMod("tc-side/agents.js"),
     program = { name: "Newcomer", key: "newcomer", agent: true };
   here({ address: "t1", name: "tax-rules", program }, { address: "t2", name: "nobody", program });

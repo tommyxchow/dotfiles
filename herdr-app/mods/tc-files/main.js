@@ -4,7 +4,7 @@
 // Modified by tc from Herdr's shipped `files` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
 // - Files and Changes use shared/repo-status.js for Git status, folder watches and when to refresh.
-// - One header row, the same as tc-changes': the session picker (shared/sessions.js), a Files |
+// - One header row, the same as tc-changes': the session picker (shared/session-picker.js), a Files |
 //   Search switch, and a View menu (shared/menu.js) with two switches, for wrapping and for the
 //   gitignored files, which are dimmed while they show (kept in localStorage). In a panel too
 //   narrow for the session's name beside them, Files and Search head that menu, whose button then
@@ -144,16 +144,8 @@ import {
   wslAddress,
   LIMITS,
 } from "./files.js";
-import {
-  machineOf,
-  basename,
-  isAgent,
-  savedRoots,
-  resolveRoots,
-  sessionList,
-  SessionPicker,
-  PICKER_FLOOR,
-} from "./shared/sessions.js";
+import { PICKER_FLOOR, SessionPicker } from "./shared/session-picker.js";
+import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { byName, count, thousands } from "./shared/format.js";
 import { drawnPx, folderIn, textPx, overflows } from "./shared/lines.js";

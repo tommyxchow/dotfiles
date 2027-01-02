@@ -3,12 +3,13 @@
 // when a panel on screen reloads while the engine is three quarters full, so this gets there on purpose: asked by the installer
 // (fresh-engine.mjs), or once there's little room left for memory or tasks, it fills the engine and saves a file of its own.
 // Take it out once Herdr fixes #1681, #1578 and #1643: this file and its test, fresh-engine.mjs and its test, and the lines that name
-// them in shared/motion.js, mods/tc-side/main.js, install.sh and install-mods.sh. `filter` and `find` below stay until its engine frees what
+// them in shared/panel-start.js, mods/tc-tabs/main.js, mods/tc-side/main.js, install.sh and install-mods.sh. `filter` and `find` in engine.js stay until its engine frees what
 // they turn down.
 
 import { appHome, notify, readTextFile, run, window, writeTextFile } from "herdr";
 import { anySending } from "./doc-answers.js";
 import { anyFixing } from "./failures.js";
+import { all, ranOut } from "./engine.js";
 import { noted } from "./error-log.js";
 import { isInBox, isTyping } from "./keep-typing.js";
 import { keepBoxes } from "./one-box.js";
@@ -41,33 +42,6 @@ const KEPT = 150,
 const ROOM = 300,
   LAST_ROOM = 60, // With no room for even these, take the next safe pause.
   COUNT_MS = 60_000;
-
-// Up to 0.1.21 the engine never frees what a filter or find on `map.values()`, a set or any other iterator turns down. As such an engine is
-// dropped it finds that still there and ends Herdr's whole window, as on 2026-12-26 (guide/code.md, "What ends the whole window"). So both are
-// made of steps that free what they pass. For every panel, and before any draws, since this file loads with the first one.
-const steps = globalThis.Iterator?.prototype;
-if (steps) {
-  steps.filter = function (keep) {
-    return this.flatMap((one, at) => (keep(one, at) ? [one] : []));
-  };
-  steps.find = function (is) {
-    let at = 0;
-    for (const one of { [Symbol.iterator]: () => this }) if (is(one, at++)) return one;
-  };
-}
-
-// Every panel's own copy of this file adds one as it loads. A new engine starts without it. One from before the lines above has no `sound`: it may
-// hold such things already, so nothing here may have it dropped.
-const all = (globalThis.tcEngine ??= {
-  id: Math.random().toString(36).slice(2, 10),
-  loads: 0,
-  told: 0,
-  held: [],
-  busy: 0,
-  sound: true,
-});
-all.loads += 1;
-all.started ??= Date.now();
 
 // Herdr swaps above 192 MB. Stop with room to spare instead of allocating right up to a failed save.
 const fill = () => {
@@ -298,12 +272,6 @@ export async function restartWindow(cx) {
   }
   localStorage.removeItem(PLACE);
   unsaved();
-}
-
-// From a draw's catch, before even formatting its error. A later successful draw can't make dropping this engine safe.
-export function ranOut() {
-  all.exhausted = true;
-  all.held.length = 0;
 }
 
 const save = async (path, what) => writeTextFile(path, `${JSON.stringify(what)}\n`, await readTextFile(path));

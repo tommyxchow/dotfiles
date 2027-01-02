@@ -15,7 +15,7 @@ import { drawnBy } from "./counted.js";
 import { CUT, failed, kindOf } from "./error-log.js";
 import { onPc } from "./where.js";
 import { panelIn } from "./panel-in.js";
-import { ranOut } from "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
+import { ranOut } from "./engine.js"; // Every panel has this file, so each load of one is counted there.
 
 // A light that comes and goes, like the scroll bar's. A highlight does it at once (`layer`).
 /** @type {Transition} */

@@ -187,7 +187,7 @@ import { PIN, trade } from "./shared/row-end.js";
 import { copyMark } from "./shared/select.js";
 import { sendFailure } from "./shared/send.js";
 import { named, namedLines, tipNaming } from "./shared/session-line.js";
-import { SessionPicker } from "./shared/sessions.js";
+import { SessionPicker } from "./shared/session-picker.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { PALETTE, markFill } from "./shared/space-colors.js";
 import { statusColor } from "./shared/status.js";

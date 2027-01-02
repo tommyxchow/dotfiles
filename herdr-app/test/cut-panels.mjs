@@ -39,12 +39,6 @@ async function starts(panel, main, whole) {
     all = globalThis.tcPieces;
   if (Empty.name !== "Starting") return;
   early++;
-  // Herdr cuts a piece off after half a second however it's read, and 485 KB takes 80 ms on a calm computer. Files that import each other in a circle
-  // are one piece, so the way to a smaller one is to break the circle, or to move code out of a main.js.
-  for (const name of all.of[panel].names) {
-    const kb = Math.round(statSync(join(from, panel, ".pieces", name)).size / 1000);
-    assert.ok(kb <= 500, `${panel} has a piece of ${kb} KB, which a slow computer can't read in time: ${name}`);
-  }
   assert.equal(batches.flat().length, 1, `${panel} stops reading before Herdr cuts it off`);
   // Starts one copy, and waits until it's the panel or says what's wrong. What the panel does as it starts isn't what's tested here.
   const Whole = () => Object.getPrototypeOf(views[0]),
@@ -130,14 +124,22 @@ for (const panel of panels) {
   const one = await import(main);
   assert.deepEqual(Object.keys(one).sort(), Object.keys(whole).sort(), panel);
   assert.equal(typeof one.default, "function", panel);
-  assert.deepEqual(
-    Object.getOwnPropertyNames(one.default.prototype),
-    Object.getOwnPropertyNames(whole.default.prototype),
-    panel,
-  );
+  // Each method is there, a getter as one, and hidden from a loop.
+  const has = ({ prototype }) =>
+    Object.entries(Object.getOwnPropertyDescriptors(prototype))
+      .map(([name, its]) => `${name} ${["get", "set", "value", "enumerable"].filter((key) => its[key])}`)
+      .sort();
+  assert.deepEqual(has(one.default), has(whole.default), panel);
   const its = globalThis.tcPieces?.of[panel];
   if (!its) continue;
   cut++;
+  // Herdr cuts a piece off after half a second however it's read. 485 KB took 80 ms on a calm computer, and one three times slower than a full one couldn't
+  // read it. Files that import each other in a circle are one piece, so the way to a smaller one is to break the circle. A long class is cut by itself
+  // (`parted` in pieces.mjs), but for the methods that name the class itself or a `let` from the top of its file.
+  for (const name of its.names) {
+    const kb = Math.round(statSync(join(from, panel, ".pieces", name)).size / 1000);
+    assert.ok(kb <= 160, `${panel} has a piece of ${kb} KB, which a slow computer can't read in time: ${name}`);
+  }
   assert.deepEqual(batches, [its.names], `${panel} starts all its reads together`);
   batches.length = 0;
   // The next copy calls the same pieces, and has everything of its own.
