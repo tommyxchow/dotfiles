@@ -2,7 +2,7 @@
 
 A task where taste is the judge, like how a screen looks or a game feels, can take a few workers on the same brief, named with a letter, like `menu-feel-a`. Start the extra ones only on my yes to their cost.
 
-**A new or unknown kind of feature is where I enjoy choosing**, so sketch a few ways yourself first, as `ui-pictures.md` says. The worker then draws only the picked one live. In my own repos your pick is built meanwhile, only when a redo is cheap. For something personal and big to redo, like a house I'd want to live in, the worker starts with a short `grill-me` interview, with pictures to pick from.
+**A new or unknown kind of feature is where I enjoy choosing**, so sketch a few ways yourself first, as `ui-directions.md` says. The worker then draws only the picked one live. In my own repos your pick is built meanwhile, only when a redo is cheap. For something personal and big to redo, like a house I'd want to live in, the worker starts with a short `grill-me` interview, with pictures to pick from.
 
 **In my own repos, surprise me with a small idea of your own, at most once a day**, and only when everything I asked for is running or done and the computer has room. It takes one worker at `medium` effort or lower, touches nothing that would be a numbered question, fits the look I already have, adds no decoration, and its commit reverts alone. Write `Surprise 12/24` at the board's top, and tell me in one line that says it was your idea.
 
