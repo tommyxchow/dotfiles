@@ -125,6 +125,17 @@ function windowWith(t, free = 76) {
   return state;
 }
 
+test("the installer sees the last clearing and which panels can read new code in this engine", async (t) => {
+  const { disk } = windowWith(t);
+  const previous = globalThis.tcPieces;
+  t.after(() => (globalThis.tcPieces = previous));
+  globalThis.tcPieces = { of: { "tc-side": {}, "tc-docs": {} } };
+  globalThis.tcClearing = { left: 146, clearedAt: 990_000 };
+  await tendEngine(cx, 1_000_000);
+  const { keptMB, clearedAt, panels } = JSON.parse(disk["panel-engine.json"]);
+  assert.deepEqual({ keptMB, clearedAt, panels }, { keptMB: 146, clearedAt: 990_000, panels: ["tc-side", "tc-docs"] });
+});
+
 test("the first minute leaves the engine alone, even after a failed clearing or an install", async (t) => {
   const { disk, starts } = windowWith(t);
   const now = (globalThis.tcEngine.started = 1_000_000);

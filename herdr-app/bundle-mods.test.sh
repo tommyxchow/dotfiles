@@ -181,6 +181,28 @@ shows() { (cd "$to/tc-two" && cp main.js main.mjs && node -e 'import("./main.mjs
 [ "$(shows)" = '[["used by both","one"],["used by both","one"],"aside",210000]' ] || fail "and it does what it did in one; got: $(shows)"
 before="$(ls "$to/tc-two/.pieces")"
 long right two
+(
+  # A memory refusal has to happen before even the hidden pieces or a font refresh reach Herdr.
+  mkdir -p "$HERDR_APP_DIR/layouts" "$HERDR_APP_DIR/.font-refresh"
+  echo original > "$HERDR_APP_DIR/layouts/tc.json"
+  cp "$to/tc-two/main.js" "$tmp/entry"
+  echo old > "$HERDR_APP_DIR/commit.txt"
+  node() {
+    case "$2" in
+      --room)
+        [ -s "$4/tc-two/main.js" ] && [ -d "$4/.one/tc-two/.pieces" ] || return 1
+        echo "  NOTE  try later"
+        return 4 ;;
+    esac
+    command node "$@"
+  }
+  PATH="$tmp/bin:$PATH" copy_herdr_app_mods > "$tmp/held.log" 2>&1 || exit 1
+  [ "$(grep -c 'NOTE  try later' "$tmp/held.log")" = 1 ] &&
+    [ "$(cat "$tmp/ahead")" = "tc-two 3 3" ] &&
+    [ "$(ls "$to/tc-two/.pieces")" = "$before" ] && cmp -s "$tmp/entry" "$to/tc-two/main.js" &&
+    [ "$(cat "$HERDR_APP_DIR/commit.txt")" = old ] &&
+    [ "$(wc -l < "$HERDR_APP_DIR/layouts/tc.json")" -eq 1 ]
+) || fail "a deferred update changed the running panels, or read ahead: $(cat "$tmp/held.log")"
 run > /dev/null
 [ "$(pieces)" = 3 ] && [ "$(ls "$to/tc-two/.pieces")" != "$before" ] || fail "a change takes the old piece out; got: $(ls "$to/tc-two/.pieces")"
 rm "$tmp/ahead"

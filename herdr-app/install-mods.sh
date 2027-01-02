@@ -448,8 +448,6 @@ copy_herdr_app_mods() {
   # Next to the mods, since a move is at once only within one disk. Not local, so install.sh removes it if this stops halfway.
   mkdir -p "$HERDR_APP_DIR"
   aside="$(mktemp -d "$HERDR_APP_DIR/.install.XXXXXX")"
-  # The first draw of a changed panel can already ask for a new family.
-  copy_herdr_fonts || return 1
   if [ "$mac" = yes ]; then
     printf "  NOTE  Wait until the install ends to reopen Herdr. macOS can mistake a panel check for the app.\n"
   fi
@@ -524,14 +522,22 @@ copy_herdr_app_mods() {
   local pending
   pending="$(find "$aside" -mindepth 2 -type f ! -path "$aside/.one/*" -print)"
   if [ -n "$pending" ] && command -v node >/dev/null 2>&1; then
-    node "$DOTFILES/herdr-app/fresh-engine.mjs" --room "$HERDR_APP_DIR" || {
-      if [ $? = 3 ]; then
-        # Its link counts as made, or the sweep would take it away and load the sidebar again.
-        for name in $ready; do link_herdr_badge "$name"; done
-        held="$held$ready" ready=""
+    node "$DOTFILES/herdr-app/fresh-engine.mjs" --room "$HERDR_APP_DIR" "$aside" || {
+      local status=$?
+      # Its link counts as made, or the sweep would take it away and load the sidebar again.
+      for name in $ready; do link_herdr_badge "$name"; done
+      if [ "$status" != 3 ]; then
+        # A deferred restart (4), or the check itself failed. Leave the layout and fonts alone too.
+        [ "$status" = 4 ] || printf "  WARN  Herdr's memory check failed. The panel update will wait.\n"
+        panels_deferred=yes
+        rm -rf "$aside"
+        return 0
       fi
+      held="$held$ready" ready=""
     }
   fi
+  # The first draw of a changed panel can already ask for a new family.
+  copy_herdr_fonts || return 1
   # The pieces of their code go in first, which loads nothing again, and the panels on screen read them ahead (read-ahead.mjs).
   put_herdr_pieces "$aside" $ready || return
   # Their code loads again now, which stops Herdr's window for a moment. An answer on its way from Docs or the Inbox gets there first, and so

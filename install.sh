@@ -33,11 +33,14 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
     if [ "$status" = 0 ] && command -v node > /dev/null 2>&1; then
       node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" || true
     fi
+    # A deferred panel update succeeded everywhere else. Don't make another restart request.
+    if [ "$status" = 79 ]; then status=0; fi
     [ -z "$was_open" ] || node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" --still-open || true
     exit "$status"
   fi
   printf "  NOTE  no /usr/bin/perl here, so two installs at once don't take turns\n"
 fi
+install_turn="${DOTFILES_INSTALL_TURN:-}"
 unset DOTFILES_INSTALL_TURN
 
 HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
@@ -350,6 +353,7 @@ snapshot="$(mktemp -d)"
 aside= # Set by copy_herdr_app_mods. One from the shell this runs in would name a folder of yours to delete.
 trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
 snapshot_herdr_app "$snapshot"
+panels_deferred=""
 case " $* " in *" --now "*) PANELS_NOW=1 ;; *) PANELS_NOW="" ;; esac
 copy_herdr_app_mods
 
@@ -592,3 +596,4 @@ printf "\n"
 node "$DOTFILES/bin/slow-steps.mjs" note install "$SECONDS" 2>/dev/null || true
 finish_panel_checks
 printf "Done.\n"
+if [ "$panels_deferred" = yes ] && [ "$install_turn" = taken ]; then exit 79; fi

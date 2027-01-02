@@ -11,7 +11,10 @@ The script engine all panels share, and how a panel's next copy takes over from 
     log does in `shared/activity-view.js`: each kept a whole old Docs page or log, and an install left 45 MB with the real docs in it.
     `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
-    The installer asks after about five installs. `herdr-app/fresh-engine.mjs --now` skips that count. Both wait for the same safe pause.
+    Before reading new pieces, the installer estimates the peak for loaded panels. At 150 MB or more it asks for a guarded restart
+    first. Only a confirmed replacement projecting under 150 MB, or keeping at most 120 MB and projecting under 171 MB, can proceed.
+    A refusal leaves the update for another run. A reading over four minutes old also waits. A sidebar from before memory reports
+    can still upgrade under the old checks. The usual check after about five installs stays, except after a deferral.
     Nobody asks in the first minute. After that the sidebar asks at 150 MB kept after a clearing or under 40 MB free.
     Only a failed clearing or an installer request can skip the ten-minute wait. Even then, at most two starts in ten minutes across engines.
     Under 16 MB free or after a draw runs out of memory, the engine stays put. The sidebar asks every box to save and tells HQ and the

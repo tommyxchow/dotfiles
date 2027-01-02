@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DANGER, MANY, freshEngine, idleIn, noRoom, sent, stillOpen } from "./fresh-engine.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
@@ -16,8 +16,8 @@ function herdr(
   const write = (id, loads) =>
     writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads, sound, checked: at.now }));
   if (loads) write("old", loads);
-  const run = (more) =>
-    freshEngine(app, {
+  const run = (more, check = freshEngine) =>
+    check(app, {
       platform: "win32",
       clock: () => at.now,
       idle: async () => still(at.now - 1_000_000),
@@ -34,8 +34,200 @@ function herdr(
       },
       ...more,
     });
-  return { app, at, run, write, asking: () => existsSync(join(app, "panel-engine-ask.json")) };
+  return {
+    app,
+    at,
+    run,
+    write,
+    room: (more) => run(more, noRoom),
+    asking: () => existsSync(join(app, "panel-engine-ask.json")),
+  };
 }
+
+function update(t, keptMB, options = {}) {
+  const one = herdr(t, { loads: 8, ...options });
+  const staged = join(one.app, ".install.test");
+  for (const name of ["tc-side", "tc-search"]) {
+    const made = join(staged, ".one", name, ".pieces");
+    mkdirSync(made, { recursive: true });
+    mkdirSync(join(staged, name));
+    mkdirSync(join(one.app, "mods", name), { recursive: true });
+    writeFileSync(join(one.app, "mods", name, "main.js"), 'const names = ["same.js"];');
+    writeFileSync(join(staged, name, "main.js"), 'const names = ["same.js", "new.js"];');
+    writeFileSync(join(made, "same.js"), Buffer.alloc(1 << 20));
+    writeFileSync(join(made, "new.js"), Buffer.alloc(1 << 20));
+  }
+  const state = (id, keptMB) =>
+    writeFileSync(
+      join(one.app, "panel-engine.json"),
+      JSON.stringify({
+        id,
+        loads: 8,
+        started: one.at.now - 120_000,
+        checked: one.at.now,
+        sound: true,
+        panels: ["tc-side"],
+        keptMB,
+        clearedAt: one.at.now,
+      }),
+    );
+  state("old", keptMB);
+  return { ...one, state, staged };
+}
+
+test("only new pieces of loaded panels count, and at 150 MB the installer waits for a fresh engine", async (t) => {
+  const one = update(t, 140);
+  const check = () =>
+    one.room({
+      staged: one.staged,
+      rest: async (ms) => {
+        one.at.now += ms;
+        if (one.asking() && ++one.at.asked >= 2) one.state("new", 109);
+      },
+    });
+  assert.equal(await check(), null);
+  assert.equal(one.at.asked, 0);
+  one.state("old", 141);
+  assert.equal(await check(), null);
+  assert.ok(one.at.asked >= 2, "the update must wait for the restart");
+  assert.equal(one.asking(), false);
+});
+
+for (const [reason, options] of [
+  ["typing", { still: () => 0 }],
+  ["an unconfirmed draft", { answers: false }],
+  ["a send", {}],
+  ["an overlay", { open: () => ["tc-search"] }],
+  ["a panel that fails to return", { errors: ["tc-docs: failed"] }],
+]) {
+  test(`before read-ahead, ${reason} holds the update for later`, async (t) => {
+    const one = update(t, 156, options);
+    if (reason === "a send")
+      writeFileSync(
+        join(one.app, "shared.json"),
+        JSON.stringify({ "tc.docs.answers": { a: { sending: one.at.now } } }),
+      );
+    const why = await one.room({ staged: one.staged });
+    assert.match(why, /^NOTE  [^\n]*update[^\n]*later[^\n]*$/);
+    assert.equal(one.asking(), false);
+    if (reason === "an unconfirmed draft") assert.ok(one.at.asked > 0);
+    else if (!options.errors) assert.equal(one.at.asked, 0);
+  });
+}
+
+test("a replacement still too full to take the update gets no second request or read-ahead", async (t) => {
+  const one = update(t, 156);
+  const why = await one.room({
+    staged: one.staged,
+    rest: async (ms) => {
+      one.at.now += ms;
+      if (one.asking()) {
+        assert.equal(JSON.parse(readFileSync(join(one.app, "panel-engine-ask.json"))).id, "old");
+        one.state("new", 165);
+      }
+    },
+  });
+  assert.match(why, /later/);
+});
+
+test("an old sidebar's minute reading guards its own upgrade and the installer waits for the next engine's reading", async (t) => {
+  const one = update(t, 156);
+  const draws = join(one.app, "herdr-draws.jsonl");
+  const minute = (engineSeconds, keptMB) =>
+    writeFileSync(
+      draws,
+      JSON.stringify({
+        at: new Date(one.at.now),
+        memory: { engineSeconds, keptMB, loads: 4, secondsSinceClear: 1 },
+      }),
+    );
+  const old = (id, started) =>
+    writeFileSync(
+      join(one.app, "panel-engine.json"),
+      JSON.stringify({
+        id,
+        started,
+        sound: true,
+        loads: 4,
+        checked: one.at.now,
+      }),
+    );
+  old("old", one.at.now - 120_000);
+  minute(120, 156);
+  let started;
+  assert.equal(
+    await one.room({
+      staged: one.staged,
+      rest: async (ms) => {
+        one.at.now += ms;
+        if (one.asking()) started ??= one.at.now;
+        old("new", started);
+        if (one.at.now - started >= 60_000) minute((one.at.now - started) / 1000, 113);
+      },
+    }),
+    null,
+  );
+  assert.ok(one.at.now - started >= 60_000);
+  assert.equal(one.asking(), false);
+});
+
+for (const [platform, log] of [
+  ["win32", true],
+  ["win32", false],
+  ["darwin", true],
+]) {
+  test(`on ${platform} a sidebar from before memory reports can upgrade ${log ? "with an old log" : "without a log"}`, async (t) => {
+    const one = update(t, 156);
+    one.write("old", 8);
+    if (log) writeFileSync(join(one.app, "herdr-draws.jsonl"), JSON.stringify({ draws: {}, at: new Date(one.at.now) }));
+    const check = () => one.room({ staged: one.staged, platform });
+    assert.equal(await check(), null);
+    assert.equal(one.at.asked, 0);
+    const file = join(one.app, "panel-engine.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), tight: true }));
+    assert.match(await check(), /start afresh/);
+  });
+}
+
+test("a hidden window with a current heartbeat but hours since clearing offers a safe way to retry", async (t) => {
+  const one = update(t, 109);
+  one.at.now += 3 * 60 * 60_000;
+  const file = join(one.app, "panel-engine.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), checked: one.at.now }));
+  const check = () => one.room({ staged: one.staged });
+  assert.match(await check(), /^NOTE  .*reopen Herdr.*later/);
+  assert.equal(one.at.asked, 0);
+  one.state("old", 109);
+  assert.equal(await check(), null);
+});
+
+test("no current clearing means no permission to read ahead or to restart", async (t) => {
+  for (const clearedAt of [undefined, 1, 1_000_001]) {
+    const one = update(t, 109);
+    const file = join(one.app, "panel-engine.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), clearedAt }));
+    assert.match(await one.room({ staged: one.staged }), /later/);
+    assert.equal(one.at.asked, 0);
+  }
+});
+
+test("only a confirmed fresh engine with room below urgency can take a large update above 150 MB", async (t) => {
+  for (const [mb, allowed] of [
+    [120, true],
+    [121, false],
+  ]) {
+    const one = update(t, 156);
+    writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(6 << 20));
+    const why = await one.room({
+      staged: one.staged,
+      rest: async (ms) => {
+        one.at.now += ms;
+        if (one.asking()) one.state("new", mb);
+      },
+    });
+    assert.equal(why === null, allowed);
+  }
+});
 
 test("an exhausted window refuses both new code and --now even when it started with the iterator fix", async (t) => {
   for (const [state, errors] of [

@@ -63,10 +63,11 @@ next_says() { printf 'export const said = %s;\n' "$1" > "$tmp/next/herdr-app/mod
 cat > "$bin/node" <<STUB
 #!/bin/bash
 case "\$*" in
-  *--room*) [ ! -f "$tmp/no-room" ] || exit 3; exit ;;
+  *--room*) [ ! -f "$tmp/defer" ] || exit 4; [ ! -f "$tmp/no-room" ] || exit 3; exit ;;
   *--still-open*) echo "  WARN  looked after it"; exit ;;
   *--open*) [ -f "$tmp/window" ]; exit ;;
 esac
+case "\$1" in */fresh-engine.mjs) [ -n "\$3" ] || touch "$tmp/after" ;; esac
 case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; [ ! -f "$tmp/failed-while-waiting" ] || exit 3; exit ;; esac
 exec "$(command -v node)" "\$@"
 STUB
@@ -97,6 +98,12 @@ out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an inst
 [ -e "$badge" ] || fail "and the sidebar's link stays, since taking it away loads the sidebar again" "$out"
 case "$out" in *"SKIP  herdr-app tc layout"*) ;; *) fail "and so does the layout, which could name a panel that isn't in yet" "$out" ;; esac
 rm "$tmp/no-room"
+rm -f "$tmp/after"
+touch "$tmp/defer"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "the rest of the install can finish" "$out"
+[ ! -f "$tmp/after" ] && [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] ||
+  fail "the end of an install must not ask for a restart again after a deferral" "$out"
+rm "$tmp/defer"
 touch "$tmp/failed-while-waiting"
 out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the window can run out during a send" "$out"
 [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] || fail "a refusal after waiting leaves the window alone too" "$out"

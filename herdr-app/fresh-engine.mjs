@@ -6,11 +6,11 @@
 // With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, since loading their code again would cut that off,
 // and until nobody has pressed a key or moved the pointer for three seconds, so the window doesn't stop in the middle of a word. Half a
 // minute at most for both, and --now leaves out the second (install-mods.sh).
-// With --room it ends with 3 where new code could end the window, and says so (install-mods.sh). With --open it ends with 0 only where a
+// With --room it ends with 3 where new code could end the window, or 4 to defer before read-ahead (install-mods.sh). With --open it ends with 0 only where a
 // window with our panels is open, and with --still-open it says so loudly when none is (install.sh looks with both, before and after).
 
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -157,7 +157,103 @@ const engineOf = (app) => {
     return null;
   }
 };
-export async function noRoom(app, its) {
+const LATER = "NOTE  Herdr couldn't confirm enough room for the panel update. Try again later.";
+const STALE =
+  "NOTE  Herdr has no recent memory reading. If this persists, save your drafts, reopen Herdr and try again later.";
+const PRESSURE = 150,
+  URGENT = 171; // shared/fresh-engine.js
+
+// During the upgrade from the first sidebar with minute readings, use only a line from this engine
+// with the same load count. It didn't list panels, so allow for the largest possible set of changes.
+function reading(app, engine, now) {
+  let { keptMB, clearedAt } = engine;
+  if (!("keptMB" in engine)) {
+    const dir = resolve(app) === join(homedir(), ".config", "herdr-app") ? join(homedir(), ".local/state") : app;
+    try {
+      const line = readFileSync(join(dir, "herdr-draws.jsonl"), "utf8").trim().split("\n").at(-1);
+      const { at, memory } = JSON.parse(line || "{}");
+      // No reading format at all: keep the old guards so this sidebar can get its first reporting update.
+      if (memory === undefined) return undefined;
+      const time = Date.parse(at);
+      if (
+        !memory ||
+        memory.loads !== engine.loads ||
+        memory.urgent ||
+        memory.failedClear ||
+        !Number.isFinite(memory.secondsSinceClear) ||
+        Math.floor((time - engine.started) / 1000) !== memory.engineSeconds
+      )
+        return null;
+      keptMB = memory.keptMB;
+      clearedAt = time - memory.secondsSinceClear * 1000;
+    } catch (error) {
+      return error.code === "ENOENT" ? undefined : null;
+    }
+  }
+  return Number.isFinite(keptMB) &&
+    keptMB > 0 &&
+    clearedAt >= engine.started &&
+    clearedAt <= now &&
+    now - clearedAt <= WAIT_MS
+    ? keptMB
+    : null;
+}
+
+// Four loaded panels: 4.58 million new source bytes took 22.39 MB to import and the swap peaked
+// another 12.85 MB higher. Round up to 5.25 times the bytes and 3.25 MB per panel starting over.
+// Use the installed entry, since a previous interrupted install may have left unused pieces on disk.
+function updateMB(app, staged, engine) {
+  const sizes = [];
+  for (const name of readdirSync(staged)) {
+    if (engine.panels && !engine.panels.includes(name)) continue;
+    if (!existsSync(join(staged, name, "main.js")) || !existsSync(join(app, "mods", name, "main.js"))) continue;
+    const folder = join(staged, ".one", name, ".pieces");
+    if (!existsSync(folder)) continue;
+    const last = readFileSync(join(app, "mods", name, "main.js"), "utf8");
+    let bytes = 0;
+    for (const file of readdirSync(folder)) {
+      if (!last.includes(JSON.stringify(file))) bytes += statSync(join(folder, file)).size;
+    }
+    sizes.push(bytes);
+  }
+  const loaded = sizes.sort((a, b) => b - a).slice(0, engine.loads);
+  return Math.ceil((5.25 * loaded.reduce((a, b) => a + b, 0)) / (1 << 20) + 3.25 * loaded.length);
+}
+
+async function beforeUpdate(app, was, its) {
+  const cost = updateMB(app, its.staged, was);
+  if (!cost) return null;
+  const { clock = Date.now, rest = sleep } = its;
+  const kept = reading(app, was, clock());
+  if (kept === undefined) return null;
+  if (kept === null || !was.id) return STALE;
+  if (kept + cost < PRESSURE) return null;
+  const restarted = await freshEngine(app, { ...its, forUpdate: was.id });
+  if (!restarted?.confirmed) return LATER;
+
+  // The first report can precede the first clearing. Give even the minute log a turn.
+  const until = clock() + QUIET_MS + BACK_MS;
+  while (clock() < until) {
+    const next = engineOf(app);
+    if (
+      !next?.sound ||
+      next.id !== restarted.confirmed ||
+      next.tight ||
+      next.exhausted ||
+      clock() - next.checked > BACK_MS
+    )
+      return LATER;
+    const mb = reading(app, next, clock());
+    if (Number.isFinite(mb)) {
+      const peak = mb + updateMB(app, its.staged, next);
+      return peak < PRESSURE || (mb <= 120 && peak < URGENT) ? null : LATER;
+    }
+    await rest(3000);
+  }
+  return STALE;
+}
+
+export async function noRoom(app, its = {}) {
   if (!existsSync(join(app, "panel-engine.json"))) return null;
   const seen = await windowStatus(app, its);
   const was = engineOf(app);
@@ -165,11 +261,12 @@ export async function noRoom(app, its) {
   if (was?.tight)
     return "WARN  Herdr's panels need to start afresh before this update. Pause typing for a few seconds, then run ./install.sh again";
   if (!seen) return null;
+  if (its.staged && was?.sound) return beforeUpdate(app, was, its);
   if (!was || was.sound || was.loads < UNSOUND_MANY) return null;
   return `WARN  Herdr's panels were left as they are, whatever COPY says above, since new code could end this window, which was opened before a fix; ${REOPEN}, then run ./install.sh again right away`;
 }
 
-export async function freshEngine(app, { now = false, platform = process.platform, ...its } = {}) {
+export async function freshEngine(app, { now = false, forUpdate, platform = process.platform, ...its } = {}) {
   const { idle, look, rest, clock } = {
       idle: untouched,
       look: () => status(app),
@@ -179,7 +276,7 @@ export async function freshEngine(app, { now = false, platform = process.platfor
     },
     engine = () => engineOf(app);
   let was = engine();
-  const due = () => was && (now || was.loads >= MANY);
+  const due = () => was && (forUpdate ? was.id === forUpdate : now || was.loads >= MANY);
   if (!due()) return null;
   const first = await look();
   if (exhausted(app, was, first, clock())) return EXHAUSTED;
@@ -244,11 +341,12 @@ export async function freshEngine(app, { now = false, platform = process.platfor
   if (!after) return `WARN  the panels started afresh, and Herdr's window doesn't answer; if it's gone, open it again`;
   if (after.errors.length)
     return `WARN  the panels started afresh, and not all came back (${after.errors.join("; ")}); ${REOPEN}`;
+  if (forUpdate) return { confirmed: next.id };
   return `OK    the panels started afresh, since ${full}, and all came back without an error`;
 }
 
 if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
-  const [app] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+  const [app, staged] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   if (!app) {
     console.error(
       "usage: node herdr-app/fresh-engine.mjs <app folder> [--now] [--sent | --room | --open | --still-open]",
@@ -267,9 +365,9 @@ if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
   }
   if (process.argv.includes("--open")) process.exit(engineOf(app) && (await isOpen(app)) ? 0 : 1);
   if (process.argv.includes("--room")) {
-    const why = await noRoom(app);
+    const why = await noRoom(app, { staged });
     if (why) console.log(`  ${why}`);
-    process.exit(why ? 3 : 0);
+    process.exit(why === LATER || why === STALE ? 4 : why ? 3 : 0);
   }
   const says = process.argv.includes("--still-open")
     ? await stillOpen(app)

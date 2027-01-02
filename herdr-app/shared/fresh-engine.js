@@ -343,7 +343,15 @@ export async function tendEngine(cx, now = Date.now()) {
       const reasons = record(now, why);
       const key = JSON.stringify([state, why ?? ""]);
       if (all.told === key && now - all.checked < 15_000) return;
-      await save(`${app}/panel-engine.json`, { ...state, checked: now, ...(reasons.length && { reasons }) });
+      // Only a panel loaded in this engine can read ahead. Include the last clearing without adding a probe or a write.
+      await save(`${app}/panel-engine.json`, {
+        ...state,
+        checked: now,
+        keptMB: left,
+        clearedAt: globalThis.tcClearing?.clearedAt,
+        panels: globalThis.tcPieces && Object.keys(globalThis.tcPieces.of),
+        ...(reasons.length && { reasons }),
+      });
       all.told = key;
       all.checked = now;
     };
