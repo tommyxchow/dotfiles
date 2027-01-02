@@ -40,11 +40,20 @@ const exactly = ({ kind, text }) => {
 const partsOf = new WeakMap(); // It's asked on every draw.
 // Each part's key, the parts under each key, and the big heading each part is under.
 function partsIn(doc) {
+  for (const _step of keySteps(doc));
+  return partsOf.get(doc);
+}
+// The same a part at a time, for a save to have them before it looks for where you were: a long doc's took 30 ms, and that's two docs at the first save.
+export function* keySteps(doc) {
   if (!partsOf.has(doc)) {
-    const keys = doc.blocks.map(sameAs),
+    const keys = [],
       under = new Map(),
       tops = [];
     let top = null;
+    for (const block of doc.blocks) {
+      keys.push(sameAs(block));
+      yield;
+    }
     keys.forEach((key, i) => {
       if (under.has(key)) under.get(key).push(i);
       else under.set(key, [i]);
@@ -55,7 +64,6 @@ function partsIn(doc) {
     });
     partsOf.set(doc, { keys, under, tops });
   }
-  return partsOf.get(doc);
 }
 const keysOf = (doc) => partsIn(doc).keys,
   withKey = (doc, key) => [...(partsIn(doc).under.get(key) ?? [])],

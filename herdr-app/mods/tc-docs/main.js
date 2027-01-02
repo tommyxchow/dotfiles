@@ -349,7 +349,7 @@ import { setWords } from "./shared/caret-in-sight.js";
 import { BUBBLE } from "./shared/comments.js";
 import { INSET as CONTROLS_INSET, Clips, LIFT, atFoot } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
-import { sameParts } from "./same-parts.js";
+import { partsReady, sameParts } from "./same-parts.js";
 import { cutOf, inTop, leadEnd, topOrder } from "./tldr.js";
 import { PER, Updates, noStop, updatesByDay, shortNews, whenOf } from "./updates.js";
 import { Pairs, fitsOver, pairRoom } from "./shared/pairs.js";
@@ -1935,13 +1935,14 @@ export default class Docs extends View {
         this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
         return cx.sleep(this.motion.scrolling() ? SCROLLED : ms);
       };
-      // What changed in the open doc is worked out here, or the draw that brings it would do it.
+      // What changed in the open doc is worked out here, or the draw that brings it would do it. So is what finds your place in it.
       const ready = async (docs) => {
         await pictures;
         const open = this.inSidebar ? null : docs.find(({ key }) => key === this.active);
         if (open) {
           this.recall(open, cx); // Not waited for: the list is worth more than the words that were there before.
           await marksReady(open, wait);
+          await partsReady(this.doc(open.key), open, wait);
         }
         return docs;
       };

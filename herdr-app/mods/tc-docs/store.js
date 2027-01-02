@@ -1146,7 +1146,7 @@ export const areReady = (doc) => {
     { old } = markedBy(doc);
   return Boolean(known) && (!old || known.old === old);
 };
-const SMALL = {}; // A step that's only worth a wait once a few of them took a while.
+export const SMALL = {}; // A step that's only worth a wait once a few of them took a while.
 function* markSteps(doc, old = markedBy(doc).old) {
   const { before } = markedBy(doc);
   const found = changedLines(doc.body, before);
@@ -1170,12 +1170,15 @@ function* markSteps(doc, old = markedBy(doc).old) {
 }
 // The same before the doc is drawn, with a wait between the steps. For a long one it's half of what a first draw takes.
 export async function marksReady(doc, rest) {
-  if (areReady(doc)) return;
+  if (!areReady(doc)) await inSteps(markSteps(doc), rest, () => areReady(doc)); // Another page can have them meanwhile.
+}
+// Goes through `steps` with a wait whenever they took a while, or after each that isn't a `SMALL` one, until `isOver`.
+export async function inSteps(steps, rest, isOver = () => false) {
   let since = performance.now();
-  for (const step of markSteps(doc)) {
+  for (const step of steps) {
     if (step === SMALL && performance.now() - since < BUSY) continue;
     await rest();
-    if (areReady(doc)) return; // Another page has them meanwhile.
+    if (isOver()) return;
     since = performance.now();
   }
 }

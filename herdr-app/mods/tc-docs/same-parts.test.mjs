@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js"),
-  { sameParts } = await loadMod("tc-docs/same-parts.js");
+  { partsReady, sameParts } = await loadMod("tc-docs/same-parts.js");
 const doc = (text) => ({ key: "a", ...parseDoc({ key: "a" }, `# A\n\n${text}\n`) }),
   // As "words: at, or at? where it's only taken for that one".
   after = (was, now) => {
@@ -60,4 +60,26 @@ test("a group of pictures is the same only while all of its pictures are", () =>
     some = (...names) => names.map((name) => `![${name}](${name}.png)`).join("\n");
   assert.deepEqual(same(some("a", "b"), `Words.\n\n${some("a", "b")}`).slice(1), [true, true]);
   assert.deepEqual(same(some("a", "b"), some("a", "b", "c")), [false, false, false]);
+});
+
+test("with a save's parts made ready ahead, taking it in reads none of them again", async () => {
+  const { anchorOf, placeOf } = await import("./comment-store.js"),
+    many = Array.from({ length: 80 }, (_, i) => `Part ${i} says this.`);
+  let reads = 0;
+  const counted = (words) => {
+    const one = doc(words);
+    for (const block of one.blocks) {
+      const { text } = block;
+      Object.defineProperty(block, "text", { enumerable: true, get: () => (reads++, text) });
+    }
+    return one;
+  };
+  const was = counted(many.join("\n\n")),
+    now = counted(["New.", ...many].join("\n\n"));
+  await partsReady(was, now, async () => {});
+  assert.ok(reads >= 160, "both docs were read ahead");
+  reads = 0;
+  assert.equal(sameParts(was, now)[41].at, 40);
+  assert.equal(placeOf(now, anchorOf(was, 40)).index, 41);
+  assert.ok(reads < 10, `${reads} parts were read again`);
 });
