@@ -1006,7 +1006,8 @@ latest_seen() {
   for pending in "$closes/seen/$name"-pending-*.md; do
     [[ ${pending#"$closes/seen/$name"} =~ $pending_suffix ]] || continue
     if [ -L "$pending" ] || [ ! -f "$pending" ]; then reply=""; return; fi
-    [ ! "$pending" -nt "$reply" ] || reply=$pending
+    # find too, since a Mac's bash 3.2 calls two files from the same second equally old.
+    if [ "$pending" -nt "$reply" ] || [ -n "$(find "$pending" -newer "$reply" 2>/dev/null)" ]; then reply=$pending; fi
   done
 }
 still_checked() {

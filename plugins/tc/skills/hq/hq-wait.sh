@@ -262,7 +262,11 @@ new_closes() {
       fi
       [ -s "$file" ] || continue # Joined while we checked.
     fi
-    if [ ! "$file" -nt "$closes_told" ]; then case $'\n'"$told" in *$'\n'"$name"$'\n'*) continue ;; esac; fi
+    # A Mac's bash 3.2 compares whole seconds only, so a close from the same second as the last one told is neither newer nor older
+    # there, and was never told. find knows the rest of the time, and only such a tie asks it.
+    if [ ! "$file" -nt "$closes_told" ] && { [ "$file" -ot "$closes_told" ] || [ -z "$(find "$file" -newer "$closes_told" 2>/dev/null)" ]; }; then
+      case $'\n'"$told" in *$'\n'"$name"$'\n'*) continue ;; esac
+    fi
     first=""
     { IFS= read -r first <"$file"; } 2>/dev/null
     # Its full close is still to come, and takes this one's place.

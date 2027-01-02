@@ -553,17 +553,19 @@ check "a close from a worker that still reads as working ends the wait" 0 "^busy
 grep -qx "reason: close" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
 quiet_for "the same close was told twice"
 close busy "It is live. Checks: all ran. ## After that: CI passed."
-out=$(bash "$hq/hq-wait.sh"); code=$?
+# Half a second after the last one was told. A Mac's bash 3.2 can't tell those two times apart, and the wait passed over the close for good.
+touch -d 2027-01-01T07:00:00.2 "$HOME/.local/state/hq/closes-told" && touch -d 2027-01-01T07:00:00.7 "$closes/busy.md" || failed=1
+out=$(HQ_WAIT_TOTAL=60 bash "$hq/hq-wait.sh"); code=$?
 check "a second note under the same name is told, also one from between two waits" 0 "^busy: " "$code" "$out"
 mv "$closes/busy.md" "$closes/seen/"
 quiet_for "a close HQ moved to seen/ was told"
 close busy "It is live. Checks: all ran."
-out=$(bash "$hq/hq-wait.sh"); code=$?
+out=$(HQ_WAIT_TOTAL=60 bash "$hq/hq-wait.sh"); code=$?
 check "the next close after one HQ moved is told" 0 "^busy: " "$code" "$out"
 mv "$closes/busy.md" "$closes/seen/"
 quiet_for "a note that a worker waits on its own work was told" close busy "Turn waits on background work, with no close. It said:"
 close busy "It is live. Checks: all ran."
-out=$(bash "$hq/hq-wait.sh"); code=$?
+out=$(HQ_WAIT_TOTAL=60 bash "$hq/hq-wait.sh"); code=$?
 check "the full close that takes such a note's place is told" 0 "^busy: " "$code" "$out"
 # Publish the close as the wait prints hc's news. Earlier, the close could stop hc before it
 # picked up the news, and the next wait rightly returned that news alone.

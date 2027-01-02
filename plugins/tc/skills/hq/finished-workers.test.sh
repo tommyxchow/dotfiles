@@ -12,6 +12,10 @@ if [ "$1" = review ]; then
     worker "t8$n" "pending-$n" "$tmp/wt/pending-$n" opencode done
     if [ "$n" = 2 ]; then old_close pending-2 "Shall I ship it?"; fi
     if [ "$n" -le 2 ]; then close "pending-$n-$suffix" "Done."; else close "pending-$n" "Done."; fi
+    # The later reply came half a second after the question, which a Mac's bash 3.2 can't tell.
+    if [ "$n" = 2 ]; then
+      touch -d 2027-01-01T07:00:00.2 "$state/closes/seen/pending-2.md" && touch -d 2027-01-01T07:00:00.7 "$state/closes/seen/pending-2-$suffix.md" || failed=1
+    fi
     gone="$gone t8$n"
   done
   for n in 3 4 5; do
