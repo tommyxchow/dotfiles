@@ -8,7 +8,7 @@ import { openPng } from "../mods/tc-docs/png.mjs";
 import { COVERS, LIGHTS, TALL, WIDE, strengthAt } from "./light-colors.js";
 
 const { theme } = await import("herdr"),
-  { LOOKS, contrast, dress, lookOf, mix, seenOver } = await import("./look.js"),
+  { approved, contrast, dress, lookOf, mix, seenOver } = await import("./look.js"),
   { LIGHT, onLight, onPixel, sayLight, windowLight } = await import("./window-light.js"),
   { ROUND, sidePanel } = await import("./frame.js"),
   { div } = await import("gpui-kit"),
@@ -37,7 +37,7 @@ const behind = (t, name, stands, x, y) => {
 };
 const inPanel = (t, name, stands, x, y) => mix(behind(t, name, stands, x, y), t.chrome, cover(y - 8)),
   // And on the button of the page you're on, which is filled.
-  onPage = (...at) => seenOver(inPanel(...at), LOOKS.approved(at[0]).here);
+  onPage = (...at) => seenOver(inPanel(...at), approved(at[0]).here);
 
 test("whoever draws some of the light hears of it at once as it changes, and only then", async () => {
   const heard = [],
@@ -166,7 +166,7 @@ test("in light as in dark, what's picked is lighter than what it's in", () => {
   const light = (color) => contrast(color, "#000000");
   for (const name of THEMES) {
     const t = ours(name),
-      look = LOOKS.approved(t),
+      look = approved(t),
       track = seenOver(t.background, look.track);
     assert.ok(light(seenOver(track, look.picked)) > light(track) * 1.03, `${name}: a switch's chosen side`);
   }

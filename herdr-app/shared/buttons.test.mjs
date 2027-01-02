@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { find, loadMod, style, text } from "../test/fake-host.mjs";
-import { dress, LOOKS } from "./look.js";
+import { approved, dress } from "./look.js";
 
 const { solidButton, switcher } = await loadMod("../shared/buttons.js"),
   { Motion, setStill } = await import("./motion.js");
@@ -13,7 +13,7 @@ const { background, ansi, colors } = JSON.parse(
 const cx = { stop_propagation() {}, notify() {}, spawn() {} };
 
 test("a solid button that's off is dim, and a click on it does nothing", () => {
-  const t = dress(theme, LOOKS.approved(theme)),
+  const t = dress(theme, approved(theme)),
     sent = [],
     draw = (off) => solidButton("send", "Send", t, () => sent.push(off), off);
   draw(true).handlers.on_click({}, cx);
@@ -24,7 +24,7 @@ test("a solid button that's off is dim, and a click on it does nothing", () => {
 });
 
 test("the second press of a double click does nothing on a solid button, since the first was on what was there before", () => {
-  const t = dress(theme, LOOKS.approved(theme));
+  const t = dress(theme, approved(theme));
   let sent = 0;
   const { on_click } = solidButton("send", "Send", t, () => sent++).handlers;
   on_click({ click_count: 2 }, cx);
@@ -35,7 +35,7 @@ test("the second press of a double click does nothing on a solid button, since t
 
 test("a switch's chip slides to what was pressed with its words standing still under it, and jumps for a key", () => {
   const motion = new Motion(),
-    t = dress(motion.on({ foreground: ansi[7], ...theme }, cx), LOOKS.approved(theme)),
+    t = dress(motion.on({ foreground: ansi[7], ...theme }, cx), approved(theme)),
     choices = [
       { id: "a", label: "By date" },
       { id: "b", label: "By kind and place" },
@@ -77,7 +77,7 @@ test("a switch's chip slides to what was pressed with its words standing still u
 
 test("a press that came too soon says so on its own button, not on the same one of another page", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_798_000_000_000 });
-  const look = dress(theme, LOOKS.approved(theme)),
+  const look = dress(theme, approved(theme)),
     draw = (page) =>
       solidButton(
         "answers-send",

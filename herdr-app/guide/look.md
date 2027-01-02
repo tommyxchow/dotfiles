@@ -18,8 +18,7 @@ Sizes, colors, corners, depth, words, icons and themes, and the shared parts tha
 - **Every color and corner of the approved look is in `herdr-app/shared/look.js`.** Every panel
   takes it: it puts it on with `const t = dress(...)` in `render`, draws
   with that `t`, and types in no fill, line or corner of its own, taking what `t.hover` and
-  `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
-  that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
+  `t.selected` don't cover from `lookOf(t)`. With a plain theme the shared pieces use its own fills.
 - Build a mod so changing it is cheap: each panel stands alone on the shared code, and a list a person might change, like kinds, steps, sections and their order, or colors, is data in one place with its default in code, read from the machine's settings where one exists, never scattered through the drawing code. That is structure, not options: don't add a setting nobody asked for, and don't split a list into its own file until another mod needs it.
 
 ## Shapes and depth

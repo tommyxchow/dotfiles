@@ -207,13 +207,7 @@ export const SIDE_WIDTH = "tc.sideWidth";
 //
 // A look is a set of values worked out from the theme, each named for its job, so a new theme is new
 // values and no code. A panel puts it on with `const t = dress(theme)` and draws with that `t`: the shared
-// pieces read the look off it, and a panel types in no color or corner of its own. All of them
-// do, and one that isn't dressed is drawn as `today`.
-//
-// Two parts have no values here, since each was picked to stay close to today and still has its own code:
-// a section's heading (260a: today's, with its totals at the right over the numbers they add up, no line and
-// no big number) and a doc's kind (261a: today's chips). The session that restyles one names what it changes
-// in every look.
+// pieces read the look off it. With a plain theme they use the theme's own fills.
 
 // One thing on the folded sidebar, wherever it's drawn: 4px in from each side on Windows, and centered where macOS makes it wider.
 export const RAIL_W = 40;
@@ -318,7 +312,7 @@ const laneOf = (t, step) =>
 
 // Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow, or what it names as `tint`, and the page
 // stays neutral. What you press is a quiet fill, and what you type in is sunk into the page.
-const approved = (t) => {
+export const approved = (t) => {
   const dark = isDark(t),
     tint = t.tint ?? mix(t.foreground, t.working, dark ? 0.26 : 0.18), // More of it on light paper is a brown.
     step = (part) => mix(t.background, tint, part);
@@ -395,10 +389,9 @@ const approved = (t) => {
   };
 };
 
-// What was there before the sheet, and what one that isn't dressed draws: the theme's own fills,
-// and a text box that is only an outline. Every shared piece asks for it, so nothing here is worked out.
+// A plain theme supplies its own fills, and a text box has only an outline.
 const NONE = "#00000000";
-const today = (t) => ({
+const plainTheme = (t) => ({
   get fresh() {
     return freshOf(t);
   }, // Only when asked for.
@@ -447,36 +440,6 @@ const today = (t) => ({
   tab: { tall: 36, icon: 0.6, rest: NONE, over: t.hover },
   clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
-
-// The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
-const original = (t) => {
-  const over = `${t.foreground}0f`,
-    on = `${t.foreground}1c`;
-  return {
-    ...today(t),
-    over,
-    on,
-    onOver: `${t.foreground}24`,
-    press: `${t.foreground}33`,
-    page: on,
-    faint: mix(t.dim, t.muted, 0.5),
-    rule: on,
-    card: mix(t.background, t.foreground, 0.05),
-    cardOver: mix(t.background, t.foreground, 0.08),
-    cardPress: mix(t.background, t.foreground, 0.11),
-    key: over,
-    keyOver: over,
-    keyPress: on,
-    field: over,
-    fieldOver: on,
-    fieldLine: t.border,
-    fieldLineOver: t.border,
-    tab: { tall: ROW, icon: 1, rest: NONE, over },
-  };
-};
-
-// The one word to change to go back: `original`, or `today`.
-const LOOK = approved;
 
 // ---- The roles
 //
@@ -748,17 +711,16 @@ function keptFor(t) {
     if (typeof value === "string") key += `${name} ${value}\n`;
   }
   // One that doesn't list its colors can't be told from another, so it's worked out each time. Nothing is put on over this one.
-  if (!key.includes("ansi0 ")) return wornBy(t, LOOK(named(t)));
+  if (!key.includes("ansi0 ")) return wornBy(t, approved(named(t)));
   let kept = worn.get(key);
   if (!kept) {
-    kept = wornBy(t, LOOK(named(t)));
+    kept = wornBy(t, approved(named(t)));
     if (worn.size >= WORN) worn.delete(worn.keys().next().value);
     worn.set(key, kept);
   }
   return kept;
 }
-export const lookOf = (t) => t.look ?? today(t);
-export const LOOKS = { approved, original, today };
+export const lookOf = (t) => t.look ?? plainTheme(t);
 // Folded, the sidebar can be the frame itself (main.js sets chrome to canvas there). The usual press
 // hides even the dark theme's check. Use the next fill past hover, and pick ink that reads on both.
 export function onRail(t) {

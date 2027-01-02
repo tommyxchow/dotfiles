@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { panelSources } from "../test/panel-sources.mjs";
 import {
-  LOOKS,
+  approved,
   ROLES,
   SPACES,
   buttonSide,
@@ -242,12 +242,12 @@ test("the look is worked out once for as long as no color changes, and is right 
 test("a theme that doesn't list its colors never wears another's look", () => {
   const [[, dark], [, light]] = themes,
     silent = (t) => new Proxy({}, { get: (_all, name) => (name === "look" ? undefined : t[name]) });
-  for (const t of [dark, light]) assert.equal(dress(silent(t)).hover, dress(t, LOOKS.approved(named(t))).hover);
+  for (const t of [dark, light]) assert.equal(dress(silent(t)).hover, dress(t, approved(named(t))).hover);
 });
 function eachColor(base) {
   const motion = { own: "a view's" },
     on = (t) => Object.assign(Object.create(t), { motion }),
-    fresh = (t) => dress(t, LOOKS.approved(named(t))), // One that's handed its look is never kept.
+    fresh = (t) => dress(t, approved(named(t))), // One that's handed its look is never kept.
     same = (t, says) => {
       const [is, was] = [dress(t), fresh(t)];
       assert.deepEqual({ ...is, motion: null }, { ...was, motion: null }, says);
