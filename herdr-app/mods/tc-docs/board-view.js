@@ -1109,7 +1109,7 @@ function drawColumn(theme, board, one) {
 function slides(board, its, y, cx) {
   if (its.y === y) return;
   Object.assign(its, { y, slidAt: Date.now() });
-  board.rings?.slid?.(cx);
+  board.rings?.columnMoved(cx);
 }
 
 // A turn of the wheel over the cards, before the column itself hears it.

@@ -120,7 +120,7 @@ export class HomeRings {
     return [...new Set([...this.parts.keys(), ...this.given])].filter((part) => keys(told, part) !== keys(on, part));
   }
   // What a column of the board has slid under its rings, which would stay behind. Those in the columns' names stay.
-  slid(cx) {
+  columnMoved(cx) {
     if (this.on.some(({ isArc }) => isArc)) this.redraw(() => (this.on = this.on.filter(({ isArc }) => !isArc)));
     this.soon(cx, FOLDS_MS);
   }
