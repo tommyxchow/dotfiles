@@ -350,7 +350,9 @@ test("a window near the limit gets no new code, even if status stops answering",
   writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
   for (const seen of [{ errors: [] }, null]) {
     const its = { closed: open, look: async () => seen, rest: async () => {}, clock: () => one.at.now };
-    assert.match(await noRoom(one.app, its), /^WARN .*start afresh/);
+    const why = await noRoom(one.app, its);
+    assert.match(why, /^NOTE .*left for later: .*start afresh/);
+    assert.equal(roomStatus(why), 4, "it passes by itself, so it's tried again");
   }
   one.write("new", 10);
   assert.equal(await noRoom(one.app, { closed: open, look: async () => ({}), clock: () => one.at.now }), null);

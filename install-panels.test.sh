@@ -78,7 +78,10 @@ panel="$home/herdr-app/mods/demo"
 repo_git() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$1" -c user.name=x -c user.email=x@example.test -c core.autocrlf=false "${@:2}" 2>&1; }
 mkdir -p "$bin" "$repo/herdr-app/mods/demo" "$repo/fonts/demo"
 printf 'font\n' > "$repo/fonts/demo/demo.ttf"
-printf '#!/bin/bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$bin/herdr-app"
+cat > "$bin/herdr-app" <<EOF
+#!/bin/bash
+[ "\$1" != --version ] || if [ -f "$tmp/old-herdr" ]; then echo "herdr-app 0.1.20"; else echo "herdr-app 0.1.21"; fi
+EOF
 cat > "$bin/cp" <<STUB
 #!/bin/bash
 case "\$2" in */demo/about.js) # Put aside there first.
@@ -202,6 +205,9 @@ rm "$tmp/full"
 touch "$tmp/typing"
 kept "you were typing" 3 "typing all along"
 rm "$tmp/typing"
+touch "$tmp/old-herdr"
+kept "Herdr 0.1.20 is too old for them" 0 "a Herdr from before the panels"
+rm "$tmp/old-herdr"
 touch "$tmp/missing-panel"
 if out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")"; then
   fail "losing a panel during a restart must fail the install" "$out"

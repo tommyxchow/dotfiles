@@ -512,6 +512,7 @@ copy_herdr_app_mods() {
         printf "  WARN  %s is ported from Herdr %s and this app is %s; update Herdr and re-run (not installed)\n" "$name" "$mod_version" "$app_version"
       fi
       held="$held $name"
+      panels_kept="Herdr $app_version is too old for them"
       continue
     fi
     to="$HERDR_APP_DIR/mods/$name"

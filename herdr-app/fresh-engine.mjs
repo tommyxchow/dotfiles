@@ -317,8 +317,7 @@ export async function noRoom(app, its = {}) {
   const seen = await windowStatus(app, its);
   const was = engineOf(app);
   if (exhausted(app, was, seen, (its?.clock ?? Date.now)())) return `${EXHAUSTED}, then run ./install.sh again`;
-  if (was?.tight)
-    return "WARN  Herdr's panels need to start afresh before this update. Pause typing for a few seconds, then run ./install.sh again";
+  if (was?.tight) return later("Herdr's panels are about to start afresh, which takes a few seconds without typing");
   if (!seen) return null;
   if (its.staged && was?.sound) return beforeUpdate(app, was, its);
   if (!was || was.sound || was.loads < UNSOUND_MANY) return null;

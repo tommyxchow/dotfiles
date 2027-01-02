@@ -82,11 +82,13 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
     # Whether Herdr's window is open, since on 2026-12-26 it ended in the middle of an install and nobody was told.
     app="${HERDR_APP_HOME:-$HOME/.config/herdr-app}" was_open="" status=0
     if command -v node > /dev/null 2>&1 && node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" --open 2> /dev/null; then was_open=yes; fi
-    kept="$app/.panels-kept"
+    # Each install has its own, since another one can start while this one is at its last lines.
+    kept="$(mktemp)"
+    trap 'rm -f "$kept"' EXIT
     take_turn() {
       status=0
-      rm -f "$kept"
-      DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
+      : > "$kept"
+      DOTFILES_PANELS_KEPT="$kept" DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
         "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || status=$?
     }
     take_turn "$@"
@@ -113,7 +115,6 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
         say_kept "$(cat "$kept" 2>/dev/null)"
         status=6 ;;
     esac
-    rm -f "$kept"
     exit "$status"
   fi
   printf "  NOTE  no /usr/bin/perl here, so two installs at once don't take turns\n"
@@ -680,7 +681,7 @@ if [ -n "$panels_kept" ]; then
   printf "Done, all but Herdr's panels.\n"
   # Whoever waits for its turn says the last line, after any other try.
   if [ "$install_turn" != taken ]; then say_kept "$panels_kept"; exit 6; fi
-  printf '%s\n' "$panels_kept" > "$HERDR_APP_DIR/.panels-kept"
+  printf '%s\n' "$panels_kept" > "${DOTFILES_PANELS_KEPT:-/dev/null}" # An install from before this one may have waited for its turn.
   if [ "$panels_deferred" = yes ]; then exit 79; else exit 78; fi
 fi
 printf "Done.\n"
