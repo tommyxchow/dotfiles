@@ -9,6 +9,7 @@ import { v_virtual_list } from "gpui-base";
 import { isDark } from "./shared/look.js";
 import { across, at, box, down, paint, pathOf, solid } from "./shared/shapes.js";
 import { lightAt, skiesOf } from "./shared/sky.js";
+import { GRAY, weatherAt } from "./shared/weather.js";
 
 const UP = 260, // How far over the hills' foot it starts, out of nothing over the first TOP of it, and the same so far in from either side.
   TOP = 170,
@@ -64,7 +65,10 @@ export function homeSky(t, { left, wide: land, past, foot, now = Date.now() }) {
     skies = skiesOf({ sky: dark ? lightAt(now) : { was: "day", next: "day", part: 0 }, dark }),
     night = skies.reduce((most, [file, part]) => (/night/.test(file) ? Math.max(most, part) : most), 0);
   const much = (file) => (dark ? (/day/.test(file) ? PART.darkDay : PART.dark) : PART.light);
-  const none = at(t.background, 0);
+  const none = at(t.background, 0),
+    // Clouds take the color out of it, and it goes on ending as softly as it does.
+    clouds = at(night > 0.5 ? "#1b2230" : dark ? "#59616e" : "#a9b2bb", 0.6 * GRAY[weatherAt(now)]),
+    isCloudy = weatherAt(now) !== "clear";
   const sky = (y) => {
     const high = UP + UNDER,
       tall = Math.ceil(Math.max(high / (1 - 2 * CUT), wide / WIDER));
@@ -77,32 +81,36 @@ export function homeSky(t, { left, wide: land, past, foot, now = Date.now() }) {
         .w(w)
         .h(h)
         .child(solid(box(0, 0, w, h, 0), fill));
-    return div()
-      .id("home-sky-piece")
-      .absolute()
-      .top(y - UP)
-      .left(left - beyond)
-      .w(wide)
-      .h(high)
-      .overflow_hidden()
-      .children(
-        skies.map(([file, part]) =>
-          image(`mods/tc-side/${file}`)
-            .absolute()
-            .top(Math.round(high - tall * (1 - CUT)))
-            .left((wide - tall * WIDER) / 2)
-            .w(tall * WIDER)
-            .h(tall)
-            .opacity(part * much(file)),
-        ),
-      )
-      .children(night ? starsIn(wide, night) : [])
-      .children([
-        melts("top", 0, 0, wide, TOP, down(t.background, none)),
-        melts("left", 0, 0, ASIDE, high, across(t.background, none)),
-        melts("right", wide - ASIDE, 0, ASIDE, high, across(none, t.background)),
-        melts("foot", 0, high - UNDER - ENDS, wide, UNDER + ENDS, down(none, t.background, 0, 0.96)),
-      ]);
+    return (
+      div()
+        .id("home-sky-piece")
+        .absolute()
+        .top(y - UP)
+        .left(left - beyond)
+        .w(wide)
+        .h(high)
+        .overflow_hidden()
+        .children(
+          skies.map(([file, part]) =>
+            image(`mods/tc-side/${file}`)
+              .absolute()
+              .top(Math.round(high - tall * (1 - CUT)))
+              .left((wide - tall * WIDER) / 2)
+              .w(tall * WIDER)
+              .h(tall)
+              .opacity(part * much(file)),
+          ),
+        )
+        // No star in the rain, so the clouds take the place of something drawn.
+        .children(isCloudy ? [solid(box(0, 0, wide, high, 0), clouds)] : [])
+        .children(night && weatherAt(now) !== "rain" ? starsIn(wide, night) : [])
+        .children([
+          melts("top", 0, 0, wide, TOP, down(t.background, none)),
+          melts("left", 0, 0, ASIDE, high, across(t.background, none)),
+          melts("right", wide - ASIDE, 0, ASIDE, high, across(none, t.background)),
+          melts("foot", 0, high - UNDER - ENDS, wide, UNDER + ENDS, down(none, t.background, 0, 0.96)),
+        ])
+    );
   };
   return div()
     .id("home-sky")

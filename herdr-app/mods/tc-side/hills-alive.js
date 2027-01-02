@@ -12,9 +12,10 @@ import { WHEELS as OWN, wheelFile } from "./hills-sky.js";
 import { chance } from "./hills-day.js";
 import { FIRE, fireWheels } from "./shared/fireworks.js";
 import { turning } from "./shared/turning.js";
+import { FALLS, RAIN } from "./shared/weather.js";
 
 const CELL = 2; // As in hills-scene.js.
-const WHEELS = { ...OWN, ...Object.fromEntries(fireWheels.map((name) => [name, FIRE])) };
+const WHEELS = { ...OWN, ...Object.fromEntries([...fireWheels.map((name) => [name, FIRE]), ["rain", RAIN]]) };
 
 const WHITE = "#ffffff";
 // The light on the water, by the hour.
@@ -83,6 +84,7 @@ export function* livesIn({
   leaves,
   lights,
   hasSleigh = false,
+  isWet = false,
   colors,
 }) {
   const { orb = null } = land,
@@ -144,7 +146,9 @@ export function* livesIn({
   yield;
   slots.push(...(yield* wisps({ from, to, land, color: colors.wisp })));
   yield;
-  if (hour !== "night") {
+  // In the rain no birds fly and no thin cloud shows, so it costs no more than they do.
+  if (isWet) slots.push(...rainIn({ from, to, color: colors.rain }));
+  else if (hour !== "night") {
     slots.push(...cloudsIn({ hour, from, to, isDark: colors.isDark }));
     const birds = yield* birdsIn({ from: from + SPARE, to: to - BESIDE, land, color: colors.birds });
     if (birds) slots.push(birds);
@@ -232,6 +236,22 @@ function cloudsIn({ hour, from, to, isDark }) {
     })),
   );
 }
+// It falls before all but the near hills, in slots side by side, each with a pace of its own, or the same drops would come down in a row.
+const SHEETS = 5,
+  FALL_MS = 11_000;
+function rainIn({ from, to, color }) {
+  const wide = Math.ceil((to - from) / SHEETS);
+  return Array.from({ length: SHEETS }, (_, i) => ({
+    wheel: "rain",
+    x: from + i * wide,
+    y: 34,
+    wide: Math.min(wide, to - from - i * wide),
+    high: 44,
+    color: `${color}70`,
+    ms: Math.round(FALL_MS * (1 + 0.3 * chance(i, 93))),
+    turned: FALLS,
+  }));
+}
 // Where the land at both its ends is about as high as the highest between.
 function* birdsIn({ from, to, land, color }) {
   const sky = yield* columns(from, to, land.sky);
@@ -291,7 +311,7 @@ export function livelierAt({ more = [] }, lived, pace) {
 }
 
 // What drifts through a slot, which is much longer than what may lie over a part of it.
-const DRIFTS = new Set(["wisp", "cloud", "birds", "sleigh"]);
+const DRIFTS = new Set(["wisp", "cloud", "birds", "sleigh", "rain"]);
 /** @type {Transition} */
 const FADES = { duration: 240, easing: "ease-out" };
 // One slot, `left` and `bottom` in px in what it's in. `turned` is how far around the wheel it is.
@@ -341,7 +361,7 @@ export function placed({ from, to, slots }, wide) {
       wide: wide * CELL,
       tall: high * CELL,
     }))
-    .map((one) => (["wisp", "cloud"].includes(one.wheel) || one.mid ? cut(one, wide) : one))
+    .map((one) => (["wisp", "cloud", "rain"].includes(one.wheel) || one.mid ? cut(one, wide) : one))
     .filter((one) => one.wide > 0 && one.left >= 0 && one.left + one.wide <= wide)
     .map((one) => (one.mid ? { ...one, off: offOf(one, left + one.mid.x * CELL, one.mid.y * CELL) } : one));
 }
@@ -363,7 +383,7 @@ export const clearOf = (slots, boxes) =>
       ...one,
       isUnder: boxes.some(
         (box) =>
-          !(box.flies && one.wheel.startsWith("fire-")) &&
+          !(box.flies && /^(?:fire-|rain$)/.test(one.wheel)) &&
           one.left < box.left + box.wide &&
           box.left < one.left + one.wide &&
           one.bottom < box.bottom + box.tall &&

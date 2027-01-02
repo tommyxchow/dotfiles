@@ -15,6 +15,7 @@ import { loopFiles } from "./animal-loops.mjs";
 import { stateFiles } from "./animal-states.mjs";
 import { landPictures } from "./land-pictures.mjs";
 import { isCalmer, isDeep, skyFile } from "./shared/sky.js";
+import { RAIN, rainFile } from "./shared/weather.js";
 import { onWheel } from "./mods/tc-side/hills-road.js";
 import { SLEIGH } from "./mods/tc-side/hills-feasts.js";
 import { FIRE, fireFile, fireWheels, onShow } from "./shared/fireworks.js";
@@ -204,6 +205,19 @@ const flying = ({ size, far }) =>
         `<path d="${wings}" transform="rotate(${at} ${size / 2} ${size / 2}) translate(${size / 2} ${n(size / 2 - far - out)}) scale(${times})"/>`,
     )
     .join("")}</g></svg>\n`;
+// A light rain on the right side of a wheel, where it goes down: thin short lines, each as far along the rim as it falls.
+const DROPS = 480;
+const raining = ({ size, far }) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><path fill="none" stroke="#000" d="${Array.from(
+    { length: DROPS },
+    (_, i) => {
+      const at = ((i + 0.8 * chance(i, 1, 41)) / DROPS) * 2 * Math.PI,
+        out = far + 110 * (chance(i, 2, 41) - 0.5),
+        long = (6 + 5 * chance(i, 3, 41)) / out,
+        spot = (turned) => `${n(size / 2 + out * Math.sin(turned))} ${n(size / 2 - out * Math.cos(turned))}`;
+      return `M${spot(at)}L${spot(at + long)}`;
+    },
+  ).join("")}"/></svg>\n`;
 // A sleigh and its two reindeer, each cell as large as the land's.
 const sleigh = ({ size, far }) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><path d="${SLEIGH.flatMap((row, y) =>
@@ -229,6 +243,7 @@ const driving = (stretches, { size, far }, deep = DEEP_IN, out = FAR_OUT) => {
 };
 export const wheels = () => [
   ...fireWheels.map((name) => ({ name: fireFile(name), its: driving(onShow(name), FIRE, 11, 11) })),
+  { name: rainFile, its: raining(RAIN) },
   ...Object.entries(WHEELS).map(([name, how]) => ({
     name: wheelFile(name),
     its: name.startsWith("cars-")

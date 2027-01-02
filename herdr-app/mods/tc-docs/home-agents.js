@@ -9,6 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { WALK, hopsNow, movingFigure } from "./figure-moves.js";
 import { homeOf, openedCloud, opensIt } from "./home-cloud.js";
 import { firesOn } from "./home-fires.js";
+import { rainOn } from "./home-rain.js";
 import { MARKS, POND, grows, land, landsFoot, markIn, pastOf, ponds, roomPast } from "./home-land.js";
 import { menuOf, openedCard } from "./home-opened.js";
 import { byProject, goTo } from "./home-parts.js";
@@ -754,13 +755,13 @@ function cardOn(t, view, room, doing, rows) {
     });
   view.rings?.lives("agents", isBare || walks ? [] : living, view.motion.cx);
   if (walks) t.motion.drawAfter?.(WALK.duration);
-  view.rings?.fires(
-    "agents",
-    isBare
-      ? null
-      : firesOn(t, { room, up: view.rings.hills, over: inFront(line, inside, row.top), short: view.at.short }),
-    view.motion.cx,
-  );
+  const inSky = {
+    room,
+    up: view.rings?.hills,
+    over: isBare ? [] : inFront(line, inside, row.top),
+    short: view.at.short,
+  };
+  view.rings?.fires("agents", isBare ? null : (firesOn(t, inSky) ?? rainOn(t, inSky)), view.motion.cx);
   const growing = {
     first: over + line.rows[0] + row.top + TALL - FEET + GRASS,
     room,

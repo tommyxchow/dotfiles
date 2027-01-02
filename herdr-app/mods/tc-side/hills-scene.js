@@ -50,6 +50,7 @@ import { fireworks, fireworksAt } from "./shared/fireworks.js";
 import { landOn } from "./shared/holidays.js";
 import { piecesOf } from "./hills-feasts.js";
 import { isCalmer, lightAt } from "./shared/sky.js";
+import { GRAY, weatherAt } from "./shared/weather.js";
 import { CALMER, INK, STAR } from "./hills-sky.js";
 import { chance, isTree, seasonOf, turnOf } from "./hills-day.js";
 
@@ -243,15 +244,30 @@ const colorsIn = (now) => {
     blooms: SEASONS[seasonOf(now)].blooms, // As the ground under it has them.
   };
 };
-const lightIn = (now) => {
-  const { was, next, part } = lightAt(now);
-  return part ? between(HOURS[was], HOURS[next], part) : HOURS[was];
+const lightIn = (now, weather) => {
+  const { was, next, part } = lightAt(now),
+    light = part ? between(HOURS[was], HOURS[next], part) : HOURS[was],
+    gray = GRAY[weather];
+  return gray ? under(light, gray) : light;
 };
+// The same light with clouds over it: less of the sun, no sharp edges, and everything a little grayer.
+const under = (light, gray) => ({
+  ...light,
+  sun: mix(light.sun, light.shade, 0.5 * gray),
+  grays: light.grays + 0.25 * gray,
+  haze: grayed(light.haze, 0.55 * gray),
+  fog: grayed(light.fog, 0.5 * gray),
+  sea: light.sea.map((color) => grayed(color, 0.55 * gray)),
+  sky: light.sky.map((color) => grayed(color, 0.6 * gray)),
+  rims: light.rims.map((rim) => rim * (1 - 0.9 * gray)),
+  casts: light.casts * (1 - gray),
+  over: light.over * (1 - gray),
+});
 
 // How everything there is colored at `now`: `seen` gives a color as it's lit, or in the shade, and so `far` away, and `foot` is the ground's last one.
-function paintOf({ now, dark, round = 0 }) {
+function paintOf({ now, dark, round = 0, weather = weatherAt(now) }) {
   const { was, next, part, is } = lightAt(now),
-    light = lightIn(now),
+    light = lightIn(now, weather),
     { lamps } = light,
     season = colorsIn(now),
     calmer =
@@ -277,7 +293,8 @@ export function plainAt({ now, dark }) {
 // a card, whose corners are `round`. What Herdr itself keeps moving over it (hills-alive.js) is left out of the drawing, and with `still` nothing is.
 function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
   const { is: hour, was, next, part } = lightAt(now),
-    { light, season, calm, seen, falls, foot } = paintOf({ now, dark, round }),
+    weather = round || still ? "clear" : weatherAt(now), // A card and a window where nothing moves keep the plain one.
+    { light, season, calm, seen, falls, foot } = paintOf({ now, dark, round, weather }),
     // What only one hour has, like its stars, fades out until halfway into the next, and what that one has comes in from there.
     own = part ? Math.abs(2 * part - 1) : 1,
     { lamps } = light,
@@ -285,7 +302,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
     summer = (turn.to === "summer" ? turn.part : 0) + (turn.from === "summer" ? 1 - turn.part : 0),
     party = round || still ? null : fireworksAt(now), // Where nothing moves there are none, and the moon stays.
     day = landOn(now),
-    isMoonless = Boolean(party || day.isMoonless),
+    isMoonless = Boolean(party || day.isMoonless || weather === "rain"),
     from = -Math.ceil(wide / 2),
     to = -from,
     aside = asideIn(wide),
@@ -375,7 +392,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
       yield;
     }
   };
-  if (hour === "night")
+  if (hour === "night" && weather !== "rain")
     one(back, clear(STAR, 0.55 * own), (its) => {
       for (let i = 0; i < 26; i++) {
         const x = from + chance(i, 5) * (to - from),
@@ -409,6 +426,33 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
           } else its.put(left - half, y - big + row, 2 * half);
         }
       });
+  }
+  if (weather !== "clear") {
+    // Clouds round all about, each at a height of its own so their feet make no line, in banks with a gap between, and all along the sky in the rain.
+    const isRain = weather === "rain",
+      gray = mix(calm(light.haze), lamps > 0.9 ? INK : "#eef1f4", isRain ? 0.05 : 0.3);
+    for (const [y, tall, part, salt] of isRain
+      ? [
+          [71, 12, 0.3, 31],
+          [65, 9, 0.26, 37],
+        ]
+      : [[68, 11, 0.24, 31]]) {
+      one(back, clear(gray, part), (its) => {
+        for (let x = from - 10, i = 0; x < to; i++) {
+          const wide = 18 + Math.round(30 * chance(i, salt)),
+            high = Math.round(tall * (0.6 + 0.4 * chance(i, salt + 1))),
+            foot = y + Math.round(7 * (chance(i, salt + 3) - 0.5)),
+            widest = 0.3 * high; // A low belly, and the longer way up.
+          for (let row = 0; row < high; row++) {
+            const off = row < widest ? (widest - row) / (1.3 * widest) : (row - widest) / (high - widest),
+              half = Math.round((wide / 2) * Math.sqrt(Math.max(0, 1 - off ** 2)));
+            if (half) its.put(x + Math.round(wide / 2) - half, foot + row, 2 * half);
+          }
+          x += Math.round(wide * (isRain || i % 5 < 4 ? 0.6 : 1.9));
+        }
+      });
+      yield;
+    }
   }
   yield* feast("sky", back, 0.05);
   yield;
@@ -989,6 +1033,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
         leaves,
         lights,
         hasSleigh: Boolean(day.hasSleigh),
+        isWet: weather === "rain",
         colors: {
           window: `${CITY_LIGHTS.warm}cc`,
           lamp: CITY_LIGHTS.red,
@@ -997,6 +1042,7 @@ function* madeOf({ wide, now, dark, shipped = 0, round = 0, still = false }) {
           birds: `${mix(light.haze, "#1c2430", 0.7)}d0`,
           blade: mix(seen(mix(season.grass, season.dry, 0.6), 0), "#fff4d8", 0.08),
           leaf: mix(seen(season.oak, 0.05), "#d9dc96", 0.4),
+          rain: mix(calm(light.haze), "#eef4ff", 0.55 - 0.25 * lamps),
         },
       })
     : { slots: [], more: [] };
@@ -1142,7 +1188,7 @@ export function scene(kept, how, cx, ready) {
       round,
       still,
     ]),
-    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${paintsAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now)])}`,
+    key = `${lies} ${JSON.stringify(Object.values(lightAt(now)))} ${trafficAt(now)} ${paintsAt(now)} ${JSON.stringify([fireworksAt(now), landOn(now), weatherAt(now)])}`,
     has = kept.get(key);
   if (has?.its) return has.its;
   if (checking()) return null; // Herdr's check warns of any timer it leaves behind.
