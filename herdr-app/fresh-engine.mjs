@@ -5,7 +5,7 @@
 // --now doesn't wait for five. A window whose panels failed or stopped answering gets no request and exits with 3.
 // With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, since loading their code again would cut that off,
 // and until nobody has pressed a key or moved the pointer for three seconds, so the window doesn't stop in the middle of a word. Half a
-// minute at most for both, and --now leaves out the second (install-mods.sh).
+// minute at most for both, and --now leaves out the second (install-mods.sh). With the window closed there's nothing to wait for.
 // With --room it ends with 3 where new code could end the window, or 4 to defer before read-ahead (install-mods.sh). A panel that
 // fails to return after either restart ends with 5. With --open it ends with 0 only where a
 // window with our panels is open, and with --still-open it says so loudly when none is (install.sh looks with both, before and after).
@@ -71,7 +71,11 @@ function isSending(app, now) {
     return false;
   }
 }
-export async function sent(app, { now = true, rest = sleep, clock = Date.now, idle = untouched } = {}) {
+export async function sent(
+  app,
+  { now = true, rest = sleep, clock = Date.now, idle = untouched, closed = () => isClosed(app, rest) } = {},
+) {
+  if (await closed()) return true;
   const until = clock() + SENT_MS,
     alone = now || !existsSync(`${app}/panel-engine.json`); // That file is there once our panels have run.
   while (clock() < until) {
@@ -86,6 +90,24 @@ export async function sent(app, { now = true, rest = sleep, clock = Date.now, id
     else if (!isSending(app, clock())) return true;
   }
   return false;
+}
+
+// Whether `herdr-app status` failed since nobody listens there, by the system's own numbers for a refused connection and a missing file.
+// A window that's only slow takes the connection and lets the time run out.
+export const saysClosed = ({ code, stderr }) =>
+  code === 2 && /no Herdr window at .*\(os error (?:10061|61|111|2)\)/s.test(stderr ?? "");
+// Twice, since one that's just opening listens a moment later.
+async function isClosed(app, rest = sleep) {
+  for (let i = 0; i < 2; i++) {
+    if (i) await rest(500);
+    const refused = await run("herdr-app", ["status"], {
+      env: { ...process.env, HERDR_APP_HOME: app },
+      timeout: 20_000,
+      windowsHide: true,
+    }).then(() => false, saysClosed);
+    if (!refused) return false;
+  }
+  return true;
 }
 
 // What the window says is open and what failed, or null when it isn't open.
@@ -285,6 +307,8 @@ async function beforeUpdate(app, was, its) {
 
 export async function noRoom(app, its = {}) {
   if (!existsSync(join(app, "panel-engine.json"))) return null;
+  // What its engine held went with it, and that file still says what the last one said.
+  if (await (its.closed ?? (() => isClosed(app, its.rest)))()) return null;
   const seen = await windowStatus(app, its);
   const was = engineOf(app);
   if (exhausted(app, was, seen, (its?.clock ?? Date.now)())) return `${EXHAUSTED}, then run ./install.sh again`;
@@ -297,17 +321,18 @@ export async function noRoom(app, its = {}) {
 }
 
 export async function freshEngine(app, { now = false, forUpdate, platform = process.platform, ...its } = {}) {
-  const { idle, look, rest, clock } = {
+  const { idle, look, rest, clock, closed } = {
       idle: untouched,
       look: () => status(app),
       rest: sleep,
       clock: Date.now,
+      closed: () => isClosed(app, its.rest),
       ...its,
     },
     engine = () => engineOf(app);
   let was = engine();
   const due = () => was && (forUpdate ? was.id === forUpdate : now || was.loads >= MANY);
-  if (!due()) return null;
+  if (!due() || (await closed())) return null;
   const first = await look();
   if (exhausted(app, was, first, clock())) return EXHAUSTED;
   if (!first) return null;
@@ -337,7 +362,7 @@ export async function freshEngine(app, { now = false, forUpdate, platform = proc
       return `${danger}  ${full}, and Herdr was in use, so the panels weren't started afresh; the next install tries again`;
     await rest(wait);
   }
-  if (!(await sent(app, { rest, clock }))) return `WARN  Herdr is still sending. The panels stayed open`;
+  if (!(await sent(app, { rest, clock, closed }))) return `WARN  Herdr is still sending. The panels stayed open`;
   const last = await look();
   const id = was.id;
   was = engine();

@@ -2,13 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DANGER, MANY, freshEngine, idleIn, noRoom, sent, stillOpen, roomStatus } from "./fresh-engine.mjs";
+import { DANGER, MANY, freshEngine, idleIn, noRoom, sent, stillOpen, roomStatus, saysClosed } from "./fresh-engine.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
+
+const open = async () => false; // What `closed` says of a window that's there.
 
 // A window whose clock moves only while something waits, and whose panels do what they're asked.
 function herdr(
   t,
-  { loads = MANY, answers = true, errors = [], open = () => [], still = () => 90_000, sound = true } = {},
+  { loads = MANY, answers = true, errors = [], overlays = () => [], still = () => 90_000, sound = true } = {},
 ) {
   const app = tempFolder("fresh-");
   t.after(() => rmSync(app, { recursive: true, force: true }));
@@ -19,9 +21,10 @@ function herdr(
   const run = (more, check = freshEngine) =>
     check(app, {
       platform: "win32",
+      closed: open,
       clock: () => at.now,
       idle: async () => still(at.now - 1_000_000),
-      look: async () => ({ overlays: open(at.now - 1_000_000), errors: at.asked ? errors : [] }),
+      look: async () => ({ overlays: overlays(at.now - 1_000_000), errors: at.asked ? errors : [] }),
       rest: async (ms) => {
         at.now += ms;
         if (!existsSync(join(app, "panel-engine-ask.json"))) {
@@ -97,7 +100,7 @@ for (const [reason, options] of [
   ["typing", { still: () => 0 }],
   ["an unconfirmed draft", { answers: false }],
   ["a send", {}],
-  ["an overlay", { open: () => ["tc-search"] }],
+  ["an overlay", { overlays: () => ["tc-search"] }],
 ]) {
   test(`before read-ahead, ${reason} holds the update for later`, async (t) => {
     const one = update(t, 156, options);
@@ -302,7 +305,7 @@ test("an exhausted window refuses both new code and --now even when it started w
     const one = herdr(t, { loads: 9 });
     writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify({ id: "old", loads: 9, sound: true, ...state }));
     const look = async () => ({ errors, overlays: [] });
-    assert.match(await noRoom(one.app, { look }), /^WARN .*terminal/);
+    assert.match(await noRoom(one.app, { closed: open, look }), /^WARN .*terminal/);
     assert.match(await one.run({ now: true, look }), /^WARN .*terminal/);
     assert.equal(one.at.asked, 0);
   }
@@ -314,7 +317,7 @@ test("a silent sidebar, or an error logged after it started, blocks an install a
   const state = { id: "old", loads: MANY, sound: true, started: 1000, checked: 1000 };
   const check = async () => {
     writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
-    assert.match(await noRoom(one.app, { look, clock: () => one.at.now }), /^WARN .*terminal/);
+    assert.match(await noRoom(one.app, { closed: open, look, clock: () => one.at.now }), /^WARN .*terminal/);
     assert.match(await one.run({ now: true }), /^WARN .*terminal/);
     assert.equal(one.at.asked, 0);
   };
@@ -324,7 +327,7 @@ test("a silent sidebar, or an error logged after it started, blocks an install a
   await check();
   state.started = 3000;
   writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
-  assert.equal(await noRoom(one.app, { look, clock: () => one.at.now }), null);
+  assert.equal(await noRoom(one.app, { closed: open, look, clock: () => one.at.now }), null);
 });
 
 test("exhaustion on disk still blocks new code if the window itself no longer answers", async (t) => {
@@ -334,7 +337,7 @@ test("exhaustion on disk still blocks new code if the window itself no longer an
     JSON.stringify({ id: "old", loads: 10, sound: true, exhausted: true }),
   );
   const look = async () => null;
-  assert.match(await noRoom(one.app, { look, rest: async () => {} }), /^WARN .*terminal/);
+  assert.match(await noRoom(one.app, { closed: open, look, rest: async () => {} }), /^WARN .*terminal/);
   assert.match(await one.run({ now: true, look }), /^WARN .*terminal/);
   assert.equal(one.at.asked, 0);
 });
@@ -344,11 +347,11 @@ test("a window near the limit gets no new code, even if status stops answering",
   const state = { id: "old", loads: 12, sound: true, tight: true, checked: one.at.now };
   writeFileSync(join(one.app, "panel-engine.json"), JSON.stringify(state));
   for (const seen of [{ errors: [] }, null]) {
-    const its = { look: async () => seen, rest: async () => {}, clock: () => one.at.now };
+    const its = { closed: open, look: async () => seen, rest: async () => {}, clock: () => one.at.now };
     assert.match(await noRoom(one.app, its), /^WARN .*start afresh/);
   }
   one.write("new", 10);
-  assert.equal(await noRoom(one.app, { look: async () => ({}), clock: () => one.at.now }), null);
+  assert.equal(await noRoom(one.app, { closed: open, look: async () => ({}), clock: () => one.at.now }), null);
 });
 
 test("the panels start afresh once enough has piled up, and the line says they all came back", async (t) => {
@@ -388,7 +391,7 @@ test("it waits while you type or have something open, and gives up in the end", 
   const typing = herdr(t, { still: (ms) => (ms < 100_000 ? 0 : 90_000) });
   assert.match(await typing.run(), /^OK/);
   assert.ok(typing.at.now - 1_000_000 >= 100_000);
-  const search = herdr(t, { open: (ms) => (ms < 50_000 ? ["tc-notice", "tc-search"] : ["tc-notice"]) });
+  const search = herdr(t, { overlays: (ms) => (ms < 50_000 ? ["tc-notice", "tc-search"] : ["tc-notice"]) });
   assert.match(await search.run(), /^OK/, "a toast doesn't count");
   const looks = [{ overlays: [] }, null, { overlays: ["tc-search"] }, { overlays: [] }];
   const slow = herdr(t);
@@ -435,6 +438,7 @@ test("an install lets what's being sent from Docs, the Inbox or Changes get ther
     took = async (gone = Infinity) => {
       const began = at.now;
       await sent(app, {
+        closed: open,
         clock: () => at.now,
         rest: async (ms) => {
           at.now += ms;
@@ -466,12 +470,41 @@ test("a timed-out send or a held mouse button does not give an install permissio
   writeFileSync(join(app, "panel-engine.json"), "{}");
   let at = 1_000_000;
   const check = async (still) =>
-    sent(app, { now: false, clock: () => at, rest: async (ms) => (at += ms), idle: async () => still });
+    sent(app, { now: false, closed: open, clock: () => at, rest: async (ms) => (at += ms), idle: async () => still });
   assert.equal(await check(0), false);
   assert.equal(await check(null), false);
   assert.equal(await check(3000), true);
   writeFileSync(join(app, "shared.json"), JSON.stringify({ "tc.changes.sending": { a: at } }));
   assert.equal(await check(3000), false);
+});
+
+// On 2027-01-02 a closed install left every panel out: somebody was typing in another program, and nothing asked if Herdr was open.
+test("with the window closed the panels go in while you type elsewhere, and one that's only slow still waits", async () => {
+  const app = tempFolder("closed-install-");
+  writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id: "left", tight: true, exhausted: true }));
+  // What the closed window was sending can't be cut off anymore.
+  writeFileSync(join(app, "shared.json"), JSON.stringify({ "tc.changes.sending": { a: 1_000_000 } }));
+  const check = async (closed) => {
+    let at = 1_000_000;
+    const its = { clock: () => at, rest: async (ms) => (at += ms), idle: async () => 0, closed: async () => closed };
+    return { clear: await sent(app, { now: false, ...its }), took: at - 1_000_000 };
+  };
+  assert.deepEqual(await check(true), { clear: true, took: 0 });
+  assert.deepEqual(await check(false), { clear: false, took: 30_000 });
+  const its = { look: async () => null, rest: async () => {} };
+  assert.equal(await noRoom(app, { ...its, closed: async () => true }), null, "its full engine went with it");
+  assert.match(await noRoom(app, { ...its, closed: async () => false }), /^WARN .*ran out of memory/);
+});
+
+test("only a connection nobody takes says that the window is closed", () => {
+  const says = (stderr, more) => saysClosed({ code: 2, stderr, ...more }),
+    at = "herdr-app: no Herdr window at C:/app/herdr-app.sock:";
+  assert.equal(says(`${at} the target machine actively refused it. (os error 10061)`), true);
+  assert.equal(says(`${at} Connection refused (os error 61)`), true);
+  assert.equal(says(`${at} No such file or directory (os error 2)`), true);
+  assert.equal(says(`${at} Access is denied. (os error 5)`), false);
+  assert.equal(says("", { code: null, killed: true }), false, "it didn't answer in time");
+  assert.equal(says(undefined, { code: "ENOENT" }), false, "there's no herdr-app to ask");
 });
 
 test("the installer waits up to half a minute for a three-second pause", async () => {
@@ -482,6 +515,7 @@ test("the installer waits up to half a minute for a three-second pause", async (
       const began = at;
       await sent(app, {
         now: false,
+        closed: open,
         clock: () => at,
         rest: async (ms) => (at += ms),
         idle: async () => still(at - began),
@@ -508,7 +542,7 @@ test("the installer waits up to half a minute for a three-second pause", async (
     const on = at >= 1_002_000 && at < 1_012_000;
     writeFileSync(join(app, "shared.json"), JSON.stringify(on ? { "tc.changes.sending": { a: 1_002_000 } } : {}));
   };
-  await sent(app, { now: false, clock: () => at, rest, idle: async () => Math.max(0, at - 1_002_000) });
+  await sent(app, { now: false, closed: open, clock: () => at, rest, idle: async () => Math.max(0, at - 1_002_000) });
   assert.equal(at, 1_012_000, "it isn't cut off, and the update goes in right after");
 });
 
@@ -525,7 +559,7 @@ test("a window opened before the fix gets no fresh engine and no more code once 
     const app = tempFolder("room-");
     t.after(() => rmSync(app, { recursive: true, force: true }));
     if (state) writeFileSync(join(app, "panel-engine.json"), JSON.stringify(state));
-    return noRoom(app, { look, rest: async () => {} });
+    return noRoom(app, { look, rest: async () => {}, closed: open });
   };
   assert.match(await says({ id: "a", loads: 11 }), /^WARN .*left as they are.*run \.\/install\.sh again right away$/);
   const looks = [null, {}];
