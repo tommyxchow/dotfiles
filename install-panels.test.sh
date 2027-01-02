@@ -128,7 +128,14 @@ cat > "$bin/node" <<STUB
 case "\$*" in
   *--room*)
     if [ -f "$tmp/missing-panel" ]; then echo "  WARN  tc-docs did not return"; exit 5; fi
-    [ ! -f "$tmp/defer" ] || exit 4; [ ! -f "$tmp/no-room" ] || exit 3; exit ;;
+    if [ -f "$tmp/defer" ]; then
+      echo x >> "$tmp/tries"
+      [ ! -f "$tmp/passes" ] || rm "$tmp/defer" "$tmp/passes"
+      echo "  NOTE  The panel update is left for later: you were at work"; exit 4
+    fi
+    if [ -f "$tmp/full" ]; then echo x >> "$tmp/tries"; echo "  NOTE  This panel update needs a closed window"; exit 7; fi
+    if [ -f "$tmp/no-room" ]; then echo "  WARN  this window could end"; exit 3; fi
+    exit ;;
   *--still-open*) echo "  WARN  looked after it"; exit ;;
   *--open*) [ -f "$tmp/window" ]; exit ;;
 esac
@@ -138,7 +145,10 @@ case "\$1" in */fresh-engine.mjs)
     if [ -f "$tmp/missing-after" ]; then echo "  WARN  tc-side did not return"; exit 5; fi
   fi ;;
 esac
-case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; [ ! -f "$tmp/failed-while-waiting" ] || exit 3; exit ;; esac
+case "\$*" in *--sent*) { cat "$panel/said.js"; echo "\$*"; } > "$tmp/sent"; 
+  if [ -f "$tmp/typing" ]; then echo x >> "$tmp/tries"; echo "  NOTE  The panel update is left for later: you were typing"; exit 4; fi
+  if [ -f "$tmp/failed-while-waiting" ]; then echo "  WARN  the panels ran out"; exit 3; fi
+  exit ;; esac
 exec "$(command -v node)" "\$@"
 STUB
 chmod +x "$bin/node"
@@ -162,18 +172,36 @@ grep -q -- --now "$tmp/sent" && [ "$(cat "$panel/said.js")" = 'export const said
 case "$out" in *"looked after it"*) fail "with no window open before, none is looked for" "$out" ;; esac
 touch "$tmp/window" "$tmp/no-room"
 next_says 11 && eval "$pull"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an install with a window open succeeds" "$out"
-[ "$(printf '%s\n' "$out" | tail -n 1)" = "  WARN  looked after it" ] || fail "a window that was open is looked for at the very end" "$out"
+# The panels that stay out are no success: it ends with 6, and its last line has both versions and why. Nothing is said to be copied that wasn't.
+kept() { # <why> <tries> <what it is> [arg of install]...
+  local why="$1" tries="$2" what="$3" status=0 new
+  shift 3
+  rm -f "$tmp/tries"
+  out="$(PANELS_REST=0 PATH="$bin:$PATH" install "$tmp/plain.gitconfig" "$@")" || status=$?
+  new="$(repo_git "$repo" rev-parse --short=9 HEAD)"
+  [ "$status" = 6 ] || fail "$what ends with 6, not $status" "$out"
+  [ "$(printf '%s\n' "$out" | tail -n 1)" = "  KEPT  Herdr still runs the panels of $(cut -c 1-9 "$home/herdr-app/commit.txt"), without $new: $why" ] || fail "$what has its last line" "$out"
+  case "$out" in *"COPY  "*"/demo/said.js"*) fail "$what says nothing was copied" "$out" ;; esac
+  [ "$(cat "$tmp/tries" 2>/dev/null | wc -l | tr -d ' ')" = "$tries" ] || fail "$what is tried $tries times" "$out"
+}
+kept "this window could end" 0 "a window that new code could end" --now
+case "$out" in *"  WARN  looked after it"*) ;; *) fail "a window that was open is looked for at the end" "$out" ;; esac
 [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] || fail "the panels stay as they are where new code could end the window" "$out"
 [ -e "$badge" ] || fail "and the sidebar's link stays, since taking it away loads the sidebar again" "$out"
 case "$out" in *"SKIP  herdr-app tc layout"*) ;; *) fail "and so does the layout, which could name a panel that isn't in yet" "$out" ;; esac
 rm "$tmp/no-room"
 rm -f "$tmp/after"
 touch "$tmp/defer"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "the rest of the install can finish" "$out"
+kept "you were at work" 3 "no room while you work"
 [ ! -f "$tmp/after" ] && [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] ||
   fail "the end of an install must not ask for a restart again after a deferral" "$out"
 rm "$tmp/defer"
+touch "$tmp/full"
+kept "This panel update needs a closed window" 1 "no room in an open window"
+rm "$tmp/full"
+touch "$tmp/typing"
+kept "you were typing" 3 "typing all along"
+rm "$tmp/typing"
 touch "$tmp/missing-panel"
 if out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")"; then
   fail "losing a panel during a restart must fail the install" "$out"
@@ -186,11 +214,14 @@ case "$out" in *"OK    no bullet or list step"*) ;; *) fail "checks after the pa
   fail "a failed restart must leave the previous panels alone and never ask again" "$out"
 rm "$tmp/missing-panel"
 touch "$tmp/failed-while-waiting"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the window can run out during a send" "$out"
+kept "the panels ran out" 0 "a window that runs out during a send" --now
 [ "$(cat "$panel/said.js")" = 'export const said = 10;' ] && [ -e "$badge" ] || fail "a refusal after waiting leaves the window alone too" "$out"
 rm "$tmp/failed-while-waiting"
-out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "the install after that succeeds" "$out"
-[ "$(cat "$panel/said.js")" = 'export const said = 11;' ] || fail "and they come with the next one" "$out"
+touch "$tmp/defer" "$tmp/passes"
+out="$(PANELS_REST=0 PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" || fail "an install whose second try gets through succeeds" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 11;' ] || fail "and the panels come with that try" "$out"
+case "$out" in *"COPY  "*"/demo/said.js"*) ;; *) fail "and what was copied is said" "$out" ;; esac
+case "$out" in *KEPT*) fail "and nothing is said to have stayed" "$out" ;; esac
 touch "$tmp/missing-after"
 if out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")"; then
   fail "a missing panel at the final restart must fail the install too" "$out"

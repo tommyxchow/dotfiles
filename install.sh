@@ -5,9 +5,16 @@
 # can create symlinks; the installer stops with that hint when it cannot.
 # Usage: ./install.sh [--now | --reopen <Herdr process id>]
 # With --now Herdr's panels don't wait for your hands to leave the keys, half a minute at most (herdr-app/fresh-engine.mjs).
+# It ends with 6 where all went in but Herdr's panels, and its last line says which version they stay on and why.
 set -e
 
 DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
+say_kept() {
+  local was new
+  was="$(cut -c 1-9 "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/commit.txt" 2>/dev/null)" || was=""
+  new="$(git -C "$DOTFILES" rev-parse --short=9 HEAD 2>/dev/null)" || new=""
+  printf "  KEPT  Herdr still runs the panels of %s, without %s: %s\n" "${was:-before}" "${new:-the new ones}" "$1"
+}
 
 # Every link would point into this folder, so from a worktree they'd all die when it's
 # removed. A clone of any kind has a .git folder here; only a worktree has a file.
@@ -75,8 +82,22 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
     # Whether Herdr's window is open, since on 2026-12-26 it ended in the middle of an install and nobody was told.
     app="${HERDR_APP_HOME:-$HOME/.config/herdr-app}" was_open="" status=0
     if command -v node > /dev/null 2>&1 && node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" --open 2> /dev/null; then was_open=yes; fi
-    DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
-      "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || status=$?
+    kept="$app/.panels-kept"
+    take_turn() {
+      status=0
+      rm -f "$kept"
+      DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
+        "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || status=$?
+    }
+    take_turn "$@"
+    # The panels couldn't go in while you typed, or while Herdr had no room. That passes by itself, so it's tried twice more, out here, where no
+    # other install waits for it. Each look waits up to four minutes for a pause of its own.
+    for try in 1 2; do
+      [ "$status" = 79 ] || break
+      printf "  NOTE  trying Herdr's panels again in a minute, %s of 2\n" "$try"
+      sleep "${PANELS_REST:-60}"
+      take_turn "$@"
+    done
     # Every install leaves its panels' code in Herdr's memory until they fail, so once some have piled up the panels start afresh.
     # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
     # when to take it out.
@@ -85,9 +106,14 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
         if [ "$?" = 5 ]; then status=5; fi # A panel failed to come back.
       }
     fi
-    # A deferred panel update succeeded everywhere else. Don't make another restart request.
-    if [ "$status" = 79 ]; then status=0; fi
     [ -z "$was_open" ] || node "$DOTFILES/herdr-app/fresh-engine.mjs" "$app" --still-open || true
+    # All but the panels went in, which is no success: twice an install that left them out was taken for one (2027-01-02).
+    case "$status" in
+      78 | 79)
+        say_kept "$(cat "$kept" 2>/dev/null)"
+        status=6 ;;
+    esac
+    rm -f "$kept"
     exit "$status"
   fi
   printf "  NOTE  no /usr/bin/perl here, so two installs at once don't take turns\n"
@@ -407,6 +433,7 @@ trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
 snapshot_herdr_app "$snapshot"
 panels_deferred=""
 panels_failed=""
+panels_kept=""
 case " $* " in *" --now "*) PANELS_NOW=1 ;; *) PANELS_NOW="" ;; esac
 copy_herdr_app_mods
 
@@ -649,5 +676,11 @@ printf "\n"
 node "$DOTFILES/bin/slow-steps.mjs" note install "$((SECONDS - panels_waited))" 2>/dev/null || true
 finish_panel_checks
 if [ "$panels_failed" = yes ]; then exit 5; fi
+if [ -n "$panels_kept" ]; then
+  printf "Done, all but Herdr's panels.\n"
+  # Whoever waits for its turn says the last line, after any other try.
+  if [ "$install_turn" != taken ]; then say_kept "$panels_kept"; exit 6; fi
+  printf '%s\n' "$panels_kept" > "$HERDR_APP_DIR/.panels-kept"
+  if [ "$panels_deferred" = yes ]; then exit 79; else exit 78; fi
+fi
 printf "Done.\n"
-if [ "$panels_deferred" = yes ] && [ "$install_turn" = taken ]; then exit 79; fi

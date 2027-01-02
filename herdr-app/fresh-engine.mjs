@@ -6,8 +6,8 @@
 // With --sent it only waits until nothing is being sent from Docs, the Inbox or Changes, since loading their code again would cut that off,
 // and until nobody has pressed a key or moved the pointer for three seconds, so the window doesn't stop in the middle of a word. Half a
 // minute at most for both, and --now leaves out the second (install-mods.sh). With the window closed there's nothing to wait for.
-// With --room it ends with 3 where new code could end the window, or 4 to defer before read-ahead (install-mods.sh). A panel that
-// fails to return after either restart ends with 5. With --open it ends with 0 only where a
+// With --room it ends with 3 where new code could end the window, 4 to try again later, before read-ahead, or 7 where only a closed window
+// has room (install-mods.sh). With --sent, 4 is also for hands that never paused. A panel that fails to return after either restart ends with 5. With --open it ends with 0 only where a
 // window with our panels is open, and with --still-open it says so loudly when none is (install.sh looks with both, before and after).
 
 import { execFile } from "node:child_process";
@@ -180,7 +180,11 @@ const engineOf = (app) => {
     return null;
   }
 };
-const LATER = "NOTE  Herdr couldn't confirm enough room for the panel update. Try again later.";
+// Then comes why. "Couldn't confirm enough room" stood for all of it, until an install at 2:20am said that of a window that was only being typed in
+// (2027-01-02).
+const LATER = "NOTE  The panel update is left for later: ";
+const later = (why) =>
+  LATER + (why ? why.replace(/^[A-Z]+ +/, "") : "Herdr's window closed or started afresh meanwhile");
 const MAC =
   "NOTE  This panel update needs more room. Save your drafts, quit Herdr completely and run ./install.sh before reopening Herdr.";
 const CLOSED =
@@ -189,7 +193,8 @@ const MISSING = "WARN  the panels started afresh, and not all came back";
 export function roomStatus(why) {
   if (!why) return 0;
   if (why.startsWith(MISSING)) return 5;
-  return [LATER, STALE, MAC, CLOSED].includes(why) ? 4 : 3;
+  if ([MAC, CLOSED].includes(why)) return 7;
+  return why === STALE || why.startsWith(LATER) ? 4 : 3;
 }
 const STALE =
   "NOTE  Herdr has no recent memory reading. If this persists, save your drafts, reopen Herdr and try again later.";
@@ -278,8 +283,8 @@ async function beforeUpdate(app, was, its) {
   if ((its.platform ?? process.platform) === "darwin") return MAC;
   if (justReplaced(app, was)) return CLOSED;
   const restarted = await freshEngine(app, { ...its, forUpdate: was.id });
-  if (typeof restarted === "string" && restarted.startsWith(MISSING)) return restarted;
-  if (!restarted?.confirmed) return LATER;
+  if (typeof restarted === "string" && (restarted.startsWith(MISSING) || restarted === EXHAUSTED)) return restarted;
+  if (!restarted?.confirmed) return later(restarted);
 
   // The first report can precede the first clearing. Give even the minute log a turn.
   const until = clock() + QUIET_MS + BACK_MS;
@@ -292,7 +297,7 @@ async function beforeUpdate(app, was, its) {
       next.exhausted ||
       clock() - next.checked > BACK_MS
     )
-      return LATER;
+      return later("the panels started afresh, and Herdr didn't settle after that");
     const mb = reading(app, next, clock());
     if (Number.isFinite(mb)) {
       const peak = mb + updateMB(app, its.staged, next);
@@ -317,7 +322,7 @@ export async function noRoom(app, its = {}) {
   if (!seen) return null;
   if (its.staged && was?.sound) return beforeUpdate(app, was, its);
   if (!was || was.sound || was.loads < UNSOUND_MANY) return null;
-  return `WARN  Herdr's panels were left as they are, whatever COPY says above, since new code could end this window, which was opened before a fix; ${REOPEN}, then run ./install.sh again right away`;
+  return `WARN  Herdr's panels were left as they are, since new code could end this window, which was opened before a fix; ${REOPEN}, then run ./install.sh again right away`;
 }
 
 export async function freshEngine(app, { now = false, forUpdate, platform = process.platform, ...its } = {}) {
@@ -336,7 +341,9 @@ export async function freshEngine(app, { now = false, forUpdate, platform = proc
   const first = await look();
   if (exhausted(app, was, first, clock())) return EXHAUSTED;
   if (!first) return null;
-  const full = `the code of ${was.loads} panel loads has piled up in Herdr`,
+  const full = forUpdate
+      ? "it doesn't fit in what's left of the memory Herdr's panels have"
+      : `the code of ${was.loads} panel loads has piled up in Herdr`,
     danger = was.loads >= DANGER ? "WARN" : "NOTE";
   if (platform !== "win32") return `${danger}  ${full}; when it suits you, ${REOPEN}`; // Nobody has tried the rest on a Mac.
 
@@ -359,7 +366,7 @@ export async function freshEngine(app, { now = false, forUpdate, platform = proc
       wait = 10_000;
     }
     if (clock() + wait > until)
-      return `${danger}  ${full}, and Herdr was in use, so the panels weren't started afresh; the next install tries again`;
+      return `${danger}  ${full}, and Herdr was in use, so the panels weren't started afresh${forUpdate ? "" : "; the next install tries again"}`;
     await rest(wait);
   }
   if (!(await sent(app, { rest, clock, closed }))) return `WARN  Herdr is still sending. The panels stayed open`;
@@ -410,12 +417,9 @@ if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
   if (process.argv.includes("--sent")) {
     const clear = await sent(app, { now: process.argv.includes("--now") });
     // A window can run out while the installer waits for an answer to go through.
-    const why =
-      (await noRoom(app)) ??
-      (!clear &&
-        "WARN  Herdr couldn't confirm a pause. The panels stayed as they were; run ./install.sh again after sending or typing");
+    const why = (await noRoom(app)) ?? (!clear && `${LATER}you were typing, moving the pointer or sending something`);
     if (why) console.log(`  ${why}`);
-    process.exit(why ? 3 : 0);
+    process.exit(roomStatus(why));
   }
   if (process.argv.includes("--open")) process.exit(engineOf(app) && (await isOpen(app)) ? 0 : 1);
   if (process.argv.includes("--room")) {

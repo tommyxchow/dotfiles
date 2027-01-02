@@ -113,7 +113,10 @@ copy_herdr_file() {
   else
     [ -L "$2" ] && [ -z "${4:-}" ] && rm -f "$2"
     cp "$1" "${4:-$2}"
-    printf "  COPY  %s -> %s\n" "$2" "$3"
+    # One put aside isn't where Herdr reads it yet, and may not get there. Its line is said once it has (copied).
+    if [ -n "${copied:-}" ]; then printf "  COPY  %s -> %s\n" "$2" "$3" >> "$copied"
+    else printf "  COPY  %s -> %s\n" "$2" "$3"
+    fi
   fi
 }
 # Moves the files put aside in folder $1 into the mod folder $2, together. Herdr reloads a mod as soon as a file in it
@@ -426,10 +429,17 @@ copy_herdr_fonts() {
 
 # Asks fresh-engine.mjs and ends as it does. It can wait on purpose, for a pause in your typing or for a fresh engine, so install.sh takes
 # these seconds off how long an install took.
+# `panels_kept` is why Herdr goes on with the panels it has, for the last line of the install.
 panels_waited=0
+panels_kept=""
 until_safe() {
-  local from=$SECONDS status=0
-  node "$DOTFILES/herdr-app/fresh-engine.mjs" "$@" || status=$?
+  local from=$SECONDS status=0 said
+  said="$(node "$DOTFILES/herdr-app/fresh-engine.mjs" "$@")" || status=$?
+  [ -z "$said" ] || printf "%s\n" "$said"
+  if [ "$status" != 0 ]; then
+    panels_kept="$(printf "%s\n" "$said" | sed -n '1{s/^ *[A-Z]\{1,\}  *//;s/^The panel update is left for later: //;p;}')"
+    [ -n "$panels_kept" ] || panels_kept="the check of Herdr's memory failed"
+  fi
   panels_waited=$((panels_waited + SECONDS - from))
   return "$status"
 }
@@ -438,7 +448,7 @@ copy_herdr_app_mods() {
   local mac=no inputs="" key
   # The Mac window workflow also calls this without install.sh.
   if [ "${PLATFORM:-}" = macos ] || [ "$(uname -s)" = Darwin ]; then mac=yes; fi
-  local dir name file files from to src target shared same app_version mod_version dropped held="" ready="" first=""
+  local dir name file files from to src target shared same app_version mod_version dropped held="" ready="" first="" copied=""
   local inside=0 json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
@@ -513,6 +523,7 @@ copy_herdr_app_mods() {
     read_into files "$aside/$name.files"
     read_into same "$aside/$name.same"
     mkdir -p "$aside/$name/shared"
+    copied="$aside/$name.copied"
     copy_herdr_file "$from/mods/$name/mod.json" "$to/mod.json" "herdr-app/mods/$name/mod.json" "$aside/$name/mod.json"
     if version_older "$mod_version" "$app_version"; then
       printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
@@ -528,6 +539,7 @@ copy_herdr_app_mods() {
     done
     ready="$ready $name"
   done
+  copied=
   # Herdr reloads on any changed file, even an icon. Ignore the bundler's copy of every panel in .one.
   local pending
   pending="$(find "$aside" -mindepth 2 -type f ! -path "$aside/.one/*" -print)"
@@ -543,9 +555,9 @@ copy_herdr_app_mods() {
         return 0
       fi
       if [ "$status" != 3 ]; then
-        # A deferred restart (4), or the check itself failed. Leave the layout and fonts alone too.
-        [ "$status" = 4 ] || printf "  WARN  Herdr's memory check failed. The panel update will wait.\n"
-        panels_deferred=yes
+        # To be tried again (4), no room in a window that's open (7), or the check itself failed. Leave the layout and fonts alone too.
+        case "$status" in 4 | 7) ;; *) printf "  WARN  Herdr's memory check failed. The panel update will wait.\n" ;; esac
+        if [ "$status" != 7 ]; then panels_deferred=yes; fi
         rm -rf "$aside"
         return 0
       fi
@@ -560,6 +572,7 @@ copy_herdr_app_mods() {
   # does the word you're typing. If the panels still aren't safe after half a minute, the next install tries again.
   if [ -n "$ready" ] && [ -n "$pending" ] && command -v node >/dev/null 2>&1; then
     until_safe --sent ${PANELS_NOW:+--now} "$HERDR_APP_DIR" || {
+      if [ "$?" = 4 ]; then panels_deferred=yes; fi
       for name in $ready; do link_herdr_badge "$name"; done
       held="$held$ready" ready=""
     }
@@ -572,6 +585,7 @@ copy_herdr_app_mods() {
     read_into shared "$aside/$name.shared"
     read_into files "$aside/$name.files"
     move_herdr_files "$aside/$name" "$to"
+    [ ! -f "$aside/$name.copied" ] || cat "$aside/$name.copied"
   done
   # For a still of the window, which says what it's of (mods/tc-tabs/still.mjs). While a panel is held back the window isn't that commit yet.
   if [ -n "$ready" ] && [ -z "$held" ]; then printf '%s\n' "$HERDR_COMMIT" > "$HERDR_APP_DIR/commit.txt"; fi
