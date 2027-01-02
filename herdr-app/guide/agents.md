@@ -49,7 +49,7 @@ Its steps, state, names, icon, animal, doc and what it used, wherever it's drawn
   the name, and a long goal is cut before it is. A ticket's number is read from its branch, its doc's folder or its name (`shared/tickets.js`). Its
   page is known from the board's second list ([Another list on the board](board.md)), and without that the number is only words.
 - **A name in the sidebar has one brightness, and is red only while it needs you or went wrong**, and an idle one in the cloud is quieter, since that says at a glance what isn't at work: `nameWords` in `tc-side/parts.js` draws it, in the theme's stronger red for words, for
-  a session, one in the cloud and a piece of work. An agent whose question is open in the Inbox counts too, while it works on. What it says beside the name still tells the two apart.
+  a session, one in the cloud and a piece of work. If the agent keeps working while a question waits in the Inbox, its name stays the usual color.
   The one that's open, a space too, has only its fill to say so. The Inbox's own rows are never red, since each of them needs you, nor are Activity's, which are over. Working, finished
   and idle had a gray each for two hours, and Tommy read it as a mistake, since nothing there said what a gray meant (12/25).
 - **A session has its program's icon right before its name, everywhere it's named**, in a button, a tooltip or a sentence too.
