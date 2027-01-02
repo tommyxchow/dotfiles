@@ -677,3 +677,115 @@ test("a card's spot that runs through a row is moved to where the row is whole, 
   );
   await clear(photo.checks);
 });
+
+// Each panel, mark and label of a picture as it's kept in the file, in the picture's own pixels.
+const placesIn = async (file) => noteIn(await readFile(file));
+const overlaps = ([l, t, w, h], [l2, t2, w2, h2]) => l < l2 + w2 && l2 < l + w && t < t2 + h2 && t2 < t + h;
+
+test("labels pinned to a render stand apart inside it, and one outside the crop is named", async () => {
+  const out = path.join(dir, "labels.png"),
+    drawn = box({ cap: "", w: 900, h: 500, html: '<div style="height:100%;background:#456"></div>' });
+  const words = ["Lantern", "Rail", "Red band", "Keeper's house", "Door", "28 m"],
+    labels = words.map((says, i) => [says, 440 + (i % 3) * 14, 240 + Math.floor(i / 3) * 12]);
+  const { warnings, checks } = await drawPicture(
+    await spec("labels", { rows: [[{ ...drawn, labels: [...labels, ["Away", 2000, 10]] }]] }),
+    out,
+  );
+  await clear(checks);
+  const { panels, marks } = await placesIn(out),
+    its = words.map((says) => marks.find((mark) => mark.says === says));
+  assert.ok(its.every(Boolean), "each is kept for Docs, so a click on one says its words");
+  its.forEach(({ box }, i) => {
+    assert.ok(box[0] >= panels[0].box[0] && box[0] + box[2] <= panels[0].box[0] + panels[0].box[2]);
+    assert.ok(box[3] < 60, `${words[i]} is on one line`);
+    for (const other of its.slice(i + 1)) assert.ok(!overlaps(box, other.box));
+  });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /"Away" points outside the crop/);
+});
+
+test("a row takes as many on a line as it asks for, and a large picture stays large over small ones of its size", async () => {
+  const photo = path.join(dir, "view.png"),
+    out = path.join(dir, "grid.png");
+  await clear((await drawPicture(await spec("view", {}), photo)).checks);
+  const one = (cap) => ({ img: photo, cap });
+  const grid = {
+    rows: [
+      { across: 1, panels: [one("Finished")] },
+      { across: 3, panels: ["Gray", "Wireframe", "Close-up"].map(one) },
+      { across: 6, panels: Array.from({ length: 12 }, (_, i) => one(`${i * 30}°`)) },
+    ],
+  };
+  const { warnings, checks } = await drawPicture(await spec("grid", grid), out);
+  await clear(checks);
+  const { panels } = await placesIn(out),
+    wide = (i) => panels[i].box[2] / 2;
+  assert.deepEqual(warnings, []);
+  assert.equal(wide(0), PAGE - 80);
+  assert.ok(wide(1) > 300 && wide(1) < 340);
+  assert.equal(new Set(panels.slice(4).map(({ box }) => box[1])).size, 2, "twelve are two lines of six");
+  for (const [i, { box }] of panels.entries())
+    assert.ok(Math.abs(box[2] / box[3] - panels[0].box[2] / panels[0].box[3]) < 0.02, `${i} keeps its shape`);
+  // On a phone's page as many as still have room for their names.
+  const phone = await drawAlone(path.join(dir, "grid.mjs"), out, { opened, page: 560 });
+  await clear([...phone.checks]);
+  const narrow = (await placesIn(out)).panels.slice(4);
+  assert.ok(narrow.every(({ box }) => box[2] / 2 >= 96));
+});
+
+test("a page of your own fills the width, is as tall as it needs, and finds pictures beside the spec", async () => {
+  await clear((await drawPicture(await spec("beside", {}), path.join(dir, "beside.png"))).checks);
+  const out = path.join(dir, "free.png"),
+    html =
+      '<div style="display:grid;grid-template-columns:2fr 1fr"><img src="beside.png" style="width:100%"><p>Look here</p></div>';
+  const { warnings, checks } = await drawPicture(await spec("free", { rows: [[{ html }]] }), out);
+  await clear(checks);
+  assert.deepEqual(warnings, []);
+  const [
+      {
+        box: [, , wide, high],
+      },
+    ] = (await placesIn(out)).panels,
+    [w, h] = await pngSize(path.join(dir, "beside.png"));
+  assert.equal(wide, 2 * (PAGE - 80));
+  assert.ok(Math.abs(high - ((wide * 2) / 3) * (h / w)) < 20);
+  await assert.rejects(
+    drawPicture(await spec("lost", { rows: [[{ html: '<img src="nowhere.png">' }]] }), path.join(dir, "lost.png")),
+    /nowhere\.png/,
+  );
+});
+
+test("two charts of one unit share a scale, so 12 ms is never as tall as 31, and a distance has its own words", async () => {
+  const chart = (most) => ({
+      w: 320,
+      chart: { kind: "bar", unit: "ms", names: ["Mon", "Tue"], parts: [{ name: "Frame", values: [most, most] }] },
+    }),
+    tall = (html) =>
+      [...html.matchAll(/<rect x="[^"]*" y="[^"]*" width="[^"]*" height="([\d.]+)" rx/g)].map(([, n]) => Number(n));
+  const [before, , after] = tall(pageHtml({ title: "T", rows: [[chart(30), chart(12)]] }));
+  assert.ok(Math.abs(after / before - 0.4) < 0.03, `${after} of ${before}`);
+  const own = chart(12);
+  own.chart.scale = { low: 0, high: 12 };
+  const [, , alone] = tall(pageHtml({ title: "T", rows: [[chart(30), own]] }));
+  assert.ok(alone > 0.9 * before, "one with its own scale keeps it");
+  assert.match(pageHtml({ title: "T", rows: [[box({ measure: [["across", 1, 1, 50, "120 m"]] })]] }), /120 m/);
+});
+
+test("on a phone a wide chart is laid out for the page, and a map's own labels are words enough", async () => {
+  const wide = { w: 1040, chart: { kind: "bar", names: ["Mon", "Tue"], parts: [{ name: "Frame", values: [3, 4] }] } },
+    at = (page) =>
+      Number(/class="view[^>]*style="width:(\d+)px/.exec(pageHtml({ title: "T", rows: [[wide]] }, { page }))[1]);
+  assert.deepEqual([at(PAGE), at(560)], [1040, 480]);
+  const big = await drawPicture(
+    await spec("big", { rows: [[{ html: "<p>Map</p>", w: 1000, h: 300 }]] }),
+    path.join(dir, "big.png"),
+  );
+  await clear(big.checks);
+  const map = (more) => ({ rows: [[{ img: "big.png", cap: "From above", ...more }]] }),
+    said = async (name, more) => {
+      const { warnings, checks } = await drawPicture(await spec(name, map(more)), path.join(dir, `${name}.png`));
+      await clear(checks);
+      return warnings.some((one) => one.includes("can't be read"));
+    };
+  assert.deepEqual([await said("bare", {}), await said("named", { labels: [["Well", 900, 300]] })], [true, false]);
+});
