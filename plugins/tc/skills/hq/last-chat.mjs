@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transcriptTail } from "../../../../bin/transcript.mjs";
+import { isTyped } from "../../../../herdr-app/shared/chat-answers.js";
 
 const BEFORE = 3, // How many from before the board's last change.
   MOST = 20, // And how many since it, the newest. The path says where the rest is.
@@ -32,7 +33,8 @@ const textOf = (content) =>
       : "";
 
 // The messages a person typed in a transcript's lines, each { at, said, answer }. One typed while a turn runs is an attachment, and can be there
-// twice. A slash command is no message.
+// twice. A slash command is no message, and neither is what Herdr types into the terminal, like a worker's words or an answer from Docs, though
+// the transcript calls a person the one who wrote it.
 export function typedIn(lines) {
   const all = [];
   let last = null;
@@ -56,11 +58,24 @@ export function typedIn(lines) {
     if ((queued ? (attachment.origin ?? row.origin) : row.origin)?.kind !== "human") continue;
     const said = textOf(queued ? attachment.prompt : row.message?.content).trim(),
       at = Date.parse(row.timestamp);
-    if (!said || /^<command-|^\/[a-z-]+$/.test(said)) continue;
-    if (last?.said === said && at - last.at < 60 * 60_000) continue;
-    all.push((last = { at, said, answer: "" }));
+    if (!isTyped(said) || /^\/[a-z-]+$/.test(said)) continue;
+    if (last?.said === said && last.queued !== queued && at - last.at < 2 * 60_000) continue; // The same one.
+    all.push((last = { at, said, answer: "", queued }));
   }
   return all;
+}
+
+// A session's transcript, in either account's folder. Both can have one folder between them, by a link.
+export function chatsOf(home, id) {
+  const found = [".claude", ".claude2"].flatMap((account) => {
+    const projects = path.join(home, account, "projects");
+    let folders = [];
+    try {
+      folders = fs.readdirSync(projects);
+    } catch {}
+    return folders.map((folder) => path.join(projects, folder, `${id}.jsonl`)).filter((file) => fs.existsSync(file));
+  });
+  return [...new Set(found.map((file) => fs.realpathSync(file)))];
 }
 
 export function lastChat({ home, me = "" }) {
@@ -81,18 +96,7 @@ export function lastChat({ home, me = "" }) {
   } catch {
     return "no board yet";
   }
-  const found = ids.flatMap((id) =>
-    [".claude", ".claude2"].flatMap((account) => {
-      const projects = path.join(home, account, "projects");
-      let folders = [];
-      try {
-        folders = fs.readdirSync(projects);
-      } catch {}
-      return folders.map((folder) => path.join(projects, folder, `${id}.jsonl`)).filter((file) => fs.existsSync(file));
-    }),
-  ); // Both accounts can have one folder between them, by a link.
-  const files = [...new Set(found.map((file) => fs.realpathSync(file)))];
-
+  const files = ids.flatMap((id) => chatsOf(home, id));
   if (!files.length) return "no chat of an earlier HQ here";
   // One that ended before the board's last change has nothing since, but what it was told last is worth a look when it's the only one.
   const newest = files.map((file) => ({ file, at: fs.statSync(file).mtimeMs })).sort((a, b) => a.at - b.at),

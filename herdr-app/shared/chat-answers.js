@@ -27,7 +27,7 @@ const namesAnother = (words, ask, pick) =>
     return letter !== pick && ask.options.some((option) => option.letter === letter);
   });
 // What a line of its own starts a second thought with.
-const SECOND =
+export const SECOND =
   /^(?:[a-z](?:\s+instead)?[\s.!]*$|go with\b|(?:actually|no|nah|wait|sorry|rather|make it|scratch that|on second thought|i mean|i meant|oops|let['’]?s|change)\b)/i;
 // Between two picks.
 const BETWEEN = /^(?:[\s,;.&+/]|and\b|then\b)+/i;
@@ -52,7 +52,7 @@ const NOT_TYPED =
   /<(?:hc\s+from=|(?:agent-message|cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b)/;
 
 const NAMED = /(?<![\w.])([A-Z]{0,2}\d{1,4})([a-z])(?![\w'’])/gi;
-const typedIn = (message) => message.replace(/\r/g, "").replace(PASTED, "\n");
+export const typedIn = (message) => message.replace(/\r/g, "").replace(PASTED, "\n");
 export const isTyped = (message) => {
   const typed = typedIn(message);
   return Boolean(typed.trim()) && !SENT.test(typed) && !COMMENTS.test(typed) && !NOT_TYPED.test(typed);

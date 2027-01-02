@@ -5,7 +5,8 @@ import fs from "node:fs";
 // hundreds of megabytes.
 const TAIL = 16 * 1024 * 1024;
 
-export const transcriptTail = (file) => read(file, (size) => [Math.max(0, size - TAIL), Math.min(size, TAIL)]);
+export const transcriptTail = (file, most = TAIL) =>
+  read(file, (size) => [Math.max(0, size - most), Math.min(size, most)]);
 // The lines of one piece of the file, which `piece` gives as where it starts and how long it is.
 function read(file, piece) {
   try {

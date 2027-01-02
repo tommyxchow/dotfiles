@@ -58,6 +58,8 @@ test("a new HQ hears what was typed after the board's last change, and whether i
             { ...typed(8, "<task-notification> done"), origin: { kind: "task-notification" } },
             { ...typed(9, "a worker's words"), origin: { kind: "peer" } },
             typed(9, "<command-name>/usage</command-name>"),
+            typed(9, '<hc from="t7 nav">nav: a worker\'s words</hc>'),
+            typed(9, "82a\n\nAnswered in Docs."),
             // Typed while a turn ran, which is there twice.
             {
               type: "attachment",
@@ -77,7 +79,7 @@ test("a new HQ hears what was typed after the board's last change, and whether i
   assert.match(since, /"and stop the deploy"\n {2}HQ: It's stopped/);
   assert.match(since, /"never merge 41"\n {2}HQ never answered/);
   assert.equal(since.split("never merge 41").length, 2);
-  assert.doesNotMatch(said, /worker's words|task-notification|usage|hello|way before/);
+  assert.doesNotMatch(said, /worker's words|82a|task-notification|usage|hello|way before/);
   assert.match(before, /"one"[\s\S]*"two"[\s\S]*"make the cards closer"\n {2}HQ: Started cards/);
 });
 

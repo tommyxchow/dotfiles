@@ -14,7 +14,7 @@ const CHOICE =
   /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|(?=[ \t]*\(recommended\)))[ \t]*(\(recommended\)[.:]?)?[ \t]*([^*]*?)([ \t]*\(recommended\)[.:]?)?\*\*:?[ \t]*(\(recommended\)[.:,]?[ \t]*)?(?:[-–—][ \t]+)?/i;
 // What looks like a choice to a reader, read here or not.
 const LETTERED = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|[ \t]*\()/i;
-const PLAIN_HEADING = /^(?:the |your )?(?:options|choices|picks?|answers?)[.:]?$/i;
+export const PLAIN_HEADING = /^(?:the |your )?(?:options|choices|picks?|answers?)[.:]?$/i;
 const NUMBER = /^([A-Z]{0,2}\d+)[.):]\s+/;
 // Only to open a sentence or after a comma or dash, since "Not recommended:" says the opposite. "Recommended, as
 // reworked:" and "Recommended, and live:" are too, where "Recommended, if it rains:" or ", as long as it's dry:" is only sometimes.
