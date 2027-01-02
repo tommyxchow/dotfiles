@@ -158,14 +158,14 @@ test("numbers end on one right edge, and words and signs start on one left edge"
   assert.equal(
     ends([
       { label: "Used", value: "$1.20" },
-      { label: "Busiest column", value: "$114.05" },
+      { label: "Most in 20 seconds", value: "$114.05" },
     ]),
     2,
   );
   assert.equal(
     ends([
       { label: "Used", value: "Nothing" },
-      { label: "Busiest column", value: "$114.05" },
+      { label: "Most in 20 seconds", value: "$114.05" },
     ]),
     2,
   );

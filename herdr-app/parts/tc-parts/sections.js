@@ -949,7 +949,7 @@ const FLOATS = {
               rows: [
                 { label: "Used", value: "$1.71" },
                 { label: "Of that, by its helpers", value: "$0.94" },
-                { label: "Busiest column", value: "$114.08" },
+                { label: "Most in 1 hour", value: "$114.08" },
               ],
             }),
           ),

@@ -122,9 +122,13 @@ test("a column says from when to when, what was used, and how long each is", () 
     "8:50am to 9:05am",
     "Used $0.40",
     "Of that, by its helpers $0.10",
-    "Busiest column $1.00",
+    "Most in 15 minutes $1.00",
   ]);
-  assert.deepEqual(says(20_000, NOW - 10 * MIN, 1), ["10:10:20 to 10:10:40am", "Used Nothing", "Busiest column $1.00"]);
+  assert.deepEqual(says(20_000, NOW - 10 * MIN, 1), [
+    "10:10:20 to 10:10:40am",
+    "Used Nothing",
+    "Most in 20 seconds $1.00",
+  ]);
   assert.equal(says(10_000, NOW - 8 * DAY, 0)[0], "Dec 17 10:20:00 to 10:20:10am");
   assert.equal(says(HOUR, NOW - 11 * HOUR, 0)[0], "Thu 11:20pm to today 12:20am");
   // From a week back it says the date, and still the time.

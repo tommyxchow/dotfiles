@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { slotsIn } from "./chart-math.js";
 import { figures, figuresPx } from "./figures.js";
-import { clock, day, daysAgo, duration } from "./format.js";
+import { clock, count, day, daysAgo, duration } from "./format.js";
 import { fullBar } from "./full-bar.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
@@ -121,13 +121,14 @@ function whenOf(from, step, now) {
 }
 // What one column says: when it was, what was used, and what the tallest came to, since each chart is as tall as its own.
 export function columnTip({ start, step, cost, helpers }, i, now = Date.now()) {
-  const when = whenOf(start + i * step, step, now);
+  const when = whenOf(start + i * step, step, now),
+    interval = step < 60_000 ? count(step / 1000, "second") : duration(step, { words: true });
   return {
     title: when[0].toUpperCase() + when.slice(1),
     rows: [
       { label: "Used", value: cost[i] ? exact(cost[i]) : "Nothing" },
       helpers[i] > 0 && { label: "Of that, by its helpers", value: exact(helpers[i]) },
-      { label: "Busiest column", value: exact(Math.max(...cost)) },
+      { label: `Most in ${interval}`, value: exact(Math.max(...cost)) },
     ].filter(Boolean),
   };
 }
