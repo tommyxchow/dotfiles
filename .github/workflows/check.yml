@@ -91,7 +91,9 @@ jobs:
           try {
             $jq.StandardInput.WriteLine('42')
             if ($jq.StandardOutput.ReadLine() -ne '42') { throw "$exe did not answer" }
-            if (Get-CimInstance Win32_Process -Filter "ParentProcessId = $($jq.Id)") { throw "$exe is a launcher" }
+            # Windows can give a program a console host of its own, which is no second jq.
+            $child = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($jq.Id) AND Name != 'conhost.exe'"
+            if ($child) { throw "$exe is a launcher, of $($child.Name)" }
           } finally { $jq.StandardInput.Close() }
           $tools >> $env:GITHUB_PATH
 
