@@ -499,6 +499,18 @@ export class PlainPairs extends Pairs {
   constructor() {
     super((press) => press());
     this.views.part = (t, _key, draw) => draw(t);
+    this.viewport = null;
+  }
+  // The scroll area is below the header. A press stops at the picture, so remember the area's bounds on the way in, as Docs does.
+  inReader(el, page) {
+    if (this.readerId !== page.id) {
+      this.readerId = page.id;
+      this.viewport = null;
+    }
+    if (!page.images.size || !this.drew.size) return el;
+    return el.on_mouse_move((e) => {
+      this.viewport = e.bounds ?? this.viewport;
+    });
   }
   plain(t, { doc, group, room, picture, ahead = none }) {
     const now = (i) => forTheme(picture(i), t);
@@ -517,7 +529,7 @@ export class PlainPairs extends Pairs {
     });
     const opens = (cx) => {
       ahead(cx);
-      showPair({ pictures, share: this.share(group), from: this.takePressed() });
+      showPair({ pictures, share: this.share(group), from: this.takePressed(), within: this.viewport });
     };
     return this.parts(t, {
       doc,

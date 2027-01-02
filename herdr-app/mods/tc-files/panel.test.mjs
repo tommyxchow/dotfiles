@@ -1492,6 +1492,18 @@ test("a before and an after on one line lie over each other, and the second has 
     host.ran.findLast(([name]) => name === "openOverlay")[1].props.pair.pictures.map((one) => one.file),
     [`${dir}/b.png`, `${dir}/a.png`],
   );
+  const visible = { x: 30, y: 160, width: 800, height: 600 },
+    press = {
+      bounds: { x: 60, y: 100, width: 640, height: 360 },
+      local_position: { x: 70, y: 123 },
+      position: { x: 130, y: 223 },
+    };
+  find(page, `page-${dir}/a.md`).handlers.on_mouse_move({ bounds: visible });
+  await run((cx) => pairs[0].handlers["on_mouse_down left"](press, cx));
+  await run((cx) => pairs[0].handlers.on_click(press, cx));
+  const { pair } = host.ran.findLast(([name]) => name === "openOverlay")[1].props;
+  assert.deepEqual(pair.from, press.bounds);
+  assert.deepEqual(pair.within, visible, "the part scrolled under the Files header stays hidden as it opens");
 });
 
 test("what a check says stands under its line, goes while you type, and nothing runs on a key", async () => {

@@ -1372,7 +1372,8 @@ export class Reader {
             ),
           )
           .children(all)
-          .child(div().h(AFTER).flex_none()),
+          .child(div().h(AFTER).flex_none())
+          .map((el) => this.pairs.inReader(el, page)),
       )
       .children(scrollBar(t, `reader-${page.id}`, page.scroll))
       .when(this.drawnBar !== "" && page.changes.length > 0, (e) => e.child(this.bar(t)));

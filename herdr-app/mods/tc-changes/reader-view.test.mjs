@@ -216,6 +216,30 @@ async function open({
 const soon = () => new Promise((resolve) => setTimeout(resolve, 5));
 const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
+test("a comparison enlarged from Changes stays clipped to the reader under its header", async (t) => {
+  write("pair.md", "![Before: list](before.png) ![After: menu](after.png)\n");
+  t.after(() => unlinkSync(join(root, "pair.md")));
+  const { panel, draw, cx } = await open(),
+    { page } = panel.reader;
+  for (const path of ["before.png", "after.png"])
+    page.images.set(`pair.md|${path}`, { path, size: { width: 640, height: 360 } });
+  const reader = find(draw(), `reader-${page.id}`),
+    visible = { x: 70, y: 210, width: 830, height: 900 },
+    stage = findAll(reader, (n) => /^pair-.*pair\.md\|0$/.test(n.elementId) && n.handlers.on_click)[0],
+    press = {
+      bounds: { x: 100, y: 90, width: 640, height: 360 },
+      local_position: { x: 90, y: 230 },
+      position: { x: 190, y: 320 },
+    };
+  assert.ok(stage, "the changed Markdown has a pair");
+  reader.handlers.on_mouse_move({ bounds: visible }, cx);
+  stage.handlers["on_mouse_down left"](press, cx);
+  stage.handlers.on_click(press, cx);
+  const { pair } = host.ran.findLast(([name]) => name === "openOverlay")[1].props;
+  assert.deepEqual(pair.from, press.bounds);
+  assert.deepEqual(pair.within, visible);
+});
+
 test("removed paragraphs and whole sections use the default serif after a saved family retires", async () => {
   const { panel, cx } = await open({ shared: { "tc.docs.font": { font: "libron", serif: "bitter" } } });
   for (const kind of ["old", "gone"]) {

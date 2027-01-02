@@ -1952,7 +1952,8 @@ export default class Files extends View {
           .on_mouse_down("left", () => {
             this.swept = { on: true, pieces: new Set() };
           })
-          .children(this.nearPieces(cx, across, (i) => child(i, i ? piece(page.blocks[i - 1], i - 1) : title()))),
+          .children(this.nearPieces(cx, across, (i) => child(i, i ? piece(page.blocks[i - 1], i - 1) : title())))
+          .map((el) => this.pairs.inReader(el, page)),
       )
       .children(scrollBar(t, `page-${file.abs}`, file.scroll))
       .child(
