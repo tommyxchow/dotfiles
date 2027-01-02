@@ -61,11 +61,7 @@ export class BoardStrip extends TabStrip {
   // Said in each draw of the board: the columns of the board called `of`, `whole` of them showing in `room`. At its end the last one stops at the
   // room's right edge, and what's over shows of the one left of them. When some come or go, the one with what you have open,
   // `anchor`, stays where it is. `shows` is one that has to be in sight now. Neither is kept as where you left the board.
-  stands(
-    of,
-    ids,
-    { whole, pitch, room = whole * pitch - GAP, widths = ids.map(() => pitch - GAP), anchor = null, shows = null },
-  ) {
+  stands(of, ids, { whole, pitch, room = whole * pitch - GAP, anchor = null, shows = null }) {
     const { ids: was } = this,
       index = was.indexOf(anchor),
       isIn =
@@ -83,8 +79,7 @@ export class BoardStrip extends TabStrip {
     if (pitch !== this.pitch) this.policy = AT_ONCE;
     this.ids = ids;
     this.pitch = pitch;
-    const positions = [0];
-    for (const width of widths) positions.push(positions.at(-1) + width + GAP);
+    const positions = [0, ...ids.map((_, i) => (i + 1) * pitch)];
     const changed = positions.some((x, i) => x !== this.positions?.[i]);
     this.positions = positions;
     // Snap the last stop to the right edge without changing where any column is drawn.

@@ -556,27 +556,22 @@ function standing(board, { id, of = id }, all, states, { room }, isOpen, cx) {
   return moves && !opens ? all.filter(({ id }) => ids.includes(id)) : wanted;
 }
 
-// How many columns stand in the board's room, and how wide each is. One more than there were makes none narrower while you have a card open, which you
-// can be writing on: the last one goes past the edge till you shut it.
+// How many columns stand in the board's room, and how wide they all are. One with nothing in it is as wide as the rest, so a card that lands there
+// moves none of them (Tommy, 2027-01-01: "why is needs you more narrow"). One more than there were makes none narrower while you have a card open,
+// which you can be writing on: the last one goes past the edge till you shut it.
 function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, waits, cx) {
   const { kept } = board,
     many = shown.length,
     same = kept?.of === of && kept.room === room,
-    full = shown.filter(({ cards }) => cards.length).length,
-    // Room for a mark, a state like "Not started", its count and both insets.
-    narrow = 156,
-    free = room - (many - full) * (narrow + GAP),
-    fits = full && free + GAP >= full * (LEAST + GAP),
-    layout = fits ? columnsIn(free, 0, full) : columnsIn(room, beyond, many, across),
-    each = hasOpen && same ? kept.each : layout.each,
-    widths = shown.map(({ cards }) => (cards.length ? each : Math.min(each, narrow)));
-  // The card folds shut in one column and opens in the other. Give both their old room until that finishes.
+    layout = columnsIn(room, beyond, many, across),
+    each = hasOpen && same ? kept.each : layout.each;
+  // The card folds shut in one column and opens in the other. One that leaves the board or gets a place on it waits until that finishes.
   if (
     same &&
     cx &&
     !isStill() &&
     kept.many === many &&
-    (waits || widths.some((width, i) => width !== kept.widths[i])) &&
+    (waits || each !== kept.each) &&
     shown.every(({ id }, i) => id === board.strip.ids[i])
   ) {
     for (const [id, state] of states) {
@@ -592,7 +587,7 @@ function laidOut(board, of, { room, beyond, across }, shown, hasOpen, states, wa
     kept.states = states;
     if (kept.until > Date.now()) return kept;
   }
-  return (board.kept = { of, room, many, ids: shown.map(({ id }) => id), each, widths, states, until: 0 });
+  return (board.kept = { of, room, many, ids: shown.map(({ id }) => id), each, states, until: 0 });
 }
 // Which column the board goes by: the one with the card you opened last, wherever that goes, and as you come here the one with what needs you.
 function standsBy(board, view, shown, card) {
@@ -630,16 +625,16 @@ export function drawBoard(t, view, source, at) {
     waits =
       shown.some(({ passes, cards }) => passes && !cards.length) ||
       filling.some((one) => one.passes && one.cards.length && !shown.includes(one)),
-    { widths, each } = laidOut(board, source.of ?? source.id, at, shown, open.length > 0, onIt, waits, cx),
+    { each } = laidOut(board, source.of ?? source.id, at, shown, open.length > 0, onIt, waits, cx),
     pitch = each + GAP;
   strip.stands(
     source.id,
     shown.map(({ id }) => id),
-    { widths, pitch, room: at.room, ...standsBy(board, view, shown, open.at(-1)) },
+    { pitch, room: at.room, ...standsBy(board, view, shown, open.at(-1)) },
   );
   strip.views = rows?.views ?? null;
   const rest = REST[at.short ? 0 : at.tall ? 2 : 1],
-    all = shown.map((column, i) => columnOf(board, view, source, column, { each: widths[i], rest })),
+    all = shown.map((column) => columnOf(board, view, source, column, { each, rest })),
     tall = Math.max(0, ...all.map(({ asks }) => asks));
   // What one column has no room for can fit once another makes the board taller.
   for (const [i, one] of all.entries())

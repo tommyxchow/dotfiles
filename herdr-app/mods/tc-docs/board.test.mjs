@@ -152,7 +152,7 @@ test("Home opens on the list, and keeps the board once it's picked", async () =>
   assert.equal(page.at("board"), null);
 });
 
-test("each request is under where it stands, with what's new on top and narrow empty columns", async () => {
+test("each request is under where it stands, with what's new on top, and an empty column is as wide as the rest", async () => {
   const page = await mod([
     want(1, "needs-you"),
     want(2, "working", 3 * HOUR),
@@ -167,7 +167,7 @@ test("each request is under where it stands, with what's new on top and narrow e
   const some = await mod([want(2, "working")]);
   assert.deepEqual(headings(some), ["Not started0", "Needs you0", "Working1", "Finished0"]);
   const widths = some.it.board.lies.all.map(({ each }) => each);
-  assert.ok([0, 1, 3].every((i) => widths[i] < widths[2]));
+  assert.equal(new Set(widths).size, 1);
 });
 
 test("a column's name has the color its group has in the list", async () => {
@@ -196,7 +196,7 @@ test("a column is one shape, with corners its cards' run level with, and an empt
     [corner, wide] = ["rounded", "w"].map((name) => style(boxes[1], name));
   assert.ok(corner && wide && style(boxes[1], "bg"), "one with nothing in it has the shape too");
   assert.ok(boxes.every((box) => style(box, "rounded") === corner));
-  assert.ok(wide < style(boxes[0], "w"));
+  assert.equal(wide, style(boxes[0], "w"));
   for (const id of ["asked-1", "asked-3"])
     assert.deepEqual(
       ["rounded", "w"].map((name) => style(page.at(id), name)),
@@ -772,7 +772,7 @@ test("a request follows the address in its own project across case, filters and 
   assert.equal(page.at("asked-3-session"), null);
   for (const [n, project, status] of [
     [1, "shop", /has been on it/],
-    [2, "billing", /stopped and needs you/],
+    [2, "billing", /stopped and needs ?you/], // Over two lines.
   ]) {
     host.state.shared["tc.projects.only"] = project;
     page.click(`asked-${n}`);
@@ -1306,7 +1306,7 @@ test("a cloud session waiting on a question keeps its own step and mark", async 
   assert.ok(!icons(page.at("asked-1")).includes("circle-dots.svg"));
   assert.doesNotMatch(text(page.at("asked-2")), /Waiting its turn/);
   page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /stopped and needs you/);
+  assert.match(text(page.at("asked-1")), /stopped and needs ?you/);
   page.click("asked-2");
   assert.match(text(page.at("asked-2")), /stopped and needs you/);
 });
@@ -1445,8 +1445,10 @@ test("a board has a draggable bar right through to its last column only when it 
   page.at("board-thumb").handlers.on_mouse_down({ position: { x: 0 } }, cx);
   strip.leave();
   assert.ok(strip.isStill);
-  const { page: one } = await longOne();
-  assert.ok(!one.at("board-thumb"));
+  const one = await other(NAMED);
+  one.click("asked-as-other");
+  assert.ok(one.at("board"));
+  assert.ok(!one.at("board-thumb"), "two columns fit");
 });
 
 test("a swipe sideways over a long column moves the board, and the column not a pixel", async () => {
@@ -1455,9 +1457,12 @@ test("a swipe sideways over a long column moves the board, and the column not a 
   assert.equal(strip.fits, false);
   assert.deepEqual(turnOver(page, "next", 0, { x: -90 }), { column: 0, page: 0 });
   assert.ok(strip.at > 0);
-  const { page: one } = await longOne();
+  const one = await other(NAMED);
+  one.click("asked-as-other");
+  assert.ok(one.at("board"));
   assert.ok(one.it.board.strip.fits);
-  assert.equal(turnOver(one, "next", 0, { x: -90 }).column, 0, "nor with nowhere for the board to go");
+  one.at("board").handlers.on_scroll_wheel?.({ delta: { x: -90, y: 0 }, modifiers: {}, touch_phase: "moved" }, one.cx);
+  assert.equal(one.it.board.strip.at ?? 0, 0, "nor with nowhere for the board to go");
 });
 
 test("a column that scrolls is cut inside a card, and fades where there's more", async () => {
@@ -1570,7 +1575,7 @@ test("a card that changes state opens in its new column as it closes in the old 
   assert.deepEqual(columns(page), ["Not started1", "Working2"]);
 });
 
-test("a card changing columns keeps both places still until it has landed, even when the first column empties or fills", async (t) => {
+test("a card changing columns moves none of them, even when it empties one or is the first in another", async (t) => {
   const { setStill } = await import("../../shared/motion.js");
   t.after(() => setStill(false));
   for (const still of [false, true]) {
@@ -1588,13 +1593,9 @@ test("a card changing columns keeps both places still until it has landed, even 
       const before = positions();
       list[0] = want(1, filling ? "next" : "working");
       for (const ms of [0, 16, 160, 320]) {
-        const during = later(ms, positions);
-        if (still && move !== "neither") assert.notDeepEqual(during, before, "reduced motion moves at once");
-        else assert.deepEqual(during, before, `${move}, ${ms}ms`);
+        assert.deepEqual(later(ms, positions), before, `${move}, ${ms}ms`);
       }
-      const after = later(600, positions);
-      if (move === "neither") assert.deepEqual(after, before);
-      else assert.ok(filling ? after[1] > before[1] : after[1] < before[1], move);
+      assert.deepEqual(later(600, positions), before, move);
     }
   }
 });
@@ -1753,7 +1754,7 @@ test("only a focused board takes left and right, leaving the page keys and typin
   assert.equal(taken, 2);
 });
 
-test("an open card keeps its width when more columns arrive and three fit again when it closes", async () => {
+test("the columns are as wide with one filled, with all of them, and with a card open", async () => {
   const page = await mod([want(1, "next")], { width: 1920 }),
     { strip } = page.it.board;
   page.click("asked-1");
@@ -1762,10 +1763,10 @@ test("an open card keeps its width when more columns arrive and three fit again 
   page.held.list = [want(1, "next"), want(2, "working"), want(3, "needs-you"), want(4, "answered")];
   page.draw();
   assert.equal(strip.pitch, pitch);
-  assert.equal(strip.whole, 2);
-  assert.ok(page.it.board.lies.room - 2 * pitch >= 36);
+  assert.equal(strip.whole, 3);
   page.click("asked-1");
   page.draw();
+  assert.equal(strip.pitch, pitch);
   assert.equal(strip.whole, 3);
   assert.ok(page.it.board.lies.room - 3 * strip.pitch >= 124);
   assert.deepEqual(cards(page, "finished"), ["asked-4"]);
