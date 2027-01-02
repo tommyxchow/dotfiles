@@ -66,7 +66,8 @@ export function activity(view) {
     );
 }
 
-const CARD_GAP = 4;
+const CARD_GAP = 4,
+  MONTH_ROW = 22;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 // A day's square. One still to come is only an edge.
@@ -128,8 +129,8 @@ export function commits(t, view) {
     months = starts.filter(({ left }, i) => left + MONTH <= Math.min(at.months, starts[i + 1]?.left ?? Infinity));
   // Every other day is named, always with today among them. Its name and "Now" are the bright ones, and cross at today.
   const weekday = dayIndex(Date.now());
-  // One card for all of them, above the grid and as wide, so it never covers a day and stays put while the pointer moves.
-  // What opens it starts a little above the squares, which keeps the card's edge off them.
+  // Commits ends the column. Prefer the empty space below its months, leaving the project rows above it in sight.
+  // One card stays put as the pointer moves. The small gap above the squares keeps it clear when it has to flip.
   const from = at.left(0),
     pointed = () => weeks.flatMap(({ days }) => days).find(({ day }) => day === view.day());
   const squares = div()
@@ -192,7 +193,7 @@ export function commits(t, view) {
                     const day = pointed();
                     return day ? dayCard(t, cardOf(day, Date.now())) : null;
                   },
-                  { width: at.wide - from },
+                  { width: at.wide - from, below: true, clear: MONTH_ROW },
                 ),
               ),
           ),
@@ -200,7 +201,7 @@ export function commits(t, view) {
       .child(
         div()
           .relative()
-          .h(22)
+          .h(MONTH_ROW)
           .children(months.map(({ month, left }) => under().left(left).child(month)))
           .child(under().right(0).text_color(t.foreground).child("Now")),
       ),
