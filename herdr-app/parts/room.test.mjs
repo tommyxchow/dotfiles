@@ -102,6 +102,18 @@ test("a button is measured in the top row of its page too", () => {
   assert.deepEqual(emptyRoom([label, words("One page wins.", 40, 100)], [row]), [], "but not one that's cut there");
 });
 
+test("a reply covering the end of a floating bar doesn't turn the visible part into a lopsided button", () => {
+  const label = words("Comment", 42, 120, { isOver: true }),
+    bar = box("tools", 30, 96, 91, 38, { floats: true });
+  assert.deepEqual(says([label], bar), ["the button “Comment” has 12px left of its label and 19px right of it"]);
+  assert.deepEqual(says([label], { ...bar, cut: [true, true, false, false] }), says([label], bar));
+  for (const cut of [
+    [false, true, true, false],
+    [true, false, false, true],
+  ])
+    assert.deepEqual(says([label], { ...bar, cut }), []);
+});
+
 test("a page whose boxes never came is no even one", () => {
   const leaves = [words("One page wins.", 40, 100)];
   assert.deepEqual(unmeasured(leaves, []), ["p"]);

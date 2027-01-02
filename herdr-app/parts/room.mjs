@@ -278,6 +278,7 @@ function thingsIn(leaves, shapes) {
       isField: shape.isField,
       isOver: shape.floats,
       marks: shape.marks,
+      endCut: (shape.cut?.[0] && shape.cut[3]) || (shape.cut?.[1] && shape.cut[2]),
       isCut: shape.cut?.some(Boolean) || shape.stretches || shape.scrolls[0]?.id === shape.says,
     }));
   return [...lines, ...icons, ...boxes.filter((box) => box.kind !== "edge" && !isThumb(box))];
@@ -531,8 +532,9 @@ function insideButtons(leaves, shapes) {
       const at = `${part} ${left} ${right} ${top} ${bottom}`;
       return kind !== "box" || (!seen.has(at) && seen.add(at));
     });
+  // A card can hide one end of a bar, leaving what looks like a button with its label off center.
   return things
-    .filter(({ kind, top, bottom, isField }) => kind === "box" && !isField && bottom - top <= FLAT)
+    .filter(({ kind, top, bottom, isField, endCut }) => kind === "box" && !isField && !endCut && bottom - top <= FLAT)
     .flatMap((box) => {
       const inIt = heldBy(box, things, true),
         lines = inIt.filter(({ kind }) => kind === "words");
