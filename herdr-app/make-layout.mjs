@@ -20,15 +20,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
 import { DEFAULT_SIDEBAR_WIDTH, LINE, PAGES_OPEN, PANE_STRIP, ROUND, panelId, railFor } from "./shared/folded.js";
-import { THEME, UI_FOLDER, UI_FONT } from "./shared/look.js";
+import { PIXEL_FOLDER, THEME, UI_FOLDER, UI_FONT } from "./shared/look.js";
 import { SERIFS } from "./shared/serifs.js";
 
 export { THEME, UI_FONT };
 
-// Herdr ignores tc_fonts itself. A change to this list of reading and interface fonts changes the layout file,
+// Herdr ignores tc_fonts itself. A change to this list of our fonts changes the layout file,
 // which reloads fonts. install-mods.sh also refreshes the old layout before new panels can ask for those fonts.
 const fontFiles = () =>
-  [UI_FOLDER, ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
+  [UI_FOLDER, PIXEL_FOLDER, ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
     readdirSync(new URL(`../fonts/${family}/`, import.meta.url))
       .filter((name) => name.endsWith(".ttf"))
       .sort(),

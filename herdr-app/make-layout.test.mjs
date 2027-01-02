@@ -187,7 +187,7 @@ test("an empty serif list leaves Sans and no redundant reading choice in Setting
     const layout = tcLayout(main(), "0.1.20");
     assert.equal(layout.options.reading_font, undefined);
     assert.ok(layout.tc_fonts.length);
-    assert.ok(layout.tc_fonts.every((name) => name.includes("AlloTT")));
+    assert.ok(layout.tc_fonts.every((name) => /^(AlloTT|DepartureMono)/.test(name)));
   } finally {
     SERIFS.push(...all);
   }

@@ -53,7 +53,7 @@ install_fonts() {
       folder="${src%/*}"
       folder="${folder##*/}"
       case "$folder" in
-        allo-tt|figtree|nordwand-mono|symbols-nerd-font) ;;
+        allo-tt|departure-mono|figtree|nordwand-mono|symbols-nerd-font) ;;
         *) case "$folders" in *"|$folder|"*) ;; *) continue ;; esac ;;
       esac
     fi

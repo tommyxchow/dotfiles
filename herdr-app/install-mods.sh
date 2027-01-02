@@ -389,7 +389,7 @@ copy_herdr_fonts() {
   mkdir -p "$HERDR_APP_DIR/fonts"
   # These copies work before Node is installed. Follow UI_FOLDER's naming rule in look.js.
   folders=$(awk -F'"' '
-    /^export const UI_FONT = "/ { font = tolower($2); gsub(/ /, "-", font); print font }
+    /^export const (UI|PIXEL)_FONT = "/ { font = tolower($2); gsub(/ /, "-", font); print font }
     /folder: "/ { sub(/^.*folder: "/, ""); print $1 }
     END { if (!font) exit 1 }
   ' "$MODS_FROM/herdr-app/shared/look.js" "$MODS_FROM/herdr-app/shared/serifs.js") ||

@@ -161,6 +161,7 @@ const NOT_ALONE = {
   petOf: "the hill drawing that Agent rows uses for Went wrong and Needs you",
   rowIcon: "what `agentIcon` draws in the middle of a move, which is there only while you rest on the row",
   loopBits: "what `workOver` lays over an animal in Agent rows, and Home over its own",
+  "pixelBox, pixelTail": "around what an animal on the hills says, whose card in the tooltips has the first",
   failSign: "before the words of what failed, which A push that failed and A list with none have",
 };
 // One that only puts others together: it takes the theme first and gives back one of ours.

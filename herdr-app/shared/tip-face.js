@@ -9,6 +9,7 @@
 //   under          one line or a list of them, muted: the reason, or what a press does. One can be { text, color, mark }, with a `mark` before it that's
 //                  { wide, draw(t) } and as tall as a line, like the five steps
 //   beside         { wide, tall, draw(t) }, a small picture at the left of all the words, like who it's about
+//   pixel          set for one that's among the pixel animals, which is in their letters and frame (pixel-face.js). For a title and what's under it
 //   onlyRead       set for one with nothing in it to select or copy, which then has no button for that
 //   rows           facts to look up, each { label, value }, numbers with their ends on one line, with a `mark`, an element as large as an icon, before the label, a `color`, or an
 //                  `icon` in that color before the value
@@ -29,6 +30,7 @@ import { selectable, copyMark } from "./select.js";
 import { evenLines, textPx } from "./lines.js";
 import { ICON, ROW, TEXT, cardWidth, inkOn, lookOf, nested, raised, tipFill, typeSize, textStyle } from "./look.js";
 import { uiFont } from "./interface-font.js";
+import { pixelBox, pixelType } from "./pixel-face.js";
 import { windowRoom } from "./place.js";
 
 // The room beside and over the words: tight round a few of them, and nearly a card's round more.
@@ -145,17 +147,20 @@ export function faceOf(
     rows = [],
     picture = null,
     beside = null,
+    pixel = false,
     whole = false, // For what was cut short in its place, like a long line to paste, which nothing else shows.
   } = given(draws ? tip : parted(tip));
+  const type = pixel ? pixelType() : { family: uiFont(), size: TEXT, px: (words) => textPx(words, TEXT) };
   const lead = icon ? ICON + MARK_GAP : 0,
     aboutPx = beside ? beside.wide + FACE_X : 0,
     tail = (keys.length ? keysPx(keys) : 0) + ends.reduce((sum, { text }) => sum + MARK_GAP + textPx(text, TEXT), 0);
   // At the edge of a window use the box's full measure, without the slack evenLines allows between words.
   const most = Math.max(Math.min(LINE, view.right - view.left - 2 * (FACE_X + 1)) - aboutPx, picture?.wide ?? 0),
-    measure = most < LINE ? (words) => textPx(words, TEXT) : undefined,
+    measure = most < LINE || pixel ? type.px : undefined,
     short = shortener(aside || whole ? MOST_ASIDE : MOST),
     more = (words) => (typeof adds === "function" ? adds(words) : adds),
-    broken = (words, room) => words.split("\n").flatMap((line) => evenLines(line, TEXT, room - more(line), measure)),
+    broken = (words, room) =>
+      words.split("\n").flatMap((line) => evenLines(line, type.size, room - more(line), measure)),
     heading = title ? short(title) : "",
     heads = title ? broken(heading, most - lead - tail) : [],
     marked = rows.some((row) => row.icon) ? ICON + MARK_GAP : 0, // So the values line up where only some have one.
@@ -183,7 +188,7 @@ export function faceOf(
   const factPx = counted ? (line) => figuresPx(line, TEXT) : (line) => textPx(line, TEXT);
   // A few words, or a name with its keys, are a pill as tall as a button. The rest have room around them.
   const pill = heads.length === 1 && !unders.length && !codes.length && !rows.length && !picture;
-  const px = (lines) => Math.max(0, ...lines.map((line) => textPx(line, TEXT) + more(line)));
+  const px = (lines) => Math.max(0, ...lines.map((line) => type.px(line) + more(line)));
   const wide = Math.max(
     Math.min(least, most),
     lead + px(heads) + tail,
@@ -205,7 +210,7 @@ export function faceOf(
     down = pill ? (ROW - LINE_TALL) / 2 - 1 : FACE_Y;
 
   // With only a title there's nothing for it to stand out from.
-  const strong = !pill && unders.length + codes.length + rows.length > 0;
+  const strong = !pill && !pixel && unders.length + codes.length + rows.length > 0;
   const fill = tipFill(t),
     ink = (color) => inkOn(t, color, fill);
   let part = 0;
@@ -373,13 +378,13 @@ export function faceOf(
       .pl(start)
       .pr(end)
       .py(down)
-      .rounded(corner)
-      .border_1()
-      .border_color(rim)
-      .bg(fill)
-      .map(raised.tip)
-      .font_family(uiFont())
-      .text_size(TEXT)
+      .map((e) =>
+        pixel
+          ? e.relative().children(pixelBox(t))
+          : e.rounded(corner).border_1().border_color(rim).bg(fill).map(raised.tip),
+      )
+      .font_family(type.family)
+      .text_size(type.size)
       .line_height(`${LINE_TALL}px`)
       .text_color(t.foreground)
       .map(textStyle.detail)

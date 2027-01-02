@@ -29,8 +29,8 @@ for folder in $serifs; do
   printf 'font\n' > "$DOTFILES/fonts/$folder/$folder-Regular.ttf"
   printf 'title\n' > "$DOTFILES/fonts/$folder/$folder-Light.ttf"
 done
-mkdir -p "$DOTFILES/fonts/allo-tt"
-printf 'font\n' > "$DOTFILES/fonts/allo-tt/Demo-Regular.ttf"
+mkdir -p "$DOTFILES/fonts/allo-tt" "$DOTFILES/fonts/departure-mono"
+printf 'font\n' | tee "$DOTFILES/fonts/allo-tt/Demo-Regular.ttf" > "$DOTFILES/fonts/departure-mono/Pixels-Regular.ttf"
 printf 'license\n' > "$DOTFILES/fonts/allo-tt/OFL.txt"
 # What an older Herdr's check left in the repo's mod folder, which git ignores.
 printf '// gpui-shell 0.7.0\n' > "$mod/gpui-kit.d.ts"
@@ -138,8 +138,8 @@ done
 printf 'export const SERIFS = [];\n' > "$DOTFILES/herdr-app/shared/serifs.js"
 mkdir -p "$tmp/sans/layouts"
 HERDR_APP_DIR="$tmp/sans" run > "$tmp/sans.log"
-if [ ! -f "$tmp/sans/fonts/Demo-Regular.ttf" ] || [ "$(find "$tmp/sans/fonts" -name '*.ttf' | wc -l)" -ne 1 ]; then
-  echo "FAIL  only the interface font is installed with the last serif removed"
+if [ ! -f "$tmp/sans/fonts/Demo-Regular.ttf" ] || [ "$(find "$tmp/sans/fonts" -name '*.ttf' | wc -l)" -ne 2 ]; then
+  echo "FAIL  only the interface and pixel fonts are installed with the last serif removed"
   failed=1
 fi
 cp "$here/shared/serifs.js" "$DOTFILES/herdr-app/shared/serifs.js"

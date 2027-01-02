@@ -106,7 +106,10 @@ export const WORDS_TALL = "18px";
 // The bundled fallback for Settings and exports. "Allo TT" reads fonts/allo-tt/AlloTT-Regular.ttf, etc.
 export const UI_FONT = "Allo TT";
 export const MEASURE_EM = 100; // Offscreen type, so each pixel measures one hundredth of an em.
-export const UI_FOLDER = UI_FONT.toLowerCase().replaceAll(" ", "-");
+const folderOf = (font) => font.toLowerCase().replaceAll(" ", "-");
+export const UI_FOLDER = folderOf(UI_FONT);
+export const PIXEL_FONT = "Departure Mono"; // For what the animals on the hills say (pixel-face.js).
+export const PIXEL_FOLDER = folderOf(PIXEL_FONT);
 export const THEME = { light: "tidy-light", dark: "tidy-dark" };
 // An annotation sits over either theme, deliberately distinct from anything in the panel.
 export const annotation = "#a259ff";

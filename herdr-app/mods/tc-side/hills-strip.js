@@ -7,15 +7,15 @@
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
-import { div, image, svg } from "gpui-kit";
+import { div, image } from "gpui-kit";
 import { window } from "herdr";
 import { dayOf } from "./shared/activity.js";
 import { ROUND } from "./shared/folded.js";
 import { isInBox, isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
 import { within } from "./shared/hover-card.js";
-import { textPx } from "./shared/lines.js";
-import { ICON, ROW, isDark, lookOf, raised, tipFill, typeSize } from "./shared/look.js";
+import { ICON, ROW, isDark } from "./shared/look.js";
+import { PIXEL, PIXEL_TAIL, pixelBox, pixelTail, pixelType } from "./shared/pixel-face.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
 import { asleep, poseOf, reporterOf } from "./shared/figure.js";
@@ -69,12 +69,9 @@ const FOLD = { top: 8, right: 17, size: 24 }; // Where its button is.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
 /** @type {Transition} */
 const COMES = { duration: 480, easing: "ease-out" };
-const SAYS_TEXT = typeSize.small,
-  SAYS_PAD = 8,
+const SAYS_PAD = 8,
   SAYS_HIGH = 22,
-  TAIL_HIGH = 6,
-  TAIL_WIDE = 12,
-  POINTS = 14, // How far in from its end it can point down, clear of its round corner.
+  POINTS = 10, // How far in from its end it can point down, clear of its corner.
   HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there.
   SHADOW = 5, // How long one's shadow is with the sun as high as it is, in px.
   BESIDE = 5 * CELL, // How far to the right its pond is of one that only stands at it.
@@ -375,6 +372,7 @@ export function cardOf(t, pet, frame = null) {
       ask && { text: ask, color: stateColor(t, state) },
     ],
     onlyRead: true,
+    pixel: true,
     beside: isDrawn(animal)
       ? {
           wide,
@@ -1364,8 +1362,8 @@ export class HillsStrip {
   // How high over the bottom one says something: over its head.
   sayAt(pet, wide) {
     const { up, size, isUp } = this.spot(pet, wide);
-    if (isUp) return up - SAYS_HIGH - TAIL_HIGH - 2 * CELL; // Under one in the air, since the list is over it.
-    return Math.min(up + headOf(pet, size) + TAIL_HIGH + CELL, placeOf(this.form) - SAYS_HIGH - 2);
+    if (isUp) return up - SAYS_HIGH - PIXEL_TAIL - 2 * CELL; // Under one in the air, since the list is over it.
+    return Math.min(up + headOf(pet, size) + PIXEL_TAIL + CELL, placeOf(this.form) - SAYS_HIGH - 2);
   }
   // Whether something is said, by one that still stands there.
   isSaid() {
@@ -1375,31 +1373,22 @@ export class HillsStrip {
   saysAt(wide) {
     const { who, says } = this.bubble,
       pet = who ? this.pets.find(({ address }) => address === who) : null,
-      px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((textPx(says, SAYS_TEXT) + 2 * SAYS_PAD + 2) / CELL)),
+      px = Math.min(wide - 2 * EDGE, CELL * Math.ceil((pixelType().px(says) + 2 * (SAYS_PAD + PIXEL)) / CELL)),
       spot = pet ? this.spot(pet, wide) : null,
       left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.round((spot?.x ?? wide / 2) - px / 2))),
       bottom = pet ? this.sayAt(pet, wide) : placeOf(this.form) - SAYS_HIGH;
     return { pet, px, spot, left, bottom };
   }
-  // A small bubble with the face every tooltip has, and a tail to whoever says it. A rest on it turns it into that one's card, in its place.
+  // A small bubble in the animals' own squares (pixel-face.js), with a tail to whoever says it. A rest on it turns it into that one's card, in its place.
   says(t, wide, answer) {
     const { says, up } = this.bubble,
       { pet, px, spot, left, bottom } = this.saysAt(wide),
       isUp = Boolean(spot?.isUp),
-      { corner, rim } = lookOf(t),
+      { family, size } = pixelType(),
       card = t.motion?.tips?.on ?? "", // Of whoever's it is, one there has the bubble give way, so they never lie over each other.
       isCard = Boolean(pet) && card === "hills-says",
       goes = (cx) => answer(pet, cx),
-      tail = pet ? Math.max(POINTS, Math.min(px - POINTS, spot.x - left)) - TAIL_WIDE / 2 - 1 : 0,
-      // The edge's color, and over it the fill, a pixel nearer, so the edge goes on round the tail.
-      tip = (color, by) =>
-        svg(`mods/tc-side/hills-tail-${isUp ? "up" : "down"}.svg`)
-          .absolute()
-          .left(tail)
-          .map((el) => (isUp ? el.top(-TAIL_HIGH - by) : el.bottom(-TAIL_HIGH - by)))
-          .w(TAIL_WIDE)
-          .h(TAIL_HIGH)
-          .text_color(color);
+      tail = pet ? Math.max(POINTS, Math.min(px - POINTS, spot.x - left)) : 0;
     this.bubble.isCard = isCard;
     return (
       div()
@@ -1430,24 +1419,21 @@ export class HillsStrip {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(corner)
-            .border_1()
-            .border_color(rim)
-            .bg(tipFill(t))
-            .map(raised.tip)
+            .children(pixelBox(t))
             .when(Boolean(pet), (el) =>
               el.cursor_pointer().on_click((_e, cx) => {
                 cx.stop_propagation();
                 goes(cx);
               }),
             )
-            .children(pet ? [tip(rim, 1), tip(tipFill(t), 0)] : [])
+            .children(pet ? pixelTail(t, tail, isUp) : [])
             .child(
               div()
                 .relative()
-                .max_w(px - 2 * SAYS_PAD)
+                .max_w(px - 2 * (SAYS_PAD + PIXEL))
                 .truncate()
-                .text_size(SAYS_TEXT)
+                .font_family(family)
+                .text_size(size)
                 .text_color(t.foreground)
                 .child(says),
             ),
