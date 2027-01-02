@@ -72,7 +72,6 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { toolPng } from "../plugins/tc/skills/uat/picture.mjs";
 import { changedFiles, changedPanels, drawnWith, layoutVersion, panels } from "./changed-panels.mjs";
 import { NotThere, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { jumpsIn, record, saysOf } from "./jumps.mjs";
@@ -339,7 +338,7 @@ async function saveShot({ file, part }, getFrame, home, ask) {
         : [left, 0, frame.width - left, Math.floor((tabs * frame.height) / height)];
     png = encodePng(cut(frame, part));
   } else if (part) png = encodePng(cut(decodePng(png), part));
-  savePng(file, toolPng(png, "win.mjs"));
+  savePng(file, png);
 }
 
 function photoScale(photo, panel, settings) {
