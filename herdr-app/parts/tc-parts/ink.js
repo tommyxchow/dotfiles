@@ -32,10 +32,12 @@ export function inkOf(page, view, draw) {
   if (ink.photo === null) return draw();
   const { first, leaves, boxes } = ink;
   let own = ink.views.get(view);
-  // Herdr stops a draw that takes too long there and then, so this one may have got to fewer than it has, and starts on numbers that are free.
-  if (!own || own.isCut) ink.views.set(view, (own = { page, first: ink.next, isLate: Boolean(own && ink.photo) }));
+  // A cut in the first photo can leave too few numbers. Later, a retry before the shot can reuse the first photo's
+  // numbers if it draws the same things in the same order. Check that outside the draw, in cutOff.
+  if (own?.isCut && ink.photo > 0 && own.original && own.photo === ink.photo) own.retried = true;
+  else if (!own || own.isCut) ink.views.set(view, (own = { page, first: ink.next, isLate: Boolean(own && ink.photo) }));
   ink.next = Math.max(ink.next, own.first + SPARE); // Also for one that has nothing yet.
-  Object.assign(own, { leaves: [], isCut: true });
+  Object.assign(own, { leaves: [], isCut: true, photo: ink.photo });
   Object.assign(ink, { first: own.first, leaves: own.leaves, boxes: null });
   try {
     return draw();
@@ -45,9 +47,19 @@ export function inkOf(page, view, draw) {
   }
 }
 // The pages with a view that isn't whole in every photo, whose numbers say nothing.
-export const cutOff = () => [
-  ...new Set([...ink.views.values()].filter(({ isCut, isLate }) => isCut || isLate).map(({ page }) => page)),
-];
+export function cutOff() {
+  const cut = new Set();
+  for (const own of ink.views.values()) {
+    const { leaves, original } = own;
+    if (ink.photo === 0 && !own.isCut) own.original = leaves.map(({ kind, says }) => ({ kind, says }));
+    else if (original && !own.isCut)
+      own.changed ||=
+        leaves.length !== original.length ||
+        leaves.some(({ kind, says }, i) => kind !== original[i].kind || says !== original[i].says);
+    if (own.isCut || own.isLate || (own.retried && own.changed)) cut.add(own.page);
+  }
+  return [...cut];
+}
 
 // Herdr keeps a fade by the name of what fades, so two examples of one part each have names of their own.
 const own = (name) => `${ink.at ?? ""}${name} ${STAMP}`;

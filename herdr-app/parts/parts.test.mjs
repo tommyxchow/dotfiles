@@ -1103,6 +1103,35 @@ test("what a page's own views draw has numbers of its own, kept over all five ph
   }
 });
 
+test("a redraw in the same photo keeps the first photo's numbers only for the same things in order", async () => {
+  const { cutOff, drawsSvg, ink: asked, inkOf } = await loadMod("../parts/tc-parts/ink.js"),
+    was = { ...asked },
+    draw = (view, names) => inkOf("page", view, () => names.forEach((name) => drawsSvg(`mods/tc-docs/${name}.svg`)));
+  try {
+    const original = ["check", "copy"];
+    for (const names of [original, original.toReversed(), ["check"], [...original, "x"]]) {
+      Object.assign(asked, { photo: 0, views: new Map(), next: 40, color() {} });
+      draw("row", original);
+      draw("next", ["plus"]);
+      assert.deepEqual(cutOff(), []);
+      asked.photo = 1;
+      draw("row", ["check"]);
+      asked.views.get("row").isCut = true; // Herdr stopped after the first icon, before the shot.
+      assert.deepEqual(cutOff(), ["page"]);
+      draw("row", names);
+      if (names === original) {
+        assert.deepEqual(cutOff(), []);
+        assert.equal(asked.views.get("row").first, 40);
+        asked.photo = 2;
+        draw("row", original.toReversed());
+        assert.deepEqual(cutOff(), ["page"], "a later photo still has to match");
+      } else assert.deepEqual(cutOff(), ["page"], "the five photos couldn't be read together");
+    }
+  } finally {
+    Object.assign(asked, was);
+  }
+});
+
 test("the hills' turning drawings take no number, and two things on one number are named", async () => {
   const { drawsIcon, drawsSvg, ink: asked } = await loadMod("../parts/tc-parts/ink.js"),
     was = { ...asked };
