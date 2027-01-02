@@ -246,7 +246,9 @@ async function beforeUpdate(app, was, its) {
     const mb = reading(app, next, clock());
     if (Number.isFinite(mb)) {
       const peak = mb + updateMB(app, its.staged, next);
-      return peak < PRESSURE || (mb <= 120 && peak < URGENT) ? null : LATER;
+      // A fresh window can already hold 121 MB. Two four-panel updates added 35.24 and 41.99 MB
+      // against estimates of 36 and 43. The larger peaked at 166.94 MB from a 125 MB start.
+      return peak < PRESSURE || (mb <= 125 && peak < URGENT) ? null : LATER;
     }
     await rest(3000);
   }

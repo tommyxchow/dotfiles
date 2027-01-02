@@ -44,10 +44,10 @@ function herdr(
   };
 }
 
-function update(t, keptMB, options = {}) {
+function update(t, keptMB, { names = ["tc-side", "tc-search"], ...options } = {}) {
   const one = herdr(t, { loads: 8, ...options });
   const staged = join(one.app, ".install.test");
-  for (const name of ["tc-side", "tc-search"]) {
+  for (const name of names) {
     const made = join(staged, ".one", name, ".pieces");
     mkdirSync(made, { recursive: true });
     mkdirSync(join(staged, name));
@@ -131,7 +131,10 @@ test("a replacement still too full to take the update gets no second request or 
 });
 
 test("an old sidebar's minute reading guards its own upgrade and the installer waits for the next engine's reading", async (t) => {
-  const one = update(t, 156);
+  const names = ["tc-docs", "tc-side", "tc-changes", "tc-files"];
+  const one = update(t, 149, { names });
+  // No panel names in the old report. The four largest changes together project another 47 MB.
+  for (const name of names) writeFileSync(join(one.staged, ".one", name, ".pieces/new.js"), Buffer.alloc(1_650_000));
   const draws = join(one.app, "herdr-draws.jsonl");
   const minute = (engineSeconds, keptMB) =>
     writeFileSync(
@@ -153,7 +156,7 @@ test("an old sidebar's minute reading guards its own upgrade and the installer w
       }),
     );
   old("old", one.at.now - 120_000);
-  minute(120, 156);
+  minute(120, 149);
   let started;
   assert.equal(
     await one.room({
@@ -162,7 +165,7 @@ test("an old sidebar's minute reading guards its own upgrade and the installer w
         one.at.now += ms;
         if (one.asking()) started ??= one.at.now;
         old("new", started);
-        if (one.at.now - started >= 60_000) minute((one.at.now - started) / 1000, 113);
+        if (one.at.now - started >= 60_000) minute((one.at.now - started) / 1000, 121);
       },
     }),
     null,
@@ -212,12 +215,15 @@ test("no current clearing means no permission to read ahead or to restart", asyn
 });
 
 test("only a confirmed fresh engine with room below urgency can take a large update above 150 MB", async (t) => {
-  for (const [mb, allowed] of [
-    [120, true],
-    [121, false],
+  for (const [mb, sourceMB, allowed] of [
+    [120, 6, true],
+    [125, 7.5, true], // 168 MB projected
+    [126, 7.5, false],
+    [124, 8, true], // 170 MB projected
+    [125, 8, false], // 171 MB projected
   ]) {
     const one = update(t, 156);
-    writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(6 << 20));
+    writeFileSync(join(one.staged, ".one/tc-side/.pieces/new.js"), Buffer.alloc(sourceMB * (1 << 20)));
     const why = await one.room({
       staged: one.staged,
       rest: async (ms) => {
@@ -225,7 +231,7 @@ test("only a confirmed fresh engine with room below urgency can take a large upd
         if (one.asking()) one.state("new", mb);
       },
     });
-    assert.equal(why === null, allowed);
+    assert.equal(why === null, allowed, `${mb} MB kept and ${sourceMB} MB of new code`);
   }
 });
 
