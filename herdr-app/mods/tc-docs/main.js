@@ -79,6 +79,7 @@ import {
 } from "herdr";
 import {
   groupDocs,
+  unreadCount,
   byTask,
   taskName,
   byDay,
@@ -134,7 +135,8 @@ import {
   linesAbove,
   readVisitor,
   state,
-  grouped,
+  unread,
+  watchUnread,
   reads,
   firstRun,
   setDone,
@@ -1913,8 +1915,7 @@ export default class Docs extends View {
     if (this.docs || !docs) return;
     this.docs = asNow(docs);
     this.error = null;
-    grouped(docs); // Both go through every doc, the first time by its words, which is too long for a draw.
-    reads(docs);
+    reads(docs); // The first look goes through every doc's words, which is too long for a draw.
     if (!this.inSidebar && !this.onlyPicture) {
       this.tidyOpen(cx);
       this.listIn(cx);
@@ -6336,13 +6337,15 @@ export default class Docs extends View {
   // ---- the part in the sidebar
 
   sidebarPart(t, cx) {
-    // The ones that need you are in the sidebar's Inbox section, with a count of their own.
-    this.unread = (this.docs && grouped(this.docs).updated.length) || 0;
-    // After the draw, since both draw again. macOS's own buttons come and go with full screen, which changes no size here.
+    // The buttons have 50ms to draw. Count once afterwards, even when several draws came before the timer.
+    watchUnread();
     this.saying ??= cx.timer.after(0, () => {
       this.saying = null;
-      fitPages();
-      sayUnread(this.unread);
+      fitPages(); // macOS's own buttons come and go with full screen, which changes no size here.
+      oneRead(() => {
+        this.goesAlong();
+        sayUnread(this.docs ? unread(this.docs) : 0);
+      }, TIMER);
     });
     this.motion.tipsWithin = this.width;
     return div()
@@ -8820,7 +8823,7 @@ export default class Docs extends View {
               stopped: one.is === "stopped",
               on: one.doc === doc,
             })),
-            unread: (this.docs ?? []).filter((one) => !needsYou(one, s) && statusOf(one, s) !== "read").length,
+            unread: unreadCount(this.docs ?? [], s),
             next: next && {
               title: (next.doc ?? next.ask).title,
               back: next.back,
@@ -13538,8 +13541,8 @@ export default class Docs extends View {
     this.sized.drawn = [];
     const el = this.whole(() => motion.drawing(cx, () => this.draw(cx, motion)));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
-    const { key } = this.doc() ?? {};
     if (this.standsNow) {
+      const { key } = this.doc() ?? {};
       this.stood.set(key, this.standsNow);
       this.laid.delete(key);
       this.standsNow = null;
@@ -13572,6 +13575,7 @@ export default class Docs extends View {
   }
   // Which page is open, and of a doc how much there is and how far the draw came, but not which doc: its name can be about anything.
   showsNow(drawn = this.sized.drawn) {
+    if (this.inSidebar) return `sidebar page buttons, ${this.docs?.length ?? 0} docs`;
     const at = this.here(),
       doc = this.doc();
     if (!doc)

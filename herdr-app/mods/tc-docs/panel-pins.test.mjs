@@ -875,6 +875,39 @@ test("a doc that asks opens no tab, and is one of those that need you", async ()
   );
   assert.equal(unreadIn(w), 0, "nor is it one to read");
 });
+test("drawing the sidebar buttons visits none of the 625 docs, even when the unread count changes", async () => {
+  const w = await row(DOCS),
+    asks = w.docs.docs.find((d) => d.key === key("asks.md")),
+    report = w.docs.docs.find((d) => d.key === key("report.md"));
+  let visits = 0;
+  w.docs.docs = Array.from({ length: 625 }, (_, i) => ({
+    ...(i % 2 ? asks : report),
+    get key() {
+      visits++;
+      return `plan-${i}`;
+    },
+  }));
+  const mark = (seen) => {
+    host.state.shared["tc.docs"] = { ...host.state.shared["tc.docs"], since: Date.now() + 1, seen };
+  };
+  mark({ "plan-0": null, "plan-1": null });
+  host.state.shared["tc.docs.moved"] = {};
+  w.draw();
+  assert.equal(visits, 0, "no scan in the draw");
+  for (const key of ["tc.docs", "tc.docs.moved", "tc.docs.threads", "tc.docs.comments"])
+    assert.ok(w.docs.motion.used.has(key), `a change to ${key} still wakes the buttons`);
+  mark({ "plan-0": null, "plan-1": null, "plan-624": null });
+  assert.equal(unreadIn(w), 2, "use the latest count after the draw, leaving questions to the Inbox");
+  visits = 0;
+  assert.equal(unreadIn(w), 2);
+  assert.equal(visits, 0, "unchanged buttons need no recount");
+  host.state.shared["tc.docs.comments"] = { "plan-2": { list: [{ id: "note", text: "Here" }] } };
+  host.state.shared["tc.docs.threads"] = { note: { replies: [{ text: "Fixed" }], seen: 0 } };
+  assert.equal(unreadIn(w), 3, "a new reply also changes the count");
+  host.state.shared["tc.docs.threads"] = {};
+  assert.equal(unreadIn(w), 2);
+  assert.match(w.docs.showsNow(), /sidebar.*625/);
+});
 test("a doc sent with nothing to answer opens no tab and is unread until it's read, whatever its verdict says", async () => {
   const files = {
     "done.md": "# All done\n\nVerdict: good, nothing for you\n\nText.\n",

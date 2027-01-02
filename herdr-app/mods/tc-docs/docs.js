@@ -630,10 +630,10 @@ export function isFinished(doc) {
 // One marked read from the list and never opened is new again when it's saved, not changed.
 // A worker's report counts as read until it's opened, since HQ already passed on what it says, and one
 // that only repeats a doc or a finished doc always does, unless it's marked unread by hand.
-export function statusOf(doc, state) {
+export function statusOf(doc, state, replies = null) {
   if (isToday(doc)) return "read"; // Its button has its own dot, separate from Unread.
   const seen = state.seen[doc.key];
-  if (seen === null || newReplies()[doc.key]) return "unread"; // A reply under a comment is news in a doc you've read too.
+  if (seen === null || (replies ?? newReplies())[doc.key]) return "unread"; // A reply under a comment is news in a doc you've read too.
   // Its session sent it as finished, so it's news until it's read, whatever its verdict says.
   if (state.sent?.[doc.key]) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   if (isFinished(doc) || doc.repeats) return "read";
@@ -660,6 +660,14 @@ export const looksOf = (doc, state) => {
 };
 
 export const needsYou = (doc, state) => doc.verdict?.kind === "needs" && state.done[doc.key] !== doc.verdict.text;
+
+// The sidebar button and the page bar need one number, without sorting the list or finding when each question was asked.
+export function unreadCount(docs, state) {
+  const replies = newReplies();
+  let count = 0;
+  for (const doc of docs) if (!needsYou(doc, state) && statusOf(doc, state, replies) !== "read") count++;
+  return count;
+}
 
 // Those that need you, the last to ask first.
 export const lastAsked = (docs) =>

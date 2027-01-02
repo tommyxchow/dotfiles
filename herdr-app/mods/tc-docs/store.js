@@ -16,7 +16,7 @@ import {
   changedPieces,
   needsYou,
   isReport,
-  groupDocs,
+  unreadCount,
   findRepeats,
   lastAsked,
   verdictIn,
@@ -36,11 +36,12 @@ import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, MOVED, answersTo, askedAt, keepAnswers, keyNow } from "./shared/doc-answers.js";
 import { isFromBefore, isUnsent } from "./shared/sent-back.js";
 import { freeSecondOf } from "./shared/two-versions.js";
-import { allComments, commitComments, commentsOn, newReplies } from "./shared/doc-comments.js";
+import { COMMENTS, allComments, commitComments, commentsOn, newReplies } from "./shared/doc-comments.js";
+import { THREADS } from "./shared/doc-threads.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
 import { DOC_LIST, DOC_WORDS, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
-import { oneRead, read as readShared, write } from "./shared/one-read.js";
+import { oneRead, read as readShared, usesNote, write } from "./shared/one-read.js";
 import { tell, tellOrWrite, tellSame, told, toldKept, withoutTime } from "./shared/tell.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/doc-paths.js";
@@ -831,11 +832,11 @@ function keptWhile(make) {
 }
 const readsNow = keptWhile((docs, s) => readsIn(docs, s, isRewritten));
 export const reads = (docs = held.latest ?? []) => readsNow(docs);
-// Not those that need you, since which of them asked last changes with the answers.
-export const grouped = keptWhile((docs, s) => {
-  const { updated, rest } = groupDocs(docs, s);
-  return { updated, rest };
-});
+// The button hears changes during the draw, but only reads the docs once the draw has finished.
+export function watchUnread() {
+  for (const key of [STATE, MOVED, THREADS, COMMENTS]) usesNote(key);
+}
+export const unread = keptWhile(unreadCount);
 function publishReads() {
   if (!held.latest) return; // A page can have a doc up before the list is read, and the Inbox would lose its row till then.
   const list = reads()
