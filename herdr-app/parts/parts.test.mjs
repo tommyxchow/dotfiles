@@ -18,6 +18,7 @@ import {
   onPictures,
   overlaps,
   read as ink,
+  sharing,
   signs,
   twoLooks,
   uneven,
@@ -617,6 +618,29 @@ test("words over other words are found, and words side by side aren't", () => {
   ]);
 });
 
+test("a small digit with a row too faint to see is one line as tall as it is, and two lines stay two", () => {
+  const digit = leaf(
+      0,
+      "words",
+      "2",
+      [
+        [4, 2, 5, 3],
+        [4, 6, 5, 4],
+      ],
+      { size: 10.5 },
+    ),
+    two = leaf(1, "words", "Two lines", [
+      [20, 2, 20, 10],
+      [20, 20, 20, 10],
+    ]);
+  ink(lit(50, 40, [digit, two]), [digit, two]);
+  assert.deepEqual(
+    digit.lines.map(({ top, bottom }) => [top, bottom]),
+    [[2, 9]],
+  );
+  assert.equal(two.lines.length, 2);
+});
+
 test("what an open window keeps is told apart file by file, or it would never be used again", () => {
   const places = still().map(([, to]) => to);
   assert.ok(places.length > 50);
@@ -1077,6 +1101,34 @@ test("what a page's own views draw has numbers of its own, kept over all five ph
   } finally {
     Object.assign(asked, was);
   }
+});
+
+test("the hills' turning drawings take no number, and two things on one number are named", async () => {
+  const { drawsIcon, drawsSvg, ink: asked } = await loadMod("../parts/tc-parts/ink.js"),
+    was = { ...asked };
+  try {
+    for (const photo of [null, 0]) {
+      const lit = [];
+      Object.assign(asked, { photo, first: 0, leaves: [], boxes: null, color: (color) => lit.push(color) });
+      drawsSvg("mods/tc-side/turns-cars-3-tail.svg");
+      drawsIcon("mods/tc-side/turns-cars-3-head.svg");
+      drawsSvg("mods/tc-docs/check.svg");
+      assert.deepEqual(
+        asked.leaves.map(({ says }) => says),
+        ["mods/tc-docs/check.svg"],
+      );
+      if (photo === 0) assert.deepEqual(lit.slice(0, 2), ["#00000000", "#00000000"], "nor are they in the photos");
+    }
+  } finally {
+    Object.assign(asked, was);
+  }
+  const leaves = [
+    { n: 4, part: "sidebar: Lists", says: "Decided" },
+    { n: 5, part: "sidebar: Lists", says: "Reads" },
+    { n: 4 + CODES.length, part: "sidebar: Foot", says: "CPU" },
+  ];
+  assert.deepEqual(sharing(leaves), ["sidebar: Lists", "sidebar: Foot"]);
+  assert.deepEqual(sharing(leaves.slice(0, 2)), []);
 });
 
 test("a view that has nothing at first has numbers of its own all the same", async () => {

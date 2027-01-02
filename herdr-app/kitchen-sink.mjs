@@ -47,6 +47,7 @@ import {
   offLine,
   onPictures,
   overlaps,
+  sharing,
   signs,
   twoLooks,
   uneven,
@@ -454,6 +455,12 @@ async function drawn(asked, { keep, check = false, forPage = false, dark = false
           if (cut.size && !isLast) continue;
           lit.leaves = lit.leaves.filter(({ part }) => !cut.has(part));
           errors.push(...[...cut].map((id) => ({ id, error: "it was cut off, so nothing in it was measured" })));
+          errors.push(
+            ...sharing(lit.leaves).map((id) => ({
+              id,
+              error: "the check ran out of numbers, so some of its words weren't seen",
+            })),
+          );
           inks.push(reader.read(lit));
           wants.push(...said.filter(({ part }) => !cut.has(part)));
           break;

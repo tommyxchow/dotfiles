@@ -180,6 +180,11 @@ export const cornerSays = ({ inner, outer, gap, has, fits }) =>
 // beside a page's 13). A button or a bar goes by its height, so none is looked at.
 const LARGE = { wide: 100, tall: 40 },
   BESIDE = 16; // How far apart two of them stand at most.
+// A picture in a doc has the smaller corner that every picture in Docs has, since a rounder one cuts off more of what it shows. A comment is a box, and
+// has every box's. They're meant to differ where one stands right under the other.
+const isPicture = ({ says }) => /^frame-/.test(says),
+  isComment = ({ says }) => /^comment/.test(says);
+const areMeant = (a, b) => (isPicture(a) && isComment(b)) || (isComment(a) && isPicture(b));
 export function unlike(shapes) {
   const large = shapes.filter(
       ({ box, tall, cut }) =>
@@ -203,6 +208,7 @@ export function unlike(shapes) {
   ];
   const pairs = large.flatMap((a) =>
     large.flatMap((b) => {
+      if (areMeant(a, b)) return [];
       const met = EDGES.find(([edge, end, start, mine, theirs]) => {
         const gap = b.box[start] - a.box[end];
         return (

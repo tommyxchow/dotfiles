@@ -685,8 +685,9 @@ export const waitingColumns = (t, { room, tall, slots }) =>
       t.selected,
     ),
   );
-// One with nothing in it keeps its height and says why in a line, so what's under it doesn't move once it has something.
-export const emptyChart = (t, { room, tall, words }) =>
-  plot(t, "chart-empty", room, tall).child(
+// One with nothing in it keeps its height and says why in a line, so what's under it doesn't move once it has something. Without `floor` it's a list of
+// bars, which has no line at its foot then either.
+export const emptyChart = (t, { room, tall, words, floor = true }) =>
+  plot(t, "chart-empty", room, tall, floor).child(
     h_flex().absolute().inset_0().items_center().justify_center().text_size(TEXT).text_color(t.dim).child(words),
   );

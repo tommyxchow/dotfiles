@@ -251,6 +251,10 @@ test("one with nothing in it is as tall as one with something, and says why", as
   const none = emptyChart(t, { room: 400, tall: 120, words: "Nothing shipped this week." });
   assert.equal(style(none, "h"), 120);
   assert.match(text(none), /Nothing shipped this week\./);
+  const lines = (el) => findAll(el, (n) => style(n, "h") === 1).length;
+  assert.equal(lines(none), 1);
+  const list = emptyChart(t, { room: 400, tall: 120, words: "Not counted yet", floor: false });
+  assert.deepEqual([lines(list), style(list, "h")], [0, 120], "a list of bars has no line at its foot");
   assert.equal(style(waitingColumns(t, { room: 400, tall: 120, slots }), "h"), 120);
 });
 

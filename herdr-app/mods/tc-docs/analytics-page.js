@@ -628,7 +628,7 @@ export class AnalyticsPage {
                   parts: [{ value: one.share, color: hue(t, "usage", 1) }],
                 })),
               })
-            : emptyChart(t, { room, tall: KINDS * TALL, words: "Not counted yet" }),
+            : emptyChart(t, { room, tall: KINDS * TALL, words: "Not counted yet", floor: false }),
         )
         .children(
           next
@@ -1075,6 +1075,7 @@ export class AnalyticsPage {
             room,
             tall: 60,
             words: span.steps ? "Under a minute each" : "It takes three with every time known",
+            floor: false,
           }),
     );
   }
