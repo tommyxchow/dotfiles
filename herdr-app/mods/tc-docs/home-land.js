@@ -238,18 +238,21 @@ function groundsOf(first, tall, from = -Infinity) {
   return all;
 }
 // The hills `room` px wide, as strips beside one another, the first and last ones with less of the picture in them.
+// Each begins a pixel under the picture's top edge, where nothing is drawn: a Mac, which draws it at twice the size, can blend a row of the picture beside it in the
+// graphics card's memory into that edge, and a hairline lay across the light sky (2027-01-02).
 function hillsIn(lights, room, top, high) {
-  const count = SIDES / STRIP,
+  const from = Math.max(0, top + 1),
+    count = SIDES / STRIP,
     strip = (left, w, part) =>
       div()
         .absolute()
         .left(left)
-        .top(0)
+        .top(from)
         .w(w)
-        .h(high)
+        .h(high - from)
         .overflow_hidden()
         .opacity(part)
-        .children(drawnIn(lights, room - left, "hills", top, CELL * VIEW.up)),
+        .children(drawnIn(lights, room - left, "hills", top - from, CELL * VIEW.up)),
     parts = Array.from({ length: count }, (_, i) => {
       const part = (i + 0.5) / count;
       return part * part * (3 - 2 * part);
