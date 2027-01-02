@@ -92,6 +92,10 @@ case "$*" in *Get-Counter*)
   if [ -f "$FAKE/partial" ]; then cat "$FAKE/partial"; exit; fi
   read -r load <"$FAKE/load"; echo "$load${load:+ 32000 $(cat "$FAKE/reservable")}" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
 EOF
+fake renice <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FAKE/priority"
+EOF
 fake top <<'EOF'
 #!/bin/bash
 read -r busy _ <"$FAKE/load"
@@ -112,7 +116,7 @@ EOF
 export NOW=$(date +%s)
 date() { if [ "$1" = +%s ]; then echo "$NOW"; else command date "$@"; fi; }
 export -f date
-for name in hc claude gh top; do
+for name in hc claude gh top renice; do
   [ "$(command -v "$name")" = "$tmp/bin/$name" ] || { echo "FAIL  the fake $name isn't the one found, so nothing ran"; exit 1; }
 done
 

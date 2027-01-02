@@ -84,6 +84,7 @@ case "$ran" in *"your own scratchpad"*|*"under 20,000 characters"*|*"memory note
 [ "$(printf '%s\n' "$ran" | grep '^--' | tail -1)" = --effort ] || fail "a flag with one value comes right before the brief"
 case "$(uname -s)" in
   MINGW* | MSYS*) grep -q "4242.*BelowNormal" "$tmp/priority" 2>/dev/null || fail "on Windows its priority is lowered" ;;
+  *) grep -qx -- "-n 5 -p 4242" "$tmp/priority" 2>/dev/null || fail "on a Mac and Linux its priority is lowered" ;;
 esac
 
 # Its doc is there from the start, and one its subject has already is carried on.

@@ -659,12 +659,13 @@ if [ -n "$opencode" ]; then
   exit 0
 fi
 
-# So a build or a test it runs gives way to the window Tommy is using.
+# So a build or a test it runs gives way to the window Tommy is using. On a full PC that halved the slowest step of dragging it (2027-01-02).
+pid=$(hc get "$address" --json 2>/dev/null </dev/null | jq -r '.pid // empty' | tr -d '\r')
 if [ -n "$windows" ]; then
-  pid=$(hc get "$address" --json 2>/dev/null </dev/null | jq -r '.pid // empty' | tr -d '\r')
-  powershell.exe -NoProfile -NonInteractive -Command "(Get-Process -Id $pid -ErrorAction Stop).PriorityClass = 'BelowNormal'" </dev/null >/dev/null 2>&1 ||
-    echo "start-worker: $address runs, but its priority couldn't be lowered" >&2
-fi
+  powershell.exe -NoProfile -NonInteractive -Command "(Get-Process -Id $pid -ErrorAction Stop).PriorityClass = 'BelowNormal'" </dev/null >/dev/null 2>&1
+else
+  renice -n 5 -p "$pid" </dev/null >/dev/null 2>&1
+fi || echo "start-worker: $address runs, but its priority couldn't be lowered" >&2
 # A repo's own servers wait for a yes in each new worktree, since the yes is kept
 # in the checkout it was given in.
 asks=$(cat "$folder/.claude/settings.json" "$folder/.claude/settings.local.json" "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" 2>/dev/null |
