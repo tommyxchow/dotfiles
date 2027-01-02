@@ -1,11 +1,12 @@
-// "Which projects used the most?" by lane (shared/lanes.js), on Analytics once it's in more than one: a bar for this week, last week's thin and faint under
+// "Which projects used the most?" by lane (shared/lanes.js), on Analytics once it's in more than one: a bar for these days, the ones before them thin and faint under
 // it on the same scale, and what each lane and each of its projects used and shipped beside them. bin/analytics.mjs has the numbers of each
 // project, and what's in which lane is known here. HQ works for all of them, so its own is a part by itself.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { percent, periodOf, usd } from "./analytics-says.js";
+import { daysBefore, lastDays, percent, usd } from "./analytics-says.js";
 import { SMALL, hue } from "./shared/charts.js";
+import { capital } from "./shared/decision.js";
 import { figures } from "./shared/figures.js";
 import { thousands } from "./shared/format.js";
 import { EVERYDAY } from "./shared/lanes.js";
@@ -62,7 +63,7 @@ export function effortIn({ effort = null }) {
 }
 export function effortSays({ all, lanes }, span) {
   const top = lanes.reduce((most, one) => (one.share > most.share ? one : most)),
-    then = `last ${periodOf(span)}`,
+    then = `in the ${daysBefore(span)}`,
     than =
       top.was === null
         ? ""
@@ -99,8 +100,7 @@ export function namesOver(widths, px, wide) {
 
 // `chart` and `list` are how much room the two have, one over the other when `stacked`, and `low` how tall it is at least.
 export function effortDrawn(t, { lanes, isCompared }, span, { room, chart, list, apart, stacked, low }) {
-  const period = periodOf(span),
-    says = [`This ${period}`, `Last ${period}`],
+  const says = [lastDays(span), daysBefore(span)].map(capital),
     when = Math.max(...says.map((one) => textPx(one, TEXT))) + distance.blocks,
     wide = (stacked ? room : chart) - when,
     color = (k) => hue(t, "usage", k);

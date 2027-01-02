@@ -1,4 +1,4 @@
-// The Analytics page: how the setup did this week or this month, as six questions, each with its answer in a line and its chart under it.
+// The Analytics page: how the setup did in the last seven days or the last 30, as six questions, each with its answer in a line and its chart under it.
 //
 // bin/analytics.mjs works all of it out, in a program of its own (`token-spend analytics`), and leaves a finished file for the week and one for
 // the month. So the page opens with what's there already and reads nothing large itself. The program runs again once a minute while the page is in
@@ -26,7 +26,7 @@ import {
   namesUnder,
   normalSays,
   percent,
-  periodOf,
+  lastDays,
   readSays,
   slowSays,
   stepsIn,
@@ -88,6 +88,7 @@ import {
 } from "./shared/look.js";
 import { lights, lightsWords } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
+import { PERIODS, WEEK, daysSay } from "./shared/periods.js";
 import { RowViews } from "./shared/row-views.js";
 import { SLOW } from "./shared/skeleton.js";
 import { tipOn } from "./shared/tip.js";
@@ -124,7 +125,7 @@ const TICKS = [
   [600, "10h"],
 ].map(([minutes, says]) => ({ at: onLog(minutes, FROM, TO), says }));
 const LEAST_CELL = 30; // A cell is as strong as there is from this many minutes on, or the one short wait of a quiet week would shout.
-const SPANS = ["week", "month"];
+const SPANS = Object.keys(PERIODS);
 const VERSION = 1; // As the one in bin/analytics.mjs.
 
 // What a step is about, in its color: something worked on it, it waited for you, or it only waited.
@@ -336,7 +337,7 @@ export class AnalyticsPage {
     });
   }
   title(t, room, tight, span) {
-    const px = switchPx(["Week", "Month"]),
+    const px = switchPx(Object.values(PERIODS).map(daysSay)),
       tabWidth = switchPx(["Overview", "Models"]) + distance.blocks;
     const old = this.failed && span && isOld(span.at, Date.now());
     const note = old
@@ -393,8 +394,8 @@ export class AnalyticsPage {
         switcher(
           "analytics-period",
           [
-            { id: "week", label: "Week" },
-            { id: "month", label: "Month" },
+            { id: "week", label: daysSay(PERIODS.week) },
+            { id: "month", label: daysSay(PERIODS.month) },
           ],
           this.period,
           t,
@@ -473,7 +474,11 @@ export class AnalyticsPage {
     return v_flex()
       .gap(distance.sections)
       .child(
-        this.words(t, "Working these out for the first time", `Reading activity and usage for this ${this.period}.`),
+        this.words(
+          t,
+          "Working these out for the first time",
+          `Reading activity and usage for the last ${daysSay(PERIODS[this.period])}.`,
+        ),
       )
       .children([150, 170].map((tall) => waitingColumns(t, { room, tall, slots })));
   }
@@ -600,7 +605,7 @@ export class AnalyticsPage {
         : KIND,
       next = once(span, "work next", () => workNext(span)),
       when = workWhen(span.at, Date.now()),
-      heading = [`Share of this ${periodOf(span)}’s usage`, when].filter(Boolean).join(", ");
+      heading = [`Share of the usage in the ${lastDays(span)}`, when].filter(Boolean).join(", ");
     return this.ask(
       t,
       span,
@@ -642,7 +647,7 @@ export class AnalyticsPage {
   }
 
   normal(t, span, { room }) {
-    const period = periodOf(span),
+    const isMonth = span.days.length > WEEK,
       isNarrow = room < 560,
       NAME = 108,
       VALUE = 60,
@@ -690,15 +695,15 @@ export class AnalyticsPage {
     return this.ask(
       t,
       span,
-      { room, question: `Is this ${period} normal?`, answer: once(span, "normal", () => normalSays(span)) },
+      { room, question: `Are the ${lastDays(span)} normal?`, answer: once(span, "normal", () => normalSays(span)) },
       v_flex()
         .children(
-          SAYS || period === "month"
+          SAYS || isMonth
             ? [
                 h_flex()
                   .justify_between()
                   .pb(distance.near) // As far over its rows as the names over the lists below.
-                  .child(this.label(t, period === "month" ? "A week on average" : " "))
+                  .child(this.label(t, isMonth ? "A week on average" : " "))
                   .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
               ]
             : [],
@@ -784,7 +789,7 @@ export class AnalyticsPage {
           ]);
         }
       : () =>
-          by(`Sessions that used the most this ${periodOf(span)}`, [
+          by(`Sessions that used the most in the ${lastDays(span)}`, [
             ...usage.sessions.map((one) => ({
               name: called(one.name),
               where: one.where,
@@ -908,7 +913,7 @@ export class AnalyticsPage {
                 t,
                 "slowest",
                 list,
-                `The slowest this ${periodOf(span)}`,
+                `The slowest in the ${lastDays(span)}`,
                 ships.slowest.map(({ title, minutes, slow, day, nth }) => ({
                   name: title,
                   minutes,
@@ -1120,7 +1125,7 @@ export class AnalyticsPage {
               t,
               "waited",
               list,
-              `The longest waits this ${periodOf(span)}`,
+              `The longest waits in the ${lastDays(span)}`,
               waitsIn(span, (one) => (one.isSession ? called(one.name) : one.name)).map((one) => ({
                 name: one.name,
                 minutes: one.minutes,

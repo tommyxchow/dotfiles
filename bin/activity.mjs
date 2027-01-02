@@ -79,7 +79,7 @@
 //   activity today --day 2026-12-19
 //                                 that day as it was last, in a file it says the path of
 //
-//   activity recap [week | last-week | month | last-month | 2026-11 | 2026-12-22 [2026-12-28]]
+//   activity recap [week | last-week | month (the last 30 days) | last-month | 2026-11 | 2026-12-22 [2026-12-28]]
 //                                 any days as plain text to paste: what changed most, then what went live, was decided and is still open, by
 //                                 project. A week is the seven days up to today. --all has every line of a long list, --page writes
 //                                 the page Docs shows of it and says where, and --open shows that in Herdr

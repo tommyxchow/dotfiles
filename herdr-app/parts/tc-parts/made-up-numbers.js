@@ -71,7 +71,7 @@ const workOf = (now, parts, { reviewed = 0.6, last = {}, plan = null } = {}) => 
 // The private reply on the same made-up dates as the two saved periods.
 export function modelReply(now, make = numbers) {
   const astra = "gpt-6.3-astra",
-    month = Array.from({ length: 30 }, (_, i) => ({
+    made = Array.from({ length: 30 }, (_, i) => ({
       at: midnight(now, i),
       calls: 80 + i,
       jobs: 1 + (i % 4),
@@ -79,7 +79,7 @@ export function modelReply(now, make = numbers) {
     }));
   const rows = (days) => {
     const { usage } = make(now, days),
-      inSpan = month.filter((day) => day.at >= midnight(now, days - 1));
+      inSpan = made.filter((day) => day.at >= midnight(now, days - 1));
     if (!usage?.projects?.length) return { list: [], jobs: [] };
     const models = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2", null];
     const list = usage.projects.map(({ name, values }, i) => {
@@ -132,13 +132,13 @@ export function modelReply(now, make = numbers) {
     return { list, jobs };
   };
   const week = rows(7),
-    four = rows(28);
+    month = rows(30);
   return {
     left: 0,
     all: 0,
     at: now,
-    models: { week: week.list, month: four.list },
-    jobs: { week: week.jobs, month: four.jobs },
+    models: { week: week.list, month: month.list },
+    jobs: { week: week.jobs, month: month.jobs },
   };
 }
 
@@ -240,7 +240,7 @@ export function numbers(now, many = 7) {
         ...(name && { shipped: Math.round(all * [0.31, 0.38, 0.14, 0.08][k]) }),
       })),
       sessions: [
-        ["hq", 455, 5 * weeks],
+        ["hq", 455, Math.round(5 * weeks)],
         ["invoice-export", 268, 3],
         ["search-speed", 221],
         ["tax-rules", 164],
@@ -249,7 +249,7 @@ export function numbers(now, many = 7) {
         const dollars = n * Math.sqrt(weeks);
         return { name, dollars, ...(chats && { chats: chatsOf(now, chats, dollars) }) };
       }),
-      others: { many: 38 * weeks, dollars: dollars - 1226 * Math.sqrt(weeks) },
+      others: { many: Math.round(38 * weeks), dollars: dollars - 1226 * Math.sqrt(weeks) },
       unpriced: false,
     },
     work: workOf(now, parts, {

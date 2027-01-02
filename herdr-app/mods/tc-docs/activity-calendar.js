@@ -31,7 +31,7 @@ import { capital } from "./shared/decision.js";
 import { MONTH_MOST, Month } from "./activity-month.js";
 import { Dates, datesPx, daysWithFile } from "./activity-dates.js";
 import { RECAP, RecapMenu, recapPx } from "./activity-recap.js";
-import { monthStart } from "./month-days.js";
+import { monthStart, weeksNow, youngWords } from "./month-days.js";
 import {
   BAR,
   DAYS,
@@ -542,12 +542,18 @@ export class Calendar {
           .child(this.recap.control(t, RECAP, "right", cx)),
       );
   }
+  // Instead of the month's name, where it shows the end of the one before too.
+  words(_at, short) {
+    return this.view === "month" && this.month.isRecent() ? youngWords(Date.now(), short) : null;
+  }
   // The days on screen, for a recap of them.
   daysShown() {
     const at = this.shownAt(),
       today = dayOf(Date.now());
     if (this.isAll || (this.view === "day" && dayOf(at) === today)) return null; // Today has its own page.
     const of = (says, from, to) => ({ says, from: dayOf(from), to: dayOf(to) > today ? today : dayOf(to) });
+    if (this.view === "month" && this.month.isRecent())
+      return of("The weeks shown", weeksNow(Date.now())[0][0].at, Date.now());
     if (this.view === "month") return of("The month shown", at, later(monthStart(at, 1), -1));
     return this.view === "week" ? of("The week shown", later(at, 1 - DAYS), at) : of("The day shown", at, at);
   }

@@ -30,7 +30,7 @@ function open({
   const put = (make, now = NOW) => {
     for (const [name, many] of [
       ["week", 7],
-      ["month", 28],
+      ["month", 30],
     ]) {
       files.set(`${HOME}/.local/state/analytics/${name}.json`, JSON.stringify(make(now, many)));
       files.set(`${HOME}/.local/state/analytics/${name}-things.json`, JSON.stringify(things(make(now, many))));
@@ -82,7 +82,7 @@ function open({
 }
 const QUESTIONS = [
   "What kind of work used the most?",
-  "Is this week normal?",
+  "Are the last 7 days normal?",
   "Which days used the most?",
   "Is it getting faster to ship?",
   "What takes the longest?",
@@ -104,7 +104,7 @@ test("it opens with what's kept, before the program has said anything", async ()
   await it.tick();
   const says = it.says();
   for (const question of QUESTIONS) assert.ok(says.includes(question), question);
-  assert.ok(says.includes("The week came to $2,839 at API prices"));
+  assert.ok(says.includes("All 7 days came to $2,839 at API prices"));
   it.press("analytics-view-models");
   assert.match(it.says(), /Model counts are still loading/);
   assert.doesNotMatch(it.says(), /before model tracking|Unattributed/);
@@ -148,7 +148,7 @@ test("Models combines projects or shows them apart, shares the period and asks f
   it.press("analytics-period-month");
   assert.doesNotMatch(it.says(), /Opus/);
   it.press("analytics-view-overview");
-  assert.match(it.says(), /Is this month normal/);
+  assert.match(it.says(), /Are the last 30 days normal/);
   assert.equal(it.ran.length, 1);
   assert.equal(it.reads.length, before);
 });
@@ -363,13 +363,13 @@ test("unpriced calls remain visible, even with a known price for the same model,
   assert.match(it.says(), /jobs/);
 });
 
-test("the Models total follows the same weeks as Overview, even with only partial measurements", async () => {
+test("the Models total follows the same days as Overview, even with only partial measurements", async () => {
   const it = open({ run: () => modelReply(NOW) });
   await it.tick();
   it.press("analytics-view-models");
   assert.match(it.says(), /Known total\$2,839\.00/);
   it.press("analytics-period-month");
-  const dollars = numbers(NOW, 28).normal[0].value * 4;
+  const dollars = Math.round((numbers(NOW, 30).normal[0].value * 30) / 7);
   assert.ok(it.says().includes(`Known total$${dollars.toLocaleString("en-US")}.00`));
 });
 
@@ -409,7 +409,7 @@ test("the month is there as soon as it's picked, and it's what the page opens wi
   const it = open();
   await it.tick();
   it.press("analytics-period-month");
-  assert.ok(it.says().includes("Is this month normal?"));
+  assert.ok(it.says().includes("Are the last 30 days normal?"));
   assert.equal(host.state.localStorage?.["analytics.period"] ?? localStorage.getItem("analytics.period"), "month");
   assert.equal(it.ran.length, 1);
 });
@@ -475,7 +475,7 @@ test("with nothing kept yet it waits a moment, then says what it does, and fills
   let done;
   const it = open({ make: null, run: () => new Promise((then) => (done = then)) });
   await it.tick();
-  assert.equal(it.says(), "AnalyticsOverviewModelsWeekMonth");
+  assert.equal(it.says(), "AnalyticsOverviewModels7 days30 days");
   it.after();
   assert.ok(it.says().includes("Working these out for the first time"));
   assert.match(it.says(), /Reading activity and usage/);
@@ -483,7 +483,7 @@ test("with nothing kept yet it waits a moment, then says what it does, and fills
   done({ left: 0, all: 0 });
   await turn();
   await turn();
-  assert.ok(it.says().includes("Is this week normal?"));
+  assert.ok(it.says().includes("Are the last 7 days normal?"));
 });
 
 test("a program that fails says why once with nothing to show, and Try again runs it at once", async () => {
@@ -499,7 +499,7 @@ test("a program that fails says why once with nothing to show, and Try again run
   it.press("analytics-again");
   for (let i = 0; i < 8; i++) await turn();
   assert.equal(it.ran.length, 2);
-  assert.ok(it.says().includes("Is this week normal?"));
+  assert.ok(it.says().includes("Are the last 7 days normal?"));
 });
 
 test("a program that stops with an error says which, not the version Node ends that with", async () => {
@@ -514,7 +514,7 @@ test("with old numbers and a program that fails, the page keeps them and says fr
   const it = open({ run: () => new Error("spawn node ENOENT") });
   await it.tick();
   const says = it.says();
-  assert.ok(says.includes("Is this week normal?"));
+  assert.ok(says.includes("Are the last 7 days normal?"));
   assert.match(says, /From .*since it can't be worked out now/);
 });
 
@@ -522,9 +522,9 @@ test("what this computer has no source for is left out, and with none of them it
   const it = open({ make: empty });
   await it.tick();
   const says = it.says();
-  assert.ok(says.includes("Nothing was used this week."));
+  assert.ok(says.includes("Nothing was used in the last 7 days."));
   const has = QUESTIONS.filter((question) => says.includes(question));
-  assert.deepEqual(has, ["Is this week normal?", "Which days used the most?"]);
+  assert.deepEqual(has, ["Are the last 7 days normal?", "Which days used the most?"]);
   const none = open({ make: (now) => ({ ...empty(now), usage: null, normal: [] }) });
   await none.tick();
   assert.ok(none.says().includes("Nothing to show yet"));
@@ -566,7 +566,7 @@ test("the day under the pointer is lit in all three charts, and what it had is s
   hover("usage-days", 4, true);
   const says = it.says();
   assert.equal(says.split("Wednesday, December 23").length - 1, 3);
-  assert.ok(!says.includes("The week came to"));
+  assert.ok(!says.includes("All 7 days came to"));
   for (const chart of ["usage-days", "faster-days", "waits-days"])
     assert.ok(style(find(it.draw(), `${chart}-day-4`), "bg"), chart);
   hover("usage-days", 4, false);
@@ -587,7 +587,7 @@ test("by project it says where the usage went and what shipped there, and with o
   const alone = open({ make: one, kept: { "analytics.split": "project" } });
   await alone.tick();
   assert.equal(find(alone.draw(), "analytics-split-who"), null);
-  assert.ok(alone.says().includes("Sessions that used the most this week"));
+  assert.ok(alone.says().includes("Sessions that used the most in the last 7 days"));
 });
 
 // With some in no project too, so there are two lanes.
@@ -603,13 +603,13 @@ const inLanes = (now, many) => {
   };
   return { ...all, usage: { ...all.usage, effort } };
 };
-test("by project it's one bar of the lanes with last week's under it, once there's more than one", async () => {
+test("by project it's one bar of the lanes with the days before under it, once there's more than one", async () => {
   const it = open({ make: inLanes });
   await it.tick();
   it.press("analytics-split-project");
   const says = it.says();
-  assert.match(says, /\$1,409 at API prices, 85% of it on Projects, about as last week\./);
-  assert.match(says, /Projects85%.*HQ14%This weekLast week/);
+  assert.match(says, /\$1,409 at API prices, 85% of it on Projects, about as in the 7 days before\./);
+  assert.match(says, /Projects85%.*HQ14%Last 7 days7 days before/);
   assert.match(says, /UsedShippedProjects\$1,2001,204a-project.*billing\$300Everyday\$9HQ\$200/);
   assert.equal(find(it.draw(), "usage-days"), null);
   it.press("analytics-split-who");
@@ -695,7 +695,7 @@ const turned = async () => {
 test("a press on a dot shows where that one's time went, in place of the slowest, and nothing under it moves", async () => {
   const it = open();
   await it.tick();
-  assert.ok(it.says().includes("The slowest this week"));
+  assert.ok(it.says().includes("The slowest in the last 7 days"));
   // The top of the middle of a day has its slowest dot.
   const { days } = it.page.span.ships,
     most = Math.max(...days[4]),
@@ -707,9 +707,9 @@ test("a press on a dot shows where that one's time went, in place of the slowest
   const says = it.says();
   assert.ok(says.includes("Where its time went"));
   assert.ok(says.includes(it.page.picked.it.title));
-  assert.ok(!says.includes("The slowest this week"));
+  assert.ok(!says.includes("The slowest in the last 7 days"));
   it.press("thing-close");
-  assert.ok(it.says().includes("The slowest this week"));
+  assert.ok(it.says().includes("The slowest in the last 7 days"));
 });
 
 test("a press on one of the slowest opens it, and it stays open through a minute's new numbers, but not another month", async () => {
@@ -914,7 +914,7 @@ test("in a narrow pane the switch goes under the page's name, which never breaks
   for (const width of [268, 420]) {
     const it = open({ width });
     await it.tick();
-    const named = findAll(it.draw(), (n) => text(n) === "AnalyticsWeekMonth").at(-1);
+    const named = findAll(it.draw(), (n) => text(n) === "Analytics7 days30 days").at(-1);
     places.push(style(named, "items_start") === true);
   }
   assert.deepEqual(places, [true, false]);
@@ -926,7 +926,7 @@ test("what the agents used is one sentence over at most five kinds, and the line
   await it.tick();
   assert.match(
     it.says(),
-    /What kind of work used the most\?Workers used the most this week\. Since Monday your agents used 41% of the plan\./,
+    /What kind of work used the most\?Workers used the most in the last 7 days\. Since Monday your agents used 41% of the plan\./,
   );
   assert.match(it.says(), /Workersdown from 57%54%.*HQ16%.*Reviewsup from 12%15%.*Other helpers.*Your chats/);
   assert.doesNotMatch(it.says(), /To change next/);
@@ -951,7 +951,7 @@ test("an old count says when it's from until a new one is there, also when that 
     it = open({ make: null, run: () => new Promise(() => {}) });
   it.put(numbers, old);
   await it.tick(Date.now());
-  assert.match(it.says(), /Share of this week’s usage, counted (yesterday )?at \d/);
+  assert.match(it.says(), /Share of the usage in the last 7 days, counted (yesterday )?at \d/);
   const next = open({ make: null });
   next.put(numbers, old);
   await next.tick(Date.now());
@@ -959,7 +959,7 @@ test("an old count says when it's from until a new one is there, also when that 
   const drew = next.drawn();
   for (const [name, many] of [
     ["week", 7],
-    ["month", 28],
+    ["month", 30],
   ])
     next.files.set(
       `${HOME}/.local/state/analytics/${name}.json`,

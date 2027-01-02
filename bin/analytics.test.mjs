@@ -151,7 +151,7 @@ test("a second Analytics process cannot enter during the count", () => {
   assert.deepEqual(analyze({ home, now: NOW }), { left: 0, all: 0 });
 });
 
-test("thirty days of five models keep their daily totals and give the page seven and 28 days", () => {
+test("thirty days of five models keep their daily totals and give the page seven and thirty", () => {
   const home = tempFolder("analytics-days-"),
     dbDir = join(home, ".local/share/opencode"),
     chats = join(home, ".claude/projects/shop");
@@ -191,7 +191,7 @@ test("thirty days of five models keep their daily totals and give the page seven
     );
   for (const [span, days] of [
     ["week", 7],
-    ["month", 28],
+    ["month", 30],
   ]) {
     assert.equal(result.models[span].length, 5);
     for (const row of result.models[span]) assert.equal(row.calls, days);
@@ -234,20 +234,37 @@ test("with under four weeks before it nothing is usual, and the day there will b
   assert.equal(rowOf(spanOf(7, { now: then - 24 * HOUR, log: log({ first: on(20) }) }), "shipped").usual, null);
 });
 
-test("a month says what a week of it had", () => {
-  const things = Array.from({ length: 28 }, (_, day) => shipped(`${day}`, on(day, 9)));
-  const it = spanOf(28, { now: NOW, log: log({ things }) });
-  assert.equal(rowOf(it, "shipped").value, 7);
-  assert.equal(it.days.length, 28);
+test("a month is thirty days, and says what a week of them had", () => {
+  // Three a day, and thirty more on the two days that four weeks would leave out.
+  const things = Array.from({ length: 95 }, (_, day) =>
+    Array.from({ length: day === 28 || day === 29 ? 18 : 3 }, (_, n) => shipped(`${day} ${n}`, on(day, 9, n))),
+  ).flat();
+  const it = spanOf(30, { now: NOW, log: log({ things }) }),
+    row = rowOf(it, "shipped");
+  assert.equal(it.days.length, 30);
+  assert.equal(row.value, (120 * 7) / 30);
+  assert.deepEqual(row.usual, { low: 21, mid: 21, high: 21 }, "the weeks before those thirty days, and none of theirs");
+  assert.equal(row.stands, "more");
 });
 
-test("a month that isn't all kept yet goes by the weeks that are", () => {
+test("a month that isn't all kept yet goes by the days that are", () => {
   const things = Array.from({ length: 80 }, (_, day) => shipped(`${day}`, on(day, 9))),
     valueWith = (first) =>
-      rowOf(spanOf(28, { now: NOW, log: log({ first: on(first), things: things.slice(0, first + 1) }) }), "shipped")
+      rowOf(spanOf(30, { now: NOW, log: log({ first: on(first), things: things.slice(0, first + 1) }) }), "shipped")
         .value;
   assert.equal(valueWith(13), 7);
+  assert.equal(valueWith(16), 7, "with two weeks and three days too");
   assert.equal(valueWith(4), 5, "and with not one whole week, by what there is of this one");
+});
+
+test("with under four weeks before a month nothing is usual, and the day there will be is said", () => {
+  const first = on(40),
+    at = (now) => rowOf(spanOf(30, { now, log: log({ first }) }), "shipped"),
+    { usual, waits } = at(NOW);
+  assert.equal(usual, null);
+  const then = new Date(waits).setHours(15);
+  assert.ok(at(then).usual);
+  assert.equal(at(then - 24 * HOUR).usual, null);
 });
 
 test("a computer that has none of it has an empty page, and each source that's missing is left out", () => {
@@ -696,7 +713,7 @@ test("a week that's read shows while the older files still are", () => {
     it = spanOf(7, { now: NOW, usage });
   assert.ok(it.usage.parts.length);
   assert.equal(it.reading.isDue, false);
-  assert.equal(spanOf(28, { now: NOW, usage }).usage.waits, "reading");
+  assert.equal(spanOf(30, { now: NOW, usage }).usage.waits, "reading");
 });
 
 test("a month in the morning is held against mornings", () => {
@@ -705,8 +722,8 @@ test("a month in the morning is held against mornings", () => {
     things = Array.from({ length: 80 }, (_, day) =>
       Array.from({ length: 10 }, (_, i) => shipped(`${day} ${i}`, on(day, 8 + i))),
     ).flat(),
-    row = rowOf(spanOf(28, { now: morning, log: log({ things }) }), "shipped");
-  assert.deepEqual([row.value, row.usual.mid, row.stands], [62, 62, "usual"]);
+    row = rowOf(spanOf(30, { now: morning, log: log({ things }) }), "shipped");
+  assert.deepEqual([row.value, row.usual.mid, row.stands], [70, 70, "usual"]);
 });
 
 test("this hour's usage counts whole, since it's only what was used so far", () => {
@@ -792,7 +809,7 @@ test("the kinds of work are held against the week before, and wait while either 
     days: 1,
     plan: { used: 59, from: on(4) },
   });
-  assert.equal(workWith({ notes: { limits }, many: 28 }).plan, null, "the plan has a week and no month");
+  assert.equal(workWith({ notes: { limits }, many: 30 }).plan, null, "the plan has a week and no month");
   const unread = [{ at: on(1), left: 10, isNew: true }];
   assert.deepEqual(workWith({ unread }), { waits: "reading" }, "one small file can be most of the reviews");
   assert.ok(workWith({ unread: [{ at: on(1), left: 10, isNew: false }] }).rows, "one that only grew is counted so far");
