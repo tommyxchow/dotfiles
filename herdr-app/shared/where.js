@@ -24,6 +24,14 @@ export const linux = () => settings()?.wsl || null;
 const isThere = (path) => linux() !== null && /^\/(?!\/)/.test(path);
 export const seenOnPc = (path) => (isThere(path) ? `//wsl.localhost/${linux()}${path}` : path);
 
+// Herdr's home() can still be the Windows folder. Ask the shell that starts the terminals for both answers in one trip.
+export async function linuxHome(folder, timeout) {
+  const { code, stdout } = await exec("sh", ["-c", 'printf %s "$HOME"; test -d "$HOME/$1"', "home", folder], {
+    timeout,
+  });
+  return (code === 0 || code === 1) && stdout.startsWith("/") ? { home: stdout, hasFolder: code === 0 } : null;
+}
+
 // Hands a file, a folder or an address to the desktop itself, since what a panel starts in Windows ends with whatever that started. It
 // never says whether it could.
 export const openOnPc = (what) => onPc("explorer.exe", [what]);

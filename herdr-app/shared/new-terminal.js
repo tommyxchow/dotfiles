@@ -5,7 +5,7 @@
 import { home, run, spaces } from "herdr";
 import { focused } from "./one-read.js";
 import { isFolder } from "./open-file.js";
-import { linux } from "./where.js";
+import { linux, linuxHome } from "./where.js";
 
 // In your home folder. Change it here for another one.
 export const PROJECTS = "Developer";
@@ -22,27 +22,56 @@ export function startsIn(folders, homeAt, projects) {
   return folders.find(isProject) ?? projects;
 }
 
-// Whether that folder is there takes a moment to find out, and a menu is gone by then. So it's looked up ahead, once for every panel,
-// and again after each use.
-const known = (globalThis.tcProjects ??= { folder: null });
+// A menu can be gone by the time the answer comes back. The tab row looks ahead, then each press refreshes the answer.
+const known = (globalThis.tcProjects ??= { folder: null }),
+  pending = (known.pending ??= new Map()),
+  LOOK_MS = 1000; // A first press waits at most a second before leaving the folder to Herdr.
 export async function lookForProjects() {
+  const distro = linux();
+  if (distro) {
+    const found = await linuxHome(PROJECTS, LOOK_MS);
+    if (found && distro === linux()) known.linux = { ...found, distro };
+    return;
+  }
   const folder = `${plain(home())}/${PROJECTS}`;
-  // With the sessions in a Linux on this PC, a folder of Windows is no place for them.
-  known.folder = !(linux() && /^[a-z]:/i.test(folder)) && (await isFolder(folder)) ? folder : null;
+  known.folder = (await isFolder(folder)) ? folder : null;
 }
-function inFolder(isHere, its = null) {
-  lookForProjects().catch(() => {});
-  if (!isHere) return {}; // Another computer has folders of its own.
-  const away = spaces().find((one) => one.active)?.machine,
-    folder = startsIn([away ? null : focused()?.cwd, its], home(), known.folder);
-  return folder ? { folder } : {};
+function start(command, args, machine, its = null) {
+  if (machine) return run(command, args); // Another computer has folders of its own.
+  const active = spaces().find((one) => one.active),
+    folders = [active?.machine ? null : focused()?.cwd, its],
+    distro = linux(),
+    open = (folder) => run(command, folder ? { ...args, folder } : args);
+  function inLinux() {
+    const there = known.linux;
+    if (there?.distro !== distro) return open(null);
+    const here = folders.filter((path) => /^\/(?!\/)/.test(path)),
+      projects = there.hasFolder ? `${plain(there.home)}/${PROJECTS}` : null;
+    return open(startsIn(here, there.home, projects));
+  }
+  // The tab row may have found the folder while this press still waits for its own answer.
+  const key = distro && JSON.stringify([distro, active?.id, command, args]),
+    now = Date.now();
+  for (const [id, until] of pending) if (until <= now) pending.delete(id);
+  if (pending.has(key)) return;
+  const checking = lookForProjects().catch(() => {});
+  if (!distro) return open(startsIn(folders, home(), known.folder));
+  if (known.linux?.distro === distro) return inLinux();
+  // A reload can drop the answer, so a repeated press must be able to take over after the timeout.
+  const until = now + LOOK_MS;
+  pending.set(key, until);
+  return checking.then(() => {
+    if (pending.get(key) !== until) return;
+    pending.delete(key);
+    if (linux() === distro && spaces().find((one) => one.active)?.id === active?.id) inLinux();
+  });
 }
 export function newTab(args = {}) {
   const to = spaces().find((one) => (args.space ? one.id === args.space : one.active));
-  run("tab.new", { ...args, ...inFolder(!to?.machine, to?.folder) }); // From a page of ours, a project's space keeps to its own folder.
+  return start("tab.new", args, to?.machine, to?.folder);
 }
 // `machine` is "" for this computer, and with none it's the one you're on.
 export function newSpace(args = {}) {
   const machine = args.machine ?? spaces().find((one) => one.active)?.machine;
-  run("space.new", { ...args, ...inFolder(!machine) });
+  return start("space.new", args, machine);
 }
