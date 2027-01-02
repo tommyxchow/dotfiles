@@ -13,12 +13,14 @@ export const monthStart = (at, months = 0) => {
 };
 export const monthWords = (at) => `${NAMES[new Date(at).getMonth()]} ${new Date(at).getFullYear()}`;
 
+const mondayOf = (at) => later(at, -((new Date(at).getDay() + 6) % 7));
+const dated = (at) => `${NAMES[new Date(at).getMonth()].slice(0, 3)} ${new Date(at).getDate()}`;
 // The weeks the month that starts at `start` is in, from Monday, each seven of { at, day, number, is, out }: `out` is a day of the month before or after.
-export function weeksIn(start, now) {
-  const end = monthStart(start, 1),
-    today = dayOf(now),
+export const weeksIn = (start, now) => weeksFrom(mondayOf(start), monthStart(start, 1), now, start);
+function weeksFrom(first, end, now, start = first) {
+  const today = dayOf(now),
     weeks = [];
-  for (let at = later(start, -((new Date(start).getDay() + 6) % 7)); at < end; at = later(at, 7))
+  for (let at = first; at < end; at = later(at, 7))
     weeks.push(
       Array.from({ length: 7 }, (_, i) => {
         const one = later(at, i),
@@ -27,12 +29,26 @@ export function weeksIn(start, now) {
         return {
           at: one,
           day,
-          number: d.getDate() === 1 ? `${NAMES[d.getMonth()].slice(0, 3)} 1` : String(d.getDate()),
+          number: d.getDate() === 1 ? dated(one) : String(d.getDate()),
           is: day === today ? "today" : one > now ? "ahead" : "past",
           out: one < start || one >= end,
         };
       }),
     );
+  return weeks;
+}
+// The weeks for this month. One that hasn't come to its fourth week yet goes on with the one before it, or on the first there would be one day to see,
+// and it ends at this week, since the rest of it is empty.
+const LEAST = 4;
+const fourFrom = (now) => later(mondayOf(now), 7 * (1 - LEAST));
+// "December and January", or "Dec and Jan" where there's little room.
+export const youngWords = (now, short) =>
+  [fourFrom(now), now].map((at) => NAMES[new Date(at).getMonth()].slice(0, short ? 3 : undefined)).join(" and ");
+export const isYoung = (now) => fourFrom(now) < mondayOf(monthStart(now));
+export function weeksNow(now) {
+  if (!isYoung(now)) return weeksIn(monthStart(now), now);
+  const weeks = weeksFrom(fourFrom(now), later(mondayOf(now), 7), now);
+  weeks[0][0].number = dated(weeks[0][0].at); // So it says which month that is.
   return weeks;
 }
 

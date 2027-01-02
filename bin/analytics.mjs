@@ -12,7 +12,8 @@
 //
 // A computer that has none of one of them has null in its place, and the page leaves that out. One that only just began to be kept says since when.
 // A week is the last seven days, today with it, and what's usual is the weeks before it, each up to the same time of its last day, since half a
-// Friday held against whole ones would always look quiet. A month is four weeks, and its numbers are what a week of it had.
+// Friday held against whole ones would always look quiet. A month is the last 30, and its numbers are
+// what a week of them had: all of it by 7 / 30.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -33,6 +34,7 @@ import {
 } from "../herdr-app/shared/activity.js";
 import { standsTo, weeksUsual } from "../herdr-app/shared/chart-math.js";
 import { FULL, KINDS, NOTES, notesIn } from "../herdr-app/shared/day-notes.js";
+import { PERIODS, WEEK } from "../herdr-app/shared/periods.js";
 import { lengthOf, middle } from "../herdr-app/shared/ship-times.js";
 import { shippedIn } from "../herdr-app/shared/shipped.js";
 import { NEARLY, SAME_MS, isModelName } from "../herdr-app/shared/usage.js";
@@ -46,7 +48,7 @@ import { readUsage, saveWhole } from "./usage-days.mjs";
 const VERSION = 1,
   MINUTE = 60_000,
   HOUR = 60 * MINUTE,
-  WEEK = 7,
+  DAY = 24 * HOUR,
   // How many weeks before say what's usual.
   BEFORE = 8,
   // What usually comes in between two looks. With more than that still to read, the days since the last one aren't whole.
@@ -346,18 +348,19 @@ function mostUsed(used, sessions) {
   };
 }
 
-// Everything the page shows of the last `days` days: 7, or 28 for a month.
+// Everything the page shows of the last `days` days, one of PERIODS.
 export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
-  const weeks = days / WEEK,
+  const isMonth = days > WEEK,
     starts = Array.from({ length: days }, (_, i) => dayStart(now, i - days + 1)),
     from = starts[0],
-    // Its own weeks and the ones before, each as { from, to }.
-    weekAgo = (k) => {
-      const to = daysBefore(now, k * WEEK);
-      return { from: dayStart(to, 1 - WEEK), to };
-    },
-    own = Array.from({ length: weeks }, (_, k) => weekAgo(k)),
-    before = Array.from({ length: BEFORE }, (_, k) => weekAgo(weeks + k));
+    // What a number is counted from. A week ends partway through a day, as the ones it's held against do. In a month that's one day of 30 and in
+    // a week one of seven, so a month's goes back from this time of day to the same time, and so do the weeks before it.
+    counted = isMonth ? daysBefore(now, days) : from,
+    // The weeks before, each as { from, to }.
+    before = Array.from({ length: BEFORE }, (_, k) => {
+      const to = daysBefore(now, days + k * WEEK);
+      return { from: isMonth ? daysBefore(to, WEEK) : dayStart(to, 1 - WEEK), to };
+    });
   const isIn = (from, to) => (at) => at >= from && at <= to,
     dayAt = (at) => starts.findLastIndex((start) => at >= start);
   const { machine = [], limits = [], stood = [] } = notes,
@@ -368,15 +371,16 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
   const shippedOf = (name) => shippedIn(from, now).filter(({ repo }) => repo === name).length;
 
   // ---- the usage
-  const units = (from, to) => {
+  const hourOf = (at) => new Date(at).getHours() + new Date(at).getMinutes() / 60,
+    units = (from, to) => {
       // This hour has only what was used so far, so it counts whole.
       let all = 0;
       for (let day = dayStart(from); day <= to; day = dayStart(day, 1)) {
         const hours = usage.state.days[dayOf(day)]?.hours;
         if (!hours) continue;
-        const end =
-          dayStart(day, 1) <= to ? 24 : to === now ? 24 : new Date(to).getHours() + new Date(to).getMinutes() / 60;
-        for (let h = 0; h < 24; h++) all += hours[h] * Math.min(1, Math.max(0, end - h));
+        const begin = day < from ? hourOf(from) : 0,
+          end = dayStart(day, 1) <= to || to === now ? 24 : hourOf(to);
+        for (let h = 0; h < 24; h++) all += hours[h] * Math.max(0, Math.min(h + 1, end) - Math.max(h, begin));
       }
       return all / UNITS_PER_DOLLAR;
     },
@@ -509,12 +513,10 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
   // `since` is when it began to be kept, and `isWhole` whether all of it is read back to then.
   const row = (id, since, measure, { perWeek = true, isWhole = () => true } = {}) => {
     if (since === null) return [];
-    if (!isWhole(from)) return [{ id, value: null, usual: null, waits: "reading" }];
-    // A month's four weeks each end at this time of day, as the ones before do, so a morning isn't held against whole days. Those it wasn't kept
-    // for would only make it look like less.
-    const whole = own.filter((week) => dayStart(week.from) >= dayStart(since)),
-      had = whole.length ? whole : own.slice(0, 1),
-      value = perWeek ? sum(had.map((week) => measure(week.from, week.to))) / had.length : measure(from, now),
+    if (!isWhole(counted)) return [{ id, value: null, usual: null, waits: "reading" }];
+    // The days it wasn't kept for would only make a week of it look like less.
+    const keptDays = Math.round((dayStart(now) - dayStart(since)) / DAY) + 1,
+      value = perWeek ? (measure(counted, now) * WEEK) / Math.max(WEEK, Math.min(days, keptDays)) : measure(from, now),
       kept = before.filter((week) => dayStart(week.from) >= dayStart(since) && isWhole(week.from)),
       usual = weeksUsual(kept.map((week) => measure(week.from, week.to)).filter((n) => n !== null)),
       isKeptLong = before.slice(0, 4).every((week) => dayStart(week.from) >= dayStart(since));
@@ -528,7 +530,7 @@ export function spanOf(days, { now, usage = null, log = null, notes = {} }) {
         // The day there will be four weeks before this one, or why there's nothing though that's past.
         ...(!usual && {
           waits: !isKeptLong
-            ? dayStart(since, days - 1 + 4 * WEEK)
+            ? dayStart(since, days + 4 * WEEK - (isMonth ? 0 : 1))
             : before.slice(0, 4).every((week) => isWhole(week.from))
               ? "few"
               : "reading",
@@ -711,7 +713,6 @@ function jobTotals(jobs, dates) {
   return [...rows.values()];
 }
 
-export const SPANS = { week: WEEK, month: 4 * WEEK };
 // Gives { left, all }, or null while another window has it at work.
 export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, clock, needing, page = false } = {}) {
   const dir = path.join(home, NOTES),
@@ -735,7 +736,7 @@ export function analyze({ home = os.homedir(), now = Date.now(), ms = Infinity, 
       usage = { ...read, reviews, workers: workersWithCloses(closeDirsIn(home)) };
     said = { left: read.left + reviews.left, all: read.all };
     if (page) Object.assign(said, { at: now, models: {}, jobs: {} });
-    for (const [name, days] of Object.entries(SPANS)) {
+    for (const [name, days] of Object.entries(PERIODS)) {
       saveWhole(path.join(dir, `${name}-things.json`), JSON.stringify(thingsOf(days, { now, log })));
       const span = spanOf(days, { now, usage: read.any ? usage : null, log, notes });
       if (saveWhole(path.join(dir, `${name}.json`), JSON.stringify(span)) && page) {

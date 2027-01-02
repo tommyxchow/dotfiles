@@ -524,9 +524,9 @@ function analytics(home, make) {
   const now = Date.now();
   for (const [file, text] of [
     [".local/state/analytics/week.json", JSON.stringify(make(now, 7))],
-    [".local/state/analytics/month.json", JSON.stringify(make(now, 28))],
+    [".local/state/analytics/month.json", JSON.stringify(make(now, 30))],
     [".local/state/analytics/week-things.json", JSON.stringify(things(make(now, 7)))],
-    [".local/state/analytics/month-things.json", JSON.stringify(things(make(now, 28)))],
+    [".local/state/analytics/month-things.json", JSON.stringify(things(make(now, 30)))],
     [".local/bin/token-spend", `console.log(${JSON.stringify(JSON.stringify(modelReply(now, make)))});\n`],
   ]) {
     mkdirSync(dirname(join(home, file)), { recursive: true });

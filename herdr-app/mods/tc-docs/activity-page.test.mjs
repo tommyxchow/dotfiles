@@ -3891,7 +3891,7 @@ test("Recap has the week, the month and those before them, and any days you're l
     named = [
       "This week Dec 10 to 16",
       "Last week Dec 3 to 9",
-      "This month Dec 1 to 16",
+      "Last 30 days Nov 17 to Dec 16",
       "Last month Nov 2026",
       "Pick two dates",
     ];
@@ -3899,8 +3899,12 @@ test("Recap has the week, the month and those before them, and any days you're l
   await page.click("recap-dates-last-week");
   assert.deepEqual(asked, [["2026-12-03", "2026-12-09", "--page"]]);
   assert.equal(calendar.recap.open, false);
-  // A month further back.
+  // The month is young, so it has the end of November too.
   await page.click("activity-view-month");
+  assert.equal(text(page.at("activity-date-button")), "November and December");
+  assert.deepEqual(rows(), ["The weeks shown Nov 23 to Dec 16", ...named]);
+  calendar.recap.setOpen(false, page.cx);
+  // A month further back.
   await page.click("activity-before");
   await page.click("activity-before");
   assert.deepEqual(rows(), ["The month shown Oct 2026", ...named]);

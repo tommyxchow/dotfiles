@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dayOf } from "../herdr-app/shared/activity.js";
+import { PERIODS } from "../herdr-app/shared/periods.js";
 import { SAME_MS } from "../herdr-app/shared/usage.js";
 import { fileLines } from "../plugins/tc/skills/hq/transcripts.mjs";
 import { isReviewer } from "./model-jobs.mjs";
@@ -15,7 +16,7 @@ import { nameOf, saveWhole } from "./usage-days.mjs";
 const VERSION = 1,
   HOUR = 3_600_000,
   WEEK = 7 * 24 * HOUR,
-  KEEP_DAYS = 57; // A month of four weeks, the one before it, and the day that one's last is held against.
+  KEEP_DAYS = 2 * PERIODS.month + 1; // A month, the one before it, and the day that one's last is held against.
 // Whole enough to read, and the same from one minute to the next, or the page would be drawn again for nothing.
 const short = (n) => Math.round(n * 1e4) / 1e4;
 const sum = (list) => list.reduce((all, n) => all + n, 0);

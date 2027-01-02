@@ -702,7 +702,7 @@ const kept = (make, now) => ({
     ...Object.fromEntries(
       [
         ["week", 7],
-        ["month", 28],
+        ["month", 30],
       ].flatMap(([name, many]) => {
         const span = make(now, many),
           at = `${HOME}/.local/state/analytics/${name}`;

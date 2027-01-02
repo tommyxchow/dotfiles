@@ -4,17 +4,18 @@
 
 import { capital } from "./shared/decision.js";
 import { clock, count, daysAgo, duration, longDay, thousands } from "./shared/format.js";
+import { WEEK, daysSay } from "./shared/periods.js";
 
-const MIN = 60_000,
-  WEEK = 7;
+const MIN = 60_000;
 const sum = (list) => list.reduce((all, n) => all + n, 0);
 export const mins = (n) => (n > 0 && n < 1 ? "1m" : duration(Math.round(n) * MIN));
 export const usd = (n) => (n > 0 && n < 0.5 ? "under $1" : "$" + thousands(Math.round(n)));
 export const percent = (n) => (n > 0 && n < 0.005 ? "under 1%" : `${Math.round(n * 100)}%`);
 const listed = (all) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
 
-// "week" or "month", as the page's switch has it.
-export const periodOf = ({ days }) => (days.length > WEEK ? "month" : "week");
+// "last 30 days" and "30 days before", as the page's switch has them: a month by the calendar would be one day long on the first.
+export const lastDays = ({ days }) => `last ${daysSay(days.length)}`;
+export const daysBefore = ({ days }) => `${daysSay(days.length)} before`;
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const shortDate = (at) => `${new Date(at).getMonth() + 1}/${new Date(at).getDate()}`;
 const date = (at) => longDay(at).split(", ")[1];
@@ -83,7 +84,7 @@ export function normalSays(span) {
       return "The weeks before are still being read, so there's nothing to hold it against yet.";
     const from = Math.min(...span.normal.map(({ waits }) => (typeof waits === "number" ? waits : Infinity)));
     return Number.isFinite(from)
-      ? `That takes four weeks before this ${periodOf(span)} to hold it against. There will be on ${longDay(from)}.`
+      ? `That takes four weeks before these ${daysSay(span.days.length)} to hold them against. There will be on ${longDay(from)}.`
       : "Too little happened in the weeks before to say.";
   }
   // Last, since it's only how much the answer is of.
@@ -119,14 +120,13 @@ export const WORK = {
 };
 // `now` is when it's looked at, which can be days after an old count.
 export function workSays(span, now) {
-  const { rows, plan, waits } = span.work,
-    period = periodOf(span);
+  const { rows, plan, waits } = span.work;
   if (waits) return "What each kind of work used is still being counted, the newest first.";
   const { name } = WORK[rows[0].id],
     most =
       rows.length < 2
-        ? `Only ${name === "HQ" ? name : name.toLowerCase()} used any this ${period}.`
-        : `${name} used the most this ${period}.`;
+        ? `Only ${name === "HQ" ? name : name.toLowerCase()} used any in the ${lastDays(span)}.`
+        : `${name} used the most in the ${lastDays(span)}.`;
   if (!plan || now >= plan.from + WEEK * 24 * 60 * MIN) return most;
   // The plan's own week, as the ring at the sidebar's foot has it, which began on another day than these seven.
   const ago = daysAgo(plan.from, now),
@@ -138,7 +138,7 @@ export function workSays(span, now) {
 export function workNote({ share, was }, span, isShort = false) {
   if (was === null || Math.abs(Math.round(share * 100) - Math.round(was * 100)) <= 1) return null;
   if (isShort) return `was ${percent(was)}`;
-  if (!was) return `none last ${periodOf(span)}`;
+  if (!was) return "none before";
   return `${share > was ? "up" : "down"} from ${percent(was)}`;
 }
 // From here on a kind grew by enough to say so, more than one moves from week to week by itself.
@@ -188,7 +188,7 @@ export function usageSays(span, split) {
     byDay = totalsOf(parts, span.days),
     all = sum(byDay),
     unknown = usage.unpriced ? " A model with no known price was used too, and isn't in here." : "";
-  if (!all) return `Nothing was used this ${periodOf(span)}.${unknown}`;
+  if (!all) return `Nothing was used in the ${lastDays(span)}.${unknown}`;
   const most = byDay.indexOf(Math.max(...byDay)),
     isOne = byDay.filter(Boolean).length < 2;
   // By the day it's asked which one, so that comes first, and then what they came to together. What it was for is the question over it.
@@ -196,7 +196,7 @@ export function usageSays(span, split) {
     const day = capital(dayName(span.days[most], span));
     return isOne
       ? `${day}, which had all of it: ${usd(all)} at API prices.${unknown}`
-      : `${day}, with ${usd(byDay[most])}. The ${periodOf(span)} came to ${usd(all)} at API prices.${unknown}`;
+      : `${day}, with ${usd(byDay[most])}. All ${daysSay(span.days.length)} came to ${usd(all)} at API prices.${unknown}`;
   }
   // What's in no project, or in the small ones together, is no answer to which one.
   const [top] = usage.projects
@@ -238,20 +238,17 @@ const SAME = 0.1,
   LEAST = 5;
 export function fasterSays(span) {
   const { shipped, days, mid, before } = span.ships,
-    period = periodOf(span),
+    then = `the ${daysBefore(span)}`,
     many = sum(shipped),
     timed = sum(days.map((list) => list.length)),
     each = " Press a dot to see where its time went.";
-  if (!many) return `Nothing shipped this ${period}.`;
+  if (!many) return `Nothing shipped in the ${lastDays(span)}.`;
   if (!timed) return `${count(many, "thing")} shipped, and when ${many === 1 ? "it" : "each"} began isn't known.`;
   const took = timed === 1 ? `The one that shipped took ${mins(mid)}` : `Half was live within ${mins(mid)} of asking`;
-  if (before === null) return `${took}. The ${period} before had too little to compare it with.${each}`;
-  if (timed < LEAST) return `Too few to say. ${took}, and within ${mins(before)} the ${period} before.${each}`;
+  if (before === null) return `${took}. ${capital(then)} had too little to compare it with.${each}`;
+  if (timed < LEAST) return `Too few to say. ${took}, and within ${mins(before)} in ${then}.${each}`;
   const how = mid / before - 1,
-    than =
-      mins(mid) === mins(before)
-        ? `the same as the ${period} before`
-        : `and within ${mins(before)} the ${period} before`;
+    than = mins(mid) === mins(before) ? `the same as in ${then}` : `and within ${mins(before)} in ${then}`;
   return `${how < -SAME ? "Yes" : how > SAME ? "No, slower" : "About the same"}. ${took}, ${than}.${each}`;
 }
 export function fasterOn({ ships }, i) {
@@ -307,7 +304,7 @@ export const stepsIn = ({ steps }) =>
 // The one that changed the most is said when it's by half and by some minutes, since from 1m to 2m is no news.
 const NEWS = { times: 1.5, minutes: 5 };
 export function longestSays(span) {
-  if (!span.steps) return `Too few things shipped this ${periodOf(span)} with all their times known.`;
+  if (!span.steps) return `Too few things shipped in the ${lastDays(span)} with all their times known.`;
   const parts = stepsIn(span);
   if (!parts.length) return "No step took as much as a minute.";
   const [top] = [...parts].sort((a, b) => b.value - a.value),
@@ -358,7 +355,8 @@ export function waitsSay(span) {
     first = daysAgo(since, span.at) === 0 ? "today" : dayName(since, span),
     counted = isNew ? ` It's counted since ${first}.` : "";
   if (!all && top) return `No session stood waiting in these hours${isNew ? `, counted since ${first}` : ""}. ${top}`;
-  if (!all) return `They didn't: no session stood waiting for you${isNew ? "" : ` this ${periodOf(span)}`}.${counted}`;
+  if (!all)
+    return `They didn't: no session stood waiting for you${isNew ? "" : ` in the ${lastDays(span)}`}.${counted}`;
   const when = mostly(rows.map(sum)),
     answer = span.normal.find(({ id }) => id === "answer")?.value;
   return `${when}. Sessions stood ${mins(all)} in all${answer ? `, and half of your answers came within ${mins(answer)}` : ""}.${counted}`;

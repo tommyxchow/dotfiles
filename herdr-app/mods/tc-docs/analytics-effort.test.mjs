@@ -54,13 +54,13 @@ test("with all of it in one lane, or from before these were kept, the days stay"
   assert.equal(effortIn({ effort: { projects: [one("shop", 0, 1), one("", 0, 1)], hq: null } }), null);
 });
 
-test("the answer names the biggest lane, held against last week where that's known", () => {
+test("the answer names the biggest lane, held against the days before where that's known", () => {
   reset();
   const says = (projects, usage) => effortSays(effortIn({ effort: { projects, hq: null } }), week(usage));
   const line = (words) => `$100 at API prices, 60% of it on Setup${words}.`;
-  assert.equal(says([one("dotfiles", 60, 20), one("shop", 40, 80)]), line(", up from 20% last week"));
-  assert.equal(says([one("dotfiles", 60, 80), one("shop", 40, 20)]), line(", down from 80% last week"));
-  assert.equal(says([one("dotfiles", 60, 58), one("shop", 40, 42)]), line(", about as last week"));
+  assert.equal(says([one("dotfiles", 60, 20), one("shop", 40, 80)]), line(", up from 20% in the 7 days before"));
+  assert.equal(says([one("dotfiles", 60, 80), one("shop", 40, 20)]), line(", down from 80% in the 7 days before"));
+  assert.equal(says([one("dotfiles", 60, 58), one("shop", 40, 42)]), line(", about as in the 7 days before"));
   assert.equal(says([one("dotfiles", 60), one("shop", 40)]), line(""));
   assert.match(says([one("dotfiles", 60), one("shop", 40)], { unpriced: true }), /no known price/);
 });

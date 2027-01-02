@@ -64,7 +64,7 @@ export async function daysWithFile() {
 //                         something and how far back that's sure, `files()`, a promise of those with a file, `has(day)` whether one of those has
 //                         any, `shades(weeks)` how strong each one's color is, and `says(day)`, its tooltip
 //   holds                 whether the small month stays open after a day is pressed, for a second one (activity-recap.js)
-//   now(), words(at, isShort)   where a day doesn't begin at midnight what time it is by its own, and the date in other words, if it has either
+//   now(), words(at, isShort)   where a day doesn't begin at midnight what time it is by its own, and the date in other words, if it has either or any just now
 export class Dates extends Menu {
   constructor(over, cx) {
     super(`${over.id}-date`, cx);
@@ -111,7 +111,8 @@ export class Dates extends Menu {
     const { over } = this,
       at = over.shownAt(),
       isShort = dateRoom(column) === shortestPx();
-    if (over.words) return over.words(at, isShort);
+    const own = over.words?.(at, isShort);
+    if (own) return own;
     if (over.view === "month") return monthWords(at);
     if (over.view === "week") return weekWords(at);
     return over.isAll ? "Every day" : dateWords(at, this.now(), isShort);

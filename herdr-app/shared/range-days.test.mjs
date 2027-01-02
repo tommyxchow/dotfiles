@@ -12,7 +12,11 @@ test("a week, a month, one day and two dates are all days from and to", () => {
   assert.equal(asked(), "2026-12-22 2026-12-28");
   assert.equal(asked("week"), "2026-12-22 2026-12-28");
   assert.equal(asked("last-week"), "2026-12-15 2026-12-21");
-  assert.equal(asked("month"), "2026-12-01 2026-12-28");
+  assert.equal(
+    asked("month"),
+    "2026-11-29 2026-12-28",
+    "thirty days, since the calendar's would be one day on the first",
+  );
   assert.equal(asked("last-month"), "2026-11-01 2026-11-30");
   assert.equal(asked("2026-02"), "2026-02-01 2026-02-28");
   assert.equal(asked("2026-12-22"), "2026-12-22 2026-12-22");

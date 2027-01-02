@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { digestOf, monthStart, monthWords, weeksIn } = await loadMod("tc-docs/month-days.js");
+const { digestOf, isYoung, monthStart, monthWords, weeksIn, weeksNow, youngWords } =
+  await loadMod("tc-docs/month-days.js");
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
 const NOW = at(24, 15);
 const shipped = (by, when, title, more = {}) => ({
@@ -23,6 +24,24 @@ test("a month has whole weeks from Monday, with the days around it marked", () =
   assert.deepEqual([weeks[0][0].out, weeks[0][1].out, weeks[0][1].number], [true, false, "Dec 1"]);
   assert.equal(weeks.flat().find(({ is }) => is === "today").day, "2026-12-24");
   assert.equal(monthStart(start, -12), new Date(2025, 11, 1).getTime());
+});
+
+test("a young month goes on with the one before it, so there are always four weeks to see", () => {
+  const on = (year, month, day) => new Date(year, month, day, 15).getTime(),
+    shown = (now) => {
+      const weeks = weeksNow(now),
+        days = weeks.flat();
+      return [isYoung(now), weeks.length, days[0].day, days.at(-1).day, days.filter(({ out }) => out).length];
+    };
+  assert.deepEqual(shown(on(2027, 0, 1)), [true, 4, "2026-12-07", "2027-01-03", 0], "none of them steps back");
+  assert.deepEqual(shown(on(2027, 0, 2)), [true, 4, "2026-12-07", "2027-01-03", 0]);
+  assert.deepEqual(shown(on(2027, 0, 17)), [true, 4, "2026-12-21", "2027-01-17", 0]);
+  // From its fourth week on it's the calendar's, as every older month is.
+  assert.deepEqual(shown(on(2027, 0, 18)), [false, 5, "2026-12-28", "2027-01-31", 4]);
+  assert.equal(youngWords(on(2027, 0, 1)), "December and January");
+  assert.equal(youngWords(on(2027, 0, 1), true), "Dec and Jan");
+  const names = weeksNow(on(2027, 0, 1)).flat();
+  assert.deepEqual([names[0].number, names[1].number, names[25].number], ["Dec 7", "8", "Jan 1"]);
 });
 
 // One that was asked for has `title` as the request, and `says` as what came of it.

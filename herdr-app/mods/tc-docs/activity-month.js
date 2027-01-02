@@ -38,7 +38,7 @@ import { readdir } from "./shared/where.js";
 import { stateWords } from "./shared/work-states.js";
 import { firstMonday, strengths } from "./home-grid.js";
 import { countsOf } from "./activity-week.js";
-import { byDay, digestOf, monthStart, togetherOf, weeksIn } from "./month-days.js";
+import { byDay, digestOf, isYoung, monthStart, togetherOf, weeksIn, weeksNow } from "./month-days.js";
 
 const SMALL = typeSize.small;
 export const MONTH_MOST = 1720; // Past this a day's few words are one long line.
@@ -64,6 +64,10 @@ export class Month {
     this.calendar = calendar;
     this.start = null; // Midnight the month starts at, or null for this one.
     this.older = null;
+  }
+  // Whether it shows the last weeks and no month of the calendar (weeksNow).
+  isRecent(now = Date.now()) {
+    return this.start === null && isYoung(now);
   }
   // By whole months, as far as this one.
   turn(by) {
@@ -287,7 +291,7 @@ export class Month {
   }
   draw(t, { narrow, room, height, top }, cx) {
     const now = Date.now(),
-      weeks = weeksIn(this.start ?? monthStart(now), now),
+      weeks = this.start === null ? weeksNow(now) : weeksIn(this.start, now),
       days = this.calendar.worked(cx, this.came?.days ?? new Map(), this.isMade()),
       commits = this.commits(),
       shade = this.shades(weeks, days),
