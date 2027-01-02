@@ -1,6 +1,6 @@
 // The land the agents stand in on Home (home-agents.js): one open meadow with the light, the colors and the blocks of the sidebar's hills. It has one horizon, with the
 // hills, the bay and the city behind it, and comes toward you under every row of steps, sunlit far off and in the shade under the names. At both sides and at its foot it
-// thins out, and on Home the hills and the city go into the sky there, which goes on beside them.
+// thins out, and on Home the hills and the city go into the sky there, which ends softly a little way past them.
 // Between the agents is what each step is known by: a plan on a board, a house's frame, a lookout, a gate, crates and a boat on the water. Trees, stones and poppies
 // stand where there's room for them (`growsAt`). All of it is pictures, made by herdr-app/land-pictures.mjs, steps-land.mjs and draw-sky.mjs, and none of it moves.
 
@@ -257,7 +257,7 @@ function hillsIn(lights, room, top, high) {
   ];
 }
 // The landscape `room` px wide and `tall` high. `rows` are { foot } for each row, how far down its feet stand.
-// With `open` the sky is the page's (home-sky.js), and not its own. `steps` are { id, x, w, row } for each step's place, and `shades` { key, x, feet }
+// With `open` the sky is drawn behind it by the page (home-sky.js), past its own sides. `steps` are { id, x, w, row } for each step's place, and `shades` { key, x, feet }
 // of whoever stands on it, which go along with them at their `pace`.
 export function land(t, rows, steps, { room, tall, shades = [], pace = null, open = false, now = Date.now() }) {
   const dark = isDark(t),
