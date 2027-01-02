@@ -2301,6 +2301,16 @@ test("a failed push is there until one passes, and anything else that went wrong
   const open = await mod({ ...shared(CLEAR, work()), entries: [fail("one"), fail("two", { fixed: Date.now() })] });
   assert.match(text(open.at("section-wrong")), /^Went wrong1CI failed on one/);
   assert.equal(open.at("wrong-failed-two"), null);
+  for (const [total, count] of [
+    [18, "3 of 18"],
+    [3, "3"],
+    [4, "3 of 4"],
+  ]) {
+    const entries = Array.from({ length: total }, (_, i) => fail(i)),
+      list = await mod({ ...shared(CLEAR, work()), entries });
+    assert.equal(text(list.at("wrong-heading")), `Went wrong${count}`);
+    assert.equal(text(list.at("section-wrong")).match(/CI failed on/g)?.length, 3);
+  }
   const old = await mod({
     ...shared(CLEAR, work()),
     entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }],

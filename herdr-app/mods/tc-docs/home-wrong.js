@@ -37,6 +37,7 @@ export function wrong(view) {
     ); // One that's over waits for the pointer to go.
   if (!open.length) return null;
   const shown = open.slice(0, 3),
+    count = shown.length < open.length ? `${shown.length} of ${open.length}` : open.length,
     room = view.at.main,
     sizes = [];
   const words = shown.map((entry) => {
@@ -62,7 +63,7 @@ export function wrong(view) {
   return (t) =>
     section(
       "wrong",
-      heading(t, "wrong", "Went wrong", open.length, { says: "See all", go: () => openActivity("wrong") }),
+      heading(t, "wrong", "Went wrong", count, { says: "See all", go: () => openActivity("wrong") }),
       rows(
         LINE_PAD,
         ...words.map(({ entry, at, failure, lines, cut }) => {
