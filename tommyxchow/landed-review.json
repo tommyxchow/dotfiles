@@ -1,1 +1,1 @@
-{"at":1798886253209,"step":"review","since":1798886253209,"done":["plan"],"waits":false,"says":"reading what went live for real defects"}
+{"at":1798886576208,"step":"shipped","since":1798886576208,"done":["plan","review"],"waits":false,"says":"the read is finished and its report is ready"}
