@@ -6,7 +6,7 @@
 //   through, and the one it's at has the mark of how it stands, one of the six the whole setup uses (shared/work-states.js), in
 //   place of Herdr's dot, bang and words: it turns while it works, and so a row has one ring and no word beside it. With no steps known
 //   that mark is alone at the same right end (rowEnd in shared/steps-view.js), so steps that turn up move no mark, and the name has the room.
-//   On hover the pin comes in beside it, taking room from the end of a long name. Pointing at the marks says them in words. Resting on a row opens its card
+//   A pinned one has a pin there, and its right-click menu is where it's pinned. Pointing at the marks says them in words. Resting on a row opens its card
 //   (shared/agent-card.js), which has the rest: the task, its steps by name, which one it's at and since when (step-times.js), who has it, its
 //   last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, orange when its work went wrong;
@@ -121,7 +121,6 @@ import { openChange } from "./shared/open-changes.js";
 import { openPull } from "./shared/open-pull.js";
 import { openPage } from "./shared/outward.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
 import {
@@ -552,8 +551,6 @@ export class AgentList {
     // With nothing but idle ones Idle starts open, since closed it would be all there is, like for one plain session between turns.
     this.onlyIdleOpen = true;
     this.folded = foldedGroups();
-    this.pendingPins = new Map();
-    this.writingPins = new Set();
     this.labelled = new Map(); // When each was last given its character's label.
     try {
       this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}");
@@ -618,49 +615,6 @@ export class AgentList {
       } else if ((was?.quiet ?? "") !== this.progress.says(id.slice("agent-".length), now)) drawRow(cx, own);
     }
     if (card) this.cards.tell(cx);
-  }
-
-  togglePin(agent, cx) {
-    this.still?.free(cx);
-    const request = this.pendingPins.get(agent.address);
-    this.writePin(agent.address, !(request?.visible ? request.pinned : agent.pinned), cx);
-  }
-
-  writePin(address, pinned, cx) {
-    const request = { pinned, accepted: false, visible: true };
-    this.pendingPins.set(address, request);
-    this.hovered = null;
-    this.redraw(cx);
-    // The feedback can expire while an older request still holds up this one.
-    cx.timer.after(4000, (cx) => {
-      if (this.pendingPins.get(address) !== request) return;
-      request.visible = false;
-      if (request.accepted) this.pendingPins.delete(address);
-      this.redraw(cx);
-    });
-
-    // Use the same core label as terminal.pin, with a result we can check.
-    // Serialize clicks on one row so a slow pin cannot overwrite a newer unpin.
-    if (this.writingPins.has(address)) return;
-    this.writingPins.add(address);
-    cx.spawn(async (cx) => {
-      try {
-        for (let next = this.pendingPins.get(address); next; next = this.pendingPins.get(address)) {
-          let accepted = false;
-          try {
-            const result = await hc(["label", address, `herdr.pinned=${next.pinned ? "1" : ""}`]);
-            accepted = result.code === 0;
-          } catch {}
-          if (this.pendingPins.get(address) !== next) continue;
-          if (accepted && next.visible) next.accepted = true;
-          else this.pendingPins.delete(address);
-          this.redraw(cx);
-          break;
-        }
-      } finally {
-        this.writingPins.delete(address);
-      }
-    });
   }
 
   // Every few seconds, also while the window is hidden and nothing is drawn, so a status is known from when it began.
@@ -917,10 +871,10 @@ export class AgentList {
 
   // What has room on a name's line beside the name: the machine first, which the row's card doesn't say, then the project,
   // which it does, where none of its task's words go for it. Which animal it is only the card says, since you seldom need that.
-  besideName(title, { room, machine, project, folds, lead, state, steps = null }) {
+  besideName(title, { room, machine, project, folds, pinned, state, steps = null }) {
     const width = endWidth({ state, steps }, this.stepsPx()),
       marks = width ? width + GAP : folds ? FOLD_CLEAR : 0,
-      taken = marks + (lead ? 0 : GAP + PIN_PX) + (folds ? FOLD_PX + 2 * GAP : 0),
+      taken = marks + (pinned ? GAP + PIN_PX : 0) + (folds ? FOLD_PX + 2 * GAP : 0),
       px = Math.ceil(textPx(title, TEXT)),
       free = room - taken - Math.min(NAME_LEAST_PX, px),
       machinePx = machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0,
@@ -1527,11 +1481,10 @@ export class AgentList {
       machine,
       project: says,
       folds: members.length > 0,
-      lead,
+      pinned: a.pinned && !lead,
       ...end,
     });
     const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
-    const showPin = a.pinned || t.motion.has?.(`agent-${a.address}`);
     const leave = lead ? leaveFor(this) : null;
     if (lead && !leave) this.leaveOpen = null;
     const status = this.status(t, k, a.status, {
@@ -1547,30 +1500,6 @@ export class AgentList {
     const lined = byPriority && !["idle", "blocked"].includes(a.status) && this.lined.has(a.address);
     if (this.rowSays(k, a.status)) this.lined.add(a.address); // Where it is, till its name is known, isn't words it comes back to.
     const under = lead ? this.holding(t, room) : null;
-    // Whether it's pinned shows at rest, and pinning it comes under the pointer in the same spot.
-    const pin = () =>
-      trade(
-        t,
-        `agent-${a.address}`,
-        a.pinned
-          ? h_flex()
-              .w(ICON)
-              .h(LINE_PX)
-              .items_center()
-              .justify_center()
-              .child(svg("mods/tc-docs/pin-fill.svg").size(12).text_color(look.faint))
-          : null,
-        {
-          id: `pin-${a.address}`,
-          icon: `mods/tc-docs/${a.pinned ? "pin-off" : "pin"}.svg`,
-          tip: a.pinned ? UNPIN : PIN,
-          line: LINE_PX,
-          does: (cx) => {
-            t.motion.away();
-            this.togglePin(a, cx);
-          },
-        },
-      );
     const row = v_flex()
       .id(`agent-${a.address}`)
       .px(ROW_X)
@@ -1657,16 +1586,17 @@ export class AgentList {
                 .when(!marked, (space) => space.min_w(FOLD_CLEAR)),
             ),
           )
-          // Keep the keyboard stop in place. Only a visible pin needs room between the name and the steps.
-          .when(!lead, (el) =>
+          // Only says that it's pinned. Its right-click menu pins and unpins, so a long name keeps its end under the pointer.
+          .when(a.pinned && !lead, (el) =>
             el.child(
               h_flex()
                 .id(`pin-slot-${a.address}`)
                 .w(PIN_PX)
-                .when(!marked, (slot) => slot.justify_end())
-                .when(!showPin, (slot) => slot.ml(-PIN_PX - GAP))
+                .h(LINE_PX)
                 .flex_none()
-                .child(pin()),
+                .items_center()
+                .map((slot) => (marked ? slot.justify_center() : slot.justify_end()))
+                .child(svg("mods/tc-docs/pin-fill.svg").size(12).flex_none().text_color(look.faint)),
             ),
           )
           .when(marked, (el) => el.child(this.stands(t, k, a.status, end, { ring: t === list }))),
@@ -1767,14 +1697,7 @@ export class AgentList {
       // Herdr counts a background command as work; a session out of its turn only waits.
       if (agent.status === "working" && waitingOnly(this.byAddr.get(agent.address)))
         agent = { ...agent, status: "waiting" };
-      agent = { ...agent, status: this.shownAs(this.byAddr.get(agent.address), agent.status) };
-      const request = this.pendingPins.get(agent.address);
-      if (!request?.visible) return agent;
-      if (request.accepted && agent.pinned === request.pinned) {
-        this.pendingPins.delete(agent.address);
-        return agent;
-      }
-      return { ...agent, pinned: request.pinned };
+      return { ...agent, status: this.shownAs(this.byAddr.get(agent.address), agent.status) };
     };
     const list = part("how each stands", () => found.map(stand));
     return { list, helpers: part("their helpers", () => this.trees(list, all)) };

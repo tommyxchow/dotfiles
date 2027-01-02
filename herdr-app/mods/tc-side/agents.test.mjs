@@ -1134,12 +1134,10 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
       machine = find(row, `machine-${far}`),
       room = width - 32, // The made-up program has no icon.
       column = style(find(row, `steps-${far}`), "w"),
-      // The fold and the free width after it, the pin's slot and the column, each with 8 before it.
+      // The fold and the free width after it, and the column, each with 8 before it. It isn't pinned, so no pin takes room.
       left =
         room -
         48 -
-        8 -
-        26 -
         8 -
         column -
         (machine ? Math.min(Math.ceil(textPx("studio-mac", 13)), Math.round(width / 5)) + 8 : 0);
@@ -1156,12 +1154,18 @@ test("a crowded row keeps room for its name: the project goes, and the machine m
       project: "in dotfiles",
       machine: null,
       folds: false,
+      pinned: true,
       steps: [],
       ...more,
     });
   };
   assert.deepEqual(beside(340, {}), { far: false, beside: "in dotfiles" });
   assert.deepEqual(beside(330, { folds: true }), { far: false, beside: "" });
+  assert.deepEqual(
+    beside(330, { folds: true, pinned: false }),
+    { far: false, beside: "in dotfiles" },
+    "no room for a pin",
+  );
   assert.deepEqual(beside(340, { machine: "studio-mac" }), { far: true, beside: "" });
   // The task is what's looked for, so none of its words go for where. The card says that too.
   assert.deepEqual(beside(300, { title: "Checkout totals" }), { far: false, beside: "" });
@@ -1465,9 +1469,6 @@ test("while the pointer is on the agents no row changes place, and each still sa
 
   // What you press yourself goes at once.
   block().on_mouse_move({}, cx);
-  side.agents.togglePin({ ...three }, cx);
-  assert.equal(side.split.still.of("agents"), null);
-  block().on_mouse_move({}, cx);
   find(find(draw(), "sheet-agent-sort"), "sheet-agent-sort-menu").handlers.on_open_change(true, cx);
   find(draw(), "sort-grouped").handlers.on_click({}, cx);
   assert.equal(findAll(draw(), (n) => /^agent-section-space/.test(n.elementId ?? "")).length > 0, true);
@@ -1565,22 +1566,15 @@ test("pointing at the folded counts opens the whole list, and a click there goes
       find(row, "agent-t2").handlers.on_hover(over, cx);
       find(row, "agent-t2-lit").handlers.on_hover(over, cx);
     },
-    pinShows = () => style(find(list(), "pin-t2-spot"), "opacity") === 1;
-  assert.ok(!pinShows());
-  const pinSpace = () => {
-    const slot = find(list(), "pin-slot-t2");
-    return style(slot, "w") + (style(slot, "ml") ?? 0);
-  };
-  assert.ok(pinSpace() < 0, "an invisible pin gives its width and the extra gap back to the name");
+    line = () => JSON.stringify(text(kids(find(list(), "agent-t2"))[0]));
+  const rest = line();
   on(list(), true);
-  assert.ok(pinShows());
-  assert.ok(pinSpace() > 0, "the name stops before the visible pin");
-  assert.equal(find(list(), "state-t2"), null, "the pin ends a line with no mark");
+  assert.equal(line(), rest, "pointed at, a name keeps its end, since pinning is in the row's menu");
+  assert.equal(find(list(), "pin-slot-t2"), null, "only a pinned one has the pin");
   find(list(), "agent-t2").handlers.on_click({}, cx);
   assert.deepEqual(host.ran.at(-1)[0], "pane.focus");
   assert.equal(list(), null);
   over(true);
-  assert.ok(!pinShows(), "no pin is left on the row that was pressed");
 });
 
 test("folded, the list stays up while its own sort menu is open, and goes with it once the pointer is elsewhere", async () => {
